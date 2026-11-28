@@ -78,13 +78,14 @@ public final class SceneView {
             scene.distantCounts().forEach(distant::addProperty);
             json.add("distant_entities", distant);
         }
-        // 玩家列表里在线、但不在实体观察里的玩家：超出玩家同步半径或所在区块没加载，位置报不出来；
-        // 名字是玩家列表能给的全部，报出来角色才知道远处有人在线。
-        if (!scene.playersOnlineNotNearby().isEmpty()) {
-            JsonArray away = new JsonArray();
-            scene.playersOnlineNotNearby().forEach(player -> away.add(player.name()));
-            json.add("online_players_not_nearby", away);
-        }
+        // 玩家列表里在线的其他玩家名单与不在附近名单常驻输出（无人或全员在旁时给空数组），
+        // 避免字段省略时让调用方误以为看不到在线名单或把离线玩家当在线喊话。
+        JsonArray online = new JsonArray();
+        scene.onlinePlayers().forEach(player -> online.add(player.name()));
+        json.add("online_players", online);
+        JsonArray away = new JsonArray();
+        scene.playersOnlineNotNearby().forEach(player -> away.add(player.name()));
+        json.add("online_players_not_nearby", away);
         JsonArray heard = new JsonArray();
         scene.heard().forEach(sound -> heard.add(sound(sound)));
         json.add("heard", heard);

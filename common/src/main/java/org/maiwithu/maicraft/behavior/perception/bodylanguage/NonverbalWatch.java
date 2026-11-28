@@ -260,11 +260,13 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, me.getBoundingBox().inflate(LooksAt.RANGE))) {
             present.add(item.getId());
             if (!knownItems.add(item.getId()) || item.tickCount > 3) continue;
-            Watched thrower = throwerOf(level, item);
-            if (thrower != null) {
-                flying.put(item.getId(), new Toss(thrower, now, item.getItem().getHoverName().getString(),
-                        item.getItem().getCount()));
-                thrower.tossedAt = now;
+            MatchedThrower matched = throwerOf(level, item);
+            if (matched != null) {
+                // 起抛当刻记下投掷者位置、视线、物品初速与角色位置，落地时区分“朝角色扔”与“旁边背身丢垃圾”。
+                flying.put(item.getId(), new Toss(matched.who, now, item.getItem().getHoverName().getString(),
+                        item.getItem().getCount(), matched.player.position(), matched.player.getViewVector(1.0f),
+                        item.getDeltaMovement(), me.position()));
+                matched.who.tossedAt = now;
             }
         }
         knownItems.retainAll(present);
@@ -282,8 +284,8 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
         }
     }
 
-    private Watched throwerOf(Level level, ItemEntity item) {
-        Watched best = null;
+    private MatchedThrower throwerOf(Level level, ItemEntity item) {
+        MatchedThrower best = null;
         double bestMiss = Double.MAX_VALUE;
         for (Watched who : watched.values()) {
             if (who.lastSeen != level.getGameTime()) continue;
@@ -292,14 +294,14 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
             Optional<Double> miss = NonverbalReading.tossMiss(other.getEyePosition(), other.getViewVector(1.0f),
                     item.position(), item.getDeltaMovement(), item.tickCount);
             if (miss.isPresent() && miss.get() < bestMiss) {
-                best = who;
+                best = new MatchedThrower(who, other);
                 bestMiss = miss.get();
             }
         }
         return best;
     }
 
-    // 落在角色 3 格内算扔给角色：写扔了几个什么、落在角色哪边几格；被捡走、飞没了的按最后看到的说。
+    // 落在角色 3 格内且起抛方向确实朝向角色才算“朝你扔了”；玩家在附近背身/侧身丢垃圾即使滚到 3 格内也只按普通“扔了”记。
     private NonverbalAct tossAct(Toss toss, Entity item, int itemId, long now) {
         String what = toss.count + " 个" + toss.name + seenIdOf.apply(itemId).map(id -> "（" + id + "）").orElse("");
         if (item == null) {
@@ -308,12 +310,14 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
         double dx = item.getX() - me.getX();
         double dz = item.getZ() - me.getZ();
         double distance = Math.hypot(dx, dz);
-        boolean near = distance <= TOSS_NEAR_BLOCKS;
-        // 落在身边的记下来：LLM 叫角色捡别人扔来的东西时，不点名就捡这些。
-        if (near) tossedNear.put(itemId, now);
+        boolean towardMe = NonverbalReading.tossedTowardMe(toss.throwerPos, toss.throwerLook, toss.itemVelocity,
+                toss.meAtThrow, item.position(), me.position(), TOSS_NEAR_BLOCKS);
+        // 只有确实朝角色扔到身边的才记入待捡清单，避免顺手把玩家在旁边丢的垃圾当成赠礼去捡。
+        if (towardMe) tossedNear.put(itemId, now);
         String landed = distance < 1 ? "落在你脚边"
                 : "落在你" + DirectionWords.relative(dx, dz, me.getYRot()) + " " + Math.round(distance) + " 格";
-        return new NonverbalAct(NonverbalAct.Kind.TOSS, now, 1, near, (near ? "朝你扔了 " : "扔了 ") + what + "，" + landed);
+        return new NonverbalAct(NonverbalAct.Kind.TOSS, now, 1, towardMe,
+                (towardMe ? "朝你扔了 " : "扔了 ") + what + "，" + landed);
     }
 
     // 挥手过 2 刻再判：前后 2 刻内他在挖方块、打中了别的东西、准星那格或旁边冒出（少了）方块、刚扔了东西，都不算挥手。
@@ -509,8 +513,12 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
 
     private record AimedBlock(long tick, BlockPos pos, BlockState state, BlockPos front, BlockState frontState) {}
 
-    /** 在飞的一件东西：谁扔的、哪刻扔的、是什么、几个。 */
-    private record Toss(Watched who, long since, String name, int count) {}
+    /** 匹配到的投掷者：观察记录与起抛当刻的玩家实体。 */
+    private record MatchedThrower(Watched who, Player player) {}
+
+    /** 在飞的一件东西：谁扔的、哪刻扔的、是什么、几个，以及起抛瞬间的投掷者位置/视线、物品初速与角色位置。 */
+    private record Toss(Watched who, long since, String name, int count, Vec3 throwerPos, Vec3 throwerLook,
+                        Vec3 itemVelocity, Vec3 meAtThrow) {}
 
     /** 看着的一个人：采样、事件型的动作（挥手、扔东西）、上一段发到哪刻、最近一下冲角色做动作在哪刻、这一分钟发了几条。 */
     private static final class Watched {

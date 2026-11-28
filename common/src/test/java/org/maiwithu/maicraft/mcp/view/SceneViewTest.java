@@ -188,8 +188,8 @@ class SceneViewTest {
     }
 
     @Test
-    void onlinePlayersNotNearbyGetTheirOwnField() {
-        // 在线但不在实体观察里的玩家：单独一个字段报名字；附近有实体的、没有别人在线的都不出现。
+    void onlinePlayersAndNotNearbyFieldsAreAlwaysPresent() {
+        // 附近有一位、远处有一位：online_players 给全服其他在线玩家，online_players_not_nearby 只给不在附近的。
         scene.updateEntities(10, List.of(new EntitySight.Observation(1, "minecraft:player", null,
                 "8667ba71-b85a-4004-af54-457a9734eed7", WorldPosition.here(3, 64, 0),
                 true, false, false, new EntitySight.Health(20, 20), Map.of())));
@@ -198,15 +198,31 @@ class SceneViewTest {
                 new Scene.OnlinePlayer("Bob", "00000000-0000-0000-0000-0000000000b2")));
 
         JsonObject json = SceneView.scene(scene, false);
-        var names = new ArrayList<String>();
-        json.getAsJsonArray("online_players_not_nearby").forEach(entry -> names.add(entry.getAsString()));
-        assertEquals(List.of("Bob"), names);
-
-        // 附近的那位照常在实体列表里逐只列；所有在线玩家都在附近时这个字段不出现。
+        var allOnline = new ArrayList<String>();
+        json.getAsJsonArray("online_players").forEach(entry -> allOnline.add(entry.getAsString()));
+        assertEquals(List.of("Alex", "Bob"), allOnline);
+        var awayNames = new ArrayList<String>();
+        json.getAsJsonArray("online_players_not_nearby").forEach(entry -> awayNames.add(entry.getAsString()));
+        assertEquals(List.of("Bob"), awayNames);
         assertEquals(1, json.getAsJsonArray("entities").size());
+
+        // 全员都在附近时：online_players 照常列出，online_players_not_nearby 常驻返回空数组而不省略。
         scene.updateOnlinePlayers(List.of(
                 new Scene.OnlinePlayer("Alex", "8667ba71-b85a-4004-af54-457a9734eed7")));
-        assertFalse(SceneView.scene(scene, false).has("online_players_not_nearby"));
+        JsonObject allNearby = SceneView.scene(scene, false);
+        assertTrue(allNearby.has("online_players"));
+        assertTrue(allNearby.has("online_players_not_nearby"));
+        assertEquals(1, allNearby.getAsJsonArray("online_players").size());
+        assertEquals("Alex", allNearby.getAsJsonArray("online_players").get(0).getAsString());
+        assertEquals(0, allNearby.getAsJsonArray("online_players_not_nearby").size());
+
+        // 服内没有其他在线玩家时：两个字段仍常驻返回空数组，调用方一眼确认全服无人。
+        scene.updateOnlinePlayers(List.of());
+        JsonObject nobodyOnline = SceneView.scene(scene, false);
+        assertTrue(nobodyOnline.has("online_players"));
+        assertTrue(nobodyOnline.has("online_players_not_nearby"));
+        assertEquals(0, nobodyOnline.getAsJsonArray("online_players").size());
+        assertEquals(0, nobodyOnline.getAsJsonArray("online_players_not_nearby").size());
     }
 
     @Test

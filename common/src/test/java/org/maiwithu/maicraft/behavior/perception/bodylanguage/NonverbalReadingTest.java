@@ -168,4 +168,29 @@ class NonverbalReadingTest {
         // 方向反着飞：不是他扔的。
         assertFalse(NonverbalReading.tossMiss(eye, look, new Vec3(0, 65.3, 0.2), new Vec3(0, 0, -0.3), 1).isPresent());
     }
+
+    @Test
+    void tossedTowardMeDistinguishesGiftFromNearbyTrashDrop() {
+        Vec3 me = new Vec3(0, 64, 0);
+        // 玩家在角色前方 3 格面对角色抛出，落在角色 1 格内：明确朝角色扔。
+        assertTrue(NonverbalReading.tossedTowardMe(
+                new Vec3(0, 64, 3), new Vec3(0, 0, -1), new Vec3(0, 0.05, -0.3),
+                me, new Vec3(0, 64, 1), me, 3.0));
+        // 玩家在角色 2 格旁背对角色丢垃圾，掉落物滚落到角色 2.4 格处：不算朝角色扔。
+        assertFalse(NonverbalReading.tossedTowardMe(
+                new Vec3(2, 64, 0), new Vec3(1, 0, 0), new Vec3(0.3, 0.05, 0),
+                me, new Vec3(2.4, 64, 0), me, 3.0));
+        // 玩家在角色 2 格旁侧身 90° 朝空地丢垃圾，落在角色 2.2 格内：不算朝角色扔。
+        assertFalse(NonverbalReading.tossedTowardMe(
+                new Vec3(2, 64, 0), new Vec3(0, 0, 1), new Vec3(0, 0.05, 0.3),
+                me, new Vec3(2, 64, 1), me, 3.0));
+        // 玩家在角色 2 格旁竖直低头往自己脚下丢垃圾，落在角色 2 格内：不算朝角色扔。
+        assertFalse(NonverbalReading.tossedTowardMe(
+                new Vec3(2, 64, 0), new Vec3(0, -1, 0), new Vec3(0, -0.1, 0),
+                me, new Vec3(2, 64, 0), me, 3.0));
+        // 玩家面对角色抛出但落在 3 格外：距离太远，不算朝角色扔。
+        assertFalse(NonverbalReading.tossedTowardMe(
+                new Vec3(0, 64, 6), new Vec3(0, 0, -1), new Vec3(0, 0.05, -0.3),
+                me, new Vec3(0, 64, 4), me, 3.0));
+    }
 }

@@ -42,6 +42,15 @@ final class NonverbalReading {
     static final double TOSS_DROP_BELOW_EYE = 0.3;
     static final double TOSS_SPEED = 0.3;
     static final double TOSS_MISS_BLOCKS = 1.0;
+    /** 朝角色扔的最小水平朝向点积（约 60° 扇形内）；侧身或背身丢垃圾点积低于此门槛不算朝角色扔。 */
+    static final double TOSS_TOWARD_MIN_COS = 0.5;
+    /** 朝角色扔时若物品有明显水平初速，初速方向与指向角色方向的最小点积，过滤背向弹出后撞墙回弹的垃圾。 */
+    static final double TOSS_VELOCITY_MIN_COS = 0.25;
+    /** 起抛时双方几乎重合（格），水平方向不稳定，按贴身落点判定。 */
+    static final double TOSS_OVERLAP_BLOCKS = 0.35;
+    /** 垂直低头往自己脚下丢时，仅在双方极贴近且落到脚边才视为递给角色，防止旁边低头丢垃圾被误判赠礼。 */
+    static final double TOSS_DOWNWARD_CLOSE_BLOCKS = 0.8;
+    static final double TOSS_DOWNWARD_LAND_BLOCKS = 1.5;
 
     private NonverbalReading() {}
 
@@ -263,6 +272,40 @@ final class NonverbalReading {
             return Optional.empty();
         }
         return Optional.of(miss);
+    }
+
+    /**
+     * 判断一次扔出的掉落物是否确实是“朝角色扔”（而非玩家在角色附近背身、侧身或低头丢垃圾）：
+     * 先核对落点是否在角色 nearBlocks 格内，再结合起抛瞬间投掷者的水平视线与掉落物初速度方向，
+     * 只有起抛方向朝向角色所在方位（且落点靠近角色）才判为朝角色扔。
+     */
+    static boolean tossedTowardMe(Vec3 throwerPos, Vec3 throwerLook, Vec3 itemVelocity, Vec3 meAtThrow,
+            Vec3 itemLanded, Vec3 meAtLand, double nearBlocks) {
+        double landDistance = Math.hypot(itemLanded.x - meAtLand.x, itemLanded.z - meAtLand.z);
+        if (landDistance > nearBlocks) return false;
+        Vec3 toMe = new Vec3(meAtThrow.x - throwerPos.x, 0, meAtThrow.z - throwerPos.z);
+        double separation = toMe.length();
+        // 几乎站重合在一起贴脸丢东西：方向向量无意义，落到脚边以内按递给角色算。
+        if (separation < TOSS_OVERLAP_BLOCKS) {
+            return landDistance <= TOSS_DOWNWARD_LAND_BLOCKS;
+        }
+        Vec3 toMeDir = toMe.scale(1.0 / separation);
+        Vec3 flatLook = new Vec3(throwerLook.x, 0, throwerLook.z);
+        Vec3 flatVel = new Vec3(itemVelocity.x, 0, itemVelocity.z);
+        // 视线水平分量清晰时，以投掷者面向为主并复核初速度没有背离角色；背对或侧身丢垃圾直接排除。
+        if (flatLook.length() > 0.15) {
+            double lookDot = flatLook.normalize().dot(toMeDir);
+            if (lookDot < TOSS_TOWARD_MIN_COS) return false;
+            if (flatVel.length() > 0.05 && flatVel.normalize().dot(toMeDir) < TOSS_VELOCITY_MIN_COS) {
+                return false;
+            }
+            return true;
+        }
+        // 投掷者几乎竖直低头或抬头时：若有明确朝向角色的水平初速仍算；否则只有极贴身丢到脚边才算。
+        if (flatVel.length() > 0.05) {
+            return flatVel.normalize().dot(toMeDir) >= TOSS_TOWARD_MIN_COS;
+        }
+        return separation < TOSS_DOWNWARD_CLOSE_BLOCKS && landDistance <= TOSS_DOWNWARD_LAND_BLOCKS;
     }
 
     private static double range(double[] values, int from, int to) {
