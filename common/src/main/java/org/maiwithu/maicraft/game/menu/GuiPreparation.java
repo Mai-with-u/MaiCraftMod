@@ -71,10 +71,17 @@ public final class GuiPreparation {
         // 菜单协议和普通槽位点击分别等确认；持续挖掘不在此阻塞，以免导航无法继续完成同一次破坏。
         if (sender.hasPendingMenuTransaction()) return false;
         Screen current = Minecraft.getInstance().screen;
-        returnPending = closing != null && !closureSettled
-                && closing.status() == PendingMenuAction.Status.CONFIRMED_APPLIED
-                && player.containerMenu == player.inventoryMenu && current == null
-                && (!player.inventoryMenu.getCarried().isEmpty() || inventoryGridOccupied(player));
+        // 只有上一次关的就是玩家随身背包（containerId == 0）时，2×2 合成格有物才算还在等原版退料；
+        // 刚关完外部容器（containerId != 0）时不会自动退随身合成格，应走下面分支另发一次背包关闭来结清余料。
+        returnPending = awaitingInventoryReturn(
+                closing != null,
+                closureSettled,
+                closing == null ? null : closing.status(),
+                closing == null ? -1 : closing.containerId(),
+                player.containerMenu == player.inventoryMenu,
+                current == null,
+                player.inventoryMenu.getCarried().isEmpty(),
+                inventoryGridOccupied(player));
         if (returnPending) {
             // 页面可能先消失、退料同步稍后才到；等待同一次原生返还，不能对未清空的旧合成格反复发关闭。
             if (context.clientTick() >= closing.deadlineTick())
@@ -112,6 +119,20 @@ public final class GuiPreparation {
             throw failed("按原版关了" + screenTitle + "，但它一直没退出");
         }
         return false;
+    }
+
+    /**
+     * 刚确认关完界面后，是否仍在等待同一次关闭的返还同步（纯判断，离线可测）：
+     * 光标未空时一律等待返还；2×2 合成格未空仅在刚才关闭的就是玩家随身背包（containerId == 0）时才视为仍在等返还，
+     * 关闭外部容器后合成格有残留需重新发一次随身背包关闭，而不是拿着外部容器的关闭记录干等到超时。
+     */
+    static boolean awaitingInventoryReturn(boolean hasClosing, boolean closureSettled,
+            PendingMenuAction.Status closingStatus, int closingContainerId,
+            boolean onInventoryMenu, boolean screenClosed, boolean cursorEmpty, boolean inventoryGridOccupied) {
+        if (!hasClosing || closureSettled || closingStatus != PendingMenuAction.Status.CONFIRMED_APPLIED) return false;
+        if (!onInventoryMenu || !screenClosed) return false;
+        if (!cursorEmpty) return true;
+        return closingContainerId == 0 && inventoryGridOccupied;
     }
 
     static boolean inventoryGridOccupied(LocalPlayer player) {

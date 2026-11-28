@@ -68,11 +68,26 @@ public interface MenuConfirmation {
     }
 
     static MenuConfirmation closedToInventory() {
-        // 页面先消失而返料稍后同步时继续等待；回到默认菜单且鼠标、背包合成余料均结清，才完成关闭。
-        return (context, pending) -> context.localPlayer().containerMenu == context.localPlayer().inventoryMenu
-                && Minecraft.getInstance().screen == null
-                && context.localPlayer().inventoryMenu.getCarried().isEmpty()
-                && !GuiPreparation.inventoryGridOccupied(context.localPlayer()) ? Verdict.APPLIED : Verdict.PENDING;
+        // 仅在关闭玩家自带随身背包（containerId == 0）时才要求 2×2 合成格一并清空；
+        // 关闭外部容器（箱子、精妙背包、ME 终端等）不会触动随身合成格，不能让旧的 2×2 残留锁死所有后续容器关闭。
+        return (context, pending) -> isClosedToInventory(
+                context.localPlayer().containerMenu == context.localPlayer().inventoryMenu,
+                Minecraft.getInstance().screen == null,
+                context.localPlayer().inventoryMenu.getCarried().isEmpty(),
+                pending.containerId() == 0,
+                GuiPreparation.inventoryGridOccupied(context.localPlayer()))
+                ? Verdict.APPLIED : Verdict.PENDING;
+    }
+
+    /**
+     * 关界面是否已确认回到世界画面的纯判断（离线可测）：
+     * 回到默认背包菜单、屏幕已关闭且光标为空是共同条件；只有被关闭的菜单本身就是随身背包（containerId == 0）时，
+     * 才额外要求 2×2 合成格退料清空。
+     */
+    static boolean isClosedToInventory(boolean onInventoryMenu, boolean screenClosed, boolean cursorEmpty,
+            boolean closingInventoryMenu, boolean inventoryGridOccupied) {
+        if (!onInventoryMenu || !screenClosed || !cursorEmpty) return false;
+        return !closingInventoryMenu || !inventoryGridOccupied;
     }
 
     static MenuConfirmation pending() {

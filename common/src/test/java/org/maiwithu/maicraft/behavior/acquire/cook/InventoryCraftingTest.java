@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntConsumer;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -137,6 +138,39 @@ class InventoryCraftingTest {
         assertEquals(4, changes.getFirst().count());
     }
 
+    @Test
+    void 满包取成品失败且2x2合成格有残留时_先尽力退回每格一次再关背包() {
+        // 产出格已有 4 支火把，同时 2×2 合成格第 1、2 格仍留着煤炭与木棍：
+        // 取成品遇到 UNCERTAIN 后，先对非空的 1、2 号合成格各试一次 QUICK_MOVE 退回（第 1 格退回清空，第 2 格满包退不回不死循环），
+        // 随后关背包并以 INVENTORY_FULL 失败收场。
+        FakeView view = new FakeView();
+        view.slots.put(InventoryMenu.RESULT_SLOT, new ItemStack(Items.TORCH, 4));
+        view.slots.put(1, new ItemStack(Items.COAL, 1));
+        view.slots.put(2, new ItemStack(Items.STICK, 1));
+        List<Integer> clickedSlots = new ArrayList<>();
+        FakeMenus menus = new FakeMenus(PendingMenuAction.Status.UNCERTAIN, () -> {});
+        menus.onClickSlot = slot -> {
+            clickedSlots.add(slot);
+            if (slot == 1) {
+                // 模拟第 1 格煤炭能并回背包原有煤炭半叠，第 2 格木棍背包满退不回。
+                view.slots.put(1, ItemStack.EMPTY);
+            }
+        };
+        PlayerContext player = context(menus);
+        InventoryCrafting crafting = new InventoryCrafting(torchHolder, torchRecipe, 1, () -> player, null, view);
+
+        ActionStatus status = ActionStatus.running();
+        for (long tick = 1; tick <= 20 && status instanceof ActionStatus.Running; tick++) {
+            status = crafting.tick(TickContext.of(tick, player));
+        }
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
+        assertEquals(Problem.Kind.INVENTORY_FULL, failed.problem().kind());
+        assertEquals(List.of(InventoryMenu.RESULT_SLOT, 1, 2), clickedSlots,
+                "产出格失败后应依次尽力退回非空的 1、2 号合成格，每格最多一次不死循环");
+        assertTrue(view.slots.get(1).isEmpty(), "能并回背包的合成格残留应已清空");
+        assertEquals(1, menus.boundaryCloseCalls, "清理完合成格后必须关背包收场");
+    }
+
     private static TaskRecords recording(List<Change> changes) {
         return new TaskRecords() {
             @Override public void change(Change change) { changes.add(change); }
@@ -184,6 +218,7 @@ class InventoryCraftingTest {
         int clickCalls;
         int closeCalls;
         int boundaryCloseCalls;
+        IntConsumer onClickSlot = slot -> {};
 
         FakeMenus(PendingMenuAction.Status clickResult, Runnable onPollClick) {
             this.clickResult = clickResult;
@@ -198,6 +233,7 @@ class InventoryCraftingTest {
         @Override public PendingMenuAction click(PlayerContext context, int slot, int button, ClickType clickType,
                 MenuConfirmation confirmation, int timeoutTicks) {
             clickCalls++;
+            onClickSlot.accept(slot);
             active = TestPendingMenuActions.pendingClick(context, slot, timeoutTicks);
             return active;
         }

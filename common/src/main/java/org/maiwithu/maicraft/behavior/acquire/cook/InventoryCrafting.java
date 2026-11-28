@@ -40,6 +40,8 @@ final class InventoryCrafting implements Action {
     private static final int RESULT_SLOT = InventoryMenu.RESULT_SLOT;
     /** 一下点击等游戏确认的期限（刻）。 */
     private static final int CLICK_TIMEOUT_TICKS = 100;
+    /** 失败收场前尽力退回 2×2 合成格残留的单格超时（刻）：满包移不动时快速跳过，不拖满 5 秒一格。 */
+    private static final int CLEANUP_CLICK_TIMEOUT_TICKS = 20;
     /** 一次背包合成的总期限（刻）：开背包、摆料、取货几下就够，留足余量。 */
     private static final int GIVE_UP_TICKS = 20 * 60;
     /** 背包界面里 2×2 合成格的槽位号（按行排）与身上能拿料的槽位号（主背包与快捷栏）。 */
@@ -47,8 +49,8 @@ final class InventoryCrafting implements Action {
     private static final int FIRST_CARRIED_SLOT = InventoryMenu.INV_SLOT_START;
     private static final int END_CARRIED_SLOT = InventoryMenu.USE_ROW_SLOT_END;
 
-    /** 打开背包 → 摆料与收货 → 关上 → 结束。 */
-    private enum Stage { OPEN, WORK, CLOSE, FINISHED }
+    /** 打开背包 → 摆料与收货 → 失败前尽力退回 2×2 合成格残留 → 关上 → 结束。 */
+    private enum Stage { OPEN, WORK, CLEANUP, CLOSE, FINISHED }
 
     /** 一下点击确认之后要做的结算。 */
     @FunctionalInterface
@@ -112,6 +114,10 @@ final class InventoryCrafting implements Action {
     private CraftingGridFill filling;
     /** 总期限：逐格摆料时按点击的下数再多给一些。 */
     private int giveUpTicks = GIVE_UP_TICKS;
+    /** 失败收场前暂存的失败原因：先把 2×2 合成格里可退回背包的原料尽力清空，再按此原因收场。 */
+    private Problem failureProblem;
+    /** 失败清理阶段扫到 2×2 合成格的第几个槽位（每格最多试退一次，避免满包死循环）。 */
+    private int cleanupCursor;
 
     /**
      * @param holder 游戏自己的配方对象：配方簿只认它
@@ -145,7 +151,9 @@ final class InventoryCrafting implements Action {
             return ActionStatus.done();
         }
         if (++waited > giveUpTicks) {
-            return giveUp(player, Problem.of(Problem.Kind.STUCK, "在背包里做" + recipe.result().describe() + "超时，先收手"));
+            Problem timeout = failureProblem != null ? failureProblem
+                    : Problem.of(Problem.Kind.STUCK, "在背包里做" + recipe.result().describe() + "超时，先收手");
+            return finishWithFailure(player, timeout);
         }
         if (pending != null) {
             return awaitClick(player);
@@ -153,6 +161,7 @@ final class InventoryCrafting implements Action {
         return switch (stage) {
             case OPEN -> open(player);
             case WORK -> work(player);
+            case CLEANUP -> cleanupGrid(player);
             case CLOSE -> closeInventory(player);
             case FINISHED -> ActionStatus.done();
         };
@@ -304,8 +313,49 @@ final class InventoryCrafting implements Action {
         return after.settle(status);
     }
 
-    // 做不成就收场：请游戏关上背包，合成格里剩下的原版还回背包。
+    // 做不成就收场：若 2×2 合成格还留着原料，先逐格尽力快速移回背包（可叠回原有半叠且每格只试一次防死循环），
+    // 再请游戏关上背包并按原失败原因收场，尽量避免满包失败后原料卡在 2×2 合成格里。
     private ActionStatus giveUp(PlayerContext player, Problem problem) {
+        if (stage != Stage.CLEANUP && view.onInventoryMenu(player) && hasGridResidue(player)) {
+            failureProblem = problem;
+            cleanupCursor = 0;
+            stage = Stage.CLEANUP;
+            return cleanupGrid(player);
+        }
+        return finishWithFailure(player, problem);
+    }
+
+    // 失败收场前尽力退回 2×2 合成格残留：逐格尝试一次快速移动，背包确实放不下就跳过继续，全部试完即关背包失败。
+    private ActionStatus cleanupGrid(PlayerContext player) {
+        if (!view.onInventoryMenu(player)) {
+            return finishWithFailure(player, failureProblem);
+        }
+        while (cleanupCursor < GRID_SLOTS.size()) {
+            int slot = GRID_SLOTS.get(cleanupCursor);
+            ItemStack left = view.slotItem(player, slot);
+            if (left.isEmpty()) {
+                cleanupCursor++;
+                continue;
+            }
+            if (!ready(player)) {
+                return ActionStatus.running();
+            }
+            cleanupCursor++;
+            ItemStack shown = left.copy();
+            return submit(player.menuActions().click(player, slot, 0, ClickType.QUICK_MOVE,
+                    slotChanged(slot, shown), CLEANUP_CLICK_TIMEOUT_TICKS), status -> ActionStatus.progressed());
+        }
+        return finishWithFailure(player, failureProblem);
+    }
+
+    private boolean hasGridResidue(PlayerContext player) {
+        for (int slot : GRID_SLOTS) {
+            if (!view.slotItem(player, slot).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private ActionStatus finishWithFailure(PlayerContext player, Problem problem) {
         requestClose(player);
         stage = Stage.FINISHED;
         return ActionStatus.failed(problem);
@@ -343,8 +393,10 @@ final class InventoryCrafting implements Action {
         PlayerContext player = currentPlayer();
         pending = null;
         settlement = null;
-        // 逐格摆到一半被打断：关背包时合成格和鼠标上的料原版还回背包，回来按身上的料重新排一轮。
+        // 逐格摆到一半被打断：关背包时合成格和鼠标上的料原版还回背包，回来按身上的料重新排一轮；同步清零失败清理态。
         filling = null;
+        failureProblem = null;
+        cleanupCursor = 0;
         if (player != null) requestClose(player);
         stage = Stage.OPEN;
     }
@@ -376,6 +428,7 @@ final class InventoryCrafting implements Action {
         return switch (stage) {
             case OPEN -> "打开背包准备做" + recipe.result().describe();
             case WORK -> "在背包合成格里做" + recipe.result().describe();
+            case CLEANUP -> "退回背包 2×2 合成格残留";
             case CLOSE -> "关上背包";
             case FINISHED -> "背包里做完了" + recipe.result().describe();
         };
