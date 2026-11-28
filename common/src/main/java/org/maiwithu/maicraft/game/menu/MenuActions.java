@@ -62,6 +62,20 @@ public interface MenuActions extends BoundaryLifecycle {
         throw new UnsupportedOperationException("这个界面入口不会发模组界面协议");
     }
 
+    /**
+     * 同 {@link #submitModAction(PlayerContext, String, Runnable, MenuConfirmation, int)}，
+     * 允许调用方显式声明这一下预期会由服务端切换到新容器界面（例如 AE2 终端点击合成切入填数量页或确认页）。
+     * 默认不放行换窗，防止意外切窗掩盖操作失败。
+     */
+    default PendingMenuAction submitModAction(PlayerContext context, String what, Runnable send,
+                                              MenuConfirmation confirmation, int timeoutTicks,
+                                              boolean allowContainerChange) {
+        if (allowContainerChange) {
+            throw new UnsupportedOperationException("这个界面入口不支持会切换界面的模组界面协议");
+        }
+        return submitModAction(context, what, send, confirmation, timeoutTicks);
+    }
+
     PendingMenuAction click(PlayerContext context, int slot, int button, ClickType clickType,
                             MenuConfirmation confirmation, int timeoutTicks);
 

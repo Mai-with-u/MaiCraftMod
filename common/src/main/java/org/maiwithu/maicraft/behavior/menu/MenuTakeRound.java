@@ -269,10 +269,12 @@ public final class MenuTakeRound {
         }
     }
 
-    // 按量搬：手上有笔先跑完；空手时按要货单盘下一笔；读数没了照界面没了收场。
+    // 按量搬：手上有笔先跑完；空手时按要货单盘下一笔；读数暂时为空但界面已跟上换页仍在等同步时继续等，真关掉才照界面没了收场。
     private ActionStatus move(TickContext tick, Optional<MenuContent.Reading> reading) {
         if (stroke != null) return stroke.tick(tick, this::onSettled);
-        if (reading.isEmpty()) return menuGone();
+        if (reading.isEmpty()) {
+            return menu.pageOpen() ? ActionStatus.running() : menuGone();
+        }
         MenuContent.Reading open = reading.get();
         if (!started) {
             started = true;
@@ -358,10 +360,12 @@ public final class MenuTakeRound {
         return ActionStatus.progressed();
     }
 
-    // 关界面前的一步（放好光标之类）：来源说还没做完就再等一刻；界面中途没了照界面没了收场。
+    // 关界面前的一步（放好光标之类）：来源说还没做完就再等一刻；换页同步中继续等，界面真没了照界面没了收场。
     private ActionStatus preClose(TickContext tick) {
         Optional<MenuContent.Reading> reading = menu.reading();
-        if (reading.isEmpty()) return menuGone();
+        if (reading.isEmpty()) {
+            return menu.pageOpen() ? ActionStatus.running() : menuGone();
+        }
         ActionStatus status = endings.beforeClose(tick, reading.get());
         if (status instanceof ActionStatus.Running) return status;
         stage = Stage.CLOSE;

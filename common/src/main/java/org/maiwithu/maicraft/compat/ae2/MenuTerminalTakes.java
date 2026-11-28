@@ -79,6 +79,11 @@ public final class MenuTerminalTakes implements TerminalTakes {
         return Optional.of(new TakeAction(terminals.wireless(terminalItemId), request, true, null, false));
     }
 
+    /** 离线测试用：直接拿构造好的终端会话驱动整条取货与下单换窗流程。 */
+    Action takeForSession(TakeSession session, boolean lookOnly, TaskRecords records, boolean allowCrafting) {
+        return new TakeAction(session, lookOnly, records, allowCrafting);
+    }
+
     /** 从终端取货的动作：点开并等同步 → 一轮取货（逐笔取、下单插页、放好光标、关上都在里面），跨刻推进。 */
     private final class TakeAction extends MenuTakeRun {
 
@@ -106,7 +111,11 @@ public final class MenuTerminalTakes implements TerminalTakes {
          */
         TakeAction(TerminalAccess access, ItemRequest request, boolean lookOnly, TaskRecords records,
                 boolean allowCrafting) {
-            this.session = new TakeSession(access, compat, services, request);
+            this(new TakeSession(access, compat, services, request), lookOnly, records, allowCrafting);
+        }
+
+        TakeAction(TakeSession session, boolean lookOnly, TaskRecords records, boolean allowCrafting) {
+            this.session = session;
             this.sync = TerminalSync.waitingForStock(session);
             this.craft = new WaitsForCraft(compat, session, records);
             this.moves = new TakeMoves(session, craft, lookOnly, allowCrafting);
@@ -294,8 +303,11 @@ public final class MenuTerminalTakes implements TerminalTakes {
                 return result();
             }
 
-            // 界面中途没了：搬走多少由引擎清点，照常收场。
+            // 界面中途没了：还没拿够或正在下单途中绝不静默返回完成，补记失败原因并兜底请游戏关掉残窗。
             @Override public ActionStatus finishAfterMenuGone(boolean tookAnything) {
+                boolean stillNeedsMore = session.confirmedTotal() < session.request().count();
+                moves.menuGoneUnexpectedly(stillNeedsMore);
+                session.abandonMenu();
                 return result();
             }
         }

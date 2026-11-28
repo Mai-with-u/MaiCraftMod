@@ -138,6 +138,19 @@ final class TakeMoves {
         wrapUp(reason, false);
     }
 
+    // 界面中途意外消失（被关闭或被未声明跟随的其他界面顶掉）：
+    // 非只看一眼且还没拿够、或正在走下单页没确认结果时，如实记录失败原因，绝不静默返回完成。
+    void menuGoneUnexpectedly(boolean stillNeedsMore) {
+        if (lookOnly || (!stillNeedsMore && !drivingCraft)) return;
+        if (drivingCraft) {
+            wrapUp(Problem.of(Problem.Kind.STUCK,
+                    session.access().describe() + " 的下单界面中途关闭或切换到了其他界面，没能确认开没开工", null), true);
+        } else {
+            wrapUp(Problem.of(Problem.Kind.STUCK,
+                    session.access().describe() + " 的终端界面中途关闭或切换到了其他界面，取货中断", null), false);
+        }
+    }
+
     /** 取货一轮的下一步：盘网络存货出下一笔，或交给下单等成品的一段，或就此收场。 */
     MenuTakeRound.Step next(MenuContent.Reading reading, TickContext tick) {
         if (openFailed || reopenRequested) return MenuTakeRound.Step.giveUp();

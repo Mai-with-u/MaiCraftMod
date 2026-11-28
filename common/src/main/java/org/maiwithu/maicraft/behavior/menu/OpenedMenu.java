@@ -19,6 +19,14 @@ public interface OpenedMenu {
     /** 这份界面此刻的分侧读数；关上了、被顶掉或内容没同步完时为空。 */
     Optional<MenuContent.Reading> reading();
 
+    /**
+     * 这份界面此刻是否仍然开着（含已声明跟随的服务端合法换页）；
+     * 用于区分“刚切到新页、内容仍在同步中”和“界面已被关掉或被无关界面顶掉”。
+     */
+    default boolean pageOpen() {
+        return reading().isPresent();
+    }
+
     /** 上一下点击还在等游戏确认。 */
     boolean busy();
 
@@ -53,6 +61,18 @@ public interface OpenedMenu {
     default Optional<PendingMenuAction> submitModAction(String what, Runnable send, MenuConfirmation confirmation,
                                                         int timeoutTicks) {
         throw new UnsupportedOperationException("这份界面不支持经模组协议操作");
+    }
+
+    /**
+     * 同 {@link #submitModAction(String, Runnable, MenuConfirmation, int)}，
+     * 允许调用方显式声明这一下预期会由服务端切换到新容器界面（例如 AE2 终端下单切到填数量页或确认页）。
+     */
+    default Optional<PendingMenuAction> submitModAction(String what, Runnable send, MenuConfirmation confirmation,
+                                                        int timeoutTicks, boolean allowContainerChange) {
+        if (allowContainerChange) {
+            throw new UnsupportedOperationException("这份界面不支持会切换界面的模组协议操作");
+        }
+        return submitModAction(what, send, confirmation, timeoutTicks);
     }
 
     /**

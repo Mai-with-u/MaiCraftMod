@@ -88,6 +88,12 @@ public final class ClientOpenedMenu implements OpenedMenu {
         return channel.stillOpen() ? content.current() : Optional.empty();
     }
 
+    // 换页刚落定、新页槽位还在同步时通道已经认领了新页：此处仍为真，避免上层把等待新页同步误判成界面关掉。
+    @Override public boolean pageOpen() {
+        followSwap();
+        return channel.stillOpen();
+    }
+
     @Override public boolean busy() {
         PlayerContext context = contexts.get();
         return context == null || context.menuActions().hasPendingTransaction();
@@ -120,13 +126,19 @@ public final class ClientOpenedMenu implements OpenedMenu {
     // 模组协议的一下：界面还是这一份、上一下结清、界面画过且本刻有交互机会才发；否则本刻不动，下一刻再试。
     @Override public Optional<PendingMenuAction> submitModAction(String what, Runnable send,
             MenuConfirmation confirmation, int timeoutTicks) {
+        return submitModAction(what, send, confirmation, timeoutTicks, false);
+    }
+
+    // 允许预期切窗的模组协议操作：跟上换页并核对就绪后，把放行换窗标记传给底层菜单入口。
+    @Override public Optional<PendingMenuAction> submitModAction(String what, Runnable send,
+            MenuConfirmation confirmation, int timeoutTicks, boolean allowContainerChange) {
         followSwap();
         PlayerContext context = contexts.get();
         // 和点格子同一条规矩：本刻没有交互机会、上一下没结清、界面没画好都不发，按"下一刻再试"返回空。
         if (!channel.readyForAction(context)) return Optional.empty();
         // 提交入口本刻不收时交回 null，同样按"下一刻再试"给空，不把没轮到当成发送失败。
-        return Optional.ofNullable(
-                context.menuActions().submitModAction(context, what, send, confirmation, timeoutTicks));
+        return Optional.ofNullable(context.menuActions().submitModAction(context, what, send, confirmation,
+                timeoutTicks, allowContainerChange));
     }
 
     // 点界面上的按钮（交易界面里点选一条报价）：与模组协议的一下同一条就绪判断，发的是选择报价的包。
@@ -166,23 +178,26 @@ public final class ClientOpenedMenu implements OpenedMenu {
         return Optional.ofNullable(session);
     }
 
-    /** 关上这份界面：补试与认领不了的纪律长在 MenuClose，这里只先跟上换页、标记已请关。 */
+    /** 关上这份界面：补试与认领不了的纪律长在 MenuClose，这里只先跟上换页、标记已请关，再绑定最新通道。 */
     private final class Closing implements Action {
 
-        private final MenuClose close = new MenuClose(channel, new MenuSessionSource() {
-            @Override public Optional<MenuSession> current() {
-                return session();
-            }
-
-            @Override public void renew() {
-                session = null;
-            }
-        });
+        private MenuClose close;
 
         @Override public ActionStatus tick(TickContext tick) {
-            // 关之前先跟上服务端换上来的那一页；开始关以后不再跟。
+            // 关之前先跟上服务端换上来的那一页；开始关以后不再跟，并对换绑后的最新通道建关闭动作。
             followSwap();
             closeAsked = true;
+            if (close == null) {
+                close = new MenuClose(channel, new MenuSessionSource() {
+                    @Override public Optional<MenuSession> current() {
+                        return session();
+                    }
+
+                    @Override public void renew() {
+                        session = null;
+                    }
+                });
+            }
             return close.tick(tick);
         }
 

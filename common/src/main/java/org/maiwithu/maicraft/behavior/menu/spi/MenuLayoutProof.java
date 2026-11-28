@@ -19,6 +19,15 @@ public interface MenuLayoutProof {
     Set<String> menuTypes();
 
     /**
+     * 这个证明所认的界面里，指定菜单类型是否本身就不带 36 格角色背包槽
+     * （例如 AE2 自动合成填数量页与确认页只有 0 个玩家槽）：默认为假，维持 36 格硬约束不放宽；
+     * 只有显式声明为真且角色侧确实为 0 格时，才允许进入 {@link #classify}。
+     */
+    default boolean allowsSlotlessPlayerSide(String menuTypeId) {
+        return false;
+    }
+
+    /**
      * 角色侧已经核对是恰好 36 格之后，给出两侧怎么分。
      * 模组界面的其余格子里可能有升级格、视图元件格、合成格这类不该当成"容器那一侧"去点的，
      * 证明只把真能存取的格子放进容器侧；形状对不上已知的样子时给 {@link MenuLayout.Unsupported}。

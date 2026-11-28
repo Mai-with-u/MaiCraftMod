@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.compat.ae2;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
@@ -16,17 +17,35 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 public final class Ae2TerminalLayout implements MenuLayoutProof {
 
     /**
-     * 证明的菜单类型：ME 终端、合成终端、样板编码终端，以及身上的无线终端、无线合成终端打开的界面。
-     * 这里是菜单类型的注册 ID，不是方块或物品 ID；都是 AE2 的 MEStorageMenu。类别：游戏事实（AE2 菜单类型注册）。
+     * 下单自动合成时由服务端切换出来的两页：填数量页（ae2:craftamount，1 个不可交互展示槽、0 个玩家槽）
+     * 与确认页（ae2:craftconfirm，0 个槽位、0 个玩家槽）。类别：游戏事实（AE2 菜单类型注册）。
+     */
+    private static final Set<String> CRAFT_PAGES = Set.of("ae2:craftamount", "ae2:craftconfirm");
+
+    /**
+     * 证明的菜单类型：ME 终端、合成终端、样板编码终端、无线终端、无线合成终端，
+     * 以及下单自动合成时由服务端切换出来的填数量页与合成确认页。
+     * 这里是菜单类型的注册 ID，不是方块或物品 ID。类别：游戏事实（AE2 菜单类型注册）。
      */
     private static final Set<String> TERMINAL_MENUS = Set.of("ae2:item_terminal", "ae2:craftingterm", "ae2:patternterm",
-            "ae2:wirelessterm", "ae2:wirelesscraftingterm");
+            "ae2:wirelessterm", "ae2:wirelesscraftingterm", "ae2:craftamount", "ae2:craftconfirm");
 
     @Override public Set<String> menuTypes() {
         return TERMINAL_MENUS;
     }
 
+    @Override public boolean allowsSlotlessPlayerSide(String menuTypeId) {
+        return menuTypeId != null && CRAFT_PAGES.contains(menuTypeId.toLowerCase(Locale.ROOT));
+    }
+
     @Override public MenuLayout.Layout classify(MenuSlots slots, List<Integer> playerSlots, List<Integer> otherSlots) {
+        // 下单填数量页与确认页本身不挂载玩家背包槽，也没有可点击容器格，两侧均为空列表即可正常通过同步与关窗流程。
+        String typeId = slots.menuTypeId() == null ? "" : slots.menuTypeId().toLowerCase(Locale.ROOT);
+        if (CRAFT_PAGES.contains(typeId)) {
+            return playerSlots.isEmpty()
+                    ? new MenuLayout.Supported(List.of(), List.of(), Set.of())
+                    : new MenuLayout.Unsupported("AE2 下单子页不应挂载角色侧槽位");
+        }
         return new MenuLayout.Supported(List.copyOf(playerSlots), List.of(), Set.of());
     }
 }

@@ -91,7 +91,8 @@ class TakeSession extends TerminalSession {
     }
 
     // 在此刻那一页上发模组的包：经已打开的界面发（它跟着下单那几页换绑），和取货同一条就绪规矩——
-    // 本刻有交互机会、上一下结清、界面画过一帧才发；这一下按"换页了"确认。发不了返回 false，下一刻再试。
+    // 本刻有交互机会、上一下结清、界面画过一帧才发；下单点击预期由服务端切到填数量页、确认页或退回终端，
+    // 显式放行预期换窗，并按"换页了"确认。发不了返回 false，下一刻再试。
     boolean sendOnPage(String what, Runnable send) {
         PlayerContext player = services.context().get();
         if (menu() == null || player == null) return false;
@@ -99,7 +100,7 @@ class TakeSession extends TerminalSession {
         return menu().submitModAction(what, send,
                 (now, ignored) -> rawPage(now) != page
                         ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING,
-                PAGE_CONFIRM_TICKS).isPresent();
+                PAGE_CONFIRM_TICKS, true).isPresent();
     }
 
     // 去关界面之前把这台终端此刻的网络存货记下：下次报价用，过五分钟当没看过。

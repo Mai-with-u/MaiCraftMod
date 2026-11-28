@@ -101,8 +101,13 @@ public final class MenuLayout {
             if (slots.playerBacked(slot)) playerSlots.add(slot);
             else containerSlots.add(slot);
         }
-        // 玩家侧必须恰好 36 格：多出来或少了都说明这个界面的分侧方式和已知的对不上，不冒充认得出。
+        // 玩家侧必须恰好 36 格：多出来或少了都说明这个界面的分侧方式和已知的对不上，不冒充认得出；
+        // 只有经联动模组显式证明的无玩家槽子页（例如 AE2 自动合成的填数量页与确认页）在 0 格玩家槽时才放行给对应证明。
         if (playerSlots.size() != PLAYER_SLOTS) {
+            MenuLayoutProof proof = modProofs.apply(typeId);
+            if (proof != null && playerSlots.isEmpty() && proof.allowsSlotlessPlayerSide(typeId)) {
+                return proof.classify(slots, List.of(), List.copyOf(containerSlots));
+            }
             return new Unsupported("角色侧是 " + playerSlots.size() + " 格而不是 36 格，证明不了两侧怎么分");
         }
         if (PLAIN_STORAGE.contains(typeId)) {

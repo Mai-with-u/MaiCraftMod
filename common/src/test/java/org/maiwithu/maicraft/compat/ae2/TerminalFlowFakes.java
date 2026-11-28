@@ -236,6 +236,11 @@ final class TerminalFlowFakes {
             return Optional.empty();
         }
 
+        @Override public Optional<PendingMenuAction> submitModAction(String what, Runnable send,
+                MenuConfirmation confirmation, int timeoutTicks, boolean allowContainerChange) {
+            return submitModAction(what, send, confirmation, timeoutTicks);
+        }
+
         @Override public Action closing() {
             return new Action() {
                 @Override public ActionStatus tick(TickContext context) {

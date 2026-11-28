@@ -308,8 +308,16 @@ public final class DefaultMenuActions implements MenuActions {
     @Override
     public PendingMenuAction submitModAction(PlayerContext context, String what, Runnable send,
                                              MenuConfirmation confirmation, int timeoutTicks) {
+        return submitModAction(context, what, send, confirmation, timeoutTicks, false);
+    }
+
+    @Override
+    public PendingMenuAction submitModAction(PlayerContext context, String what, Runnable send,
+                                             MenuConfirmation confirmation, int timeoutTicks,
+                                             boolean allowContainerChange) {
         // 模组协议的一下和点格子一样排队：旧事务结清、界面画过，再占本刻的交互机会发包，按确认条件等结果。
         // 本刻没有交互机会时返回 null：调用方下一刻重发，不算发送失败，也不抛异常。
+        // 预期服务端会切窗的动作（如 AE2 点合成切入填数量页）由调用方显式放行换窗，普通操作仍默认拦截意外切窗。
         requireSubmission(context);
         requireIdle();
         requireVisible(context);
@@ -317,8 +325,8 @@ public final class DefaultMenuActions implements MenuActions {
         Objects.requireNonNull(confirmation, "模组界面操作要给出做成了是什么样的确认条件");
         if (!context.tryClaimInteraction()) return null;
         AbstractContainerMenu menu = context.localPlayer().containerMenu;
-        PendingMenuAction pending = create(
-                PendingMenuAction.Kind.MOD_ACTION, context, menu, -1, timeoutTicks, false, confirmation);
+        PendingMenuAction pending = create(PendingMenuAction.Kind.MOD_ACTION, context, menu, -1, timeoutTicks,
+                allowContainerChange, confirmation);
         LOG.debug("mod menu action submitted: {}", what);
         try {
             send.run();
