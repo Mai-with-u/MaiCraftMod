@@ -12,8 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -171,6 +173,100 @@ class BlockApplicationSourceTest {
         assertInstanceOf(ActionStatus.Done.class, drive(run));
         assertEquals(4, bag.count("modpack:carved_stone"));
         assertEquals(1, bag.count("modpack:chisel"), "keep_held_item 为真时手持物保留不消耗");
+    }
+
+    @Test
+    void choosesCarriedStrippedLogWithoutAnyRemotePricingAcrossHundredPlusCandidates() {
+        List<String> strippedLogs = new ArrayList<>();
+        for (int i = 0; i < 163; i++) {
+            strippedLogs.add("modpack:stripped_wood_" + i + "_log");
+        }
+        String targetBase = strippedLogs.get(159);
+        BlockApplication hugeRecipe = new BlockApplication("create:item_application/huge_casing",
+                strippedLogs, List.of("create:andesite_alloy"), false, "create:andesite_casing", 1, true);
+
+        Bag bag = new Bag();
+        bag.put(targetBase, 4);
+        bag.put("create:andesite_alloy", 4);
+        AtomicInteger priceCalls = new AtomicInteger();
+        ItemNeeds countingNeeds = countingNeeds(priceCalls, req -> Optional.of(10.0));
+        BlockApplicationSource source = new BlockApplicationSource(
+                tableOf(List.of(hugeRecipe)), () -> Optional.of(List.of(hugeRecipe)), bag, null, tags(), countingNeeds,
+                allowAllPermissions(), null, item -> 1);
+
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class,
+                source.quote(new ItemRequest(WantedItem.ofItem("create:andesite_casing"), 2, "做机壳"),
+                        SourceContext.unscoped(HERE, Permissions.DEFAULT)));
+        assertEquals(0, priceCalls.get(), "身上已有足额基底与手持物时不得向任何冷门变体发起远端问价");
+        assertTrue(offer.hint().contains("|" + targetBase + "|"), offer.hint());
+    }
+
+    @Test
+    void prioritizesCarriedRawLogAndStopsEarlyAcrossHundredPlusStrippedLogCandidates() {
+        List<String> strippedLogs = new ArrayList<>();
+        for (int i = 0; i < 163; i++) {
+            strippedLogs.add("modpack:stripped_wood_" + i + "_log");
+        }
+        String targetBase = "modpack:stripped_wood_140_log";
+        BlockApplication hugeRecipe = new BlockApplication("create:item_application/huge_casing",
+                strippedLogs, List.of("create:andesite_alloy"), false, "create:andesite_casing", 1, true);
+
+        Bag bag = new Bag();
+        // 身上没有去皮原木，但带着第 140 号模组木头的未去皮原木。
+        bag.put("modpack:wood_140_log", 4);
+        bag.put("create:andesite_alloy", 4);
+        AtomicInteger priceCalls = new AtomicInteger();
+        ItemNeeds countingNeeds = countingNeeds(priceCalls, req ->
+                targetBase.equals(req.wanted().specifier()) ? Optional.of(4.0) : Optional.empty());
+        BlockApplicationSource source = new BlockApplicationSource(
+                tableOf(List.of(hugeRecipe)), () -> Optional.of(List.of(hugeRecipe)), bag, null, tags(), countingNeeds,
+                allowAllPermissions(), null, item -> 1);
+
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class,
+                source.quote(new ItemRequest(WantedItem.ofItem("create:andesite_casing"), 2, "做机壳"),
+                        SourceContext.unscoped(HERE, Permissions.DEFAULT)));
+        assertEquals(1, priceCalls.get(), "命中身上原木对应的去皮木料低代价解后应立刻早停，不再展开其余 162 种");
+        assertTrue(offer.hint().contains("|" + targetBase + "|"), offer.hint());
+    }
+
+    @Test
+    void capsRemotePriceAsksWhenAllHundredPlusCandidatesAreUnavailable() {
+        List<String> strippedLogs = new ArrayList<>();
+        for (int i = 0; i < 163; i++) {
+            strippedLogs.add("modpack:stripped_wood_" + i + "_log");
+        }
+        List<String> manyTools = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            manyTools.add("modpack:alloy_" + i);
+        }
+        BlockApplication hugeRecipe = new BlockApplication("create:item_application/huge_casing",
+                strippedLogs, manyTools, false, "create:andesite_casing", 1, true);
+
+        Bag bag = new Bag();
+        AtomicInteger priceCalls = new AtomicInteger();
+        ItemNeeds countingNeeds = countingNeeds(priceCalls, req -> Optional.empty());
+        BlockApplicationSource source = new BlockApplicationSource(
+                tableOf(List.of(hugeRecipe)), () -> Optional.of(List.of(hugeRecipe)), bag, null, tags(), countingNeeds,
+                allowAllPermissions(), null, item -> 1);
+
+        assertInstanceOf(SourceQuote.Offer.class,
+                source.quote(new ItemRequest(WantedItem.ofItem("create:andesite_casing"), 1, "做机壳"),
+                        SourceContext.unscoped(HERE, Permissions.DEFAULT)));
+        assertTrue(priceCalls.get() <= BlockApplicationSource.MAX_REMOTE_PRICE_ASKS * 2,
+                "基底与手持物各自远端问价不得超过上限，实际问价次数：" + priceCalls.get());
+    }
+
+    private static ItemNeeds countingNeeds(AtomicInteger counter,
+            Function<ItemRequest, Optional<Double>> pricing) {
+        return new ItemNeeds() {
+            @Override public Action actionFor(ItemRequest request, Permissions permissions) { return null; }
+            @Override public Action actionFor(ItemRequest request, Permissions permissions, TaskRecords records) { return null; }
+            @Override public Action actionForTool(ItemRequest request, Permissions permissions, TaskRecords records) { return null; }
+            @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions, boolean includeMaking) {
+                counter.incrementAndGet();
+                return pricing.apply(request);
+            }
+        };
     }
 
     private static BlockApplications tableOf(List<BlockApplication> recipes) {

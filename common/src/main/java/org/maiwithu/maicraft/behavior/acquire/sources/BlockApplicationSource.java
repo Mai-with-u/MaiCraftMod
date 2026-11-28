@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +48,10 @@ public final class BlockApplicationSource implements ItemSource {
 
     /** 一趟最多连做几轮，做完回引擎清点，还缺再来下一趟。 */
     static final int MAX_BATCH_PER_RUN = 16;
+    /** 候选展开极大（例如 160+ 种去皮原木）时，单次挑料最多向远端来源问价的候选数上限，防止阻塞渲染线程。 */
+    static final int MAX_REMOTE_PRICE_ASKS = 12;
+    /** 已拿到足够便宜的远端可行解（如随身去皮、附近箱子或终端可取）时，不再展开后续冷门模组变体。 */
+    private static final double EARLY_STOP_COST = 16.0;
     private static final String HINT_SEP = "|";
 
     private final BlockApplications applications;
@@ -228,50 +233,127 @@ public final class BlockApplicationSource implements ItemSource {
 
     private OptionPick bestOption(List<String> candidates, int needed, boolean consumed, WantedItem target,
             Set<String> prefer, Permissions permissions, boolean skipRemotePricing) {
-        List<OptionPick> picks = new ArrayList<>();
+        List<LocalCandidate> local = new ArrayList<>();
         for (String item : candidates) {
             if (consumed && (target.matches(item, tags.tagsOf(item)) || blockedByOuter(item))) continue;
             int have = carried(item);
-            int shortCount = Math.max(0, needed - have);
-            boolean pref = prefers(item, prefer);
-            // 重入时跳过远端问价是降级报价：引擎从帧栈认出重入，这趟结果不入共享缓存。
-            double cost = shortCount == 0 || skipRemotePricing ? 0
-                    : needs.cheapestCost(new ItemRequest(WantedItem.ofItem(item), shortCount, "挑手工涂抹材料"),
-                            permissions, true).orElse(Double.MAX_VALUE);
-            picks.add(new OptionPick(item, have, shortCount, pref, cost));
+            local.add(new LocalCandidate(item, have, Math.max(0, needed - have), prefers(item, prefer)));
         }
-        picks.sort(Comparator.comparingInt((OptionPick o) -> o.shortfallCount == 0 ? 0 : 1)
-                .thenComparing(o -> !o.preferred)
-                .thenComparingDouble(OptionPick::fetchCost)
-                .thenComparingInt(OptionPick::shortfallCount)
-                .thenComparing(Comparator.comparingInt(OptionPick::carried).reversed()));
-        return picks.isEmpty() ? null : picks.getFirst();
+        return pickBest(local, "挑手工涂抹材料", permissions, skipRemotePricing, true);
     }
 
     private OptionPick bestHeldOption(BlockApplication recipe, int rounds, WantedItem target, Set<String> prefer,
             Permissions permissions, boolean skipRemotePricing) {
-        List<OptionPick> picks = new ArrayList<>();
+        List<LocalCandidate> local = new ArrayList<>();
         for (String item : recipe.heldItems()) {
             if (!recipe.keepHeldItem() && (target.matches(item, tags.tagsOf(item)) || blockedByOuter(item))) {
                 continue;
             }
             int needed = heldItemsNeeded(recipe, item, rounds);
             int have = carried(item);
-            int shortCount = Math.max(0, needed - have);
-            boolean pref = prefers(item, prefer);
-            // 重入时跳过远端问价是降级报价：引擎从帧栈认出重入，这趟结果不入共享缓存。
-            double cost = shortCount == 0 || skipRemotePricing ? 0
-                    : needs.cheapestCost(new ItemRequest(WantedItem.ofItem(item), shortCount, "挑手工涂抹手持物"),
-                            permissions, true).orElse(Double.MAX_VALUE);
-            picks.add(new OptionPick(item, have, shortCount, pref, cost));
+            local.add(new LocalCandidate(item, have, Math.max(0, needed - have), prefers(item, prefer)));
         }
-        picks.sort(Comparator.comparingInt((OptionPick o) -> o.shortfallCount == 0 ? 0 : 1)
-                .thenComparing(o -> !o.preferred)
-                .thenComparingDouble(OptionPick::fetchCost)
-                .thenComparingInt(OptionPick::shortfallCount)
-                .thenComparing(Comparator.comparingInt(OptionPick::carried).reversed()));
-        return picks.isEmpty() ? null : picks.getFirst();
+        return pickBest(local, "挑手工涂抹手持物", permissions, skipRemotePricing, false);
     }
+
+    // 两阶段挑料：先纯本地零问价预筛，身上已带足或重入降级时直接定选；
+    // 确需远端问价时，按“偏好 → 身上已带部分 → 身上有对应未去皮原木 → 原版常见木种”排好序，
+    // 命中低代价可行方案或达到问价上限即早停，避免 160+ 种冷门模组去皮原木无界问价卡死渲染线程。
+    private OptionPick pickBest(List<LocalCandidate> candidates, String askReason, Permissions permissions,
+            boolean skipRemotePricing, boolean preferCarriedRawLog) {
+        if (candidates.isEmpty()) return null;
+        // 快路径：身上已经带足的候选必排在所有缺货候选前面，直接按偏好与持有量选出，零远端问价。
+        OptionPick readyPick = null;
+        for (LocalCandidate candidate : candidates) {
+            if (candidate.shortCount() != 0) continue;
+            OptionPick pick = new OptionPick(candidate.itemId(), candidate.carried(), 0, candidate.preferred(), 0);
+            if (readyPick == null || OPTION_ORDER.compare(pick, readyPick) < 0) {
+                readyPick = pick;
+            }
+        }
+        if (readyPick != null) return readyPick;
+        // 重入时跳过远端问价是降级报价：引擎从帧栈认出重入，这趟结果不入共享缓存。
+        if (skipRemotePricing) {
+            OptionPick fallback = null;
+            for (LocalCandidate candidate : candidates) {
+                OptionPick pick = new OptionPick(candidate.itemId(), candidate.carried(), candidate.shortCount(),
+                        candidate.preferred(), 0);
+                if (fallback == null || OPTION_ORDER.compare(pick, fallback) < 0) {
+                    fallback = pick;
+                }
+            }
+            return fallback;
+        }
+        Set<String> carriedIds = preferCarriedRawLog ? carriedItemIds() : Set.of();
+        List<RankedCandidate> ranked = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            LocalCandidate c = candidates.get(i);
+            boolean rawLogCarried = preferCarriedRawLog && hasRawUnstrippedCarried(c.itemId(), carriedIds);
+            boolean vanilla = c.itemId().startsWith("minecraft:");
+            ranked.add(new RankedCandidate(c, rawLogCarried, vanilla, i));
+        }
+        ranked.sort(Comparator.comparing((RankedCandidate r) -> !r.candidate().preferred())
+                .thenComparing(r -> r.candidate().carried() == 0)
+                .thenComparing(r -> !r.rawLogCarried())
+                .thenComparing(r -> !r.vanilla())
+                .thenComparingInt(r -> r.candidate().shortCount())
+                .thenComparing(Comparator.comparingInt((RankedCandidate r) -> r.candidate().carried()).reversed())
+                .thenComparingInt(RankedCandidate::originalIndex));
+
+        OptionPick best = null;
+        boolean preferredPriced = false;
+        int asks = 0;
+        for (int i = 0; i < ranked.size(); i++) {
+            RankedCandidate entry = ranked.get(i);
+            LocalCandidate c = entry.candidate();
+            // 已有偏好项问出有限代价时，非偏好项不可能排在它前面，直接早停。
+            if (preferredPriced && !c.preferred()) break;
+            // 非偏好高优先线索（身上部分持有 / 身上有未去皮原木）都已问过且拿到低代价方案，不再展开后续冷门变体。
+            if (best != null && best.fetchCost() <= EARLY_STOP_COST
+                    && !c.preferred() && c.carried() == 0 && !entry.rawLogCarried()) {
+                break;
+            }
+            if (asks >= MAX_REMOTE_PRICE_ASKS) break;
+            asks++;
+            double cost = needs.cheapestCost(new ItemRequest(WantedItem.ofItem(c.itemId()), c.shortCount(), askReason),
+                    permissions, true).orElse(Double.MAX_VALUE);
+            OptionPick pick = new OptionPick(c.itemId(), c.carried(), c.shortCount(), c.preferred(), cost);
+            if (c.preferred() && cost < Double.MAX_VALUE) preferredPriced = true;
+            if (best == null || OPTION_ORDER.compare(pick, best) < 0) {
+                best = pick;
+            }
+        }
+        if (best != null) return best;
+        LocalCandidate first = ranked.getFirst().candidate();
+        return new OptionPick(first.itemId(), first.carried(), first.shortCount(), first.preferred(), Double.MAX_VALUE);
+    }
+
+    private Set<String> carriedItemIds() {
+        Set<String> ids = new HashSet<>();
+        backpack.stacks().forEach(stack -> ids.add(stack.itemId()));
+        if (offhand != null) {
+            offhand.heldInOffhand().ifPresent(stack -> ids.add(stack.itemId()));
+        }
+        return ids;
+    }
+
+    // 身上带着对应的未去皮原木/木头（如带了 oak_log 则 stripped_oak_log 排在最先问），零模组白名单硬编码。
+    private static boolean hasRawUnstrippedCarried(String candidateId, Set<String> carriedIds) {
+        if (carriedIds.isEmpty()) return false;
+        int colon = candidateId.indexOf(':');
+        if (colon <= 0 || colon >= candidateId.length() - 1) return false;
+        String path = candidateId.substring(colon + 1);
+        if (!path.startsWith("stripped_")) return false;
+        String rawId = candidateId.substring(0, colon + 1) + path.substring("stripped_".length());
+        return carriedIds.contains(rawId);
+    }
+
+    private static final Comparator<OptionPick> OPTION_ORDER = Comparator
+            .comparingInt((OptionPick o) -> o.shortfallCount == 0 ? 0 : 1)
+            .thenComparing(o -> !o.preferred)
+            .thenComparingDouble(OptionPick::fetchCost)
+            .thenComparingInt(OptionPick::shortfallCount)
+            .thenComparing(Comparator.comparingInt(OptionPick::carried).reversed());
 
     private int heldItemsNeeded(BlockApplication recipe, String heldItem, int rounds) {
         if (recipe.keepHeldItem()) return 1;
@@ -335,6 +417,11 @@ public final class BlockApplicationSource implements ItemSource {
         int maxDamage = new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxDamage();
         return maxDamage > 0 ? maxDamage : 1;
     }
+
+    private record LocalCandidate(String itemId, int carried, int shortCount, boolean preferred) {}
+
+    private record RankedCandidate(LocalCandidate candidate, boolean rawLogCarried, boolean vanilla,
+                                   int originalIndex) {}
 
     private record OptionPick(String itemId, int carried, int shortfallCount, boolean preferred, double fetchCost) {}
 
