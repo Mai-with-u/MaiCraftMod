@@ -5,6 +5,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.BlockApplications;
 import org.maiwithu.maicraft.behavior.acquire.spi.FluidTransforms;
 import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
 import org.maiwithu.maicraft.behavior.interaction.spi.BreakAccelerator;
+import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -110,6 +111,7 @@ public final class CompatRegistry {
     private final Slot<GomokuBoards> gomokuBoards = slot("下五子棋的办法", CompatGomokuBoards::new);
     private final Slot<FlightStabilizers> flightStabilizers = slot("飞行稳定器", CompatFlightStabilizers::new);
     private final Slot<StructureWorksites> structureWorksites = slot("物理结构上的工地", CompatStructureWorksites::new);
+    private final Slot<SubWorldBlockAccess> subWorldBlockAccesses = slot("子世界方块交互", CompatSubWorldBlockAccess::new);
     private final List<String> decisions = new ArrayList<>();
     /** 装了却没登记上的联动模组：模组 ID → 为什么（版本不在验证过的范围、创建时出错）。 */
     private final Map<String, String> installedNotRegistered = new LinkedHashMap<>();
@@ -341,6 +343,11 @@ public final class CompatRegistry {
         structureWorksites.add(module, build);
     }
 
+    /** 联动入口交一种子世界方块交互（Sable 物理结构上的通用方块与坐垫查找、靠近、右键）的建法：进世界时建，包一层后交给用东西能力。 */
+    public void subWorldBlockAccess(CompatModule module, Function<PlayerServices, SubWorldBlockAccess> build) {
+        subWorldBlockAccesses.add(module, build);
+    }
+
     /** 联动入口交一种观察（电梯、车站、列车、物理结构在 observe 里的样子）：包一层后交给场景；模组停用后不再报。 */
     public void modSight(CompatModule module, ModSight sight) {
         modSights.add(module, sight);
@@ -499,6 +506,11 @@ public final class CompatRegistry {
     /** 进世界时建联动模组的物理结构工地；规矩同物品来源。 */
     public List<StructureWorksites> structureWorksites(PlayerServices services) {
         return structureWorksites.build(services);
+    }
+
+    /** 进世界时建联动模组的子世界方块交互；规矩同物品来源。 */
+    public List<SubWorldBlockAccess> subWorldBlockAccesses(PlayerServices services) {
+        return subWorldBlockAccesses.build(services);
     }
 
     /** 进世界时建联动模组的挖掘加速；规矩同物品来源。 */

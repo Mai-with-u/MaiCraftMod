@@ -92,11 +92,20 @@ public final class StraightWalk implements Action {
             input.halt(player);
             return ActionStatus.running();
         }
-        boolean jump = climb && target.y - player.getY() > 0.55 && distance < 1.6 && player.onGround();
+        boolean jump = shouldJump(climb, target.y, player.getY(), distance, player.onGround(), stalled);
         // 朝着目标按键，不管镜头转没转过去：原先镜头朝哪就往前走，走过了目标点、镜头转身那几秒会一直走远。
         // 按键用本刻的客户端刻号，不用世界时间（两者不同，传错了输入层判过期抛错）。
         input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(), current.clientTick());
         return gained ? ActionStatus.progressed() : ActionStatus.running();
+    }
+
+    /**
+     * 直线迈上高处（如从地面登上一格高甲板边）时本刻是否应起跳：
+     * 目标比脚下高半格以上且在合理起跳距离（2.2 格内，兼顾斜停船边或 1.8 格处被边缘挡住）或已顶住 2 刻时起跳。
+     */
+    static boolean shouldJump(boolean climb, double targetY, double playerY, double distance,
+                              boolean onGround, int stalled) {
+        return climb && onGround && targetY - playerY > 0.55 && (distance < 2.2 || stalled >= 2);
     }
 
     private double horizontal(Vec3 at) {

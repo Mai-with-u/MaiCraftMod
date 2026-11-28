@@ -154,8 +154,9 @@ final class DeckLeg implements TravelLeg {
     private ActionStatus next(long now) {
         return switch (step) {
             case APPROACH -> {
-                // 走到船边那格还差几步：先直着走进那一格，再迈上甲板。
-                current = new StraightWalk(services.context(), Vec3.atBottomCenterOf(ground), 0.3, STEP_TICKS, "走到船边");
+                // 走到船边那格还差几步：先直着走进那一格（允许跳上 1 格地面台阶），再迈上甲板。
+                current = new StraightWalk(services.context(), Vec3.atBottomCenterOf(ground), 0.3, STEP_TICKS,
+                        "走到船边", true);
                 step = Step.WAIT_STILL;
                 stepStart = now;
                 yield ActionStatus.progressed();

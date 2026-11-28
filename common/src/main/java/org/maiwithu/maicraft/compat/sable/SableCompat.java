@@ -51,6 +51,8 @@ public final class SableCompat extends CompatModule implements StructureReads {
         registry.serverRead(this, FORCES_OPERATION, 1);
         // 停稳的结构上施工（machine_build 指 s#）：读格、上船或站到船边去够、按结构的轴放、对着结构上的格点和挖。
         registry.structureWorksites(this, services -> new SableWorksites(this, services));
+        // 通用方块交互（use 按坐标或标签找坐垫、开关门等）：把物理结构子世界里的方块查找、靠近与第一人称瞄准接进通用交互。
+        registry.subWorldBlockAccess(this, services -> new SableSubWorldBlocks(this, services));
     }
 
     /** 和一个区域沾边的物理结构；见 {@link SableStructures#near}。 */

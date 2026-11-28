@@ -11,8 +11,12 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
@@ -146,7 +150,11 @@ final class DeckMode implements TravelMode {
                         landing -> BlockPassability.isDryStandable(level, landing) && !touches(hull, landing));
                 if (found.isEmpty()) continue;
                 BlockPos landing = found.get();
-                double cost = cell.world().distanceTo(player.position()) + (ground.getY() - landing.getY());
+                // 从甲板迈到地面格之间被船舷、栏杆或世界方块挡住时不能选作下船点，避免直走顶死。
+                if (!clearStep(hull, level, cell.world(), Vec3.atBottomCenterOf(landing))) continue;
+                double stepDist = Math.hypot(cell.world().x - (landing.getX() + 0.5),
+                        cell.world().z - (landing.getZ() + 0.5));
+                double cost = cell.world().distanceTo(player.position()) + (ground.getY() - landing.getY()) + stepDist;
                 if (best == null || cost < best.cost()) best = new Pair(cell, landing, cost);
             }
         }
@@ -176,7 +184,12 @@ final class DeckMode implements TravelMode {
                 double rise = cell.world().y - stand.getY();
                 lowest = Math.min(lowest, rise);
                 if (rise > 1.05) continue;
-                double cost = Math.sqrt(stand.distSqr(player.blockPosition())) + cell.world().distanceTo(toward) * weight;
+                // 跨步路线被船舷、栏杆或世界墙挡住的甲板格直接排除，只选真正能一步迈上去的开放船边。
+                if (!clearStep(hull, level, Vec3.atBottomCenterOf(stand), cell.world())) continue;
+                double stepDist = Math.hypot(cell.world().x - (stand.getX() + 0.5),
+                        cell.world().z - (stand.getZ() + 0.5));
+                double cost = Math.sqrt(stand.distSqr(player.blockPosition())) + stepDist
+                        + cell.world().distanceTo(toward) * weight;
                 if (best == null || cost < best.cost()) best = new Pair(cell, stand, cost);
             }
         }
@@ -227,6 +240,44 @@ final class DeckMode implements TravelMode {
         AABB body = new AABB(feet.getX() + 0.2, feet.getY(), feet.getZ() + 0.2, feet.getX() + 0.8, feet.getY() + 1.8,
                 feet.getZ() + 0.8);
         return hull.stream().anyMatch(body::intersects);
+    }
+
+    /**
+     * 纯函数：判断从 {@code fromFeet} 跨步到 {@code toFeet} 的直线走廊在跨步高度上是否被船体碰撞盒（船舷、栏杆、高船墙）挡住。
+     * 沿连线取三个中间采样点，以两格较高脚面略上方为脚底检查角色身体盒；普通平齐甲板位于脚面以下不会误拦。
+     */
+    static boolean clearStep(List<AABB> hull, Vec3 fromFeet, Vec3 toFeet) {
+        return clearStep(hull, null, fromFeet, toFeet);
+    }
+
+    /** 同上，并同步检查主世界方块碰撞盒，防止隔着岸边围栏或矮墙挑中假登乘点。 */
+    static boolean clearStep(List<AABB> hull, BlockGetter level, Vec3 fromFeet, Vec3 toFeet) {
+        double stepY = Math.max(fromFeet.y, toFeet.y) + 0.05;
+        for (double t : new double[]{0.25, 0.5, 0.75}) {
+            double x = fromFeet.x + (toFeet.x - fromFeet.x) * t;
+            double z = fromFeet.z + (toFeet.z - fromFeet.z) * t;
+            AABB swept = new AABB(x - 0.28, stepY, z - 0.28, x + 0.28, stepY + 1.75, z + 0.28);
+            if (hull.stream().anyMatch(swept::intersects)) return false;
+            if (level != null && collidesWorld(level, swept)) return false;
+        }
+        return true;
+    }
+
+    private static boolean collidesWorld(BlockGetter level, AABB box) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int x = Mth.floor(box.minX); x <= Mth.floor(box.maxX); x++) {
+            for (int y = Mth.floor(box.minY); y <= Mth.floor(box.maxY); y++) {
+                for (int z = Mth.floor(box.minZ); z <= Mth.floor(box.maxZ); z++) {
+                    cursor.set(x, y, z);
+                    VoxelShape shape = level.getBlockState(cursor).getCollisionShape(level, cursor, CollisionContext.empty());
+                    if (shape.isEmpty()) continue;
+                    for (AABB part : shape.toAabbs()) {
+                        if (part.move(x, y, z).intersects(box)) return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static Optional<SableStructures.Structure> holding(List<SableStructures.Structure> near, BlockPos to) {
