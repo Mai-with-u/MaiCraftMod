@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.interaction;
 
+import java.util.function.Function;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -9,6 +11,7 @@ import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.UseKeyPress;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 
 import org.maiwithu.maicraft.kernel.task.Action;
 
@@ -38,8 +41,13 @@ public final class Interactions {
 
     /** 右键一格方块（放置、开门、点火这类），生效与否按给定的确认条件核对。 */
     public AimAndInteract useBlock(BlockPos target, InteractionConfirmation confirmation) {
-        return new AimAndInteract(new InteractionTarget.BlockTarget(target), confirmation,
-                FirstPersonScene::of);
+        return useBlock(target, confirmation, FirstPersonScene::of);
+    }
+
+    /** 同上，支持自定义第一人称现场（如物理结构子世界方块：世界坐标转头、地块局部坐标发包）。 */
+    public AimAndInteract useBlock(BlockPos target, InteractionConfirmation confirmation,
+                                   Function<PlayerContext, FirstPersonScene> scenes) {
+        return new AimAndInteract(new InteractionTarget.BlockTarget(target), confirmation, scenes);
     }
 
     /**
@@ -57,16 +65,27 @@ public final class Interactions {
      * 右键一格，只等几刻看有没有反应：连着点抓传送带上跑着的东西时用，没点中马上点下一下，不等满一秒。
      */
     public AimAndInteract useBlockQuickly(BlockPos target, InteractionConfirmation confirmation) {
+        return useBlockQuickly(target, confirmation, FirstPersonScene::of);
+    }
+
+    /** 同上，支持自定义第一人称现场（如子世界方块连点）。 */
+    public AimAndInteract useBlockQuickly(BlockPos target, InteractionConfirmation confirmation,
+                                          Function<PlayerContext, FirstPersonScene> scenes) {
         return new AimAndInteract(new InteractionTarget.BlockTarget(target), AimAndInteract.Gesture.USE,
-                InteractionHand.MAIN_HAND, confirmation, FirstPersonScene::of, AimAndInteract.QUICK_CONFIRM_TICKS);
+                InteractionHand.MAIN_HAND, confirmation, scenes, AimAndInteract.QUICK_CONFIRM_TICKS);
     }
 
     /**
      * 点方块外形上朝 face 的那一面（放方块）：瞄准点在外形每个框朝这个方向的面上找，准星点中这一格、面朝对了才提交。
      */
     public AimAndInteract useBlockFace(BlockPos target, Direction face, InteractionConfirmation confirmation) {
-        return new AimAndInteract(InteractionTarget.BlockTarget.facing(target, face), confirmation,
-                FirstPersonScene::of);
+        return useBlockFace(target, face, confirmation, FirstPersonScene::of);
+    }
+
+    /** 同上，支持自定义第一人称现场（如子世界指定面交互）。 */
+    public AimAndInteract useBlockFace(BlockPos target, Direction face, InteractionConfirmation confirmation,
+                                       Function<PlayerContext, FirstPersonScene> scenes) {
+        return new AimAndInteract(InteractionTarget.BlockTarget.facing(target, face), confirmation, scenes);
     }
 
     /**
@@ -77,16 +96,36 @@ public final class Interactions {
         return new SneakingUse(useBlock(target, confirmation), sneak);
     }
 
+    /** 同上，支持自定义第一人称现场。 */
+    public SneakingUse useBlockSneaking(BlockPos target, HoldsSneak sneak, InteractionConfirmation confirmation,
+                                        Function<PlayerContext, FirstPersonScene> scenes) {
+        return new SneakingUse(useBlock(target, confirmation, scenes), sneak);
+    }
+
     /** 按住潜行快速右键一格方块，等潜行生效后按短确认窗核对。 */
     public SneakingUse useBlockQuicklySneaking(BlockPos target, HoldsSneak sneak,
                                                InteractionConfirmation confirmation) {
         return new SneakingUse(useBlockQuickly(target, confirmation), sneak);
     }
 
+    /** 同上，支持自定义第一人称现场。 */
+    public SneakingUse useBlockQuicklySneaking(BlockPos target, HoldsSneak sneak,
+                                               InteractionConfirmation confirmation,
+                                               Function<PlayerContext, FirstPersonScene> scenes) {
+        return new SneakingUse(useBlockQuickly(target, confirmation, scenes), sneak);
+    }
+
     /** 按住潜行点方块外形上朝 face 的那一面，等潜行生效后按指定面瞄准提交。 */
     public SneakingUse useBlockFaceSneaking(BlockPos target, Direction face, HoldsSneak sneak,
                                             InteractionConfirmation confirmation) {
         return new SneakingUse(useBlockFace(target, face, confirmation), sneak);
+    }
+
+    /** 同上，支持自定义第一人称现场。 */
+    public SneakingUse useBlockFaceSneaking(BlockPos target, Direction face, HoldsSneak sneak,
+                                            InteractionConfirmation confirmation,
+                                            Function<PlayerContext, FirstPersonScene> scenes) {
+        return new SneakingUse(useBlockFace(target, face, confirmation, scenes), sneak);
     }
 
     /**

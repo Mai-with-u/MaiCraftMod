@@ -23,7 +23,9 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ScanTargets;
@@ -45,11 +47,18 @@ final class LiveNearbySearcher implements SearchesNearby {
     private final BlockScanService scans;
     private final Supplier<PlayerContext> context;
     private final ScanTargets registered;
+    private final List<SubWorldBlockAccess> subWorldBlocks;
 
     LiveNearbySearcher(BlockScanService scans, Supplier<PlayerContext> context) {
+        this(scans, context, List.of());
+    }
+
+    LiveNearbySearcher(BlockScanService scans, Supplier<PlayerContext> context,
+                       List<SubWorldBlockAccess> subWorldBlocks) {
         this.scans = Objects.requireNonNull(scans, "scans");
         this.context = Objects.requireNonNull(context, "context");
         this.registered = new ScanTargets(scans);
+        this.subWorldBlocks = List.copyOf(Objects.requireNonNull(subWorldBlocks, "subWorldBlocks"));
     }
 
     @Override
@@ -70,10 +79,42 @@ final class LiveNearbySearcher implements SearchesNearby {
         List<BlockPos> hits = new ArrayList<>(result.hits());
         // 索引给的是这一片的命中：超出这次愿意找的范围的不算数。
         hits.removeIf(hit -> hit.distSqr(center) > (double) radius * radius);
-        // 由近到远问一遍要不要跳过（别人的东西），第一个不跳过的就是目标。
+        // 由近到远问一遍要不要跳过（别人的东西），第一个不跳过的就是主世界最近目标。
         hits.sort(Comparator.comparingDouble(hit -> hit.distSqr(center)));
-        Optional<BlockPos> nearest = hits.stream().filter(hit -> !skip.test(hit)).findFirst();
-        return new BlockResult(nearest, result.complete());
+        Optional<BlockPos> nearestWorld = hits.stream().filter(hit -> !skip.test(hit)).findFirst();
+        // 同步检索周围挂载物理结构子世界内的同类方块（如载具上的 #create:seats 坐垫），与主世界命中按距离择近。
+        Optional<SubWorldBlockAccess.SubWorldBlock> nearestSub = nearestInSubWorlds(center, radius,
+                state -> matchesTargets(state, targets), skip);
+        if (nearestSub.isPresent()) {
+            SubWorldBlockAccess.SubWorldBlock sub = nearestSub.get();
+            double subDistSq = sub.worldCell().distSqr(center);
+            if (nearestWorld.isEmpty() || subDistSq < nearestWorld.get().distSqr(center)) {
+                String blockId = BuiltInRegistries.BLOCK.getKey(sub.state().getBlock()).toString();
+                SubWorldHit hit = new SubWorldHit(sub.structureId(), sub.localCell(), sub.worldCell(), blockId);
+                return new BlockResult(Optional.of(sub.worldCell()), true, Optional.of(hit));
+            }
+        }
+        return new BlockResult(nearestWorld, result.complete());
+    }
+
+    private Optional<SubWorldBlockAccess.SubWorldBlock> nearestInSubWorlds(BlockPos center, int radius,
+            Predicate<BlockState> match, Predicate<BlockPos> skip) {
+        SubWorldBlockAccess.SubWorldBlock best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (SubWorldBlockAccess access : subWorldBlocks) {
+            Optional<SubWorldBlockAccess.SubWorldBlock> found = access.nearestBlock(center, radius, match, skip);
+            if (found.isEmpty()) continue;
+            double distSq = found.get().worldCell().distSqr(center);
+            if (distSq < bestDistSq) {
+                best = found.get();
+                bestDistSq = distSq;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private static boolean matchesTargets(BlockState state, Set<Block> targets) {
+        return targets.contains(state.getBlock());
     }
 
     @Override

@@ -71,6 +71,21 @@ final class UseSeams {
         /** 那一格方块的注册 ID；没加载为空。 */
         Optional<String> blockId(BlockPos cell);
 
+        /** 读取已落实方块目标此刻的真实方块 ID；子世界目标从对应物理结构地块读取，避免误读主世界空气。 */
+        default Optional<String> blockId(ResolvedTarget target) {
+            return blockId(target.cell());
+        }
+
+        /** 按主世界坐标反查挂载在此处的子世界方块（主世界该格是空气或未命中指定方块/标签时调用）。 */
+        default Optional<SearchesNearby.SubWorldHit> subWorldBlockAt(BlockPos cell, String blockOrTag) {
+            return Optional.empty();
+        }
+
+        /** 为物理结构子世界目标提供专用靠近动作（走上甲板或船边够得着的位置）；主世界目标或无联动时为空。 */
+        default Optional<Action> subWorldApproach(ResolvedTarget target, Permissions permissions) {
+            return Optional.empty();
+        }
+
         /** 那一格是不是空气（含洞穴空气、虚空空气）；没加载按真算。 */
         default boolean air(BlockPos cell) {
             return blockId(cell).map(id -> id.equals("minecraft:air")

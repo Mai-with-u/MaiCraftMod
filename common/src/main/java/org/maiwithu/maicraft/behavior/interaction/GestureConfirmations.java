@@ -3,13 +3,17 @@ package org.maiwithu.maicraft.behavior.interaction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
  * 按手势取确认条件：手上是什么、效果落在哪，决定这次右键怎样算生效。
@@ -35,6 +39,34 @@ public final class GestureConfirmations {
      */
     public static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
             InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore) {
+        return forGesture(confirmation, effectCell, hand, handBefore, targetBefore, menuIdBefore, null, null);
+    }
+
+    /**
+     * 同上，带上出手前角色骑乘实体编号：右键坐垫等不改方块、不开界面、不换手的座具方块时，
+     * 角色坐上去（骑乘实体变更）同样算确认生效。
+     */
+    public static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
+            InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
+            Integer vehicleIdBefore) {
+        return forGesture(confirmation, effectCell, hand, handBefore, targetBefore, menuIdBefore,
+                vehicleIdBefore, null);
+    }
+
+    /**
+     * 同上，支持自定义方块读取器（用于挂载在子世界里的方块）：方块状态变化从子世界读取而不是主世界，
+     * 同时覆盖界面打开、主手变化与骑乘实体变更（坐上子世界坐垫）。
+     */
+    public static InteractionConfirmation forSubWorldGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
+            InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
+            Integer vehicleIdBefore, Function<PlayerContext, BlockState> subWorldBlockReader) {
+        return forGesture(confirmation, effectCell, hand, handBefore, targetBefore, menuIdBefore,
+                vehicleIdBefore, subWorldBlockReader);
+    }
+
+    private static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
+            InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
+            Integer vehicleIdBefore, Function<PlayerContext, BlockState> blockReader) {
         List<InteractionConfirmation> checks = new ArrayList<>();
         switch (confirmation) {
             case HAND_BECOMES_FULL_BUCKET, HAND_EMPTIES_OR_FLUID_APPEARS ->
@@ -43,12 +75,14 @@ public final class GestureConfirmations {
             case OWN_USE_TAKES_EFFECT -> checks.add(InteractionConfirmation.heldItemChanged(hand, handBefore));
             case FIRE_APPEARS -> checks.add(InteractionConfirmation.ignitionWorldEffect(effectCell));
             case BLOCK_TURNS_INTO -> {
-                if (targetBefore != null) checks.add(InteractionConfirmation.blockChanged(effectCell, targetBefore));
+                if (targetBefore != null) checks.add(blockChanged(effectCell, targetBefore, blockReader));
             }
             case TARGET_OR_HAND_CHANGES -> {
-                if (targetBefore != null) checks.add(InteractionConfirmation.blockChanged(effectCell, targetBefore));
+                if (targetBefore != null) checks.add(blockChanged(effectCell, targetBefore, blockReader));
                 checks.add(InteractionConfirmation.menuChanged(menuIdBefore));
                 checks.add(InteractionConfirmation.heldItemChanged(hand, handBefore));
+                // 右键坐垫、椅子等座具方块时方块状态与主手均不变，角色新坐上载具实体即为生效证据。
+                checks.add(mountedNewVehicle(vehicleIdBefore));
             }
         }
         // 放置类（放船、放床这类放出去手上少一个或目标格变样的手势）：确认窗过期而证据一样都没出现，
@@ -58,5 +92,28 @@ public final class GestureConfirmations {
         InteractionConfirmation combined = checks.size() == 1
                 ? checks.getFirst() : InteractionConfirmation.anyOf(checks.toArray(new InteractionConfirmation[0]));
         return placement ? InteractionConfirmation.expiresAsNotApplied(combined) : combined;
+    }
+
+    private static InteractionConfirmation blockChanged(BlockPos cell, BlockState before,
+            Function<PlayerContext, BlockState> customReader) {
+        if (customReader == null) {
+            return InteractionConfirmation.blockChanged(cell, before);
+        }
+        return context -> {
+            BlockState live = customReader.apply(context);
+            if (live == null) return InteractionConfirmation.Verdict.PENDING;
+            return live.equals(before) ? InteractionConfirmation.Verdict.PENDING
+                    : InteractionConfirmation.Verdict.APPLIED;
+        };
+    }
+
+    // 右键座具类方块后服务端下发乘骑关系：当前坐骑存在且不同于出手前坐骑即确认坐上。
+    private static InteractionConfirmation mountedNewVehicle(Integer vehicleIdBefore) {
+        return context -> {
+            if (context.localPlayer() == null) return InteractionConfirmation.Verdict.PENDING;
+            Entity vehicle = context.localPlayer().getVehicle();
+            return vehicle != null && !Objects.equals(vehicle.getId(), vehicleIdBefore)
+                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+        };
     }
 }

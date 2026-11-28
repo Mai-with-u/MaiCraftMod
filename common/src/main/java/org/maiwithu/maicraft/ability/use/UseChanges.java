@@ -148,7 +148,7 @@ final class UseChanges {
         // 效果就在目标本身：持流体桶直倒进工作盆/炼药锅后主手变空桶，属于正常倒流体入目标方块，不当作拆解或未知加工容器。
         boolean directPourIntoTarget = interaction.gesture() == ItemUseAim.Gesture.POUR
                 && target.cell().equals(effect);
-        String now = world.blockId(target.cell()).orElse("未加载");
+        String now = world.blockId(target).orElse("未加载");
         boolean disassembled = !directPourIntoTarget && handConsumed && !gained.isEmpty();
         boolean placedIntoProcessor = !directPourIntoTarget && handConsumed && !disassembled
                 && now.equals(target.typeId()) && isUnknownProcessorBlock(world, facilities, target);

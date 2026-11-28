@@ -23,14 +23,25 @@ public interface SearchesNearby {
     EntityResult nearestEntity(String entityTypeId, BlockPos center, int radius, IntPredicate skip);
 
     /**
+     * 命中在挂载子世界里的一格方块：保留结构身份、地块局部格、世界参考格与方块注册 ID。
+     */
+    record SubWorldHit(String structureId, BlockPos localCell, BlockPos worldCell, String blockId) {}
+
+    /**
      * 一次方块搜索的结果。
      *
-     * @param found            找到的最近一格；没有或还没扫完时为空
+     * @param found            找到的最近一格（主世界坐标）；没有或还没扫完时为空
      * @param scannedComplete  范围内的已加载区域是否都扫完了
+     * @param subWorld         命中的方块位于物理结构子世界时附带结构定位；主世界方块为空
      */
-    record BlockResult(Optional<BlockPos> found, boolean scannedComplete) {
+    record BlockResult(Optional<BlockPos> found, boolean scannedComplete, Optional<SubWorldHit> subWorld) {
+        public BlockResult(Optional<BlockPos> found, boolean scannedComplete) {
+            this(found, scannedComplete, Optional.empty());
+        }
+
         public BlockResult {
             if (found == null) throw new IllegalArgumentException("found 不能为 null，用 Optional.empty()");
+            if (subWorld == null) throw new IllegalArgumentException("subWorld 不能为 null，用 Optional.empty()");
         }
     }
 

@@ -2,10 +2,12 @@
 package org.maiwithu.maicraft.ability.use;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -41,9 +43,12 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.interaction.RightClickMounts;
 import org.maiwithu.maicraft.behavior.interaction.SelfIgnitingBlocks;
+import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.StackKey;
+import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
  * 用东西的世界读数：每次都按这一刻的客户端现场回答，角色不在世界里或那一格没加载时如实给空。
@@ -52,14 +57,21 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     private final Supplier<PlayerContext> context;
     private final Supplier<Optional<NetworkStorage>> networkStorage;
+    private final List<SubWorldBlockAccess> subWorldBlocks;
 
     LiveUseWorld(Supplier<PlayerContext> context) {
-        this(context, Optional::empty);
+        this(context, Optional::empty, List.of());
     }
 
     LiveUseWorld(Supplier<PlayerContext> context, Supplier<Optional<NetworkStorage>> networkStorage) {
+        this(context, networkStorage, List.of());
+    }
+
+    LiveUseWorld(Supplier<PlayerContext> context, Supplier<Optional<NetworkStorage>> networkStorage,
+                 List<SubWorldBlockAccess> subWorldBlocks) {
         this.context = Objects.requireNonNull(context, "context");
         this.networkStorage = Objects.requireNonNull(networkStorage, "networkStorage");
+        this.subWorldBlocks = List.copyOf(Objects.requireNonNull(subWorldBlocks, "subWorldBlocks"));
     }
 
     @Override public String dimension() {
@@ -86,6 +98,53 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     @Override public Optional<String> blockId(BlockPos cell) {
         return state(cell).map(state -> BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+    }
+
+    @Override public Optional<String> blockId(ResolvedTarget target) {
+        if (!target.isSubWorld()) return blockId(target.cell());
+        for (SubWorldBlockAccess access : subWorldBlocks) {
+            Optional<SubWorldBlockAccess.SubWorldBlock> found = access.blockAtLocal(target.structureId(),
+                    target.localCell());
+            if (found.isPresent()) {
+                return Optional.of(BuiltInRegistries.BLOCK.getKey(found.get().state().getBlock()).toString());
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override public Optional<SearchesNearby.SubWorldHit> subWorldBlockAt(BlockPos cell, String blockOrTag) {
+        Predicate<BlockState> match = blockOrTag == null ? null : state -> matchesBlockSpec(state, blockOrTag);
+        for (SubWorldBlockAccess access : subWorldBlocks) {
+            Optional<SubWorldBlockAccess.SubWorldBlock> found = access.blockAtWorld(cell, match);
+            if (found.isEmpty()) continue;
+            SubWorldBlockAccess.SubWorldBlock block = found.get();
+            // 若调用方指定了 block/tag 筛选条件，必须确认命中的子世界方块确实符合筛选条件，避免点错结构上的其他方块。
+            if (match != null && !match.test(block.state())) continue;
+            String id = BuiltInRegistries.BLOCK.getKey(block.state().getBlock()).toString();
+            return Optional.of(new SearchesNearby.SubWorldHit(block.structureId(), block.localCell(),
+                    block.worldCell(), id));
+        }
+        return Optional.empty();
+    }
+
+    @Override public Optional<Action> subWorldApproach(ResolvedTarget target, Permissions permissions) {
+        if (!target.isSubWorld()) return Optional.empty();
+        for (SubWorldBlockAccess access : subWorldBlocks) {
+            Optional<Action> action = access.approach(target.structureId(), target.localCell(),
+                    target.face(), permissions);
+            if (action.isPresent()) return action;
+        }
+        return Optional.empty();
+    }
+
+    /** 校验一个方块状态是否匹配指定的方块 ID 或 #标签。 */
+    static boolean matchesBlockSpec(BlockState state, String blockOrTag) {
+        String spec = blockOrTag.toLowerCase(Locale.ROOT);
+        if (spec.startsWith("#")) {
+            ResourceLocation tagId = ResourceLocation.tryParse(spec.substring(1));
+            return tagId != null && state.is(TagKey.create(Registries.BLOCK, tagId));
+        }
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals(spec);
     }
 
     @Override public boolean air(BlockPos cell) {

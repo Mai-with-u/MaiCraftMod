@@ -749,7 +749,8 @@ public final class AbilityCatalog {
                 deps.guards()::protection, deps.guards().creatures(), shared.space(), deps.world().facilities(),
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), deps.compat().menuLayouts(),
                 deps.hands().digging(), deps.guards().othersNotice(), deps.guards().rareLootNotice(),
-                () -> shared.networks().stream().findFirst());
+                () -> shared.networks().stream().findFirst(),
+                deps.compat().subWorldBlockAccesses(shared.playerServices()));
     }
 
     /**

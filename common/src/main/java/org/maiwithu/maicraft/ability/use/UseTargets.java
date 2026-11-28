@@ -199,6 +199,9 @@ final class UseTargets {
         }
         SearchesNearby.BlockResult result = services.search().nearestBlock(input.block(), center, radius,
                 this::othersBlock);
+        if (result.subWorld().isPresent()) {
+            return subWorldBlock(result.subWorld().get(), input.block(), Pick.FOUND);
+        }
         if (result.found().isPresent()) {
             return block(result.found().get(), input.block(), Pick.FOUND);
         }
@@ -307,10 +310,19 @@ final class UseTargets {
         FOUND
     }
 
-    // 一格方块：没加载先走过去；给了 block 就核对那一格现在是不是它；不是点名的，圈地与结构保护区里的破坏/舀取不碰。
+    // 一格方块：没加载先走过去；若主世界是空气或不符合 block 要求，再查该处挂载的子世界物理结构；
+    // 给了 block 就核对那一格现在是不是它；不是点名的，圈地与结构保护区里的破坏/舀取不碰。
     private Lookup block(BlockPos cell, String label, Pick pick) {
         if (!services.world().loaded(cell)) {
             return travelTo(cell);
+        }
+        boolean worldAir = services.world().air(cell);
+        boolean worldMatches = input.block() == null ? !worldAir : services.world().blockIs(cell, input.block());
+        if (!worldMatches) {
+            Optional<SearchesNearby.SubWorldHit> subHit = services.world().subWorldBlockAt(cell, input.block());
+            if (subHit.isPresent()) {
+                return subWorldBlock(subHit.get(), label, pick);
+            }
         }
         String now = services.world().blockId(cell).orElse("minecraft:air");
         if (input.block() != null && !services.world().blockIs(cell, input.block())) {
@@ -318,6 +330,17 @@ final class UseTargets {
                     "目标应为 " + input.block() + "，" + cell.toShortString() + " 现在是 " + now, null));
         }
         ResolvedTarget target = ResolvedTarget.block(cell, now, label + " " + now + " " + cell.toShortString());
+        return finalizeBlockTarget(target, pick);
+    }
+
+    // 挂载在物理结构子世界上的方块：带上结构身份与地块局部格，沿用同一套保护核对。
+    private Lookup subWorldBlock(SearchesNearby.SubWorldHit hit, String label, Pick pick) {
+        ResolvedTarget target = ResolvedTarget.subWorldBlock(hit.structureId(), hit.localCell(), hit.worldCell(),
+                hit.blockId(), label + " " + hit.blockId() + " " + hit.worldCell().toShortString());
+        return finalizeBlockTarget(target, pick);
+    }
+
+    private Lookup finalizeBlockTarget(ResolvedTarget target, Pick pick) {
         if (pick != Pick.NAMED && guarded(target, pick == Pick.POINTED)) {
             // 说清是哪一路挡的（记住的区域、额外保护的地标），不只给一句笼统的。
             UseSeams.OthersThings others = services.others();

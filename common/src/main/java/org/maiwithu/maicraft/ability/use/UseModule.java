@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.behavior.interaction.BlockBreaking;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
+import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
@@ -141,7 +142,7 @@ public final class UseModule implements AbilityModule {
                 rareLootNotice, Optional::empty);
     }
 
-    /** 生产完整入口：同时接入网络存储，使空手点线缆终端自动对准面板并直接读取网络存货。 */
+    /** 生产入口：同时接入网络存储（未接入子世界方块交互时的兼容重载）。 */
     public static UseModule live(Supplier<PlayerContext> context, Interactions interactions, BringsPlayerClose close,
             ClientMovesToMainhand toMainhand, ItemNeeds needs, Supplier<Scene> scene, BlockScanService scans,
             ClientGameRefusals refusals, WalkTo walks, DropConfirmations confirmations, WorldMemory memory,
@@ -149,14 +150,27 @@ public final class UseModule implements AbilityModule {
             FacilityKinds facilities, HoldsSneak sneak, MenuLayouts layouts, Supplier<BlockBreaking> diggings,
             OthersThingsNotice othersNotice, RareLootNotice rareLootNotice,
             Supplier<Optional<NetworkStorage>> networkStorage) {
+        return live(context, interactions, close, toMainhand, needs, scene, scans, refusals, walks, confirmations,
+                memory, protection, creatures, space, facilities, sneak, layouts, diggings, othersNotice,
+                rareLootNotice, networkStorage, List.of());
+    }
+
+    /** 生产完整入口：同时接入网络存储与物理结构子世界方块交互，使通用 use 透明支持子世界内的坐垫与方块。 */
+    public static UseModule live(Supplier<PlayerContext> context, Interactions interactions, BringsPlayerClose close,
+            ClientMovesToMainhand toMainhand, ItemNeeds needs, Supplier<Scene> scene, BlockScanService scans,
+            ClientGameRefusals refusals, WalkTo walks, DropConfirmations confirmations, WorldMemory memory,
+            Supplier<Protection> protection, ReadsCreatureSituation creatures, InventorySpace space,
+            FacilityKinds facilities, HoldsSneak sneak, MenuLayouts layouts, Supplier<BlockBreaking> diggings,
+            OthersThingsNotice othersNotice, RareLootNotice rareLootNotice,
+            Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks) {
         return new UseModule(new UseServices(
-                new LiveUseWorld(context, networkStorage),
-                new LiveUseInteractions(interactions, sneak, context, networkStorage),
+                new LiveUseWorld(context, networkStorage, subWorldBlocks),
+                new LiveUseInteractions(interactions, sneak, context, networkStorage, subWorldBlocks),
                 close,
                 new LiveHandPreparation(toMainhand, context),
                 needs,
                 new LiveSeenResolver(scene),
-                new LiveNearbySearcher(scans, context),
+                new LiveNearbySearcher(scans, context, subWorldBlocks),
                 new UseSeams.ReadsGameRefusal() {
                     @Override public Optional<String> latestMessage() {
                         return refusals.latestMessage();

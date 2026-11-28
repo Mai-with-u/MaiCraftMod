@@ -345,6 +345,11 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     // 靠近：方块按格子、实体按它此刻的包围盒；实体已经不在了就是目标没了。
     // 写告示牌时目标带上"只站正面那一侧"，站位候选由站位判断按它筛，不再站到背面去写。
     private Next<Phase> approach() {
+        // 子世界目标由物理结构自己的靠近动作（走上甲板或船边够得着处）接近，不对主世界空气格寻路。
+        if (target.isSubWorld()) {
+            Optional<Action> sub = services.world().subWorldApproach(target, input.permissions());
+            if (sub.isPresent()) return goWith(Phase.APPROACH, sub.get(), "靠近结构上的目标");
+        }
         Optional<ApproachTarget> shape = services.world().approachTarget(target, input.writesText(), input.sneak());
         if (shape.isEmpty()) {
             return stop(Problem.of(Problem.Kind.TARGET_GONE, target.describe() + " 已经不在了", "重新 observe"));

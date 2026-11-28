@@ -2,9 +2,11 @@
 package org.maiwithu.maicraft.ability.use;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -23,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import org.maiwithu.maicraft.behavior.acquire.mining.NaturalBlocks;
 import org.maiwithu.maicraft.behavior.interaction.AimAndInteract;
 import org.maiwithu.maicraft.behavior.interaction.BlockRightClickBehavior;
+import org.maiwithu.maicraft.behavior.interaction.FirstPersonScene;
 import org.maiwithu.maicraft.behavior.interaction.SelfIgnitingBlocks;
 import org.maiwithu.maicraft.behavior.interaction.GestureConfirmations;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
@@ -30,6 +33,7 @@ import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.interaction.SneakingUse;
 import org.maiwithu.maicraft.behavior.interaction.SustainedUse;
+import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.game.interaction.EntityUseConfirmation;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
@@ -54,21 +58,28 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
     private final HoldsSneak sneak;
     private final Supplier<PlayerContext> context;
     private final Supplier<Optional<NetworkStorage>> networkStorage;
+    private final List<SubWorldBlockAccess> subWorldBlocks;
 
     LiveUseInteractions(Interactions interactions, Supplier<PlayerContext> context) {
-        this(interactions, null, context, Optional::empty);
+        this(interactions, null, context, Optional::empty, List.of());
     }
 
     LiveUseInteractions(Interactions interactions, HoldsSneak sneak, Supplier<PlayerContext> context) {
-        this(interactions, sneak, context, Optional::empty);
+        this(interactions, sneak, context, Optional::empty, List.of());
     }
 
     LiveUseInteractions(Interactions interactions, HoldsSneak sneak, Supplier<PlayerContext> context,
             Supplier<Optional<NetworkStorage>> networkStorage) {
+        this(interactions, sneak, context, networkStorage, List.of());
+    }
+
+    LiveUseInteractions(Interactions interactions, HoldsSneak sneak, Supplier<PlayerContext> context,
+            Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks) {
         this.interactions = Objects.requireNonNull(interactions, "interactions");
         this.sneak = sneak;
         this.context = Objects.requireNonNull(context, "context");
         this.networkStorage = Objects.requireNonNull(networkStorage, "networkStorage");
+        this.subWorldBlocks = List.copyOf(Objects.requireNonNull(subWorldBlocks, "subWorldBlocks"));
     }
 
     @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign) {
@@ -100,6 +111,9 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
         }
         if (target.isEntity()) {
             return onEntity(current.level(), player, target, held, gesture, menuBefore);
+        }
+        if (target.isSubWorld()) {
+            return onSubWorldBlock(player, target, sneakUse, handBefore, held, gesture, menuBefore);
         }
         return onBlock(current.level(), player, target, writesSign, sneakUse, handBefore, held, gesture, menuBefore);
     }
@@ -152,8 +166,10 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
             return new UseSeams.Built.CannotAim(whyNoAim(gesture, target, nature, around));
         }
         ItemUseAim.Aim aim = planned.get();
+        Integer vehicleBefore = player.getVehicle() == null ? null : player.getVehicle().getId();
         var confirmation = GestureConfirmations.forGesture(aim.confirmation(), aim.effectCell(),
-                InteractionHand.MAIN_HAND, handBefore, level.getBlockState(aim.clickCell()), menuBefore);
+                InteractionHand.MAIN_HAND, handBefore, level.getBlockState(aim.clickCell()), menuBefore,
+                vehicleBefore);
         // 舀源格、对普通方块/空气倒水以及放船走「朝效果格使用手里的物品」；
         // 对工作盆、炼药锅等能直接通过方块右键接收流体的方块倒水时，必须走方块右键本身，严禁往外侧邻格泼水。
         boolean useToward = usesHeldItemToward(gesture, around);
@@ -190,6 +206,63 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
                 : target.quick() ? interactions.useBlockQuickly(aim.clickCell(), confirmation)
                 : interactions.useBlock(aim.clickCell(), confirmation);
         return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, aim.effectCell());
+    }
+
+    // 对挂载在物理结构子世界上的方块用：从子世界地块读真实方块状态，经子世界第一人称现场（世界转头、局部发包）
+    // 复用同一套 AimAndInteract 与确认流水线，透明支持坐垫骑乘、开关门、按钮与控制件右键。
+    private UseSeams.Built onSubWorldBlock(LocalPlayer player, ResolvedTarget target, boolean sneakUse,
+            ItemStack handBefore, UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
+        SubWorldBlockAccess owner = null;
+        SubWorldBlockAccess.SubWorldBlock block = null;
+        Function<PlayerContext, FirstPersonScene> scene = null;
+        for (SubWorldBlockAccess access : subWorldBlocks) {
+            Optional<SubWorldBlockAccess.SubWorldBlock> found = access.blockAtLocal(target.structureId(),
+                    target.localCell());
+            if (found.isEmpty()) continue;
+            Optional<Function<PlayerContext, FirstPersonScene>> foundScene = access.scene(target.structureId());
+            if (foundScene.isEmpty()) continue;
+            owner = access;
+            block = found.get();
+            scene = foundScene.get();
+            break;
+        }
+        if (owner == null || block == null || scene == null) {
+            return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.TARGET_GONE,
+                    target.describe() + " 所在的物理结构已不在或方块已消失", "重新 observe"));
+        }
+        BlockPos local = block.localCell();
+        BlockState stateBefore = block.state();
+        ItemUseAim.CellNature nature = natureOf(stateBefore);
+        boolean acceptsFluid = gesture == ItemUseAim.Gesture.POUR && held != null
+                && acceptsFluidDirectly(stateBefore, held.itemId(), sneakUse);
+        ItemUseAim.Around around = new ItemUseAim.Around(player.blockPosition(), Set.of(), Set.of(),
+                ItemUseAim.AboveCell.OPEN, SelfIgnitingBlocks.ignitesItself(stateBefore),
+                SelfIgnitingBlocks.alreadyLit(stateBefore), acceptsFluid);
+        Optional<ItemUseAim.Aim> planned = ItemUseAim.aim(gesture, local, nature, around, target.face());
+        if (planned.isEmpty()) {
+            return new UseSeams.Built.CannotAim(whyNoAim(gesture, target, nature, around));
+        }
+        ItemUseAim.Aim aim = planned.get();
+        Integer vehicleBefore = player.getVehicle() == null ? null : player.getVehicle().getId();
+        SubWorldBlockAccess reader = owner;
+        String structureId = target.structureId();
+        var confirmation = GestureConfirmations.forSubWorldGesture(aim.confirmation(), aim.effectCell(),
+                InteractionHand.MAIN_HAND, handBefore, stateBefore, menuBefore, vehicleBefore,
+                ctx -> reader.blockAtLocal(structureId, aim.effectCell())
+                        .map(SubWorldBlockAccess.SubWorldBlock::state).orElse(null));
+        Direction clickFace = resolvedClickFace(aim, local, target.face());
+        if (ItemUseAim.sneaksPastOffhandShield(gesture, player.getOffhandItem().is(Items.SHIELD))) {
+            SneakingUse use = clickFace != null
+                    ? interactions.useBlockFaceSneaking(local, clickFace, sneak, confirmation, scene)
+                    : target.quick() ? interactions.useBlockQuicklySneaking(local, sneak, confirmation, scene)
+                    : interactions.useBlockSneaking(local, sneak, confirmation, scene);
+            return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
+        }
+        AimAndInteract use = clickFace != null
+                ? interactions.useBlockFace(local, clickFace, confirmation, scene)
+                : target.quick() ? interactions.useBlockQuickly(local, confirmation, scene)
+                : interactions.useBlock(local, confirmation, scene);
+        return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
     }
 
     /**
