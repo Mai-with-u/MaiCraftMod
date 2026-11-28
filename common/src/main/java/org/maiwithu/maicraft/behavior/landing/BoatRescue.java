@@ -143,7 +143,8 @@ public final class BoatRescue implements CatchesFall {
             fail("还没坐上船就落地了，伤害由游戏结算");
             return;
         }
-        if (submission.awaitingConfirmation() && !settle(context)) return;
+        // 只要还有未取走结算的放船或上船提交（含提交当刻同步达终态），先取走结论再推进阶段。
+        if (submission.hasPending() && !settle(context)) return;
         switch (phase) {
             case ITEM -> takeItem(context, player);
             case PLACE -> place(context, player);

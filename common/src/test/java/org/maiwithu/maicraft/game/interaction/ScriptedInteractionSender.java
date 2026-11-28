@@ -32,6 +32,11 @@ public final class ScriptedInteractionSender implements InteractionSender {
     public boolean retireCalled;
     public int settleItemUseCalled;
     public int releaseCalls;
+    /** 提交当刻立刻落定的同步终态（模拟 dropSelected / selectHotbar 当刻确认）；置 null 表示跨刻等待。 */
+    public PendingInteraction.Status immediateStatus;
+    public String immediateDetail = "";
+    /** 提交 dropSelected 时执行的副作用（例如同步清空主手物品）。 */
+    public Runnable onDrop = () -> {};
     /** 本刻不收：置真时一次性提交交回 null，模拟交互机会被占用或上一动作还在等确认。 */
     public boolean busyThisTick;
 
@@ -126,6 +131,22 @@ public final class ScriptedInteractionSender implements InteractionSender {
 
     @Override public PendingInteraction cancelMainHandUse(PlayerContext context, PendingInteraction pending) {
         throw new UnsupportedOperationException("替身没有实现这个入口");
+    }
+
+    @Override public PendingInteraction dropSelected(
+            PlayerContext context, ItemStack expectedSelected, boolean fullStack,
+            InteractionConfirmation confirmation, int timeoutTicks) {
+        // 本刻不收：交回 null，由调用方下一刻再丢。
+        if (busyThisTick) return null;
+        PendingInteraction pending = new PendingInteraction(
+                PendingInteraction.Kind.DROP_SELECTED, context, timeoutTicks, 1, confirmation, null, null);
+        submissions.add(new Submission(pending.kind(), null, confirmation, timeoutTicks));
+        last = pending;
+        onDrop.run();
+        if (immediateStatus != null) {
+            pending.finish(immediateStatus, immediateDetail);
+        }
+        return pending;
     }
 
     @Override public PendingInteraction selectHotbar(PlayerContext context, int slot, int timeoutTicks) {

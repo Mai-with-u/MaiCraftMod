@@ -122,7 +122,8 @@ final class BoatCrossingLeg implements TravelLeg {
             releaseKeys(live);
             return failed("划船途中人接回了角色，这一段停下", Problem.Kind.STUCK, null);
         }
-        if (boatPlacement.awaitingConfirmation()) {
+        // 放船提交未取走（含当刻同步达终态）时先结算，确保不会跳过阶段推进或卡住占位。
+        if (boatPlacement.hasPending()) {
             ActionStatus settled = settlePending(live);
             if (settled != null) return settled;
         }

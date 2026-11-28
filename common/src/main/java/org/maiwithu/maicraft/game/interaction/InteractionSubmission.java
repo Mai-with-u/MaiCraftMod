@@ -33,16 +33,23 @@ public final class InteractionSubmission {
     }
 
     /**
-     * 逐刻结算在途提交：确认条件给出了结论就取走并复位到未提交状态，返回该结论；
-     * 还在等、本刻没轮到或没有在途提交时返回 null。取走之前每刻原样返回 null，结论不丢。
+     * 逐刻结算在途提交：确认条件给出了结论（包含提交当刻同步到达终态的记录）就取走并复位到未提交状态，
+     * 返回该结论；还在等、本刻没轮到或没有在途提交时返回 null。取走之前每刻原样返回 null，结论不丢。
      */
     public PendingInteraction poll(PlayerContext context) {
-        if (pending == null || pending.terminal()) return null;
-        pending = context.interactionSender().poll(context, pending);
-        if (!pending.terminal()) return null;
+        if (pending == null) return null;
+        if (!pending.terminal()) {
+            pending = context.interactionSender().poll(context, pending);
+            if (!pending.terminal()) return null;
+        }
         PendingInteraction settled = pending;
         pending = null;
         return settled;
+    }
+
+    /** 还有没被调用方取走结算的提交记录（包含当刻同步已达终态的记录）时为真：驱动结算分支看它，不漏结同步终态。 */
+    public boolean hasPending() {
+        return pending != null;
     }
 
     /** 已交出去还没等到确认结论时为真：这时停下任务，结论会留在不确定里，由边界收尾处理。 */

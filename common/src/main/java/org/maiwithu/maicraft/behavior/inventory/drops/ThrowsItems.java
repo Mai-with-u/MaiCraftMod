@@ -92,7 +92,8 @@ public final class ThrowsItems implements Action {
         if (!player.isCurrent() || player.interactionSender() == null) {
             return ActionStatus.running();
         }
-        if (submission.awaitingConfirmation()) {
+        // 还有没取走结算的提交（含提交当刻同步达终态）时先结清，避免跳过扣数把已丢空的主手误判成缺料。
+        if (submission.hasPending()) {
             return awaitConfirmation(player);
         }
         if (batch != null) {
@@ -138,6 +139,8 @@ public final class ThrowsItems implements Action {
                         CONFIRM_TIMEOUT_TICKS));
         // 提交入口这一刻不收：东西留在手上，下一刻原样再交。
         if (submitted == null) return ActionStatus.running();
+        // 原生丢东西当刻就同步出结果时立刻取走结账，既扣减剩余数也腾空提交占位，不留到下一刻误判。
+        if (submitted.terminal()) return awaitConfirmation(player);
         return ActionStatus.progressed();
     }
 

@@ -94,6 +94,31 @@ class InteractionSubmissionTest {
     }
 
     @Test
+    void immediateTerminalSubmissionCanBePolledOnceAndResets() {
+        FakePlayerContext context = new FakePlayerContext(null);
+        ScriptedInteractionSender sender = new ScriptedInteractionSender();
+        sender.immediateStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
+        sender.immediateDetail = "当刻确认丢出";
+        context.sender = sender;
+        InteractionSubmission submission = new InteractionSubmission();
+        // 模拟 dropSelected 提交当刻就同步落定为 CONFIRMED_APPLIED：
+        // 不再处于等待远端确认状态，但仍有未取走结算的提交记录。
+        PendingInteraction submitted = submission.submit(context, c ->
+                sender.dropSelected(c, null, false, InteractionConfirmation.pending(), 20));
+        assertTrue(submitted != null && submitted.terminal());
+        assertFalse(submission.awaitingConfirmation());
+        assertTrue(submission.hasPending());
+        // 调用 poll 能取走同步终态并复位，之后可正常进行下一次提交。
+        PendingInteraction settled = submission.poll(context.nextTick());
+        assertSame(PendingInteraction.Status.CONFIRMED_APPLIED, settled.status());
+        assertFalse(submission.hasPending());
+        assertNull(submission.poll(context));
+        assertTrue(submission.submit(context, c ->
+                sender.dropSelected(c, null, false, InteractionConfirmation.pending(), 20)) != null);
+        assertEquals(2, sender.submissions.size());
+    }
+
+    @Test
     void taskBoundaryWithoutInFlightSubmissionDoesNothing() {
         FakePlayerContext context = new FakePlayerContext(null);
         ScriptedInteractionSender sender = new ScriptedInteractionSender();

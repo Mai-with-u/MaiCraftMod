@@ -213,9 +213,10 @@ public final class LandingRescue implements CatchesFall {
         if (settledAway(context, player)) return;
         if (!failed && item != null && !item.ready() && !prepareInFlight(context, player)) return;
         if (!failed) aim(context, player);
-        if (pending != null || placement.awaitingConfirmation()) {
+        // 只要还有未取走结算的放置或挖掘提交（含提交当刻同步达终态），先结算再往下走。
+        if (pending != null || placement.hasPending()) {
             settle(context);
-            if (pending != null || placement.awaitingConfirmation()) return;
+            if (pending != null || placement.hasPending()) return;
         }
         if (afterTouchdown(context, player)) return;
         if (!failed) trySubmit(context, player);
@@ -308,9 +309,9 @@ public final class LandingRescue implements CatchesFall {
             displacedStableTicks = 0;
             return false;
         }
-        if (pending != null || placement.awaitingConfirmation()) {
+        if (pending != null || placement.hasPending()) {
             settle(context);
-            if (pending != null || placement.awaitingConfirmation()) return true;
+            if (pending != null || placement.hasPending()) return true;
         }
         if (++displacedStableTicks >= dwell(context)) {
             if (item != null) item.abandon(context, "落到了别处");
@@ -447,11 +448,11 @@ public final class LandingRescue implements CatchesFall {
         }
     }
 
-    // 等放置或收回的确认：收回的挖掘逐刻推进（快到期先停手，没到接着挖），放置只等结论。
+    // 等放置或收回的确认：收回的挖掘逐刻推进（快到期先停手，没到接着挖），放置取走含同步终态的结论。
     void settle(PlayerContext context) {
         if (pending != null) {
             settleCleaning(context);
-        } else if (placement.awaitingConfirmation()) {
+        } else if (placement.hasPending()) {
             settlePlacement(context);
         }
     }
