@@ -160,7 +160,11 @@ final class CableMachinePartOps implements Ae2DeviceOps {
                         cached.map(v -> v.lastRequest() == null || v.lastRequest().isEmpty()
                                 ? "ready" : v.lastRequest()).orElse("ready"),
                         List.of(),
-                        "完整编码请求 JSON：{mode, inputs, outputs, substitute, substitute_fluids, stonecutting_recipe}"));
+                        "完整编码请求 JSON：必填 mode（crafting / processing / smithing / stonecutting）；"
+                                + "crafting 模式 inputs 为 3×3 九宫格按行排列的槽位数组（最多 9 项，空位填 null 或 \"\"），outputs 可省略；"
+                                + "processing 模式支持物品/流体/化学品与超 64 数量且 outputs[0] 必填；"
+                                + "smithing 需依次填 3 项 inputs；stonecutting 需填 stonecutting_recipe；"
+                                + "可选 substitute / substitute_fluids"));
     }
 
     static List<MachineSetting> accessSettings(Optional<Ae2MachineCache.AccessCache> cached) {
@@ -199,6 +203,12 @@ final class CableMachinePartOps implements Ae2DeviceOps {
         String localKey = fullKey.substring(dot + 1);
         String partId = partIdAt(host, side, services);
         if (partId == null) return Optional.empty();
+        return changePart(host, side, partId, localKey, value, permissions, services);
+    }
+
+    /** 按已知部件类型路由单面设置项修改（包内可离线直测参数解析错误透传与未知键隔离）。 */
+    Optional<Action> changePart(BlockPos host, Direction side, String partId, String localKey, String value,
+            Permissions permissions, PlayerServices services) {
         return switch (partId) {
             case ENCODING_TERMINAL -> changeEncoding(host, side, localKey, value, permissions, services);
             case ACCESS_TERMINAL -> changeAccess(host, side, localKey, value, permissions, services);
@@ -211,23 +221,32 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             Permissions permissions, PlayerServices services) {
         if ("encode_pattern".equals(localKey)) {
             PatternEncodingRequest.ParseResult parsed = PatternEncodingRequest.parse(value);
-            if (!parsed.ok()) return Optional.empty();
+            // 合法配置键但参数解析失败时，返回立即以 INVALID_PARAMETER 失败的动作，把具体原因透传给调用方而非吞成 UNSUPPORTED。
+            if (!parsed.ok()) return Optional.of(invalidParameter(parsed.error()));
             return Optional.of(PatternEncodingAction.encode(host, side, parsed.request(), value,
                     compat, reads, cache, services, permissions));
         }
         if ("encode_mode".equals(localKey)) {
-            String normalized = PatternEncodingRequest.normalizeMode(value);
-            if (!PatternEncodingRequest.MODES.contains(normalized)) return Optional.empty();
+            String normalized = value == null ? "" : PatternEncodingRequest.normalizeMode(value);
+            if (!PatternEncodingRequest.MODES.contains(normalized)) {
+                return Optional.of(invalidParameter("encode_mode 取值不对：" + value
+                        + "；可选值：" + String.join(" / ", PatternEncodingRequest.MODES)));
+            }
             return Optional.of(PatternEncodingAction.singleSetting(host, side, localKey, normalized,
                     compat, reads, cache, services, permissions));
         }
         if ("substitute".equals(localKey) || "substitute_fluids".equals(localKey)) {
-            String lower = value.toLowerCase(Locale.ROOT);
-            if (!BOOL_VALUES.contains(lower)) return Optional.empty();
+            String lower = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            if (!BOOL_VALUES.contains(lower)) {
+                return Optional.of(invalidParameter(localKey + " 取值不对：" + value + "；可选值：true / false"));
+            }
             return Optional.of(PatternEncodingAction.singleSetting(host, side, localKey, lower,
                     compat, reads, cache, services, permissions));
         }
-        if ("stonecutting_recipe".equals(localKey) && !value.isBlank()) {
+        if ("stonecutting_recipe".equals(localKey)) {
+            if (value == null || value.isBlank()) {
+                return Optional.of(invalidParameter("stonecutting_recipe 不能为空，需填写切石配方 ID"));
+            }
             return Optional.of(PatternEncodingAction.singleSetting(host, side, localKey, value.trim(),
                     compat, reads, cache, services, permissions));
         }
@@ -237,8 +256,11 @@ final class CableMachinePartOps implements Ae2DeviceOps {
     private Optional<Action> changeAccess(BlockPos host, Direction side, String localKey, String value,
             Permissions permissions, PlayerServices services) {
         if ("show_providers".equals(localKey)) {
-            String normalized = value.toLowerCase(Locale.ROOT);
-            if (!SHOW_PROVIDERS_VALUES.contains(normalized)) return Optional.empty();
+            String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            if (!SHOW_PROVIDERS_VALUES.contains(normalized)) {
+                return Optional.of(invalidParameter("show_providers 取值不对：" + value
+                        + "；可选值：" + String.join(" / ", SHOW_PROVIDERS_VALUES)));
+            }
             return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
                     Ae2MenuActionSupport.openBlockOrPart(host, side, reads, services, permissions),
                     compat, "show_pattern_providers", normalized, 4,
@@ -249,7 +271,10 @@ final class CableMachinePartOps implements Ae2DeviceOps {
         }
         if ("put_pattern".equals(localKey)) {
             Optional<PatternAccessAction.PutTarget> parsed = PatternAccessAction.PutTarget.parse(value);
-            if (parsed.isEmpty()) return Optional.empty();
+            if (parsed.isEmpty()) {
+                return Optional.of(invalidParameter("put_pattern 格式不对：" + value
+                        + "；需要 <target_group_name>:<output_item_id>（例如 Furnace:minecraft:iron_ingot）"));
+            }
             return Optional.of(new PatternAccessAction(host, side, parsed.get(), value,
                     compat, reads, cache, services, permissions));
         }
@@ -262,12 +287,28 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             String outputId = localKey.substring("pattern.".length());
             boolean wantIn = "in".equalsIgnoreCase(value);
             boolean wantOut = "out".equalsIgnoreCase(value);
-            if (!wantIn && !wantOut) return Optional.empty();
+            if (!wantIn && !wantOut) {
+                return Optional.of(invalidParameter(localKey + " 取值不对：" + value + "；可选值：in / out"));
+            }
             return Optional.of(new CablePatternSwapAction(host, side, outputId, wantIn,
                     Ae2MenuActionSupport.openBlockOrPart(host, side, reads, services, permissions),
                     compat, cache));
         }
         return providerOps.changeProvider(host, side, localKey, value, permissions, services);
+    }
+
+    /** 合法设置项的参数格式或取值错误时立即以参数无效失败，不打开界面也不被上层误报成不支持。 */
+    private static Action invalidParameter(String message) {
+        Problem problem = Problem.of(Problem.Kind.INVALID_PARAMETER, message);
+        return new Action() {
+            @Override public ActionStatus tick(TickContext context) {
+                return ActionStatus.failed(problem);
+            }
+
+            @Override public String describe() {
+                return "校验样板终端参数";
+            }
+        };
     }
 
     /** 线缆版样板供应器放取样板动作：遍历全部 9 个样板槽而非写死槽 0，绝不顶掉已有其他样板。 */

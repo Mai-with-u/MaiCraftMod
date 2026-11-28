@@ -485,4 +485,63 @@ class PatternEncodingAndAccessTest {
         assertInstanceOf(ActionStatus.Done.class, status);
         assertEquals(List.of("chemical:mekanism:hydrogen:1000", "chemical:mekanism:oxygen:500"), wrappedCalls);
     }
+
+    @Test
+    void 样板编码与管理终端合法键参数错误透传INVALID_PARAMETER_未知键保持空() {
+        Ae2Compat compat = MachineTestFakes.compatWith(Ae2MenuSlots.NONE, Ae2Patterns.NONE, MachineTestFakes.emptyGrid());
+        Ae2MachineCache cache = new Ae2MachineCache();
+        Ae2MachineReads reads = new Ae2MachineReads() {};
+        PatternProviderOps providerOps = new PatternProviderOps(compat, reads, cache);
+        CableMachinePartOps ops = new CableMachinePartOps(compat, reads, cache, providerOps);
+        var services = MachineTestFakes.offlineServices();
+
+        // 1. encode_pattern 缺 mode：必须透传 INVALID_PARAMETER 并保留 PatternEncodingRequest.parse() 的具体提示。
+        var missingMode = ops.changePart(HOST, Direction.UP, CableMachinePartOps.ENCODING_TERMINAL,
+                "encode_pattern", "{\"inputs\":[\"minecraft:oak_planks\"]}", null, services).orElseThrow();
+        ActionStatus.Failed f1 = assertInstanceOf(ActionStatus.Failed.class, missingMode.tick(MachineTestFakes.emptyTick()));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, f1.problem().kind());
+        assertTrue(f1.problem().message().contains("缺少 mode"), f1.problem().message());
+
+        // crafting 模式超过 9 格输入也必须透传 INVALID_PARAMETER 并说明 3×3 九宫格格式。
+        var tooMany = ops.changePart(HOST, Direction.UP, CableMachinePartOps.ENCODING_TERMINAL,
+                "encode_pattern",
+                "{\"mode\":\"crafting\",\"inputs\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\"]}",
+                null, services).orElseThrow();
+        ActionStatus.Failed f1b = assertInstanceOf(ActionStatus.Failed.class, tooMany.tick(MachineTestFakes.emptyTick()));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, f1b.problem().kind());
+        assertTrue(f1b.problem().message().contains("3×3"), f1b.problem().message());
+
+        // 2. encode_mode 非法取值 -> INVALID_PARAMETER。
+        var badMode = ops.changePart(HOST, Direction.UP, CableMachinePartOps.ENCODING_TERMINAL,
+                "encode_mode", "smelting", null, services).orElseThrow();
+        ActionStatus.Failed f2 = assertInstanceOf(ActionStatus.Failed.class, badMode.tick(MachineTestFakes.emptyTick()));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, f2.problem().kind());
+        assertTrue(f2.problem().message().contains("encode_mode"), f2.problem().message());
+
+        // 3. substitute / substitute_fluids 非法布尔 -> INVALID_PARAMETER。
+        var badSub = ops.changePart(HOST, Direction.UP, CableMachinePartOps.ENCODING_TERMINAL,
+                "substitute", "yes", null, services).orElseThrow();
+        ActionStatus.Failed f3 = assertInstanceOf(ActionStatus.Failed.class, badSub.tick(MachineTestFakes.emptyTick()));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, f3.problem().kind());
+        assertTrue(f3.problem().message().contains("true / false"), f3.problem().message());
+
+        // 4. put_pattern 缺少冒号分隔 -> INVALID_PARAMETER。
+        var badPut = ops.changePart(HOST, Direction.UP, CableMachinePartOps.ACCESS_TERMINAL,
+                "put_pattern", "only_group_without_colon", null, services).orElseThrow();
+        ActionStatus.Failed f4 = assertInstanceOf(ActionStatus.Failed.class, badPut.tick(MachineTestFakes.emptyTick()));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, f4.problem().kind());
+        assertTrue(f4.problem().message().contains("put_pattern"), f4.problem().message());
+
+        // 5. 未知键仍返回空（上层按 UNSUPPORTED 处理），不混淆参数错与不支持。
+        assertTrue(ops.changePart(HOST, Direction.UP, CableMachinePartOps.ENCODING_TERMINAL,
+                "unknown_setting", "123", null, services).isEmpty());
+        assertTrue(ops.changePart(HOST, Direction.UP, CableMachinePartOps.ACCESS_TERMINAL,
+                "unknown_setting", "123", null, services).isEmpty());
+
+        // 6. encode_pattern 描述明确写出必填 mode 与 crafting 3×3 九宫格槽位数组格式。
+        String desc = CableMachinePartOps.encodingSettings(Optional.empty()).stream()
+                .filter(s -> "encode_pattern".equals(s.key()))
+                .findFirst().orElseThrow().description();
+        assertTrue(desc.contains("必填 mode") && desc.contains("3×3"), desc);
+    }
 }

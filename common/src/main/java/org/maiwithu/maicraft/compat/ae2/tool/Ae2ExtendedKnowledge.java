@@ -143,6 +143,7 @@ public final class Ae2ExtendedKnowledge implements KnowledgeSource {
 
                 ## 样板编码终端（`ae2:pattern_encoding_terminal`）
                 - 挂在 `ae2:cable_bus` 对应面的 `<side>.encode_mode`（`crafting` / `processing` / `smithing` / `stonecutting`）、`<side>.substitute`、`<side>.substitute_fluids`、`<side>.stonecutting_recipe` 与 `<side>.encode_pattern`。
+                - `<side>.encode_pattern` 接收 JSON 对象且必填 `mode`：`crafting` 模式的 `inputs` 为 3×3 九宫格按行排列的槽位数组（最多 9 项，空位填 `null` 或 `""`），`outputs` 可省略；`smithing` 需按序提供 3 项输入；`stonecutting` 需提供 `stonecutting_recipe`。
                 - 处理样板支持流体与超过 64 件的输入输出（0 号主产物必填）；切离 `processing` 会清空流体并把数量压回 1。
                 - **防洗样板纪律**：编码前先取出输出槽里已有的编码样板，且确认当前模式配方有效再编码；配方无效时发 `encode` 会把输出槽里的旧样板洗成空白样板。
 

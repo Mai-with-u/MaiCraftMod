@@ -100,6 +100,9 @@ record PatternEncodingRequest(String mode, List<SlotEntry> inputs, List<SlotEntr
             String stoneRecipe) {
         boolean anyInput = inputs.stream().anyMatch(entry -> !entry.isEmpty());
         if (!anyInput) return "样板编码请求至少需要 1 个非空输入项";
+        if ("crafting".equals(mode) && inputs.size() > 9) {
+            return "合成样板（crafting）的 inputs 最多 9 格（按 3×3 九宫格行优先排列，空位填 null 或 \"\"）";
+        }
         if ("processing".equals(mode)) {
             if (outputs.isEmpty() || outputs.getFirst().isEmpty()) {
                 return "处理样板（processing）的 0 号主产物输出槽必须非空";
