@@ -70,17 +70,24 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
     }
 
     /**
-     * 把背包指定那一格（0~35）上的东西弄到主手：同种的东西有好几件时拿的就是这一格的那件；主背包里的同样换进快捷栏的
-     * 空格再选中，不挤掉手里拿着的。那一格已经是选中的快捷栏格时给空（不用换）；格号不在主背包与快捷栏范围、
-     * 或那一格空着时也给空。
+     * 把背包或副手指定那一格（主背包与快捷栏 0~35，或副手 40）上的东西弄到主手：同种的东西有好几件时拿的就是这一格的那件；
+     * 主背包里的同样换进快捷栏的空格再选中，副手上的走原生副手交换，不挤掉手里拿着的。
+     * 那一格已经是选中的快捷栏格时给空（不用换）；格号不在允许范围或那一格空着时也给空。
      */
     public Optional<Action> actionToMainhandFrom(int sourceSlot, String what) {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null || sourceSlot < 0 || sourceSlot > LAST_MAIN_SLOT) {
+        if (context == null || context.localPlayer() == null) {
+            return Optional.empty();
+        }
+        boolean valid = (sourceSlot >= 0 && sourceSlot <= LAST_MAIN_SLOT) || sourceSlot == 40;
+        if (!valid) {
             return Optional.empty();
         }
         var inventory = context.localPlayer().getInventory();
-        if (sourceSlot == inventory.selected || inventory.getItem(sourceSlot).isEmpty()) return Optional.empty();
+        if (sourceSlot >= inventory.getContainerSize() || sourceSlot == inventory.selected
+                || inventory.getItem(sourceSlot).isEmpty()) {
+            return Optional.empty();
+        }
         return Optional.of(keepingHeld(inventory, sourceSlot, what));
     }
 
@@ -212,6 +219,11 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             return Optional.empty();
         }
         return Optional.of(new MoveAction(what, sourceSlot, hotbarSlot));
+    }
+
+    /** 副手换到主手时传给原生副手交换的快捷栏目标格（0..8，绝不能把副手格号 40 原样传进去）。 */
+    static int offhandSwapTarget(int selectedHotbar) {
+        return VanillaHotbar.swapTarget(selectedHotbar);
     }
 
     /** 主背包的格号范围（快捷栏之外、盔甲格之前）。 */
@@ -395,12 +407,13 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             return ActionStatus.running();
         }
 
-        // 副手交换：把选中的快捷栏格与副手对调，东西就到了选中的格；要世界画面空闲才能做。
+        // 副手交换：把当前选中的快捷栏格与副手对调，副手里的东西就到了主手格；要世界画面空闲才能做。
         private ActionStatus offhandSwap(PlayerContext player) {
             MenuActions actions = player.menuActions();
             if (menuPending == null) {
                 try {
-                    menuPending = actions.swapInventoryToOffhand(player, slot, STEP_TIMEOUT_TICKS);
+                    int targetHotbar = offhandSwapTarget(player.localPlayer().getInventory().selected);
+                    menuPending = actions.swapInventoryToOffhand(player, targetHotbar, STEP_TIMEOUT_TICKS);
                     stalledSince = Long.MIN_VALUE;
                 } catch (IllegalStateException busy) {
                     // 画面被占或角色正在用东西：下一刻再试，不硬抢；卡满期限从头再打算，再不行认输。
@@ -415,7 +428,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             if (menuPending.status() != PendingMenuAction.Status.CONFIRMED_APPLIED) {
                 return fail("副手交换没能确认：" + menuPending.detail());
             }
-            slot = player.localPlayer().getInventory().selected;
+            slot = offhandSwapTarget(player.localPlayer().getInventory().selected);
             menuPending = null;
             stage = Stage.SELECTING;
             return ActionStatus.running();

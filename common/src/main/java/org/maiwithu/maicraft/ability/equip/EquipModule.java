@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
+import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.player.ReadsEquipment;
@@ -145,12 +146,15 @@ public final class EquipModule implements AbilityModule {
         if (candidates.size() > 1) {
             return chooseAmong(step, slot, candidates);
         }
-        String itemId = candidates.getFirst();
-        // 目标栏位已经是同一件（按物品类型比，不看耐久与附魔）：直接完成。
-        boolean worn = equipment.slot(slot)
-                .map(stack -> stack.itemId().equals(itemId))
-                .orElse(false);
-        if (worn) {
+        return decideForItem(step, slot, candidates.getFirst());
+    }
+
+    // 定下要穿哪一件后再看目标栏位：不可损耗或已满耐久、或背包里没有剩余耐久更高的同类件才直接完成；
+    // 身上这件已损耗且背包里有更完好同类件时照常执行换装，由执行层按最高耐久精准挑格换上。
+    private StepDecision decideForItem(StepContext step, GearSlotName slot, String itemId) {
+        Optional<BackpackStack> current = equipment.slot(slot);
+        if (current.isPresent() && current.get().itemId().equals(itemId)
+                && !GearCandidates.hasBetterDurability(backpack, offhand, slot, itemId, current.get())) {
             return new StepDecision.Finish(TaskResult.done(
                     slot.paramName() + " 上已经是 " + itemId + "，不用再穿"));
         }
@@ -188,7 +192,7 @@ public final class EquipModule implements AbilityModule {
                 return new StepDecision.Finish(TaskResult.cancelled(
                         "没有从候选里选出一个：" + answer + "，这次不换了"));
             }
-            return new StepDecision.Run(new EquipInput(false, slot, candidates.get(picked), step.goal().permissions()));
+            return decideForItem(step, slot, candidates.get(picked));
         }
         return new StepDecision.Ask(new Question(Question.Reason.CHOOSE_ONE,
                 "身上有好几样能放进 " + slot.paramName() + " 的东西，穿哪个？",

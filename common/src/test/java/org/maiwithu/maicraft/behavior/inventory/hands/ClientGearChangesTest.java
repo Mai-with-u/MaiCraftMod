@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.SharedConstants;
@@ -93,6 +94,87 @@ class ClientGearChangesTest {
                 ActionStatus.Failed.class, action.tick(TickContext.of(80, current.get())));
         assertEquals(Problem.Kind.STUCK, failed.problem().kind());
         assertEquals(1, menus.swapSubmissions);
+    }
+
+    @Test
+    void picksHighestDurabilitySlotEvenWhenDamagedCopySitsEarlierInInventory() {
+        Inventory inventory = new Inventory(null);
+        // 0 号格放着卸下来的残血铁胸甲（剩 10 耐久），5 号格放着满血铁胸甲，12 号格放着半血铁胸甲。
+        ItemStack damaged = new ItemStack(Items.IRON_CHESTPLATE);
+        damaged.setDamageValue(damaged.getMaxDamage() - 10);
+        ItemStack half = new ItemStack(Items.IRON_CHESTPLATE);
+        half.setDamageValue(half.getMaxDamage() / 2);
+        ItemStack fresh = new ItemStack(Items.IRON_CHESTPLATE);
+        inventory.setItem(0, damaged);
+        inventory.setItem(5, fresh);
+        inventory.setItem(12, half);
+
+        assertEquals(OptionalInt.of(5),
+                ClientGearChanges.bestDurabilitySlot(inventory, "minecraft:iron_chestplate", GearSlotName.CHEST),
+                "靠前格位有残血旧甲时仍应精准选中满血新甲所在的 5 号格");
+
+        // 副手换盾牌同理：靠前残血盾牌不会遮蔽靠后满血盾牌，且目标为 OFFHAND 时不选副手自己（slot 40）。
+        ItemStack wornShield = new ItemStack(Items.SHIELD);
+        wornShield.setDamageValue(wornShield.getMaxDamage() - 5);
+        ItemStack freshShield = new ItemStack(Items.SHIELD);
+        inventory.setItem(1, wornShield);
+        inventory.setItem(14, freshShield);
+        inventory.offhand.set(0, new ItemStack(Items.SHIELD));
+        assertEquals(OptionalInt.of(14),
+                ClientGearChanges.bestDurabilitySlot(inventory, "minecraft:shield", GearSlotName.OFFHAND),
+                "穿往副手时只从主背包选最高耐久，不能选副手自己");
+        OffhandMenus menus = new OffhandMenus(inventory);
+        AtomicReference<PlayerContext> current = new AtomicReference<>(context(menus, 30));
+        ClientGearChanges gear = gearChanges(current, inventory);
+
+        Action action = gear.wear("minecraft:shield", GearSlotName.OFFHAND).orElseThrow();
+        assertInstanceOf(ActionStatus.Running.class, action.tick(TickContext.of(30, current.get())));
+        assertEquals(14, menus.lastSwappedSlot, "wear 应自动挑满血盾牌所在的 14 号格交换到副手，不抓 1 号格残血盾");
+    }
+
+    @Test
+    void mainhandExcludesSelectedSlotAndPicksOffhandWhenBetter() {
+        // 主手（selected=0）持 50/250 残血铁剑，副手（slot 40）持满血铁剑，背包无第三把：
+        // 目标为 MAINHAND 时必须排除主手自身 slot 0，精准选中副手 slot 40，并允许 wearFrom(40, MAINHAND)。
+        Inventory inventory = new Inventory(null);
+        inventory.selected = 0;
+        ItemStack damagedSword = new ItemStack(Items.IRON_SWORD);
+        damagedSword.setDamageValue(damagedSword.getMaxDamage() - 50);
+        inventory.setItem(0, damagedSword);
+        inventory.offhand.set(0, new ItemStack(Items.IRON_SWORD));
+
+        assertEquals(OptionalInt.of(ClientGearChanges.OFFHAND_INVENTORY_SLOT),
+                ClientGearChanges.bestDurabilitySlot(inventory, "minecraft:iron_sword", GearSlotName.MAINHAND),
+                "主手残血且副手满血时应排除主手自身并选中副手 40 号格");
+
+        OffhandMenus menus = new OffhandMenus(inventory);
+        AtomicReference<PlayerContext> current = new AtomicReference<>(context(menus, 40));
+        ClientGearChanges gear = gearChanges(current, inventory);
+        assertTrue(gear.wearFrom(ClientGearChanges.OFFHAND_INVENTORY_SLOT, GearSlotName.MAINHAND).isPresent(),
+                "wearFrom(40, MAINHAND) 必须允许从副手换到主手");
+        assertEquals(0, ClientMovesToMainhand.offhandSwapTarget(0),
+                "副手换到主手时原生交换必须以当前快捷栏格为目标，而不是把 40 传给 swapInventoryToOffhand");
+    }
+
+    @Test
+    void armorPrefersFreshOffhandOverDamagedMainBackpackCopy() {
+        // 头上残血时，主背包格 0 有更残的 30/165 破头盔，而副手（slot 40）拿着满血 165/165 头盔：
+        // 穿戴目标为 HEAD 时必须把副手 40 纳入耐久比较并选中 40，绝不把 0 号格更破的头盔顶到头上。
+        Inventory inventory = new Inventory(null);
+        ItemStack worseHelmet = new ItemStack(Items.IRON_HELMET);
+        worseHelmet.setDamageValue(worseHelmet.getMaxDamage() - 30);
+        inventory.setItem(0, worseHelmet);
+        inventory.offhand.set(0, new ItemStack(Items.IRON_HELMET));
+
+        assertEquals(OptionalInt.of(ClientGearChanges.OFFHAND_INVENTORY_SLOT),
+                ClientGearChanges.bestDurabilitySlot(inventory, "minecraft:iron_helmet", GearSlotName.HEAD),
+                "副手满血头盔应胜过主背包 0 号格的更残血头盔");
+
+        OffhandMenus menus = new OffhandMenus(inventory);
+        AtomicReference<PlayerContext> current = new AtomicReference<>(context(menus, 50));
+        ClientGearChanges gear = gearChanges(current, inventory);
+        assertTrue(gear.wearFrom(ClientGearChanges.OFFHAND_INVENTORY_SLOT, GearSlotName.HEAD).isPresent(),
+                "wearFrom(40, HEAD) 必须允许从副手换到主手再穿上头盔");
     }
 
     @Test

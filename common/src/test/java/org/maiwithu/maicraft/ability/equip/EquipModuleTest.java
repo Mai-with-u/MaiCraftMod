@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.param.ParseResult;
 import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,23 +90,68 @@ class EquipModuleTest {
         assertTrue(two instanceof StepDecision.Ask, two.toString());
     }
 
+    @Test
+    void 身上穿着残血旧甲且背包有满血新甲_放行换装不短路() {
+        BackpackStack wornDamaged = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 20, 240);
+        BackpackStack bagFresh = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 240, 240);
+        StepDecision decision = decideWithStacks(List.of(bagFresh),
+                slot -> slot == GearSlotName.CHEST ? Optional.of(wornDamaged) : Optional.empty(),
+                "{\"operation\":\"equip\",\"slot\":\"chest\",\"item\":\"minecraft:iron_chestplate\"}");
+        assertTrue(decision instanceof StepDecision.Run run
+                && ((EquipInput) run.input()).itemId().equals("minecraft:iron_chestplate"),
+                "身上残血且背包有更完好同款时必须进入换装，不能短路：" + decision);
+    }
+
+    @Test
+    void 身上已是满血同类甲_短路返回不用再穿() {
+        BackpackStack wornFresh = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 240, 240);
+        BackpackStack bagFresh = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 240, 240);
+        StepDecision decision = decideWithStacks(List.of(bagFresh),
+                slot -> slot == GearSlotName.CHEST ? Optional.of(wornFresh) : Optional.empty(),
+                "{\"operation\":\"equip\",\"slot\":\"chest\",\"item\":\"minecraft:iron_chestplate\"}");
+        assertTrue(decision instanceof StepDecision.Finish finish
+                && finish.result().status() == TaskResult.Status.DONE,
+                "全耐久同类装备无需重复穿戴：" + decision);
+    }
+
+    @Test
+    void 身上虽有损耗但背包只有更残同款_不徒劳换装() {
+        BackpackStack wornBetter = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 120, 240);
+        BackpackStack bagWorse = new BackpackStack("minecraft:iron_chestplate", 1, 1,
+                true, false, false, false, null, 40, 240);
+        StepDecision decision = decideWithStacks(List.of(bagWorse),
+                slot -> slot == GearSlotName.CHEST ? Optional.of(wornBetter) : Optional.empty(),
+                "{\"operation\":\"equip\",\"slot\":\"chest\",\"item\":\"minecraft:iron_chestplate\"}");
+        assertTrue(decision instanceof StepDecision.Finish finish
+                && finish.result().status() == TaskResult.Status.DONE,
+                "背包里没有比身上更完好的同款时无需换装：" + decision);
+    }
+
     private static void assertProblem(StepDecision decision, Problem.Kind kind) {
         assertTrue(decision instanceof StepDecision.Finish, decision.toString());
         assertEquals(kind, ((StepDecision.Finish) decision).result().problem().kind());
     }
 
     private static StepDecision decide(List<String> carried, String paramsJson) {
-        BackpackView backpack = new BackpackView() {
-            @Override public List<BackpackStack> stacks() {
-                return carried.stream().map(id -> new BackpackStack(id, 1, 1, true, false, false, false)).toList();
-            }
+        List<BackpackStack> stacks = carried.stream()
+                .map(id -> new BackpackStack(id, 1, 1, true, false, false, false))
+                .toList();
+        return decideWithStacks(stacks, slot -> Optional.empty(), paramsJson);
+    }
 
-            @Override public int usedSlots() { return carried.size(); }
+    private static StepDecision decideWithStacks(List<BackpackStack> stacks, ReadsEquipment worn, String paramsJson) {
+        BackpackView backpack = new BackpackView() {
+            @Override public List<BackpackStack> stacks() { return stacks; }
+            @Override public int usedSlots() { return stacks.size(); }
             @Override public int totalSlots() { return 36; }
         };
         OffhandContents offhand = Optional::empty;
-        ReadsEquipment nothingWorn = slot -> Optional.empty();
-        EquipModule module = new EquipModule(backpack, offhand, nothingWorn, FIT, Optional.empty(), Optional.empty(),
+        EquipModule module = new EquipModule(backpack, offhand, worn, FIT, Optional.empty(), Optional.empty(),
                 itemId -> TAGS.getOrDefault(itemId, Set.of()));
         ParseResult parsed = module.spec().paramSpecs().parse(JsonParser.parseString(paramsJson).getAsJsonObject());
         assertTrue(parsed.ok(), "参数应能解析：" + parsed.errors());

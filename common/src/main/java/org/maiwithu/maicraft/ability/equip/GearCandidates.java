@@ -9,6 +9,7 @@ import java.util.Set;
 
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.player.ReadsGearFit;
@@ -59,5 +60,29 @@ final class GearCandidates {
             if (match) types.add(itemId);
         }
         return List.copyOf(types);
+    }
+
+    /**
+     * 身上允许作为目标栏位候选的格位里，是否存在比当前已穿戴同类物品更完好（剩余耐久严格更高）的候选件：
+     * 身上这件不可损耗或已满耐久时不需要换；目标为副手时不再拿副手自己比较，目标为其他栏位时主背包与副手均参与比较。
+     */
+    static boolean hasBetterDurability(BackpackView backpack, OffhandContents offhand, GearSlotName targetSlot,
+            String itemId, BackpackStack worn) {
+        if (worn == null || !worn.itemId().equals(itemId) || !worn.damaged()) {
+            return false;
+        }
+        for (BackpackStack stack : backpack.stacks()) {
+            if (stack.itemId().equals(itemId) && stack.durability() > worn.durability()) {
+                return true;
+            }
+        }
+        if (targetSlot != GearSlotName.OFFHAND && offhand != null) {
+            Optional<BackpackStack> held = offhand.heldInOffhand();
+            if (held.isPresent() && held.get().itemId().equals(itemId)
+                    && held.get().durability() > worn.durability()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

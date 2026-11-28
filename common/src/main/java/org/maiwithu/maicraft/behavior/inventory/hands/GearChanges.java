@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.inventory.hands;
 
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -27,5 +28,14 @@ public interface GearChanges {
      */
     default Optional<Action> wearFrom(int inventorySlot, GearSlotName slot) {
         return Optional.empty();
+    }
+
+    /**
+     * 在当前允许作为来源的格位里挑出指定物品中剩余耐久最高的那一格格号（同耐久取靠前格）：
+     * 目标为主手时排除当前主手自身并纳入副手（40）；目标为护甲四格时纳入主背包（0~35）与副手（40）；
+     * 目标为副手时仅看主背包（0~35）。没有该物品或接缝读不到具体格号时为空。
+     */
+    default OptionalInt bestInventorySlotOf(String itemId, GearSlotName targetSlot) {
+        return OptionalInt.empty();
     }
 }

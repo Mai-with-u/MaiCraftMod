@@ -6,10 +6,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
+import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.player.ReadsEquipment;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -48,9 +50,10 @@ final class EquipTask extends PhasedTask<EquipTask.Phase> {
     private final List<GearSlotName> failedSlots = new ArrayList<>();
     /** 最近一次动作失败的原因：一个栏位都没弄成时整件事按它失败。 */
     private Problem lastFailure;
-    /** 当前动手的栏位，以及动手前栏位里是什么（卸下记账用）。 */
+    /** 当前动手的栏位，以及动手前栏位里是什么（卸下记账与同类换新甲验耐久用）。 */
     private GearSlotName currentSlot;
     private String wornAtStart;
+    private BackpackStack wornStackAtStart;
 
     EquipTask(EquipInput input, ReadsEquipment equipment, Optional<InventorySpace> space,
             Optional<GearChanges> gear) {
@@ -72,13 +75,19 @@ final class EquipTask extends PhasedTask<EquipTask.Phase> {
         }
         currentSlot = nextUnprocessedSlot().orElse(null);
         if (currentSlot == null) return null;
-        // 动手前抄下栏位里原来是什么，取下成功后变化记录有账可对。
-        wornAtStart = equipment.slot(currentSlot)
-                .map(stack -> stack.itemId())
-                .orElse(currentSlot.paramName());
-        return gear.flatMap(changes -> input.unequip()
-                        ? changes.takeOff(currentSlot)
-                        : changes.wear(input.itemId(), currentSlot))
+        // 动手前抄下栏位里原来是什么与耐久，卸下记账与残血换新甲核对都以它为准。
+        wornStackAtStart = equipment.slot(currentSlot).orElse(null);
+        wornAtStart = wornStackAtStart != null ? wornStackAtStart.itemId() : currentSlot.paramName();
+        return gear.flatMap(changes -> {
+                    if (input.unequip()) return changes.takeOff(currentSlot);
+                    // 穿上时按目标栏位语义定位剩余耐久最高的那一格（主手排除自身、非副手含副手 40），经 wearFrom 精准换上。
+                    OptionalInt bestSlot = changes.bestInventorySlotOf(input.itemId(), currentSlot);
+                    if (bestSlot.isPresent()) {
+                        Optional<Action> exact = changes.wearFrom(bestSlot.getAsInt(), currentSlot);
+                        if (exact.isPresent()) return exact;
+                    }
+                    return changes.wear(input.itemId(), currentSlot);
+                })
                 .orElse(null);
     }
 
@@ -139,16 +148,25 @@ final class EquipTask extends PhasedTask<EquipTask.Phase> {
                 recordUnconfirmed(new Change(Change.Kind.OTHER, wornAtStart, 1,
                         "从 " + slot.displayName() + " 取下的操作没能确认"));
             }
-        } else if (!empty && equipment.slot(slot).get().itemId().equals(input.itemId())) {
+        } else if (wornSatisfied(equipment.slot(slot))) {
             settled++;
             // 穿好的说法跟着动作词走：手部是"拿到了主手"，护甲是"穿在了 头上"。
             recordChange(new Change(Change.Kind.OTHER, input.itemId(), 1, input.wornNote(slot)));
         } else {
-            // 穿的动作做完了，栏位里却不是这件：没等到确认，不冒充穿上了。
+            // 穿的动作做完了，栏位里却不是这件（或残血换新甲后耐久没有提高）：没等到确认，不冒充穿上了。
             unconfirmedSlots.add(slot);
             recordUnconfirmed(new Change(Change.Kind.OTHER, input.itemId(), 1, input.unconfirmedNote(slot)));
         }
         return nextSlotOrSettle();
+    }
+
+    // 核对穿戴结果：目标栏位必须放着目标物品；若是给已损耗的同类装备换新甲，还要求剩余耐久确实比动手前更高。
+    private boolean wornSatisfied(Optional<BackpackStack> after) {
+        if (after.isEmpty() || !after.get().itemId().equals(input.itemId())) return false;
+        boolean replacingDamagedSame = wornStackAtStart != null
+                && wornStackAtStart.itemId().equals(input.itemId())
+                && wornStackAtStart.damaged();
+        return !replacingDamagedSame || after.get().durability() > wornStackAtStart.durability();
     }
 
     private Next<Phase> nextSlotOrSettle() {

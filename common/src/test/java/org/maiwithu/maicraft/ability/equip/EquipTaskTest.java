@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
@@ -45,6 +46,10 @@ class EquipTaskTest {
             slots.put(name, new BackpackStack(itemId, 1, 64, true, false, false, false));
         }
 
+        void put(GearSlotName name, String itemId, int durability, int maxDurability) {
+            slots.put(name, new BackpackStack(itemId, 1, 1, true, false, false, false, null, durability, maxDurability));
+        }
+
         void clear(GearSlotName name) {
             slots.remove(name);
         }
@@ -71,15 +76,44 @@ class EquipTaskTest {
         boolean wearSucceeds = true;
         /** 动作第一次 tick 就做完。 */
         boolean instant = true;
+        /** 穿完后给装备栏写入的剩余耐久；非负时模拟带耐久护甲换装。 */
+        int wornDurabilityAfter = -1;
+        int wornMaxDurabilityAfter = 240;
+        /** 模拟背包中最完好同类件所在格号；非负时验证 EquipTask 优先走 wearFrom。 */
+        int bestSlot = -1;
         /** 不为 null 时动作当场失败（界面没开上、那件没找到），带这个原因。 */
         Problem fails;
 
         StubGearChanges(FakeEquipment equipment) { this.equipment = equipment; }
 
+        @Override public OptionalInt bestInventorySlotOf(String itemId, GearSlotName targetSlot) {
+            return bestSlot >= 0 ? OptionalInt.of(bestSlot) : OptionalInt.empty();
+        }
+
+        @Override public Optional<Action> wearFrom(int inventorySlot, GearSlotName slot) {
+            calls.add("wearFrom:" + inventorySlot + ":" + slot.paramName());
+            return Optional.of(new GearAction(() -> {
+                if (wearSucceeds) {
+                    String item = slot == GearSlotName.MAINHAND ? SWORD : CHESTPLATE;
+                    if (wornDurabilityAfter >= 0) {
+                        equipment.put(slot, item, wornDurabilityAfter, wornMaxDurabilityAfter);
+                    } else {
+                        equipment.put(slot, item);
+                    }
+                }
+            }));
+        }
+
         @Override public Optional<Action> wear(String itemId, GearSlotName slot) {
             calls.add("wear:" + slot.paramName());
             return Optional.of(new GearAction(() -> {
-                if (wearSucceeds) equipment.put(slot, itemId);
+                if (wearSucceeds) {
+                    if (wornDurabilityAfter >= 0) {
+                        equipment.put(slot, itemId, wornDurabilityAfter, wornMaxDurabilityAfter);
+                    } else {
+                        equipment.put(slot, itemId);
+                    }
+                }
             }));
         }
 
@@ -273,5 +307,54 @@ class EquipTaskTest {
         assertEquals(Problem.Kind.INVENTORY_FULL, ((TickResult.Finished) result).result().problem().kind());
         // 贵重品没被丢掉：装备栏原样。
         assertTrue(equipment.slot(GearSlotName.HEAD).isPresent());
+    }
+
+    @Test
+    void 残血换满血_精准调用wearFrom并验明耐久提升才算完成() {
+        FakeEquipment equipment = new FakeEquipment();
+        equipment.put(GearSlotName.CHEST, CHESTPLATE, 15, 240);
+        StubGearChanges gear = new StubGearChanges(equipment);
+        gear.bestSlot = 5;
+        gear.wornDurabilityAfter = 240;
+
+        TickResult result = run(new EquipTask(new EquipInput(false, GearSlotName.CHEST, CHESTPLATE, null),
+                equipment, Optional.empty(), Optional.of(gear)), 10);
+        TaskResult done = ((TickResult.Finished) result).result();
+        assertEquals(TaskResult.Status.DONE, done.status());
+        assertEquals(List.of("wearFrom:5:chest"), gear.calls, "必须按最高耐久格号走 wearFrom，不走泛化的 wear");
+        assertEquals(240, equipment.slot(GearSlotName.CHEST).orElseThrow().durability());
+    }
+
+    @Test
+    void 残血换新甲后身上仍是残血旧甲_按没能确认记录不冒充成功() {
+        FakeEquipment equipment = new FakeEquipment();
+        equipment.put(GearSlotName.CHEST, CHESTPLATE, 15, 240);
+        StubGearChanges gear = new StubGearChanges(equipment);
+        gear.bestSlot = 5;
+        // 模拟操作没换掉残血旧甲（栏位里仍是 15/240）。
+        gear.wornDurabilityAfter = 15;
+
+        TickResult result = run(new EquipTask(new EquipInput(false, GearSlotName.CHEST, CHESTPLATE, null),
+                equipment, Optional.empty(), Optional.of(gear)), 10);
+        TaskResult partial = ((TickResult.Finished) result).result();
+        assertEquals(TaskResult.Status.PARTIAL, partial.status());
+        assertTrue(!partial.unconfirmed().isEmpty(), "耐久未提升必须记入 unconfirmed");
+    }
+
+    @Test
+    void 主手残血且副手满血_精准调用副手40号格wearFrom完成换剑() {
+        FakeEquipment equipment = new FakeEquipment();
+        equipment.put(GearSlotName.MAINHAND, SWORD, 50, 250);
+        StubGearChanges gear = new StubGearChanges(equipment);
+        gear.bestSlot = 40;
+        gear.wornDurabilityAfter = 250;
+        gear.wornMaxDurabilityAfter = 250;
+
+        TickResult result = run(new EquipTask(new EquipInput(false, GearSlotName.MAINHAND, SWORD, null),
+                equipment, Optional.empty(), Optional.of(gear)), 10);
+        TaskResult done = ((TickResult.Finished) result).result();
+        assertEquals(TaskResult.Status.DONE, done.status());
+        assertEquals(List.of("wearFrom:40:mainhand"), gear.calls, "应精准选中副手 40 号格换到主手");
+        assertEquals(250, equipment.slot(GearSlotName.MAINHAND).orElseThrow().durability());
     }
 }

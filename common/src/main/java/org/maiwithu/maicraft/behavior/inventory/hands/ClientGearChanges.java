@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.behavior.inventory.hands;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -70,22 +71,77 @@ public final class ClientGearChanges implements GearChanges {
         this.inventories = Objects.requireNonNull(inventories);
     }
 
+    /** 副手在玩家物品栏里的编号：除穿到副手自身外，可作为主手与护甲的候选来源。 */
+    static final int OFFHAND_INVENTORY_SLOT = 40;
+
     @Override
     public Optional<Action> wear(String itemId, GearSlotName slot) {
         PlayerContext context = contexts.get();
         if (context == null) return Optional.empty();
         if (slot == GearSlotName.MAINHAND || slot == GearSlotName.OFFHAND
                 || armorInventorySlot(slot) > 0) {
-            return Optional.of(new WearAction(itemId, slot));
+            // 按目标栏位语义挑出允许来源中剩余耐久最高的那一格，避免抓到靠前的残血旧件或主手自身。
+            OptionalInt bestSlot = bestInventorySlotOf(itemId, slot);
+            return Optional.of(bestSlot.isPresent()
+                    ? new WearAction(itemId, slot, bestSlot.getAsInt())
+                    : new WearAction(itemId, slot));
         }
         return Optional.empty();
+    }
+
+    @Override
+    public OptionalInt bestInventorySlotOf(String itemId, GearSlotName targetSlot) {
+        PlayerContext context = contexts.get();
+        Inventory inventory = context == null ? null : inventories.apply(context);
+        return bestDurabilitySlot(inventory, itemId, targetSlot);
+    }
+
+    /**
+     * 按目标栏位语义从允许的来源格中挑出匹配指定物品 ID 且剩余耐久最高的那一格（纯判断，离线可测）：
+     * - 目标为主手（MAINHAND）时排除当前主手格（inventory.selected），防止选中自身空转；
+     * - 目标不是副手（OFFHAND）时把副手（40）纳入比较，副手耐久最高时直接返回 40 走副手换上，避免错抓主背包更残的旧件；
+     * - 不可损耗物品剩余耐久按 0 记，同耐久取靠前格。
+     */
+    static OptionalInt bestDurabilitySlot(Inventory inventory, String itemId, GearSlotName targetSlot) {
+        if (inventory == null || itemId == null || itemId.isBlank()) return OptionalInt.empty();
+        int size = inventory.getContainerSize();
+        int mainLimit = Math.min(35, size - 1);
+        int bestSlot = -1;
+        int bestRemaining = -1;
+        for (int slot = 0; slot <= mainLimit; slot++) {
+            if (targetSlot == GearSlotName.MAINHAND && slot == inventory.selected) continue;
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty() || !ItemMatch.matches(stack, itemId)) continue;
+            int remaining = remainingDurability(stack);
+            if (bestSlot < 0 || remaining > bestRemaining) {
+                bestSlot = slot;
+                bestRemaining = remaining;
+            }
+        }
+        if (targetSlot != GearSlotName.OFFHAND && size > OFFHAND_INVENTORY_SLOT) {
+            ItemStack offhand = inventory.getItem(OFFHAND_INVENTORY_SLOT);
+            if (!offhand.isEmpty() && ItemMatch.matches(offhand, itemId)) {
+                int remaining = remainingDurability(offhand);
+                if (bestSlot < 0 || remaining > bestRemaining) {
+                    bestSlot = OFFHAND_INVENTORY_SLOT;
+                    bestRemaining = remaining;
+                }
+            }
+        }
+        return bestSlot >= 0 ? OptionalInt.of(bestSlot) : OptionalInt.empty();
+    }
+
+    private static int remainingDurability(ItemStack stack) {
+        return stack.isDamageableItem() ? Math.max(0, stack.getMaxDamage() - stack.getDamageValue()) : 0;
     }
 
     @Override
     public Optional<Action> wearFrom(int inventorySlot, GearSlotName slot) {
         PlayerContext context = contexts.get();
         Inventory inventory = inventories.apply(context);
-        if (inventory == null || inventorySlot < 0 || inventorySlot > 35) {
+        boolean validSlot = (inventorySlot >= 0 && inventorySlot <= 35)
+                || (inventorySlot == OFFHAND_INVENTORY_SLOT && slot != GearSlotName.OFFHAND);
+        if (inventory == null || !validSlot || inventorySlot >= inventory.getContainerSize()) {
             return Optional.empty();
         }
         var stack = inventory.getItem(inventorySlot);
