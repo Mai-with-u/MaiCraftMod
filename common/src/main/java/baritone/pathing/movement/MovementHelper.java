@@ -183,6 +183,14 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     static Ternary canWalkThroughBlockState(BlockState state) {
+        return canWalkThroughBlockState(state, Baritone.settings().blocksToAvoid.value);
+    }
+
+    /**
+     * 按方块状态判定是否可穿行的纯函数重载：把配置避开名单显式传入，便于离线回归测试直接验证
+     * 梯子/藤蔓/脚手架/含水梯子等方块分类规则而不依赖完整 Minecraft 客户端启动。
+     */
+    static Ternary canWalkThroughBlockState(BlockState state, Collection<Block> blocksToAvoid) {
         Block block = state.getBlock();
         if (block instanceof AirBlock) {
             return YES;
@@ -196,7 +204,7 @@ public interface MovementHelper extends ActionCosts, Helper {
         if (block == Blocks.POWDER_SNOW) {
             return NO;
         }
-        if (Baritone.settings().blocksToAvoid.value.contains(block)) {
+        if (blocksToAvoid.contains(block)) {
             return NO;
         }
         if (block instanceof DoorBlock door) {
@@ -223,6 +231,11 @@ public interface MovementHelper extends ActionCosts, Helper {
         }
         if (block instanceof CauldronBlock) {
             return NO;
+        }
+        // 干梯子、藤蔓等贴墙可攀爬且无实心顶面的方块：虽有贴墙薄碰撞箱，角色身体仍可在格内上下穿行攀爬；
+        // 置于流体分支之后以确保含水梯子仍按流体规则检查，脚手架不在 isClimbable 内不会被误放行。
+        if (isClimbable(block)) {
+            return YES;
         }
         if (state.isPathfindable(PathComputationType.LAND)) {
             return MAYBE; // Partial mod shapes may advertise LAND pathfinding but still collide.
@@ -291,7 +304,7 @@ public interface MovementHelper extends ActionCosts, Helper {
                 || block == Blocks.TRIPWIRE
                 || block == Blocks.COBWEB
                 || block == Blocks.VINE
-                || block == Blocks.LADDER
+                || block instanceof LadderBlock
                 || block == Blocks.COCOA
                 || block instanceof AzaleaBlock
                 || block instanceof DoorBlock
@@ -468,16 +481,27 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     static Ternary canWalkOnBlockState(BlockState state) {
+        return canWalkOnBlockState(state,
+                Baritone.settings().allowWalkOnMagmaBlocks.value,
+                Baritone.settings().allowVines.value,
+                Baritone.settings().assumeWalkOnLava.value,
+                Baritone.settings().allowWalkOnBottomSlab.value);
+    }
+
+    /** 按方块状态判定是否可站立/攀爬支撑的纯函数重载，将配置开关显式传入以便离线测试。 */
+    static Ternary canWalkOnBlockState(BlockState state, boolean allowWalkOnMagmaBlocks,
+                                       boolean allowVines, boolean assumeWalkOnLava,
+                                       boolean allowWalkOnBottomSlab) {
         Block block = state.getBlock();
         if (state.isAir()) return NO;
-        if (block == Blocks.MAGMA_BLOCK && !Baritone.settings().allowWalkOnMagmaBlocks.value
+        if (block == Blocks.MAGMA_BLOCK && !allowWalkOnMagmaBlocks
                 || block == Blocks.BUBBLE_COLUMN || block == Blocks.HONEY_BLOCK) {
             return NO;
         }
         if (block instanceof AzaleaBlock) {
             return YES;
         }
-        if (block == Blocks.LADDER || (isClimbable(block) && Baritone.settings().allowVines.value)) { // TODO reconsider this
+        if (block instanceof LadderBlock || (isClimbable(block) && allowVines)) { // TODO reconsider this
             return YES;
         }
         if (block == Blocks.FARMLAND || block == Blocks.DIRT_PATH || block == Blocks.SOUL_SAND) {
@@ -495,11 +519,11 @@ public interface MovementHelper extends ActionCosts, Helper {
         if (isWater(state)) {
             return MAYBE;
         }
-        if (MovementHelper.isLava(state) && Baritone.settings().assumeWalkOnLava.value) {
+        if (MovementHelper.isLava(state) && assumeWalkOnLava) {
             return MAYBE;
         }
         if (block instanceof SlabBlock) {
-            if (!Baritone.settings().allowWalkOnBottomSlab.value) {
+            if (!allowWalkOnBottomSlab) {
                 if (state.getValue(SlabBlock.TYPE) != SlabType.BOTTOM) {
                     return YES;
                 }
@@ -661,7 +685,8 @@ public interface MovementHelper extends ActionCosts, Helper {
      * because movements can end/start on these blocks despite them not being canWalkOn.
      */
     static boolean isClimbable(Block block) {
-        return block == Blocks.LADDER
+        // 含原版及继承 LadderBlock 的模组贴墙梯子（不含带实心顶面的脚手架）。
+        return block instanceof LadderBlock
             || block == Blocks.VINE
             || block == Blocks.WEEPING_VINES
             || block == Blocks.WEEPING_VINES_PLANT

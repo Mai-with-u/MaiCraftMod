@@ -27,6 +27,7 @@ import com.google.common.collect.ImmutableSet;
 import java.util.Set;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class MovementDownward extends Movement {
@@ -65,7 +66,8 @@ public class MovementDownward extends Movement {
         }
         BlockState down = context.get(x, y - 1, z);
         Block downBlock = down.getBlock();
-        if (downBlock == Blocks.LADDER || downBlock == Blocks.VINE) {
+        // 脚下是原版或模组贴墙梯子、藤蔓时沿梯下行，按爬梯代价计算而非挖开脚下方块。
+        if (downBlock instanceof LadderBlock || downBlock == Blocks.VINE) {
             return LADDER_DOWN_ONE_COST;
         } else {
             // we're standing on it, while it might be block falling, it'll be air by the time we get here in the movement
