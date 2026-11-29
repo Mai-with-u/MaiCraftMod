@@ -78,29 +78,75 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
         Map<String, String> roles = new LinkedHashMap<>();
         String forward = "";
         for (Map.Entry<String, String> entry : settings.entrySet()) {
+            String rawKey = entry.getKey().trim();
             String value = entry.getValue().trim().toLowerCase(Locale.ROOT);
-            if (entry.getKey().trim().equals("forward")) {
+            if (rawKey.equals("forward")) {
                 if (!VehicleControls.AXES.contains(value)) {
                     return invalid("forward 写车头朝结构自己的哪根水平轴：" + String.join(" / ", VehicleControls.AXES));
                 }
                 forward = value;
-            } else if (entry.getKey().contains(":") || entry.getKey().contains("：")) {
+            } else if (isThrottleShorthand(rawKey)) {
                 if (!VehicleControls.ROLES.contains(value)) {
-                    return invalid("「" + entry.getKey() + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
+                    return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
                 }
-                roles.put(entry.getKey().trim(), value);
+                Optional<VehicleReader.View> view = vehicles.read(structure.get());
+                if (view.isEmpty()) {
+                    return invalid("读不到这辆载具（可能离得太远），没法按简写「" + rawKey + "」确定油门拉杆");
+                }
+                List<String> throttles = throttleControls(view);
+                if (throttles.isEmpty()) {
+                    return invalid("这辆载具上没有油门拉杆，不能把「" + rawKey + "」写进操纵表");
+                }
+                if (throttles.size() > 1) {
+                    return invalid("这辆载具上有 " + throttles.size() + " 台油门拉杆，请用规范名写明哪一台："
+                            + String.join("、", throttles));
+                }
+                roles.put(throttles.getFirst(), value);
+            } else if (rawKey.contains(":") || rawKey.contains("：")) {
+                if (!VehicleControls.ROLES.contains(value)) {
+                    return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
+                }
+                roles.put(normalizeControlKey(rawKey), value);
             } else {
-                return invalid("改载具的操纵表时，键写输入（例如 打字机:W，取自 machine_inspect 的 controls）或 forward，"
+                return invalid("改载具的操纵表时，键写输入（例如 打字机:W、油门:0,1,-2 或单台简写 油门，取自 machine_inspect 的 controls）或 forward，"
                         + "收到「" + entry.getKey() + "」");
             }
         }
         return new StepDecision.Run(new Input(structure.get(), seenId, roles, forward));
     }
 
-    /** 这一项是写操纵表的：键是输入（打字机:W，冒号全角半角都行）或 forward。 */
+    /** 这一项是写操纵表的：键是输入（打字机:W、油门:0,1,-2、单台简写 油门/油门拉杆/throttle，冒号全角半角都行）或 forward。 */
     static boolean controlsKey(String key) {
         String trimmed = key.trim();
-        return trimmed.equals("forward") || trimmed.contains(":") || trimmed.contains("：");
+        return trimmed.equals("forward") || trimmed.contains(":") || trimmed.contains("：")
+                || isThrottleShorthand(trimmed);
+    }
+
+    // 单台油门拉杆的简写形式。
+    private static boolean isThrottleShorthand(String key) {
+        String lower = key.trim().toLowerCase(Locale.ROOT);
+        return lower.equals("油门") || lower.equals("油门拉杆") || lower.equals("throttle");
+    }
+
+    // 读载具当前的油门拉杆规范名列表（形如 油门:x,y,z）。
+    private static List<String> throttleControls(Optional<VehicleReader.View> view) {
+        return view.map(found -> found.controls().stream()
+                .map(VehicleReader.Input::control)
+                .filter(name -> name.startsWith("油门:"))
+                .toList()).orElse(List.of());
+    }
+
+    // 油门拉杆带坐标写法统一成规范名 油门:x,y,z（去掉多余空格与全角冒号/逗号）；别的输入（如 打字机:W）原样保留。
+    private static String normalizeControlKey(String rawKey) {
+        int half = rawKey.indexOf(':');
+        int full = rawKey.indexOf('：');
+        int colon = half < 0 ? full : (full < 0 ? half : Math.min(half, full));
+        if (colon < 0) return rawKey;
+        String prefix = rawKey.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+        if (!prefix.equals("油门") && !prefix.equals("油门拉杆") && !prefix.equals("throttle")) return rawKey;
+        String[] parts = rawKey.substring(colon + 1).trim().split("[,，]");
+        if (parts.length != 3) return rawKey;
+        return "油门:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim();
     }
 
     private static StepDecision invalid(String why) {

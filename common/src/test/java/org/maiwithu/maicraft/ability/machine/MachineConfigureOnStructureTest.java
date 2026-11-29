@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +21,11 @@ import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.StructureWorksites;
+import org.maiwithu.maicraft.ability.vehicle.api.VehicleControls;
+import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.ReadsBlocks;
@@ -29,9 +33,11 @@ import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TickResult;
 
@@ -163,7 +169,49 @@ class MachineConfigureOnStructureTest {
     void 操纵表的键和机器设置的键分得开() {
         assertTrue(VehicleControlsTask.controlsKey("打字机:W"));
         assertTrue(VehicleControlsTask.controlsKey("打字机：空格"));
+        assertTrue(VehicleControlsTask.controlsKey("油门"));
+        assertTrue(VehicleControlsTask.controlsKey("油门拉杆"));
+        assertTrue(VehicleControlsTask.controlsKey("throttle"));
+        assertTrue(VehicleControlsTask.controlsKey("油门:0,1,-2"));
         assertTrue(VehicleControlsTask.controlsKey(" forward "));
         assertFalse(VehicleControlsTask.controlsKey("key.W"));
+        assertFalse(VehicleControlsTask.controlsKey("signal"));
+    }
+
+    @Test
+    void 操纵表油门简写单台自动归一化_多台报错列出规范名(@TempDir Path dir) {
+        VehicleControls controls = new VehicleControls(new DocumentStore(dir.resolve("world.db")), "w");
+        VehicleReader singleReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "car", true, List.of(),
+                        List.of(new VehicleReader.Input(
+                                "油门:0,1,-2", "直连红石", 0, List.of(), "power", "直连着模拟传动器")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles singleVehicles = new MachineVehicles(List.of(singleReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision decision = VehicleControlsTask.decide("s1", Map.of("油门", "power"), singleVehicles);
+        assertTrue(decision instanceof StepDecision.Run);
+        VehicleControlsTask.Input input = (VehicleControlsTask.Input) ((StepDecision.Run) decision).input();
+        assertEquals(Map.of("油门:0,1,-2", "power"), input.roles());
+
+        VehicleReader multiReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "car", true, List.of(),
+                        List.of(new VehicleReader.Input("油门:0,1,-2", "直连红石", 0, List.of(), "power", ""),
+                                new VehicleReader.Input("油门:2,1,-2", "直连红石", 0, List.of(), "lift", "")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles multiVehicles = new MachineVehicles(List.of(multiReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision rejected = VehicleControlsTask.decide("s1", Map.of("throttle", "power"), multiVehicles);
+        assertTrue(rejected instanceof StepDecision.Finish);
+        Problem problem = ((StepDecision.Finish) rejected).result().problem();
+        assertEquals(Problem.Kind.INVALID_PARAMETER, problem.kind());
+        assertTrue(problem.message().contains("油门:0,1,-2") && problem.message().contains("油门:2,1,-2"), problem.message());
+
+        MachineVehicles unreadable = new MachineVehicles(List.of(id -> Optional.empty()), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision missingView = VehicleControlsTask.decide("s1", Map.of("油门", "power"), unreadable);
+        assertTrue(missingView instanceof StepDecision.Finish);
+        Problem unreadableProblem = ((StepDecision.Finish) missingView).result().problem();
+        assertEquals(Problem.Kind.INVALID_PARAMETER, unreadableProblem.kind());
+        assertTrue(unreadableProblem.message().contains("读不到这辆载具"), unreadableProblem.message());
     }
 }

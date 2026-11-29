@@ -17,7 +17,7 @@ final class VehicleParts {
 
     /** 控制件：无线红石打字机、舵轮、油门拉杆。 */
     static final Set<String> CONTROLS = Set.of(StructureGeometry.TYPEWRITER,
-            "simulated:steering_wheel", "simulated:throttle_lever");
+            StructureGeometry.STEERING_WHEEL, StructureGeometry.THROTTLE_LEVER);
     /** 收端：机械动力的无线红石链路（切到接收），Simulated 的定向、调制无线红石接收器。 */
     static final Set<String> RECEIVERS = Set.of("create:redstone_link",
             "simulated:directional_linked_receiver", "simulated:modulating_linked_receiver");
@@ -105,6 +105,40 @@ final class VehicleParts {
         if (roles.size() > 1) return new Role(ROLE_UNKNOWN, "一个输入接了几样：" + named);
         if (!drives.isEmpty()) return new Role(ROLE_UNKNOWN, "收端旁边接着" + named + "，后面还连着什么要试按才知道");
         return new Role(ROLE_UNKNOWN, "收端旁边没有认得的执行件（可能隔着红石线或齿轮），要试按才知道");
+    }
+
+    /**
+     * 一台油门拉杆的角色：可直连执行件、也可经机械动力无线红石链路连到收端旁的执行件。
+     *
+     * @param hasDirect      油门拉杆自身或附着导体邻格上直接连着执行件
+     * @param hasTransmitter 油门拉杆邻格上连着无线红石发射端
+     * @param receivers      结构上同频收端数量
+     * @param drives         直连与无线收端旁边找到的全部执行件
+     */
+    static Role throttleRole(boolean hasDirect, boolean hasTransmitter, int receivers, Collection<String> drives) {
+        if (drives.isEmpty()) {
+            if (hasTransmitter && receivers == 0) {
+                return new Role(ROLE_UNKNOWN, "所连无线红石链路在结构上没有同频收端（也许遥控的是别处）");
+            }
+            if (receivers > 0) {
+                return new Role(ROLE_UNKNOWN, "收端旁边没有认得的执行件（可能隔着红石线或齿轮），要试推才知道");
+            }
+            return new Role(ROLE_UNKNOWN, "周围没有认得的执行件（可能隔着红石线或红石链路），要试推才知道");
+        }
+        Set<String> roles = new LinkedHashSet<>();
+        for (String drive : drives) {
+            if (POWER.contains(drive)) roles.add(ROLE_POWER);
+            else if (LIFT.contains(drive)) roles.add(ROLE_LIFT);
+            else if (STEER.contains(drive)) roles.add(ROLE_STEER);
+        }
+        String named = names(drives);
+        String via = hasDirect && receivers > 0 ? "直连与收端旁边接着" : hasDirect ? "直连着" : "收端旁边接着";
+        if (roles.size() == 1) {
+            String role = roles.iterator().next();
+            return new Role(role, via + named + (role.equals(ROLE_STEER) ? "；左右要试推才知道" : ""));
+        }
+        if (roles.size() > 1) return new Role(ROLE_UNKNOWN, "一个输入接了几样：" + named);
+        return new Role(ROLE_UNKNOWN, via + named + "，后面还连着什么要试推才知道");
     }
 
     /**
