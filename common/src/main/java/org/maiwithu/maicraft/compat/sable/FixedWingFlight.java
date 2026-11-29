@@ -53,9 +53,11 @@ final class FixedWingFlight {
     private final KeyMixer mixer;
     private final ThrottleOutputs throttleOutputs;
     private final SteeringWheelOutputs wheelOutputs;
+    private final ControllerOutputs controllerOutputs;
     private final Map<String, String> roles;
     private Map<BlockPos, Integer> lastThrottles = Map.of();
     private Map<BlockPos, Float> lastWheels = Map.of();
+    private ControllerOutputs.Frame lastControllers = ControllerOutputs.Frame.EMPTY;
     private final Vec3 destination;
     private final String forward;
     private final double span;
@@ -118,9 +120,24 @@ final class FixedWingFlight {
             Map<String, SteeringWheelOutputs.Binding> wheels, Map<String, String> roles,
             SableStructures.Structure ship, String forward, PilotSample start, Vec3 destination, double cruise,
             boolean water) {
+        this(keys, throttles, wheels, Map.of(), roles, ship, forward, start, destination, cruise, water);
+    }
+
+    /**
+     * @param keys        操纵表里走无线红石打字机的角色 → 键码
+     * @param throttles   操纵表里走油门拉杆的角色 → 拉杆地块格
+     * @param wheels      操纵表里走舵轮的角色 → 舵轮地块格与左右侧
+     * @param controllers 操纵表里走讲台遥控器或手持遥控器的角色 → 绑定
+     * @param roles       操纵表里的全部角色 → 输入，用于舵面检测与可用性判定
+     */
+    FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles,
+            Map<String, SteeringWheelOutputs.Binding> wheels, Map<String, ControllerControls.Binding> controllers,
+            Map<String, String> roles, SableStructures.Structure ship, String forward, PilotSample start,
+            Vec3 destination, double cruise, boolean water) {
         this.mixer = new KeyMixer(keys);
         this.throttleOutputs = new ThrottleOutputs(throttles);
         this.wheelOutputs = new SteeringWheelOutputs(wheels);
+        this.controllerOutputs = new ControllerOutputs(controllers);
         this.roles = Map.copyOf(roles);
         this.destination = destination;
         this.forward = forward;
@@ -172,6 +189,7 @@ final class FixedWingFlight {
         Map<String, Double> demands = demands(command);
         lastThrottles = throttleOutputs.tick(now, demands);
         lastWheels = wheelOutputs.tick(now, demands, wheelSpecs);
+        lastControllers = controllerOutputs.tick(now, demands);
         return mixer.tick(now, demands);
     }
 
@@ -185,12 +203,19 @@ final class FixedWingFlight {
         return lastWheels;
     }
 
-    /** 油门拉杆与舵轮在外部归零复位后清掉节流记录。 */
+    /** 这一刻应当按住的讲台或手持遥控器按键。 */
+    ControllerOutputs.Frame controllers() {
+        return lastControllers;
+    }
+
+    /** 油门拉杆、舵轮与讲台/手持遥控器在外部复位后清掉节流与累加器记录。 */
     void resetThrottles() {
         throttleOutputs.reset();
         lastThrottles = Map.of();
         wheelOutputs.reset();
         lastWheels = Map.of();
+        controllerOutputs.reset();
+        lastControllers = ControllerOutputs.Frame.EMPTY;
     }
 
     // 隔几刻量一次现场：滑跑看前方畅通多远，下滑、拉平看跑道上有没有挡路的，爬升、巡航看前方地形。
@@ -446,7 +471,9 @@ final class FixedWingFlight {
 
     private boolean has(String... wanted) {
         for (String role : wanted) {
-            if (mixer.has(role) || throttleOutputs.has(role) || wheelOutputs.has(role)) return true;
+            if (mixer.has(role) || throttleOutputs.has(role) || wheelOutputs.has(role) || controllerOutputs.has(role)) {
+                return true;
+            }
         }
         return false;
     }

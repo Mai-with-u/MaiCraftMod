@@ -36,6 +36,8 @@ final class StabilizedFlight {
     private final String structureId;
     private final VehicleDriver.Stabilized plan;
     private final KeyMixer mixer;
+    private final ControllerOutputs controllerOutputs;
+    private ControllerOutputs.Frame lastControllers = ControllerOutputs.Frame.EMPTY;
     private final List<String> notes = new ArrayList<>();
     private FlightStabilizers.Setup setup;
     private long readAt = Long.MIN_VALUE;
@@ -46,11 +48,21 @@ final class StabilizedFlight {
     private long unconfirmedSince = Long.MIN_VALUE;
     private String problem;
 
-    /** @param keys 沿机体的方向（+x / -x / +z / -z）→ 键码 */
+    /** @param keys 沿机体的方向（+x / -x / +z / -z）→ 无线红石打字机键码 */
     StabilizedFlight(String structureId, VehicleDriver.Stabilized plan, Map<String, Integer> keys) {
+        this(structureId, plan, keys, Map.of());
+    }
+
+    /**
+     * @param keys        沿机体的方向（+x / -x / +z / -z）→ 无线红石打字机键码
+     * @param controllers 沿机体的方向（+x / -x / +z / -z）→ 讲台遥控器或手持遥控器绑定
+     */
+    StabilizedFlight(String structureId, VehicleDriver.Stabilized plan, Map<String, Integer> keys,
+            Map<String, ControllerControls.Binding> controllers) {
         this.structureId = structureId;
         this.plan = plan;
         this.mixer = new KeyMixer(keys);
+        this.controllerOutputs = new ControllerOutputs(controllers);
     }
 
     /** 要改设置的稳定器坐着够不够得着；够不着说哪个离多远，都够得着为 null。 */
@@ -100,7 +112,7 @@ final class StabilizedFlight {
             for (BlockPos part : plan.switchOn()) plan.stabilizers().switchOn(structureId, part);
             for (BlockPos part : plan.slowCouplers()) plan.stabilizers().setHorizontalSpeed(structureId, part, SPEED);
             if (!plan.switchOn().isEmpty()) notes.add("打开了 " + plan.switchOn().size() + " 个没开的稳定器");
-            if (!plan.slowCouplers().isEmpty()) notes.add("线速度耦合器的最大水平速度是 0，设成每秒 " + (int) SPEED + " 格");
+            if (!plan.slowCouplers().isEmpty()) notes.add("线速度耦合器有水平方向最大速度 ≤ 0，补设成每秒 " + (int) SPEED + " 格");
         }
         refresh(now, true);
         boolean on = plan.switchOn().stream().allMatch(part -> part(part).map(FlightStabilizers.Stabilizer::on).orElse(false));
@@ -140,11 +152,24 @@ final class StabilizedFlight {
         Vec3 origin = pose.toLocal(pose.position());
         Vec3 body = pose.toLocal(pose.position().add(command.vx(), 0, command.vz())).subtract(origin);
         // 线速度耦合器四个水平方向各自设了最大速度，飞行时按请求方向分别取该方向的最小有效上限折算按键占比。
-        return mixer.tick(now, demands(body.x, body.z,
+        Map<String, Double> demands = demands(body.x, body.z,
                 maxSpeed(FlightStabilizers.Stabilizer::maxXPos),
                 maxSpeed(FlightStabilizers.Stabilizer::maxXNeg),
                 maxSpeed(FlightStabilizers.Stabilizer::maxZPos),
-                maxSpeed(FlightStabilizers.Stabilizer::maxZNeg)));
+                maxSpeed(FlightStabilizers.Stabilizer::maxZNeg));
+        lastControllers = controllerOutputs.tick(now, demands);
+        return mixer.tick(now, demands);
+    }
+
+    /** 这一刻应当按住的讲台或手持遥控器方向键。 */
+    ControllerOutputs.Frame controllers() {
+        return lastControllers;
+    }
+
+    /** 停手或暂停后清掉讲台/手持遥控器的 4 刻累加器。 */
+    void resetControllers() {
+        controllerOutputs.reset();
+        lastControllers = ControllerOutputs.Frame.EMPTY;
     }
 
     /**
