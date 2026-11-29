@@ -9,6 +9,7 @@ import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.gametest.ServerBotControlGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotMvpGameChecks;
+import org.maiwithu.maicraft.gametest.ServerBotNavigationGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotStageTwoGameChecks;
 
 /**
@@ -51,5 +52,30 @@ public final class ServerBotGameTests {
     @GameTest(template = "empty9x7x9", timeoutTicks = 200)
     public static void botBedSafetyLadderClimbAndWaterSwim(GameTestHelper helper) {
         ServerBotStageTwoGameChecks.botBedSafetyLadderClimbAndWaterSwim(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 320)
+    public static void botWalksAroundCornerWallWithServerWalkDriver(GameTestHelper helper) {
+        ServerBotNavigationGameChecks.botWalksAroundCornerWallWithServerWalkDriver(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 320)
+    public static void botClimbsStairsAndSlabsWithServerWalkDriver(GameTestHelper helper) {
+        ServerBotNavigationGameChecks.botClimbsStairsAndSlabsWithServerWalkDriver(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 320)
+    public static void botOpensWoodenDoorAndPassesWithoutBreaking(GameTestHelper helper) {
+        ServerBotNavigationGameChecks.botOpensWoodenDoorAndPassesWithoutBreaking(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 400)
+    public static void botSwimsAcrossWaterPoolAndClimbsOntoShore(GameTestHelper helper) {
+        ServerBotNavigationGameChecks.botSwimsAcrossWaterPoolAndClimbsOntoShore(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 440)
+    public static void botPillarsOutOfShallowPitAndRefusesProtectedRoom(GameTestHelper helper) {
+        ServerBotNavigationGameChecks.botPillarsOutOfShallowPitAndRefusesProtectedRoom(helper);
     }
 }
