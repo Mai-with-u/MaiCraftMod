@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.architecture;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -10,6 +11,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+
+import java.util.List;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
@@ -97,6 +100,37 @@ class LayerRulesTest {
             .should().notDependOnEachOther()
             .allowEmptyShould(true);
 
+    /**
+     * 过渡期允许直接依赖 Minecraft 客户端包的极少数强客户端既有类（只减不增，每条均须写明理由）：
+     * <ul>
+     *   <li>{@code mcp.view.PictureSightings}：第一人称拍图专属，直接读取客户端相机视角与渲染世界事实。</li>
+     *   <li>{@code behavior.construction.PlacementPrediction}：试算放置时需在客户端同步保存与恢复本地玩家潜行输入。</li>
+     *   <li>{@code behavior.menu.ClientOpenScreenReads}：直接读取客户端当前打开的容器界面对象。</li>
+     *   <li>{@code behavior.navigation.cache.LoadedOnlyView}：过渡期 Baritone 路径执行使用的客户端已加载区块视图。</li>
+     * </ul>
+     */
+    private static final List<String> CLIENT_TRANSITION_EXEMPTIONS = List.of(
+            ROOT + "mcp.view.PictureSightings",
+            ROOT + "behavior.construction.PlacementPrediction",
+            ROOT + "behavior.menu.ClientOpenScreenReads",
+            ROOT + "behavior.navigation.cache.LoadedOnlyView");
+
+    /**
+     * 双端共享公共层（kernel、mcp、ability、behavior）禁止直接依赖 Minecraft 客户端包，
+     * 保证后续新增能力与玩家行为默认兼容客户端模式与纯服务端模式；仅过渡期 Baritone 胶水包与上述四处强客户端既有类例外。
+     */
+    @ArchTest
+    static final ArchRule sharedLayersDoNotDependOnMinecraftClient = noClasses()
+            .that().resideInAnyPackage(
+                    ROOT + "kernel..",
+                    ROOT + "mcp..",
+                    ROOT + "ability..",
+                    ROOT + "behavior..")
+            .and().resideOutsideOfPackage(ROOT + "behavior.navigation.baritone..")
+            .and(not(clientTransitionExemption()))
+            .should().dependOnClassesThat().resideInAPackage("net.minecraft.client..")
+            .allowEmptyShould(true);
+
     /** 只有寻路的 Baritone 适配层可以使用 Baritone 的非 api 包。 */
     @ArchTest
     static final ArchRule baritoneInternalsStayInNavigation = noClasses()
@@ -105,6 +139,17 @@ class LayerRulesTest {
             .should().dependOnClassesThat(resideInAPackage("baritone..")
                     .and(not(resideInAnyPackage("baritone.api.."))))
             .allowEmptyShould(true);
+
+    private static DescribedPredicate<JavaClass> clientTransitionExemption() {
+        return new DescribedPredicate<>("位于双端迁出过渡期白名单内") {
+            @Override public boolean test(JavaClass item) {
+                // 同时覆盖顶层类与其内部类/匿名类，避免仅放行外层而误报同一文件内的辅助匿名类。
+                String name = item.getName();
+                return CLIENT_TRANSITION_EXEMPTIONS.stream()
+                        .anyMatch(prefix -> name.equals(prefix) || name.startsWith(prefix + "$"));
+            }
+        };
+    }
 
     private static ArchCondition<JavaClass> onlyUseOtherAbilitiesThroughApiOrSpi() {
         return new ArchCondition<>("只通过 api / spi 子包依赖其他能力") {

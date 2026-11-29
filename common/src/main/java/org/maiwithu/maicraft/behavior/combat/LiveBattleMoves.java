@@ -56,7 +56,7 @@ public final class LiveBattleMoves implements BattleMoves {
     @Override
     public Action strike(TickContext context, int entityId) {
         var player = context.player();
-        Entity target = player == null || player.level() == null ? null : player.level().getEntity(entityId);
+        Entity target = player == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         if (target == null || player.interactionSender() == null) {
             // 目标已经不在或这一刻交不出交互：立刻收场，不打空拳，也不记成打中。
             return Gone.INSTANCE;
@@ -73,7 +73,7 @@ public final class LiveBattleMoves implements BattleMoves {
     @Override
     public Action strikeHead(TickContext context, int dragonId) {
         var player = context.player();
-        if (player == null || player.level() == null || player.interactionSender() == null) return Gone.INSTANCE;
+        if (player == null || player.gameLevel() == null || player.interactionSender() == null) return Gone.INSTANCE;
         return new MeleeStrike(level -> level.getEntity(dragonId) instanceof EnderDragon dragon && !dragon.isRemoved()
                 ? dragon.head : null);
     }
@@ -88,9 +88,9 @@ public final class LiveBattleMoves implements BattleMoves {
     public boolean arcTo(TickContext context, int entityId, double maxRange) {
         var player = context.player();
         var self = player == null ? null : player.player();
-        Entity target = self == null || player.level() == null ? null : player.level().getEntity(entityId);
+        Entity target = self == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         return target != null
-                && ArrowAim.find(player.level(), self, target, ArrowAim.BOW_FULL_SPEED, true, maxRange).isPresent();
+                && ArrowAim.find(player.gameLevel(), self, target, ArrowAim.BOW_FULL_SPEED, true, maxRange).isPresent();
     }
 
     @Override
@@ -150,7 +150,7 @@ public final class LiveBattleMoves implements BattleMoves {
     @Override
     public int hurtFlashTicks(TickContext context, int entityId) {
         var player = context.player();
-        Entity target = player == null || player.level() == null ? null : player.level().getEntity(entityId);
+        Entity target = player == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         return target instanceof LivingEntity living ? Math.max(0, living.hurtTime) : 0;
     }
 

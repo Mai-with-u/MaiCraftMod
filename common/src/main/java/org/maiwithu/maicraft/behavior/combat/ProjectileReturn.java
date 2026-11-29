@@ -98,7 +98,7 @@ public final class ProjectileReturn implements Action {
     private static InteractionConfirmation turnedBack(Player self, Entity projectile) {
         int id = projectile.getId();
         return context -> {
-            Entity now = context.level().getEntity(id);
+            Entity now = context.gameLevel().getEntity(id);
             if (now == null) return InteractionConfirmation.Verdict.PENDING;
             Vec3 toMe = self.getBoundingBox().getCenter().subtract(now.position());
             return now.getDeltaMovement().dot(toMe) < 0

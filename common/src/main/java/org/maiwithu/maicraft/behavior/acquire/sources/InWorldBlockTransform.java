@@ -163,10 +163,10 @@ public final class InWorldBlockTransform implements Action {
             boolean intoAir) {
         BlockPos frozen = cell.immutable();
         return context -> {
-            if (context.level() == null || !context.level().isLoaded(frozen)) {
+            if (context.gameLevel() == null || !context.gameLevel().isLoaded(frozen)) {
                 return InteractionConfirmation.Verdict.PENDING;
             }
-            BlockState now = context.level().getBlockState(frozen);
+            BlockState now = context.gameLevel().getBlockState(frozen);
             if (intoAir) {
                 return now.isAir()
                         ? InteractionConfirmation.Verdict.APPLIED

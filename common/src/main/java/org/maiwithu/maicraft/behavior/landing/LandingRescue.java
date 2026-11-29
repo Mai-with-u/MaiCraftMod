@@ -431,7 +431,7 @@ public final class LandingRescue implements CatchesFall {
             boolean consumed = self.getAbilities().instabuild || (target.aid() == LandingAid.WATER
                     ? self.getItemInHand(hand).is(Items.BUCKET)
                     : !self.getItemInHand(hand).is(target.aid().item()) || self.getItemInHand(hand).getCount() < count);
-            return target.aid().cushions(c.level().getBlockState(target.cell())) && consumed
+            return target.aid().cushions(c.gameLevel().getBlockState(target.cell())) && consumed
                     ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
         };
         try {

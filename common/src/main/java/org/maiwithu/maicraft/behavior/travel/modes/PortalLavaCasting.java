@@ -728,8 +728,8 @@ final class PortalLavaCasting extends PhasedTask<PortalLavaCasting.Phase> {
     /** 倒岩浆的确认：那格变成黑曜石才算浇成；成了别的或没变由收尾看现场。 */
     private static InteractionConfirmation becomesObsidian(BlockPos at) {
         BlockPos frozen = at.immutable();
-        return context -> !context.level().isLoaded(frozen) ? InteractionConfirmation.Verdict.PENDING
-                : context.level().getBlockState(frozen).is(Blocks.OBSIDIAN)
+        return context -> !context.gameLevel().isLoaded(frozen) ? InteractionConfirmation.Verdict.PENDING
+                : context.gameLevel().getBlockState(frozen).is(Blocks.OBSIDIAN)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
     }
 
