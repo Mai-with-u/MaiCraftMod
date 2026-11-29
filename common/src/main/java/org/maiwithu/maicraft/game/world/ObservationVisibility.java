@@ -150,11 +150,10 @@ public final class ObservationVisibility {
             @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
                 VoxelShape visual = super.getBlockShape(state, level, pos);
                 if (visual.isEmpty()) return visual;
-                // 玻璃、冰、黏液与树叶的碰撞体会挡住身体，但透光材质不应挡住观察；客户端侧同时认模组注册的半透明渲染层。
+                // 玻璃、冰、黏液与树叶的碰撞体会挡住身体，但透光材质不应挡住观察；客户端侧经惰性内部类识别模组半透明渲染层。
                 if (state.getBlock() instanceof HalfTransparentBlock || state.getBlock() instanceof LeavesBlock
                         || state.is(BlockTags.LEAVES)
-                        || (player.level().isClientSide()
-                                && ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent())) {
+                        || (player.level().isClientSide() && ClientOnly.isTranslucent(state))) {
                     return Shapes.empty();
                 }
                 // 栅栏横杆的视觉轮廓仍可能包住下方空隙；再与原生渲染遮挡外形相交，排除为碰撞/选取扩大的体积。
@@ -162,5 +161,14 @@ public final class ObservationVisibility {
                 return visual == occlusion ? visual : Shapes.join(visual, occlusion, BooleanOp.AND);
             }
         });
+    }
+
+    /** 仅客户端侧的渲染层判定隔离类：专用服务端不会加载本类，避免 NoClassDefFoundError。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean isTranslucent(BlockState state) {
+            return ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent();
+        }
     }
 }

@@ -46,18 +46,13 @@ public final class RestStatistics {
             observedAt = now;
             return;
         }
-        if (!(player instanceof LocalPlayer localPlayer)) {
+        // 仅客户端世界才经惰性内部类发统计请求包，彻底隔离专用服务端对 LocalPlayer 的字节码引用。
+        if (!player.level().isClientSide()) {
             return;
         }
         if (now >= nextRequestAt) {
             nextRequestAt = now + REQUEST_INTERVAL;
-            try {
-                if (localPlayer.connection == null) {
-                    invalidate();
-                    return;
-                }
-                localPlayer.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
-            } catch (RuntimeException unavailable) {
+            if (!ClientOnly.requestStats(player)) {
                 invalidate();
             }
         }
@@ -118,5 +113,23 @@ public final class RestStatistics {
     private void invalidate() {
         ticksSinceRest = -1;
         observedAt = -1;
+    }
+
+    /** 仅客户端侧的统计请求发包隔离类：专用服务端不会加载本类，避免 NoClassDefFoundError。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean requestStats(Player player) {
+            if (!(player instanceof LocalPlayer localPlayer) || localPlayer.connection == null) {
+                return false;
+            }
+            try {
+                localPlayer.connection.send(new ServerboundClientCommandPacket(
+                        ServerboundClientCommandPacket.Action.REQUEST_STATS));
+                return true;
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
     }
 }
