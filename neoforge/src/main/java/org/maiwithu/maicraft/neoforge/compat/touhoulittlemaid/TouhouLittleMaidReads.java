@@ -61,6 +61,16 @@ public final class TouhouLittleMaidReads implements MaidReads {
 
     /** 和没有预设人设的女仆说第一句时，她只发这句的翻译键。 */
     private static final String PERSONA_KEY = "ai.touhou_little_maid.chat.llm.auto_gen_setting";
+    /** 周围区块五子棋盘位置缓存的重扫周期（刻）：日常大多没有棋盘，避免每刻全量遍历 81 区块的方块实体表。 */
+    private static final int GOMOKU_RESCAN_TICKS = 20;
+
+    private Level cachedBoardLevel;
+    private int cachedMinChunkX;
+    private int cachedMaxChunkX;
+    private int cachedMinChunkZ;
+    private int cachedMaxChunkZ;
+    private long lastBoardScanTick = Long.MIN_VALUE;
+    private final List<BlockPos> cachedBoardCenters = new ArrayList<>();
 
     @Override public boolean isMaid(Entity entity) {
         return entity instanceof EntityMaid;
@@ -210,22 +220,54 @@ public final class TouhouLittleMaidReads implements MaidReads {
         return Optional.of(read(level, board));
     }
 
-    // 按区块翻方块实体表：只看客户端已经有的区块，没加载的不去加载。
+    // 按区块翻方块实体表：只看客户端已经有的区块，没加载的不去加载；中心位置每秒重扫一次，中间刻只按已知位置直读状态。
     @Override public List<GomokuState> gomokuBoards(Level level, AABB region) {
         List<GomokuState> found = new ArrayList<>();
-        if (level == null) return found;
-        for (int chunkX = (int) Math.floor(region.minX) >> 4; chunkX <= (int) Math.floor(region.maxX) >> 4; chunkX++) {
-            for (int chunkZ = (int) Math.floor(region.minZ) >> 4; chunkZ <= (int) Math.floor(region.maxZ) >> 4; chunkZ++) {
+        if (level == null || region == null) return found;
+        int minCx = (int) Math.floor(region.minX) >> 4;
+        int maxCx = (int) Math.floor(region.maxX) >> 4;
+        int minCz = (int) Math.floor(region.minZ) >> 4;
+        int maxCz = (int) Math.floor(region.maxZ) >> 4;
+        long gameTick = level.getGameTime();
+        if (needsBoardRescan(level, minCx, maxCx, minCz, maxCz, gameTick)) {
+            rescanBoards(level, minCx, maxCx, minCz, maxCz, gameTick);
+        }
+        for (BlockPos center : cachedBoardCenters) {
+            if (!region.contains(Vec3.atCenterOf(center))) continue;
+            if (level.isLoaded(center) && level.getBlockEntity(center) instanceof TileEntityGomoku board) {
+                found.add(read(level, board));
+            }
+        }
+        return found;
+    }
+
+    private boolean needsBoardRescan(Level level, int minCx, int maxCx, int minCz, int maxCz, long gameTick) {
+        return cachedBoardLevel != level
+                || gameTick < lastBoardScanTick
+                || gameTick - lastBoardScanTick >= GOMOKU_RESCAN_TICKS
+                || minCx != cachedMinChunkX || maxCx != cachedMaxChunkX
+                || minCz != cachedMinChunkZ || maxCz != cachedMaxChunkZ;
+    }
+
+    private void rescanBoards(Level level, int minCx, int maxCx, int minCz, int maxCz, long gameTick) {
+        cachedBoardLevel = level;
+        cachedMinChunkX = minCx;
+        cachedMaxChunkX = maxCx;
+        cachedMinChunkZ = minCz;
+        cachedMaxChunkZ = maxCz;
+        lastBoardScanTick = gameTick;
+        cachedBoardCenters.clear();
+        for (int chunkX = minCx; chunkX <= maxCx; chunkX++) {
+            for (int chunkZ = minCz; chunkZ <= maxCz; chunkZ++) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
                 if (chunk == null) continue;
                 for (BlockEntity entity : chunk.getBlockEntities().values()) {
-                    if (entity instanceof TileEntityGomoku board && region.contains(Vec3.atCenterOf(board.getBlockPos()))) {
-                        found.add(read(level, board));
+                    if (entity instanceof TileEntityGomoku board) {
+                        cachedBoardCenters.add(board.getBlockPos().immutable());
                     }
                 }
             }
         }
-        return found;
     }
 
     // 棋子数组按 x、y 原样抄出来；座位上坐没坐着女仆，和车万女仆落子前核对的一样：座位实体还在、第一个乘客是女仆。

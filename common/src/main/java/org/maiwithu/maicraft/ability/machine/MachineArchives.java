@@ -46,6 +46,9 @@ final class MachineArchives implements ArchivedMachines {
 
     private final DocumentStore documents;
     private final String worldKey;
+    private volatile CachedRevision cachedRevision;
+
+    private record CachedRevision(long version, String value) {}
 
     MachineArchives(DocumentStore documents, String worldKey) {
         this.documents = documents;
@@ -148,9 +151,18 @@ final class MachineArchives implements ArchivedMachines {
     }
 
     @Override public String revision() {
+        long before = documents.scopeVersion(META_SCOPE);
+        CachedRevision cached = cachedRevision;
+        if (cached != null && cached.version() == before) {
+            return cached.value();
+        }
         try {
             String rev = documents.read(META_SCOPE, worldKey, REVISION_KEY, DOCUMENT_LIMIT);
-            return rev == null ? "" : rev;
+            String value = rev == null ? "" : rev;
+            if (documents.scopeVersion(META_SCOPE) == before) {
+                cachedRevision = new CachedRevision(before, value);
+            }
+            return value;
         } catch (IOException | RuntimeException broken) {
             return "";
         }

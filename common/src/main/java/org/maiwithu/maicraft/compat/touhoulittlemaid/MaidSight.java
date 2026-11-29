@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -49,17 +50,25 @@ final class MaidSight implements ModSight {
                     new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension), gomoku(board),
                     gomokuDetail(board)));
         }
-        for (Entity entity : clientLevel.getEntities((Entity) null, region, found -> !found.isRemoved())) {
-            if (local != null && !ObservationVisibility.entity(local, entity)) continue;
+        collectEntities(clientLevel.getEntities((Entity) null, region, found -> !found.isRemoved()),
+                dimension, entity -> local == null || ObservationVisibility.entity(local, entity), sink);
+    }
+
+    // 先筛选女仆与女仆墓碑再做视线遮挡检查：机器密集区存在大量强力胶、掉落物与附着实体，先查身份可避免无谓的视线射线开销。
+    void collectEntities(Iterable<Entity> candidates, String dimension, Predicate<Entity> visible,
+            Consumer<ModThing> sink) {
+        for (Entity entity : candidates) {
+            if (entity == null || entity.isRemoved()) continue;
+            boolean maid = compat.isMaid(entity);
+            Optional<Component> tombstone = maid ? Optional.empty() : compat.tombstoneName(entity);
+            if (!maid && tombstone.isEmpty()) continue;
+            if (!visible.test(entity)) continue;
             WorldPosition at = new WorldPosition(entity.getBlockX(), entity.getBlockY(), entity.getBlockZ(), dimension);
-            if (compat.isMaid(entity)) {
+            if (maid) {
                 MaidState state = compat.state(entity);
                 sink.accept(new ModThing("maid", ModThing.Identity.ENTITY, Integer.toString(entity.getId()), at,
                         summary(state), detail(state)));
-                continue;
-            }
-            Optional<Component> tombstone = compat.tombstoneName(entity);
-            if (tombstone.isPresent()) {
+            } else {
                 sink.accept(new ModThing("maid_tombstone", ModThing.Identity.ENTITY, Integer.toString(entity.getId()),
                         at, tombstone(tombstone.get()), null));
             }

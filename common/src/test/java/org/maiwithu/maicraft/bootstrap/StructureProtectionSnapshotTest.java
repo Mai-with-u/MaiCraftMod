@@ -110,4 +110,21 @@ class StructureProtectionSnapshotTest {
         snapshot.refresh(1_000L + StructureProtectionSnapshot.REFRESH_MILLIS * 2);
         assertFalse(snapshot.fluidAt(mWater).protects(), "拆除后机器结构保护解除");
     }
+
+    @Test
+    void 档案修订号未写入时不重读文档库写入后立即更新() {
+        DocumentStore store = new DocumentStore(tempDir.resolve("cache.sqlite"));
+        BuildingArchives buildings = new BuildingArchives(store, "world-cache");
+        String first = buildings.revision();
+        assertEquals("", first);
+        assertEquals(first, buildings.revision());
+
+        BuildingArchive house = new BuildingArchive("测试小屋", DIM, new BlockPos(0, 64, 0), 0, null, List.of(
+                PlannedCell.block(new BlockPos(0, 0, 0), Blocks.OAK_PLANKS.defaultBlockState(), Set.of()),
+                PlannedCell.block(new BlockPos(1, 0, 0), Blocks.OAK_PLANKS.defaultBlockState(), Set.of())), null, null);
+        assertTrue(buildings.save(house));
+        String second = buildings.revision();
+        assertFalse(second.isBlank());
+        assertEquals(second, buildings.revision());
+    }
 }

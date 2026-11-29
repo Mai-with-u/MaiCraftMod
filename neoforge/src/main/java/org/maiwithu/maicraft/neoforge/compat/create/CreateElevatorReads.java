@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.ContraptionWorld;
@@ -37,6 +38,12 @@ import org.maiwithu.maicraft.compat.create.CreateElevators;
  */
 public final class CreateElevatorReads implements CreateElevators {
 
+    /** 复用每个电梯装置的不可变局部可站地板格与控制器格，避免每刻全量遍历轿厢方块碰撞形状。 */
+    private final Map<ElevatorContraption, ElevatorLayout> layouts = new WeakHashMap<>();
+
+    private record ElevatorLayout(int blockCount, int feetY, List<BlockPos> localStandCells,
+            List<BlockPos> localControls) {}
+
     @Override public List<Elevator> elevators(ClientLevel level, Player viewer, AABB region) {
         List<Elevator> found = new ArrayList<>();
         for (AbstractContraptionEntity entity : level.getEntitiesOfClass(AbstractContraptionEntity.class, region,
@@ -62,37 +69,52 @@ public final class CreateElevatorReads implements CreateElevators {
         CatnipServices.NETWORK.sendToServer(new ElevatorTargetFloorPacket(entityId, contactY));
     }
 
-    private static Elevator read(AbstractContraptionEntity entity, ElevatorContraption elevator, Player viewer) {
-        // 轿厢地板：上表面是整格高的方块，上面两格没有碰撞；人站在它上面一格。
-        List<BlockPos> localFeet = new ArrayList<>();
-        List<BlockPos> controls = new ArrayList<>();
-        Map<BlockPos, StructureBlockInfo> blocks = elevator.getBlocks();
-        var view = elevator.getContraptionWorld();
-        for (Map.Entry<BlockPos, StructureBlockInfo> entry : blocks.entrySet()) {
-            BlockPos local = entry.getKey();
-            if (entry.getValue().state().getBlock() instanceof ContraptionControlsBlock) controls.add(world(entity, local));
-            VoxelShape shape = entry.getValue().state().getCollisionShape(view, local);
-            if (shape.isEmpty() || shape.max(Direction.Axis.Y) < 1.0) continue;
-            if (blocks(blocks, view, local.above()) || blocks(blocks, view, local.above(2))) continue;
-            localFeet.add(local.above());
+    private Elevator read(AbstractContraptionEntity entity, ElevatorContraption elevator, Player viewer) {
+        ElevatorLayout layout = layoutOf(elevator);
+        List<BlockPos> controls = new ArrayList<>(layout.localControls().size());
+        for (BlockPos local : layout.localControls()) controls.add(world(entity, local));
+        List<BlockPos> standCells = new ArrayList<>(layout.localStandCells().size());
+        for (BlockPos cell : layout.localStandCells()) {
+            standCells.add(BlockPos.containing(entity.toGlobalVector(Vec3.atBottomCenterOf(cell).add(0, 0.01, 0), 1)));
         }
-        int feetY = localFeet.stream().mapToInt(BlockPos::getY).min().orElse(1);
-        List<BlockPos> standCells = localFeet.stream().filter(cell -> cell.getY() == feetY)
-                .map(cell -> BlockPos.containing(entity.toGlobalVector(Vec3.atBottomCenterOf(cell).add(0, 0.01, 0), 1)))
-                .toList();
         int offset = elevator.getContactYOffset();
         List<Floor> floors = new ArrayList<>();
         for (IntAttached<Couple<String>> named : elevator.namesList) {
             int contactY = named.getFirst();
             Couple<String> names = named.getSecond();
-            floors.add(new Floor(contactY, contactY - offset + feetY, text(names.getFirst()), text(names.getSecond())));
+            floors.add(new Floor(contactY, contactY - offset + layout.feetY(), text(names.getFirst()), text(names.getSecond())));
         }
         floors.sort(Comparator.comparingInt(Floor::contactY));
         ColumnCoords column = elevator.getGlobalColumn();
         boolean carries = viewer != null && (entity.hasPassenger(viewer) || entity.collidingEntities.containsKey(viewer));
         return new Elevator(entity.getId(), "create:" + entity.getStringUUID(), floors,
                 Mth.floor(0.5 + entity.getY()) + offset, elevator.clientYTarget, elevator.arrived,
-                entity.getBoundingBox(), standCells, controls, column.x(), column.z(), carries);
+                entity.getBoundingBox(), List.copyOf(standCells), List.copyOf(controls), column.x(), column.z(), carries);
+    }
+
+    private ElevatorLayout layoutOf(ElevatorContraption elevator) {
+        Map<BlockPos, StructureBlockInfo> blocks = elevator.getBlocks();
+        int blockCount = blocks.size();
+        ElevatorLayout cached = layouts.get(elevator);
+        if (cached != null && cached.blockCount() == blockCount) return cached;
+        // 轿厢地板：上表面是整格高的方块，上面两格没有碰撞；人站在它上面一格。
+        List<BlockPos> localFeet = new ArrayList<>();
+        List<BlockPos> localControls = new ArrayList<>();
+        var view = elevator.getContraptionWorld();
+        for (Map.Entry<BlockPos, StructureBlockInfo> entry : blocks.entrySet()) {
+            BlockPos local = entry.getKey();
+            if (entry.getValue().state().getBlock() instanceof ContraptionControlsBlock) localControls.add(local.immutable());
+            VoxelShape shape = entry.getValue().state().getCollisionShape(view, local);
+            if (shape.isEmpty() || shape.max(Direction.Axis.Y) < 1.0) continue;
+            if (blocks(blocks, view, local.above()) || blocks(blocks, view, local.above(2))) continue;
+            localFeet.add(local.above().immutable());
+        }
+        int feetY = localFeet.stream().mapToInt(BlockPos::getY).min().orElse(1);
+        List<BlockPos> localStandCells = localFeet.stream().filter(cell -> cell.getY() == feetY).toList();
+        ElevatorLayout built = new ElevatorLayout(blockCount, feetY, List.copyOf(localStandCells),
+                List.copyOf(localControls));
+        layouts.put(elevator, built);
+        return built;
     }
 
     // 这一格（装置本地坐标）有没有挡人的碰撞。

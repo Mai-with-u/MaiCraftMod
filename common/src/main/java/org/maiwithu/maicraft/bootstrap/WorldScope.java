@@ -580,4 +580,9 @@ public final class WorldScope {
     public ChainMiningLedger.Summary lastChainMining() {
         return worldAbilities.chainMining().lastSummary().orElse(null);
     }
+
+    /** 最近一次场景刷新的分段耗时摘要，供慢刻诊断日志按需输出。 */
+    public String lastSceneRefreshBreakdown() {
+        return sceneRefresh == null ? "" : sceneRefresh.lastRefreshBreakdown();
+    }
 }

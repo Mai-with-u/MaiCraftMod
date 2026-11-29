@@ -70,6 +70,7 @@ final class MaidFakes {
     /** 读端替身：女仆状态、眼前的对话框、工作列表、日程点确认屏都由测试摆。 */
     static final class Reads implements MaidReads {
         final Map<Integer, MaidState> states = new HashMap<>();
+        final Map<Integer, Component> tombstones = new HashMap<>();
         Integer dialogFor;
         StringBuilder dialog = new StringBuilder();
         boolean aiChat = true;
@@ -87,7 +88,7 @@ final class MaidFakes {
         }
 
         @Override public Optional<Component> tombstoneName(Entity entity) {
-            return Optional.empty();
+            return Optional.ofNullable(tombstones.get(entity.getId()));
         }
 
         final Map<String, String> skins = new TreeMap<>(Map.of("geckolib:winefox", "酒狐",

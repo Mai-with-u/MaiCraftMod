@@ -10,6 +10,8 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.UnaryOperator;
 import org.sqlite.JDBC;
 import org.sqlite.SQLiteConfig;
@@ -27,6 +29,8 @@ public final class DocumentStore {
     private static final int APPLICATION_ID = 0x4d414932;
     private static final int FORMAT_VERSION = 1;
     private final Path file;
+    private final ConcurrentHashMap<String, AtomicLong> scopeVersions = new ConcurrentHashMap<>();
+    private final AtomicLong globalVersion = new AtomicLong();
 
     public DocumentStore(Path file) { this.file = file.toAbsolutePath().normalize(); }
 
@@ -50,7 +54,9 @@ public final class DocumentStore {
                 + "ON CONFLICT(scope,identity_key,document_key) " + conflict)) {
             bind(statement, scope, identity, key, json);
             // 单条语句走 SQLite 自动提交，方法返回时数据已经落盘。
-            return statement.executeUpdate() != 0;
+            boolean changed = statement.executeUpdate() != 0;
+            if (changed) bumpScopeVersion(scope);
+            return changed;
         } catch (SQLException failure) { throw new IOException("document_write_failed", failure); }
     }
 
@@ -97,6 +103,7 @@ public final class DocumentStore {
                     statement.executeUpdate();
                 }
                 transaction.execute("COMMIT");
+                bumpScopeVersion(scope);
                 return next;
             } catch (SQLException | IOException | RuntimeException failure) {
                 try { transaction.execute("ROLLBACK"); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
@@ -128,6 +135,7 @@ public final class DocumentStore {
                     }
                 }
                 transaction.execute("COMMIT");
+                if (moved > 0) globalVersion.incrementAndGet();
                 return moved;
             } catch (SQLException | RuntimeException failure) {
                 try { transaction.execute("ROLLBACK"); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
@@ -142,8 +150,18 @@ public final class DocumentStore {
         try (var connection = open(); var statement = connection.prepareStatement(
                 "DELETE FROM documents WHERE scope=? AND identity_key=? AND document_key=?")) {
             statement.setString(1, scope); statement.setString(2, identity); statement.setString(3, key);
-            statement.executeUpdate();
+            if (statement.executeUpdate() > 0) bumpScopeVersion(scope);
         } catch (SQLException failure) { throw new IOException("document_delete_failed", failure); }
+    }
+
+    /** 指定范围当前在本实例下的写入版本号：无写入时保持不变，供调用方跳过重复开库轮询。 */
+    public long scopeVersion(String scope) {
+        AtomicLong counter = scopeVersions.get(scope);
+        return globalVersion.get() + (counter == null ? 0L : counter.get());
+    }
+
+    private void bumpScopeVersion(String scope) {
+        scopeVersions.computeIfAbsent(scope, ignored -> new AtomicLong()).incrementAndGet();
     }
 
     private static void bind(PreparedStatement statement, String scope, String identity, String key, String json) throws SQLException {

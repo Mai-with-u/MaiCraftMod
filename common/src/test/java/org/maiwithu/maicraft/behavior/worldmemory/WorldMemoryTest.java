@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.worldmemory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -269,6 +270,67 @@ class WorldMemoryTest {
 
         assertTrue(reopened.forgetStation("鼓风熔炼站"));
         assertEquals(Optional.empty(), reopened.station("鼓风熔炼站"));
+    }
+
+    @Test
+    void 六十秒内重复看见同一设施不重复写盘且开箱后照常升级(@TempDir Path temp) {
+        DocumentStore store = store(temp);
+        WorldMemory memory = new WorldMemory(store, "a".repeat(64));
+        WorldPosition furnace = new WorldPosition(104, 64, -30, "minecraft:overworld");
+        memory.containerSeen(CHEST, "minecraft:chest", NOW);
+        memory.workstationSeen(furnace, "minecraft:furnace", NOW);
+        memory.flush();
+        long savedVersion = store.scopeVersion(WorldMemory.SCOPE);
+
+        // 60 秒内以相同外形与来源重复看见：不置脏、flush 不写 SQLite。
+        memory.containerSeen(CHEST, "minecraft:chest", NOW.plusSeconds(10));
+        memory.workstationSeen(furnace, "minecraft:furnace", NOW.plusSeconds(20));
+        memory.flush();
+        assertEquals(savedVersion, store.scopeVersion(WorldMemory.SCOPE), "无事实变化的重复看见不应触发存盘");
+
+        // 开箱升级来源与清单不受节流影响，立刻生效并落盘。
+        memory.rememberContainerOpened(CHEST, "minecraft:chest", List.of("minecraft:diamond"), NOW.plusSeconds(25));
+        memory.flush();
+        assertTrue(store.scopeVersion(WorldMemory.SCOPE) > savedVersion);
+        assertEquals(List.of("minecraft:diamond"),
+                memory.recordAt(MemoryKind.CONTAINER, CHEST).orElseThrow().contents());
+
+        // 超过 60 秒后仅看见允许刷新记录时刻。
+        long afterOpenVersion = store.scopeVersion(WorldMemory.SCOPE);
+        memory.workstationSeen(furnace, "minecraft:furnace", NOW.plusSeconds(61));
+        memory.flush();
+        assertTrue(store.scopeVersion(WorldMemory.SCOPE) > afterOpenVersion);
+        assertEquals(NOW.plusSeconds(61),
+                memory.recordAt(MemoryKind.WORKSTATION, furnace).orElseThrow().recordedAt());
+    }
+
+    @Test
+    void 批量核验已加载容器仅在真实变化时淘汰写盘(@TempDir Path temp) {
+        DocumentStore store = store(temp);
+        WorldMemory memory = new WorldMemory(store, "a".repeat(64));
+        WorldPosition first = new WorldPosition(10, 64, 10, "minecraft:overworld");
+        WorldPosition second = new WorldPosition(12, 64, 10, "minecraft:overworld");
+        WorldPosition third = new WorldPosition(14, 64, 10, "minecraft:overworld");
+        memory.containerSeen(first, "minecraft:chest", NOW);
+        memory.containerSeen(second, "minecraft:chest", NOW);
+        memory.containerSeen(third, "minecraft:barrel", NOW);
+        memory.flush();
+        long versionBeforePrune = store.scopeVersion(WorldMemory.SCOPE);
+
+        // 全部仍在原位时零写入。
+        memory.pruneGoneContainers(pos -> Optional.of(pos.equals(third) ? "minecraft:barrel" : "minecraft:chest"),
+                id -> id.equals("minecraft:chest") || id.equals("minecraft:barrel"));
+        assertEquals(versionBeforePrune, store.scopeVersion(WorldMemory.SCOPE));
+        assertEquals(3, memory.allRecords().size());
+
+        // 两处被拆掉：单次批量写盘全部清除，仅余一处仍在原位的容器。
+        memory.pruneGoneContainers(pos -> Optional.of(pos.equals(third) ? "minecraft:barrel" : "minecraft:air"),
+                id -> id.equals("minecraft:chest") || id.equals("minecraft:barrel"));
+        assertEquals(versionBeforePrune + 1, store.scopeVersion(WorldMemory.SCOPE), "多处失效只需写盘一次");
+        assertEquals(1, memory.allRecords().size());
+        assertFalse(memory.recordAt(MemoryKind.CONTAINER, first).isPresent());
+        assertFalse(memory.recordAt(MemoryKind.CONTAINER, second).isPresent());
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, third).isPresent());
     }
 
     private WorldMemory memory(Path temp) {

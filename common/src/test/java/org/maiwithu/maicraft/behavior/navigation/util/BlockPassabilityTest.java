@@ -247,6 +247,23 @@ class BlockPassabilityTest {
         assertNull(why(world, at, Blocks.STONE.defaultBlockState()), "石头");
     }
 
+    @Test
+    void fullBlockAndNarrowTopShapesPreserveStandability() {
+        Grid world = new Grid();
+        world.put(new BlockPos(0, 64, 0), Blocks.IRON_BLOCK.defaultBlockState());
+        world.put(new BlockPos(2, 64, 0),
+                Blocks.FURNACE.defaultBlockState().setValue(BlockStateProperties.LIT, true));
+        world.put(new BlockPos(4, 64, 0), Blocks.FLOWER_POT.defaultBlockState());
+        world.put(new BlockPos(6, 64, 0), Blocks.BREWING_STAND.defaultBlockState());
+
+        assertTrue(BlockPassability.canWalkOn(world, new BlockPos(0, 64, 0)));
+        assertTrue(BlockPassability.canWalkOn(world, new BlockPos(2, 64, 0)));
+        assertFalse(BlockPassability.canWalkOn(world, new BlockPos(4, 64, 0)));
+        assertFalse(BlockPassability.canWalkOn(world, new BlockPos(6, 64, 0)));
+        assertTrue(Double.isNaN(BlockPassability.halfHighTop(Blocks.IRON_BLOCK.defaultBlockState())));
+        assertTrue(Double.isNaN(BlockPassability.halfHighTop(Blocks.FLOWER_POT.defaultBlockState())));
+    }
+
     private static String why(Grid world, BlockPos at, BlockState state) {
         world.put(at, state);
         return BlockPassability.whyNotStoodOn(world, at, state).orElse(null);

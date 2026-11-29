@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.perception;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
 import net.minecraft.world.entity.player.Player;
@@ -47,6 +48,14 @@ public final class SceneRefresher {
     private final List<ModSight> modSights;
     /** 这一刻在看的玩家现场：设施观察的读端跨刻复用一个，每刻在读设施前从这里换上现场。 */
     private PlayerContext observing;
+    private long lastEntityNanos;
+    private long lastGridNanos;
+    private long lastFacilityNanos;
+    private long lastSignNanos;
+    private long lastOpeningNanos;
+    private long lastCampPitNanos;
+    private long lastModNanos;
+    private long lastRareNanos;
 
     public SceneRefresher(Scene scene, FacilityKinds kinds, SelfSight selfSight, EnvironmentSight environmentSight,
             EntitySight entitySight, NearbyBlocksSight facilitySight, SubtitleEar subtitleEar,
@@ -85,7 +94,10 @@ public final class SceneRefresher {
         Player player = current.player();
         scene.updateSelf(self);
         scene.updateEnvironment(environmentSight.current());
+        long entityStart = System.nanoTime();
         scene.updateEntities(gameTick, entitySight.nearby());
+        long gridStart = System.nanoTime();
+        lastEntityNanos = gridStart - entityStart;
         scene.updateSounds(gameTick, subtitleEar.recent());
         // 玩家列表（Tab）：在线但不在实体观察里的玩家只有列表能证明——超出玩家同步半径的
         // 玩家根本不同步实体，不把这条报出来，"附近没有玩家"就会被误读成"服务器上没有玩家"。
@@ -95,19 +107,30 @@ public final class SceneRefresher {
         }
         scene.updateOnlinePlayers(List.copyOf(online));
         // 俯视网格以角色为中心画一张：地形特征从网格里聚出来，路过成片的树顺路记产地线索。
+        long gridMeasureStart = System.nanoTime();
         scene.updateGrid(gridViews.apply(current), gameTick, when);
+        long facilityStart = System.nanoTime();
+        lastGridNanos = facilityStart - gridMeasureStart;
         // 设施观察：容器、工作设施与床三类都查——容器与工作设施按方块标签认（模组的箱子、损坏的铁砧都算），
         // 床按方块类型名认；三类都报观察编号，只有容器与工作设施写进世界记忆。
         // 读端跨刻复用一份，先换上当刻的现场再读。
         observing = current;
         scene.updateFacilities(gameTick, when, facilitySight.nearby(kinds.facilityBlockTypes()),
                 StandingContainers.ReadsCells.inLevel(current.gameLevel())::blockIdAt);
+        long signStart = System.nanoTime();
+        lastFacilityNanos = signStart - facilityStart;
         // 看得见的告示牌连同牌子上的字：主播在基地立的路牌、留言，观察里读得到。
         scene.updateSigns(gameTick, facilitySight.signs());
+        long openingStart = System.nanoTime();
+        lastSignNanos = openingStart - signStart;
         // 洞口与峡谷：每刻扫一小段，扫完一圈才换上这一圈看到的；看见的顺路记进世界记忆。
         openingSight.tick(current).ifPresent(found -> scene.updateOpenings(gameTick, when, found));
+        long campStart = System.nanoTime();
+        lastOpeningNanos = campStart - openingStart;
         // 营地地面坑：两秒或挪过六格扫一轮营地内的地面竖坑与爆炸弹坑，给观察编号方便顺手填平。
         campPitSight.tick(current, gameTick).ifPresent(found -> scene.updateCampPits(gameTick, found));
+        long modStart = System.nanoTime();
+        lastCampPitNanos = modStart - campStart;
         // 模组的东西：电梯、车站、列车、物理结构，联动模组各自报角色附近看得到的。
         List<ModThing> things = new ArrayList<>();
         AABB around = new AABB(BlockPos.containing(self.x(), self.y(), self.z())).inflate(THINGS_RADIUS);
@@ -115,10 +138,24 @@ public final class SceneRefresher {
             sight.sight(current.gameLevel(), player, around, things::add);
         }
         scene.updateModThings(gameTick, things);
+        long expireStart = System.nanoTime();
+        lastModNanos = expireStart - modStart;
         // 目标在推进时，LLM 排好的后几步点的还是开头看到的编号：到期时先看东西还在不在，还在就留着；
         // 没有目标在推进时到期就失效。
         scene.expire(gameTick, goalUnderway ? entry -> scene.seen().stillThere(current.gameLevel(), entry) : null);
         // 实体观察编号刚刷新完，核对眼前视野有没有新撞见的 Boss 或露出来的天然稀有矿脉。
+        long rareStart = System.nanoTime();
         rareSightings.tick(current, gameTick, when);
+        lastRareNanos = System.nanoTime() - rareStart;
+    }
+
+    /** 按需格式化最近一次场景刷新的分段耗时摘要，仅在单刻超限告警时调用，正常刻零分配。 */
+    public String lastRefreshBreakdown() {
+        return String.format(Locale.ROOT,
+                "实体=%.1f 网格=%.1f 设施=%.1f 牌=%.1f 洞=%.1f 坑=%.1f 模组=%.1f 稀有=%.1fms",
+                lastEntityNanos / 1_000_000.0, lastGridNanos / 1_000_000.0,
+                lastFacilityNanos / 1_000_000.0, lastSignNanos / 1_000_000.0,
+                lastOpeningNanos / 1_000_000.0, lastCampPitNanos / 1_000_000.0,
+                lastModNanos / 1_000_000.0, lastRareNanos / 1_000_000.0);
     }
 }

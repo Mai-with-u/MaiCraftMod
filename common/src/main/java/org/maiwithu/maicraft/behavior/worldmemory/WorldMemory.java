@@ -5,8 +5,11 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.Logger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +47,8 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private static final int DOCUMENT_LIMIT = 8 * 1024 * 1024;
     /** 改过的记忆最多隔多久存一次盘：感知每隔几刻就会写一笔，逐笔落盘会让游戏卡顿。 */
     private static final long FLUSH_INTERVAL_NANOS = 5_000_000_000L;
+    /** 仅外观/远望（SEEN）的重复观察至少隔这么久才重刷一次记录时刻，避免每刻复制整册并触发存盘。 */
+    static final long SIGHTING_REFRESH_MILLIS = 60_000L;
     private static final Logger LOG = LoggerFactory.getLogger(WorldMemory.class);
 
     /** 重要记忆变更通知（地标、地盘、加工站、建筑或机器档案）：供上层发出 world_memory_changed 事件。 */
@@ -58,9 +63,18 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private final MemoryCodec codec = new MemoryCodec();
     /** 读进来的整册记忆；第一次用到时从文档库读，之后读写都在这里，改过就隔一阵存一次盘。 */
     private MemoryBook book;
+    private MemoryBook indexedBook;
+    private final Map<SpotKey, List<MemoryRecord>> spotIndex = new HashMap<>();
+    private final List<MemoryRecord> siteIndex = new ArrayList<>();
     private boolean dirty;
     private long lastFlushNanos = System.nanoTime();
     private ChangeListener changeListener;
+
+    private record SpotKey(int x, int y, int z) {
+        static SpotKey of(WorldPosition position) {
+            return new SpotKey(position.x(), position.y(), position.z());
+        }
+    }
 
     public WorldMemory(DocumentStore documents, String worldKey) {
         this.documents = documents;
@@ -99,7 +113,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      * 内容保持"没确认过"，不凭外观猜里面有什么。
      */
     public void rememberContainerSeen(WorldPosition position, String blockType, Instant when) {
-        upsert(new MemoryRecord(MemoryKind.CONTAINER, position, blockType, null, MemoryOrigin.SEEN, when));
+        upsertSighting(new MemoryRecord(MemoryKind.CONTAINER, position, blockType, null, MemoryOrigin.SEEN, when));
     }
 
     /**
@@ -107,7 +121,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      */
     @Override
     public void workstationSeen(WorldPosition position, String blockType, Instant when) {
-        upsert(new MemoryRecord(MemoryKind.WORKSTATION, position, blockType, null, MemoryOrigin.SEEN, when));
+        upsertSighting(new MemoryRecord(MemoryKind.WORKSTATION, position, blockType, null, MemoryOrigin.SEEN, when));
     }
 
     /** 感知写来的亲眼看到的容器：看见这里有只箱子，但没打开过，规矩与直接写入一致。 */
@@ -129,13 +143,20 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         if (loadedBlockAt == null || isContainer == null) {
             return;
         }
-        for (MemoryRecord record : List.copyOf(allRecords())) {
+        // 直接扫内存中的原列表并在未删减时零分配返回，避免每刻按时间全表排序复制整册记录。
+        List<WorldPosition> gone = null;
+        for (MemoryRecord record : readBook().records()) {
             if (record.kind() != MemoryKind.CONTAINER) continue;
             String here = loadedBlockAt.apply(record.position()).orElse(null);
             if (here == null) continue;
             if (!isContainer.test(here) || (record.blockType() != null && !record.blockType().equals(here))) {
-                forget(MemoryKind.CONTAINER, record.position());
+                if (gone == null) gone = new ArrayList<>();
+                gone.add(record.position());
             }
+        }
+        if (gone != null) {
+            List<WorldPosition> removed = gone;
+            modifyAndSave(current -> current.withoutAll(MemoryKind.CONTAINER, removed));
         }
     }
 
@@ -165,7 +186,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
 
     /** 记一条产地线索：在这附近见过什么，例如路过时看到这一片有煤矿。只有大概位置，到现场要再找。 */
     public void rememberSite(WorldPosition position, List<String> roughlyThere, Instant when) {
-        upsert(new MemoryRecord(MemoryKind.SITE, position, null, roughlyThere, MemoryOrigin.SEEN, when));
+        upsertSighting(new MemoryRecord(MemoryKind.SITE, position, null, roughlyThere, MemoryOrigin.SEEN, when));
     }
 
     /**
@@ -376,6 +397,51 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     /** 记下或更新一条记忆；同一个东西（产地按片认，其余按格认）只留合并后的一条。 */
     private void upsert(MemoryRecord incoming) {
         modify(book -> book.withRecord(incoming));
+    }
+
+    // 感知每刻上报同一处已记住且事实无变化的设施/产地时直接跳过，不触发整册拷贝与 5 秒存盘。
+    private void upsertSighting(MemoryRecord incoming) {
+        MemoryBook current = readBook();
+        ensureIndex(current);
+        List<MemoryRecord> candidates = incoming.kind() == MemoryKind.SITE
+                ? siteIndex
+                : spotIndex.getOrDefault(SpotKey.of(incoming.position()), List.of());
+        MemoryRecord matched = null;
+        int matchCount = 0;
+        for (MemoryRecord candidate : candidates) {
+            if (candidate.sameThing(incoming)) {
+                matched = candidate;
+                matchCount++;
+                if (matchCount > 1) break;
+            }
+        }
+        if (matchCount == 1 && sightingUnchanged(matched, incoming)) {
+            return;
+        }
+        upsert(incoming);
+    }
+
+    private void ensureIndex(MemoryBook current) {
+        if (indexedBook == current) return;
+        spotIndex.clear();
+        siteIndex.clear();
+        for (MemoryRecord record : current.records()) {
+            if (record.kind() == MemoryKind.SITE) {
+                siteIndex.add(record);
+            } else if (record.kind() == MemoryKind.CONTAINER || record.kind() == MemoryKind.WORKSTATION) {
+                spotIndex.computeIfAbsent(SpotKey.of(record.position()), ignored -> new ArrayList<>(1)).add(record);
+            }
+        }
+        indexedBook = current;
+    }
+
+    private static boolean sightingUnchanged(MemoryRecord existing, MemoryRecord incoming) {
+        if (MemoryOrigin.stronger(existing.origin(), incoming.origin()) != existing.origin()) return false;
+        if (existing.position().dimension() == null && incoming.position().dimension() != null) return false;
+        if (incoming.blockType() != null && !incoming.blockType().equals(existing.blockType())) return false;
+        if (incoming.contents() != null && !incoming.contents().equals(existing.contents())) return false;
+        return Math.abs(Duration.between(existing.recordedAt(), incoming.recordedAt()).toMillis())
+                < SIGHTING_REFRESH_MILLIS;
     }
 
     // 修改只改内存里的这一册并记下"改过了"；距上次存盘够久才写回文档库，逐笔落盘会拖慢游戏刻。

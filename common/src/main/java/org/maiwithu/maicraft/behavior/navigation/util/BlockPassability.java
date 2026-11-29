@@ -238,10 +238,10 @@ public final class BlockPassability {
         }
         // 岩浆块和蜂蜜块虽然是完整方块，但会造成伤害或粘滞，因此不能作为地面。
         if (hurtsToStandOn(state) || state.is(Blocks.HONEY_BLOCK)) return false;
+        // 先识别常规完整碰撞方块，再做非整高矮平顶外形判断，避免整块反复走外形体素求交。
+        if (state.isCollisionShapeFullBlock(level, pos)) return true;
         // 床、石切机、阳光探测器、关着的活板门这类矮平顶：按形状认，人踩得上去，站立高度按下半台阶算。
-        if (!Double.isNaN(halfHighTop(level, pos, state))) return true;
-        // 其他情况按普通完整碰撞方块处理。
-        return state.isCollisionShapeFullBlock(level, pos);
+        return !Double.isNaN(halfHighTop(level, pos, state));
     }
 
     /**
@@ -296,6 +296,11 @@ public final class BlockPassability {
         if (shape.isEmpty()) return Double.NaN;
         double top = shape.max(Direction.Axis.Y);
         if (top <= THIN_LAYER_TOP || top > STEP_HEIGHT) return Double.NaN;
+        // 水平范围未覆盖整格（如管道、线缆、栏杆、机器部件）时，直接短路排除，免于分配薄膜与布尔求差。
+        if (shape.min(Direction.Axis.X) > 0.0 || shape.max(Direction.Axis.X) < 1.0
+                || shape.min(Direction.Axis.Z) > 0.0 || shape.max(Direction.Axis.Z) < 1.0) {
+            return Double.NaN;
+        }
         // 顶面要盖满整格：贴着顶面的薄薄一层整格都在碰撞外形里，人站在哪儿都踩得到，不是一根柱子或一圈边。
         VoxelShape topSkin = Shapes.box(0, top - 1.0e-3, 0, 1, top, 1);
         return Shapes.joinIsNotEmpty(topSkin, shape, BooleanOp.ONLY_FIRST) ? Double.NaN : top;

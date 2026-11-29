@@ -42,6 +42,9 @@ public final class BuildingArchives {
 
     private final DocumentStore documents;
     private final String worldKey;
+    private volatile CachedRevision cachedRevision;
+
+    private record CachedRevision(long version, String value) {}
 
     public BuildingArchives(DocumentStore documents, String worldKey) {
         this.documents = documents;
@@ -80,9 +83,18 @@ public final class BuildingArchives {
 
     /** 档案库这一刻的记号：存过一次档就会变；读不到给空串。只读一小篇，不解码哪一栋。 */
     public String revision() {
+        long before = documents.scopeVersion(NAMES_SCOPE);
+        CachedRevision cached = cachedRevision;
+        if (cached != null && cached.version() == before) {
+            return cached.value();
+        }
         try {
             String revision = documents.read(NAMES_SCOPE, worldKey, REVISION_KEY, DOCUMENT_LIMIT);
-            return revision == null ? "" : revision;
+            String value = revision == null ? "" : revision;
+            if (documents.scopeVersion(NAMES_SCOPE) == before) {
+                cachedRevision = new CachedRevision(before, value);
+            }
+            return value;
         } catch (IOException | RuntimeException broken) {
             return "";
         }

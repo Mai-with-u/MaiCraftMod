@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
@@ -14,9 +16,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
 
 /**
  * 女仆在观察里的样子：跟着与驻守、好感分档、在想与头上的话、只在是的时候给的几项；五子棋盘的轮次、最后一手与胜负；
@@ -114,5 +118,35 @@ class MaidSightTest {
         assertFalse(fresh.has("last_move"));
         assertEquals(15, MaidSight.gomokuDetail(MaidFakes.board(MaidFakes.emptyStones(), true,
                 GomokuState.Ending.NOT_OVER, 0, -1, -1, 0)).getAsJsonArray("board").size());
+    }
+
+    @Test
+    void 非女仆与非墓碑实体不会触发视线遮挡判定() {
+        int tombstoneId = 200;
+        MaidFakes.Reads reads = new MaidFakes.Reads();
+        reads.states.put(100, MaidFakes.maid(100, "小雪", List.of()));
+        reads.tombstones.put(tombstoneId, Component.literal("momo"));
+        MaidSight sight = new MaidSight(new TouhouLittleMaidCompat(reads, new MaidFakes.Actions(reads)));
+
+        List<Entity> candidates = List.of(
+                MaidFakes.creature(100),
+                MaidFakes.creature(101),
+                MaidFakes.creature(102),
+                MaidFakes.creature(103),
+                MaidFakes.creature(tombstoneId));
+        List<Integer> checkedVisibility = new ArrayList<>();
+        List<ModThing> output = new ArrayList<>();
+
+        sight.collectEntities(candidates, "minecraft:overworld", entity -> {
+            checkedVisibility.add(entity.getId());
+            return entity.getId() == 100;
+        }, output::add);
+
+        // 只应对认出为女仆(100)与女仆墓碑(200)的实体检查视线；普通生物/强力胶/掉落物绝不打射线。
+        assertEquals(List.of(100, tombstoneId), checkedVisibility);
+        // 墓碑被视线挡住时仍过滤，只有看得见的女仆 100 进入结果。
+        assertEquals(1, output.size());
+        assertEquals("maid", output.getFirst().category());
+        assertEquals("100", output.getFirst().key());
     }
 }

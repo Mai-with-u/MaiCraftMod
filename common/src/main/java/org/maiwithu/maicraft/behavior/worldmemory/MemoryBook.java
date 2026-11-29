@@ -85,12 +85,40 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
         return new MemoryBook(records, places, regions, next);
     }
 
-    /** 忘掉一条记忆：那个东西搬走了、不见了，留着只会误导。其他记忆不动。 */
+    /** 忘掉一条记忆：那个东西搬走了、不见了，留着只会误导。其他记忆不动；原本没有则返回原册。 */
     MemoryBook without(MemoryKind kind, WorldPosition position) {
-        List<MemoryRecord> next = records.stream()
-                .filter(record -> record.kind() != kind || !MemoryRecord.sameSpot(record.position(), position))
-                .toList();
-        return new MemoryBook(next, places, regions, stations);
+        List<MemoryRecord> next = new ArrayList<>(records.size());
+        boolean removed = false;
+        for (MemoryRecord record : records) {
+            if (record.kind() == kind && MemoryRecord.sameSpot(record.position(), position)) {
+                removed = true;
+            } else {
+                next.add(record);
+            }
+        }
+        return removed ? new MemoryBook(next, places, regions, stations) : this;
+    }
+
+    /** 批量忘掉同一类、多格位置的失效记忆（如已加载区块确认被拆掉的多只容器），未命中任何一条时返回原册。 */
+    MemoryBook withoutAll(MemoryKind kind, List<WorldPosition> positions) {
+        if (positions == null || positions.isEmpty()) return this;
+        List<MemoryRecord> next = new ArrayList<>(records.size());
+        boolean removed = false;
+        for (MemoryRecord record : records) {
+            if (record.kind() == kind && anySameSpot(record.position(), positions)) {
+                removed = true;
+            } else {
+                next.add(record);
+            }
+        }
+        return removed ? new MemoryBook(next, places, regions, stations) : this;
+    }
+
+    private static boolean anySameSpot(WorldPosition target, List<WorldPosition> positions) {
+        for (WorldPosition pos : positions) {
+            if (MemoryRecord.sameSpot(target, pos)) return true;
+        }
+        return false;
     }
 
     /** 忘掉一块区域：地界变了或记错了，留着只会把能干活的格子一直锁住。其他记忆不动。 */

@@ -101,6 +101,34 @@ class DocumentStoreTest {
         assertThrows(IllegalArgumentException.class, () -> new StateIdentity("not-a-hash", temp.resolve("state")));
     }
 
+    @Test
+    void scopeVersionAdvancesPerScopeAndOnMove(@TempDir Path temp) throws IOException {
+        var store = new DocumentStore(temp.resolve("state.sqlite"));
+        assertEquals(0L, store.scopeVersion("alpha"));
+        assertTrue(store.write("alpha", identity("world-a"), "k1", "first", false));
+        long alphaInitial = store.scopeVersion("alpha");
+        assertEquals(1L, alphaInitial);
+        assertEquals(0L, store.scopeVersion("beta"));
+
+        // onlyIfAbsent 被现有键拦截时不推进版本号。
+        assertFalse(store.write("alpha", identity("world-a"), "k1", "second", true));
+        assertEquals(alphaInitial, store.scopeVersion("alpha"));
+
+        store.update("alpha", identity("world-a"), "k1", LIMIT, old -> old + "!");
+        assertEquals(alphaInitial + 1L, store.scopeVersion("alpha"));
+
+        store.delete("alpha", identity("world-a"), "k1");
+        assertEquals(alphaInitial + 2L, store.scopeVersion("alpha"));
+        store.delete("alpha", identity("world-a"), "k1");
+        assertEquals(alphaInitial + 2L, store.scopeVersion("alpha"));
+
+        store.write("beta", identity("world-a"), "k2", "beta-value", false);
+        long betaBeforeMove = store.scopeVersion("beta");
+        assertEquals(1, store.moveIdentity(identity("world-a"), identity("world-b")));
+        assertEquals(alphaInitial + 3L, store.scopeVersion("alpha"));
+        assertEquals(betaBeforeMove + 1L, store.scopeVersion("beta"));
+    }
+
     /** 测试里直接用明文算出世界身份键，行为与世界身份判别用的一致。 */
     private static String identity(String world) {
         try {

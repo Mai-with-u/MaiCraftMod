@@ -287,6 +287,8 @@ public final class Bootstrap {
         private final TickGuard tickGuard = new TickGuard();
         // 每刻记一笔"还活着"：客户端卡死或被强杀时没有退出记录，靠这行看出它停在哪一刻。
         private final ClientPulse clientPulse = new ClientPulse();
+        private static final long SLOW_TICK_NANOS = 30_000_000L, SLOW_LOG_GAP_NANOS = 30_000_000_000L;
+        private long lastSlowTickLogNanos = Long.MIN_VALUE, lastObserveNanos, lastControlLoopNanos, lastPanelNanos;
 
         ClientEntry(LoaderEnvironment loader, List<SupportedMod<CompatModule>> compatCatalog) {
             this.abilities = new AbilityRegistry(new TaskFactories(), loader::isModLoaded);
@@ -575,6 +577,8 @@ public final class Bootstrap {
         }
 
         @Override public void tickEnd(Minecraft minecraft) {
+            long tickStart = System.nanoTime();
+            lastObserveNanos = 0L; lastControlLoopNanos = 0L; lastPanelNanos = 0L;
             // 先核对这一刻谁能操作角色，再推进世界扫描与控制循环，最后把本刻输入写进玩家。
             var context = playerControl.beginTick();
             // 下面每一项各自兜底：某一项这一刻出错只跳过它，后面的照常推进，游戏不崩。
@@ -590,9 +594,14 @@ public final class Bootstrap {
             // 与服务端的会话跟着每个客户端刻推进。
             tickGuard.run("服务端会话", () -> session.tick(minecraft));
             // 调试面板最后取现状：这一刻控制循环与会话都推进完了，读到的是这一刻的结果。
-            if (debugPanel != null) tickGuard.run("调试面板", () -> debugPanel.tick(minecraft));
+            if (debugPanel != null) tickGuard.run("调试面板", () -> { long t = System.nanoTime(); debugPanel.tick(minecraft); lastPanelNanos = System.nanoTime() - t; });
             // 最后记一笔"还活着"：这一行之间隔太久没出现，就是客户端停在了这一刻。
             tickGuard.run("客户端推进记录", () -> clientPulse.tick());
+            long elapsedNanos = System.nanoTime() - tickStart;
+            if (elapsedNanos >= SLOW_TICK_NANOS && (lastSlowTickLogNanos == Long.MIN_VALUE || tickStart - lastSlowTickLogNanos >= SLOW_LOG_GAP_NANOS)) {
+                lastSlowTickLogNanos = tickStart;
+                LOG.warn("客户端单刻耗时偏高：总计 {}ms（世界扫描={}ms [{}]，控制循环={}ms，调试面板={}ms）", elapsedNanos / 1_000_000L, lastObserveNanos / 1_000_000L, worldScope[0] == null ? "" : worldScope[0].lastSceneRefreshBreakdown(), lastControlLoopNanos / 1_000_000L, lastPanelNanos / 1_000_000L);
+            }
         }
 
         /** 进世界建现场、退世界丢现场：世界记忆按世界身份分开，感知场景不跨世界残留。
@@ -688,7 +697,7 @@ public final class Bootstrap {
             }
             // 世界扫描：感知各读端读当刻的观察事实，整理进场景；顺序在控制循环之前。
             WorldScope scope = worldScope[0];
-            if (scope != null) tickGuard.run("世界扫描", () -> scope.observe(current, minecraft.level.getGameTime(), goalUnderway()));
+            if (scope != null) tickGuard.run("世界扫描", () -> { long t = System.nanoTime(); scope.observe(current, minecraft.level.getGameTime(), goalUnderway()); lastObserveNanos = System.nanoTime() - t; });
             long gameTick = minecraft.level.getGameTime();
             // 装备耐久的基准每刻扫一遍：打空事件到了才说得出坏的是哪一件。
             if (equipmentConfirmations != null) tickGuard.run("装备耐久基准", () -> equipmentConfirmations.observe(current.localPlayer()));
@@ -726,12 +735,13 @@ public final class Bootstrap {
             if (owned) {
                 // 主任务被临时任务带离原地、回不去：目标挂成暂停并发事件，LLM 才知道身体停着。
                 // 控制循环外面也兜一层：任务里的异常内核自己收，需求判断这类出错只跳过这一刻。
-                tickGuard.run("控制循环", () -> {
+                tickGuard.run("控制循环", () -> { long t = System.nanoTime();
                     ControlLoop.Decision decision = controlLoop.tick(new ClientTickContext(gameTick, current));
                     if (decision instanceof ControlLoop.Decision.Parked parked && goals != null) {
                         goals.mainParked(parked.where());
                     }
                     if (scope != null) pointAtFinished(scope, decision);
+                    lastControlLoopNanos = System.nanoTime() - t;
                 });
             }
             // 本刻输入无论前面谁出错都要写进角色并收尾这一刻的控制边界。
