@@ -68,7 +68,8 @@ final class LiveDragonSight {
     Optional<DragonArena> read(TickContext context, int preferredId, Protection protection, Set<String> landmarks) {
         var player = context.player();
         Player self = player == null ? null : player.player();
-        Level level = player == null ? null : player.level();
+        // 经双端通用世界入口读取，避免纯服务端模式下读到空世界。
+        Level level = player == null ? null : player.gameLevel();
         if (self == null || level == null) return Optional.empty();
         long tick = context.gameTick();
         EnderDragon dragon = pick(level, self, preferredId);

@@ -92,9 +92,10 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     private final Interactions interactions;
     /** 夜里自动去睡的开关：operation=auto_off / auto_on 改它，夜晚生存需求读它。 */
     private final AutoSleep autoSleep;
-    /** 可睡窗口的读缝：生产实现读本地玩家的世界。 */
+    /** 可睡窗口的读缝：生产实现经双端世界入口读取，避免纯服务端模式下判可睡时间时报空。 */
     private final SleepTask.ReadsSleepWindow sleepWindow =
-            moment -> moment.player() != null && WorldTime.canAttemptSleep(moment.player().level());
+            moment -> moment.player() != null && moment.player().gameLevel() != null
+                    && WorldTime.canAttemptSleep(moment.player().gameLevel());
     /** 本夜试过且睡不上的床：夜休任务来来去去，黑名单跟夜晚走，跨天清空。 */
     private final Set<BlockPos> nightTriedBeds = new HashSet<>();
     private long nightTriedDayIndex = -1;

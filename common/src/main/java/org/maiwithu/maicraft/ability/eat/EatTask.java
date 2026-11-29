@@ -121,8 +121,9 @@ final class EatTask extends PhasedTask<EatTask.Phase> {
                     .details(new EatDetails(List.copyOf(effectsGained))).build());
         }
         // 一件还没吃就已经饱了：这种食物饱腹时原版不让开始吃，按"已经饱了"失败，和决定阶段的说法一致，
-        // 不回"部分完成，吃了 0 件"。吃着吃着饱了：普通食物吃不下剩下的，如实按做成的一部分结束。
-        if (hunger.hungerMechanicsOn() && hunger.foodLevel() >= 20 && !edibleWhenFull()) {
+        // 不回"部分完成，吃了 0 件"。但若这一刻数量已经低于基准，说明手头这件刚在同刻吃进肚子把饱食度补满，
+        // 必须交由下方 runAction 正常确认这件已吃完，不能抢先误判成"已经饱了、吃了 0 件"。
+        if (carried() >= baseline && hunger.hungerMechanicsOn() && hunger.foodLevel() >= 20 && !edibleWhenFull()) {
             if (eaten == 0) {
                 return Next.fail(Problem.of(Problem.Kind.WRONG_TIME, "已经饱了（饱食度 " + hunger.foodLevel()
                         + "/20），" + input.itemId() + " 饱腹时吃不下", "等饿了再吃"));

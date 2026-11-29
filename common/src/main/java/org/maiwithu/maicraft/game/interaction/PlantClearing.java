@@ -47,8 +47,10 @@ final class PlantClearing {
 
     /** 准星打到的是挡路的草叶就开砍，返回真；不是、或这一刻砍不了返回假。 */
     boolean clear(PlayerContext context, HitResult aimed) {
+        // 经双端世界入口读取挡路草叶，避免专用服务端近战初始化本类时触发客户端世界类加载。
+        Level level = context.gameLevel();
         if (!(aimed instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
-                || !trivial(context.level(), hit.getBlockPos()) || !context.canInteractThisTick()) {
+                || level == null || !trivial(level, hit.getBlockPos()) || !context.canInteractThisTick()) {
             return false;
         }
         // 这一刻没轮到开挖（机会被占用或上一动作没结清）时提交交回 null：本刻不开砍，下一刻再试。

@@ -23,7 +23,8 @@ public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
     @Override
     public EdgeProximityNeed.Facts read(TickContext context) {
         var player = context.player();
-        Level level = player == null ? null : player.level();
+        // 经双端通用世界入口读取，保证纯服务端模式悬崖边沿退避正常检测落差。
+        Level level = player == null ? null : player.gameLevel();
         var self = player == null ? null : player.player();
         if (level == null || self == null) {
             return null;

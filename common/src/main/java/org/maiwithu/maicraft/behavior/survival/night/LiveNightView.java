@@ -43,7 +43,8 @@ public final class LiveNightView implements NightfallNeed.ReadsNight {
     @Override
     public NightfallNeed.Facts read(TickContext context) {
         var player = context.player();
-        Level level = player == null ? null : player.level();
+        // 经双端通用世界入口读取，保证纯服务端模式天黑自动找床睡觉正常读取昼夜与光照。
+        Level level = player == null ? null : player.gameLevel();
         Player self = player == null ? null : player.player();
         if (level == null || self == null) {
             return null;

@@ -45,10 +45,12 @@ public final class EntityUseConfirmation {
                 InteractionConfirmation.heldItemChanged(hand, heldBefore),
                 InteractionConfirmation.menuChanged(menuBefore),
                 context -> {
-                    Player self = context.localPlayer();
-                    Entity now = context.level() == null ? null : context.level().getEntity(targetId);
+                    // 经双端玩家与世界入口复核实体变化，避免纯服务端骑乘或交互实体时触发客户端类加载。
+                    Player self = context.player();
+                    Entity now = context.gameLevel() == null ? null : context.gameLevel().getEntity(targetId);
                     // 目标当场不在了：被收进魂符、墓碑被取走，都是这一下带来的。
                     if (now == null || now.isRemoved()) return InteractionConfirmation.Verdict.APPLIED;
+                    if (self == null) return InteractionConfirmation.Verdict.PENDING;
                     return before.differsFrom(Snapshot.of(self, now))
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
                 });
@@ -67,9 +69,13 @@ public final class EntityUseConfirmation {
         return InteractionConfirmation.anyOf(
                 InteractionConfirmation.heldItemChanged(hand, heldBefore),
                 InteractionConfirmation.menuChanged(menuBefore),
-                context -> !Objects.equals(vehicleOf(context.localPlayer()), vehicleBefore)
-                        || !passengers(context.localPlayer()).equals(carriedBefore)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                context -> {
+                    Player self = context.player();
+                    if (self == null) return InteractionConfirmation.Verdict.PENDING;
+                    return !Objects.equals(vehicleOf(self), vehicleBefore)
+                            || !passengers(self).equals(carriedBefore)
+                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                });
     }
 
     /**

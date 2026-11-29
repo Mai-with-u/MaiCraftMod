@@ -185,6 +185,7 @@ public final class LiveFightMoves implements FightMoves {
 
     private static Level level(TickContext context) {
         var player = context.player();
-        return player == null ? null : player.level();
+        // 经双端通用世界入口读取，保证纯服务端模式战斗拾荒也能核对开打前的地面掉落物。
+        return player == null ? null : player.gameLevel();
     }
 }

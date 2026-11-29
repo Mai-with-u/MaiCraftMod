@@ -268,6 +268,7 @@ public final class LiveCombatSenses implements CombatSenses {
 
     private static Level level(TickContext context) {
         var player = context.player();
-        return player == null ? null : player.level();
+        // 经双端通用世界入口读取，保证纯服务端模式下战斗与自卫也能读到真实世界。
+        return player == null ? null : player.gameLevel();
     }
 }

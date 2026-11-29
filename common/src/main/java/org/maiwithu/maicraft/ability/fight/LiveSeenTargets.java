@@ -63,6 +63,7 @@ public final class LiveSeenTargets implements SeenTargets {
 
     private static Level level(TickContext context) {
         var player = context.player();
-        return player == null ? null : player.level();
+        // 经双端通用世界入口读取，保证纯服务端点名战斗能按观察编号解析实体。
+        return player == null ? null : player.gameLevel();
     }
 }
