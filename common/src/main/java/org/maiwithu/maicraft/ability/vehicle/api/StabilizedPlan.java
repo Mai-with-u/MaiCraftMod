@@ -34,10 +34,10 @@ public final class StabilizedPlan {
     public static final String BY_KEYS = "keys";
 
     /**
-     * 飞控红石代理一个接了动作的面接到了哪个键。
+     * 飞控红石代理一路接了动作的输入（物理面旁无线收端或代理内置无线频道）接到了哪个键。
      *
-     * @param control   哪个键发这个频率（打字机:D）；没有键发、面旁边不是无线收端为空串
-     * @param frequency 面旁边无线收端听的频率；不是无线收端为空串
+     * @param control   哪个键发这个频率（打字机:D）；没有键发、物理面旁不是无线收端为空串
+     * @param frequency 对应无线收端或内置无线频道听的频率；不是无线收端为空串
      * @param device    转给谁：altitude_hold / attitude_hold / velocity_coupler，别的是方块 ID
      * @param action    动作原名（body_vz_pos、master_switch……）
      */
@@ -51,8 +51,8 @@ public final class StabilizedPlan {
      * @param directions    机体方向 → 按哪个键
      * @param altitudeHolds 要设目标高度的高度稳定器（地块格）
      * @param switchOn      开之前要打开的智能姿态稳定器、线速度耦合器（地块格）
-     * @param slowCouplers  最大水平目标速度是 0、开之前要先设速度的线速度耦合器（地块格）
-     * @param wires         代理每个接了动作的面接到了哪个键
+     * @param slowCouplers  水平四个方向里至少有一个最大目标速度 ≤ 0、开之前要先补设速度的线速度耦合器（地块格）
+     * @param wires         代理每路接了动作的输入接到了哪个键
      */
     public record Plan(boolean ready, String why, Map<String, String> directions, List<BlockPos> altitudeHolds,
                        List<BlockPos> switchOn, List<BlockPos> slowCouplers, List<Wire> wires) {

@@ -26,6 +26,6 @@ public interface StabilizerParts {
     /** 智能姿态稳定器或线速度耦合器打开：默认开关拨到让它开着的那一边，别的设置照原样带上。那一格不是它们返回假。 */
     boolean switchOn(ClientLevel level, String structureId, BlockPos local);
 
-    /** 线速度耦合器沿机体 x、z 的最大目标速度设成 speed，竖轴与别的设置照原样带上。那一格不是耦合器返回假。 */
+    /** 线速度耦合器沿机体 ±x、±z 四个方向里 ≤ 0 的最大目标速度补设成 speed，已设正值、竖轴与别的设置照原样带上。那一格不是耦合器返回假。 */
     boolean setHorizontalSpeed(ClientLevel level, String structureId, BlockPos local, double speed);
 }

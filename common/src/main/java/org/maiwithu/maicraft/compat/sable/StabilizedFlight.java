@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -138,7 +139,12 @@ final class StabilizedFlight {
         }
         Vec3 origin = pose.toLocal(pose.position());
         Vec3 body = pose.toLocal(pose.position().add(command.vx(), 0, command.vz())).subtract(origin);
-        return mixer.tick(now, demands(body.x, body.z, maxSpeed(true), maxSpeed(false)));
+        // 线速度耦合器四个水平方向各自设了最大速度，飞行时按请求方向分别取该方向的最小有效上限折算按键占比。
+        return mixer.tick(now, demands(body.x, body.z,
+                maxSpeed(FlightStabilizers.Stabilizer::maxXPos),
+                maxSpeed(FlightStabilizers.Stabilizer::maxXNeg),
+                maxSpeed(FlightStabilizers.Stabilizer::maxZPos),
+                maxSpeed(FlightStabilizers.Stabilizer::maxZNeg)));
     }
 
     /**
@@ -146,12 +152,23 @@ final class StabilizedFlight {
      * 有一根超了就两根一起按比例缩，保住方向。耦合器那根轴的最大速度是 0 时那根轴不按。
      */
     static Map<String, Double> demands(double bodyX, double bodyZ, double maxX, double maxZ) {
-        double x = maxX > 0 ? bodyX / maxX : 0;
-        double z = maxZ > 0 ? bodyZ / maxZ : 0;
+        return demands(bodyX, bodyZ, maxX, maxX, maxZ, maxZ);
+    }
+
+    /**
+     * 沿机体的水平速度按正负四个方向各自的最大速度折成按键占比（0～1）：+x 除 maxXPos、-x 除 maxXNeg、
+     * +z 除 maxZPos、-z 除 maxZNeg；有一根轴超了就两根一起按比例缩，保住方向；对应方向最大速度 ≤ 0 时不按。
+     */
+    static Map<String, Double> demands(double bodyX, double bodyZ,
+                                       double maxXPos, double maxXNeg, double maxZPos, double maxZNeg) {
+        double limitX = bodyX >= 0 ? maxXPos : maxXNeg;
+        double limitZ = bodyZ >= 0 ? maxZPos : maxZNeg;
+        double x = limitX > 0 ? bodyX / limitX : 0;
+        double z = limitZ > 0 ? bodyZ / limitZ : 0;
         double over = Math.max(1, Math.max(Math.abs(x), Math.abs(z)));
         Map<String, Double> demands = new LinkedHashMap<>();
-        demands.put(x >= 0 ? "+x" : "-x", Math.abs(x) / over);
-        demands.put(z >= 0 ? "+z" : "-z", Math.abs(z) / over);
+        demands.put(bodyX >= 0 ? "+x" : "-x", Math.abs(x) / over);
+        demands.put(bodyZ >= 0 ? "+z" : "-z", Math.abs(z) / over);
         return demands;
     }
 
@@ -168,11 +185,12 @@ final class StabilizedFlight {
                 .map(found -> found.mode().equals("hold_set") && Math.abs(found.target() - sent) < 0.05).orElse(false));
     }
 
-    // 耦合器沿机体 x 或 z 的最大速度：几个耦合器取小的那个；读不到按开之前设的。
-    private double maxSpeed(boolean alongX) {
+    // 耦合器沿机体某一方向的最大速度：几个耦合器取小的那个；读不到按开之前设的。
+    private double maxSpeed(ToDoubleFunction<FlightStabilizers.Stabilizer> direction) {
         if (setup == null) return SPEED;
-        return setup.stabilizers().stream().filter(part -> part.kind().equals(FlightStabilizers.VELOCITY_COUPLER) && part.working())
-                .mapToDouble(part -> alongX ? part.maxX() : part.maxZ()).min().orElse(SPEED);
+        return setup.stabilizers().stream()
+                .filter(part -> part.kind().equals(FlightStabilizers.VELOCITY_COUPLER) && part.working())
+                .mapToDouble(direction).min().orElse(SPEED);
     }
 
     private Optional<FlightStabilizers.Stabilizer> part(BlockPos at) {

@@ -2,8 +2,10 @@
 package org.maiwithu.maicraft.neoforge.compat.flightcontrol;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import ace.flight.block.AltitudeHoldBlockEntity;
@@ -16,7 +18,9 @@ import ace.flight.network.SetAltitudeHoldGainsPayload;
 import ace.flight.network.SetAttitudeHoldConfigPayload;
 import ace.flight.network.SetVelocityCouplerConfigPayload;
 import ace.flight.redstone.FaceAssignment;
+import ace.flight.redstone.ProxyChannelInput;
 import ace.flight.redstone.ProxyFace;
+import ace.flight.redstone.WirelessRedstoneFrequency;
 import com.simibubi.create.content.redstone.link.LinkBehaviour;
 import com.simibubi.create.content.redstone.link.RedstoneLinkBlock;
 import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
@@ -31,6 +35,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,8 +47,8 @@ import org.maiwithu.maicraft.compat.flightcontrol.StabilizerParts;
 
 /**
  * Flight Control 稳定器的读写端：物理结构的地块里挑出高度稳定器、智能姿态稳定器、线速度耦合器、飞控红石代理，
- * 读服务器同步下来的开关、动力、出力方式、模式、目标与当前高度、最大目标速度；代理每个接了动作的面，
- * 看面旁边那个无线收端听哪对频率。改设置发它们界面保存时发的包，P、D 这些照原样带上。只翻译，不判断。
+ * 读服务器同步下来的开关、动力、出力方式、模式、目标与当前高度、六个分方向最大目标速度；代理接了动作的物理面与
+ * 内置无线红石频道各自读出监听频率。改设置发它们界面保存时发的包，P、D、捕获延迟与步进等原样带上。只翻译，不判断。
  */
 public final class FlightControlPartReads implements StabilizerParts {
 
@@ -100,17 +105,19 @@ public final class FlightControlPartReads implements StabilizerParts {
                     Double.NaN, 0, 0, 0));
         }
         if (entity instanceof VelocityCouplerBlockEntity coupler) {
+            // 线速度耦合器按机体三轴正负六个方向分别保存最大目标速度，原样带入以便驾驶按方向独立折算。
             return Optional.of(new FlightStabilizers.Stabilizer(FlightStabilizers.VELOCITY_COUPLER, at, coupler.lastActive,
                     powered(coupler.getSpeed(), coupler.isOverStressed()),
                     output(coupler.getLinkedComputerPos() != null, coupler.applyForceDirectly), "", Double.NaN, Double.NaN,
-                    coupler.maxVx, coupler.maxVy, coupler.maxVz));
+                    coupler.maxVxPos, coupler.maxVxNeg, coupler.maxVyPos, coupler.maxVyNeg,
+                    coupler.maxVzPos, coupler.maxVzNeg));
         }
         return Optional.empty();
     }
 
-    // 代理每个接了动作的面：转给哪个稳定器的哪个动作，面旁边那一格是无线收端就读它听的频率。
+    // 代理的动作输入来自两处：五个物理面旁边的无线收端，以及代理内置的无线红石频道；两者保序去重，避免同一路信号重复出现。
     private static List<FlightStabilizers.ProxyInput> inputs(LevelPlot plot, FlightControlRedstoneProxyBlockEntity proxy) {
-        List<FlightStabilizers.ProxyInput> found = new ArrayList<>();
+        Set<FlightStabilizers.ProxyInput> found = new LinkedHashSet<>();
         BlockPos at = proxy.getBlockPos();
         Direction facing = proxy.getBlockState().getValue(FlightControlRedstoneProxyBlock.FACING);
         for (ProxyFace face : ProxyFace.values()) {
@@ -120,7 +127,16 @@ public final class FlightControlPartReads implements StabilizerParts {
             found.add(new FlightStabilizers.ProxyInput(frequency(plot, at.relative(face.toWorldDirection(facing))),
                     device(plot, target), target, assignment.actionId()));
         }
-        return found;
+        for (ProxyChannelInput channel : proxy.getChannelInputs()) {
+            if (channel == null) continue;
+            FaceAssignment assignment = channel.assignment();
+            WirelessRedstoneFrequency frequency = channel.frequency();
+            if (assignment == null || !assignment.hasAssignment() || frequency == null || !frequency.configured()) continue;
+            BlockPos target = at.offset(assignment.targetOffset()).immutable();
+            found.add(new FlightStabilizers.ProxyInput(id(frequency.first()) + " + " + id(frequency.second()),
+                    device(plot, target), target, assignment.actionId()));
+        }
+        return List.copyOf(found);
     }
 
     private static String device(LevelPlot plot, BlockPos at) {
@@ -140,11 +156,11 @@ public final class FlightControlPartReads implements StabilizerParts {
         BlockState state = entity.getBlockState();
         if (state.hasProperty(RedstoneLinkBlock.RECEIVER) && !state.getValue(RedstoneLinkBlock.RECEIVER)) return "";
         Couple<RedstoneLinkNetworkHandler.Frequency> key = link.getNetworkKey();
-        return id(key.getFirst()) + " + " + id(key.getSecond());
+        return id(key.getFirst().getStack()) + " + " + id(key.getSecond().getStack());
     }
 
-    private static String id(RedstoneLinkNetworkHandler.Frequency frequency) {
-        return BuiltInRegistries.ITEM.getKey(frequency.getStack().getItem()).toString();
+    private static String id(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
     private static boolean powered(float speed, boolean overStressed) {
@@ -155,11 +171,12 @@ public final class FlightControlPartReads implements StabilizerParts {
         return linked ? FlightStabilizers.OUTPUT_COMPUTER : direct ? FlightStabilizers.OUTPUT_DIRECT : FlightStabilizers.OUTPUT_NONE;
     }
 
-    // 设定高度：模式切到保持设定高度，默认开关拨到让它开着的那一边（红石总开关高着时反过来），P、D 照原样。
+    // 设定高度：模式切到保持设定高度，默认开关拨到让它开着的那一边（红石总开关高着时反过来），P、D、捕获延迟与步进照原样。
     @Override public boolean holdAltitude(ClientLevel level, String structureId, BlockPos local, double y) {
         if (!(blockEntity(level, structureId, local) instanceof AltitudeHoldBlockEntity hold)) return false;
         PacketDistributor.sendToServer(new SetAltitudeHoldGainsPayload(local, hold.kp, hold.kd,
-                !hold.masterSwitchSignalHigh, MODE_HOLD_SET, true, y));
+                !hold.masterSwitchSignalHigh, MODE_HOLD_SET, true, y,
+                hold.holdCurrentCaptureDelaySeconds, hold.presetAltitudeStep));
         return true;
     }
 
@@ -169,23 +186,32 @@ public final class FlightControlPartReads implements StabilizerParts {
         if (entity instanceof AttitudeHoldBlockEntity attitude) {
             PacketDistributor.sendToServer(new SetAttitudeHoldConfigPayload(local, attitude.kp, attitude.kd,
                     attitude.mode.controlIndex(), attitude.bodyForwardFacing.controlIndex(),
-                    attitude.allowRedstoneModeSwitching, !attitude.masterSwitchSignalHigh));
+                    !attitude.masterSwitchSignalHigh));
             return true;
         }
         if (entity instanceof VelocityCouplerBlockEntity coupler) {
             PacketDistributor.sendToServer(new SetVelocityCouplerConfigPayload(local, !coupler.masterSwitchSignalHigh,
                     coupler.kpX, coupler.kpY, coupler.kpZ, coupler.kdX, coupler.kdY, coupler.kdZ,
-                    coupler.maxVx, coupler.maxVy, coupler.maxVz));
+                    coupler.maxVxPos, coupler.maxVxNeg, coupler.maxVyPos, coupler.maxVyNeg,
+                    coupler.maxVzPos, coupler.maxVzNeg));
             return true;
         }
         return false;
     }
 
+    // 只对水平四个方向里还没设上限（≤ 0）的方向补设 speed，已设正值的方向与竖轴两方向上限原样保留。
     @Override public boolean setHorizontalSpeed(ClientLevel level, String structureId, BlockPos local, double speed) {
         if (!(blockEntity(level, structureId, local) instanceof VelocityCouplerBlockEntity coupler)) return false;
         PacketDistributor.sendToServer(new SetVelocityCouplerConfigPayload(local, coupler.defaultEnabled,
-                coupler.kpX, coupler.kpY, coupler.kpZ, coupler.kdX, coupler.kdY, coupler.kdZ, speed, coupler.maxVy, speed));
+                coupler.kpX, coupler.kpY, coupler.kpZ, coupler.kdX, coupler.kdY, coupler.kdZ,
+                fillIfNonPositive(coupler.maxVxPos, speed), fillIfNonPositive(coupler.maxVxNeg, speed),
+                coupler.maxVyPos, coupler.maxVyNeg,
+                fillIfNonPositive(coupler.maxVzPos, speed), fillIfNonPositive(coupler.maxVzNeg, speed)));
         return true;
+    }
+
+    private static double fillIfNonPositive(double current, double fallback) {
+        return current > 0 ? current : fallback;
     }
 
     private static BlockEntity blockEntity(ClientLevel level, String structureId, BlockPos local) {

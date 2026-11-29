@@ -113,4 +113,54 @@ class StabilizedPlanTest {
         assertTrue(plan.why().contains("-x"), plan.why());
         assertEquals("", plan.wires().get(3).control(), "代理那一面匹配不到无线红石打字机键应留空");
     }
+
+    @Test
+    void 非对称水平速度只要有一侧为零就列入待设速度耦合器() {
+        // 仅 +x 设成 6、-x 仍为 0 时，船往 -x 滑不动，开之前必须列入 slowCouplers 补设速度。
+        FlightStabilizers.Stabilizer asymmetric = new FlightStabilizers.Stabilizer(FlightStabilizers.VELOCITY_COUPLER,
+                COUPLER, true, true, FlightStabilizers.OUTPUT_COMPUTER, "", Double.NaN, Double.NaN, 6, 0, 0, 0, 6, 6);
+        List<FlightStabilizers.Stabilizer> setupParts = List.of(
+                part(FlightStabilizers.ALTITUDE_HOLD, HOLD, true, true, FlightStabilizers.OUTPUT_DIRECT, 0),
+                part(FlightStabilizers.ATTITUDE_HOLD, ATTITUDE, true, true, FlightStabilizers.OUTPUT_DIRECT, 0),
+                asymmetric);
+        FlightStabilizers.Setup setup = new FlightStabilizers.Setup(setupParts, FOUR, true, "");
+        StabilizedPlan.Plan plan = StabilizedPlan.of("airship", KEYS, setup);
+        assertTrue(plan.ready(), plan.why());
+        assertEquals(List.of(COUPLER), plan.slowCouplers(), "-x 方向上限为 0 时必须触发补设速度");
+        assertEquals(0.0, StabilizedPlan.section(setup, plan).parts().get(2).maxX());
+
+        // 四个水平方向都设了正值（即使正负不相等）时无需补设速度，展示值取较小的那一侧。
+        FlightStabilizers.Stabilizer readyCoupler = new FlightStabilizers.Stabilizer(FlightStabilizers.VELOCITY_COUPLER,
+                COUPLER, true, true, FlightStabilizers.OUTPUT_COMPUTER, "", Double.NaN, Double.NaN, 8, 4, 2, 1, 7, 5);
+        FlightStabilizers.Setup readySetup = new FlightStabilizers.Setup(List.of(setupParts.get(0), setupParts.get(1),
+                readyCoupler), FOUR, true, "");
+        StabilizedPlan.Plan readyPlan = StabilizedPlan.of("airship", KEYS, readySetup);
+        assertTrue(readyPlan.ready(), readyPlan.why());
+        assertTrue(readyPlan.slowCouplers().isEmpty(), "水平四个方向全为正值时不必补设速度");
+        StabilizedPlan.Shown shown = StabilizedPlan.section(readySetup, readyPlan).parts().get(2);
+        assertEquals(4.0, shown.maxX());
+        assertEquals(1.0, shown.maxY());
+        assertEquals(5.0, shown.maxZ());
+    }
+
+    @Test
+    void 代理内置无线频道输入照常匹配无线红石打字机方向键() {
+        // 模拟物理面没放外部无线收端，改由代理内置无线红石频道直接监听四对频率物品。
+        List<FlightStabilizers.ProxyInput> builtInChannels = List.of(
+                wire("minecraft:oak_planks + minecraft:stone", "body_vz_pos"),
+                wire("minecraft:oak_planks + minecraft:cobblestone", "body_vz_neg"),
+                wire("minecraft:oak_planks + minecraft:iron_ingot", "body_vx_pos"),
+                wire("minecraft:oak_planks + minecraft:gold_ingot", "body_vx_neg"));
+        List<VehicleReader.Input> keys = List.of(
+                key("打字机:W", "minecraft:oak_planks + minecraft:stone"),
+                key("打字机:S", "minecraft:oak_planks + minecraft:cobblestone"),
+                key("打字机:D", "minecraft:oak_planks + minecraft:iron_ingot"),
+                key("打字机:A", "minecraft:oak_planks + minecraft:gold_ingot"));
+        StabilizedPlan.Plan plan = StabilizedPlan.of("airship", keys,
+                new FlightStabilizers.Setup(parts(), builtInChannels, true, ""));
+        assertTrue(plan.ready(), plan.why());
+        assertEquals(Map.of("+z", "打字机:W", "-z", "打字机:S", "+x", "打字机:D", "-x", "打字机:A"), plan.directions());
+        assertEquals(4, plan.wires().size());
+        assertEquals("打字机:A", plan.wires().get(3).control());
+    }
 }

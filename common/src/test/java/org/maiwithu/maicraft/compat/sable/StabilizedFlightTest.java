@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.compat.sable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
@@ -38,16 +40,33 @@ class StabilizedFlightTest {
         double target = 64;
         boolean attitudeOn;
         double speed;
+        double maxXPos;
+        double maxXNeg;
+        double maxYPos;
+        double maxYNeg;
+        double maxZPos;
+        double maxZNeg;
 
         Fake(boolean accepts) {
             this.accepts = accepts;
+        }
+
+        Fake speeds(double xPos, double xNeg, double yPos, double yNeg, double zPos, double zNeg) {
+            this.maxXPos = xPos;
+            this.maxXNeg = xNeg;
+            this.maxYPos = yPos;
+            this.maxYNeg = yNeg;
+            this.maxZPos = zPos;
+            this.maxZNeg = zNeg;
+            return this;
         }
 
         @Override public Optional<Setup> read(String structureId) {
             return Optional.of(new Setup(List.of(
                     new Stabilizer(ALTITUDE_HOLD, HOLD, true, true, OUTPUT_DIRECT, mode, target, 70, 0, 0, 0),
                     new Stabilizer(ATTITUDE_HOLD, ATTITUDE, attitudeOn, true, OUTPUT_DIRECT, "level", Double.NaN, Double.NaN, 0, 0, 0),
-                    new Stabilizer(VELOCITY_COUPLER, COUPLER, true, true, OUTPUT_DIRECT, "", Double.NaN, Double.NaN, speed, 0, speed)),
+                    new Stabilizer(VELOCITY_COUPLER, COUPLER, true, true, OUTPUT_DIRECT, "", Double.NaN, Double.NaN,
+                            maxXPos, maxXNeg, maxYPos, maxYNeg, maxZPos, maxZNeg)),
                     List.of(), true, ""));
         }
 
@@ -66,7 +85,13 @@ class StabilizedFlightTest {
         }
 
         @Override public boolean setHorizontalSpeed(String structureId, BlockPos local, double value) {
-            if (accepts) speed = value;
+            if (accepts) {
+                speed = value;
+                if (maxXPos <= 0) maxXPos = value;
+                if (maxXNeg <= 0) maxXNeg = value;
+                if (maxZPos <= 0) maxZPos = value;
+                if (maxZNeg <= 0) maxZNeg = value;
+            }
             return true;
         }
     }
@@ -148,5 +173,52 @@ class StabilizedFlightTest {
         assertEquals(1.0, fast.get("+x"), 1e-9, "超了两根轴一起缩，保住方向");
         assertEquals(0.5, fast.get("+z"), 1e-9);
         assertEquals(0.0, StabilizedFlight.demands(0, 5, 6, 0).get("+z"), 1e-9, "那根轴最大速度是 0 就不按");
+    }
+
+    @Test
+    void 非对称四方向最大速度各自折算按键占比() {
+        // +x 上限 8、-x 上限 4、+z 上限 6、-z 上限 4：正负方向按各自上限折算。
+        Map<String, Double> positive = StabilizedFlight.demands(4, -2, 8, 4, 6, 4);
+        assertEquals(0.5, positive.get("+x"), 1e-9);
+        assertEquals(0.5, positive.get("-z"), 1e-9);
+
+        // -x 请求 6 超过上限 4（占比 1.5），两根轴按同一倍率缩放保住方向。
+        Map<String, Double> scaled = StabilizedFlight.demands(-6, 3, 8, 4, 6, 4);
+        assertEquals(1.0, scaled.get("-x"), 1e-9);
+        assertEquals(1 / 3.0, scaled.get("+z"), 1e-9);
+
+        // 只有 -x 上限为 0 时，请求 -x 不按，+z 照常按。
+        Map<String, Double> blocked = StabilizedFlight.demands(-3, 2, 6, 0, 4, 4);
+        assertEquals(0.0, blocked.get("-x"), 1e-9);
+        assertEquals(0.5, blocked.get("+z"), 1e-9);
+    }
+
+    @Test
+    void 飞行时按耦合器正负四个方向各自上限折算按键并保留已设正值() {
+        // 仅 -x 为 0 时，开前补设只填 -x，保留玩家已经设好的其他方向正值与竖轴上限。
+        Fake primeFake = new Fake(true).speeds(8, 0, 3, 2, 6, 5);
+        StabilizedFlight primed = flight(primeFake);
+        assertEquals("", primed.prime(0));
+        assertEquals(8.0, primeFake.maxXPos, 1e-9);
+        assertEquals(StabilizedFlight.SPEED, primeFake.maxXNeg, 1e-9);
+        assertEquals(3.0, primeFake.maxYPos, 1e-9);
+        assertEquals(2.0, primeFake.maxYNeg, 1e-9);
+        assertEquals(6.0, primeFake.maxZPos, 1e-9);
+        assertEquals(5.0, primeFake.maxZNeg, 1e-9);
+
+        // 飞行时 +x 上限 8、-x 上限 2：同样请求每秒 2 格，沿 -x 是满量立刻按住，沿 +x 仅 1/4 占比延后累计。
+        Fake flyNegFake = new Fake(true).speeds(8, 2, 0, 0, 6, 6);
+        StabilizedFlight flyNeg = flight(flyNegFake);
+        Set<Integer> negKeys = flyNeg.fly(0, new StabilizedPilot.Command(80, -2, 0), ship());
+        assertTrue(negKeys.contains(2), "-x 上限为 2 时请求 -2 应满量按住 -x 键");
+
+        Fake flyPosFake = new Fake(true).speeds(8, 2, 0, 0, 6, 6);
+        StabilizedFlight flyPos = flight(flyPosFake);
+        assertFalse(flyPos.fly(0, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1),
+                "+x 上限为 8 时请求 +2 仅占 1/4，第一组不按");
+        assertFalse(flyPos.fly(4, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1));
+        assertFalse(flyPos.fly(8, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1));
+        assertTrue(flyPos.fly(12, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1),
+                "+x 累计四组达到满额后才按住一次 +x 键");
     }
 }
