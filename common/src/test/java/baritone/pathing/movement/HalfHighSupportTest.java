@@ -30,9 +30,10 @@ class HalfHighSupportTest {
 
     @Test
     void 床和石切机按形状认作能站_点着的营火不算() {
-        assertEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.RED_BED.defaultBlockState()));
-        assertEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.STONECUTTER.defaultBlockState()));
-        assertNotEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.CAMPFIRE.defaultBlockState()));
+        // 离线单测显式传入默认行走开关，避免触发依赖 Minecraft 客户端实例的 BaritoneAPI 静态初始化。
+        assertEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.RED_BED.defaultBlockState(), false, false, false, true));
+        assertEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.STONECUTTER.defaultBlockState(), false, false, false, true));
+        assertNotEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(Blocks.CAMPFIRE.defaultBlockState(), false, false, false, true));
         assertTrue(MovementHelper.isHalfHigh(Blocks.RED_BED.defaultBlockState()));
         assertTrue(MovementHelper.isHalfHigh(Blocks.STONE_SLAB.defaultBlockState()), "下半台阶照旧");
         assertFalse(MovementHelper.isHalfHigh(Blocks.STONE.defaultBlockState()));
