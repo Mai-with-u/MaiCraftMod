@@ -69,6 +69,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
     /** 资源层：随包的玩法技能这类只读资源；没有资源时不声明 resources。 */
     private final McpResources resources;
     private final ConcurrentMap<String, McpSession> sessions = new ConcurrentHashMap<>();
+    /** 同端口附加的受保护 HTTP 路由前缀（例如 /control），与 /mcp 共用停服、来源与 Bearer 鉴权。 */
+    private final ConcurrentMap<String, ProtectedRoute> extraRoutes = new ConcurrentHashMap<>();
     private final AtomicBoolean stopping = new AtomicBoolean();
 
     private HttpServer server;
@@ -115,6 +117,11 @@ public final class EmbeddedMcpService implements AutoCloseable {
         try {
             newServer = HttpServer.create(new InetSocketAddress(config.host(), config.port()), 0);
             newServer.createContext(ENDPOINT, this::handle);
+            // 启动前已登记的受保护路由挂在同一端口上，复用与 /mcp 相同的停服检查、来源检查与口令鉴权。
+            for (Map.Entry<String, ProtectedRoute> entry : extraRoutes.entrySet()) {
+                ProtectedRoute route = entry.getValue();
+                newServer.createContext(entry.getKey(), exchange -> serveProtectedRoute(route, exchange));
+            }
             newServer.setExecutor(newExecutor);
             newServer.start();
             newMaintenance.scheduleWithFixedDelay(
@@ -170,6 +177,21 @@ public final class EmbeddedMcpService implements AutoCloseable {
                 : new IOException("no port to bind in range " + config.port() + "+");
     }
 
+    /**
+     * 在同端口注册附加受保护 HTTP 路由前缀（例如 {@code /control}）：复用停服检查、来源检查、
+     * Bearer 口令鉴权与请求体上限控制，绝不覆盖 {@code /mcp}。
+     */
+    public synchronized void registerProtectedRoute(String pathPrefix, ProtectedRoute route) {
+        Objects.requireNonNull(route, "route");
+        String normalized = ProtectedRoute.normalizePrefix(pathPrefix, ENDPOINT);
+        if (extraRoutes.putIfAbsent(normalized, route) != null) {
+            throw new IllegalArgumentException("Protected route already registered for prefix: " + normalized);
+        }
+        if (server != null) {
+            server.createContext(normalized, exchange -> serveProtectedRoute(route, exchange));
+        }
+    }
+
     public synchronized boolean isRunning() {
         return server != null;
     }
@@ -217,22 +239,7 @@ public final class EmbeddedMcpService implements AutoCloseable {
     void handle(HttpExchange exchange) throws IOException {
         // 先查是否停服、浏览器来源是否允许、口令是否正确，再按 POST／DELETE 处理请求。
         try {
-            if (stopping.get()) {
-                LOG.info("MCP 服务正在停止，这次请求没有接着做");
-                sendStatus(exchange, 503, "MCP endpoint is stopping");
-                return;
-            }
-            if (!validOrigin(exchange.getRequestHeaders().getFirst("Origin"))) {
-                LOG.warn("MCP 请求的来源地址不在本机允许的范围里，这次请求没有接着做");
-                sendStatus(exchange, 403, "Origin is not allowed");
-                return;
-            }
-            if (!authenticated(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                LOG.warn("MCP 请求没带对口令，这次请求没有接着做");
-                exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
-                sendStatus(exchange, 401, "Authentication required");
-                return;
-            }
+            if (!checkAccess(exchange)) return;
             switch (exchange.getRequestMethod().toUpperCase(Locale.ROOT)) {
                 case "POST" -> handlePost(exchange);
                 case "DELETE" -> handleDelete(exchange);
@@ -256,6 +263,56 @@ public final class EmbeddedMcpService implements AutoCloseable {
                 sendStatusSafely(exchange, 500, "Internal MCP transport error");
             }
         }
+    }
+
+    private void serveProtectedRoute(ProtectedRoute route, HttpExchange exchange) throws IOException {
+        // 附加受保护路由先走同一套停服、Origin 与 Bearer 鉴权检查，再按请求大小上限读取正文并转发。
+        try {
+            if (!checkAccess(exchange)) return;
+            String payload = readBody(exchange);
+            URI requestUri = exchange.getRequestURI();
+            ProtectedRoute.Request request = new ProtectedRoute.Request(
+                    exchange.getRequestMethod().toUpperCase(Locale.ROOT),
+                    requestUri.getPath(),
+                    requestUri.getRawQuery(),
+                    exchange.getRequestHeaders().getFirst("Content-Type"),
+                    payload);
+            ProtectedRoute.Response response = Objects.requireNonNull(route.serve(request), "route response");
+            ProtectedRoute.writeResponse(exchange, response);
+        } catch (PayloadTooLargeException exception) {
+            LOG.warn("受保护路由请求体超过上限：{}", exception.getMessage());
+            sendStatusSafely(exchange, 413, exception.getMessage());
+        } catch (Exception exception) {
+            if (isClientDisconnect(exception)) {
+                LOG.debug("受保护路由客户端已断开连接（{} {}）：{}",
+                        exchange.getRequestMethod(), exchange.getRequestURI(), describeDisconnect(exception), exception);
+                closeExchangeQuietly(exchange);
+            } else {
+                LOG.error("受保护路由请求处理中出了没接住的错", exception);
+                sendStatusSafely(exchange, 500, "Internal HTTP route error");
+            }
+        }
+    }
+
+    // 停服检查 -> 来源地址检查 -> Bearer 口令检查：/mcp 与同端口受保护路由共用同一道安全检查。
+    private boolean checkAccess(HttpExchange exchange) throws IOException {
+        if (stopping.get()) {
+            LOG.info("MCP 服务正在停止，这次请求没有接着做");
+            sendStatus(exchange, 503, "MCP endpoint is stopping");
+            return false;
+        }
+        if (!validOrigin(exchange.getRequestHeaders().getFirst("Origin"))) {
+            LOG.warn("MCP 请求的来源地址不在本机允许的范围里，这次请求没有接着做");
+            sendStatus(exchange, 403, "Origin is not allowed");
+            return false;
+        }
+        if (!authenticated(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            LOG.warn("MCP 请求没带对口令，这次请求没有接着做");
+            exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+            sendStatus(exchange, 401, "Authentication required");
+            return false;
+        }
+        return true;
     }
 
     private void handlePost(HttpExchange exchange) throws IOException {
