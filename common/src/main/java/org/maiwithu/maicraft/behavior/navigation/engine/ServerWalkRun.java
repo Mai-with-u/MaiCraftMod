@@ -45,6 +45,8 @@ final class ServerWalkRun implements WalkRun {
     private static final double RETARGET_KEEP_DISTANCE_SQR = 6.25;
     /** 水下强制触发紧急上浮换气的最小向上估算距离（格）。 */
     private static final double EMERGENCY_BREATH_RISE_BLOCKS = 2.0;
+    /** 水下持续紧急上浮仍无法露出水面的单轮超时上限（刻），防顶板阻挡时无限停滞。 */
+    static final int BREATH_ASCENT_LIMIT_TICKS = 60;
 
     private final NavWalkSeams.RunHost owner;
     private final NavWalkSeams.MoveStepDriver stepDriver;
@@ -63,6 +65,7 @@ final class ServerWalkRun implements WalkRun {
     private boolean abandoned;
     private boolean safeToPause = true;
     private boolean breathAscentActive;
+    private int breathAscentTicks;
 
     private NavPlan activePlan;
     private int stepIndex;
@@ -137,6 +140,7 @@ final class ServerWalkRun implements WalkRun {
         planningSinceTick = Long.MIN_VALUE;
         unsettledNoRouteRetries = 0;
         breathAscentActive = false;
+        breathAscentTicks = 0;
         stallTracker.onResume();
         report = WalkReport.planning();
         owner.requeue(this);
@@ -153,6 +157,7 @@ final class ServerWalkRun implements WalkRun {
         this.target = next;
         stallTracker.onRetarget();
         unsettledNoRouteRetries = 0;
+        breathAscentTicks = 0;
 
         if (report.state() == WalkReport.State.STOPPED || stopRequested) {
             cancelPendingPlan();
@@ -359,8 +364,8 @@ final class ServerWalkRun implements WalkRun {
             }
         }
 
-        boolean urgentBreath = evaluateBreathUrgency(eyeInWater, airSupply, feet);
-        if (isTerminal()) return;
+        boolean urgentBreath = evaluateBreathUrgency(context, eyeInWater, airSupply, feet, position, gameTick);
+        if (isTerminal() || activePlan == null) return;
 
         NavWalkSeams.StepResult stepResult = stepDriver.step(
                 tick, permit, target.sacred(), sprintAllowed, urgentBreath, placedBlocks, brokenBlocks);
@@ -382,22 +387,37 @@ final class ServerWalkRun implements WalkRun {
         }
     }
 
-    private boolean evaluateBreathUrgency(boolean eyeInWater, int airSupply, BlockPos feet) {
+    // 持续监控水下氧气：首次缺氧记一次换气停滞，若被顶板挡住超过单轮上限仍未露出水面，
+    // 清零计时并推进换气停滞计数——未满上限时局部重算寻换气口，累满上限后按无路收场避免憋死死循环。
+    private boolean evaluateBreathUrgency(PlayerContext context, boolean eyeInWater, int airSupply,
+                                          BlockPos feet, Vec3 position, long gameTick) {
         if (!eyeInWater) {
             breathAscentActive = false;
+            breathAscentTicks = 0;
             return false;
         }
         int required = SwimAirBudget.requiredAirForAscent(EMERGENCY_BREATH_RISE_BLOCKS, airBudget.airPerTick());
         if (airSupply <= required) {
             if (!breathAscentActive) {
                 breathAscentActive = true;
+                breathAscentTicks = 0;
                 if (stallTracker.recordBreathStop(target.goal().progressHeuristic(feet))) {
-                    settleFailedNoRoute(lastContext, feet, Problem.of(Problem.Kind.UNREACHABLE,
+                    settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
                             "水下连续多次被迫上浮换气仍未能靠近目标，从这里走不过去", null));
+                }
+            } else if (++breathAscentTicks >= BREATH_ASCENT_LIMIT_TICKS) {
+                breathAscentTicks = 0;
+                if (stallTracker.recordBreathStop(target.goal().progressHeuristic(feet))) {
+                    settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
+                            "水下持续缺氧且无法浮出水面换气，从这里走不过去", null));
+                } else {
+                    recoverFromStall(context, feet, position, gameTick, "水下缺氧持续上浮受阻");
                 }
             }
             return true;
         }
+        breathAscentActive = false;
+        breathAscentTicks = 0;
         return false;
     }
 
@@ -550,6 +570,8 @@ final class ServerWalkRun implements WalkRun {
         cancelPendingPlan();
         stepDriver.stopSubActions();
         activePlan = null;
+        breathAscentActive = false;
+        breathAscentTicks = 0;
         releasePlayerInput(context);
         report = WalkReport.arrived(feet, crossedWater);
         owner.releaseOrDrop(this);
@@ -559,6 +581,8 @@ final class ServerWalkRun implements WalkRun {
         cancelPendingPlan();
         stepDriver.stopSubActions();
         activePlan = null;
+        breathAscentActive = false;
+        breathAscentTicks = 0;
         releasePlayerInput(context);
         report = WalkReport.stopped(feet, crossedWater);
         owner.releaseOrDrop(this);
@@ -572,6 +596,8 @@ final class ServerWalkRun implements WalkRun {
         cancelPendingPlan();
         stepDriver.stopSubActions();
         activePlan = null;
+        breathAscentActive = false;
+        breathAscentTicks = 0;
         releasePlayerInput(context);
         report = noRoute
                 ? WalkReport.failedNoRoute(problem, feet, crossedWater)

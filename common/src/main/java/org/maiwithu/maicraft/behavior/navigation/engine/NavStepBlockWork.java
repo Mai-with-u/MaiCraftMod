@@ -47,6 +47,8 @@ final class NavStepBlockWork {
 
     private static final double PILLAR_CENTER_TOLERANCE = 0.22;
     private static final double PILLAR_JUMP_PLACE_HEIGHT = 0.96;
+    /** 原地柱跳单次允许尝试的最大刻数：头顶受阻或无法对中时超时转重算，防止无限原地起跳。 */
+    static final int PILLAR_MAX_TICKS = 40;
     private static final Direction[] HORIZONTAL = {
             Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 
@@ -63,6 +65,7 @@ final class NavStepBlockWork {
     private int breakIndex;
     private int interactIndex;
     private int placeIndex;
+    private int pillarTicks;
     private boolean pillarJumpArmed;
 
     private BlockBreaking activeDig;
@@ -84,6 +87,7 @@ final class NavStepBlockWork {
         this.breakIndex = 0;
         this.interactIndex = 0;
         this.placeIndex = 0;
+        this.pillarTicks = 0;
         this.pillarJumpArmed = false;
         this.lastProblem = null;
     }
@@ -98,6 +102,7 @@ final class NavStepBlockWork {
         clearInteract();
         clearHandSwap();
         activePillarPlace = null;
+        pillarTicks = 0;
         pillarJumpArmed = false;
     }
 
@@ -295,21 +300,39 @@ final class NavStepBlockWork {
         return NavWalkSeams.StepResult.WORKING;
     }
 
-    // 原地柱跳出坑：先站中并低头瞄向脚下支撑顶面，起跳升过格顶瞬间在脚下放块并稳落块顶。
+    /** 柱跳放置终态判别（纯函数）：确认放上或目标格已实体化为成功，服务端拒绝或未放上则立即转重算。 */
+    static NavWalkSeams.StepResult evaluatePillarTerminal(PendingInteraction.Status status, boolean cellStillReplaceable) {
+        if (status == PendingInteraction.Status.CONFIRMED_APPLIED || !cellStillReplaceable) {
+            return NavWalkSeams.StepResult.WORKING;
+        }
+        return NavWalkSeams.StepResult.NEEDS_REPLAN;
+    }
+
+    /** 柱跳计时是否超出单次重试上限。 */
+    static boolean isPillarTimedOut(int elapsedTicks) {
+        return elapsedTicks > PILLAR_MAX_TICKS;
+    }
+
+    // 原地柱跳出坑：先站中并低头瞄向脚下支撑顶面，起跳升过格顶瞬间在脚下放块并稳落块顶；超时或遭拒绝立即转重算。
     private NavWalkSeams.StepResult stepPillarPlacement(PlayerContext context, Player player, Level level,
                                                           BlockPos placePos, List<BlockPos> placedSink) {
+        if (isPillarTimedOut(++pillarTicks)) {
+            clearPlacementState();
+            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+        }
         if (activePillarPlace != null) {
             PendingInteraction updated = context.interactionSender().poll(context, activePillarPlace);
             if (!updated.terminal()) return NavWalkSeams.StepResult.WORKING;
-            boolean applied = updated.status() == PendingInteraction.Status.CONFIRMED_APPLIED
-                    || !BlockPassability.isReplaceableForPlacement(level, placePos);
             activePillarPlace = null;
-            if (applied) {
-                recordPlacedOnce(placedSink, placePos);
-                placeIndex++;
-                pillarJumpArmed = false;
-                return NavWalkSeams.StepResult.WORKING;
+            boolean stillReplaceable = BlockPassability.isReplaceableForPlacement(level, placePos);
+            if (evaluatePillarTerminal(updated.status(), stillReplaceable) == NavWalkSeams.StepResult.NEEDS_REPLAN) {
+                clearPlacementState();
+                return NavWalkSeams.StepResult.NEEDS_REPLAN;
             }
+            recordPlacedOnce(placedSink, placePos);
+            placeIndex++;
+            clearPlacementState();
+            return NavWalkSeams.StepResult.WORKING;
         }
         double targetX = placePos.getX() + 0.5;
         double targetZ = placePos.getZ() + 0.5;
@@ -322,8 +345,9 @@ final class NavStepBlockWork {
 
         Vec3 hitPoint = new Vec3(targetX, placePos.getY(), targetZ);
         steer.lookImmediate(context, player, hitPoint);
-        if (trySubmitPillarBlock(context, player, level, placePos, hitPoint, placedSink)) {
-            return NavWalkSeams.StepResult.WORKING;
+        NavWalkSeams.StepResult submittedResult = trySubmitPillarBlock(context, player, level, placePos, hitPoint, placedSink);
+        if (submittedResult != null) {
+            return submittedResult;
         }
         boolean jump = player.onGround();
         if (jump) pillarJumpArmed = true;
@@ -332,29 +356,30 @@ final class NavStepBlockWork {
         return NavWalkSeams.StepResult.WORKING;
     }
 
-    private boolean trySubmitPillarBlock(PlayerContext context, Player player, Level level,
-                                         BlockPos placePos, Vec3 hitPoint, List<BlockPos> placedSink) {
+    private NavWalkSeams.StepResult trySubmitPillarBlock(PlayerContext context, Player player, Level level,
+                                                         BlockPos placePos, Vec3 hitPoint, List<BlockPos> placedSink) {
         if (player.onGround() || player.getY() < placePos.getY() + PILLAR_JUMP_PLACE_HEIGHT
                 || context.interactionSender() == null || !context.canInteractThisTick()) {
-            return false;
+            return null;
         }
         BlockHitResult hit = new BlockHitResult(hitPoint, Direction.UP, placePos.below(), false);
         InteractionConfirmation confirm = filledConfirmation(placePos);
         PendingInteraction submitted = context.interactionSender().useBlock(
                 context, InteractionHand.MAIN_HAND, hit, confirm, 10);
-        if (submitted == null) return false;
+        if (submitted == null) return null;
         if (!submitted.terminal()) {
             activePillarPlace = submitted;
-            return true;
+            return NavWalkSeams.StepResult.WORKING;
         }
-        if (submitted.status() == PendingInteraction.Status.CONFIRMED_APPLIED
-                || !BlockPassability.isReplaceableForPlacement(level, placePos)) {
-            recordPlacedOnce(placedSink, placePos);
-            placeIndex++;
-            pillarJumpArmed = false;
-            return true;
+        boolean stillReplaceable = BlockPassability.isReplaceableForPlacement(level, placePos);
+        if (evaluatePillarTerminal(submitted.status(), stillReplaceable) == NavWalkSeams.StepResult.NEEDS_REPLAN) {
+            clearPlacementState();
+            return NavWalkSeams.StepResult.NEEDS_REPLAN;
         }
-        return false;
+        recordPlacedOnce(placedSink, placePos);
+        placeIndex++;
+        clearPlacementState();
+        return NavWalkSeams.StepResult.WORKING;
     }
 
     private NavWalkSeams.StepResult stepForwardPlacement(TickContext tick, Level level,
@@ -404,6 +429,7 @@ final class NavStepBlockWork {
         clearInteract();
         clearHandSwap();
         activePillarPlace = null;
+        pillarTicks = 0;
         pillarJumpArmed = false;
     }
 

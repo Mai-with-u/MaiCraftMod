@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
+import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.menu.MenuActions;
 import org.maiwithu.maicraft.game.player.FallDamage;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -219,6 +220,63 @@ class ServerWalkDriverTest {
         assertTrue(rig.captureCount.get() >= 3);
     }
 
+    @Test
+    void 水下持续缺氧无法浮出水面时触发重算并最终报从这里到不了() {
+        // 模拟水下被石顶板挡住、眼睛始终在水下且氧气告急，紧急上浮每刻返回 WORKING；
+        // 验证驱动不会死循环重置卡住计时，而是在超时后重算并累满换气上限报 failedNoRoute。
+        NavWorldSnapshot flat = NavWorldSnapshot.builder(0, 0, 0, 12, 4, 4)
+                .fillAir().fillFloor(0).build();
+        TestRig rig = new TestRig(new BlockPos(1, 1, 1), (center, sacred, obstacles) -> flat);
+        rig.inWater = true;
+        rig.eyeInWater = true;
+        rig.airSupply = 20;
+
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(10, 1, 1)), TerrainPermit.WALK_ONLY);
+        int maxTicks = ServerWalkRun.BREATH_ASCENT_LIMIT_TICKS * 4 + 20;
+        for (int i = 0; i < maxTicks && run.report().state() != WalkReport.State.FAILED; i++) {
+            rig.tick(run);
+        }
+
+        assertEquals(WalkReport.State.FAILED, run.report().state());
+        assertTrue(run.report().noRouteFromHere());
+        assertTrue(rig.captureCount.get() >= 2);
+    }
+
+    @Test
+    void 柱跳垫块超时或遭服务端拒绝时立即转重算并触发障碍绕行() {
+        // 验证柱跳超时阈值与服务端拒绝终态判别均直接返回 NEEDS_REPLAN。
+        assertFalse(NavStepBlockWork.isPillarTimedOut(NavStepBlockWork.PILLAR_MAX_TICKS));
+        assertTrue(NavStepBlockWork.isPillarTimedOut(NavStepBlockWork.PILLAR_MAX_TICKS + 1));
+        assertEquals(NavWalkSeams.StepResult.NEEDS_REPLAN,
+                NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, true));
+        assertEquals(NavWalkSeams.StepResult.WORKING,
+                NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_APPLIED, true));
+        assertEquals(NavWalkSeams.StepResult.WORKING,
+                NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, false));
+
+        // 模拟步进器因柱跳超时/拒绝反复返回 NEEDS_REPLAN：两次后将受阻格记入临时障碍并绕行到达目标。
+        BlockPos rejectedCell = new BlockPos(4, 1, 3);
+        TestRig rig = new TestRig(new BlockPos(1, 1, 3), (center, sacred, obstacles) -> {
+            NavWorldSnapshot.Builder b = NavWorldSnapshot.builder(0, 0, 0, 10, 4, 8)
+                    .fillAir().fillFloor(0);
+            obstacles.forEach(key -> {
+                BlockPos pos = BlockPos.of(key);
+                b.setDynamicObstacle(pos.getX(), pos.getY(), pos.getZ());
+            });
+            return b.build();
+        });
+        rig.replanAtCell = rejectedCell;
+
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(7, 1, 3)), TerrainPermit.TEMPORARY);
+        for (int i = 0; i < 60 && run.report().state() != WalkReport.State.ARRIVED
+                && run.report().state() != WalkReport.State.FAILED; i++) {
+            rig.tick(run);
+        }
+
+        assertEquals(WalkReport.State.ARRIVED, run.report().state());
+        assertTrue(rig.observedObstaclesSnapshot.stream().anyMatch(set -> set.contains(rejectedCell.asLong())));
+    }
+
     /** 离线驱动测试台：用同步算路调度与可控步进替身精确驱动 ServerWalkDriver 状态机。 */
     private static final class TestRig {
         final StubInput input = new StubInput();
@@ -231,8 +289,11 @@ class ServerWalkDriverTest {
         Vec3 position;
         boolean onGround = true;
         boolean inWater;
+        boolean eyeInWater;
+        int airSupply = NavPlanRequest.DEFAULT_FULL_AIR;
         boolean midAirUnsafe;
         BlockPos stallAtCell;
+        BlockPos replanAtCell;
         BlockPos extraPlaceOnStep;
         String extraBreakOnStep;
         long gameTick = 1L;
@@ -249,8 +310,8 @@ class ServerWalkDriverTest {
                 @Override public Vec3 position(PlayerContext ctx) { return position; }
                 @Override public boolean onGround(PlayerContext ctx) { return onGround; }
                 @Override public boolean inWater(PlayerContext ctx) { return inWater; }
-                @Override public boolean eyeInWater(PlayerContext ctx) { return false; }
-                @Override public int airSupply(PlayerContext ctx) { return NavPlanRequest.DEFAULT_FULL_AIR; }
+                @Override public boolean eyeInWater(PlayerContext ctx) { return eyeInWater; }
+                @Override public int airSupply(PlayerContext ctx) { return airSupply; }
                 @Override public boolean hasScaffoldBlocks(PlayerContext ctx, ItemsToKeep keep) { return true; }
                 @Override public FallDamage fallDamage(PlayerContext ctx) { return NavPlanRequest.DEFAULT_FALL_DAMAGE; }
                 @Override public float maxHealth(PlayerContext ctx) { return NavPlanRequest.DEFAULT_MAX_HEALTH; }
@@ -271,7 +332,14 @@ class ServerWalkDriverTest {
                                                               boolean sprintAllowed, boolean urgentBreathAscent,
                                                               List<BlockPos> placedSink, List<String> brokenSink) {
                     lastObservedSprintAllowed.set(sprintAllowed);
+                    if (urgentBreathAscent) {
+                        // 模拟真实步进器在水下紧急上浮期间返回 WORKING（撞顶板无法浮出）。
+                        return NavWalkSeams.StepResult.WORKING;
+                    }
                     if (currentMove == null) return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                    if (replanAtCell != null && currentMove.to().equals(replanAtCell)) {
+                        return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                    }
                     if (stallAtCell != null && currentMove.to().equals(stallAtCell)) {
                         // 模拟卡在目标格前不动，等待停滞追踪器记入临时障碍。
                         return NavWalkSeams.StepResult.MOVING;
