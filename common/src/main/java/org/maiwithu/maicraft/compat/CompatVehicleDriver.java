@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat;
 
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -27,8 +29,20 @@ final class CompatVehicleDriver implements VehicleDriver {
         return DegradedAnswer.ask(module, () -> driver.boardAt(structureId), Optional.empty());
     }
 
+    @Override public Optional<WorldPosition> boardAt(String structureId, Collection<String> controls,
+            Set<String> extraFrequencies) {
+        return DegradedAnswer.ask(module, () -> driver.boardAt(structureId, controls, extraFrequencies), Optional.empty());
+    }
+
     @Override public Optional<Action> board(String structureId, Permissions permissions) {
         return DegradedAnswer.ask(module, () -> driver.board(structureId, permissions), Optional.<Action>empty())
+                .map(action -> new CompatAction(module, action));
+    }
+
+    @Override public Optional<Action> board(String structureId, Permissions permissions, Collection<String> controls,
+            Set<String> extraFrequencies) {
+        return DegradedAnswer.ask(module, () -> driver.board(structureId, permissions, controls, extraFrequencies),
+                        Optional.<Action>empty())
                 .map(action -> new CompatAction(module, action));
     }
 

@@ -2,7 +2,9 @@
 package org.maiwithu.maicraft.ability.vehicle;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -94,7 +96,8 @@ public final class VehicleDriveModule implements AbilityModule {
                         ParamSpec.of("operation", ParamType.CHOICE).choices("drive", "test").defaultValue("drive")
                                 .doc("drive 开到 target（默认）/ test 逐条按 inputs 看反应").build(),
                         ParamSpec.of("inputs", ParamType.JSON_ARRAY)
-                                .doc("test 逐条按/推的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}] 或 {\"control\": \"油门\", \"ticks\": 20}；"
+                                .doc("test 逐条按/推的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}]、{\"control\": \"油门\", \"ticks\": 20}、"
+                                        + "{\"control\": \"舵轮:左\", \"ticks\": 20}、{\"control\": \"讲台:上\", \"ticks\": 20} 或 {\"control\": \"遥控器:上\", \"ticks\": 20}；"
                                         + "ticks 保持几刻（1～" + MAX_PRESS_TICKS + "），最多 " + MAX_INPUTS + " 条").build(),
                         ParamSpec.of("cruise_altitude", ParamType.INTEGER).range(-64, 320)
                                 .doc("只对飞艇和固定翼：巡航高度（船底的世界 y）；不给按当前与目的地高的那个 + 32").build()),
@@ -118,7 +121,7 @@ public final class VehicleDriveModule implements AbilityModule {
             String wrong = inputs(goal, inputs);
             if (wrong != null) return invalid(wrong);
             if (!inputs.stream().allMatch(press -> press.control().startsWith("遥控器"))) {
-                return invalid("不给 vehicle 时只能按遥控器（遥控器:上 这样）；按无线红石打字机或油门拉杆要给结构的 s#");
+                return invalid("不给 vehicle 时只能按遥控器（遥控器:上 这样）；按无线红石打字机、油门拉杆、舵轮或讲台遥控器要给结构的 s#");
             }
             return new StepDecision.Run(new VehicleDriveInput(new VehicleDriver.TestRequest("", feet.get(), inputs,
                     goal.permissions()), null));
@@ -134,18 +137,22 @@ public final class VehicleDriveModule implements AbilityModule {
             return new StepDecision.Finish(TaskResult.failed("指的载具不在了", Problem.of(Problem.Kind.TARGET_GONE,
                     "观察编号 " + vehicle + " 指的结构已经不在了", "重新 observe 再指")));
         }
+        Set<String> extraFrequencies = DrivePlan.proxyFrequencies(stabilizers, structure.get());
+        Collection<String> wantedControls;
         VehicleDriveInput input;
         if ("test".equals(goal.params().text("operation"))) {
             List<VehicleDriver.Press> inputs = new ArrayList<>();
             String wrong = inputs(goal, inputs);
             if (wrong != null) return invalid(wrong);
             BlockPos near = new BlockPos(at.get().x(), at.get().y(), at.get().z());
-            input = new VehicleDriveInput(new VehicleDriver.TestRequest(structure.get(), near, inputs, goal.permissions()),
-                    null);
+            wantedControls = inputs.stream().map(VehicleDriver.Press::control).toList();
+            input = new VehicleDriveInput(new VehicleDriver.TestRequest(structure.get(), near, inputs, goal.permissions(),
+                    extraFrequencies), null);
         } else {
             DrivePlan.Destination destination = DrivePlan.destination(goal.target(), places, seen, feet.get());
             if (destination.problem() != null) return new StepDecision.Finish(TaskResult.failed("去哪说不清", destination.problem()));
-            Optional<VehicleReader.View> view = readers.stream().map(reader -> reader.read(structure.get()))
+            Optional<VehicleReader.View> view = readers.stream()
+                    .map(reader -> reader.read(structure.get(), extraFrequencies))
                     .flatMap(Optional::stream).findFirst();
             if (view.isEmpty()) {
                 return new StepDecision.Finish(TaskResult.failed("读不了这辆", Problem.of(Problem.Kind.NOT_FOUND,
@@ -158,13 +165,21 @@ public final class VehicleDriveModule implements AbilityModule {
             Problem notReady = DrivePlan.notReady(map, steering);
             if (notReady != null) return new StepDecision.Finish(TaskResult.failed("开不了这辆", notReady));
             Integer cruise = goal.params().has("cruise_altitude") ? (int) goal.params().integer("cruise_altitude") : null;
+            var roles = DrivePlan.roles(map);
+            wantedControls = steering.stabilized() != null ? steering.stabilized().directions().values() : roles.values();
             input = new VehicleDriveInput(null, new VehicleDriver.DriveRequest(structure.get(), destination.at(),
-                    destination.heightKnown(), cruise, view.get().kind(), map.forward(), DrivePlan.roles(map),
-                    goal.permissions(), steering.stabilized()));
+                    destination.heightKnown(), cruise, view.get().kind(), map.forward(), roles,
+                    goal.permissions(), steering.stabilized(), extraFrequencies));
         }
-        // 人必须在车上：不在就先把人送到驾驶座旁（目的地在船上，上船那一段由出行方式接手），跑完回来再决定。
+        return boardOrRun(step, goal, structure.get(), wantedControls, extraFrequencies, input);
+    }
+
+    // 人必须在车上：不在就先把人送到驾驶位旁（涉及讲台时收紧站位容差至 0.3 格，防止停在讲台有效距离外），跑完回来再决定。
+    private StepDecision boardOrRun(StepContext step, Goal goal, String structureId, Collection<String> wantedControls,
+            Set<String> extraFrequencies, VehicleDriveInput input) {
+        double tolerance = boardTolerance(wantedControls);
         for (VehicleDriver driver : drivers) {
-            Optional<WorldPosition> board = driver.boardAt(structure.get());
+            Optional<WorldPosition> board = driver.boardAt(structureId, wantedControls, extraFrequencies);
             if (board.isEmpty()) continue;
             if (!step.taskResults().isEmpty()) {
                 TaskResult walked = step.taskResults().getLast();
@@ -173,9 +188,18 @@ public final class VehicleDriveModule implements AbilityModule {
                         walked.problem() == null || walked.problem().suggestion() == null
                                 ? "看看船边能不能走上去，或者先自己上船再试" : walked.problem().suggestion())));
             }
-            return new StepDecision.Run(TravelSteps.journeyTo(board.get(), 1.0, goal.permissions()), true);
+            return new StepDecision.Run(TravelSteps.journeyTo(board.get(), tolerance, goal.permissions()), true);
         }
         return new StepDecision.Run(input);
+    }
+
+    /** 涉及讲台遥控器时收紧上船靠近容差，防止无近座站讲台旁停在有效交互距离外循环重试。 */
+    static double boardTolerance(Collection<String> controls) {
+        boolean lectern = controls.stream().anyMatch(name -> {
+            String lower = name.trim().toLowerCase(Locale.ROOT);
+            return lower.startsWith("讲台") || lower.startsWith("lectern");
+        });
+        return lectern ? 0.3 : 1.0;
     }
 
     // 逐条读 inputs：每条要有 control 文字和 1～200 的 ticks；有错返回一句为什么，全对返回 null。
@@ -204,7 +228,8 @@ public final class VehicleDriveModule implements AbilityModule {
     }
 
     @Override public void registerTasks(TaskFactories factories) {
-        factories.register(VehicleDriveInput.class, input -> new VehicleDriveTask(input, drivers, readers, controls));
+        factories.register(VehicleDriveInput.class,
+                input -> new VehicleDriveTask(input, drivers, readers, controls, stabilizers));
     }
 
     private static StepDecision invalid(String why) {

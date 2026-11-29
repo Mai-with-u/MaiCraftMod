@@ -4,9 +4,11 @@ package org.maiwithu.maicraft.ability.vehicle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.maiwithu.maicraft.ability.vehicle.api.VehicleControls;
+import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -34,17 +36,24 @@ final class VehicleDriveTask extends PhasedTask<VehicleDriveTask.Phase> {
     private final List<VehicleDriver> drivers;
     private final List<VehicleReader> readers;
     private final VehicleControls controls;
+    private final List<FlightStabilizers> stabilizers;
     private VehicleDriver.Run run;
     private VehicleControls.ControlMap controlMap;
 
     VehicleDriveTask(VehicleDriveInput input, List<VehicleDriver> drivers, List<VehicleReader> readers,
             VehicleControls controls) {
+        this(input, drivers, readers, controls, List.of());
+    }
+
+    VehicleDriveTask(VehicleDriveInput input, List<VehicleDriver> drivers, List<VehicleReader> readers,
+            VehicleControls controls, List<FlightStabilizers> stabilizers) {
         super(input.test() != null ? "试按载具" : "开载具", Phase.FIND,
                 new ProgressTracker(20L * 60, input.test() != null ? 20L * 60 * 5 : 20L * 60 * 12));
         this.input = input;
         this.drivers = List.copyOf(drivers);
         this.readers = List.copyOf(readers);
         this.controls = controls;
+        this.stabilizers = List.copyOf(stabilizers);
     }
 
     @Override protected Action enter(Phase phase) {
@@ -67,8 +76,8 @@ final class VehicleDriveTask extends PhasedTask<VehicleDriveTask.Phase> {
                 return Next.go(Phase.RUN, "去驾驶座接管控制件");
             }
         }
-        return Next.fail(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆、舵轮）",
-                "observe(detail) 看结构的 controls；无线红石打字机、油门拉杆或舵轮要装在结构上"));
+        return Next.fail(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆、舵轮、讲台遥控器或遥控器）",
+                "observe(detail) 看结构的 controls；控制件需装在结构上，或随身带着绑定本船频率的遥控器"));
     }
 
     // 结算：开到某处写开到没有、停稳没有；试按写按了几条、每条的反应，认出的角色记进操纵表。
@@ -122,7 +131,9 @@ final class VehicleDriveTask extends PhasedTask<VehicleDriveTask.Phase> {
     // 固定翼停在地上按舵键看不出动：没有气流舵面转了机身不动，不记成 none，留着推出来的那行，提示照接线定。
     private String record(VehicleDriver.Report report) {
         if (report.structureId().isEmpty()) return "";
-        Optional<VehicleReader.View> view = readers.stream().map(reader -> reader.read(report.structureId()))
+        Set<String> extraFrequencies = DrivePlan.proxyFrequencies(stabilizers, report.structureId());
+        Optional<VehicleReader.View> view = readers.stream()
+                .map(reader -> reader.read(report.structureId(), extraFrequencies))
                 .flatMap(Optional::stream).findFirst();
         String kind = view.map(VehicleReader.View::kind).orElse("unknown");
         String forward = controls.stored(report.structureId()).forward();

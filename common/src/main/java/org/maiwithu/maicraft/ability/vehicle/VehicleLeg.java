@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.vehicle;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -65,8 +66,11 @@ final class VehicleLeg implements TravelLeg {
     // 这一步该做的动作：上船（够得着驾驶位就直接开），再交给驾驶办法开；没有认得这辆的驾驶办法如实说。
     private ActionStatus startStep() {
         if (step == Step.BOARD) {
+            Collection<String> wantedControls = request.stabilized() != null
+                    ? request.stabilized().directions().values() : request.roles().values();
             for (VehicleDriver driver : drivers) {
-                Optional<Action> board = driver.board(request.structureId(), request.permissions());
+                Optional<Action> board = driver.board(request.structureId(), request.permissions(),
+                        wantedControls, request.extraFrequencies());
                 if (board.isPresent()) {
                     current = board.get();
                     return null;
@@ -83,7 +87,8 @@ final class VehicleLeg implements TravelLeg {
                     return null;
                 }
             }
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆）"));
+            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
+                    "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆、舵轮、讲台遥控器或遥控器）"));
         }
         return ActionStatus.done();
     }

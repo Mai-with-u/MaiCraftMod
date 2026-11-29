@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.ability.vehicle;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 import net.minecraft.world.phys.Vec3;
@@ -86,7 +87,9 @@ public final class VehicleTravelMode implements TravelMode {
                     ? "vehicle 指的结构不在了（重新 observe 拿 s#）" : "没指定开哪辆：给 vehicle（s#），或先站到船上");
             return;
         }
-        Optional<VehicleReader.View> view = readers.stream().map(reader -> reader.read(structure.get()))
+        Set<String> extraFrequencies = DrivePlan.proxyFrequencies(stabilizers, structure.get());
+        Optional<VehicleReader.View> view = readers.stream()
+                .map(reader -> reader.read(structure.get(), extraFrequencies))
                 .flatMap(Optional::stream).findFirst();
         if (view.isEmpty()) {
             sink.decline(Problem.Kind.NOT_FOUND, "读不了这辆（离得太远，或没有能读它的联动）");
@@ -114,7 +117,8 @@ public final class VehicleTravelMode implements TravelMode {
     @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
         String[] hint = offer.hint().split("\\|");
         String structure = hint[0];
-        Optional<VehicleReader.View> view = readers.stream().map(reader -> reader.read(structure))
+        Set<String> extraFrequencies = DrivePlan.proxyFrequencies(stabilizers, structure);
+        Optional<VehicleReader.View> view = readers.stream().map(reader -> reader.read(structure, extraFrequencies))
                 .flatMap(Optional::stream).findFirst();
         VehicleControls.ControlMap map = VehicleControls.merge(hint[1],
                 view.map(VehicleReader.View::controls).orElse(List.of()), controls.stored(structure));
@@ -123,7 +127,7 @@ public final class VehicleTravelMode implements TravelMode {
                 .orElse(null);
         VehicleDriver.DriveRequest drive = new VehicleDriver.DriveRequest(structure,
                 Vec3.atBottomCenterOf(offer.to()), false, null, hint[1], map.forward(), DrivePlan.roles(map),
-                request.permissions(), stabilized);
+                request.permissions(), stabilized, extraFrequencies);
         return new VehicleLeg(drivers, drive);
     }
 }

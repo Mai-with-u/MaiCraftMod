@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.vehicle.spi;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -34,17 +36,25 @@ public interface VehicleDriver {
     /**
      * 一次试按的请求：逐条按住给定刻数，看载具怎么动，再松开。
      *
-     * @param structureId 哪辆（结构身份）；只按遥控器、不指哪辆时为空串
-     * @param near        它大概在哪（世界坐标）；不指哪辆时是角色脚下
-     * @param inputs      逐条按的输入
-     * @param permissions 这次的许可：载具不看是谁的，圈起来的区域与额外保护的地标照旧拦
+     * @param structureId      哪辆（结构身份）；只按遥控器、不指哪辆时为空串
+     * @param near             它大概在哪（世界坐标）；不指哪辆时是角色脚下
+     * @param inputs           逐条按的输入
+     * @param permissions      这次的许可：载具不看是谁的，圈起来的区域与额外保护的地标照旧拦
+     * @param extraFrequencies 结构上除无线红石收端外的合法频道频率（如飞控红石代理内置无线频道）
      */
-    record TestRequest(String structureId, BlockPos near, List<Press> inputs, Permissions permissions) {
+    record TestRequest(String structureId, BlockPos near, List<Press> inputs, Permissions permissions,
+                       Set<String> extraFrequencies) {
         public TestRequest {
             Objects.requireNonNull(structureId, "structureId");
             Objects.requireNonNull(near, "near");
             inputs = List.copyOf(inputs);
             Objects.requireNonNull(permissions, "permissions");
+            extraFrequencies = extraFrequencies == null ? Set.of() : Set.copyOf(extraFrequencies);
+        }
+
+        /** 兼容不带额外代理频道频率的构造器。 */
+        public TestRequest(String structureId, BlockPos near, List<Press> inputs, Permissions permissions) {
+            this(structureId, near, inputs, permissions, Set.of());
         }
     }
 
@@ -55,11 +65,26 @@ public interface VehicleDriver {
     Optional<WorldPosition> boardAt(String structureId);
 
     /**
+     * 带本次目标控制件与飞控代理频道频率的上船选位查询：
+     * 混装无线红石打字机与讲台遥控器时按本次实际控制件选位，纯手持遥控器绑定飞控代理频道时也可识别上船。
+     */
+    default Optional<WorldPosition> boardAt(String structureId, Collection<String> controls,
+            Set<String> extraFrequencies) {
+        return boardAt(structureId);
+    }
+
+    /**
      * 把人送到驾驶位旁：上船（走到船边迈上甲板）、在船上走几步。已经够得着驾驶位、或不是这种办法开的为空；
      * 上不去（甲板离地太高、船一直在动）时给的动作会以问题失败，写明原因。
      */
     default Optional<Action> board(String structureId, Permissions permissions) {
         return Optional.empty();
+    }
+
+    /** 带本次目标控制件与飞控代理频道频率的上船动作。 */
+    default Optional<Action> board(String structureId, Permissions permissions, Collection<String> controls,
+            Set<String> extraFrequencies) {
+        return board(structureId, permissions);
     }
 
     /** 这辆载具能不能用这种办法试按：能就给一次运行（坐下、接管、逐条按、松开），不是这种办法开的为空。 */
@@ -68,18 +93,20 @@ public interface VehicleDriver {
     /**
      * 一次开到某处的请求。
      *
-     * @param structureId    哪辆（结构身份）
-     * @param destination    开到哪（世界坐标；高度不知道时按那一柱的地面）
-     * @param heightKnown    目的地的高度核实过
-     * @param cruiseAltitude 飞艇巡航高度（船底的世界 y）；不给为 null，按"当前与目的地高的那个 + 32"
-     * @param kind           载具种类：airship / plane / car / boat
-     * @param forward        车头朝结构自己的哪根水平轴（+x / -x / +z / -z）
-     * @param roles          操纵表：角色 → 输入（power → 打字机:W）
-     * @param permissions    这次的许可
-     * @param stabilized     装了能用的飞行稳定器时怎么用它开（设目标高度 + 给方向）；照旧按键开为 null
+     * @param structureId      哪辆（结构身份）
+     * @param destination      开到哪（世界坐标；高度不知道时按那一柱的地面）
+     * @param heightKnown      目的地的高度核实过
+     * @param cruiseAltitude   飞艇巡航高度（船底的世界 y）；不给为 null，按"当前与目的地高的那个 + 32"
+     * @param kind             载具种类：airship / plane / car / boat
+     * @param forward          车头朝结构自己的哪根水平轴（+x / -x / +z / -z）
+     * @param roles            操纵表：角色 → 输入（power → 打字机:W）
+     * @param permissions      这次的许可
+     * @param stabilized       装了能用的飞行稳定器时怎么用它开（设目标高度 + 给方向）；照旧按键开为 null
+     * @param extraFrequencies 结构上除无线红石收端外的合法频道频率（如飞控红石代理内置无线频道）
      */
     record DriveRequest(String structureId, Vec3 destination, boolean heightKnown, Integer cruiseAltitude, String kind,
-                        String forward, Map<String, String> roles, Permissions permissions, Stabilized stabilized) {
+                        String forward, Map<String, String> roles, Permissions permissions, Stabilized stabilized,
+                        Set<String> extraFrequencies) {
         public DriveRequest {
             Objects.requireNonNull(structureId, "structureId");
             Objects.requireNonNull(destination, "destination");
@@ -87,12 +114,20 @@ public interface VehicleDriver {
             Objects.requireNonNull(forward, "forward");
             roles = Map.copyOf(roles);
             Objects.requireNonNull(permissions, "permissions");
+            extraFrequencies = extraFrequencies == null ? Set.of() : Set.copyOf(extraFrequencies);
         }
 
         /** 照旧按键开的请求。 */
         public DriveRequest(String structureId, Vec3 destination, boolean heightKnown, Integer cruiseAltitude, String kind,
                 String forward, Map<String, String> roles, Permissions permissions) {
-            this(structureId, destination, heightKnown, cruiseAltitude, kind, forward, roles, permissions, null);
+            this(structureId, destination, heightKnown, cruiseAltitude, kind, forward, roles, permissions, null, Set.of());
+        }
+
+        /** 兼容不带额外代理频道频率的稳定器请求。 */
+        public DriveRequest(String structureId, Vec3 destination, boolean heightKnown, Integer cruiseAltitude, String kind,
+                String forward, Map<String, String> roles, Permissions permissions, Stabilized stabilized) {
+            this(structureId, destination, heightKnown, cruiseAltitude, kind, forward, roles, permissions, stabilized,
+                    Set.of());
         }
     }
 

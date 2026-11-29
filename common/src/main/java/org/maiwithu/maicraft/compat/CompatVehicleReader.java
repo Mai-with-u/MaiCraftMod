@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.compat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 
@@ -28,6 +29,10 @@ final class CompatVehicleReader implements VehicleReader {
 
     @Override public Optional<View> read(String structureId) {
         return DegradedAnswer.ask(module, () -> reader.read(structureId), Optional.empty());
+    }
+
+    @Override public Optional<View> read(String structureId, Set<String> extraFrequencies) {
+        return DegradedAnswer.ask(module, () -> reader.read(structureId, extraFrequencies), Optional.empty());
     }
 
     // 受力要问服务端、等几刻：询问照转给联动，逐刻 poll 时再包一层，问到一半停用也有个收场。

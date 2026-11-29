@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.maiwithu.maicraft.ability.machine.spi.StructureWorksites;
@@ -52,9 +54,20 @@ public record MachineVehicles(List<VehicleReader> readers, VehicleControls contr
         return worksites.stream().map(found -> found.at(structureId)).flatMap(Optional::stream).findFirst();
     }
 
-    /** 读这个结构：第一个读得了的来读。 */
+    /** 读这个结构：顺带把飞行稳定器红石代理监听的无线频率交给读端筛选随身遥控器，第一个读得了的来读。 */
     Optional<VehicleReader.View> read(String structureId) {
-        return readers.stream().map(reader -> reader.read(structureId)).flatMap(Optional::stream).findFirst();
+        Set<String> extraFrequencies = proxyFrequencies(structureId);
+        return readers.stream().map(reader -> reader.read(structureId, extraFrequencies)).flatMap(Optional::stream).findFirst();
+    }
+
+    private Set<String> proxyFrequencies(String structureId) {
+        Optional<FlightStabilizers.Setup> setup = stabilizers(structureId);
+        if (setup.isEmpty()) return Set.of();
+        Set<String> found = new LinkedHashSet<>();
+        for (FlightStabilizers.ProxyInput input : setup.get().inputs()) {
+            if (!input.frequency().isEmpty()) found.add(input.frequency());
+        }
+        return Set.copyOf(found);
     }
 
     /** 这个结构上的飞行稳定器：第一个读得了的来读；没装模组、结构不在为空。 */

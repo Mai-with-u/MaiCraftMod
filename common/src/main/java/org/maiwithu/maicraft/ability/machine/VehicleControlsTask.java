@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.maiwithu.maicraft.ability.vehicle.api.VehicleControls;
@@ -86,51 +87,53 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
                 }
                 forward = value;
             } else if (isThrottleShorthand(rawKey)) {
-                if (!VehicleControls.ROLES.contains(value)) {
-                    return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
-                }
-                Optional<VehicleReader.View> view = vehicles.read(structure.get());
-                if (view.isEmpty()) {
-                    return invalid("读不到这辆载具（可能离得太远），没法按简写「" + rawKey + "」确定油门拉杆");
-                }
-                List<String> throttles = throttleControls(view);
-                if (throttles.isEmpty()) {
-                    return invalid("这辆载具上没有油门拉杆，不能把「" + rawKey + "」写进操纵表");
-                }
-                if (throttles.size() > 1) {
-                    return invalid("这辆载具上有 " + throttles.size() + " 台油门拉杆，请用规范名写明哪一台："
-                            + String.join("、", throttles));
-                }
-                roles.put(throttles.getFirst(), value);
+                StepDecision bad = resolveShorthand(rawKey, value, structure.get(), vehicles, "油门拉杆",
+                        VehicleControlsTask::throttleControls, "这辆载具上没有油门拉杆，不能把「" + rawKey + "」写进操纵表", roles);
+                if (bad != null) return bad;
             } else if (wheelShorthandSide(rawKey) != null) {
-                if (!VehicleControls.ROLES.contains(value)) {
-                    return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
-                }
                 String side = wheelShorthandSide(rawKey);
-                Optional<VehicleReader.View> view = vehicles.read(structure.get());
-                if (view.isEmpty()) {
-                    return invalid("读不到这辆载具（可能离得太远），没法按简写「" + rawKey + "」确定舵轮");
-                }
-                List<String> matched = wheelControls(view, side);
-                if (matched.isEmpty()) {
-                    return invalid("这辆载具上没有舵轮，不能把「" + rawKey + "」写进操纵表");
-                }
-                if (matched.size() > 1) {
-                    return invalid("这辆载具上有 " + matched.size() + " 台舵轮，请用规范名写明哪一台："
-                            + String.join("、", matched));
-                }
-                roles.put(matched.getFirst(), value);
+                StepDecision bad = resolveShorthand(rawKey, value, structure.get(), vehicles, "舵轮",
+                        view -> wheelControls(view, side), "这辆载具上没有舵轮，不能把「" + rawKey + "」写进操纵表", roles);
+                if (bad != null) return bad;
+            } else if (lecternShorthandButton(rawKey) != null) {
+                String button = lecternShorthandButton(rawKey);
+                StepDecision bad = resolveShorthand(rawKey, value, structure.get(), vehicles, "讲台遥控器",
+                        view -> lecternControls(view, button),
+                        "这辆载具上没有绑着「" + button + "」键的讲台遥控器，不能把「" + rawKey + "」写进操纵表", roles);
+                if (bad != null) return bad;
             } else if (rawKey.contains(":") || rawKey.contains("：")) {
                 if (!VehicleControls.ROLES.contains(value)) {
                     return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
                 }
                 roles.put(normalizeControlKey(rawKey), value);
             } else {
-                return invalid("改载具的操纵表时，键写输入（例如 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左 或单台简写 油门/舵轮:左，取自 machine_inspect 的 controls）或 forward，"
+                return invalid("改载具的操纵表时，键写输入（例如 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左、讲台:0,1,-2:上、遥控器:上 或单台简写 油门/舵轮:左/讲台:上，取自 machine_inspect 的 controls）或 forward，"
                         + "收到「" + entry.getKey() + "」");
             }
         }
         return new StepDecision.Run(new Input(structure.get(), seenId, roles, forward));
+    }
+
+    // 单台简写归一化：校验角色合法、读取当前载具控制件，仅有一台时落盘为规范名，缺失或多台均直接拒收。
+    private static StepDecision resolveShorthand(String rawKey, String value, String structureId,
+            MachineVehicles vehicles, String partName,
+            Function<Optional<VehicleReader.View>, List<String>> finder,
+            String missingMessage, Map<String, String> roles) {
+        if (!VehicleControls.ROLES.contains(value)) {
+            return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
+        }
+        Optional<VehicleReader.View> view = vehicles.read(structureId);
+        if (view.isEmpty()) {
+            return invalid("读不到这辆载具（可能离得太远），没法按简写「" + rawKey + "」确定" + partName);
+        }
+        List<String> matched = finder.apply(view);
+        if (matched.isEmpty()) return invalid(missingMessage);
+        if (matched.size() > 1) {
+            return invalid("这辆载具上有 " + matched.size() + " 台" + partName + "，请用规范名写明哪一台："
+                    + String.join("、", matched));
+        }
+        roles.put(matched.getFirst(), value);
+        return null;
     }
 
     /** 这一项是写操纵表的：键是输入（打字机:W、油门:0,1,-2、舵轮:0,1,-2:左、单台简写 油门/舵轮:左，冒号全角半角都行）或 forward。 */
@@ -193,7 +196,62 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
             if (parts.length != 3 || side == null) return rawKey;
             return "舵轮:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim() + ":" + side;
         }
+        if (isLecternPrefix(prefix)) {
+            int second = firstColon(rest);
+            if (second < 0) return rawKey;
+            String[] parts = rest.substring(0, second).trim().split("[,，]");
+            String button = normalizeControllerButton(rest.substring(second + 1).trim());
+            if (parts.length != 3 || button == null) return rawKey;
+            return "讲台:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim() + ":" + button;
+        }
+        if (isRemotePrefix(prefix)) {
+            String button = normalizeControllerButton(rest);
+            return button == null ? rawKey : "遥控器:" + button;
+        }
         return rawKey;
+    }
+
+    // 单台讲台遥控器的简写形式（讲台:上 / lectern:up 等）：命中返回规范中文键名，否则 null。
+    private static String lecternShorthandButton(String key) {
+        int first = firstColon(key);
+        if (first < 0) return null;
+        String prefix = key.substring(0, first).trim().toLowerCase(Locale.ROOT);
+        if (!isLecternPrefix(prefix)) return null;
+        String rest = key.substring(first + 1).trim();
+        if (firstColon(rest) >= 0) return null;
+        return normalizeControllerButton(rest);
+    }
+
+    // 读载具当前指定键名（上/下/左/右/跳/潜行）的讲台规范名列表（形如 讲台:x,y,z:上）。
+    private static List<String> lecternControls(Optional<VehicleReader.View> view, String button) {
+        String suffix = ":" + button;
+        return view.map(found -> found.controls().stream()
+                .map(VehicleReader.Input::control)
+                .filter(name -> name.startsWith("讲台:") && name.endsWith(suffix))
+                .toList()).orElse(List.of());
+    }
+
+    private static boolean isLecternPrefix(String prefix) {
+        return prefix.equals("讲台") || prefix.equals("讲台遥控器")
+                || prefix.equals("lectern") || prefix.equals("lectern_controller");
+    }
+
+    private static boolean isRemotePrefix(String prefix) {
+        return prefix.equals("遥控器") || prefix.equals("无线遥控器")
+                || prefix.equals("remote") || prefix.equals("linked_controller");
+    }
+
+    private static String normalizeControllerButton(String raw) {
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "上", "前", "up", "forward" -> "上";
+            case "下", "后", "down", "back" -> "下";
+            case "左", "left" -> "左";
+            case "右", "right" -> "右";
+            case "跳", "跳跃", "jump" -> "跳";
+            case "潜行", "sneak" -> "潜行";
+            default -> null;
+        };
     }
 
     private static boolean isWheelPrefix(String prefix) {

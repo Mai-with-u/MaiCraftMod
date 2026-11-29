@@ -15,9 +15,10 @@ import java.util.Set;
  */
 final class VehicleParts {
 
-    /** 控制件：无线红石打字机、舵轮、油门拉杆。 */
+    /** 控制件：无线红石打字机、舵轮、油门拉杆、讲台遥控器。 */
     static final Set<String> CONTROLS = Set.of(StructureGeometry.TYPEWRITER,
-            StructureGeometry.STEERING_WHEEL, StructureGeometry.THROTTLE_LEVER);
+            StructureGeometry.STEERING_WHEEL, StructureGeometry.THROTTLE_LEVER,
+            StructureGeometry.LECTERN_CONTROLLER);
     /** 收端：机械动力的无线红石链路（切到接收），Simulated 的定向、调制无线红石接收器。 */
     static final Set<String> RECEIVERS = Set.of("create:redstone_link",
             "simulated:directional_linked_receiver", "simulated:modulating_linked_receiver");
@@ -191,8 +192,14 @@ final class VehicleParts {
      * @param wings 结构上有机翼（固定在结构上、会产生升力的方块，不在轴承转子上）
      */
     static String kind(boolean complete, int seats, Collection<String> parts, boolean wings, boolean onWater) {
+        return kind(complete, seats, parts, wings, onWater, false);
+    }
+
+    /** 同上；{@code extraControls} 表示虽无船体固定控制件但玩家随身遥控器命中了本船回路，同样算有控制件。 */
+    static String kind(boolean complete, int seats, Collection<String> parts, boolean wings, boolean onWater,
+            boolean extraControls) {
         if (!complete) return "unknown";
-        boolean controls = parts.stream().anyMatch(CONTROLS::contains);
+        boolean controls = extraControls || parts.stream().anyMatch(CONTROLS::contains);
         if (seats == 0 || !controls) return "structure";
         if (parts.stream().anyMatch(id -> LIFT.contains(id) || FLOAT.contains(id) || envelope(id))) return "airship";
         if (wings && parts.stream().anyMatch(PROPELLERS::contains)) return "plane";

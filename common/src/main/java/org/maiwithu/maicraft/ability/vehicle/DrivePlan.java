@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.vehicle;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,6 +125,23 @@ final class DrivePlan {
         Problem problem = notReady(map);
         if (problem == null || steering.why().isEmpty()) return problem;
         return Problem.of(problem.kind(), problem.message() + "；飞行稳定器也用不上：" + steering.why(), problem.suggestion());
+    }
+
+    /** 收集该结构上飞控红石代理监听的非空无线频率，透传给载具读取与上船以识别纯遥控器+代理内置频道。 */
+    static Set<String> proxyFrequencies(List<FlightStabilizers> stabilizers, String structureId) {
+        if (stabilizers == null || stabilizers.isEmpty() || structureId == null || structureId.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> found = new LinkedHashSet<>();
+        for (FlightStabilizers reader : stabilizers) {
+            Optional<FlightStabilizers.Setup> setup = reader.read(structureId);
+            if (setup.isEmpty()) continue;
+            for (FlightStabilizers.ProxyInput input : setup.get().inputs()) {
+                if (!input.frequency().isEmpty()) found.add(input.frequency());
+            }
+            break;
+        }
+        return Set.copyOf(found);
     }
 
     /** 操纵表收成"角色 → 输入"：同一角色按 LLM 定的、试过的、推出来的先后挑第一个。 */

@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.ability.vehicle.spi;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 读一辆载具：是什么种类、座位在哪、每个控制件的输入接到谁、此刻的姿态与接地。只读客户端看得到的，
@@ -13,6 +14,14 @@ public interface VehicleReader {
 
     /** 读这个结构；不是这种联动认得的结构为空。 */
     Optional<View> read(String structureId);
+
+    /**
+     * 读这个结构，附带结构上其他联动（例如飞行稳定器的飞控红石代理）监听的额外无线频率，
+     * 用于筛选随身手持遥控器中真正遥控本船的键；默认委托给单参读法。
+     */
+    default Optional<View> read(String structureId, Set<String> extraFrequencies) {
+        return read(structureId);
+    }
 
     /** 角色此刻正站在或坐在上面的那个结构的身份；不在任何结构上为空。 */
     default Optional<String> carrying() {

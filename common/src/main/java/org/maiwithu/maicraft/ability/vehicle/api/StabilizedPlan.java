@@ -17,9 +17,9 @@ import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 
 /**
  * 用飞行稳定器开飞艇的计划（纯函数）：结构上装了能干活的高度稳定器、智能姿态稳定器、线速度耦合器，
- * 而且无线红石打字机的键经飞控红石代理接到了耦合器沿机体 +x、-x、+z、-z 四个方向，驾驶就改成"设目标高度 + 给方向"——
- * 高度交给高度稳定器，船身交给姿态稳定器配平，往哪走按键经代理告诉耦合器，松开键它就刹住；船不用转向，
- * 所以四个方向都要接上。少哪样就照旧按键开，并说清少的是什么。开之前要打开的稳定器、最大水平速度还是 0 的耦合器也列出来，
+ * 而且无线开关控制件（无线红石打字机、讲台遥控器或手持遥控器）的键经飞控红石代理接到了耦合器沿机体 +x、-x、+z、-z 四个方向，
+ * 驾驶就改成"设目标高度 + 给方向"——高度交给高度稳定器，船身交给姿态稳定器配平，往哪走按键经代理告诉耦合器，松开键它就刹住；
+ * 船不用转向，所以四个方向都要接上。少哪样就照旧按键开，并说清少的是什么。开之前要打开的稳定器、最大水平速度有方向 ≤ 0 的耦合器也列出来，
  * 驾驶时先照做。看载具（machine_inspect）与驾驶（vehicle_drive）共用这一份。
  */
 public final class StabilizedPlan {
@@ -74,9 +74,10 @@ public final class StabilizedPlan {
     public static Plan of(String kind, List<VehicleReader.Input> controls, FlightStabilizers.Setup setup) {
         List<Wire> wires = new ArrayList<>();
         for (FlightStabilizers.ProxyInput input : setup.inputs()) {
-            // 线速度耦合器的四个方向由无线红石打字机按键驱动，排除经无线红石链路的油门拉杆，避免把拉杆误当成方向键。
+            // 线速度耦合器的四个方向由无线开关控制键（无线红石打字机、讲台遥控器、手持遥控器）驱动，
+            // 排除油门拉杆与舵轮，避免把连续档位/转向角误当成方向键。
             String control = input.frequency().isEmpty() ? "" : controls.stream()
-                    .filter(key -> isTypewriterControl(key.control()) && key.frequency().equals(input.frequency()))
+                    .filter(key -> isSwitchControl(key.control()) && key.frequency().equals(input.frequency()))
                     .map(VehicleReader.Input::control)
                     .findFirst().orElse("");
             wires.add(new Wire(control, input.frequency(), input.device(), input.action()));
@@ -110,7 +111,7 @@ public final class StabilizedPlan {
         }
         List<String> missing = DIRECTIONS.stream().filter(direction -> !directions.containsKey(direction)).toList();
         if (!missing.isEmpty()) {
-            return refused("线速度耦合器沿机体的方向" + (directions.isEmpty() ? "一个也没接到无线红石打字机的键上"
+            return refused("线速度耦合器沿机体的方向" + (directions.isEmpty() ? "一个也没接到无线控制键上"
                     : "只接上了 " + String.join("、", directions.keySet())) + "，还缺 " + String.join("、", missing)
                     + (unkeyed.isEmpty() ? "" : "（" + String.join("；", unkeyed) + "）")
                     + "；四个方向都接上才能不转向直接往目标走", wires);
@@ -149,7 +150,7 @@ public final class StabilizedPlan {
      *
      * @param target   高度稳定器的目标高度（结构转动点的世界 y）
      * @param altitude 高度稳定器此刻读到的高度
-     * @param maxX     线速度耦合器沿机体 x 的最大目标速度（格每秒）
+     * @param maxX     线速度耦合器沿机体 x 正负方向中较小的最大目标速度（格每秒）
      */
     public record Shown(String kind, boolean on, boolean powered, String output, String mode, Double target,
                         Double altitude, Double maxX, Double maxY, Double maxZ) {}
@@ -158,7 +159,7 @@ public final class StabilizedPlan {
      * 看载具（machine_inspect）里的 stabilizers 一节。
      *
      * @param parts    每个稳定器
-     * @param inputs   代理每个接了动作的面接到了哪个键
+     * @param inputs   代理每路接了动作的输入（物理面旁无线收端或内置无线频道）接到了哪个键
      * @param drivenBy vehicle_drive 开它会走哪条路：stabilizers 设目标高度 + 给方向 / keys 照旧按键
      * @param why      照旧按键时为什么；走稳定器时空串
      * @param note     没读全的部分；没有为空串
@@ -182,12 +183,21 @@ public final class StabilizedPlan {
         return new Section(parts, plan.wires(), plan.ready() ? BY_STABILIZERS : BY_KEYS, plan.why(), setup.note());
     }
 
-    private static boolean isTypewriterControl(String control) {
+    // 无线开关型输入：无线红石打字机、讲台遥控器、手持遥控器均可经代理驱动线速度耦合器的四个方向。
+    private static boolean isSwitchControl(String control) {
         if (control == null) return false;
         String lower = control.trim().toLowerCase(Locale.ROOT);
         return lower.startsWith("打字机:") || lower.startsWith("打字机：")
                 || lower.startsWith("无线红石打字机:") || lower.startsWith("无线红石打字机：")
-                || lower.startsWith("typewriter:") || lower.startsWith("typewriter：");
+                || lower.startsWith("typewriter:") || lower.startsWith("typewriter：")
+                || lower.startsWith("讲台:") || lower.startsWith("讲台：")
+                || lower.startsWith("讲台遥控器:") || lower.startsWith("讲台遥控器：")
+                || lower.startsWith("lectern:") || lower.startsWith("lectern：")
+                || lower.startsWith("lectern_controller:") || lower.startsWith("lectern_controller：")
+                || lower.startsWith("遥控器:") || lower.startsWith("遥控器：")
+                || lower.startsWith("无线遥控器:") || lower.startsWith("无线遥控器：")
+                || lower.startsWith("remote:") || lower.startsWith("remote：")
+                || lower.startsWith("linked_controller:") || lower.startsWith("linked_controller：");
     }
 
     private static Double number(double value) {
