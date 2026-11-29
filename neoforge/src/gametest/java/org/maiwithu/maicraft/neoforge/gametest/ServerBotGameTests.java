@@ -10,6 +10,7 @@ import org.maiwithu.maicraft.gametest.ServerBotControlGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotMvpGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotNavigationGameChecks;
+import org.maiwithu.maicraft.gametest.ServerBotStageTwoAbilitiesGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotStageTwoGameChecks;
 
 /**
@@ -77,5 +78,26 @@ public final class ServerBotGameTests {
     @GameTest(template = "empty15x9x15", timeoutTicks = 440)
     public static void botPillarsOutOfShallowPitAndRefusesProtectedRoom(GameTestHelper helper) {
         ServerBotNavigationGameChecks.botPillarsOutOfShallowPitAndRefusesProtectedRoom(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 700)
+    public static void serverBotTravelThroughDoorFindAndExplore(GameTestHelper helper) {
+        ServerBotStageTwoAbilitiesGameChecks.serverBotTravelThroughDoorFindAndExplore(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 500)
+    public static void serverBotFollowMovingPlayerAndKeepPace(GameTestHelper helper) {
+        ServerBotStageTwoAbilitiesGameChecks.serverBotFollowMovingPlayerAndKeepPace(helper);
+    }
+
+    // 睡觉测试需要独占改写昼夜时刻，放进独立批次，避免与默认批次里其他改时间的床测试并发争抢昼夜。
+    @GameTest(template = "empty15x9x15", batch = "server_bot_sleep", timeoutTicks = 500)
+    public static void serverBotSleepDayRefusalAndNightSuccess(GameTestHelper helper) {
+        ServerBotStageTwoAbilitiesGameChecks.serverBotSleepDayRefusalAndNightSuccess(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", timeoutTicks = 700)
+    public static void serverBotFightAndSelfDefenseAgainstHostile(GameTestHelper helper) {
+        ServerBotStageTwoAbilitiesGameChecks.serverBotFightAndSelfDefenseAgainstHostile(helper);
     }
 }
