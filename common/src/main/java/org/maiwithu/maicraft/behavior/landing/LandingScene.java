@@ -51,6 +51,6 @@ public interface LandingScene {
 
     /** 从当刻的角色上下文取现场；判断每刻取一次，不留到下一刻。 */
     static LandingScene of(PlayerContext context) {
-        return new LiveLandingScene(context.localPlayer());
+        return new LiveLandingScene(context.player());
     }
 }

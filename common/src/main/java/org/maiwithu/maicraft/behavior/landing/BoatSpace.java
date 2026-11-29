@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.landing;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -151,14 +151,14 @@ final class BoatSpace {
 
     /** 准星此刻正对着这条船、够得着、中间没方块挡着。 */
     static boolean aimedAt(PlayerContext context, Boat boat) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         Vec3 eye = player.getEyePosition();
         Vec3 reach = player.getViewVector(1).scale(InteractionRange.entityReach(player));
         var hit = ProjectileUtil.getEntityHitResult(player, eye, eye.add(reach),
                 player.getBoundingBox().expandTowards(reach).inflate(1),
                 entity -> !entity.isSpectator() && entity.isPickable(), reach.lengthSqr());
         return player.canInteractWithEntity(boat, 0) && hit != null && hit.getEntity().getUUID().equals(boat.getUUID())
-                && BoatSpace.visible(context.level(), context.level()::isLoaded, eye, hit.getLocation());
+                && BoatSpace.visible(context.gameLevel(), context.gameLevel()::isLoaded, eye, hit.getLocation());
     }
 
     // 视线经过的格子都要加载了：没加载的不能当看得见。

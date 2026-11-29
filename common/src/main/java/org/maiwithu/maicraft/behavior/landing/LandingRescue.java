@@ -7,7 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -164,7 +164,7 @@ public final class LandingRescue implements CatchesFall {
     @Override
     public boolean prepare(PlayerContext context) {
         current = context;
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         if (failed) {
             if (item != null) item.cleanupPending(context);
             return false;
@@ -172,18 +172,18 @@ public final class LandingRescue implements CatchesFall {
         if (Float.isNaN(previousHealth)) rememberHealth(player);
         refreshWaterAim(context, player);
         if (!ReleaseWindow.survivesHay(LandingScene.of(context), plan)) return failNow("落在干草上也会摔死，这一跳不跳");
-        if (!context.level().isLoaded(plan.cell()) || !context.level().isLoaded(plan.clicked())) return false;
+        if (!context.gameLevel().isLoaded(plan.cell()) || !context.gameLevel().isLoaded(plan.clicked())) return false;
         if (!safe(context, player, plan)) {
             if (item != null) item.abandon(context, "落点变了");
             return failNow("出发前落点变了：身体放不下或脚下没有支撑了");
         }
         if (plan.existing()) {
-            if (!plan.aid().cushions(context.level().getBlockState(plan.cell()))) {
+            if (!plan.aid().cushions(context.gameLevel().getBlockState(plan.cell()))) {
                 return failNow("出发前落点现成的" + name(plan.aid()) + "变了");
             }
             return true;
         }
-        if (protectedCell.test(plan.cell()) || !LandingOptions.canPlace(plan.aid(), context.level(), plan.cell())) {
+        if (protectedCell.test(plan.cell()) || !LandingOptions.canPlace(plan.aid(), context.gameLevel(), plan.cell())) {
             item.abandon(context, "落点放不下了");
             return failNow("出发前落点放不下" + name(plan.aid()) + "了（被占了、被保护了或立不住）");
         }
@@ -195,10 +195,10 @@ public final class LandingRescue implements CatchesFall {
     /** 离地以后（意外掉下去时从第一刻起）每刻调一次。同一刻调多次只算一次。 */
     @Override
     public void tick(PlayerContext context) {
-        if (complete || lastTick == context.clientTick()) return;
-        lastTick = context.clientTick();
+        if (complete || lastTick == context.gameTick()) return;
+        lastTick = context.gameTick();
         current = context;
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         observe(context, player);
         if (context.input().humanTookOver()) {
             fail("落地途中人接回了角色，救援停下");
@@ -225,13 +225,13 @@ public final class LandingRescue implements CatchesFall {
     /** 离过地、现在又落回地上（或落进水里停住）了：之后的站稳、收回由救援占着身体。 */
     @Override
     public boolean touchedDown(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         return airborneObserved && (player.onGround() || player.isInWater() && player.fallDistance == 0);
     }
 
     /** 收回水源的那几刻按住站位，别让游泳、漂浮把人带走。 */
     public boolean holdsPosition(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         return !complete && plan.aid() == LandingAid.WATER && nearLanding(player)
                 && (player.isInWater() && player.fallDistance == 0 || submitted && player.onGround());
     }
@@ -241,7 +241,7 @@ public final class LandingRescue implements CatchesFall {
      * 黏液块只在最后一小段弹起时按住压住回弹——从高处就按住会让黏液块不再免伤。
      */
     public boolean wantsSneak(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         if (plan.aid() == LandingAid.WATER && waterContact && !removed && player.isInWater() && !player.onGround()) {
             return true;
         }
@@ -254,7 +254,7 @@ public final class LandingRescue implements CatchesFall {
     /** 这一刻往落点推的按键：落地后、收水时站定。 */
     @Override
     public PlayerInput.Movement steering(PlayerContext context, float yaw) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         boolean sneak = wantsSneak(context);
         if (holdsPosition(context) || player.onGround()) {
             return new PlayerInput.Movement(0, 0, false, sneak, false);
@@ -279,7 +279,7 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 每刻记一次：掉没掉血（普通血或黄心少了都算）、离没离过地、真碰到放的水没有、真踩在干草上没有。
-    private void observe(PlayerContext context, LocalPlayer player) {
+    private void observe(PlayerContext context, Player player) {
         airborneObserved |= !player.onGround();
         if (Float.isFinite(previousHealth) && player.getHealth() < previousHealth - 0.001F
                 || Float.isFinite(previousAbsorption) && player.getAbsorptionAmount() < previousAbsorption - 0.001F) {
@@ -292,7 +292,7 @@ public final class LandingRescue implements CatchesFall {
             waterContact = true;
         }
         if (plan.aid() == LandingAid.HAY && player.onGround()
-                && context.level().getBlockState(plan.cell()).is(Blocks.HAY_BLOCK)
+                && context.gameLevel().getBlockState(plan.cell()).is(Blocks.HAY_BLOCK)
                 && Math.abs(player.getBoundingBox().minY - plan.cell().getY() - 1) < 0.01
                 && player.getBoundingBox().intersects(new AABB(plan.cell()).inflate(0.001))) {
             hayContact = true;
@@ -300,7 +300,7 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 落到了别处（被水冲、被打飞、没接住）：结束这一掉和证明救成了是两回事，站稳几刻后如实收场，东西留在原地。
-    private boolean settledAway(PlayerContext context, LocalPlayer player) {
+    private boolean settledAway(PlayerContext context, Player player) {
         boolean settled = player.onGround() && Math.abs(player.getDeltaMovement().y) < 0.1
                 || (player.isInWater() || player.onClimbable()) && player.fallDistance == 0
                 && Math.abs(player.getDeltaMovement().y) <= 0.2;
@@ -322,7 +322,7 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 空中边掉边把东西拿到手上：只剩几刻时背包里的来不及挪，换下一个现成的或手边就有的办法。
-    private boolean prepareInFlight(PlayerContext context, LocalPlayer player) {
+    private boolean prepareInFlight(PlayerContext context, Player player) {
         int remaining = player.onGround() ? Integer.MAX_VALUE : remainingActionTicks(context, player);
         if (item.tick(context, remaining)) return true;
         if (!item.failed()) return false;
@@ -332,12 +332,12 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 放之前对准：水在空中固定朝向低头往下看（射线已经对上就停住不动）；快够得着了立即转过去，平时平滑地转。
-    private void aim(PlayerContext context, LocalPlayer player) {
+    private void aim(PlayerContext context, Player player) {
         boolean airborne = !player.onGround();
         boolean ready = item == null || item.ready();
         if (!submitted && airborne && ready && plan.aid() == LandingAid.WATER
                 && acceptWaterHit(context, player, trace(context, player, false))) {
-            context.input().requestImmediateLook(player.getYRot(), player.getXRot(), context.clientTick());
+            context.input().requestImmediateLook(player.getYRot(), player.getXRot(), context.gameTick());
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -351,13 +351,13 @@ public final class LandingRescue implements CatchesFall {
             pitch = 90;
         }
         boolean urgent = !submitted && airborne && ready
-                && eye.y - plan.placementHeight(context.level()) <= InteractionRange.blockReach(player);
-        if (urgent) context.input().requestImmediateLook(yaw, pitch, context.clientTick());
-        else context.input().requestLook(yaw, pitch, context.clientTick());
+                && eye.y - plan.placementHeight(context.gameLevel()) <= InteractionRange.blockReach(player);
+        if (urgent) context.input().requestImmediateLook(yaw, pitch, context.gameTick());
+        else context.input().requestLook(yaw, pitch, context.gameTick());
     }
 
     // 落地后：站稳等几刻（按延迟）让身体与血量同步，再认定成没成；自己放的东西接着收回。
-    private boolean afterTouchdown(PlayerContext context, LocalPlayer player) {
+    private boolean afterTouchdown(PlayerContext context, Player player) {
         boolean stable = nearLanding(player) && (player.onGround() && Math.abs(player.getDeltaMovement().y) < 0.1
                 || (plan.existing() || failed) && !removed && player.isInWater()
                 && player.fallDistance == 0 && player.getDeltaMovement().y >= 0);
@@ -389,7 +389,7 @@ public final class LandingRescue implements CatchesFall {
 
     // 只放一次：在空中、本刻能出手才提交；能不能活、东西在不在手上、按没按潜行、落点放不放得下、
     // 射线点没点对，这些读现场的判断由出手窗口一次给结论，这里只按结论推进与计数。
-    private void trySubmit(PlayerContext context, LocalPlayer player) {
+    private void trySubmit(PlayerContext context, Player player) {
         if (plan.existing() || submitted || player.onGround() || !context.canInteractThisTick()) return;
         var verdict = ReleaseWindow.judge(LandingScene.of(context), plan, item != null && item.ready(), protectedCell);
         switch (verdict.step()) {
@@ -405,7 +405,7 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 窗口开了：水桶当场按原版规则认真实落进哪一格（认上会把计划改成那一格）；认不上与点偏一样，够得着才算对不准。
-    private void released(PlayerContext context, LocalPlayer player, BlockHitResult hit) {
+    private void released(PlayerContext context, Player player, BlockHitResult hit) {
         if (plan.aid() == LandingAid.WATER && !acceptWaterHit(context, player, hit)) {
             if (ReleaseWindow.inReach(LandingScene.of(context), plan)
                     && ++mismatchTicks >= MISMATCH_TICKS_BEFORE_NEXT) {
@@ -418,7 +418,7 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 提交那一下：确认条件是落点那一格变成了能接住人的这种东西，并且手里的东西真被用掉（水桶变空桶）。
-    private void submit(PlayerContext context, LocalPlayer player, BlockHitResult hit) {
+    private void submit(PlayerContext context, Player player, BlockHitResult hit) {
         InteractionHand hand = item.hand();
         if (!player.getItemInHand(hand).is(plan.aid().item())) {
             fail(name(plan.aid()) + "出手前离开了手");
@@ -427,7 +427,7 @@ public final class LandingRescue implements CatchesFall {
         int count = player.getItemInHand(hand).getCount();
         LandingPlan target = plan;
         InteractionConfirmation confirmation = c -> {
-            LocalPlayer self = c.localPlayer();
+            Player self = c.player();
             boolean consumed = self.getAbilities().instabuild || (target.aid() == LandingAid.WATER
                     ? self.getItemInHand(hand).is(Items.BUCKET)
                     : !self.getItemInHand(hand).is(target.aid().item()) || self.getItemInHand(hand).getCount() < count);
@@ -440,7 +440,7 @@ public final class LandingRescue implements CatchesFall {
                     : c.interactionSender().useBlock(c, hand, hit, confirmation, CONFIRM_TIMEOUT_TICKS));
             // 提交入口这一刻不收：窗口下一刻还开着就原样再放，不算放不出去。
             if (placed == null) return;
-            beforePlacement = context.level().getBlockState(plan.cell());
+            beforePlacement = context.gameLevel().getBlockState(plan.cell());
             submitted = true;
             detail = name(plan.aid()) + "放出去了，等游戏确认";
         } catch (RuntimeException unavailable) {
@@ -461,7 +461,7 @@ public final class LandingRescue implements CatchesFall {
     private void settleCleaning(PlayerContext context) {
         var sender = context.interactionSender();
         try {
-            if (!pending.terminal() && context.clientTick() >= pending.deadlineTick() - 1
+            if (!pending.terminal() && context.gameTick() >= pending.deadlineTick() - 1
                     && context.canInteractThisTick()) {
                 pending = sender.cancelBreaking(context, pending);
             }
@@ -473,7 +473,7 @@ public final class LandingRescue implements CatchesFall {
             if (pending.status() != PendingInteraction.Status.CONFIRMED_APPLIED) {
                 fail("收回" + name(plan.aid()) + "没得到游戏确认：" + pending.detail());
             } else {
-                changes.add(new Change(plan.cell(), placed, context.level().getBlockState(plan.cell())));
+                changes.add(new Change(plan.cell(), placed, context.gameLevel().getBlockState(plan.cell())));
                 removed = true;
                 stableTicks = 0;
                 detail = "收回了自己放的" + name(plan.aid()) + "，等拿走后站稳";
@@ -492,7 +492,7 @@ public final class LandingRescue implements CatchesFall {
             if (settled.status() != PendingInteraction.Status.CONFIRMED_APPLIED) {
                 fail("放" + name(plan.aid()) + "没得到游戏确认：" + settled.detail());
             } else {
-                placed = context.level().getBlockState(plan.cell());
+                placed = context.gameLevel().getBlockState(plan.cell());
                 changes.add(new Change(plan.cell(), beforePlacement, placed));
                 detail = name(plan.aid()) + "放下了，等落地";
             }
@@ -518,9 +518,9 @@ public final class LandingRescue implements CatchesFall {
 
     // 水桶的落点以原版规则为准：射线点到哪一面、水实际会进哪一格；在落点那一柱、没受保护、放下后人还落得下才接受，
     // 并把计划改成这真实的一格——放出去之前先认准自己要放的是哪一格。
-    boolean acceptWaterHit(PlayerContext context, LocalPlayer player, BlockHitResult hit) {
+    boolean acceptWaterHit(PlayerContext context, Player player, BlockHitResult hit) {
         if (hit.getType() != HitResult.Type.BLOCK) return false;
-        BlockPos water = BucketWater.waterCell(context.level(), hit, false);
+        BlockPos water = BucketWater.waterCell(context.gameLevel(), hit, false);
         if (water.equals(plan.cell())) {
             plan = new LandingPlan(plan.aid(), plan.feet(), water, hit.getBlockPos(), hit.getDirection(), false,
                     hit.getLocation());
@@ -532,16 +532,16 @@ public final class LandingRescue implements CatchesFall {
         if ((water.getX() != feet.getX() || water.getZ() != feet.getZ()) && belowPlayer(player, water)) {
             var drifted = new LandingPlan(LandingAid.WATER, water, water, hit.getBlockPos(), hit.getDirection(), false,
                     hit.getLocation());
-            if (!protectedCell.test(water) && LandingOptions.canPlace(LandingAid.WATER, context.level(), water)
+            if (!protectedCell.test(water) && LandingOptions.canPlace(LandingAid.WATER, context.gameLevel(), water)
                     && safe(context, player, drifted)) {
                 plan = drifted;
                 return true;
             }
         }
-        BlockPos plantTop = BucketWater.exposedWaterCell(context.level(), feet);
+        BlockPos plantTop = BucketWater.exposedWaterCell(context.gameLevel(), feet);
         if (water.getX() != feet.getX() || water.getZ() != feet.getZ()
                 || water.getY() < feet.getY() - 1 || water.getY() > plantTop.getY()
-                || protectedCell.test(water) || !LandingOptions.canPlace(LandingAid.WATER, context.level(), water)) {
+                || protectedCell.test(water) || !LandingOptions.canPlace(LandingAid.WATER, context.gameLevel(), water)) {
             return false;
         }
         for (int y = feet.getY(); water.getY() >= feet.getY() && y < plantTop.getY(); y++) {
@@ -555,25 +555,25 @@ public final class LandingRescue implements CatchesFall {
     }
 
     // 这一格水在不在身子正下方那一列、而且在脚下（不往头顶上放）。
-    private static boolean belowPlayer(LocalPlayer player, BlockPos water) {
+    private static boolean belowPlayer(Player player, BlockPos water) {
         return water.getX() == player.getBlockX() && water.getZ() == player.getBlockZ() && water.getY() <= player.getY();
     }
 
-    private void refreshWaterAim(PlayerContext context, LocalPlayer player) {
+    private void refreshWaterAim(PlayerContext context, Player player) {
         if (plan.aid() != LandingAid.WATER || plan.existing() || submitted) return;
-        var hit = BucketWater.floorHit(context.level(), plan.feet(), player.getEyePosition());
+        var hit = BucketWater.floorHit(context.gameLevel(), plan.feet(), player.getEyePosition());
         if (hit != null) acceptWaterHit(context, player, hit);
     }
 
-    BlockHitResult trace(PlayerContext context, LocalPlayer player, boolean pickup) {
+    BlockHitResult trace(PlayerContext context, Player player, boolean pickup) {
         Vec3 eye = player.getEyePosition();
         Vec3 end = eye.add(player.getViewVector(1).scale(InteractionRange.blockReach(player)));
-        return context.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE,
+        return context.gameLevel().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE,
                 pickup ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE, player));
     }
 
     // 离必须出手还有几刻：脚下离落点那一面还高出够得着的距离时，按重力往下推。
-    private int remainingActionTicks(PlayerContext context, LocalPlayer player) {
+    private int remainingActionTicks(PlayerContext context, Player player) {
         double reach = InteractionRange.blockReach(player);
         double actionHeight = plan.aimPoint().y + Math.max(0, Math.sqrt(Math.max(0, reach * reach - 0.5))
                 - player.getEyeHeight());
@@ -588,13 +588,13 @@ public final class LandingRescue implements CatchesFall {
         return 200;
     }
 
-    boolean safe(PlayerContext context, LocalPlayer player, LandingPlan candidate) {
-        return LandingGeometry.safe(context.level(), context.level()::isLoaded, candidate,
+    boolean safe(PlayerContext context, Player player, LandingPlan candidate) {
+        return LandingGeometry.safe(context.gameLevel(), context.gameLevel()::isLoaded, candidate,
                 player.getBbWidth(), Math.max(1.8, player.getBbHeight()), noEntryCells);
     }
 
-    boolean safeAfterRemoval(PlayerContext context, LocalPlayer player) {
-        return LandingGeometry.safeAfterRemoval(context.level(), context.level()::isLoaded, plan,
+    boolean safeAfterRemoval(PlayerContext context, Player player) {
+        return LandingGeometry.safeAfterRemoval(context.gameLevel(), context.gameLevel()::isLoaded, plan,
                 player.getBbWidth(), Math.max(1.8, player.getBbHeight()), noEntryCells);
     }
 
@@ -602,13 +602,13 @@ public final class LandingRescue implements CatchesFall {
         return protectedCell.test(cell);
     }
 
-    private boolean touchesPlannedWater(PlayerContext context, LocalPlayer player) {
-        BlockState source = context.level().getBlockState(plan.cell());
+    private boolean touchesPlannedWater(PlayerContext context, Player player) {
+        BlockState source = context.gameLevel().getBlockState(plan.cell());
         return LandingAid.WATER.cushions(source) && player.getBoundingBox().intersects(
-                source.getFluidState().getShape(context.level(), plan.cell()).bounds().move(plan.cell()));
+                source.getFluidState().getShape(context.gameLevel(), plan.cell()).bounds().move(plan.cell()));
     }
 
-    private boolean nearLanding(LocalPlayer player) {
+    private boolean nearLanding(Player player) {
         return player.position().distanceToSqr(Vec3.atBottomCenterOf(plan.feet())) < 4;
     }
 
@@ -618,7 +618,7 @@ public final class LandingRescue implements CatchesFall {
         return roundTrip < 0 ? 10 : Math.clamp(4 + roundTrip, 4, 40);
     }
 
-    private void rememberHealth(LocalPlayer player) {
+    private void rememberHealth(Player player) {
         previousHealth = player.getHealth();
         previousAbsorption = player.getAbsorptionAmount();
     }

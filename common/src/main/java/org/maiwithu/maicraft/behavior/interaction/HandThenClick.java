@@ -105,7 +105,7 @@ public final class HandThenClick implements Action {
     // 角色此刻脚下那一格；不在世界里为 null。
     private BlockPos standingCell() {
         PlayerContext player = services.context().get();
-        return player == null || player.localPlayer() == null ? null : player.localPlayer().blockPosition();
+        return player == null || player.player() == null ? null : player.player().blockPosition();
     }
 
     @Override public void pause() {

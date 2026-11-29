@@ -110,8 +110,8 @@ public final class GestureConfirmations {
     // 右键座具类方块后服务端下发乘骑关系：当前坐骑存在且不同于出手前坐骑即确认坐上。
     private static InteractionConfirmation mountedNewVehicle(Integer vehicleIdBefore) {
         return context -> {
-            if (context.localPlayer() == null) return InteractionConfirmation.Verdict.PENDING;
-            Entity vehicle = context.localPlayer().getVehicle();
+            if (context.player() == null) return InteractionConfirmation.Verdict.PENDING;
+            Entity vehicle = context.player().getVehicle();
             return vehicle != null && !Objects.equals(vehicle.getId(), vehicleIdBefore)
                     ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
         };

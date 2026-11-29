@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.landing;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
@@ -17,9 +17,9 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  */
 public final class LiveLandingScene implements LandingScene {
 
-    private final LocalPlayer player;
+    private final Player player;
 
-    public LiveLandingScene(LocalPlayer player) {
+    public LiveLandingScene(Player player) {
         this.player = player;
     }
 

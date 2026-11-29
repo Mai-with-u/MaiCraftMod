@@ -64,8 +64,8 @@ public final class ClientOpenedMenu implements OpenedMenu {
         if (swaps == PageSwaps.NONE || closeAsked || channel.stillOpen()) return;
         PlayerContext context = contexts.get();
         if (context == null) return;
-        AbstractContainerMenu now = context.localPlayer().containerMenu;
-        if (!followable(channel.claimedMenu(), now, context.localPlayer().inventoryMenu, swaps)) return;
+        AbstractContainerMenu now = context.player().containerMenu;
+        if (!followable(channel.claimedMenu(), now, context.player().inventoryMenu, swaps)) return;
         ClientMenuChannel next = ClientMenuChannel.claimCurrent(contexts);
         if (next == null) return;
         channel = next;

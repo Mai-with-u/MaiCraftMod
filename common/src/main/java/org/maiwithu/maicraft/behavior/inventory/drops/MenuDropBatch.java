@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.inventory.drops;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
@@ -87,7 +87,7 @@ final class MenuDropBatch implements Action {
         }
         if (clicks == null) {
             if (!menus.ensureVisible(player)) return ActionStatus.running();
-            plan(player.localPlayer());
+            plan(player.player());
             if (failure != null) return ActionStatus.failed(failure);
         }
         // 点一下也是一次交互：本刻机会已经用掉（或角色不归自动化控制）就等下一刻。
@@ -106,7 +106,7 @@ final class MenuDropBatch implements Action {
     }
 
     // 排好这一串点击：有空格就在空格里分出来再整份丢，没有就拿在鼠标上退回多的、在界面外丢。
-    private void plan(LocalPlayer self) {
+    private void plan(Player self) {
         AbstractContainerMenu menu = self.containerMenu;
         var inventory = self.getInventory();
         var source = menu.findSlot(inventory, inventorySlot);
@@ -159,7 +159,7 @@ final class MenuDropBatch implements Action {
     // 点完以后原格、空格、鼠标上的件数都对上才算这一下生效；还是点之前的样子算没生效，别的样子算对不上。
     private MenuConfirmation confirmation(Click click) {
         return (context, pending) -> {
-            AbstractContainerMenu menu = context.localPlayer().containerMenu;
+            AbstractContainerMenu menu = context.player().containerMenu;
             boolean source = count(menu.getSlot(sourceSlot).getItem()) == click.sourceAfter();
             boolean destination = destinationSlot < 0 || count(menu.getSlot(destinationSlot).getItem()) == click.destinationAfter();
             boolean cursor = count(menu.getCarried()) == click.cursorAfter();

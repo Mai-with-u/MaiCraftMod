@@ -60,7 +60,7 @@ public final class HeldItemMenuOpening implements MenuOpening {
     }
 
     @Override public ActionStatus tick(TickContext tick) {
-        if (tick.player() == null || tick.player().localPlayer() == null) return ActionStatus.running();
+        if (tick.player() == null || tick.player().player() == null) return ActionStatus.running();
         return switch (stage) {
             case HAND -> toHand(tick);
             case CLICK -> click(tick);
@@ -98,7 +98,7 @@ public final class HeldItemMenuOpening implements MenuOpening {
     // 拿着右键：界面编号变了才算点开；没打开就如实带原因失败。
     private ActionStatus click(TickContext tick) {
         if (step == null) {
-            int before = tick.player().localPlayer().containerMenu.containerId;
+            int before = tick.player().player().containerMenu.containerId;
             step = interactions.useHeldItem(InteractionHand.MAIN_HAND, InteractionConfirmation.menuChanged(before),
                     OPEN_HOLD_TICKS);
         }
@@ -142,7 +142,7 @@ public final class HeldItemMenuOpening implements MenuOpening {
     }
 
     private boolean heldInMainhand(PlayerContext player) {
-        var held = player.localPlayer().getMainHandItem();
+        var held = player.player().getMainHandItem();
         return !held.isEmpty() && itemId.equals(BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
     }
 

@@ -143,14 +143,14 @@ public final class DropsItems implements Action {
         PlayerContext player = context.player();
         FirstPersonScene scene = parts.scenes().apply(player);
         if (lookTarget == null) {
-            player.input().halt(player.localPlayer());
+            player.input().halt(player.player());
             // 往开阔的地方丢：别让东西落在一格宽的走廊、楼梯、门口，回头路过又被吸回来。
             BlockPos feet = BlockPos.containing(scene.eyePosition().x, scene.eyePosition().y - EYE_HEIGHT,
                     scene.eyePosition().z);
             throwDirection = DropSpot.direction(scene::blockAt, feet, horizontalForward(scene));
             lookTarget = scene.eyePosition().add(throwDirection.scale(10.0)).add(0.0, LOOK_UP, 0.0);
         }
-        player.input().lookAt(player.localPlayer(), lookTarget);
+        player.input().lookAt(player.player(), lookTarget);
         if (AimCheck.settled(scene.viewVector(), scene.eyePosition(), lookTarget)
                 || ++lookWaited >= LOOK_PATIENCE_TICKS) {
             beginToHand();

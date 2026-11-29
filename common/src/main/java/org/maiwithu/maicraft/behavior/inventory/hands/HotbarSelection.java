@@ -33,10 +33,10 @@ public final class HotbarSelection implements Action {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null) {
+        if (player == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，选不了快捷栏", null));
         }
-        if (player.localPlayer().getInventory().selected == slot && pending == null) {
+        if (player.player().getInventory().selected == slot && pending == null) {
             return ActionStatus.done();
         }
         var sender = player.interactionSender();

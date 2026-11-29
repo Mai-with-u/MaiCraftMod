@@ -59,8 +59,8 @@ public final class ClientItemFrameHits implements HitsItemFrames {
 
     // 只认原版的展示框（含子类）：别的实体不当展示框打。
     private static Optional<ItemFrame> frameOf(PlayerContext current, int frame) {
-        if (current == null || current.level() == null) return Optional.empty();
-        Entity entity = current.level().getEntity(frame);
+        if (current == null || current.gameLevel() == null) return Optional.empty();
+        Entity entity = current.gameLevel().getEntity(frame);
         return entity instanceof ItemFrame found && !found.isRemoved() ? Optional.of(found) : Optional.empty();
     }
 
@@ -89,7 +89,7 @@ public final class ClientItemFrameHits implements HitsItemFrames {
         @Override
         public ActionStatus tick(TickContext tick) {
             PlayerContext current = tick.player();
-            if (current == null || current.localPlayer() == null || current.interactionSender() == null) {
+            if (current == null || current.player() == null || current.interactionSender() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，打不了展示框", null));
             }
             if (strike == null) {

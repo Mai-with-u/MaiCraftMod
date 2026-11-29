@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
@@ -119,10 +119,10 @@ public final class BoatRescue implements CatchesFall {
 
     @Override
     public void tick(PlayerContext context) {
-        if (complete || lastTick == context.clientTick()) return;
-        lastTick = context.clientTick();
+        if (complete || lastTick == context.gameTick()) return;
+        lastTick = context.gameTick();
         current = context;
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         if (Float.isNaN(entryHealth)) {
             entryHealth = player.getHealth();
             entryAbsorption = player.getAbsorptionAmount();
@@ -158,13 +158,13 @@ public final class BoatRescue implements CatchesFall {
 
     @Override
     public boolean touchedDown(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         return mounted || airborneObserved && player.onGround();
     }
 
     @Override
     public PlayerInput.Movement steering(PlayerContext context, float yaw) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         return switch (phase) {
             case DISMOUNT -> new PlayerInput.Movement(0, 0, false, true, false);
             case RECOVER -> recovery == null ? PlayerInput.Movement.STOPPED : recovery.movement();
@@ -184,14 +184,14 @@ public final class BoatRescue implements CatchesFall {
         // 还在等确认的放船或上船按动作种类交边界路由收场（用船物品右键水面归物品使用的边界收场）。
         submission.settleForTaskBoundary(context, reason);
         // 已经坐在船里：按一下潜行下来，不把人留在船上交给下一件事。
-        if (context.localPlayer().isPassenger()) {
-            context.input().applyMovement(new PlayerInput.Movement(0, 0, false, true, false), context.clientTick());
+        if (context.player().isPassenger()) {
+            context.input().applyMovement(new PlayerInput.Movement(0, 0, false, true, false), context.gameTick());
         }
         complete = true;
     }
 
     // 船拿到手上：站在出发点不急；空中只剩几刻时背包里的来不及挪。
-    private void takeItem(PlayerContext context, LocalPlayer player) {
+    private void takeItem(PlayerContext context, Player player) {
         int remaining = player.onGround() && !airborneObserved ? Integer.MAX_VALUE : remainingActionTicks(player);
         if (!item.tick(context, remaining)) {
             if (item.failed()) fail(item.detail());
@@ -202,13 +202,13 @@ public final class BoatRescue implements CatchesFall {
 
     // 放船：对准落点那一面（空中低头），准星正落在落点顶面、放下去不卡、下得了船，才用船；
     // 以附近恰好新出现一条普通船为准，背包里那种船少了一件才算自己放的（之后才收它）。
-    private void place(PlayerContext context, LocalPlayer player) {
+    private void place(PlayerContext context, Player player) {
         aim = plan.spawn();
         if (player.onGround()) look(context, player, aim, false);
         else lookDown(context, player);
         Vec3 eye = player.getEyePosition();
         if (eye.distanceTo(plan.spawn()) > InteractionRange.blockReach(player)) return;
-        if (!BoatSpace.placeable(context.level(), context.level()::isLoaded, eye, plan.spawn())) {
+        if (!BoatSpace.placeable(context.gameLevel(), context.gameLevel()::isLoaded, eye, plan.spawn())) {
             fail("放船的那一面被挡住了或放不下了");
             return;
         }
@@ -216,13 +216,13 @@ public final class BoatRescue implements CatchesFall {
         var aimCheck = BoatAimCheck.judge(LandingScene.of(context), plan);
         if (!aimCheck.aimed()) return;
         Vec3 at = aimCheck.at();
-        if (!BoatSpace.clear(context.level(), context.level()::isLoaded, BoatSpace.boatBox(at))
-                || !BoatSpace.hasExit(context.level(), context.level()::isLoaded, at, player.getBbWidth(),
+        if (!BoatSpace.clear(context.gameLevel(), context.gameLevel()::isLoaded, BoatSpace.boatBox(at))
+                || !BoatSpace.hasExit(context.gameLevel(), context.gameLevel()::isLoaded, at, player.getBbWidth(),
                 player.getBbHeight(), player.getYRot())) return;
         plan = plan.at(at);
-        if (!context.level().noCollision(null, BoatSpace.boatBox(plan.spawn())) || !context.canInteractThisTick()) return;
+        if (!context.gameLevel().noCollision(null, BoatSpace.boatBox(plan.spawn())) || !context.canInteractThisTick()) return;
         boatsBefore = new HashSet<>();
-        for (Boat boat : context.level().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(2))) {
+        for (Boat boat : context.gameLevel().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(2))) {
             boatsBefore.add(boat.getUUID());
         }
         PendingInteraction submitted = submission.submit(context, c -> c.interactionSender().useItem(c,
@@ -237,20 +237,20 @@ public final class BoatRescue implements CatchesFall {
     // 落点附近恰好新出现一条普通船就是它；同时冒出两条说不清是哪条，按对不上收场。
     private InteractionConfirmation.Verdict observePlacement(PlayerContext context) {
         List<UUID> fresh = new ArrayList<>();
-        for (Boat boat : context.level().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(0.5))) {
+        for (Boat boat : context.gameLevel().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(0.5))) {
             if (boat.getType() == EntityType.BOAT && !boatsBefore.contains(boat.getUUID())) fresh.add(boat.getUUID());
         }
         if (fresh.size() != 1) {
             return fresh.size() > 1 ? InteractionConfirmation.Verdict.DIVERGED : InteractionConfirmation.Verdict.PENDING;
         }
         boatId = fresh.getFirst();
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         owned |= player.getAbilities().instabuild || count(player) < itemsBefore;
         return InteractionConfirmation.Verdict.APPLIED;
     }
 
     // 上船：船还在、停稳、没人坐；伸手够得着、准星正对着它、没按着潜行，才右键它；以真坐在这条船里为准。
-    private void mount(PlayerContext context, LocalPlayer player) {
+    private void mount(PlayerContext context, Player player) {
         Boat boat = find(context);
         if (boat == null) {
             fail("要坐的那条船不见了");
@@ -273,7 +273,7 @@ public final class BoatRescue implements CatchesFall {
         UUID target = boatId;
         PendingInteraction submitted = submission.submit(context, c -> c.interactionSender().interact(c, boat,
                 item == null ? InteractionHand.MAIN_HAND : item.hand(),
-                InteractionConfirmation.serverObservedEntity(live -> target.equals(vehicleId(live.localPlayer()))
+                InteractionConfirmation.serverObservedEntity(live -> target.equals(vehicleId(live.player()))
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING),
                 CONFIRM_TIMEOUT_TICKS));
         // 提交入口这一刻不收：下一刻原样再点，人还没坐上去就还有机会。
@@ -283,7 +283,7 @@ public final class BoatRescue implements CatchesFall {
     }
 
     // 坐稳：船停住、上船后过了一刻、摔落清零了，才找下船的那一边；四周都下不去就转头找，等一个能站住的方向。
-    private void ride(PlayerContext context, LocalPlayer player) {
+    private void ride(PlayerContext context, Player player) {
         Boat boat = find(context);
         if (boat == null || !boatId.equals(vehicleId(player))) {
             fail("没坐在那条船里");
@@ -291,12 +291,12 @@ public final class BoatRescue implements CatchesFall {
         }
         if (!stable(context, player, boat) || lastTick <= boardedTick || player.fallDistance > 0.01F) return;
         ready = true;
-        Vec3 exit = BoatSpace.exit(context.level(), context.level()::isLoaded, boat.position(), boat.getBbWidth(),
+        Vec3 exit = BoatSpace.exit(context.gameLevel(), context.gameLevel()::isLoaded, boat.position(), boat.getBbWidth(),
                 player.getBbWidth(), player.getBbHeight(), player.getYRot());
         if (exit == null) {
             for (int offset = -90; offset <= 90; offset += 30) {
                 float yaw = boat.getYRot() + offset;
-                if (BoatSpace.exit(context.level(), context.level()::isLoaded, boat.position(), boat.getBbWidth(),
+                if (BoatSpace.exit(context.gameLevel(), context.gameLevel()::isLoaded, boat.position(), boat.getBbWidth(),
                         player.getBbWidth(), player.getBbHeight(), yaw) != null) {
                     aim = player.getEyePosition().add(-Math.sin(Math.toRadians(yaw)) * 2, 0, Math.cos(Math.toRadians(yaw)) * 2);
                     look(context, player, aim, false);
@@ -307,18 +307,18 @@ public final class BoatRescue implements CatchesFall {
             return;
         }
         phase = Phase.DISMOUNT;
-        dismountStarted = context.clientTick();
+        dismountStarted = context.gameTick();
         detail = "坐稳了，按住潜行下船";
     }
 
     // 下船：按住潜行（按键由 steering 给）；下来了等站稳，脚下有支撑、没掉血才算接住，自己放的船接着收。
-    private void dismount(PlayerContext context, LocalPlayer player) {
+    private void dismount(PlayerContext context, Player player) {
         if (player.isPassenger()) {
-            if (context.clientTick() - dismountStarted > DISMOUNT_LIMIT_TICKS) fail("按住潜行两秒还没下船");
+            if (context.gameTick() - dismountStarted > DISMOUNT_LIMIT_TICKS) fail("按住潜行两秒还没下船");
             return;
         }
         if (!player.onGround() || player.getDeltaMovement().lengthSqr() > 0.01) return;
-        if (BoatSpace.support(context.level(), context.level()::isLoaded, player.blockPosition()) == null) {
+        if (BoatSpace.support(context.gameLevel(), context.gameLevel()::isLoaded, player.blockPosition()) == null) {
             fail("下船的地方脚下没有支撑");
             return;
         }
@@ -336,7 +336,7 @@ public final class BoatRescue implements CatchesFall {
         complete = true;
     }
 
-    private void recover(PlayerContext context, LocalPlayer player) {
+    private void recover(PlayerContext context, Player player) {
         if (!recovery.tick(context)) {
             if (recovery.aim() != null) look(context, player, recovery.aim(), false);
             return;
@@ -370,20 +370,20 @@ public final class BoatRescue implements CatchesFall {
 
     private Boat find(PlayerContext context) {
         if (boatId == null) return null;
-        for (Boat boat : context.level().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(3))) {
+        for (Boat boat : context.gameLevel().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(3))) {
             if (boatId.equals(boat.getUUID())) return boat;
         }
         return null;
     }
 
     // 船稳：有支撑、不在水里、没在掉、几乎不动；人站着时还要连续两刻都稳（空中等不起）。
-    private boolean stable(PlayerContext context, LocalPlayer player, Boat boat) {
+    private boolean stable(PlayerContext context, Player player, Boat boat) {
         if (!supported(context, boat)) {
             stableTicks = 0;
             return false;
         }
-        if (stableTick != context.clientTick()) {
-            stableTick = context.clientTick();
+        if (stableTick != context.gameTick()) {
+            stableTick = context.gameTick();
             stableTicks++;
         }
         return plan.airborne() || !player.onGround() || stableTicks >= 2;
@@ -392,11 +392,11 @@ public final class BoatRescue implements CatchesFall {
     private static boolean supported(PlayerContext context, Boat boat) {
         return boat.isAlive() && !boat.isInWater() && boat.fallDistance <= .01F
                 && boat.getDeltaMovement().lengthSqr() < .0004
-                && BoatSpace.supportedAt(context.level(), context.level()::isLoaded, boat.position());
+                && BoatSpace.supportedAt(context.gameLevel(), context.gameLevel()::isLoaded, boat.position());
     }
 
     // 离必须放船还有几刻：脚下离落点那一面还高出够得着的距离时，按重力往下推。
-    private int remainingActionTicks(LocalPlayer player) {
+    private int remainingActionTicks(Player player) {
         double y = player.getY();
         double velocity = player.getDeltaMovement().y;
         double target = plan.spawn().y + InteractionRange.blockReach(player) - player.getEyeHeight();
@@ -409,7 +409,7 @@ public final class BoatRescue implements CatchesFall {
         return 200;
     }
 
-    private int count(LocalPlayer player) {
+    private int count(Player player) {
         int result = 0;
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             if (player.getInventory().getItem(slot).is(plan.item())) result += player.getInventory().getItem(slot).getCount();
@@ -417,28 +417,28 @@ public final class BoatRescue implements CatchesFall {
         return result;
     }
 
-    private static UUID vehicleId(LocalPlayer player) {
+    private static UUID vehicleId(Player player) {
         return player.getVehicle() == null ? null : player.getVehicle().getUUID();
     }
 
     // 转头：空中、离得近时立即转过去，平时平滑地转。
-    private static void look(PlayerContext context, LocalPlayer player, Vec3 point, boolean urgent) {
+    private static void look(PlayerContext context, Player player, Vec3 point, boolean urgent) {
         Vec3 delta = point.subtract(player.getEyePosition());
         double flat = Math.hypot(delta.x, delta.z);
         float yaw = flat < .001 ? player.getYRot() : (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90);
         float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, flat));
         if (urgent || !player.onGround() && delta.length() <= InteractionRange.blockReach(player)) {
-            context.input().requestImmediateLook(yaw, pitch, context.clientTick());
+            context.input().requestImmediateLook(yaw, pitch, context.gameTick());
         } else {
-            context.input().requestLook(yaw, pitch, context.clientTick());
+            context.input().requestLook(yaw, pitch, context.gameTick());
         }
     }
 
-    private void lookDown(PlayerContext context, LocalPlayer player) {
+    private void lookDown(PlayerContext context, Player player) {
         if (player.getEyePosition().y - plan.spawn().y <= InteractionRange.blockReach(player)) {
-            context.input().requestImmediateLook(player.getYRot(), 90, context.clientTick());
+            context.input().requestImmediateLook(player.getYRot(), 90, context.gameTick());
         } else {
-            context.input().requestLook(player.getYRot(), 90, context.clientTick());
+            context.input().requestLook(player.getYRot(), 90, context.gameTick());
         }
     }
 

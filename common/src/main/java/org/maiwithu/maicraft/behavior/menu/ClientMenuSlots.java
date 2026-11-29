@@ -60,6 +60,6 @@ public final class ClientMenuSlots implements MenuSlots {
 
     private AbstractContainerMenu currentMenu() {
         PlayerContext context = contexts.get();
-        return context == null ? null : context.localPlayer().containerMenu;
+        return context == null ? null : context.player().containerMenu;
     }
 }

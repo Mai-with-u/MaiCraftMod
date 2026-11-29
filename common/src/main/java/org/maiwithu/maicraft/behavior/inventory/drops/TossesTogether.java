@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
@@ -168,7 +168,7 @@ public final class TossesTogether implements Action {
     @Override
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (stage != Stage.FINISHED && (!player.isCurrent() || player.localPlayer() == null)) {
+        if (stage != Stage.FINISHED && (!player.isCurrent() || player.player() == null)) {
             return ActionStatus.running();
         }
         return switch (stage) {
@@ -213,9 +213,9 @@ public final class TossesTogether implements Action {
 
     // 站在格子中间就扔得准时不动；不然潜行着朝那一格走，贴上它或被边缘停住为止。
     private ActionStatus lean(PlayerContext player) {
-        LocalPlayer body = player.localPlayer();
+        Player body = player.player();
         FirstPersonScene scene = scenes.apply(player);
-        boolean sure = TossArc.choose(scene.eyePosition(), target, TossesOnto.obstacles(player.level()))
+        boolean sure = TossArc.choose(scene.eyePosition(), target, TossesOnto.obstacles(player.gameLevel()))
                 .map(TossArc.Aim::sure).orElse(false);
         if ((leanTicks == 0 && sure) || leanTicks >= LEAN_TICKS || (leanTicks > 0 && body.horizontalCollision)) {
             player.input().halt(body);
@@ -223,7 +223,7 @@ public final class TossesTogether implements Action {
         }
         Vec3 eye = scene.eyePosition();
         player.input().lookAt(body, new Vec3(target.center().x, eye.y, target.center().z));
-        player.input().applyMovement(new PlayerInput.Movement(1.0f, 0.0f, false, true, false), player.clientTick());
+        player.input().applyMovement(new PlayerInput.Movement(1.0f, 0.0f, false, true, false), player.gameTick());
         leanTicks++;
         return ActionStatus.running();
     }
@@ -240,7 +240,7 @@ public final class TossesTogether implements Action {
             // 优先使用投前批量预置好的快捷栏格：直接按数字键切槽，不在水边重新开背包，也不误选到同物品的另一叠。
             int stagedSlot = index < stagedSlots.size() ? stagedSlots.get(index) : -1;
             if (stagedSlot >= 0 && slotHasItem(player, stagedSlot, toss.itemId())) {
-                if (player.localPlayer().getInventory().selected == stagedSlot) return enter(Stage.AIM);
+                if (player.player().getInventory().selected == stagedSlot) return enter(Stage.AIM);
                 current = new HotbarSelection(stagedSlot);
             } else {
                 if (heldCount(player, toss.itemId()) > 0) return enter(Stage.AIM);
@@ -277,7 +277,7 @@ public final class TossesTogether implements Action {
 
     // 停稳后按此刻的眼睛挑俯仰角，转过去；实际视线连续两刻都转到了才出手。落不全也照扔，只有一种偏差都落不进去才不扔。
     private ActionStatus aim(PlayerContext player) {
-        LocalPlayer body = player.localPlayer();
+        Player body = player.player();
         player.input().halt(body);
         if (++aimTicks > AIM_PATIENCE_TICKS) {
             return stop(Problem.of(Problem.Kind.STUCK, "镜头一直没转到能扔准 " + target.cell().toShortString() + " 的角度"));
@@ -285,7 +285,7 @@ public final class TossesTogether implements Action {
         if (!TossesOnto.settled(body)) return ActionStatus.running();
         FirstPersonScene scene = scenes.apply(player);
         Vec3 eye = scene.eyePosition();
-        TossArc.Obstacles obstacles = TossesOnto.obstacles(player.level());
+        TossArc.Obstacles obstacles = TossesOnto.obstacles(player.gameLevel());
         Optional<TossArc.Aim> chosen = TossArc.choose(eye, target, obstacles);
         if (chosen.isEmpty()) {
             return stop(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "站在 " + body.blockPosition().toShortString()
@@ -314,7 +314,7 @@ public final class TossesTogether implements Action {
     // 丢这一组：等游戏确认；确认丢出的记进这一样的件数，没等到确认的照实记成说不清，再回去看这一样够没够。
     private ActionStatus throwing(TickContext context) {
         PlayerContext player = context.player();
-        player.input().halt(player.localPlayer());
+        player.input().halt(player.player());
         ActionStatus status = throwing.tick(context);
         if (status instanceof ActionStatus.Running) return status;
         String itemId = tosses.get(index).itemId();
@@ -337,7 +337,7 @@ public final class TossesTogether implements Action {
     private ActionStatus stepAway(TickContext context) {
         PlayerContext player = context.player();
         if (current == null) {
-            LocalPlayer body = player.localPlayer();
+            Player body = player.player();
             Optional<Action> away = stepsAside.flatMap(steps -> steps.stepAway(new WorldPosition(body.getBlockX(),
                     body.getBlockY(), body.getBlockZ(), body.level().dimension().location().toString()),
                     STEP_AWAY_BLOCKS, body.getX() - target.center().x, body.getZ() - target.center().z));
@@ -399,7 +399,7 @@ public final class TossesTogether implements Action {
     }
 
     private static boolean slotHasItem(PlayerContext player, int slot, String itemId) {
-        var inventory = player.localPlayer().getInventory();
+        var inventory = player.player().getInventory();
         if (slot < 0 || slot >= inventory.getContainerSize()) return false;
         ItemStack stack = inventory.getItem(slot);
         return !stack.isEmpty() && idOf(stack).equals(itemId);
@@ -413,7 +413,7 @@ public final class TossesTogether implements Action {
     // 主手以外身上还有没有这样东西：这一组丢完了还要丢时，看有没有下一组可换。
     private static int carriedElsewhere(PlayerContext player, String itemId) {
         int total = 0;
-        var inventory = player.localPlayer().getInventory();
+        var inventory = player.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (slot == inventory.selected) continue;
             ItemStack stack = inventory.getItem(slot);

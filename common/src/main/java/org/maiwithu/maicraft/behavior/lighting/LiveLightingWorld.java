@@ -26,22 +26,22 @@ public final class LiveLightingWorld implements LightingWorld {
 
     @Override public boolean loaded(BlockPos pos) {
         PlayerContext context = contexts.get();
-        return context != null && context.level() != null && context.level().isLoaded(pos);
+        return context != null && context.gameLevel() != null && context.gameLevel().isLoaded(pos);
     }
 
     @Override public BlockState state(BlockPos pos) {
         PlayerContext context = contexts.get();
-        if (context == null || context.level() == null) {
+        if (context == null || context.gameLevel() == null) {
             return Blocks.AIR.defaultBlockState();
         }
-        return context.level().getBlockState(pos);
+        return context.gameLevel().getBlockState(pos);
     }
 
     @Override public boolean sturdy(BlockPos pos, Direction face) {
         PlayerContext context = contexts.get();
-        if (context == null || context.level() == null || !context.level().isLoaded(pos)) {
+        if (context == null || context.gameLevel() == null || !context.gameLevel().isLoaded(pos)) {
             return false;
         }
-        return BlockPassability.canPlaceAgainst(context.level(), pos, face);
+        return BlockPassability.canPlaceAgainst(context.gameLevel(), pos, face);
     }
 }

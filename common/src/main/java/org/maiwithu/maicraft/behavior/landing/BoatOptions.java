@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -41,7 +41,7 @@ public record BoatOptions(BlockPos source, Vec3 eye, double blockReach, double e
     }
 
     /** 只在客户端线程取：身上第一种普通船、附近三十二格内停稳的空船。 */
-    public static BoatOptions capture(LocalPlayer player) {
+    public static BoatOptions capture(Player player) {
         List<Seen> boats = new ArrayList<>();
         for (Boat boat : player.level().getEntitiesOfClass(Boat.class, player.getBoundingBox().inflate(32))) {
             if (boats.size() >= MAX_BOATS) break;
@@ -54,7 +54,7 @@ public record BoatOptions(BlockPos source, Vec3 eye, double blockReach, double e
     }
 
     /** 身上（背包与副手）带着的第一种普通船。 */
-    public static Item carried(LocalPlayer player) {
+    public static Item carried(Player player) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             Item candidate = player.getInventory().getItem(slot).getItem();
             if (plainBoat(candidate)) return candidate;

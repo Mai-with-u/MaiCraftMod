@@ -44,7 +44,7 @@ public final class MenuClose implements Action {
                     ? ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "界面到期限还没有关上", null))
                     : ActionStatus.running();
         }
-        return switch (owned.get().closeNow(channel, tick.player().clientTick())) {
+        return switch (owned.get().closeNow(channel, tick.player().gameTick())) {
             case MenuSession.Closing.Closed closed -> ActionStatus.done();
             case MenuSession.Closing.Failed failed -> {
                 if (retry.grantOne()) {

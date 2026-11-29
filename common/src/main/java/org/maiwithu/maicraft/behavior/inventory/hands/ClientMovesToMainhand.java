@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -48,7 +48,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
     /** 这件东西在不在身上（任意格，含副手与盔甲）。 */
     public boolean carried(String itemId) {
         PlayerContext context = contexts.get();
-        return context != null && findItem(context.localPlayer(), itemId) != NOT_CARRIED;
+        return context != null && findItem(context.player(), itemId) != NOT_CARRIED;
     }
 
     /**
@@ -60,13 +60,13 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
      */
     public Optional<Action> actionToMainhand(String itemId) {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null) return Optional.empty();
-        int source = findItem(context.localPlayer(), itemId);
+        if (context == null || context.player() == null) return Optional.empty();
+        int source = findItem(context.player(), itemId);
         // 身上没有这件东西：接缝如实给空，缺的自己去拿是拿到物品模型的事。
         if (source == ALREADY_SELECTED || source == NOT_CARRIED) return Optional.empty();
         // 穿在身上的（盔甲格）不是这里换的：那是穿卸装备的事，如实给空不冒充换得了。
         if (source >= 36 && source <= 39) return Optional.empty();
-        return Optional.of(keepingHeld(context.localPlayer().getInventory(), source, "把 " + itemId + " 换到主手"));
+        return Optional.of(keepingHeld(context.player().getInventory(), source, "把 " + itemId + " 换到主手"));
     }
 
     /**
@@ -76,14 +76,14 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
      */
     public Optional<Action> actionToMainhandFrom(int sourceSlot, String what) {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null) {
+        if (context == null || context.player() == null) {
             return Optional.empty();
         }
         boolean valid = (sourceSlot >= 0 && sourceSlot <= LAST_MAIN_SLOT) || sourceSlot == 40;
         if (!valid) {
             return Optional.empty();
         }
-        var inventory = context.localPlayer().getInventory();
+        var inventory = context.player().getInventory();
         if (sourceSlot >= inventory.getContainerSize() || sourceSlot == inventory.selected
                 || inventory.getItem(sourceSlot).isEmpty()) {
             return Optional.empty();
@@ -138,8 +138,8 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
     @Override
     public Optional<Action> emptyMainhand() {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null) return Optional.empty();
-        var inventory = context.localPlayer().getInventory();
+        if (context == null || context.player() == null) return Optional.empty();
+        var inventory = context.player().getInventory();
         if (inventory.getItem(inventory.selected).isEmpty()) {
             return Optional.of(new HotbarSelection(inventory.selected));
         }
@@ -157,8 +157,8 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
     @Override
     public Optional<Action> clearHeldForOpen() {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null) return Optional.empty();
-        var inventory = context.localPlayer().getInventory();
+        if (context == null || context.player() == null) return Optional.empty();
+        var inventory = context.player().getInventory();
         int selected = inventory.selected;
         if (selected < 0 || selected >= Inventory.getSelectionSize()) return Optional.empty();
         if (inventory.getItem(selected).isEmpty()) return Optional.empty();
@@ -199,8 +199,8 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
      */
     public Optional<Action> stowMainhand() {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer() == null) return Optional.empty();
-        var inventory = context.localPlayer().getInventory();
+        if (context == null || context.player() == null) return Optional.empty();
+        var inventory = context.player().getInventory();
         for (int slot = FIRST_MAIN_SLOT; slot <= LAST_MAIN_SLOT; slot++) {
             if (inventory.getItem(slot).isEmpty()) {
                 // 和空格交换：主手那件进背包，选中的那一格变空，选中不用改。
@@ -234,7 +234,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
     static final int NOT_CARRIED = -1;
     static final int ALREADY_SELECTED = -2;
 
-    static int findItem(LocalPlayer player, String itemId) {
+    static int findItem(Player player, String itemId) {
         return player == null ? NOT_CARRIED : findInInventory(player.getInventory(), itemId);
     }
 
@@ -315,8 +315,8 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             this.hotbarTarget = hotbarTarget;
             this.selectAfter = selectAfter;
             PlayerContext context = contexts.get();
-            this.item = context == null || context.localPlayer() == null || sourceSlot < 0 || sourceSlot > 40 ? null
-                    : context.localPlayer().getInventory().getItem(sourceSlot).getItem();
+            this.item = context == null || context.player() == null || sourceSlot < 0 || sourceSlot > 40 ? null
+                    : context.player().getInventory().getItem(sourceSlot).getItem();
             // 已经在快捷栏的选中那一格就行；副手的先做原生交换（要关着界面），主背包的先开界面搬运。
             this.stage = sourceSlot == 40 ? Stage.OFFHAND_SWAP
                     : sourceSlot >= 0 && sourceSlot <= 8 ? Stage.SELECTING
@@ -341,7 +341,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             if (menuPending == null) {
                 // 上一件事留下的工作台、过滤器这类界面还开着：像人一样先按 Esc 关上，再开自己的背包换东西。
                 // 原先直接在别的界面上换快捷栏，程序报错，吃饭、拿东西接连失败。
-                if (player.localPlayer().containerMenu != player.localPlayer().inventoryMenu) {
+                if (player.player().containerMenu != player.player().inventoryMenu) {
                     try {
                         if (!actions.ensureWorldVisible(player)) return stalled(player, "开着的旧界面一直关不掉");
                     } catch (RuntimeException stuck) {
@@ -352,7 +352,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
                 stalledSince = Long.MIN_VALUE;
                 // 换之前先把旧快捷栏物品的格冻结进确认条件：交换必须两端都对上调换才算数。
                 int hotbar = hotbarTarget >= 0 ? hotbarTarget
-                        : VanillaHotbar.swapTarget(player.localPlayer().getInventory().selected);
+                        : VanillaHotbar.swapTarget(player.player().getInventory().selected);
                 menuPending = actions.swapInventoryToHotbar(player, slot, hotbar, STEP_TIMEOUT_TICKS);
                 return ActionStatus.running();
             }
@@ -363,7 +363,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             if (menuPending.status() != PendingMenuAction.Status.CONFIRMED_APPLIED) {
                 // 换的时候别的格子正好在变（刚合成完关背包，合成格的余料正退回背包、落进了要换的那一格）：
                 // 对不上不急着认输，按东西现在在哪一格再换一次，只再试一回。实机 10-14 现做的工作台换到快捷栏报对不上，做鱼竿整趟放弃。
-                Inventory inventory = player.localPlayer().getInventory();
+                Inventory inventory = player.player().getInventory();
                 int target = hotbarTarget >= 0 ? hotbarTarget : VanillaHotbar.swapTarget(inventory.selected);
                 boolean landed = item != null && inventory.getItem(target).is(item);
                 int now = item == null || landed ? -1 : mainSlotOf(inventory, item);
@@ -384,7 +384,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             }
             // 换完东西就在选中的快捷栏格了；把界面关上再回到世界操作。
             slot = hotbarTarget >= 0 ? hotbarTarget
-                    : VanillaHotbar.swapTarget(player.localPlayer().getInventory().selected);
+                    : VanillaHotbar.swapTarget(player.player().getInventory().selected);
             menuPending = actions.close(player, STEP_TIMEOUT_TICKS);
             stage = Stage.CLOSING;
             return ActionStatus.running();
@@ -412,7 +412,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             MenuActions actions = player.menuActions();
             if (menuPending == null) {
                 try {
-                    int targetHotbar = offhandSwapTarget(player.localPlayer().getInventory().selected);
+                    int targetHotbar = offhandSwapTarget(player.player().getInventory().selected);
                     menuPending = actions.swapInventoryToOffhand(player, targetHotbar, STEP_TIMEOUT_TICKS);
                     stalledSince = Long.MIN_VALUE;
                 } catch (IllegalStateException busy) {
@@ -428,7 +428,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
             if (menuPending.status() != PendingMenuAction.Status.CONFIRMED_APPLIED) {
                 return fail("副手交换没能确认：" + menuPending.detail());
             }
-            slot = offhandSwapTarget(player.localPlayer().getInventory().selected);
+            slot = offhandSwapTarget(player.player().getInventory().selected);
             menuPending = null;
             stage = Stage.SELECTING;
             return ActionStatus.running();
@@ -462,12 +462,12 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         // （东西可能已经换进快捷栏了，按它此刻在哪一格重新走），再卡死就以写明卡在哪的原因收场。
         // 原先这里无限等，落地备手的十秒总预算被整段烧光，最后只报得出一句笼统的超时。
         private ActionStatus stalled(PlayerContext player, String giveUp) {
-            if (stalledSince == Long.MIN_VALUE) stalledSince = player.clientTick();
-            StalledStep.Verdict verdict = StalledStep.decide(player.clientTick() - stalledSince, restarts);
+            if (stalledSince == Long.MIN_VALUE) stalledSince = player.gameTick();
+            StalledStep.Verdict verdict = StalledStep.decide(player.gameTick() - stalledSince, restarts);
             if (verdict == StalledStep.Verdict.KEEP_WAITING) return ActionStatus.running();
             stalledSince = Long.MIN_VALUE;
             if (verdict == StalledStep.Verdict.START_OVER) {
-                Integer now = relocate(player.localPlayer().getInventory(), item);
+                Integer now = relocate(player.player().getInventory(), item);
                 if (now == null) return fail(giveUp + "，重新打算时身上已经没有这件东西");
                 restarts++;
                 // 旧阶段开着的背包界面交给原版关上（收在 close 的路径里），再按东西此刻在哪一格重定阶段。
@@ -476,7 +476,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
                 selectPending = null;
                 slot = now;
                 if (now >= FIRST_MAIN_SLOT && now <= LAST_MAIN_SLOT) {
-                    hotbarTarget = restartTarget(hotbarTarget, selectAfter, player.localPlayer().getInventory());
+                    hotbarTarget = restartTarget(hotbarTarget, selectAfter, player.player().getInventory());
                 }
                 stage = now == 40 ? Stage.OFFHAND_SWAP
                         : now >= 0 && now <= 8 ? Stage.SELECTING
@@ -504,7 +504,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         private void releaseScreen() {
             if (stage != Stage.MENU_STAGE && stage != Stage.CLOSING) return;
             PlayerContext player = contexts.get();
-            if (player == null || player.localPlayer() == null || player.menuActions() == null
+            if (player == null || player.player() == null || player.menuActions() == null
                     || !player.menuActions().blocksWorld(player)) {
                 return;
             }

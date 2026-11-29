@@ -131,6 +131,6 @@ public interface FirstPersonScene {
         double padding = context.interactionSender() == null
                 ? InteractionRange.VANILLA_SERVER_PADDING
                 : context.interactionSender().serverReachPadding();
-        return new LiveFirstPersonScene(context.localPlayer(), padding);
+        return new LiveFirstPersonScene(context.player(), padding);
     }
 }

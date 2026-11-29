@@ -5,7 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 下船站稳后收回自己放的船：先看站得稳、背包装得下、船周围一圈都是走得到的干地面（船碎了掉落物会散开），
@@ -55,13 +56,13 @@ final class BoatRecovery {
     boolean tick(PlayerContext context) {
         movement = PlayerInput.Movement.STOPPED;
         if (done) return true;
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         Boat boat = boat(context);
         if (started < 0) {
             if (boat == null || !eligible(context, boat)) return finish("船留在原地：站不稳、背包装不下或船周围不好捡", false, boat != null);
-            started = context.clientTick();
+            started = context.gameTick();
             expected = count(player) + 1;
-            for (ItemEntity drop : context.level().getEntitiesOfClass(ItemEntity.class, boat.getBoundingBox().inflate(3))) {
+            for (ItemEntity drop : context.gameLevel().getEntitiesOfClass(ItemEntity.class, boat.getBoundingBox().inflate(3))) {
                 dropsBefore.add(drop.getUUID());
             }
         }
@@ -74,7 +75,7 @@ final class BoatRecovery {
             pending = null;
         }
         if (boat == null && count(player) >= expected) return finish("船收回来了", true, false);
-        if (context.clientTick() - started > LIMIT_TICKS) {
+        if (context.gameTick() - started > LIMIT_TICKS) {
             return finish(boat == null ? "船打碎了，但没确认捡回来" : "收船超时，船留在原地", false, boat != null);
         }
         if (!player.onGround() || player.isPassenger()) return finish("收船时站不稳了，停下", false, boat != null);
@@ -82,11 +83,11 @@ final class BoatRecovery {
     }
 
     // 打船：船还是那条、没人坐、停稳，准星正对着它、够得着、冷却满了才出手；以船受伤或消失为准。
-    private boolean strike(PlayerContext context, LocalPlayer player, Boat boat) {
+    private boolean strike(PlayerContext context, Player player, Boat boat) {
         if (!eligible(context, boat)) return finish("收船的条件变了，船留在原地", false, true);
         aim = boat.getBoundingBox().getCenter();
         if (!player.canInteractWithEntity(boat, 0) || !BoatSpace.aimedAt(context, boat)
-                || !BoatSpace.visible(context.level(), context.level()::isLoaded, player.getEyePosition(), aim)
+                || !BoatSpace.visible(context.gameLevel(), context.gameLevel()::isLoaded, player.getEyePosition(), aim)
                 || !context.canInteractThisTick() || player.getAttackStrengthScale(0) < FULL_SWING) return false;
         float damage = boat.getDamage();
         InteractionConfirmation hurt = live -> {
@@ -102,10 +103,10 @@ final class BoatRecovery {
     }
 
     // 船碎了：找新掉出来的那一件船（只认一件），沿走得到的干地面慢慢走过去，靠原版拾取吸进包。
-    private boolean pickUp(PlayerContext context, LocalPlayer player) {
+    private boolean pickUp(PlayerContext context, Player player) {
         boatLeft = false;
         ItemEntity found = null;
-        for (ItemEntity drop : context.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(3))) {
+        for (ItemEntity drop : context.gameLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(3))) {
             if (dropsBefore.contains(drop.getUUID()) || !drop.getItem().is(item)) continue;
             if (found != null) return finish("船打碎了，但地上有不止一件船，没去捡", false, false);
             found = drop;
@@ -126,7 +127,7 @@ final class BoatRecovery {
 
     // 能收：不是创造模式（创造模式打碎船不掉东西）、船还是那条、停稳没人坐、离得近、背包装得下、船周围一圈都走得到。
     private boolean eligible(PlayerContext context, Boat boat) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         if (player.isCreative()) return false;
         if (!boatId.equals(boat.getUUID()) || !boat.getPassengers().isEmpty() || !BoatOptions.stationary(boat)
                 || !player.onGround() || player.isPassenger() || player.distanceToSqr(boat) > 4
@@ -141,17 +142,17 @@ final class BoatRecovery {
 
     // 从人到这一点沿直线每五分之一格查一次：脚下有同高的支撑、身体放得下。
     private static boolean walkable(PlayerContext context, Vec3 to) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         Vec3 from = player.position();
         int steps = Math.max(1, (int) Math.ceil(from.distanceTo(to) * 5));
         if (steps > 30) return false;
         for (int i = 0; i <= steps; i++) {
             Vec3 at = from.lerp(to, (double) i / steps);
             BlockPos feet = BlockPos.containing(at.x, Math.ceil(at.y), at.z);
-            Vec3 support = BoatSpace.support(context.level(), context.level()::isLoaded, feet);
+            Vec3 support = BoatSpace.support(context.gameLevel(), context.gameLevel()::isLoaded, feet);
             if (support == null || Math.abs(support.y - at.y) > 0.1) return false;
             double half = player.getBbWidth() / 2;
-            if (!BoatSpace.clear(context.level(), context.level()::isLoaded, new AABB(at.x - half, at.y + 0.001,
+            if (!BoatSpace.clear(context.gameLevel(), context.gameLevel()::isLoaded, new AABB(at.x - half, at.y + 0.001,
                     at.z - half, at.x + half, at.y + player.getBbHeight(), at.z + half))) return false;
         }
         return true;
@@ -164,10 +165,10 @@ final class BoatRecovery {
         }
         pending = null;
         boolean present = boat(context) != null;
-        finish(reason, !present && expected > 0 && count(context.localPlayer()) >= expected, present);
+        finish(reason, !present && expected > 0 && count(context.player()) >= expected, present);
     }
 
-    private static boolean room(LocalPlayer player, ItemStack drop) {
+    private static boolean room(Player player, ItemStack drop) {
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, drop)
@@ -176,7 +177,7 @@ final class BoatRecovery {
         return false;
     }
 
-    private int count(LocalPlayer player) {
+    private int count(Player player) {
         int result = 0;
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
@@ -186,7 +187,7 @@ final class BoatRecovery {
     }
 
     private Boat boat(PlayerContext context) {
-        for (Entity entity : context.level().entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(context.gameLevel())) {
             if (boatId.equals(entity.getUUID()) && entity instanceof Boat found) return found;
         }
         return null;

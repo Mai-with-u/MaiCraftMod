@@ -52,7 +52,7 @@ public final class PressUseKeyIntoAir implements Action {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null) {
+        if (player == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，按不了使用键", null));
         }
         lastContext = player;
@@ -71,8 +71,8 @@ public final class PressUseKeyIntoAir implements Action {
     private ActionStatus aimAndPress(PlayerContext player) {
         FirstPersonScene scene = FirstPersonScene.of(player);
         Vec3 aim = scene.eyePosition().add(DIRECTIONS.get(direction));
-        player.input().halt(player.localPlayer());
-        player.input().lookAt(player.localPlayer(), aim);
+        player.input().halt(player.player());
+        player.input().lookAt(player.player(), aim);
         if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), aim)) {
             if (++turning > TURN_PATIENCE_TICKS) nextDirection();
             return ActionStatus.running();
@@ -132,7 +132,7 @@ public final class PressUseKeyIntoAir implements Action {
     }
 
     private void halt() {
-        if (lastContext != null && lastContext.isCurrent()) lastContext.input().halt(lastContext.localPlayer());
+        if (lastContext != null && lastContext.isCurrent()) lastContext.input().halt(lastContext.player());
     }
 
     @Override public String describe() {

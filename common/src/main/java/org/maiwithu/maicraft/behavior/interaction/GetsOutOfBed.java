@@ -24,18 +24,18 @@ public final class GetsOutOfBed implements Action {
 
     /** 起床确认：不再睡着就是起完了。 */
     private static final InteractionConfirmation NOT_SLEEPING =
-            context -> !context.localPlayer().isSleeping()
+            context -> !context.player().isSleeping()
                     ? InteractionConfirmation.Verdict.APPLIED
                     : InteractionConfirmation.Verdict.PENDING;
 
     @Override
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null) {
+        if (player == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在了，起不了床", null));
         }
         // 本来就不在睡：不用发离开床，直接算起完了。
-        if (!player.localPlayer().isSleeping()) {
+        if (!player.player().isSleeping()) {
             return ActionStatus.done();
         }
         if (pending == null) {

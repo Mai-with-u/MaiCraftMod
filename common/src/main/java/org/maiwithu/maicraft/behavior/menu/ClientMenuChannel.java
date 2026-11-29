@@ -35,8 +35,8 @@ public final class ClientMenuChannel implements MenuChannel {
     public static ClientMenuChannel claimCurrent(Supplier<PlayerContext> contexts) {
         PlayerContext context = contexts.get();
         if (context == null) return null;
-        AbstractContainerMenu menu = context.localPlayer().containerMenu;
-        if (menu == context.localPlayer().inventoryMenu) return null;
+        AbstractContainerMenu menu = context.player().containerMenu;
+        if (menu == context.player().inventoryMenu) return null;
         return new ClientMenuChannel(contexts, menu);
     }
 
@@ -54,7 +54,7 @@ public final class ClientMenuChannel implements MenuChannel {
         }
         PlayerContext context = contexts.get();
         if (context == null) return false;
-        AbstractContainerMenu menu = context.localPlayer().containerMenu;
+        AbstractContainerMenu menu = context.player().containerMenu;
         // 对象与编号都要对上：复用同一编号的另一只箱不是同一份界面。
         return menu == claimedMenu && menu.containerId == claimedContainerId;
     }
@@ -62,7 +62,7 @@ public final class ClientMenuChannel implements MenuChannel {
     // 推进挂着的关闭；确认已完成（或原菜单已不在）就清掉关闭记录，让 stillOpen 按事实回答。
     private void advanceClose() {
         PlayerContext context = contexts.get();
-        if (context == null || context.localPlayer().containerMenu != claimedMenu) {
+        if (context == null || context.player().containerMenu != claimedMenu) {
             closing = null;
             return;
         }
@@ -103,7 +103,7 @@ public final class ClientMenuChannel implements MenuChannel {
 
     /** 点这一格之前，记下这一格和光标上的东西：点下去哪个变了就算这一下生效（客户端先算出的结果）。 */
     static MenuConfirmation clickedChanged(PlayerContext context, int slot) {
-        AbstractContainerMenu menu = context.localPlayer().containerMenu;
+        AbstractContainerMenu menu = context.player().containerMenu;
         ItemStack before = slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getItem() : ItemStack.EMPTY;
         return MenuConfirmation.slotOrCursorChanged(slot, before, menu.getCarried());
     }
@@ -155,7 +155,7 @@ public final class ClientMenuChannel implements MenuChannel {
     private AbstractContainerMenu currentIfStillClaimed() {
         PlayerContext context = contexts.get();
         if (context == null) return null;
-        AbstractContainerMenu menu = context.localPlayer().containerMenu;
+        AbstractContainerMenu menu = context.player().containerMenu;
         return menu == claimedMenu && menu.containerId == claimedContainerId ? menu : null;
     }
 }

@@ -5,7 +5,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -24,14 +24,14 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * 射线沿用游戏接口层的原版准星规则，方块与实体的触及距离读玩家属性。
  */
 public final class LiveFirstPersonScene implements FirstPersonScene {
-    private final LocalPlayer player;
+    private final Player player;
     private final double serverReachPadding;
 
-    public LiveFirstPersonScene(LocalPlayer player) {
+    public LiveFirstPersonScene(Player player) {
         this(player, InteractionRange.VANILLA_SERVER_PADDING);
     }
 
-    public LiveFirstPersonScene(LocalPlayer player, double serverReachPadding) {
+    public LiveFirstPersonScene(Player player, double serverReachPadding) {
         this.player = player;
         this.serverReachPadding = serverReachPadding;
     }

@@ -194,14 +194,14 @@ public final class AimAndInteract implements Action {
             // 按起手那一刻视线与目标点的偏角定平滑转向预算：小偏角快出，转身 180 度给足平滑加减速时间。
             turnBudget = PlayerInput.turnBudgetTicks(scene.viewVector(), scene.eyePosition(), aimPoint);
         }
-        player.input().halt(player.localPlayer());
-        player.input().lookAt(player.localPlayer(), aimPoint);
+        player.input().halt(player.player());
+        player.input().lookAt(player.player(), aimPoint);
         // 镜头未到位时在动态偏角预算内继续平滑转向；满预算后仅做保持渲染插值连续的收尾微角对齐，不在半途瞬移甩头。
         if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), aimPoint)) {
             if (++aimTicks < turnBudget) {
                 return ActionStatus.running();
             }
-            player.input().alignLookToward(scene.eyePosition(), aimPoint, player.clientTick());
+            player.input().alignLookToward(scene.eyePosition(), aimPoint, player.gameTick());
         }
         if (liveRay) {
             HitResult hit = scene.sightRay();
@@ -444,7 +444,7 @@ public final class AimAndInteract implements Action {
 
     private void halt() {
         if (lastContext != null && lastContext.isCurrent()) {
-            lastContext.input().halt(lastContext.localPlayer());
+            lastContext.input().halt(lastContext.player());
         }
     }
 

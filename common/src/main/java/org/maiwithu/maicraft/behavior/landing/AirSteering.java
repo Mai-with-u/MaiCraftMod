@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.landing;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.BlockGetter;
@@ -28,7 +28,7 @@ public final class AirSteering {
     }
 
     /** 这一刻往落点推的按键：按镜头朝向折成前后、左右；潜行照传。 */
-    public static PlayerInput.Movement movement(LocalPlayer player, BlockPos feet, float yaw, boolean sneak) {
+    public static PlayerInput.Movement movement(Player player, BlockPos feet, float yaw, boolean sneak) {
         Vec3 command = push(player.position(), player.getDeltaMovement(), Vec3.atBottomCenterOf(feet));
         double angle = Math.toRadians(yaw);
         float forward = (float) (-command.x * Math.sin(angle) + command.z * Math.cos(angle));
@@ -40,7 +40,7 @@ public final class AirSteering {
      * 从现在起一路推，落到落点那一层时离落点中心不到半格才算推得过去：最多推演两百刻，
      * 每刻查身体会不会撞到方块、经过的格子加载没有。
      */
-    public static boolean reachable(LocalPlayer player, BlockPos feet) {
+    public static boolean reachable(Player player, BlockPos feet) {
         double surface = feet.getY() - 1 + supportHeight(player.level(), feet.below());
         double gravity = player.getAttributeValue(Attributes.GRAVITY);
         if (!Double.isFinite(surface) || gravity <= 0 || player.getY() < surface - .01) return false;

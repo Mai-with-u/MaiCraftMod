@@ -124,7 +124,7 @@ public final class NativeBlockBreaking implements BlockBreaking {
             return ActionStatus.running();
         }
         if (digger == null) {
-            digger = new BlockDigger(player.localPlayer(), sender, menuActions, player.input(), tools);
+            digger = new BlockDigger(player.player(), sender, menuActions, player.input(), tools);
             digger.expectedBlocks(expectedBlocks);
             digger.requiredFace(face);
             digger.beforeBreak(gate);
@@ -138,7 +138,7 @@ public final class NativeBlockBreaking implements BlockBreaking {
         // 水底下挖的方块挖掉后水会补回这一格，这一格照样算"没了"；只认空气的话这一下永远结不清，
         // 挖的这一格既报不了完成，也结算不了工具现场。
         if (digger.hasPendingBreak() && cell.equals(digger.current())
-                && BlockGone.gone(player.level(), cell)) {
+                && BlockGone.gone(player.gameLevel(), cell)) {
             return switch (digger.settleGone(player, true)) {
                 case BROKE_TARGET, BROKE_OCCLUDER -> brokeConfirmed(context.gameTick());
                 case PROGRESSING, NO_SHOT, NO_ROOM -> ActionStatus.running();
@@ -162,14 +162,14 @@ public final class NativeBlockBreaking implements BlockBreaking {
 
     // 方块挖开后服务端会清掉这一格的归属记录，趁方块还在世界里先抄下是不是别人放的。
     private void snapshotOwnerBeforeBreak(PlayerContext player) {
-        if (player == null || player.level() == null || cell.equals(watchedCell)
-                || BlockGone.gone(player.level(), cell)) {
+        if (player == null || player.gameLevel() == null || cell.equals(watchedCell)
+                || BlockGone.gone(player.gameLevel(), cell)) {
             return;
         }
         watchedCell = cell;
-        String blockId = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(cell).getBlock()).toString();
+        String blockId = BuiltInRegistries.BLOCK.getKey(player.gameLevel().getBlockState(cell).getBlock()).toString();
         WorldPosition at = new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
-                player.level().dimension().location().toString());
+                player.gameLevel().dimension().location().toString());
         watchedOwner = othersNotice.snapshotBlock(at, blockId).orElse(null);
     }
 

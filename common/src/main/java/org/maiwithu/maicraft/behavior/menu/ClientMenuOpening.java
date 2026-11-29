@@ -232,8 +232,8 @@ public final class ClientMenuOpening implements MenuOpening {
     private ActionStatus click(TickContext tick) {
         if (step == null) {
             PlayerContext player = tick.player();
-            int before = player != null && player.localPlayer() != null
-                    ? player.localPlayer().containerMenu.containerId : 0;
+            int before = player != null && player.player() != null
+                    ? player.player().containerMenu.containerId : 0;
             // 点开容器界面在确认窗内界面编号没变即按没生效收场，避免过期落成 UNCERTAIN 而遮盖拒收。
             InteractionConfirmation opened = InteractionConfirmation.expiresAsNotApplied(
                     InteractionConfirmation.menuChanged(before));
@@ -254,8 +254,8 @@ public final class ClientMenuOpening implements MenuOpening {
         ActionStatus status = step.tick(tick);
         // 站的位置看不到容器的任何一面、或够不着：像玩家一样挪个地方再点，换遍了才算点不开。
         if (status instanceof ActionStatus.Failed failed && failed.problem().kind() == Problem.Kind.UNREACHABLE
-                && poorSpots.size() < MORE_SPOTS && tick.player() != null && tick.player().localPlayer() != null) {
-            poorSpots.add(tick.player().localPlayer().blockPosition());
+                && poorSpots.size() < MORE_SPOTS && tick.player() != null && tick.player().player() != null) {
+            poorSpots.add(tick.player().player().blockPosition());
             finishStep();
             stage = Stage.APPROACH;
             return ActionStatus.progressed();
@@ -300,7 +300,7 @@ public final class ClientMenuOpening implements MenuOpening {
     }
 
     private static boolean mainHandEmpty(PlayerContext player) {
-        return player != null && player.localPlayer() != null && player.localPlayer().getMainHandItem().isEmpty();
+        return player != null && player.player() != null && player.player().getMainHandItem().isEmpty();
     }
 
     private ActionStatus blockRefused(Problem cause) {
@@ -352,8 +352,8 @@ public final class ClientMenuOpening implements MenuOpening {
     // 此刻的那只生物；不在了、被移除了为空。
     private Optional<Entity> creature() {
         PlayerContext current = contexts.get();
-        if (current == null || current.level() == null) return Optional.empty();
-        Entity found = current.level().getEntity(entityId);
+        if (current == null || current.gameLevel() == null) return Optional.empty();
+        Entity found = current.gameLevel().getEntity(entityId);
         return found == null || found.isRemoved() ? Optional.empty() : Optional.of(found);
     }
 

@@ -221,7 +221,7 @@ public final class ClientStepsAside implements StepsAside {
 
         @Override
         public ActionStatus tick(TickContext context) {
-            var player = context.player().localPlayer();
+            var player = context.player().player();
             double dx = player.getX() - (from.x() + 0.5);
             double dz = player.getZ() - (from.z() + 0.5);
             // 刚丢完还站在原地：按丢出方向的反方向起步，避免走进刚丢的那堆里吸回包里。

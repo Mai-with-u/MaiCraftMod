@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
@@ -76,7 +76,7 @@ public final class ClientStackMerger implements StackMerger {
         @Override
         public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) {
+            if (player == null || player.player() == null) {
                 return ActionStatus.running();
             }
             if (startTick < 0) startTick = tick.gameTick();
@@ -95,7 +95,7 @@ public final class ClientStackMerger implements StackMerger {
 
         // 挑一对能并的散堆，定下从哪格并进哪格；挑不出来就是并不了。
         private ActionStatus pick(PlayerContext player) {
-            Optional<MergePair> found = findMergeablePair(filledSlots(player.localPlayer()));
+            Optional<MergePair> found = findMergeablePair(filledSlots(player.player()));
             if (found.isEmpty()) {
                 stage = Stage.FINISHED;
                 return ActionStatus.failed(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "没有能并成一堆的散堆"));
@@ -208,7 +208,7 @@ public final class ClientStackMerger implements StackMerger {
             pending = null;
             // 停下时没有本刻的上下文：取当前角色请游戏关上界面。
             PlayerContext player = contexts.get();
-            if (player != null && player.localPlayer() != null) closeInventory(player);
+            if (player != null && player.player() != null) closeInventory(player);
         }
 
         // 小的那堆拿在光标上时停不得：撒手会把东西留在界面外的流程里。
@@ -232,7 +232,7 @@ public final class ClientStackMerger implements StackMerger {
         // 确认条件：光标上拿到的正是源格那一份。
         private MenuConfirmation pickedUpConfirmation() {
             return (context, pending) -> {
-                var menu = context.localPlayer().containerMenu;
+                var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId()) return MenuConfirmation.Verdict.PENDING;
                 ItemStack carried = menu.getCarried();
                 if (carried.isEmpty()) return MenuConfirmation.Verdict.PENDING;
@@ -244,7 +244,7 @@ public final class ClientStackMerger implements StackMerger {
         // 确认条件：源格空了、光标也空了——整份并进了另一格。
         private MenuConfirmation placedConfirmation() {
             return (context, pending) -> {
-                var menu = context.localPlayer().containerMenu;
+                var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || sourceMenuSlot >= menu.slots.size()) {
                     return MenuConfirmation.Verdict.PENDING;
                 }
@@ -266,7 +266,7 @@ public final class ClientStackMerger implements StackMerger {
     }
 
     // 主背包与快捷栏里非空的格子，按格号顺序。
-    private static List<SlotStack> filledSlots(LocalPlayer player) {
+    private static List<SlotStack> filledSlots(Player player) {
         List<SlotStack> filled = new ArrayList<>();
         var inventory = player.getInventory();
         for (int slot = 0; slot <= 35; slot++) {

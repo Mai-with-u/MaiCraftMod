@@ -130,8 +130,8 @@ public final class SustainedUse implements Action {
             }
             aimPoint = visible.getLocation();
         }
-        player.input().halt(player.localPlayer());
-        player.input().lookAt(player.localPlayer(), aimPoint);
+        player.input().halt(player.player());
+        player.input().lookAt(player.player(), aimPoint);
         // 发出转头不算转到位：实际视线没对准前不发射线核对，避免点到目标旁边。
         if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), aimPoint)) {
             if (++aimTicks > TURN_PATIENCE_TICKS) {
@@ -315,8 +315,8 @@ public final class SustainedUse implements Action {
         if (AimCheck.settled(scene.viewVector(), scene.eyePosition(), aimPoint)) {
             return false;
         }
-        player.input().halt(player.localPlayer());
-        player.input().lookAt(player.localPlayer(), aimPoint);
+        player.input().halt(player.player());
+        player.input().lookAt(player.player(), aimPoint);
         return true;
     }
 

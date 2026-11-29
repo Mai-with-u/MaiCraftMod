@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -70,7 +70,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
     @Override
     public List<ContainerChooser.Candidate> around(BlockPos center, int radius) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             lastScanComplete = false;
             return List.of();
@@ -115,7 +115,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
     @Override
     public Optional<ContainerChooser.Candidate> at(WorldPosition position) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return Optional.empty();
         }
@@ -134,17 +134,17 @@ public final class ClientSpotsContainers implements SpotsContainers {
     }
 
     // 记得的容器与现场核对的读端：每刻按当刻加载的格子读，记忆与现场对不上的当场划掉。
-    private StandingContainers remembered(ClientLevel level) {
+    private StandingContainers remembered(Level level) {
         return new StandingContainers(memory, cellsOf(level), kinds::isContainer);
     }
 
     // 现场只读接缝：仅当前维度且已加载的格子读此刻的方块 ID，跨维度与未加载区块给空。
-    private StandingContainers.ReadsCells cellsOf(ClientLevel level) {
+    private StandingContainers.ReadsCells cellsOf(Level level) {
         return StandingContainers.ReadsCells.inLevel(level);
     }
 
     // 现场的一格容器读成候选：盖子、坐着的猫、开过的内容都按当刻的事实读；名字带上容器来源说明（最后由谁放下或自然战利品容器）。
-    private Optional<ContainerChooser.Candidate> candidateFromWorld(ClientLevel level, BlockPos at, BlockPos from) {
+    private Optional<ContainerChooser.Candidate> candidateFromWorld(Level level, BlockPos at, BlockPos from) {
         String blockTypeId = blockTypeIdOf(level.getBlockState(at));
         if (!kinds.isContainer(blockTypeId)) {
             return Optional.empty();
@@ -191,7 +191,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
 
     // 盖子压没压住按原版：箱子类上方是实心导电方块才打不开，其余容器不看上方。
     // 压住的方块受圈地保护或属于建筑/机器结构保护区时不自动挖盖；不受保护的天然顶盖才可挖开。
-    private ContainerChooser.Lid lidOf(ClientLevel level, BlockPos at) {
+    private ContainerChooser.Lid lidOf(Level level, BlockPos at) {
         if (!(level.getBlockState(at).getBlock() instanceof AbstractChestBlock<?>)) {
             return ContainerChooser.Lid.CLEAR;
         }
@@ -210,12 +210,12 @@ public final class ClientSpotsContainers implements SpotsContainers {
                 ? ContainerChooser.Lid.BLOCKED_BY_FOREIGN : ContainerChooser.Lid.BLOCKED_BY_NATURAL;
     }
 
-    private static WorldPosition positionOf(ClientLevel level, BlockPos at) {
+    private static WorldPosition positionOf(Level level, BlockPos at) {
         return new WorldPosition(at.getX(), at.getY(), at.getZ(), level.dimension().location().toString());
     }
 
     // 上面坐着猫的箱子开不了：按盖子那一格附近的猫找。
-    private boolean catSitting(ClientLevel level, BlockPos at) {
+    private boolean catSitting(Level level, BlockPos at) {
         AABB lidCell = new AABB(at.above());
         return !level.getEntitiesOfClass(Cat.class, lidCell.inflate(0.5)).isEmpty();
     }

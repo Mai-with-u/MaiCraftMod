@@ -60,7 +60,7 @@ public final class ClientGearChanges implements GearChanges {
 
     public ClientGearChanges(Supplier<PlayerContext> contexts, ClientMovesToMainhand movesToMainhand) {
         this(contexts, movesToMainhand,
-                player -> player == null || player.localPlayer() == null ? null : player.localPlayer().getInventory());
+                player -> player == null || player.player() == null ? null : player.player().getInventory());
     }
 
     // 背包来源可由同包单测注入真实 Inventory，避免离线测试依赖客户端玩家实例。
@@ -257,7 +257,7 @@ public final class ClientGearChanges implements GearChanges {
                 Inventory inventory = inventories.apply(player);
                 ItemStack handStack = inventory != null
                         ? inventory.getSelected()
-                        : player.localPlayer() != null ? player.localPlayer().getMainHandItem() : ItemStack.EMPTY;
+                        : player.player() != null ? player.player().getMainHandItem() : ItemStack.EMPTY;
                 if (Equipable.get(handStack) == null) {
                     wearingByMenu = true;
                 }
@@ -302,8 +302,8 @@ public final class ClientGearChanges implements GearChanges {
         private static MenuConfirmation slotFilledWith(int menuSlot, ItemStack expected) {
             ItemStack frozen = expected.copy();
             return (context, pending) -> {
-                if (context.localPlayer() == null) return MenuConfirmation.Verdict.PENDING;
-                var menu = context.localPlayer().containerMenu;
+                if (context.player() == null) return MenuConfirmation.Verdict.PENDING;
+                var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || menuSlot >= menu.slots.size()) {
                     return MenuConfirmation.Verdict.PENDING;
                 }
@@ -344,8 +344,8 @@ public final class ClientGearChanges implements GearChanges {
         }
 
         private ActionStatus waitWhileBusy(PlayerContext player) {
-            if (busySince == Long.MIN_VALUE) busySince = player.clientTick();
-            return player.clientTick() - busySince > STEP_TIMEOUT_TICKS
+            if (busySince == Long.MIN_VALUE) busySince = player.gameTick();
+            return player.gameTick() - busySince > STEP_TIMEOUT_TICKS
                     ? fail("画面一直被占，副手交换提交不出去")
                     : ActionStatus.running();
         }
@@ -356,7 +356,7 @@ public final class ClientGearChanges implements GearChanges {
             if (sender == null || !player.canInteractThisTick()) return ActionStatus.running();
             if (usePending == null) {
                 // 生效的两个标志任取其一：主手换持了别的，或护甲格里出现了手里这件。
-                var handBefore = player.localPlayer().getMainHandItem().copy();
+                var handBefore = player.player().getMainHandItem().copy();
                 int armorSlot = armorInventorySlot(slot);
                 PendingInteraction submitted = sender.useItem(player, InteractionHand.MAIN_HAND,
                         InteractionConfirmation.anyOf(
@@ -435,8 +435,8 @@ public final class ClientGearChanges implements GearChanges {
         }
 
         private ActionStatus waitWhileBusy(PlayerContext player) {
-            if (busySince == Long.MIN_VALUE) busySince = player.clientTick();
-            return player.clientTick() - busySince > STEP_TIMEOUT_TICKS
+            if (busySince == Long.MIN_VALUE) busySince = player.gameTick();
+            return player.gameTick() - busySince > STEP_TIMEOUT_TICKS
                     ? fail("画面一直被占，副手交换提交不出去")
                     : ActionStatus.running();
         }
@@ -449,7 +449,7 @@ public final class ClientGearChanges implements GearChanges {
                 return closing(player);
             }
             int menuSlot = slot == GearSlotName.MAINHAND
-                    ? HOTBAR_MENU_START + player.localPlayer().getInventory().selected : slot.armorScreenSlot();
+                    ? HOTBAR_MENU_START + player.player().getInventory().selected : slot.armorScreenSlot();
             if (menuPending == null) {
                 if (!actions.ensureVisible(player)) return ActionStatus.running();
                 menuPending = actions.click(player, menuSlot, 0,
@@ -479,7 +479,7 @@ public final class ClientGearChanges implements GearChanges {
         // 确认条件：护甲格空了才算这一下搬出去了。
         private MenuConfirmation slotEmptied(int menuSlot) {
             return (context, pending) -> {
-                var menu = context.localPlayer().containerMenu;
+                var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || menuSlot >= menu.slots.size()) {
                     return MenuConfirmation.Verdict.PENDING;
                 }

@@ -13,7 +13,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
@@ -34,6 +34,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 捡起掉出来的东西的生产实现：动手后脚边新冒出来的掉落物（挖下的矿、剪下的羊毛），
@@ -180,14 +181,14 @@ public final class ClientDropPickup implements PicksUpDrops {
 
     // 按指定因果域（固定锚点或当前角色、给定半径）扫描可拾取掉落物实体编号。
     private Set<Integer> nearbyIn(Scope scope) {
-        LocalPlayer player = player();
+        Player player = player();
         Set<Integer> ids = new HashSet<>();
         if (player == null) return ids;
         double cx = scope.anchor() != null ? scope.anchor().getX() + 0.5 : player.getX();
         double cy = scope.anchor() != null ? scope.anchor().getY() + 0.5 : player.getY();
         double cz = scope.anchor() != null ? scope.anchor().getZ() + 0.5 : player.getZ();
         double radius = scope.radiusBlocks();
-        for (Entity entity : player.clientLevel.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(player.level())) {
             if ((entity instanceof ItemEntity || ArrowPickups.retrievable(entity, player))
                     && withinScope(entity.getX(), entity.getY(), entity.getZ(), cx, cy, cz, radius)) {
                 ids.add(entity.getId());
@@ -204,7 +205,7 @@ public final class ClientDropPickup implements PicksUpDrops {
      * @param afterCursor 只认这个序号之后的拾取：上一回捡东西收场时记的那一刻
      */
     public Map<String, Integer> alreadyPickedUp(Map<Integer, Long> landedAt, long afterCursor) {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null || landedAt.isEmpty()) return new LinkedHashMap<>();
         return pickedUpAmong(confirmations.recentPickups(player), landedAt, afterCursor);
     }
@@ -226,7 +227,7 @@ public final class ClientDropPickup implements PicksUpDrops {
 
     /** 此刻掉落物确认的序号：一回捡东西收场时记下，下一回只认这之后进包的；没有角色时给空。 */
     public OptionalLong cursor() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? OptionalLong.empty() : OptionalLong.of(confirmations.cursor(player));
     }
 
@@ -268,9 +269,9 @@ public final class ClientDropPickup implements PicksUpDrops {
                         + "，先不捡了" + evidence, null));
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
     /** 一件件捡起新掉出来的东西：走到它脚下那一格，它从地上消失就是捡到了，下一件接着来。 */
@@ -326,13 +327,13 @@ public final class ClientDropPickup implements PicksUpDrops {
                 if (walk != null && !walk.stoppedSafely()) walk.tick(tick);
                 return ActionStatus.running();
             }
-            LocalPlayer player = player();
+            Player player = player();
             if (player == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，捡不了", null));
             }
             if (cursor == null) cursor = confirmations.cursor(player);
             elapsedTicks++;
-            Entity drop = current == null ? null : player.clientLevel.getEntity(current);
+            Entity drop = current == null ? null : player.level().getEntity(current);
             if (current != null && (drop == null || !drop.isAlive())) {
                 // 地上那件不在了：服务器的拾取包说是本玩家收的才算捡到；没说就是别人拿走或消失了，不冒充捡到。
                 int amount = confirmations.pickedUpEntity(player, current, cursor);
@@ -387,16 +388,16 @@ public final class ClientDropPickup implements PicksUpDrops {
                 }
                 return conclude(picked, missed, vanished, giveUpReasons);
             }
-            return walkToward(player, player.clientLevel.getEntity(current), tick);
+            return walkToward(player, player.level().getEntity(current), tick);
         }
 
         // 挑下一件这次新掉出来的、离得最近的东西；点名捡一件时只看那一件还在不在。没有了返回假。
-        private boolean pickNext(LocalPlayer player) {
+        private boolean pickNext(Player player) {
             Set<Integer> fresh = only == null ? nearbyIn(scope) : stillThere(player, only);
             fresh.removeAll(skip);
             Entity best = null;
             for (int id : fresh) {
-                Entity entity = player.clientLevel.getEntity(id);
+                Entity entity = player.level().getEntity(id);
                 // 背包装不下的（没有空格、同种的堆也满了）走过去也吸不进来：记下来，不白跑。
                 ItemStack stack = entity instanceof ItemEntity item ? item.getItem() : ArrowPickups.item(entity);
                 if (!stack.isEmpty() && !fits(player, stack)) {
@@ -417,15 +418,15 @@ public final class ClientDropPickup implements PicksUpDrops {
         }
 
         // 点名的那一件还躺在世界里就只看它，不论离得多远。
-        private Set<Integer> stillThere(LocalPlayer player, int id) {
+        private Set<Integer> stillThere(Player player, int id) {
             Set<Integer> found = new HashSet<>();
-            Entity entity = player.clientLevel.getEntity(id);
+            Entity entity = player.level().getEntity(id);
             if (entity != null && entity.isAlive()) found.add(id);
             return found;
         }
 
         // 东西还在滚动：它换了格子就重新起步走向新的那一格。
-        private ActionStatus walkToward(LocalPlayer player, Entity drop, TickContext tick) {
+        private ActionStatus walkToward(Player player, Entity drop, TickContext tick) {
             // 固定锚点拾取途中重检：若掉落物被水流或传送带冲出因果半径，立即放弃不中途追出或升级挖路许可。
             if (only == null && drop != null && !stillInAnchoredScope(drop.getX(), drop.getY(), drop.getZ(), scope)) {
                 skip.add(current);
@@ -511,7 +512,7 @@ public final class ClientDropPickup implements PicksUpDrops {
         }
 
         // 背包装得下这件：有空格，或同种同组件的那一堆还没满。只看主背包和快捷栏（拾取只往这里放）。
-        private static boolean fits(LocalPlayer player, ItemStack stack) {
+        private static boolean fits(Player player, ItemStack stack) {
             for (ItemStack held : player.getInventory().items) {
                 if (held.isEmpty()) return true;
                 if (ItemStack.isSameItemSameComponents(held, stack) && held.getCount() < held.getMaxStackSize()) return true;
@@ -525,7 +526,7 @@ public final class ClientDropPickup implements PicksUpDrops {
         }
 
         // 主背包和快捷栏里这样东西一共几件（拾取只往这里放）。
-        private static int count(LocalPlayer player, String id) {
+        private static int count(Player player, String id) {
             int total = 0;
             for (ItemStack held : player.getInventory().items) {
                 if (!held.isEmpty() && id.equals(itemId(held))) total += held.getCount();
@@ -534,7 +535,7 @@ public final class ClientDropPickup implements PicksUpDrops {
         }
 
         // 只数要等的那几样此刻身上各几件。
-        private static Map<String, Integer> counts(LocalPlayer player, Map<String, Integer> wanted) {
+        private static Map<String, Integer> counts(Player player, Map<String, Integer> wanted) {
             Map<String, Integer> now = new HashMap<>();
             for (String id : wanted.keySet()) now.put(id, count(player, id));
             return now;

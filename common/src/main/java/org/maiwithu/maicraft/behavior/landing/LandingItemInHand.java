@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.behavior.landing;
 
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
@@ -67,7 +67,7 @@ final class LandingItemInHand {
     }
 
     /** 已经拿在手上就直接用，不动背包。 */
-    boolean acceptHeld(LocalPlayer player) {
+    boolean acceptHeld(Player player) {
         if (move != null || inventoryTouched || failed) return false;
         if (player.getMainHandItem().is(item)) hand = InteractionHand.MAIN_HAND;
         else if (player.getOffhandItem().is(item)) hand = InteractionHand.OFF_HAND;
@@ -83,13 +83,13 @@ final class LandingItemInHand {
      * @param remainingTicks 离必须出手还有几刻；站在地上不急时传 Integer.MAX_VALUE
      */
     boolean tick(PlayerContext context, int remainingTicks) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         if (failed) return false;
         if (ready && player.getItemInHand(hand).is(item)) return true;
         ready = false;
-        if (startedTick == Long.MIN_VALUE) startedTick = context.clientTick();
+        if (startedTick == Long.MIN_VALUE) startedTick = context.gameTick();
         if (move == null && acceptHeld(player)) return true;
-        if (context.clientTick() - startedTick > PREPARE_LIMIT_TICKS) {
+        if (context.gameTick() - startedTick > PREPARE_LIMIT_TICKS) {
             // 记一行卡在哪：实机 10-14 水桶在主背包，十秒没换到手上，日志里看不出是没开出背包还是换手没确认。
             LoggerFactory.getLogger(LandingItemInHand.class).info("[落地] {} 十秒没拿到手上：{}，主手 {}，在第 {} 格",
                     itemId, move == null ? "还没开始换" : move.describe(),
@@ -108,7 +108,7 @@ final class LandingItemInHand {
             move = action.get();
             inventoryTouched = slot >= 9;
         }
-        ActionStatus status = move.tick(TickContext.of(context.level().getGameTime(), context));
+        ActionStatus status = move.tick(TickContext.of(context.gameLevel().getGameTime(), context));
         if (status instanceof ActionStatus.Running) return false;
         move = null;
         if (status instanceof ActionStatus.Failed failure) return fail(context, failure.problem().message());
@@ -149,7 +149,7 @@ final class LandingItemInHand {
         return false;
     }
 
-    private int carriedSlot(LocalPlayer player) {
+    private int carriedSlot(Player player) {
         for (int slot = 0; slot < 36; slot++) {
             if (player.getInventory().getItem(slot).is(item)) return slot;
         }

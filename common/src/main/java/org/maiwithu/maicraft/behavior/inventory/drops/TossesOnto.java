@@ -10,8 +10,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
@@ -163,7 +163,7 @@ public final class TossesOnto implements Action {
     @Override
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (stage != Stage.FINISHED && (!player.isCurrent() || player.localPlayer() == null)) {
+        if (stage != Stage.FINISHED && (!player.isCurrent() || player.player() == null)) {
             return ActionStatus.running();
         }
         return switch (stage) {
@@ -208,9 +208,9 @@ public final class TossesOnto implements Action {
 
     // 站在格子中间每种偏差都落得进去时不动；不然潜行着朝那一格走，贴上它或被边缘停住为止，潜行不会从边上掉下去。
     private ActionStatus lean(PlayerContext player) {
-        LocalPlayer body = player.localPlayer();
+        Player body = player.player();
         FirstPersonScene scene = scenes.apply(player);
-        boolean sure = TossArc.choose(scene.eyePosition(), target, obstacles(player.level()))
+        boolean sure = TossArc.choose(scene.eyePosition(), target, obstacles(player.gameLevel()))
                 .map(TossArc.Aim::sure).orElse(false);
         if ((leanTicks == 0 && sure)
                 || leanTicks >= LEAN_TICKS || (leanTicks > 0 && body.horizontalCollision)) {
@@ -219,14 +219,14 @@ public final class TossesOnto implements Action {
         }
         Vec3 eye = scene.eyePosition();
         player.input().lookAt(body, new Vec3(target.center().x, eye.y, target.center().z));
-        player.input().applyMovement(new PlayerInput.Movement(1.0f, 0.0f, false, true, false), player.clientTick());
+        player.input().applyMovement(new PlayerInput.Movement(1.0f, 0.0f, false, true, false), player.gameTick());
         leanTicks++;
         return ActionStatus.running();
     }
 
     // 停稳后按此刻的眼睛挑俯仰角，转过去；实际视线连续两刻都转到了才出手。落不全也照扔，只有一种偏差都落不进去才不扔。
     private ActionStatus aim(PlayerContext player) {
-        LocalPlayer body = player.localPlayer();
+        Player body = player.player();
         player.input().halt(body);
         if (++aimTicks > AIM_PATIENCE_TICKS) {
             return stop(Problem.of(Problem.Kind.STUCK, "镜头一直没转到能扔准 " + target.cell().toShortString() + " 的角度"));
@@ -234,7 +234,7 @@ public final class TossesOnto implements Action {
         if (!settled(body)) return ActionStatus.running();
         FirstPersonScene scene = scenes.apply(player);
         Vec3 eye = scene.eyePosition();
-        TossArc.Obstacles obstacles = obstacles(player.level());
+        TossArc.Obstacles obstacles = obstacles(player.gameLevel());
         Optional<TossArc.Aim> chosen = TossArc.choose(eye, target, obstacles);
         if (chosen.isEmpty()) {
             return stop(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "站在 " + body.blockPosition().toShortString()
@@ -255,7 +255,7 @@ public final class TossesOnto implements Action {
         if (held == 0) {
             return stop(Problem.of(Problem.Kind.NEED_ITEM, "换过手之后主手上还是没有 " + itemId));
         }
-        before = nearby(player.level());
+        before = nearby(player.gameLevel());
         // itemId 可能是石磨等机器配方给的 #标签，ThrowsItems 核对主手需要具体物品注册 ID，故取此刻主手实物的 ID。
         ItemStack heldStack = scenes.apply(player).heldItem(InteractionHand.MAIN_HAND);
         String concreteId = heldStack != null && !heldStack.isEmpty() ? idOf(heldStack) : itemId;
@@ -266,7 +266,7 @@ public final class TossesOnto implements Action {
     // 丢这一堆：等游戏确认；确认丢出的件数从待丢里扣掉，没等到确认的那一下照实记成说不清。
     private ActionStatus throwing(TickContext context) {
         PlayerContext player = context.player();
-        player.input().halt(player.localPlayer());
+        player.input().halt(player.player());
         ActionStatus status = throwing.tick(context);
         if (status instanceof ActionStatus.Running) return status;
         // 按 Q 确认离手后立即累加已丢出件数，防止随后在 WATCH 观察落点阶段被取消时误报成"还没丢"。
@@ -287,9 +287,9 @@ public final class TossesOnto implements Action {
 
     // 看着丢出去的东西落下：新出现的同种掉落物就是这次丢的；它不见了、或停稳了，或看够了时限，就结这一堆的账。
     private ActionStatus watch(PlayerContext player) {
-        player.input().halt(player.localPlayer());
+        player.input().halt(player.player());
         watchTicks++;
-        ClientLevel level = player.level();
+        Level level = player.gameLevel();
         Map<Integer, ItemEntity> present = new HashMap<>();
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, watchArea(), this::sameItem)) {
             present.put(entity.getId(), entity);
@@ -418,7 +418,7 @@ public final class TossesOnto implements Action {
         return new AABB(target.cell()).inflate(WATCH_RADIUS, WATCH_RADIUS / 2, WATCH_RADIUS);
     }
 
-    private Map<Integer, Integer> nearby(ClientLevel level) {
+    private Map<Integer, Integer> nearby(Level level) {
         Map<Integer, Integer> counts = new HashMap<>();
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, watchArea(), this::sameItem)) {
             counts.put(entity.getId(), entity.getItem().getCount());
@@ -431,7 +431,7 @@ public final class TossesOnto implements Action {
     }
 
     // 落地且不再滑、不在潜行（潜行时眼睛矮一截，出手点跟着变）才按此刻的眼睛算抛物线。
-    static boolean settled(LocalPlayer body) {
+    static boolean settled(Player body) {
         return body.onGround() && !body.isCrouching() && body.getDeltaMovement().horizontalDistanceSqr() < 1.0e-4;
     }
 
@@ -443,7 +443,7 @@ public final class TossesOnto implements Action {
     // 主手以外身上还有没有这样东西：主手这一堆丢完了还要丢时，看有没有下一堆可换。
     private int carriedElsewhere(PlayerContext player) {
         int total = 0;
-        var inventory = player.localPlayer().getInventory();
+        var inventory = player.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (slot == inventory.selected) continue;
             ItemStack stack = inventory.getItem(slot);
@@ -458,7 +458,7 @@ public final class TossesOnto implements Action {
     }
 
     // 世界里一格的碰撞框；没加载的格当作挡住。
-    static TossArc.Obstacles obstacles(ClientLevel level) {
+    static TossArc.Obstacles obstacles(Level level) {
         return cell -> {
             if (!level.isLoaded(cell)) return null;
             List<AABB> boxes = new ArrayList<>();

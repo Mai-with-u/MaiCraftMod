@@ -86,13 +86,13 @@ public final class ClientMenuContent implements MenuContent {
         this.channel = ClientMenuChannel.claimCurrent(contexts);
         this.slots = new ClientMenuSlots(contexts);
         this.snapshotAt = slot -> {
-            var menu = context == null ? null : context.localPlayer().containerMenu;
+            var menu = context == null ? null : context.player().containerMenu;
             if (menu == null || slot < 0 || slot >= menu.slots.size()) return SlotSnapshot.empty();
             ItemStack stack = menu.getSlot(slot).getItem();
             return stack.isEmpty() ? SlotSnapshot.empty() : SlotSnapshot.of(stack);
         };
-        this.boundStateId = context == null ? -1 : context.localPlayer().containerMenu.getStateId();
-        this.boundTick = context == null ? Long.MIN_VALUE : context.clientTick();
+        this.boundStateId = context == null ? -1 : context.player().containerMenu.getStateId();
+        this.boundTick = context == null ? Long.MIN_VALUE : context.gameTick();
         // 只看一眼时从界面出现那一刻起算：开了好一阵的界面不必再等一次往返才给读数。
         if (openedAt != null) {
             this.boundStateId = openedAt.stateIdAtOpen();
@@ -119,8 +119,8 @@ public final class ClientMenuContent implements MenuContent {
 
     // 同步判断：看到菜单版本变过，或稳定地过了不止一次往返窗口，才算同步到了。
     private boolean synced(PlayerContext context) {
-        if (context.localPlayer().containerMenu.getStateId() != boundStateId) return true;
-        return context.clientTick() - boundTick > MenuSynchronization.windowTicks(context);
+        if (context.player().containerMenu.getStateId() != boundStateId) return true;
+        return context.gameTick() - boundTick > MenuSynchronization.windowTicks(context);
     }
 
     /**

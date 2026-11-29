@@ -50,14 +50,14 @@ public final class LiveTorchMoves implements DarknessNeed.TorchMoves {
         // 灯座那一格会不会右键开界面：箱子、机器、工作台不作灯座。读不到现场时按会开界面对待。
         Predicate<BlockPos> opensScreen = at -> {
             PlayerContext player = now.get();
-            if (player == null || player.level() == null) return true;
-            return PlaceAgainst.needsSneak(player.level(), at, player.level().getBlockState(at));
+            if (player == null || player.gameLevel() == null) return true;
+            return PlaceAgainst.needsSneak(player.gameLevel(), at, player.gameLevel().getBlockState(at));
         };
         // 保护这一问跟着世界走：世界现场还没建好时读不到，按受保护对待，眼前一个灯位都挑不出来。
         Predicate<BlockPos> guarded = at -> {
             Protection current = protection == null ? null : protection.get();
             PlayerContext player = now.get();
-            if (current == null || player == null || player.level() == null) return true;
+            if (current == null || player == null || player.gameLevel() == null) return true;
             return current.blockProtected(position(at, player), null, protectedLandmarks);
         };
         return new PlaceTorchTask(tick -> FirstPersonScene.of(tick.player()), toMainhand, opensScreen, guarded, onAttempt,
@@ -73,7 +73,7 @@ public final class LiveTorchMoves implements DarknessNeed.TorchMoves {
     }
 
     private static WorldPosition position(BlockPos at, PlayerContext player) {
-        return new WorldPosition(at.getX(), at.getY(), at.getZ(), player.level().dimension().location().toString());
+        return new WorldPosition(at.getX(), at.getY(), at.getZ(), player.gameLevel().dimension().location().toString());
     }
 
     /** 插火把的确认：灯位那一格变成火把就是插上了；空着时等服务端确认，变成别的样子如实说。 */
@@ -84,8 +84,8 @@ public final class LiveTorchMoves implements DarknessNeed.TorchMoves {
         }
 
         @Override public Verdict observe(PlayerContext context) {
-            if (!context.level().isLoaded(lamp)) return Verdict.PENDING;
-            var live = context.level().getBlockState(lamp);
+            if (!context.gameLevel().isLoaded(lamp)) return Verdict.PENDING;
+            var live = context.gameLevel().getBlockState(lamp);
             if (live.getBlock() == torch) return Verdict.APPLIED;
             if (live.isAir()) return Verdict.PENDING;
             return Verdict.DIVERGED;

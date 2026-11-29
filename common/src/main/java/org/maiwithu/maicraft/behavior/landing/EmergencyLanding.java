@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -35,7 +35,7 @@ public final class EmergencyLanding {
      * 该不该接手：在往下掉（不在地上、水里、梯子上，没坐载具、没在飞），落点那一柱没有水，
      * 并且预计落地会掉血（下面看不清时按掉得快不快算）。
      */
-    public static boolean needed(LocalPlayer player) {
+    public static boolean needed(Player player) {
         if (player.isPassenger() || player.onGround() || player.isInWater() || player.isSwimming()
                 || player.onClimbable() || player.getAbilities().flying || player.isFallFlying()
                 || player.getDeltaMovement().y >= 0) return false;
@@ -56,13 +56,13 @@ public final class EmergencyLanding {
 
     /** 找一个落点和那里能用的办法，交给一次空中救援；哪里都救不了时为 null。 */
     public static CatchesFall find(PlayerContext context, Predicate<BlockPos> protectedCell, LongSet noEntryCells) {
-        BlockPos ground = groundBelow(context.localPlayer());
+        BlockPos ground = groundBelow(context.player());
         if (ground == null) return null;
         List<LandingPlan> plans = bestPlans(context, ground.above(), protectedCell, noEntryCells);
         if (!plans.isEmpty()) return LandingRescue.airborne(plans, protectedCell, noEntryCells);
         // 方块、水都用不上：落点那里停着空船、或身上带着船，就边掉边放、边掉边坐。
-        BoatPlan boat = protectedCell.test(ground.above()) ? null : BoatOptions.capture(context.localPlayer())
-                .catchFalling(context.level(), ground.above(), context.level()::isLoaded);
+        BoatPlan boat = protectedCell.test(ground.above()) ? null : BoatOptions.capture(context.player())
+                .catchFalling(context.gameLevel(), ground.above(), context.gameLevel()::isLoaded);
         return boat == null ? null : BoatRescue.airborne(boat);
     }
 
@@ -74,7 +74,7 @@ public final class EmergencyLanding {
     // 正下方能放水、又推得到（或本来就是直着往下掉）就用它；否则在周围找，水优先、离得近优先。
     private static List<LandingPlan> bestPlans(PlayerContext context, BlockPos preferred,
                                                Predicate<BlockPos> protectedCell, LongSet noEntryCells) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         List<LandingPlan> direct = plansAt(context, preferred, protectedCell, noEntryCells);
         boolean vertical = player.getDeltaMovement().horizontalDistance() < .05
                 && Math.hypot(player.getX() - preferred.getX() - .5, player.getZ() - preferred.getZ() - .5) < .55;
@@ -104,8 +104,8 @@ public final class EmergencyLanding {
     // 落在这一格能用的办法：身体放得下、干草减完伤还活着的才留。
     private static List<LandingPlan> plansAt(PlayerContext context, BlockPos feet, Predicate<BlockPos> protectedCell,
                                              LongSet noEntryCells) {
-        LocalPlayer player = context.localPlayer();
-        Level level = context.level();
+        Player player = context.player();
+        Level level = context.gameLevel();
         if (player.isPassenger() || !level.isLoaded(feet) || !level.isLoaded(feet.below())) return List.of();
         LandingOptions options = LandingOptions.capture(player, true);
         List<LandingPlan> usable = new ArrayList<>();
@@ -124,7 +124,7 @@ public final class EmergencyLanding {
     }
 
     // 某一柱从角色高度往下第一处碰撞面：射线要落在这一柱、这一格里才算，落脚的是它上面那一格。
-    private static BlockPos nearbyGround(LocalPlayer player, BlockPos column) {
+    private static BlockPos nearbyGround(Player player, BlockPos column) {
         Level level = player.level();
         if (!level.isLoaded(column)) return null;
         double top = Math.min(player.getY(), level.getMaxBuildHeight());
@@ -141,7 +141,7 @@ public final class EmergencyLanding {
      * 身体底下最先碰到的支撑：身体中心和四个角各往下打一条射线，取最近的——只看中心会漏掉擦到的台阶边。
      * 有一条落在未加载的区块、或射线结果对不上世界坐标（物理结构模组的情况），就当不知道。
      */
-    static BlockPos groundBelow(LocalPlayer player) {
+    static BlockPos groundBelow(Player player) {
         Level level = player.level();
         double top = Math.min(player.getY(), level.getMaxBuildHeight());
         double bottom = level.getMinBuildHeight();
@@ -174,7 +174,7 @@ public final class EmergencyLanding {
     }
 
     // 从支撑面到身体之间有液体（水、岩浆）就没有撞击：原版落进液体清掉摔落；遇到未加载按没有算，保留救援的机会。
-    private static boolean liquidOnTheWay(LocalPlayer player, BlockPos ground) {
+    private static boolean liquidOnTheWay(Player player, BlockPos ground) {
         Level level = player.level();
         for (BlockPos pos = ground; pos.getY() <= player.blockPosition().getY(); pos = pos.above()) {
             if (!level.isLoaded(pos)) return false;
@@ -183,18 +183,18 @@ public final class EmergencyLanding {
         return false;
     }
 
-    private static float predictedDamage(LocalPlayer player, BlockPos support) {
+    private static float predictedDamage(Player player, BlockPos support) {
         return FallDamage.capture(player).damage(dropTo(player, support),
                 FallDamage.Landing.of(player.level().getBlockState(support)), true);
     }
 
-    private static boolean keepsHalf(LocalPlayer player, BlockPos support) {
+    private static boolean keepsHalf(Player player, BlockPos support) {
         return FallDamage.capture(player).keepsHalf(player.getMaxHealth(), dropTo(player, support),
                 FallDamage.Landing.of(player.level().getBlockState(support)), true);
     }
 
     // 脚到落点方块顶面还有多高；顶面高度读不懂时按整格算。
-    private static double dropTo(LocalPlayer player, BlockPos support) {
+    private static double dropTo(Player player, BlockPos support) {
         double height = AirSteering.supportHeight(player.level(), support);
         if (!Double.isFinite(height)) height = 1;
         return Math.max(0, player.getY() - support.getY() - height);

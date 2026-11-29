@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.landing;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
@@ -45,8 +45,8 @@ public final class LandingFetch implements Action {
     public ActionStatus tick(TickContext tick) {
         if (failed) return ActionStatus.failed(Problem.of(Problem.Kind.DANGER, detail));
         PlayerContext context = tick.player();
-        LocalPlayer player = context == null ? null : context.localPlayer();
-        long now = context == null ? tick.gameTick() : context.clientTick();
+        Player player = context == null ? null : context.player();
+        long now = context == null ? tick.gameTick() : context.gameTick();
         if (startedTick == Long.MIN_VALUE) startedTick = now;
         // 已经落地或落进水里：这一掉结束了，取到了也没机会放。
         if (player != null && (player.onGround() || player.isInWater())) {
@@ -67,10 +67,10 @@ public final class LandingFetch implements Action {
     }
 
     // 脚到“够得着落点那一面”的高度还要几刻：按原版重力和当前下落速度往前推，最多推两百刻。
-    private static int ticksToImpact(PlayerContext context, LocalPlayer player) {
+    private static int ticksToImpact(PlayerContext context, Player player) {
         BlockPos support = EmergencyLanding.groundBelow(player);
-        if (support == null || context.level() == null) return Integer.MAX_VALUE;
-        double surface = support.getY() + AirSteering.supportHeight(context.level(), support);
+        if (support == null || context.gameLevel() == null) return Integer.MAX_VALUE;
+        double surface = support.getY() + AirSteering.supportHeight(context.gameLevel(), support);
         if (!Double.isFinite(surface)) surface = support.getY() + 1;
         double reach = InteractionRange.blockReach(player);
         double actionHeight = surface + Math.max(0, Math.sqrt(Math.max(0, reach * reach - .5)) - player.getEyeHeight());

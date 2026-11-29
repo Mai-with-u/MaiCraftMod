@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -37,7 +37,7 @@ public record LandingOptions(Set<LandingAid> carried, boolean allowed, boolean w
     }
 
     /** 从角色身上取一份：背包三十六格与副手里有的几种。 */
-    public static LandingOptions capture(LocalPlayer player, boolean allowed) {
+    public static LandingOptions capture(Player player, boolean allowed) {
         Set<LandingAid> kinds = EnumSet.noneOf(LandingAid.class);
         for (LandingAid aid : LandingAid.values()) {
             if (player.getOffhandItem().is(aid.item())) kinds.add(aid);

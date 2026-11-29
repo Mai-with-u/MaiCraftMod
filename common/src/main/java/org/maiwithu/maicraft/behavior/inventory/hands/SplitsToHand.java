@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.inventory.hands;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
@@ -77,9 +77,9 @@ public final class SplitsToHand implements Action {
         }
         if (clicks == null) {
             // 主手不多于要的件数：手上就是要放下去的那些，不用分。
-            if (player.localPlayer().getMainHandItem().getCount() <= amount) return ActionStatus.done();
+            if (player.player().getMainHandItem().getCount() <= amount) return ActionStatus.done();
             if (!menus.ensureVisible(player)) return ActionStatus.running();
-            plan(player.localPlayer());
+            plan(player.player());
             if (failure != null) return ActionStatus.failed(failure);
         }
         // 点一下也是一次交互：本刻机会已经用掉（或角色不归自动化控制）就等下一刻。
@@ -106,7 +106,7 @@ public final class SplitsToHand implements Action {
     }
 
     // 排好这一串点击：先找空格（快捷栏优先），按最少点击把要的件数分进去；分进主背包的再加一下交换回主手。
-    private void plan(LocalPlayer self) {
+    private void plan(Player self) {
         AbstractContainerMenu menu = self.containerMenu;
         var inventory = self.getInventory();
         var source = menu.findSlot(inventory, inventory.selected);
@@ -150,7 +150,7 @@ public final class SplitsToHand implements Action {
     // 点完以后主手那格、空格、鼠标上的件数都对上才算这一下生效；还是点之前的样子算没生效，别的样子算对不上。
     private MenuConfirmation confirmation(Click click) {
         return (context, pending) -> {
-            AbstractContainerMenu menu = context.localPlayer().containerMenu;
+            AbstractContainerMenu menu = context.player().containerMenu;
             boolean source = count(menu.getSlot(sourceSlot).getItem()) == click.sourceAfter();
             boolean destination = count(menu.getSlot(destinationSlot).getItem()) == click.destinationAfter();
             boolean cursor = count(menu.getCarried()) == click.cursorAfter();

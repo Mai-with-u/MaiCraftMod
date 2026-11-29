@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -54,13 +54,13 @@ public final class StagesHotbar implements Action {
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
         if (failure != null) return ActionStatus.failed(failure);
-        if (player == null || !player.isCurrent() || player.localPlayer() == null) return ActionStatus.running();
+        if (player == null || !player.isCurrent() || player.player() == null) return ActionStatus.running();
         lastPlayer = player;
         if (selecting != null) return selecting.tick(context);
         if (pending != null) return pollPending(player);
         if (plan == null) {
-            plan = buildPlan(player.localPlayer());
-            if (plan.clicks().isEmpty()) return selectFirstOrDone(player.localPlayer());
+            plan = buildPlan(player.player());
+            if (plan.clicks().isEmpty()) return selectFirstOrDone(player.player());
         }
         return stepClickOrClose(player);
     }
@@ -77,7 +77,7 @@ public final class StagesHotbar implements Action {
         pending = null;
         if (closing) {
             openedMenu = false;
-            return selectFirstOrDone(player.localPlayer());
+            return selectFirstOrDone(player.player());
         }
         index++;
         return ActionStatus.progressed();
@@ -93,7 +93,7 @@ public final class StagesHotbar implements Action {
             return ActionStatus.running();
         }
         // 上一件事遗留的工作台、箱子等外部界面还开着时先关掉，再打开自己的背包界面，避免在非背包容器上误点。
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         if (self.containerMenu != self.inventoryMenu) {
             try {
                 if (!menus.ensureWorldVisible(player)) return ActionStatus.running();
@@ -119,7 +119,7 @@ public final class StagesHotbar implements Action {
     }
 
     // 关背包后选中第一样预置好的快捷栏格，使到达水边时第一样已在主手，直接瞄准出手。
-    private ActionStatus selectFirstOrDone(LocalPlayer self) {
+    private ActionStatus selectFirstOrDone(Player self) {
         int first = plan.hotbarSlots().stream().filter(slot -> slot >= 0).findFirst().orElse(-1);
         if (first < 0 || self.getInventory().selected == first) return ActionStatus.done();
         selecting = new HotbarSelection(first);
@@ -127,7 +127,7 @@ public final class StagesHotbar implements Action {
     }
 
     // 读取当前背包 0..35 格快照交给纯规划器算出最少点击序列。
-    private BatchHotbarPlan.Plan buildPlan(LocalPlayer self) {
+    private BatchHotbarPlan.Plan buildPlan(Player self) {
         Inventory inventory = self.getInventory();
         List<BatchHotbarPlan.Slot> snapshot = new ArrayList<>(BatchHotbarPlan.LAST_MAIN_SLOT + 1);
         for (int slot = 0; slot <= BatchHotbarPlan.LAST_MAIN_SLOT; slot++) {
@@ -146,7 +146,7 @@ public final class StagesHotbar implements Action {
     // 核对点击后目标格、关联格与光标件数是否全部符合规划预期，状态号未变继续等，偏离立即判 DIVERGED。
     private static MenuConfirmation confirmation(BatchHotbarPlan.Click click, int menuSlot, int otherMenuSlot) {
         return (context, pendingAction) -> {
-            AbstractContainerMenu menu = context.localPlayer().containerMenu;
+            AbstractContainerMenu menu = context.player().containerMenu;
             ItemStack slotStack = menu.getSlot(menuSlot).getItem();
             boolean slotOk = click.type() == ClickType.SWAP
                     ? slotStack.getCount() == click.slotCountAfter()
@@ -178,7 +178,7 @@ public final class StagesHotbar implements Action {
 
     // 异常退出或被取消时把打开着的背包界面交由原版关上，避免挡住后续走路与投掷。
     private void releaseScreen() {
-        if (!openedMenu || lastPlayer == null || lastPlayer.localPlayer() == null || lastPlayer.menuActions() == null
+        if (!openedMenu || lastPlayer == null || lastPlayer.player() == null || lastPlayer.menuActions() == null
                 || !lastPlayer.menuActions().blocksWorld(lastPlayer)) {
             return;
         }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.landing;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
@@ -30,10 +30,10 @@ final class LandingRecovery {
         this.rescue = rescue;
     }
 
-    void recover(PlayerContext context, LocalPlayer player) {
+    void recover(PlayerContext context, Player player) {
         LandingPlan plan = rescue.plan();
         String name = LandingRescue.name(plan.aid());
-        if (rescue.recoveryExpired(context.clientTick())) {
+        if (rescue.recoveryExpired(context.gameTick())) {
             rescue.finish("落地没掉血；放下的" + name + "没能在时限内收回，留在 " + plan.cell().toShortString());
             return;
         }
@@ -42,7 +42,7 @@ final class LandingRecovery {
             return;
         }
         BlockPos cell = plan.cell();
-        BlockState current = context.level().getBlockState(cell);
+        BlockState current = context.gameLevel().getBlockState(cell);
         boolean protectedCell = rescue.protectedNow(cell);
         if (!LandingPlan.canRecover(true, rescue.placed(), current, protectedCell)) {
             rescue.finish("落地没掉血；放下的" + name + "变了或被划进保护，留在 " + cell.toShortString());
@@ -57,7 +57,7 @@ final class LandingRecovery {
     }
 
     // 舀水：只舀本次放下的那一格水源，用放水时那只手里的空桶；舀上来以手里变回水桶、那一格没了水为准。
-    private void scoopWater(PlayerContext context, LocalPlayer player, BlockPos cell, BlockState current,
+    private void scoopWater(PlayerContext context, Player player, BlockPos cell, BlockState current,
                             boolean protectedCell) {
         if (!BucketWater.canRecover(current, true, protectedCell)) {
             rescue.finish("落地没掉血；只收自己放的那一格水源，水留在 " + cell.toShortString());
@@ -70,7 +70,7 @@ final class LandingRecovery {
         }
         BlockHitResult hit = rescue.trace(context, player, true);
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(cell)) return;
-        InteractionConfirmation scooped = c -> c.localPlayer().getItemInHand(hand).is(Items.WATER_BUCKET)
+        InteractionConfirmation scooped = c -> c.player().getItemInHand(hand).is(Items.WATER_BUCKET)
                 && c.level().getFluidState(cell).isEmpty()
                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
         PendingInteraction scoopedSubmission = context.interactionSender().useItem(context, hand, scooped, 12);
@@ -79,10 +79,10 @@ final class LandingRecovery {
     }
 
     // 挖掉：按这一格的挖掘速度给期限，挖不动（基岩一类、速度为零）就留着。
-    private void breakAid(PlayerContext context, LocalPlayer player, BlockPos cell) {
+    private void breakAid(PlayerContext context, Player player, BlockPos cell) {
         BlockHitResult hit = rescue.trace(context, player, false);
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(cell)) return;
-        float progress = rescue.placed().getDestroyProgress(player, context.level(), cell);
+        float progress = rescue.placed().getDestroyProgress(player, context.gameLevel(), cell);
         if (!(progress > 0) || !Float.isFinite(progress)) {
             rescue.finish("落地没掉血；放下的" + LandingRescue.name(rescue.plan().aid()) + "挖不动，留在 "
                     + cell.toShortString());

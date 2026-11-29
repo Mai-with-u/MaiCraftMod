@@ -68,9 +68,9 @@ public final class TossArc {
      * 读不到现场按 0。
      */
     public static double catchHeightOf(PlayerContext context, BlockPos cell) {
-        if (context == null || context.level() == null || !context.level().isLoaded(cell)) return 0.0;
-        var state = context.level().getBlockState(cell);
-        var shape = state.getCollisionShape(context.level(), cell);
+        if (context == null || context.gameLevel() == null || !context.gameLevel().isLoaded(cell)) return 0.0;
+        var state = context.gameLevel().getBlockState(cell);
+        var shape = state.getCollisionShape(context.gameLevel(), cell);
         if (shape.isEmpty()) return 0.0;
         return Math.max(0.0, Math.min(1.0, shape.max(Direction.Axis.Y)));
     }

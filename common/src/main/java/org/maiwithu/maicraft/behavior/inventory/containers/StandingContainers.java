@@ -56,7 +56,7 @@ public final class StandingContainers {
             Objects.requireNonNull(player, "player");
             return at -> {
                 PlayerContext current = player.get();
-                return current == null ? Optional.empty() : inLevel(current.level()).blockIdAt(at);
+                return current == null ? Optional.empty() : inLevel(current.gameLevel()).blockIdAt(at);
             };
         }
     }
