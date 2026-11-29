@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.behavior.acquire.mining.NaturalBlocks;
@@ -37,12 +37,12 @@ public final class LiveSiteCells implements ReadsSiteCells {
     }
 
     @Override public String dimension() {
-        ClientLevel level = level();
+        Level level = level();
         return level == null ? null : level.dimension().location().toString();
     }
 
     @Override public boolean loaded(BlockPos pos) {
-        ClientLevel level = level();
+        Level level = level();
         // 客户端世界的 hasChunkAt 永远答"加载着"：按区块真加载没加载、在不在世界高度里判。
         return level != null && level.isLoaded(pos) && level.isInWorldBounds(pos);
     }
@@ -53,7 +53,7 @@ public final class LiveSiteCells implements ReadsSiteCells {
 
     @Override public boolean visible(BlockPos pos) {
         PlayerContext current = context.get();
-        return current != null && ObservationVisibility.block(current.localPlayer(), pos);
+        return current != null && ObservationVisibility.block(current.player(), pos);
     }
 
     @Override public boolean selfPlaced(BlockPos pos) {
@@ -61,14 +61,14 @@ public final class LiveSiteCells implements ReadsSiteCells {
     }
 
     @Override public boolean natural(BlockPos pos) {
-        ClientLevel level = level();
+        Level level = level();
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || !state.getFluidState().isEmpty() || state.canBeReplaced()) return true;
         return NaturalBlocks.grown(state, pos, level, this::loaded, trunks, generated);
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

@@ -11,8 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -84,9 +83,9 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
 
     // 点名的玩家按名字在这个世界里找，观察编号按登记找；不点名找最近 30 秒里最后一个冲角色做过肢体动作的玩家。
     @Override public Partner partner(TickContext context, Target target) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         if (me == null) return null;
-        ClientLevel level = me.clientLevel;
+        Level level = me.level();
         Entity found = null;
         if (target instanceof Target.Player named) {
             found = level.players().stream().filter(other -> other != me
@@ -104,19 +103,19 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
     }
 
     @Override public double distanceTo(TickContext context, int entityId) {
-        LocalPlayer me = me(context);
-        Entity him = me == null ? null : me.clientLevel.getEntity(entityId);
+        Player me = me(context);
+        Entity him = me == null ? null : me.level().getEntity(entityId);
         return him == null || him.isRemoved() ? Double.POSITIVE_INFINITY : me.distanceTo(him);
     }
 
     @Override public boolean riding(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me != null && me.isPassenger();
     }
 
     // 身上找这件东西（主背包、快捷栏、副手，不算穿着的）：选中的那格对得上就用它，标签按物品挂的标签认。
     @Override public Optional<String> carried(TickContext context, String itemOrTag) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         if (me == null) return Optional.empty();
         Inventory inventory = me.getInventory();
         if (matches(inventory.getSelected(), itemOrTag)) return Optional.of(idOf(inventory.getSelected()));
@@ -141,7 +140,7 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
     }
 
     @Override public int selectedSlot(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me == null ? -1 : me.getInventory().selected;
     }
 
@@ -153,7 +152,7 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
 
     // 已经拿在手上就不用换：给一个立刻做完的动作。
     @Override public Optional<Action> takeOut(TickContext context, String itemId) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         if (me != null && !me.getMainHandItem().isEmpty() && idOf(me.getMainHandItem()).equals(itemId)) {
             return Optional.of(new Ready());
         }
@@ -174,18 +173,18 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
 
     // 读角色此刻脚下的方块坐标与维度，供扔出物品事件记录发出地点；不在世界里或维度未就绪时给 null。
     @Override public WorldPosition position(TickContext context) {
-        LocalPlayer me = me(context);
-        if (me == null || me.clientLevel == null || me.clientLevel.dimension() == null
-                || me.clientLevel.dimension().location() == null) {
+        Player me = me(context);
+        if (me == null || me.level() == null || me.level().dimension() == null
+                || me.level().dimension().location() == null) {
             return null;
         }
         return new WorldPosition(me.getBlockX(), me.getBlockY(), me.getBlockZ(),
-                me.clientLevel.dimension().location().toString());
+                me.level().dimension().location().toString());
     }
 
     // 点名的那件（观察编号）要是地上的掉落物；不点名就是最近 60 秒里别的玩家扔到身边的。都只算 6 格内还在的。
     @Override public Set<Integer> pickable(TickContext context, Target target) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         Set<Integer> items = new HashSet<>();
         if (me == null) return items;
         if (target instanceof Target.Seen id) {
@@ -193,7 +192,7 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
         } else {
             items.addAll(exchange.tossedToMe(context.gameTick(), RECENT_TOSS_TICKS).keySet());
         }
-        items.removeIf(entityId -> !(me.clientLevel.getEntity(entityId) instanceof ItemEntity item)
+        items.removeIf(entityId -> !(me.level().getEntity(entityId) instanceof ItemEntity item)
                 || item.isRemoved() || me.distanceTo(item) > PICK_UP_BLOCKS);
         return items;
     }
@@ -234,8 +233,8 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
     }
 
     @Override public Aim aimAt(TickContext context, int entityId, AimPoint point) {
-        LocalPlayer me = me(context);
-        Entity him = me == null ? null : me.clientLevel.getEntity(entityId);
+        Player me = me(context);
+        Entity him = me == null ? null : me.level().getEntity(entityId);
         if (him == null || him.isRemoved()) return null;
         Vec3 eye = me.getEyePosition();
         Vec3 at = switch (point) {
@@ -251,16 +250,16 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
         PlayerContext player = context.player();
         if (player == null || !player.isCurrent() || player.input() == null
                 || !player.input().automationOwnsControls()) return;
-        player.input().applyMovement(new PlayerInput.Movement(0, 0, jump, sneak, false), player.clientTick());
+        player.input().applyMovement(new PlayerInput.Movement(0, 0, jump, sneak, false), player.gameTick());
     }
 
     @Override public boolean crouched(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me != null && me.isShiftKeyDown();
     }
 
     @Override public boolean onGround(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me != null && me.onGround();
     }
 
@@ -276,9 +275,9 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
         return keys.worldInFront() && keys.press(context.player());
     }
 
-    private static LocalPlayer me(TickContext context) {
+    private static Player me(TickContext context) {
         PlayerContext player = context == null ? null : context.player();
-        return player == null ? null : player.localPlayer();
+        return player == null ? null : player.player();
     }
 
     /** 生产投掷包装：把原生抛掷动作接进肢体动作的投掷接口。 */
@@ -342,8 +341,8 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
         }
 
         @Override public ActionStatus tick(TickContext context) {
-            LocalPlayer me = me(context);
-            Entity him = me == null ? null : me.clientLevel.getEntity(entityId);
+            Player me = me(context);
+            Entity him = me == null ? null : me.level().getEntity(entityId);
             if (him == null || him.isRemoved()) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "他不见了", null));
             }

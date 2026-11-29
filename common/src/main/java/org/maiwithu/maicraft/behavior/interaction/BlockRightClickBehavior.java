@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.interaction;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -20,7 +20,7 @@ public final class BlockRightClickBehavior {
     private BlockRightClickBehavior() {}
 
     /** 这一格右键会不会先触发方块自己的行为（开门、开界面、按下按钮），手里的东西轮不上。 */
-    public static boolean handlesOwnRightClick(ClientLevel level, BlockPos at, BlockState state) {
+    public static boolean handlesOwnRightClick(Level level, BlockPos at, BlockState state) {
         if (state.getMenuProvider(level, at) != null) return true;
         var block = state.getBlock();
         return block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof FenceGateBlock

@@ -14,8 +14,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
@@ -92,8 +92,8 @@ final class LiveFinder implements FindsAround {
     @Override
     public Round scan(FindInput input) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Level level = current == null ? null : current.gameLevel();
+        Player player = current == null ? null : current.player();
         if (level == null || player == null) {
             // 不在世界里：任务按"换世界"作废收场，这一轮没有任何结论。
             return new Round(List.of(), false, true);
@@ -120,7 +120,7 @@ final class LiveFinder implements FindsAround {
      * 索引侧先做六面暴露的粗筛再攒配额，埋着的候选不挤占名额；视线闸挡下的位置记进账本、
      * 下一轮作为排除名单喂回索引继续往外扫——配额被看不见的候选占满时，"没找到"不冒充"扫完"。
      */
-    private Round scanBlocks(FindInput input, ClientLevel level, LocalPlayer player, BlockPos center, String dimension) {
+    private Round scanBlocks(FindInput input, Level level, Player player, BlockPos center, String dimension) {
         Set<Block> targets = LiveWorldTypes.blocksOf(input.selectors());
         if (targets.isEmpty()) {
             // 决定阶段已校验过 ID；到不了这里，真到了也按"这一片扫完了没有"如实交代。
@@ -159,7 +159,7 @@ final class LiveFinder implements FindsAround {
     }
 
     /** 复核一格是不是真目标（索引可能过时）、在不在半径里、看不看得见，都过才收；仅被视线挡住时按防透视规则记线索。 */
-    private boolean confirmBlock(ClientLevel level, LocalPlayer player, BlockPos pos, Set<Block> targets,
+    private boolean confirmBlock(Level level, Player player, BlockPos pos, Set<Block> targets,
             BlockPos center, int radius, String dimension, List<Hit> hits, Set<String> seen, Map<BlockPos, Boolean> trunks) {
         double dx = pos.getX() - center.getX();
         double dy = pos.getY() - center.getY();
@@ -188,7 +188,7 @@ final class LiveFinder implements FindsAround {
 
     // 原木写明长没长在树上：村里木屋的屋顶、地板，玩家搭的木屋、栅栏柱和树上的原木是同一种方块，
     // 不写出来就会当树砍（实机找原木时找到村庄木屋的原木屋顶，挖了三根）。
-    private static Map<String, String> treeTrait(ClientLevel level, BlockPos pos, Map<BlockPos, Boolean> trunks) {
+    private static Map<String, String> treeTrait(Level level, BlockPos pos, Map<BlockPos, Boolean> trunks) {
         if (!NaturalTrees.isLog(level.getBlockState(pos))) return Map.of();
         return Map.of("tree", NaturalTrees.partOfNaturalTree(pos, level, level::isLoaded, trunks)
                 ? "长在树上" : "不是树上长的（房子、木屋、栅栏柱这类搭出来的原木）");
@@ -325,8 +325,8 @@ final class LiveFinder implements FindsAround {
     // 实机 10-14 人就站在针叶林村庄边上，没有记过线索，找村庄一无所获。返回这一片扫完了没有。
     private boolean liveClues(FindInput input, BlockPos center, String dimension, List<Hit> hits) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Level level = current == null ? null : current.gameLevel();
+        Player player = current == null ? null : current.player();
         if (level == null || player == null) return true;
         boolean complete = true;
         for (String selector : input.selectors()) {

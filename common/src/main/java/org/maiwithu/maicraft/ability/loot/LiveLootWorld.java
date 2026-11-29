@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -88,7 +88,7 @@ final class LiveLootWorld implements LootSeams.World {
     @Override
     public BlockPos feet() {
         PlayerContext current = contexts.get();
-        return current == null || current.localPlayer() == null ? null : current.localPlayer().blockPosition();
+        return current == null || current.player() == null ? null : current.player().blockPosition();
     }
 
     @Override
@@ -101,7 +101,7 @@ final class LiveLootWorld implements LootSeams.World {
     public Optional<LootSeams.EntityContainer> entityContainer(String seenId) {
         Scene current = scene.get();
         PlayerContext player = contexts.get();
-        ClientLevel level = player == null ? null : player.level();
+        Level level = player == null ? null : player.gameLevel();
         if (current == null || level == null) return Optional.empty();
         Optional<Entity> found = current.seen().entityIn(level, seenId);
         if (found.isEmpty()) return Optional.empty();
@@ -159,7 +159,7 @@ final class LiveLootWorld implements LootSeams.World {
     private WorldPosition withDimension(WorldPosition pos) {
         if (pos.dimension() != null) return pos;
         PlayerContext current = contexts.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         return level == null ? pos : new WorldPosition(pos.x(), pos.y(), pos.z(),
                 level.dimension().location().toString());
     }

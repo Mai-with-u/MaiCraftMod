@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.ability.fight;
 
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,7 +28,7 @@ public final class LiveSeenTargets implements SeenTargets {
 
     @Override
     public Locked lock(TickContext context, String observedId) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null) {
             return null;
         }
@@ -45,7 +45,7 @@ public final class LiveSeenTargets implements SeenTargets {
 
     @Override
     public Observed observe(TickContext context, int entityId) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null) {
             return null;
         }
@@ -55,13 +55,13 @@ public final class LiveSeenTargets implements SeenTargets {
         }
         // 刚被打死的生物还会在客户端倒地一小会儿（死亡动画）：这时它已经不算活着，正是确认击败的证据，
         // 不能当成"不在了"；动画放完实体被移除后才查不到。
-        double distance = context.player().localPlayer().distanceTo(entity);
+        double distance = context.player().player().distanceTo(entity);
         boolean dead = !entity.isAlive() || entity instanceof LivingEntity living && living.isDeadOrDying();
-        boolean visible = ObservationVisibility.entity(context.player().localPlayer(), entity);
+        boolean visible = ObservationVisibility.entity(context.player().player(), entity);
         return new Observed(entity.getX(), entity.getY(), entity.getZ(), distance, dead, visible);
     }
 
-    private static ClientLevel level(TickContext context) {
+    private static Level level(TickContext context) {
         var player = context.player();
         return player == null ? null : player.level();
     }

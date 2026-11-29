@@ -69,7 +69,7 @@ final class LiveClearsAbove implements UseSeams.ClearsAbove {
         // 先看那一格还在不在（可能被别人踩掉、被水冲掉），还在就瞄准它挖；挖开一格就算打掉了。
         @Override public ActionStatus tick(TickContext context) {
             PlayerContext player = context.player();
-            Level level = player == null ? null : player.level();
+            Level level = player == null ? null : player.gameLevel();
             if (level != null && !blockId.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cell).getBlock())
                     .toString())) {
                 return ActionStatus.done();

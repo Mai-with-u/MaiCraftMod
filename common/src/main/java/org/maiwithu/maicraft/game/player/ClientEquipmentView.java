@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.game.player;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
@@ -16,9 +16,9 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class ClientEquipmentView implements ReadsEquipment {
 
-    private final LocalPlayer player;
+    private final Player player;
 
-    public ClientEquipmentView(LocalPlayer player) {
+    public ClientEquipmentView(Player player) {
         this.player = Objects.requireNonNull(player, "player");
     }
 

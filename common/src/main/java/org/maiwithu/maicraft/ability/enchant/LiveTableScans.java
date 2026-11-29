@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 
@@ -33,20 +33,20 @@ final class LiveTableScans implements TableScans {
 
     @Override public Found nearest(int chunkRadius, int buildBudget) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
-        if (level == null || current.localPlayer() == null) {
+        Level level = current == null ? null : current.gameLevel();
+        if (level == null || current.player() == null) {
             return new Found(List.of(), false);
         }
         // 查询前补登记：这个维度还没登记过附魔台就先登记，索引才认得出这一格摆的是什么。
         registered.ensure(level, Set.of(Blocks.ENCHANTING_TABLE));
-        var result = scans.query(level, current.localPlayer().blockPosition(),
+        var result = scans.query(level, current.player().blockPosition(),
                 Set.of(Blocks.ENCHANTING_TABLE), 1, Math.max(1, chunkRadius), buildBudget);
         return new Found(List.copyOf(result.hits()), result.complete());
     }
 
     @Override public At inspect(BlockPos pos) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return new At(false, "读不到现场");
         }

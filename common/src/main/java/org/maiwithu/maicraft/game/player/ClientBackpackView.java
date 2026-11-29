@@ -25,7 +25,7 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,9 +49,9 @@ public final class ClientBackpackView implements BackpackView {
     private static final TagKey<Item> GEMS_TAG = TagKey.create(Registries.ITEM,
             ResourceLocation.fromNamespaceAndPath("c", "gems"));
 
-    private final LocalPlayer player;
+    private final Player player;
 
-    public ClientBackpackView(LocalPlayer player) {
+    public ClientBackpackView(Player player) {
         this.player = Objects.requireNonNull(player, "player");
     }
 

@@ -10,8 +10,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -75,23 +75,23 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     @Override public String dimension() {
-        ClientLevel level = level();
+        Level level = level();
         return level == null ? null : level.dimension().location().toString();
     }
 
     @Override public BlockPos feet() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? null : player.blockPosition();
     }
 
     @Override public Vec3 position() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? null : player.position();
     }
 
     // 只看那一格所在的区块在不在客户端：高度不影响"那一片加载了没有"。
     @Override public boolean loaded(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         return level != null && level.isLoaded(cell);
     }
@@ -169,7 +169,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     @Override public boolean hasBlockEntity(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(cell) && level.getBlockEntity(cell) != null;
     }
 
@@ -181,7 +181,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 原版营火：读方块状态的点燃标记与方块实体四个烤位的占用数，供放食后给出准确回报。
     @Override public Optional<CampfireStatus> campfire(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(cell)) return Optional.empty();
         BlockState state = level.getBlockState(cell);
         if (!SelfIgnitingBlocks.isCampfire(state.getBlock())) return Optional.empty();
@@ -215,7 +215,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 工作盆顶面四周边沿有 2/16 宽：只要正上方那一格底面不是整格实心封死的（空气、溜槽、漏斗都留着边沿），就能点到顶面。
     @Override public boolean topRimOpen(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         BlockPos above = cell.above();
         if (level == null || !level.isLoaded(above)) return true;
         BlockState aboveState = level.getBlockState(above);
@@ -223,7 +223,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     @Override public boolean bottomOpen(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         BlockPos below = cell.below();
         if (level == null || !level.isLoaded(below)) return true;
         BlockState belowState = level.getBlockState(below);
@@ -252,7 +252,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 那一列最上面一块挡得住身体或有流体的方块：按客户端同步下来的高度图读，不逐格往下扫。
     @Override public Optional<BlockPos> ground(int x, int z) {
-        ClientLevel level = level();
+        Level level = level();
         BlockPos column = new BlockPos(x, 0, z);
         if (level == null || !level.isLoaded(column)) return Optional.empty();
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
@@ -260,7 +260,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     @Override public Fluid fluid(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(cell)) return Fluid.NONE;
         FluidState fluid = level.getFluidState(cell);
         if (fluid.isEmpty()) return Fluid.NONE;
@@ -269,7 +269,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 沿连通的同种流体做三维广度优先搜索向源格回溯：只走已加载的同种流体格，绝不跨墙跨空气跳到另一片水体。
     @Override public Optional<BlockPos> nearestSource(BlockPos near, int radius) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(near)) return Optional.empty();
         FluidState kind = level.getFluidState(near);
         if (kind.isEmpty()) return Optional.empty();
@@ -283,7 +283,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 告示牌的上蜡状态随方块实体同步到客户端：上过蜡的游戏不让改字。
     @Override public Sign sign(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(cell)) return Sign.NOT_A_SIGN;
         if (!(level.getBlockEntity(cell) instanceof SignBlockEntity sign)) return Sign.NOT_A_SIGN;
         return sign.isWaxed() ? Sign.WAXED : Sign.WRITABLE;
@@ -296,13 +296,13 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     @Override public boolean riding(int entityId) {
-        LocalPlayer player = player();
+        Player player = player();
         Entity vehicle = player == null ? null : player.getVehicle();
         return vehicle != null && vehicle.getId() == entityId;
     }
 
     @Override public Optional<Held> heldItem() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Optional.empty();
         ItemStack held = player.getMainHandItem();
         return held.isEmpty() ? Optional.empty()
@@ -311,7 +311,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 只有手持 BlockItem 时才可能回退成向邻格放方块：直接取该 BlockItem 对应的方块注册 ID，覆盖物品与方块不同名的情形。
     @Override public Optional<String> heldBlockId() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Optional.empty();
         ItemStack held = player.getMainHandItem();
         if (held.isEmpty() || !(held.getItem() instanceof BlockItem blockItem)) return Optional.empty();
@@ -320,7 +320,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
 
     // 统计角色主背包与副手当前每样物品的总件数，用于交互前后比对拆解或转化出的新增物品。
     @Override public Map<String, Integer> backpackCounts() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Map.of();
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (ItemStack stack : player.getInventory().items) {
@@ -369,7 +369,7 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
             // 桶舀倒、水上放船、装水瓶与刷子在服务端按真实射线或持续按住准星结算，到达站位后仍核对视线与原距离。
             return Optional.of(requiresSightForHeld() ? base.requiringSightOnArrival() : base);
         }
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(target.cell())) return Optional.empty();
         BlockState state = level.getBlockState(target.cell());
         if (!(state.getBlock() instanceof SignBlock sign)) return Optional.empty();
@@ -385,24 +385,24 @@ final class LiveUseWorld implements UseSeams.ReadsWorld {
     }
 
     private Optional<BlockState> state(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(cell)) return Optional.empty();
         return Optional.of(level.getBlockState(cell));
     }
 
     private Optional<Entity> entityById(int entityId) {
-        ClientLevel level = level();
+        Level level = level();
         Entity entity = level == null ? null : level.getEntity(entityId);
         return entity == null || entity.isRemoved() ? Optional.empty() : Optional.of(entity);
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 }

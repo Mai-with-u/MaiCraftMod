@@ -163,10 +163,10 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         // 飘在上面、正往下掉）不记——实机记成半空一格，睡醒回不去，附近一千多个候选全是"脚下悬空"，人留在了床边。
         // 在水里也不记：水里的格不是能站的位，记成站位睡醒就得往水里走（载具的湿位是上船用的，
         // 回站位没有这个用途）；等角色站上干地再记，整夜没落地就当没处可回。
-        if (homeSpot == null && context.player() != null && context.player().localPlayer() != null
-                && spotWorthMemorizing(context.player().localPlayer().onGround(),
-                        context.player().localPlayer().isInWater())) {
-            var at = context.player().localPlayer().blockPosition();
+        if (homeSpot == null && context.player() != null && context.player().player() != null
+                && spotWorthMemorizing(context.player().player().onGround(),
+                        context.player().player().isInWater())) {
+            var at = context.player().player().blockPosition();
             homeSpot = WorldPosition.here(at.getX(), at.getY(), at.getZ());
         }
         return super.tick(phase, context);
@@ -407,7 +407,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         if (insideHome(chosenBed)) {
             return List.of();
         }
-        var level = context.player().level();
+        var level = context.player().gameLevel();
         var headState = level.getBlockState(chosenBed);
         if (!headState.hasProperty(BedBlock.PART)) {
             return List.of();
@@ -432,10 +432,10 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
 
     // 角色此刻脚底在哪一格；读不到角色时为 null。
     private static BlockPos currentFeet(TickContext context) {
-        if (context.player() == null || context.player().localPlayer() == null) {
+        if (context.player() == null || context.player().player() == null) {
             return null;
         }
-        return context.player().localPlayer().blockPosition().immutable();
+        return context.player().player().blockPosition().immutable();
     }
 
     /**
@@ -456,7 +456,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         if (now == null || now.player() == null) {
             return true;
         }
-        var at = now.player().localPlayer().blockPosition();
+        var at = now.player().player().blockPosition();
         return at.distSqr(new BlockPos(homeSpot.x(), homeSpot.y(), homeSpot.z())) <= 4;
     }
 

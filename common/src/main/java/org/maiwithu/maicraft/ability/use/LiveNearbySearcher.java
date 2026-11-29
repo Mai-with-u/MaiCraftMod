@@ -14,7 +14,7 @@ import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.behavior.interaction.spi.SubWorldBlockAccess;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ScanTargets;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 附近搜索的生产实现：方块走扫描服务的索引，实体直接看一遍渲染范围内的实体。
@@ -64,7 +65,7 @@ final class LiveNearbySearcher implements SearchesNearby {
     @Override
     public BlockResult nearestBlock(String blockOrTag, BlockPos center, int radius, Predicate<BlockPos> skip) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return new BlockResult(Optional.empty(), false);
         }
@@ -120,16 +121,16 @@ final class LiveNearbySearcher implements SearchesNearby {
     @Override
     public EntityResult nearestEntity(String entityTypeId, BlockPos center, int radius, IntPredicate skip) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return new EntityResult(OptionalInt.empty(), false);
         }
         String wanted = entityTypeId.toLowerCase(Locale.ROOT);
         List<Entity> candidates = new ArrayList<>();
         double reach = (double) radius * radius;
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             // 角色自己不算目标：对自己用东西是"只用手上的东西"。
-            if (entity == current.localPlayer() || entity.isRemoved()) continue;
+            if (entity == current.player() || entity.isRemoved()) continue;
             if (!EntityType.getKey(entity.getType()).toString().equals(wanted)) continue;
             if (entity.blockPosition().distSqr(center) <= reach) candidates.add(entity);
         }

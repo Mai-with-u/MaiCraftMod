@@ -78,8 +78,8 @@ public final class LiveSceneTargets implements GatherAbility.SeesTargets {
     // 场景表里最后一次看到它还是掉落物也算——等下一次感知刷新把它抹掉之前，采集照常按掉落物走。
     private boolean isDroppedItem(Scene current, String id) {
         PlayerContext playerContext = context.get();
-        if (playerContext != null && playerContext.level() != null) {
-            Optional<Entity> live = current.seen().entityIn(playerContext.level(), id);
+        if (playerContext != null && playerContext.gameLevel() != null) {
+            Optional<Entity> live = current.seen().entityIn(playerContext.gameLevel(), id);
             if (live.isPresent()) {
                 return live.get() instanceof ItemEntity;
             }
@@ -92,10 +92,10 @@ public final class LiveSceneTargets implements GatherAbility.SeesTargets {
     // 活体掉落物还在世界里时直接读它当前承载的物品 ID，保证与现场实体一致。
     private Optional<String> liveDroppedItem(Scene current, String id) {
         PlayerContext playerContext = context.get();
-        if (playerContext == null || playerContext.level() == null) {
+        if (playerContext == null || playerContext.gameLevel() == null) {
             return Optional.empty();
         }
-        return current.seen().entityIn(playerContext.level(), id)
+        return current.seen().entityIn(playerContext.gameLevel(), id)
                 .filter(entity -> entity instanceof ItemEntity item && !item.getItem().isEmpty())
                 .map(entity -> BuiltInRegistries.ITEM.getKey(((ItemEntity) entity).getItem().getItem()).toString());
     }

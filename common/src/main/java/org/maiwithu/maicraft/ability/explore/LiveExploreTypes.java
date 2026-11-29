@@ -126,9 +126,9 @@ final class LiveExploreTypes implements ReadsExploreTypes {
     /** 从当刻的世界拿数据包注册表；不在世界里给空。 */
     private <T> Optional<Registry<T>> worldRegistry(ResourceKey<Registry<T>> key) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        return current.level().registryAccess().registry(key);
+        return current.gameLevel().registryAccess().registry(key);
     }
 }

@@ -8,7 +8,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -47,11 +47,11 @@ final class LiveHandPreparation implements UseSeams.PreparesHand {
     @Override
     public UseSeams.HandPlan hold(String item) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.WRONG_TIME,
                     "这一刻还掌握不到角色，备不了手", null));
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         if (item == null) {
             return emptyHand(player, toMainhand);
         }
@@ -82,7 +82,7 @@ final class LiveHandPreparation implements UseSeams.PreparesHand {
 
     // 要空手：主手已空就成了；不然交给换手读端腾空手（切到空快捷栏格，没有就把主手的东西收进背包），
     // 背包也满了才按腾不出交代。腾空手的办法全仓只有换手读端这一份。
-    private static UseSeams.HandPlan emptyHand(LocalPlayer player, ClientMovesToMainhand toMainhand) {
+    private static UseSeams.HandPlan emptyHand(Player player, ClientMovesToMainhand toMainhand) {
         if (player.getMainHandItem().isEmpty()) {
             return new UseSeams.HandPlan.Ready();
         }

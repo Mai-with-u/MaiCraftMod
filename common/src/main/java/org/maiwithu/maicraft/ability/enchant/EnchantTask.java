@@ -233,6 +233,6 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
     }
 
     private String currentDimension(TickContext context) {
-        return context.player().level().dimension().location().toString();
+        return context.player().gameLevel().dimension().location().toString();
     }
 }

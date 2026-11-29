@@ -33,15 +33,15 @@ final class LiveOffhandClearing implements DepositSeams.ClearsOffhand {
 
     @Override public Optional<BackpackStack> held() {
         PlayerContext player = context.get();
-        if (player == null || player.localPlayer() == null) return Optional.empty();
-        var stack = player.localPlayer().getOffhandItem();
+        if (player == null || player.player() == null) return Optional.empty();
+        var stack = player.player().getOffhandItem();
         return stack.isEmpty() ? Optional.empty() : Optional.of(ClientBackpackView.snapshot(stack));
     }
 
     @Override public Optional<Action> intoBackpack() {
         PlayerContext player = context.get();
-        if (player == null || player.localPlayer() == null) return Optional.empty();
-        int empty = emptySlot(player.localPlayer().getInventory());
+        if (player == null || player.player() == null) return Optional.empty();
+        int empty = emptySlot(player.player().getInventory());
         return empty < 0 ? Optional.empty() : Optional.of(new Swap(empty));
     }
 
@@ -63,7 +63,7 @@ final class LiveOffhandClearing implements DepositSeams.ClearsOffhand {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             if (pending == null) {
                 if (!player.canInteractThisTick()) return ActionStatus.running();
                 try {

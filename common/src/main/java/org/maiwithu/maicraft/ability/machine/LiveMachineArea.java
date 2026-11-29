@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -47,7 +47,7 @@ final class LiveMachineArea implements ReadsMachineArea {
 
     @Override public Round scan(String dimension, BlockPos center, int radius) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         // 不在世界里：这轮没有结论；还有一轮没读完的扫描就当作换了世界，如实作废。
         if (level == null) {
             boolean hadScan = scanningDimension != null;
@@ -75,7 +75,7 @@ final class LiveMachineArea implements ReadsMachineArea {
     }
 
     // 接着读一小段：预算用完或读完了才返回；每轮给出的只是这一刻新读出的格子。
-    private Round advance(ClientLevel level, BlockPos center, int radius) {
+    private Round advance(Level level, BlockPos center, int radius) {
         long started = System.nanoTime();
         int examined = 0;
         List<Cell> cells = new ArrayList<>();

@@ -9,8 +9,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -67,13 +67,13 @@ final class LiveFillPitSite implements FillPitSeams.Site {
 
     @Override
     public BlockPos feet(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self == null ? BlockPos.ZERO : self.blockPosition();
     }
 
     @Override
     public String dimension(TickContext context) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level == null ? null : level.dimension().location().toString();
     }
 
@@ -106,13 +106,13 @@ final class LiveFillPitSite implements FillPitSeams.Site {
 
     @Override
     public List<String> availableFillers(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self == null ? List.of() : FillerPlacement.carriedFillers(self, kept);
     }
 
     @Override
     public boolean needsFill(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null || !level.isLoaded(cell)) return false;
         BlockState state = level.getBlockState(cell);
         if (!state.canBeReplaced() || !state.getFluidState().isEmpty()) return false;
@@ -123,8 +123,8 @@ final class LiveFillPitSite implements FillPitSeams.Site {
     // 站在待填坑列里会卡住自己，离待填格超过手长够不着：两种情况都在坑外挑一格手够得着的平地先站好。
     @Override
     public Optional<BlockPos> rimStandFor(TickContext context, BlockPos cell, List<BlockPos> pitCells) {
-        ClientLevel level = level(context);
-        LocalPlayer self = self(context);
+        Level level = level(context);
+        Player self = self(context);
         if (level == null || self == null) return Optional.empty();
         Vec3 center = Vec3.atCenterOf(cell);
         boolean insidePit = inSameColumn(self.blockPosition(), pitCells);
@@ -156,8 +156,8 @@ final class LiveFillPitSite implements FillPitSeams.Site {
     // 优先贴坑底正下方结实顶面往上垒，其次贴坑壁四个水平侧面往里封口。
     @Override
     public Optional<Action> placeFiller(TickContext context, BlockPos cell, String fillerId) {
-        ClientLevel level = level(context);
-        LocalPlayer self = self(context);
+        Level level = level(context);
+        Player self = self(context);
         if (level == null || self == null) return Optional.empty();
         Direction ahead = Direction.getNearest(cell.getX() + 0.5 - self.getX(), 0, cell.getZ() + 0.5 - self.getZ());
         List<BlockPos> supports = new ArrayList<>();
@@ -178,7 +178,7 @@ final class LiveFillPitSite implements FillPitSeams.Site {
         return false;
     }
 
-    private static boolean standable(ClientLevel level, BlockPos feet) {
+    private static boolean standable(Level level, BlockPos feet) {
         BlockPos below = feet.below();
         return level.isLoaded(feet)
                 && level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)
@@ -187,11 +187,11 @@ final class LiveFillPitSite implements FillPitSeams.Site {
                 && level.getBlockState(feet).getFluidState().isEmpty();
     }
 
-    private static LocalPlayer self(TickContext context) {
-        return context.player() == null ? null : context.player().localPlayer();
+    private static Player self(TickContext context) {
+        return context.player() == null ? null : context.player().player();
     }
 
-    private static ClientLevel level(TickContext context) {
-        return context.player() == null ? null : context.player().level();
+    private static Level level(TickContext context) {
+        return context.player() == null ? null : context.player().gameLevel();
     }
 }

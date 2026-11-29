@@ -65,8 +65,8 @@ final class LiveSuicideMoves implements SuicideMoves {
             return interactions.useBlockFace(cell.below(), Direction.UP, InteractionConfirmation.ignitionWorldEffect(cell));
         }
         PlayerContext current = context.get();
-        ItemStack handBefore = current == null || current.localPlayer() == null ? ItemStack.EMPTY
-                : current.localPlayer().getMainHandItem().copy();
+        ItemStack handBefore = current == null || current.player() == null ? ItemStack.EMPTY
+                : current.player().getMainHandItem().copy();
         return interactions.useHeldItemToward(cell, InteractionHand.MAIN_HAND, InteractionConfirmation.anyOf(
                 InteractionConfirmation.heldItemChanged(InteractionHand.MAIN_HAND, handBefore),
                 InteractionConfirmation.blockChanged(cell, Blocks.AIR.defaultBlockState())));

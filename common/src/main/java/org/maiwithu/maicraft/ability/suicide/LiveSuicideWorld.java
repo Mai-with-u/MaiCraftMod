@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.Hostility;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 寻死看地形与敌对生物的读端：每次都读当刻的客户端世界。没加载的格子一律答"不知道"那一边：
@@ -46,24 +47,24 @@ final class LiveSuicideWorld implements SuicideWorld {
         this.permissions = Objects.requireNonNull(permissions, "permissions");
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     // 客户端世界的 hasChunkAt 永远答"加载着"，按区块真加载没加载判。
     @Override public boolean loaded(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(cell);
     }
 
     @Override public boolean belowWorld(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && cell.getY() < level.getMinBuildHeight();
     }
 
     @Override public boolean standable(BlockPos feet) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(feet.below()) && level.isLoaded(feet.above())
                 && BlockPassability.isDryStandable(level, feet);
     }
@@ -133,7 +134,7 @@ final class LiveSuicideWorld implements SuicideWorld {
     }
 
     @Override public boolean hotDimension() {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.dimensionType().ultraWarm();
     }
 
@@ -144,11 +145,11 @@ final class LiveSuicideWorld implements SuicideWorld {
 
     // 敌对生物按"此刻会不会主动打人"认：玩家、没惹毛的中立生物不在里面；按到起点的距离筛。
     @Override public List<HostileMob> hostileMobs(BlockPos origin, int radius) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return List.of();
         Vec3 center = Vec3.atBottomCenterOf(origin);
         List<HostileMob> mobs = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             if (!entity.isAlive() || !Hostility.hostileNow(entity)) continue;
             if (entity.position().distanceToSqr(center) > (double) radius * radius) continue;
             mobs.add(new HostileMob(entity.getId(), typeOf(entity), entity.position()));
@@ -158,7 +159,7 @@ final class LiveSuicideWorld implements SuicideWorld {
 
     // 编号会被后来的实体复用：种类对不上、死了、不再会打人（中立的消了气）都当它没了。
     @Override public Optional<Vec3> mobPosition(int id, String type) {
-        ClientLevel level = level();
+        Level level = level();
         Entity entity = level == null ? null : level.getEntity(id);
         if (entity == null || !entity.isAlive() || !typeOf(entity).equals(type) || !Hostility.hostileNow(entity)) {
             return Optional.empty();
@@ -171,7 +172,7 @@ final class LiveSuicideWorld implements SuicideWorld {
     }
 
     private BlockState state(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level == null || !level.isLoaded(cell) ? null : level.getBlockState(cell);
     }
 }

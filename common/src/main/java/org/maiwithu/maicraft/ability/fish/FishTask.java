@@ -175,7 +175,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private Next<Phase> takeRod(TickContext context) {
         // 鱼竿已经拿在主手（换手对已在主手的给空）：不用换，直接去找钓点。实机 10-14 现做的鱼竿正拿在手上，
         // 回回报"换不到主手，换手这条路还没接上"，一竿没抛。
-        var player = context.player().localPlayer();
+        var player = context.player().player();
         if (action() == null && player != null && player.getMainHandItem().is(Items.FISHING_ROD)) {
             return Next.go(Phase.FIND_SPOT, "鱼竿已经在主手上");
         }
@@ -225,9 +225,9 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         if (!landingStillClear(context)) {
             return scrapCast(context, "选中的水面被挡住了", true);
         }
-        Vec3 eye = context.player().localPlayer().getEyePosition();
+        Vec3 eye = context.player().player().getEyePosition();
         Vec3 aim = CastTrajectory.aimPoint(eye, landing);
-        context.player().input().lookAt(context.player().localPlayer(), aim);
+        context.player().input().lookAt(context.player().player(), aim);
         // 等真实视角转到位再出手：按这个俯仰角抛出去的钩子才会落到选中的水面。
         if (aimOnTarget(context, eye, aim)) {
             cast.aimSettled++;
@@ -435,14 +435,14 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         if (landing == null) return false;
         FishingSpot.World world = world(context);
         return world.castableWater(landing)
-                && CastTrajectory.clearsTerrain(context.player().localPlayer().getEyePosition(), landing,
+                && CastTrajectory.clearsTerrain(context.player().player().getEyePosition(), landing,
                         world::terrainBlocked);
     }
 
     /** 真实视线是否已对准抛投方向：方向点积过线才算瞄准到位。 */
     private boolean aimOnTarget(TickContext context, Vec3 eye, Vec3 aim) {
         Vec3 wanted = aim.subtract(eye).normalize();
-        var player = context.player().localPlayer();
+        var player = context.player().player();
         Vec3 looking = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
         return wanted.dot(looking) >= AIM_TOLERANCE_COS;
     }
@@ -453,7 +453,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
             if (rod.matches(stack.itemId(), Set.of())) return true;
         }
         // 离线替身没有角色对象：副手查不了就只认背包，实机上有角色时连副手一起认。
-        var player = context.player().localPlayer();
+        var player = context.player().player();
         return player != null && player.getOffhandItem().is(Items.FISHING_ROD);
     }
 
@@ -474,7 +474,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     }
 
     private BlockPos feet(TickContext context) {
-        return context.player().localPlayer().blockPosition();
+        return context.player().player().blockPosition();
     }
 
     private Action nextPickup() {
@@ -555,11 +555,11 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         }
 
         @Override public boolean isLoaded(BlockPos pos) {
-            return context.level().isLoaded(pos);
+            return context.gameLevel().isLoaded(pos);
         }
 
         @Override public boolean dryStance(BlockPos pos) {
-            var level = context.level();
+            var level = context.gameLevel();
             return level.getFluidState(pos).isEmpty()
                     && level.getFluidState(pos.above()).isEmpty()
                     && BlockPassability.canWalkThrough(level, pos)
@@ -568,7 +568,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         }
 
         @Override public boolean castableWater(BlockPos pos) {
-            var level = context.level();
+            var level = context.gameLevel();
             var fluid = level.getFluidState(pos);
             if (!fluid.is(FluidTags.WATER) || !fluid.isSource()) return false;
             if (level.getFluidState(pos.above()).is(FluidTags.WATER)) return false;
@@ -580,8 +580,8 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         }
 
         @Override public boolean terrainBlocked(Vec3 from, Vec3 to) {
-            var hit = context.level().clip(new ClipContext(from, to,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, context.localPlayer()));
+            var hit = context.gameLevel().clip(new ClipContext(from, to,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, context.player()));
             return hit.getType() != HitResult.Type.MISS;
         }
     }

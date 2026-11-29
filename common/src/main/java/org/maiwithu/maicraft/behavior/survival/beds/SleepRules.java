@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival.beds;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.game.world.WorldTime;
 
@@ -19,12 +19,12 @@ public final class SleepRules {
     private SleepRules() {}
 
     /** 这个维度床会不会爆炸（下界、末地）：会爆炸就不该点床，点了也无法事后补救。 */
-    public static boolean bedsExplodeHere(ClientLevel level) {
+    public static boolean bedsExplodeHere(Level level) {
         return !level.dimensionType().bedWorks();
     }
 
     /** 现在起还要等约多少分钟才能睡；现在就能睡返回 0。等多少刻的探查归世界时间规则管。 */
-    public static long minutesUntilSleepable(ClientLevel level) {
+    public static long minutesUntilSleepable(Level level) {
         long ticks = WorldTime.ticksUntilSleepable(level.getDayTime(),
                 level.dimensionType().hasFixedTime(),
                 level.getRainLevel(1.0F),

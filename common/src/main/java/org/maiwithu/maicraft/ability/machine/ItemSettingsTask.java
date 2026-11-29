@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -123,10 +122,10 @@ final class ItemSettingsTask extends PhasedTask<ItemSettingsTask.Phase> {
     // 列出身上每一件；只看就到此为止；要改就挑一件、核对设置项，已经对的不动。
     private Next<Phase> resolve() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return Next.fail(Problem.of(Problem.Kind.WRONG_TIME, "角色不在世界里，看不了身上的东西"));
         }
-        LocalPlayer self = current.localPlayer();
+        Player self = current.player();
         Optional<Integer> first = Optional.empty();
         for (int slot : slotsOf(self)) {
             ItemStack stack = stackAt(self, slot);
@@ -151,7 +150,7 @@ final class ItemSettingsTask extends PhasedTask<ItemSettingsTask.Phase> {
             return Next.fail(Problem.of(Problem.Kind.INVALID_PARAMETER, "第 " + changed + " 格不是 " + input.item()));
         }
         before = chosen.get().settings();
-        ItemStack target = stackAt(current.localPlayer(), changed);
+        ItemStack target = stackAt(current.player(), changed);
         List<String> unknown = input.settings().keySet().stream().filter(key -> !before.containsKey(key)).toList();
         if (!unknown.isEmpty()) {
             return Next.fail(Problem.of(Problem.Kind.INVALID_PARAMETER, input.item() + " 不认识这些设置项："
@@ -196,14 +195,14 @@ final class ItemSettingsTask extends PhasedTask<ItemSettingsTask.Phase> {
     // 主手那件是不是已经读得出要的每一项（同时把本地角色交给实现，便于核对背包产出或主手耗尽碎裂后的结果）。
     private boolean heldMatches() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return false;
-        LocalPlayer self = current.localPlayer();
+        if (current == null || current.player() == null) return false;
+        Player self = current.player();
         return heldMatches(input.item(), self.getMainHandItem(), self, settings, input.settings());
     }
 
     private Next<Phase> settle(Problem problem) {
         PlayerContext current = services.context().get();
-        LocalPlayer self = current == null ? null : current.localPlayer();
+        Player self = current == null ? null : current.player();
         ItemStack held = self == null ? ItemStack.EMPTY : self.getMainHandItem();
         Readback result = evaluateReadback(input.item(), held, self, self != null, settings, before, input.settings());
         applied.addAll(result.applied());
@@ -258,14 +257,14 @@ final class ItemSettingsTask extends PhasedTask<ItemSettingsTask.Phase> {
         return null;
     }
 
-    private static List<Integer> slotsOf(LocalPlayer self) {
+    private static List<Integer> slotsOf(Player self) {
         List<Integer> slots = new ArrayList<>();
         for (int slot = 0; slot < self.getInventory().items.size(); slot++) slots.add(slot);
         slots.add(OFFHAND);
         return slots;
     }
 
-    private static ItemStack stackAt(LocalPlayer self, int slot) {
+    private static ItemStack stackAt(Player self, int slot) {
         return slot == OFFHAND ? self.getOffhandItem() : self.getInventory().items.get(slot);
     }
 

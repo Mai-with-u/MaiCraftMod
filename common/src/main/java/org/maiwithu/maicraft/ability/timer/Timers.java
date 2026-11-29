@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.behavior.perception.ClientEnvironmentSight;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -90,8 +90,8 @@ public final class Timers {
 
     /** 每刻看一眼钟：到点的发事件并拿掉。人自己玩的时候也照样叫，计时是 LLM 自己的事，不因控制权换手断掉。 */
     public void tick(PlayerContext context) {
-        if (pending.isEmpty() || context == null || context.localPlayer() == null || context.level() == null) return;
-        ClientLevel level = context.level();
+        if (pending.isEmpty() || context == null || context.player() == null || context.gameLevel() == null) return;
+        Level level = context.gameLevel();
         fireDue(level.getGameTime(), ClientEnvironmentSight.timeText(level.getDayTime()));
     }
 

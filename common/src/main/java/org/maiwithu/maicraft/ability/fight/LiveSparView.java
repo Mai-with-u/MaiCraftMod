@@ -3,7 +3,6 @@ package org.maiwithu.maicraft.ability.fight;
 
 import java.util.Objects;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -37,22 +36,22 @@ public final class LiveSparView implements SparView {
     }
 
     @Override public Opponent find(TickContext context, Target target) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         if (me == null) return null;
         Entity found = null;
         if (target instanceof Target.Player named) {
-            found = me.clientLevel.players().stream().filter(other -> other != me
+            found = me.level().players().stream().filter(other -> other != me
                     && other.getGameProfile().getName().equalsIgnoreCase(named.name())).findFirst().orElse(null);
         } else if (target instanceof Target.Seen id) {
-            found = seen.gameEntityOf(id.id()).map(me.clientLevel::getEntity).orElse(null);
+            found = seen.gameEntityOf(id.id()).map(me.level()::getEntity).orElse(null);
         }
         if (!(found instanceof Player player) || player == me || player.isRemoved()) return null;
         return new Opponent(player.getId(), player.getUUID(), player.getGameProfile().getName());
     }
 
     @Override public Reading read(TickContext context, int entityId) {
-        LocalPlayer me = me(context);
-        Entity found = me == null ? null : me.clientLevel.getEntity(entityId);
+        Player me = me(context);
+        Entity found = me == null ? null : me.level().getEntity(entityId);
         if (!(found instanceof Player him) || him.isRemoved()) return null;
         double distance = me.distanceTo(him);
         boolean armed = weapon(him.getMainHandItem().getItem());
@@ -70,17 +69,17 @@ public final class LiveSparView implements SparView {
     }
 
     @Override public double myHealth(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me == null ? 0 : me.getHealth();
     }
 
     @Override public double myBlow(TickContext context) {
-        LocalPlayer me = me(context);
+        Player me = me(context);
         return me == null ? 0 : me.getAttributeValue(Attributes.ATTACK_DAMAGE) * CRITICAL;
     }
 
-    private static LocalPlayer me(TickContext context) {
+    private static Player me(TickContext context) {
         PlayerContext player = context == null ? null : context.player();
-        return player == null ? null : player.localPlayer();
+        return player == null ? null : player.player();
     }
 }

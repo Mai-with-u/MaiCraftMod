@@ -44,12 +44,12 @@ public final class LiveBoards implements FindsBoard {
     @Override public Found find(String seenId) {
         Scene current = scene.get();
         PlayerContext player = contexts.get();
-        if (current == null || player == null || player.level() == null) return new Found.Gone();
+        if (current == null || player == null || player.gameLevel() == null) return new Found.Gone();
         Optional<SeenRegistry.Entry> entry = current.seen().get(seenId);
         if (entry.isEmpty()) return new Found.Gone();
         WorldPosition position = entry.get().position();
         BlockPos at = new BlockPos(position.x(), position.y(), position.z());
-        BlockState state = player.level().getBlockState(at);
+        BlockState state = player.gameLevel().getBlockState(at);
         // 编号登记的那一格已经空了：棋盘被收起来了。
         if (state.isAir()) return new Found.Gone();
         for (GomokuBoards each : boards.get()) {

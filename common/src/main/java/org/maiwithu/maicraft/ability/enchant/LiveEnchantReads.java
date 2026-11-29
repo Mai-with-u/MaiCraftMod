@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.EnchantmentMenu;
 
@@ -27,7 +27,7 @@ final class LiveEnchantReads implements EnchantMenuFacts {
     }
 
     @Override public List<ItemFacts> carriedSlots() {
-        LocalPlayer player = player();
+        Player player = player();
         List<ItemFacts> slots = new ArrayList<>();
         if (player == null) return slots;
         // 只认主背包三十六格：附魔台界面的角色侧就是这三十六格，副手里的东西要先换开才装得进。
@@ -42,7 +42,7 @@ final class LiveEnchantReads implements EnchantMenuFacts {
     }
 
     @Override public Snapshot readMenu() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null || !(player.containerMenu instanceof EnchantmentMenu menu)) return null;
         int[] costs = new int[3];
         String[] clues = new String[3];
@@ -60,14 +60,14 @@ final class LiveEnchantReads implements EnchantMenuFacts {
     }
 
     /** 线索附魔的序号换算成注册 ID；-1 是没有线索的空档。 */
-    private String clueName(LocalPlayer player, int clueId) {
+    private String clueName(Player player, int clueId) {
         if (clueId < 0) return "";
         var holder = player.registryAccess().registryOrThrow(Registries.ENCHANTMENT).asHolderIdMap().byId(clueId);
         return holder == null ? "" : holder.unwrapKey().map(key -> key.location().toString()).orElse("");
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext context = contexts.get();
-        return context == null ? null : context.localPlayer();
+        return context == null ? null : context.player();
     }
 }

@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
@@ -75,7 +75,7 @@ final class LiveOthersThings implements UseSeams.OthersThings {
 
     @Override
     public boolean changesWorld(String heldItem, ResolvedTarget target) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return true;
         if (target.isEntity()) {
             Entity entity = level.getEntity(target.entityId());
@@ -115,7 +115,7 @@ final class LiveOthersThings implements UseSeams.OthersThings {
     }
 
     private boolean creatureSomeoneElses(Protection guard, ResolvedTarget target) {
-        ClientLevel level = level();
+        Level level = level();
         Entity entity = level == null ? null : level.getEntity(target.entityId());
         if (entity == null) return true;
         // 处境读不到按别人的算；玩家不是谁的东西，但对玩家用东西同样要点名；角色自己驯服的不算别人的。
@@ -277,7 +277,7 @@ final class LiveOthersThings implements UseSeams.OthersThings {
 
     // 目标格带上这一刻所在的维度：认家、问归属都按维度比，下界里和主世界家坐标重叠的格子不当成家。
     private WorldPosition cellOf(ResolvedTarget target) {
-        ClientLevel level = level();
+        Level level = level();
         String dimension = level == null ? null : level.dimension().location().toString();
         return new WorldPosition(target.cell().getX(), target.cell().getY(), target.cell().getZ(), dimension);
     }
@@ -287,8 +287,8 @@ final class LiveOthersThings implements UseSeams.OthersThings {
         return id != null && BuiltInRegistries.BLOCK.containsKey(id) ? target.typeId() : null;
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

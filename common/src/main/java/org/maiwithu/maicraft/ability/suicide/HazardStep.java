@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.ability.suicide;
 
 import java.util.Objects;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.navigation.GroundSteering;
@@ -53,7 +53,7 @@ final class HazardStep implements Action {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext current = context.get();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         if (player == null || current.input() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，迈不进去"));
         }
@@ -85,7 +85,7 @@ final class HazardStep implements Action {
         double dz = target.z - player.getZ();
         input.lookAt(player, new Vec3(target.x, player.getEyeY(), target.z));
         // 朝着那一格按键（不经寻路，不避岩浆与火）；按键用本刻的客户端刻号。
-        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, false), player.getYRot(), current.clientTick());
+        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, false), player.getYRot(), current.gameTick());
         return gained ? ActionStatus.progressed() : ActionStatus.running();
     }
 
@@ -105,8 +105,8 @@ final class HazardStep implements Action {
 
     private void release() {
         PlayerContext current = context.get();
-        if (current != null && current.input() != null && current.localPlayer() != null) {
-            current.input().halt(current.localPlayer());
+        if (current != null && current.input() != null && current.player() != null) {
+            current.input().halt(current.player());
         }
     }
 

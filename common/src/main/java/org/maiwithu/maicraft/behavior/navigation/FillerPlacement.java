@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -58,7 +58,7 @@ public final class FillerPlacement implements Action {
      * 能拿去垫的废料：和走路垫脚同一份先后（泥土、废石先，圆石最后），沙砾这类会往下掉的不要——垫在空洞上面会掉下去；
      * 预留的、正要用的留够数，只垫多出来的。
      */
-    public static List<String> carriedFillers(LocalPlayer self, ItemsToKeep keeps) {
+    public static List<String> carriedFillers(Player self, ItemsToKeep keeps) {
         Map<String, Integer> carried = new HashMap<>();
         for (ItemStack stack : self.getInventory().items) {
             if (!stack.isEmpty()) {

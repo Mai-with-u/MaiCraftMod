@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -73,7 +73,7 @@ final class LiveMenuLooks implements UseSeams.LooksInMenus {
     public Optional<UseSeams.MenuLook> opened(int menuBefore, BlockPos clickedCell, Direction clickedFace,
             String insertItem) {
         PlayerContext current = context.get();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         if (player == null || player.containerMenu == player.inventoryMenu
                 || player.containerMenu.containerId == menuBefore) {
             return Optional.empty();
@@ -301,7 +301,7 @@ final class LiveMenuLooks implements UseSeams.LooksInMenus {
                 }
                 session = ((MenuSession.Claim.Owned) claim).session();
             }
-            return switch (session.closeNow(channel, tick.player().clientTick())) {
+            return switch (session.closeNow(channel, tick.player().gameTick())) {
                 case MenuSession.Closing.Closed closed -> {
                     stage = Stage.DONE;
                     yield ActionStatus.done();

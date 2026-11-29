@@ -554,8 +554,8 @@ final class LightTask extends PhasedTask<LightTask.Phase> implements HandlesOwnL
 
     private BlockPos nearFeet(TickContext context) {
         var player = context.player();
-        if (player == null || player.localPlayer() == null) return center();
-        return player.localPlayer().blockPosition();
+        if (player == null || player.player() == null) return center();
+        return player.player().blockPosition();
     }
 
     private BlockPos center() {

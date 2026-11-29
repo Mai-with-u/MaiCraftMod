@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.ability.suicide;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -39,9 +39,9 @@ final class LiveSuicidePlayer implements SuicidePlayer {
         this.effects = Objects.requireNonNull(effects, "effects");
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
     @Override public boolean present() {
@@ -49,17 +49,17 @@ final class LiveSuicidePlayer implements SuicidePlayer {
     }
 
     @Override public boolean creative() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.isCreative();
     }
 
     @Override public boolean spectator() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.isSpectator();
     }
 
     @Override public boolean hardcore() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.level().getLevelData().isHardcore();
     }
 
@@ -73,17 +73,17 @@ final class LiveSuicidePlayer implements SuicidePlayer {
     }
 
     @Override public float health() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? 0 : player.getHealth();
     }
 
     @Override public Vec3 position() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? Vec3.ZERO : player.position();
     }
 
     @Override public BlockPos feet() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? BlockPos.ZERO : feetOf(player);
     }
 
@@ -91,22 +91,22 @@ final class LiveSuicidePlayer implements SuicidePlayer {
      * 寻死认的脚位：和寻路同一套算法。站在灵魂沙上人的 y 比上面那一格低 0.125，向下取整会读成灵魂沙本身，
      * 寻路早认为到了站位、这里却判没到，于是原地反复起步；走到站位、站进格子、被挤出格子都按这一格判断。
      */
-    static BlockPos feetOf(LocalPlayer player) {
+    static BlockPos feetOf(Player player) {
         return BlockPassability.playerFeet(player.level(), player.getX(), player.getY(), player.getZ());
     }
 
     @Override public boolean onGround() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.onGround();
     }
 
     @Override public boolean onFire() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.isOnFire();
     }
 
     @Override public FallDamage fall() {
-        LocalPlayer player = player();
+        Player player = player();
         // 不在世界里：当作摔不死（没法估），挑不出落差就是了。
         return player == null ? new FallDamage(20, 0, 3, 1, 0, 0, 0, 0, 0.08, 0, true)
                 : FallDamage.capture(player);
@@ -117,7 +117,7 @@ final class LiveSuicidePlayer implements SuicidePlayer {
     }
 
     @Override public boolean carries(String itemId) {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return false;
         ResourceLocation wanted = ResourceLocation.tryParse(itemId);
         Inventory inventory = player.getInventory();
@@ -128,7 +128,7 @@ final class LiveSuicidePlayer implements SuicidePlayer {
     }
 
     @Override public Optional<WornPiece> worn(GearSlotName slot) {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Optional.empty();
         ItemStack stack = player.getItemBySlot(ClientEquipmentView.vanillaSlot(slot));
         if (stack.isEmpty()) return Optional.empty();
@@ -137,12 +137,12 @@ final class LiveSuicidePlayer implements SuicidePlayer {
     }
 
     @Override public boolean holdsTotem(GearSlotName hand) {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.getItemBySlot(ClientEquipmentView.vanillaSlot(hand)).is(Items.TOTEM_OF_UNDYING);
     }
 
     @Override public int carriedSlotOf(WornPiece piece) {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null || !(piece.original() instanceof ItemStack original)) return -1;
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot <= LAST_CARRIED_SLOT; slot++) {

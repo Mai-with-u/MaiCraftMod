@@ -122,8 +122,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         this.context = Objects.requireNonNull(context, "context");
         this.nightRestReports = new NightRestReports(() -> {
             PlayerContext current = context.get();
-            return current == null || current.level() == null
-                    ? -1 : WorldTime.dayIndexOf(current.level().getDayTime());
+            return current == null || current.gameLevel() == null
+                    ? -1 : WorldTime.dayIndexOf(current.gameLevel().getDayTime());
         });
         // 找床也看世界记忆里自己睡过的床，躺下后记住这一张。
         this.beds = new LiveBedFinder(context, scans, protection, backpack, offhand, rememberedPlaces);
@@ -201,11 +201,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             }
         }
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return StepDecision.NOT_READY;
         }
         // 在下界、末地睡会爆炸：不尝试，直接结束并说明，不提问。
-        if (SleepRules.bedsExplodeHere(current.level())) {
+        if (SleepRules.bedsExplodeHere(current.gameLevel())) {
             return finished(TaskResult.builder(TaskResult.Status.FAILED, "睡不了：这个维度的床会爆炸")
                     .problem(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "这个维度的床会爆炸，睡不了", null))
                     .build());
@@ -217,7 +217,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return finished(sleptResult(slept.get()));
         }
         // 白天被叫去睡不干等：先把今晚的床备好，然后报告"现在睡不了"，天黑后夜间自动休息自己去睡。
-        if (!WorldTime.canAttemptSleep(current.level())) {
+        if (!WorldTime.canAttemptSleep(current.gameLevel())) {
             return decideForDaytime(step, current);
         }
         Optional<WorldPosition> area = bedArea(step.goal());
@@ -241,7 +241,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return StepDecision.NOT_READY;
         }
         daytimeEvaluatedAt.remove(step.goal());
-        long minutes = SleepRules.minutesUntilSleepable(current.level());
+        long minutes = SleepRules.minutesUntilSleepable(current.gameLevel());
         String notYet = "现在睡不了，约 " + minutes + " 分钟后可睡";
         boolean bedReady = beds.bedReady(step.tick());
         if (bedReady) {
@@ -367,7 +367,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     public Task nightRest(TickContext tick) {
         // 跨夜清黑名单：新的一夜，试过的床重新可试；日期读不出（角色不在）时保持原样。
         if (tick.player() != null) {
-            long day = WorldTime.dayIndexOf(tick.player().level().getDayTime());
+            long day = WorldTime.dayIndexOf(tick.player().gameLevel().getDayTime());
             if (day != nightTriedDayIndex) {
                 nightTriedDayIndex = day;
                 nightTriedBeds.clear();
@@ -375,8 +375,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         }
         return new NightRestTask(new SleepInput(null), currentPermissions(), beds, placer, obtain, approaches,
                 interactions::useBlock, actionBar, beds::carriedBed, collects, rememberedPlaces,
-                moment -> moment.player() != null && moment.player().localPlayer() != null
-                        && moment.player().localPlayer().isSleeping(),
+                moment -> moment.player() != null && moment.player().player() != null
+                        && moment.player().player().isSleeping(),
                 sleepWindow, nightTriedBeds, nightRestReports, interactions::getOutOfBed);
     }
 
@@ -395,7 +395,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return new GoalEstimate(Effort.READY, what, "当场改开关，不动手", null, GoalEstimate.SECONDS_STEP, List.of(), false);
         }
         PlayerContext current = context.get();
-        if (current != null && current.level() != null && SleepRules.bedsExplodeHere(current.level())) {
+        if (current != null && current.gameLevel() != null && SleepRules.bedsExplodeHere(current.gameLevel())) {
             return new GoalEstimate(Effort.BLOCKED, what, "这个维度的床会爆炸，睡不了", null, null, List.of(), false);
         }
         Optional<String> carried = beds.carriedBed();
@@ -434,8 +434,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return OptionalLong.of(step.tick().gameTick());
         }
         PlayerContext current = context.get();
-        if (current != null && current.level() != null) {
-            return OptionalLong.of(current.level().getGameTime());
+        if (current != null && current.gameLevel() != null) {
+            return OptionalLong.of(current.gameLevel().getGameTime());
         }
         return OptionalLong.empty();
     }

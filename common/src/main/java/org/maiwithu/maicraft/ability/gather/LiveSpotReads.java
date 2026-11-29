@@ -90,7 +90,7 @@ public final class LiveSpotReads implements ReadsSpot {
 
     private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     private static Block block(String blockTypeId) {

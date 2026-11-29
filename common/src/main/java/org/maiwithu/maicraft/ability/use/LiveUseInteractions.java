@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -88,10 +88,10 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
 
     @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign, boolean sneakUse) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，出不了手", null));
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         ItemStack handBefore = player.getMainHandItem().copy();
         UseSeams.ReadsWorld.Held held = handBefore.isEmpty() ? null : new UseSeams.ReadsWorld.Held(
                 BuiltInRegistries.ITEM.getKey(handBefore.getItem()).toString(), handBefore.getCount());
@@ -110,17 +110,17 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
             return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, null);
         }
         if (target.isEntity()) {
-            return onEntity(current.level(), player, target, held, gesture, menuBefore);
+            return onEntity(current.gameLevel(), player, target, held, gesture, menuBefore);
         }
         if (target.isSubWorld()) {
             return onSubWorldBlock(player, target, sneakUse, handBefore, held, gesture, menuBefore);
         }
-        return onBlock(current.level(), player, target, writesSign, sneakUse, handBefore, held, gesture, menuBefore);
+        return onBlock(current.gameLevel(), player, target, writesSign, sneakUse, handBefore, held, gesture, menuBefore);
     }
 
     // 对实体用：按编号找回当刻的它；算不算生效问全仓那一份右键生物的确认（手上变了、点开了界面、骑上去了、
     // 它坐下了、被驯服了、被收起来了……）。
-    private UseSeams.Built onEntity(ClientLevel level, LocalPlayer player, ResolvedTarget target,
+    private UseSeams.Built onEntity(Level level, Player player, ResolvedTarget target,
             UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
         Entity entity = level.getEntity(target.entityId());
         if (entity == null || entity.isRemoved()) {
@@ -133,7 +133,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
     }
 
     // 对方块用：写字只认编辑界面打开；其余按手势定点哪一格、效果落在哪一格、怎样算生效。
-    private UseSeams.Built onBlock(ClientLevel level, LocalPlayer player, ResolvedTarget target, boolean writesSign,
+    private UseSeams.Built onBlock(Level level, Player player, ResolvedTarget target, boolean writesSign,
             boolean sneakUse, ItemStack handBefore, UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture,
             int menuBefore) {
         BlockPos cell = target.cell();
@@ -210,7 +210,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
 
     // 对挂载在物理结构子世界上的方块用：从子世界地块读真实方块状态，经子世界第一人称现场（世界转头、局部发包）
     // 复用同一套 AimAndInteract 与确认流水线，透明支持坐垫骑乘、开关门、按钮与控制件右键。
-    private UseSeams.Built onSubWorldBlock(LocalPlayer player, ResolvedTarget target, boolean sneakUse,
+    private UseSeams.Built onSubWorldBlock(Player player, ResolvedTarget target, boolean sneakUse,
             ItemStack handBefore, UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
         SubWorldBlockAccess owner = null;
         SubWorldBlockAccess.SubWorldBlock block = null;
@@ -334,7 +334,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
     }
 
     // 出手前的目标周围事实：能当支撑面的邻居、自己有右键行为的邻居、上方是否敞开、能不能点着它本身、能否直倒流体。
-    private static ItemUseAim.Around aroundOf(ClientLevel level, LocalPlayer player, BlockPos cell, BlockState state,
+    private static ItemUseAim.Around aroundOf(Level level, Player player, BlockPos cell, BlockState state,
             boolean acceptsFluidDirectly) {
         Set<Direction> solid = new HashSet<>();
         Set<Direction> clickable = new HashSet<>();
@@ -354,7 +354,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
 
     // 目标正上方那一格：空着；压着什么，是不是一下就能打掉的野生草木（草木按种类认，种的、树苗不算；
     // 挖掘耗时为零才算一下打得掉）。
-    private static ItemUseAim.AboveCell aboveOf(ClientLevel level, BlockPos above) {
+    private static ItemUseAim.AboveCell aboveOf(Level level, BlockPos above) {
         BlockState state = level.getBlockState(above);
         if (state.isAir()) return ItemUseAim.AboveCell.OPEN;
         boolean oneHit = NaturalBlocks.wildPlant(state) && state.getDestroySpeed(level, above) == 0;

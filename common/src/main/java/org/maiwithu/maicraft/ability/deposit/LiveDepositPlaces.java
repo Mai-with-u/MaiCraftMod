@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,7 +49,7 @@ final class LiveDepositPlaces implements DepositSeams.FindsPlaces {
 
     @Override public Optional<String> blockIdAt(WorldPosition at) {
         PlayerContext current = contexts.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null || at == null) {
             return Optional.empty();
         }
@@ -69,6 +69,6 @@ final class LiveDepositPlaces implements DepositSeams.FindsPlaces {
 
     @Override public BlockPos feet() {
         PlayerContext current = contexts.get();
-        return current == null || current.localPlayer() == null ? null : current.localPlayer().blockPosition();
+        return current == null || current.player() == null ? null : current.player().blockPosition();
     }
 }

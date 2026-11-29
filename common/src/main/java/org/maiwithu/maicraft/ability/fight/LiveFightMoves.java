@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -136,7 +136,7 @@ public final class LiveFightMoves implements FightMoves {
     // 经验：客户端收到的等级与总点数（服务器同步过来的）。
     @Override
     public Experience experience(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self == null ? null : new Experience(self.experienceLevel, self.totalExperience);
     }
 
@@ -144,15 +144,15 @@ public final class LiveFightMoves implements FightMoves {
 
     @Override
     public long dropCursor(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self == null || confirmations == null ? 0 : confirmations.cursor(self);
     }
 
     @Override
     public Set<Integer> dropsLyingBefore(TickContext context, long cursor) {
         // 身边的掉落物里，开打前就躺着的：按服务器新增掉落的序号认，比开打早的不是这一仗带出来的。
-        ClientLevel level = level(context);
-        var self = context.player() == null ? null : context.player().localPlayer();
+        Level level = level(context);
+        var self = context.player() == null ? null : context.player().player();
         Set<Integer> before = new HashSet<>();
         if (level == null || self == null) return before;
         for (int id : drops.nearby()) {
@@ -172,7 +172,7 @@ public final class LiveFightMoves implements FightMoves {
     @Override
     public List<Gained> pickedUpSince(TickContext context, long cursor) {
         // 服务器说本玩家收了、而且是开打之后才冒出来的才算这一仗的战利品：路过顺手捡到的旧东西不算。
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         List<Gained> gained = new ArrayList<>();
         if (self == null || confirmations == null) return gained;
         for (DropConfirmations.Pickup pickup : confirmations.pickups(self, cursor)) {
@@ -183,7 +183,7 @@ public final class LiveFightMoves implements FightMoves {
         return gained;
     }
 
-    private static ClientLevel level(TickContext context) {
+    private static Level level(TickContext context) {
         var player = context.player();
         return player == null ? null : player.level();
     }

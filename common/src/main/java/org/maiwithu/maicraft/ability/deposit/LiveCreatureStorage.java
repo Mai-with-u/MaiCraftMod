@@ -48,8 +48,8 @@ final class LiveCreatureStorage implements DepositSeams.CreatureStorage {
     @Override public Optional<Creature> creature(String seenId) {
         Scene current = scene.get();
         PlayerContext player = contexts.get();
-        if (current == null || player == null || player.level() == null) return Optional.empty();
-        return current.seen().entityIn(player.level(), seenId)
+        if (current == null || player == null || player.gameLevel() == null) return Optional.empty();
+        return current.seen().entityIn(player.gameLevel(), seenId)
                 .map(entity -> new Creature(entity.getId(),
                         BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
                         WorldPosition.here(entity.getBlockX(), entity.getBlockY(), entity.getBlockZ()),
@@ -59,7 +59,7 @@ final class LiveCreatureStorage implements DepositSeams.CreatureStorage {
     @Override public StoresInContainer.Parts parts(int entityId) {
         // 马、驴、骡、羊驼右键是骑上去，潜行右键才开它的物品栏（原版游戏事实）；运输矿车、女仆直接右键就开。
         PlayerContext player = contexts.get();
-        Entity entity = player == null || player.level() == null ? null : player.level().getEntity(entityId);
+        Entity entity = player == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         boolean sneak = entity instanceof AbstractHorse;
         return new StoresInContainer.Parts((cell, permissions) -> ClientMenuOpening.ofEntity(entityId, sneak,
                 permissions, layouts, close, interactions, toMainhand, sneaks, contexts), null);

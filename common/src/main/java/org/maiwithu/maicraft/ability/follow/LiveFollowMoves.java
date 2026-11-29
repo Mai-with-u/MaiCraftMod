@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -68,7 +68,7 @@ public final class LiveFollowMoves implements FollowMoves {
     @Override
     public void lookAt(TickContext context, Vec3 point) {
         PlayerContext player = context.player();
-        LocalPlayer me = player.localPlayer();
+        Player me = player.player();
         if (me == null || player.input() == null) return;
         Vec3 eye = me.getEyePosition();
         double dx = point.x - eye.x;
@@ -78,12 +78,12 @@ public final class LiveFollowMoves implements FollowMoves {
         if (flat < 0.2) return;
         float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
-        player.input().requestNavigationLook(yaw, pitch, player.clientTick());
+        player.input().requestNavigationLook(yaw, pitch, player.gameTick());
     }
 
     @Override
     public Optional<Action> rideAlong(TickContext context, int vehicleId, Permissions permissions) {
-        Entity vehicle = context.player().level().getEntity(vehicleId);
+        Entity vehicle = context.player().gameLevel().getEntity(vehicleId);
         if (vehicle == null) return Optional.empty();
         for (RideAlong ride : rides) {
             Optional<Action> board = ride.board(context.player(), vehicle, permissions);

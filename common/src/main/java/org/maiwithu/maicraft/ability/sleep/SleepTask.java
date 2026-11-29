@@ -189,7 +189,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
 
     // 选床：会爆炸的维度不试；扫描没扫完不能当成"没有"；选中的床排除试过的，按近到远拿第一张。
     private Next<Phase> chooseBed(TickContext context) {
-        if (context.player() != null && SleepRules.bedsExplodeHere(context.player().level())) {
+        if (context.player() != null && SleepRules.bedsExplodeHere(context.player().gameLevel())) {
             // 下界、末地的床一点就炸，无法事后补救：直接结束并说明，不提问。
             return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "这个维度的床会爆炸，睡不了", null));
         }
@@ -370,7 +370,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
 
             @Override
             public Verdict observe(PlayerContext context) {
-                if (context.localPlayer().isSleeping()) {
+                if (context.player().isSleeping()) {
                     return Verdict.APPLIED;
                 }
                 // 原版不让睡时人不会躺下，只在动作栏说一句为什么：认出这句就判没生效，走换站位、换床的分流，
@@ -382,7 +382,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
                     return Verdict.NOT_APPLIED;
                 }
                 lastSeen = now;
-                long day = WorldTime.dayIndexOf(context.level().getDayTime());
+                long day = WorldTime.dayIndexOf(context.gameLevel().getDayTime());
                 if (dayAtClick == null) {
                     dayAtClick = day;
                 } else if (day != dayAtClick) {

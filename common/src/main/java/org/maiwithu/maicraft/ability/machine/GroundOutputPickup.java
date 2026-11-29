@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -80,21 +80,21 @@ final class GroundOutputPickup implements OutputLook {
 
     // 那一块地上还躺着、这一趟没放下过的要的东西里，离角色最近的一件。
     private Optional<ItemEntity> nearest() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Optional.empty();
         return drops().stream().filter(drop -> !skipped.contains(drop.getId()))
                 .min(Comparator.comparingDouble(drop -> drop.distanceToSqr(player)));
     }
 
     private List<ItemEntity> drops() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return List.of();
-        return player.clientLevel.getEntitiesOfClass(ItemEntity.class, area,
+        return player.level().getEntitiesOfClass(ItemEntity.class, area,
                 drop -> drop.isAlive() && idOf(drop.getItem()).equals(itemId));
     }
 
     private int carried() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return 0;
         var inventory = player.getInventory();
         int total = 0;
@@ -105,9 +105,9 @@ final class GroundOutputPickup implements OutputLook {
         return total;
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = contexts.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
     private static String idOf(ItemStack stack) {

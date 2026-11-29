@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 /**
@@ -13,9 +13,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
  */
 public final class ClientEffectReads implements ReadsEffects {
 
-    private final LocalPlayer player;
+    private final Player player;
 
-    public ClientEffectReads(LocalPlayer player) {
+    public ClientEffectReads(Player player) {
         this.player = Objects.requireNonNull(player, "player");
     }
 

@@ -87,7 +87,7 @@ public final class EnchantModule implements AbilityModule {
 
     @Override public StepDecision decide(StepContext step) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return StepDecision.NOT_READY;
         }
         // 参数校验一次报全由入口做过；这里只拦注册表里没有的物品与标签，写岔了的名字当下就说清。

@@ -8,8 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
@@ -29,6 +28,7 @@ import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 跟随目标视图的生产实现：观察登记把观察编号换回游戏实体，玩家按名字找；锁定后记下 UUID，之后逐刻按 UUID 认人。
@@ -48,7 +48,7 @@ public final class LiveFollowView implements FollowView {
     private String lockedType;
     private boolean lockedPlayer;
     /** 上一刻的角色身体与当时是不是泡在水里：重生换身体后回头核对旧身体是不是死在水里。 */
-    private LocalPlayer lastSelf;
+    private Player lastSelf;
     private Vec3 lastSelfPos;
     private String lastSelfDimension;
     private boolean lastSelfInWater;
@@ -59,7 +59,7 @@ public final class LiveFollowView implements FollowView {
 
     @Override
     public Locked lock(TickContext context, Target target) {
-        LocalPlayer self = context.player().localPlayer();
+        Player self = context.player().player();
         Entity found = null;
         if (target instanceof Target.Player player) {
             found = findPlayer(context, player.name());
@@ -89,8 +89,8 @@ public final class LiveFollowView implements FollowView {
         if (him == null) {
             return null;
         }
-        LocalPlayer self = context.player().localPlayer();
-        ClientLevel level = level(context);
+        Player self = context.player().player();
+        Level level = level(context);
         BlockPos ground = GroundBelow.of(him.blockPosition(), him.onGround(), new GroundBelow.Cells() {
             @Override public boolean standsOn(BlockPos cell) {
                 return level.isLoaded(cell) && BlockPassability.canWalkOn(level, cell);
@@ -124,7 +124,7 @@ public final class LiveFollowView implements FollowView {
     @Override
     public Optional<BlockPos> asideSpot(TickContext context, Sighting him, double headingX, double headingZ,
                                         int distance) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return AsideSpot.choose(him.me(), him.feet(), headingX, headingZ, distance,
                 cell -> level.isLoaded(cell) && BlockPassability.isDryStandable(level, cell));
     }
@@ -132,8 +132,8 @@ public final class LiveFollowView implements FollowView {
     @Override
     public Optional<DangerousWater.Hazard> waterHazard(TickContext context, Sighting him) {
         if (him == null) return Optional.empty();
-        LocalPlayer self = context.player().localPlayer();
-        ClientLevel level = level(context);
+        Player self = context.player().player();
+        Level level = level(context);
         boolean meInWater = inWater(level, self);
         boolean himInWater = inWaterAt(level, him.feet());
         List<DangerousWater.WaterThreat> threats = collectWaterThreats(level, self, him.feet());
@@ -143,16 +143,16 @@ public final class LiveFollowView implements FollowView {
 
     @Override
     public Optional<BlockPos> shoreWaitSpot(TickContext context, Sighting him, DangerousWater.Hazard hazard) {
-        ClientLevel level = level(context);
-        LocalPlayer self = context.player().localPlayer();
+        Level level = level(context);
+        Player self = context.player().player();
         return DangerousWater.chooseShoreSpot(self.position(), him == null ? null : him.feet(), hazard,
                 cell -> level.isLoaded(cell) && BlockPassability.isDryStandable(level, cell));
     }
 
     // 记录角色在水里遇害：包括死的那一刻恰好读到，以及死亡期间停摆、重生换了新身体后回头发现上一个身体死在水里。
     private void noteSelfWaterDeath(TickContext context) {
-        LocalPlayer self = context.player().localPlayer();
-        ClientLevel level = level(context);
+        Player self = context.player().player();
+        Level level = level(context);
         if (lastSelf != null && lastSelf != self && lastSelf.isDeadOrDying() && lastSelfInWater) {
             dangerousWater.recordCasualty(lastSelfDimension, lastSelfPos, context.gameTick());
         }
@@ -167,7 +167,7 @@ public final class LiveFollowView implements FollowView {
     }
 
     // 收集角色与被跟对象周围泡在水里的敌对生物，按实体编号去重。
-    private static List<DangerousWater.WaterThreat> collectWaterThreats(ClientLevel level, LocalPlayer self,
+    private static List<DangerousWater.WaterThreat> collectWaterThreats(Level level, Player self,
                                                                         Vec3 himFeet) {
         Map<Integer, DangerousWater.WaterThreat> byId = new LinkedHashMap<>();
         for (Mob mob : level.getEntitiesOfClass(Mob.class,
@@ -184,11 +184,11 @@ public final class LiveFollowView implements FollowView {
         return new ArrayList<>(byId.values());
     }
 
-    private static boolean inWater(ClientLevel level, Entity entity) {
+    private static boolean inWater(Level level, Entity entity) {
         return entity.isInWaterOrBubble() || inWaterAt(level, entity.position());
     }
 
-    private static boolean inWaterAt(ClientLevel level, Vec3 pos) {
+    private static boolean inWaterAt(Level level, Vec3 pos) {
         BlockPos cell = BlockPos.containing(pos);
         return level.isLoaded(cell) && BlockPassability.isWater(level, cell);
     }
@@ -200,21 +200,21 @@ public final class LiveFollowView implements FollowView {
     // 先按记下的编号找，UUID 对得上才算；对不上或编号没了，按 UUID 在当前世界里重新找（重生、换维度回来编号会变）。
     private Entity find(TickContext context) {
         if (lockedUuid == null) return null;
-        ClientLevel level = level(context);
+        Level level = level(context);
         Entity entity = lockedEntityId < 0 ? null : level.getEntity(lockedEntityId);
         if (entity == null || entity.isRemoved() || !lockedUuid.equals(entity.getUUID())) {
             entity = byUuid(level);
         }
-        if (entity == null || entity == context.player().localPlayer()) return null;
+        if (entity == null || entity == context.player().player()) return null;
         lockedEntityId = entity.getId();
         return entity;
     }
 
-    private Entity byUuid(ClientLevel level) {
+    private Entity byUuid(Level level) {
         if (lockedPlayer) {
             return level.getPlayerByUUID(lockedUuid);
         }
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             if (lockedUuid.equals(entity.getUUID()) && !entity.isRemoved()) {
                 // 类型也要一样：UUID 撞上别的东西的事不该发生，发生了也不跟。
                 return typeOf(entity).equals(lockedType) ? entity : null;
@@ -233,7 +233,7 @@ public final class LiveFollowView implements FollowView {
     }
 
     // 他身子沾着的传送门：脚下或头那一格是活的下界门、末地门。他在门里站够了就会从这个世界消失。
-    private static String portalAt(ClientLevel level, Entity him) {
+    private static String portalAt(Level level, Entity him) {
         for (BlockPos cell : new BlockPos[] {him.blockPosition(), him.blockPosition().above()}) {
             if (!level.isLoaded(cell)) continue;
             BlockState state = level.getBlockState(cell);
@@ -246,7 +246,7 @@ public final class LiveFollowView implements FollowView {
 
     // 他在跟敌对生物打：身边 6 格内有活着的敌对生物，且他刚挨了打、刚挥了手、或那只刚挨了打。
     // 客户端看不到怪在盯谁，只能从挨打与挥手的动静判断；路过的怪不算。
-    private static boolean inFight(ClientLevel level, Entity him) {
+    private static boolean inFight(Level level, Entity him) {
         if (!(him instanceof LivingEntity living)) return false;
         boolean busy = living.hurtTime > 0 || living.swinging;
         for (Mob mob : level.getEntitiesOfClass(Mob.class, him.getBoundingBox().inflate(FIGHT_RADIUS),
@@ -260,8 +260,8 @@ public final class LiveFollowView implements FollowView {
         return EntityType.getKey(entity.getType()).toString();
     }
 
-    private static ClientLevel level(TickContext context) {
-        return context.player().level();
+    private static Level level(TickContext context) {
+        return context.player().gameLevel();
     }
 
     private static WorldPosition positionOf(Entity entity) {
@@ -271,7 +271,7 @@ public final class LiveFollowView implements FollowView {
     }
 
     // 方位只求"最后一次在哪看到"够用：按相对位置给东、西、南、北或身边，不追求精确罗盘。
-    private static String directionOf(LocalPlayer self, Entity entity) {
+    private static String directionOf(Player self, Entity entity) {
         double dx = entity.getX() - self.getX();
         double dz = entity.getZ() - self.getZ();
         if (Math.abs(dx) < 1.0 && Math.abs(dz) < 1.0) {

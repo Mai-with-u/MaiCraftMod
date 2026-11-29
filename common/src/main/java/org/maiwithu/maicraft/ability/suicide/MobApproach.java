@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.ability.suicide;
 
 import java.util.Objects;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -59,7 +59,7 @@ final class MobApproach implements Action {
             return ActionStatus.running();
         }
         PlayerContext current = context.get();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         if (player == null || current.input() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，靠不过去"));
         }
@@ -87,7 +87,7 @@ final class MobApproach implements Action {
         double dz = at.z - player.getZ();
         boolean jump = player.horizontalCollision && player.onGround();
         input.lookAt(player, new Vec3(at.x, player.getEyeY(), at.z));
-        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(), current.clientTick());
+        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(), current.gameTick());
         return ActionStatus.running();
     }
 
@@ -149,8 +149,8 @@ final class MobApproach implements Action {
 
     private void release() {
         PlayerContext current = context.get();
-        if (current != null && current.input() != null && current.localPlayer() != null) {
-            current.input().halt(current.localPlayer());
+        if (current != null && current.input() != null && current.player() != null) {
+            current.input().halt(current.player());
         }
     }
 
