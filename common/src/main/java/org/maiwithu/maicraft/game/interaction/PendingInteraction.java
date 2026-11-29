@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
@@ -17,7 +17,7 @@ public final class PendingInteraction {
     private final UUID id = UUID.randomUUID();
     private final Kind kind;
     /** 提交时的角色对象；换了玩家对象（重生、换世界）后旧提交的结果不再可信。 */
-    private final LocalPlayer submittedPlayer;
+    private final Player submittedPlayer;
     private final long submittedTick;
     private final long deadlineTick;
     private final int stableTicksRequired;
@@ -49,12 +49,12 @@ public final class PendingInteraction {
             InteractionConfirmation confirmation,
             BlockPos breakTarget,
             Direction breakFace) {
-        // 期限按客户端的动作刻计算；保存提交时的角色对象，不能把旧玩家的点击结果用到新玩家身上。
+        // 期限按游戏动作刻计算；保存提交时的双端角色对象，不能把旧玩家的点击结果用到新玩家身上。
         if (timeoutTicks < 1) throw new IllegalArgumentException("等确认的期限至少要 1 刻");
         if (stableTicksRequired < 1) throw new IllegalArgumentException("连续稳定的刻数至少要 1 刻");
         this.kind = kind;
-        this.submittedPlayer = context.localPlayer();
-        this.submittedTick = context.clientTick();
+        this.submittedPlayer = context.player();
+        this.submittedTick = context.gameTick();
         this.deadlineTick = Math.addExact(submittedTick, timeoutTicks);
         this.stableTicksRequired = stableTicksRequired;
         this.confirmation = confirmation;
@@ -90,7 +90,7 @@ public final class PendingInteraction {
     BlockPos breakTarget() { return breakTarget; }
     Direction breakFace() { return breakFace; }
     long lastNativeTick() { return lastNativeTick; }
-    boolean fromSamePlayer(PlayerContext context) { return submittedPlayer == context.localPlayer(); }
+    boolean fromSamePlayer(PlayerContext context) { return submittedPlayer == context.player(); }
     void nativeAdvanced(long tick) { lastNativeTick = tick; }
     void resetStable(long tickRevision) {
         // 条件没满足时重置稳定计数，同一刻重复查询不会重复计数或重置。

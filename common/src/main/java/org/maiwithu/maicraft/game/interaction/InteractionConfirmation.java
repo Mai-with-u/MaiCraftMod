@@ -4,15 +4,14 @@ package org.maiwithu.maicraft.game.interaction;
 import java.util.Arrays;
 import java.util.function.Function;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,8 +59,9 @@ public interface InteractionConfirmation {
         // 挖掉目标后通常变空气；含水方块被挖掉留下原液体也算符合预期。
         BlockPos frozen = target.immutable();
         return context -> {
-            if (!context.level().isLoaded(frozen)) return Verdict.PENDING;
-            return breakReplacementVerdict(before, context.level().getBlockState(frozen));
+            Level level = context.gameLevel();
+            if (level == null || !level.isLoaded(frozen)) return Verdict.PENDING;
+            return breakReplacementVerdict(before, level.getBlockState(frozen));
         };
     }
 
@@ -78,8 +78,9 @@ public interface InteractionConfirmation {
         // 变成期望状态算匹配，还是原样继续等，变成第三种状态则报告不一致；读到的世界也可能包含本地预测。
         BlockPos frozen = target.immutable();
         return context -> {
-            if (!context.level().isLoaded(frozen)) return Verdict.PENDING;
-            BlockState live = context.level().getBlockState(frozen);
+            Level level = context.gameLevel();
+            if (level == null || !level.isLoaded(frozen)) return Verdict.PENDING;
+            BlockState live = level.getBlockState(frozen);
             if (live.equals(expected)) return Verdict.APPLIED;
             if (live.equals(before)) return Verdict.PENDING;
             return Verdict.DIVERGED;
@@ -89,9 +90,12 @@ public interface InteractionConfirmation {
     public static InteractionConfirmation blockChanged(BlockPos target, BlockState before) {
         // 这里只检查“变过了”，并不证明变成了哪种指定效果，需要精确结果的调用方不能只用这一项。
         BlockPos frozen = target.immutable();
-        return context -> !context.level().isLoaded(frozen)
-                ? Verdict.PENDING
-                : context.level().getBlockState(frozen).equals(before) ? Verdict.PENDING : Verdict.APPLIED;
+        return context -> {
+            Level level = context.gameLevel();
+            return level == null || !level.isLoaded(frozen)
+                    ? Verdict.PENDING
+                    : level.getBlockState(frozen).equals(before) ? Verdict.PENDING : Verdict.APPLIED;
+        };
     }
 
     /**
@@ -101,8 +105,11 @@ public interface InteractionConfirmation {
      */
     public static InteractionConfirmation blockChangedNotAir(BlockPos target, BlockState before) {
         BlockPos frozen = target.immutable();
-        return context -> !context.level().isLoaded(frozen) ? Verdict.PENDING
-                : brushedRevealVerdict(before, context.level().getBlockState(frozen));
+        return context -> {
+            Level level = context.gameLevel();
+            return level == null || !level.isLoaded(frozen) ? Verdict.PENDING
+                    : brushedRevealVerdict(before, level.getBlockState(frozen));
+        };
     }
 
     /** 刷完判定的判定表（离线可测）：变了且不是变成空气才算刷完。 */
@@ -111,7 +118,7 @@ public interface InteractionConfirmation {
     }
 
     public static InteractionConfirmation menuChanged(int beforeContainerId) {
-        return context -> context.localPlayer().containerMenu.containerId == beforeContainerId
+        return context -> context.player().containerMenu.containerId == beforeContainerId
                 ? Verdict.PENDING : Verdict.APPLIED;
     }
 
@@ -120,11 +127,7 @@ public interface InteractionConfirmation {
      * 编辑屏出现本身就是这次点击已生效的客户端权威事实。
      */
     public static InteractionConfirmation signEditorScreenOpened() {
-        return context -> {
-            Minecraft minecraft = Minecraft.getInstance();
-            return minecraft != null && minecraft.screen instanceof AbstractSignEditScreen
-                    ? Verdict.APPLIED : Verdict.PENDING;
-        };
+        return context -> ClientSignEditorScreen.isOpen() ? Verdict.APPLIED : Verdict.PENDING;
     }
 
     /**
@@ -134,8 +137,11 @@ public interface InteractionConfirmation {
      */
     public static InteractionConfirmation ignitionWorldEffect(BlockPos cell) {
         BlockPos frozen = cell.immutable();
-        return context -> !context.level().isLoaded(frozen) ? Verdict.PENDING
-                : ignitionEffect(context.level().getBlockState(frozen)) ? Verdict.APPLIED : Verdict.PENDING;
+        return context -> {
+            Level level = context.gameLevel();
+            return level == null || !level.isLoaded(frozen) ? Verdict.PENDING
+                    : ignitionEffect(level.getBlockState(frozen)) ? Verdict.APPLIED : Verdict.PENDING;
+        };
     }
 
     /** 火与传送门方块共用同一判定口径；点击确认与点火检查都引用它，避免两处各认一半。 */
@@ -151,14 +157,14 @@ public interface InteractionConfirmation {
     public static InteractionConfirmation ridingOn(Entity vehicle) {
         int id = vehicle.getId();
         return context -> {
-            Entity riding = context.localPlayer().getVehicle();
+            Entity riding = context.player().getVehicle();
             return riding != null && riding.getId() == id ? Verdict.APPLIED : Verdict.PENDING;
         };
     }
 
     public static InteractionConfirmation heldItemChanged(InteractionHand hand, ItemStack before) {
         ItemStack frozen = before.copy();
-        return context -> sameStack(context.localPlayer().getItemInHand(hand), frozen)
+        return context -> sameStack(context.player().getItemInHand(hand), frozen)
                 ? Verdict.PENDING : Verdict.APPLIED;
     }
 
@@ -166,10 +172,11 @@ public interface InteractionConfirmation {
         // 比较指定物品栏格的种类、附加属性和数量；槽位不存在说明原上下文已经不适用。
         ItemStack frozen = expected.copy();
         return context -> {
-            if (slot < 0 || slot >= context.localPlayer().getInventory().getContainerSize()) {
+            Player player = context.player();
+            if (slot < 0 || slot >= player.getInventory().getContainerSize()) {
                 return Verdict.DIVERGED;
             }
-            return sameStack(context.localPlayer().getInventory().getItem(slot), frozen)
+            return sameStack(player.getInventory().getItem(slot), frozen)
                     ? Verdict.APPLIED : Verdict.PENDING;
         };
     }
@@ -189,7 +196,8 @@ public interface InteractionConfirmation {
         int hurtBefore = body instanceof LivingEntity living ? living.hurtTime : 0;
         return context -> {
             // 目标实体不在了分不清是这次打死的还是别的原因，维持等待由超期如实收场。
-            if (!(context.level().getEntity(id) instanceof LivingEntity living)) return Verdict.PENDING;
+            Level level = context.gameLevel();
+            if (level == null || !(level.getEntity(id) instanceof LivingEntity living)) return Verdict.PENDING;
             return strikeVerdict(living.isAlive(), living.getHealth(), health,
                     living.hurtTime, hurtBefore, attacker.getAttackStrengthScale(0.0f));
         };
@@ -265,12 +273,12 @@ public interface InteractionConfirmation {
     }
 
     public static InteractionConfirmation itemUseStopped() {
-        return context -> context.localPlayer().isUsingItem() ? Verdict.PENDING : Verdict.APPLIED;
+        return context -> context.player().isUsingItem() ? Verdict.PENDING : Verdict.APPLIED;
     }
 
     public static InteractionConfirmation hotbarSelected(int slot) {
-        // 只检查客户端当前选中的快捷栏编号；selectHotbar 自己会先设置这个本地字段，不是读取服务器确认包。
-        return context -> context.localPlayer().getInventory().selected == slot
+        // 检查角色当前选中的快捷栏编号；两端实现共用这一份确认条件。
+        return context -> context.player().getInventory().selected == slot
                 ? Verdict.APPLIED : Verdict.NOT_APPLIED;
     }
 
