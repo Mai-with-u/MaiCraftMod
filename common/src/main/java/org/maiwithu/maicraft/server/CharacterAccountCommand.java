@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -17,20 +18,34 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.OnlineState;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.SessionSummary;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.SleepMode;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.SleepRequest;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.SleepResult;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.SleepStatus;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.StatusSnapshot;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeRequest;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeResult;
+import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeStatus;
 
 /**
- * 角色账号命令：服主在游戏里或服务器控制台用 /mai 管角色账号名单，不用改配置文件、不用重启服务器。
+ * 角色账号与服务端角色运维命令：服主在游戏里或服务器控制台用 /mai 管角色账号名单与服务端角色，不用改配置文件、不用重启服务器。
  *
  * <pre>
- * /mai &lt;玩家&gt;          把这个号加进名单
- * /mai remove &lt;玩家&gt;   撤掉
- * /mai list            看名单
+ * /mai &lt;玩家&gt;              把这个号加进名单
+ * /mai remove &lt;玩家&gt;       撤掉
+ * /mai list                看名单
+ * /mai bot status          查看服务端角色在线态与状态
+ * /mai bot wake [原因]     唤醒服务端角色上线
+ * /mai bot sleep [force]   让服务端角色休眠下线
  * </pre>
  *
  * <p>要 3 级权限，和原版 /whitelist 一样。改完当场写回服务端配置；这个玩家在线就当场生效：
  * 加进来的客户端自动重新握手，撤掉的服务端链路当场断开。认得出这个号的 UUID（在线或服务器见过）就记 UUID，改名也认；
  * 认不出按名字记。
- * 角色自己发不了 /mai：聊天能力把它和 /maicraft 一起留给人。叫 remove、list 的玩家要按 UUID 加。
+ * 角色自己发不了 /mai：聊天能力把它和 /maicraft 一起留给人。叫 remove、list、bot 的玩家要按 UUID 加。
  */
 public final class CharacterAccountCommand {
 
@@ -42,13 +57,26 @@ public final class CharacterAccountCommand {
     private CharacterAccountCommand() {}
 
     /**
-     * 登记 /mai。
+     * 登记 /mai（不挂服务端角色控制宿主时，/mai bot 子命令会如实提示服务端角色未启用）。
      *
      * @param accounts         角色账号名单
      * @param admissionChanged 名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
      */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CharacterAccounts accounts,
                                 Consumer<ServerPlayer> admissionChanged) {
+        register(dispatcher, accounts, admissionChanged, null);
+    }
+
+    /**
+     * 登记 /mai 与 /mai bot status|wake|sleep（全部需要 3 级权限）。
+     *
+     * @param accounts         角色账号名单
+     * @param admissionChanged 名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
+     * @param botControl       服务端角色控制宿主；为空或未启用时，/mai bot 子命令如实提示未启用
+     */
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CharacterAccounts accounts,
+                                Consumer<ServerPlayer> admissionChanged, ServerBotControlHost botControl) {
+        // /mai 下的名单管理与 /mai bot 运维子命令共用 3 级管理员权限门槛。
         dispatcher.register(Commands.literal(ROOT)
                 .requires(source -> source.hasPermission(PERMISSION_LEVEL))
                 .then(Commands.literal("list").executes(context -> list(context.getSource(), accounts)))
@@ -57,6 +85,19 @@ public final class CharacterAccountCommand {
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                         listedNames(context.getSource().getServer(), accounts), builder))
                                 .executes(context -> remove(context, accounts, admissionChanged))))
+                .then(Commands.literal("bot")
+                        .then(Commands.literal("status").executes(context -> botStatus(context.getSource(), botControl)))
+                        .then(Commands.literal("wake")
+                                .executes(context -> botWake(context.getSource(), botControl, "服主命令唤醒"))
+                                .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                        .executes(context -> botWake(context.getSource(), botControl,
+                                                StringArgumentType.getString(context, "reason")))))
+                        .then(Commands.literal("sleep")
+                                .executes(context -> botSleep(context.getSource(), botControl, SleepMode.GRACEFUL))
+                                .then(Commands.literal("graceful")
+                                        .executes(context -> botSleep(context.getSource(), botControl, SleepMode.GRACEFUL)))
+                                .then(Commands.literal("force")
+                                        .executes(context -> botSleep(context.getSource(), botControl, SleepMode.FORCE)))))
                 .then(Commands.argument("player", StringArgumentType.word())
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                 context.getSource().getServer().getPlayerNames(), builder))
@@ -141,5 +182,77 @@ public final class CharacterAccountCommand {
     private static Optional<UUID> knownId(MinecraftServer server, String name) {
         GameProfileCache profiles = server.getProfileCache();
         return profiles == null ? Optional.empty() : profiles.get(name).map(GameProfile::getId);
+    }
+
+    // 查看服务端角色状态：未启用时如实提示，不假装在线或报错崩溃。
+    private static int botStatus(CommandSourceStack source, ServerBotControlHost botControl) {
+        if (!requireEnabledBot(source, botControl)) return 0;
+        StatusSnapshot snapshot = botControl.status();
+        StringBuilder message = new StringBuilder("服务端角色状态：").append(describeOnlineState(snapshot.onlineState()));
+        if (snapshot.dimension() != null && snapshot.position() != null) {
+            message.append(String.format(Locale.ROOT, "，位置 %s (%.1f, %.1f, %.1f)",
+                    snapshot.dimension(), snapshot.position().x(), snapshot.position().y(), snapshot.position().z()));
+        }
+        if (snapshot.activeGoalSummary() != null && !snapshot.activeGoalSummary().isBlank()) {
+            message.append("，当前目标：").append(snapshot.activeGoalSummary());
+        }
+        message.append(String.format(Locale.ROOT, "，当前 TPS %.1f", snapshot.currentTps()));
+        source.sendSuccess(() -> Component.literal(message.toString()), false);
+        return 1;
+    }
+
+    // 服主手动唤醒服务端角色：未启用或被在线态/安全策略拒绝时如实回报原因。
+    private static int botWake(CommandSourceStack source, ServerBotControlHost botControl, String reason) {
+        if (!requireEnabledBot(source, botControl)) return 0;
+        WakeResult result = botControl.wake(new WakeRequest(reason, null, null));
+        if (result.status() == WakeStatus.WOKEN || result.status() == WakeStatus.ALREADY_ONLINE) {
+            String detail = result.message().isEmpty()
+                    ? (result.status() == WakeStatus.ALREADY_ONLINE ? "服务端角色已经在线" : "已唤醒服务端角色上线")
+                    : result.message();
+            source.sendSuccess(() -> Component.literal(detail), true);
+            return 1;
+        }
+        String detail = result.message().isEmpty() ? "未能唤醒服务端角色：" + result.status().name() : result.message();
+        source.sendFailure(Component.literal(detail));
+        return 0;
+    }
+
+    // 服主手动让服务端角色休眠下线：支持温和收尾与强制下线两种方式。
+    private static int botSleep(CommandSourceStack source, ServerBotControlHost botControl, SleepMode mode) {
+        if (!requireEnabledBot(source, botControl)) return 0;
+        SleepResult result = botControl.sleep(new SleepRequest(mode, "服主命令休眠"));
+        if (result.status() == SleepStatus.SLEPT || result.status() == SleepStatus.ALREADY_OFFLINE) {
+            StringBuilder text = new StringBuilder(result.message().isEmpty()
+                    ? (result.status() == SleepStatus.ALREADY_OFFLINE ? "服务端角色当前本来就不在线" : "已让服务端角色休眠下线")
+                    : result.message());
+            SessionSummary summary = result.summary();
+            if (summary != null) {
+                text.append("（完成目标 ").append(summary.completedGoals().size())
+                        .append(" 个，变更地标 ").append(summary.changedLandmarks().size())
+                        .append(" 处，聊天 ").append(summary.recentChatCount()).append(" 条）");
+            }
+            String finalMessage = text.toString();
+            source.sendSuccess(() -> Component.literal(finalMessage), true);
+            return 1;
+        }
+        String detail = result.message().isEmpty() ? "未能休眠服务端角色：" + result.status().name() : result.message();
+        source.sendFailure(Component.literal(detail));
+        return 0;
+    }
+
+    private static boolean requireEnabledBot(CommandSourceStack source, ServerBotControlHost botControl) {
+        if (botControl != null && botControl.isEnabled()) return true;
+        source.sendFailure(Component.literal(
+                "服务端角色未启用；请在 config/maicraft-server.json 中设置 serverBot.enabled 为 true 后启用"));
+        return false;
+    }
+
+    private static String describeOnlineState(OnlineState state) {
+        return switch (state) {
+            case OFFLINE -> "离线（OFFLINE）";
+            case CLIENT_ONLINE -> "真人客户端在线（CLIENT_ONLINE）";
+            case SERVER_BOT_ONLINE -> "服务端角色在线（SERVER_BOT_ONLINE）";
+            case HANDING_OVER -> "正在交接（HANDING_OVER）";
+        };
     }
 }
