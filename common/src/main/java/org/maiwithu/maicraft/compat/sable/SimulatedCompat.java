@@ -55,6 +55,8 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
         registry.vehicleReader(this, services -> new VehicleReading(this, services));
         // 无线红石打字机当一种机器：machine_configure 给它绑键（键 → 两格频率物品），组装前在世界里绑。
         registry.machineType(this, services -> new TypewriterMachine(this, services));
+        // 油门拉杆当一种机器：读当前红石输出档位，地上和船上都能用 machine_configure 改 signal（0～15 档）。
+        registry.machineType(this, services -> new ThrottleLeverMachine(this, services));
         // 蜂蜜胶当一种只管安装段的机器类型：组装前补胶时身上有蜂蜜胶就先用它，蓝图里也能写蜂蜜胶安装段。
         registry.machineType(this, services -> new HoneyGlueType(this, services));
         // 载具部件资料：只在这一套接上时进资料目录，部件的物品资料页也挂上它，不用玩家行为。
@@ -148,5 +150,21 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
     /** 交还无线红石打字机；见 {@link SimulatedParts#typewriterDisconnect}。 */
     void typewriterDisconnect(ClientLevel level, String structureId, BlockPos local) {
         run("交还无线红石打字机", () -> parts.typewriterDisconnect(level, structureId, local));
+    }
+
+    /** 读油门拉杆当前的实际红石输出档位（0～15）；见 {@link SimulatedParts#throttleState}。 */
+    Integer throttleState(ClientLevel level, String structureId, BlockPos local) {
+        return call("读油门拉杆档位", () -> parts.throttleState(level, structureId, local));
+    }
+
+    /** 调油门拉杆的实际红石输出档位（0～15）；见 {@link SimulatedParts#throttleSet}。 */
+    void throttleSet(ClientLevel level, String structureId, BlockPos local, int outputSignal) {
+        run("调油门拉杆档位", () -> parts.throttleSet(level, structureId, local, outputSignal));
+    }
+
+    /** 读红石链路发射端的频率与结构上同频收端；见 {@link SimulatedParts#redstoneLinkReceivers}。 */
+    SimulatedParts.LinkMatch redstoneLinkReceivers(ClientLevel level, String structureId, BlockPos transmitter,
+            List<BlockPos> receivers) {
+        return call("读红石链路同频收端", () -> parts.redstoneLinkReceivers(level, structureId, transmitter, receivers));
     }
 }

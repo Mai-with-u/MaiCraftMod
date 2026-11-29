@@ -17,7 +17,10 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import dev.simulated_team.simulated.content.entities.honey_glue.HoneyGlueEntity;
 import dev.simulated_team.simulated.content.blocks.redstone.linked_typewriter.LinkedTypewriterBlockEntity;
 import dev.simulated_team.simulated.content.blocks.redstone.linked_typewriter.LinkedTypewriterEntries;
+import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverBlock;
+import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverBlockEntity;
 import dev.simulated_team.simulated.network.packets.AssemblePacket;
+import dev.simulated_team.simulated.network.packets.ThrottleLeverSignalPacket;
 import dev.simulated_team.simulated.network.packets.honey_glue.HoneyGlueSpawnPacket;
 import dev.simulated_team.simulated.network.packets.linked_typewriter.TypewriterDisconnectUser;
 import dev.simulated_team.simulated.network.packets.linked_typewriter.TypewriterKeyInteractionPacket;
@@ -73,7 +76,48 @@ public final class SimulatedPartReads implements SimulatedParts {
             List<BlockPos> receivers) {
         LinkedTypewriterBlockEntity typewriter = typewriter(level, structureId, local);
         if (typewriter == null) return null;
-        // 收端候选各自听哪一对频率：机械动力的链路切到发送的不算收端。
+        Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening = listeningReceivers(level, structureId, receivers);
+        List<KeyLink> links = new ArrayList<>();
+        for (Map.Entry<Integer, LinkedTypewriterEntries.KeyboardEntry> entry
+                : typewriter.getTypewriterEntries().getKeyMap().entrySet()) {
+            Couple<RedstoneLinkNetworkHandler.Frequency> key = entry.getValue().getNetworkKey();
+            links.add(new KeyLink(entry.getKey(), id(key.getFirst()), id(key.getSecond()), matching(listening, key)));
+        }
+        return links;
+    }
+
+    @Override public Integer throttleState(ClientLevel level, String structureId, BlockPos local) {
+        ThrottleLeverBlockEntity lever = throttle(level, structureId, local);
+        return lever == null ? null : lever.getState();
+    }
+
+    @Override public void throttleSet(ClientLevel level, String structureId, BlockPos local, int outputSignal) {
+        // 服务端不做范围钳制，并且按 INVERTED 把收到的值翻转后写进 state；客户端先钳制到 0～15 再按反转属性换算后发包。
+        int clamped = Math.max(0, Math.min(15, outputSignal));
+        BlockState state = blockState(level, structureId, local);
+        boolean inverted = state != null && state.hasProperty(ThrottleLeverBlock.INVERTED)
+                && state.getValue(ThrottleLeverBlock.INVERTED);
+        int packetSignal = inverted ? 15 - clamped : clamped;
+        PacketDistributor.sendToServer(new ThrottleLeverSignalPacket(local, packetSignal));
+    }
+
+    @Override public LinkMatch redstoneLinkReceivers(ClientLevel level, String structureId, BlockPos transmitter,
+            List<BlockPos> receivers) {
+        // 只有切在发射模式（RECEIVER 为 false）的机械动力红石链路才会把拉杆红石信号发往同频收端。
+        BlockState state = blockState(level, structureId, transmitter);
+        if (state == null || !(state.getBlock() instanceof RedstoneLinkBlock)) return null;
+        if (!state.hasProperty(RedstoneLinkBlock.RECEIVER) || state.getValue(RedstoneLinkBlock.RECEIVER)) return null;
+        BlockEntity entity = blockEntity(level, structureId, transmitter);
+        LinkBehaviour link = entity == null ? null : BlockEntityBehaviour.get(entity, LinkBehaviour.TYPE);
+        if (link == null) return null;
+        Couple<RedstoneLinkNetworkHandler.Frequency> key = link.getNetworkKey();
+        Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening = listeningReceivers(level, structureId, receivers);
+        return new LinkMatch(id(key.getFirst()), id(key.getSecond()), matching(listening, key));
+    }
+
+    // 收端候选各自听哪一对频率：机械动力的链路切到发送的不算收端。
+    private static Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listeningReceivers(
+            ClientLevel level, String structureId, List<BlockPos> receivers) {
         Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening = new LinkedHashMap<>();
         for (BlockPos at : receivers) {
             LevelChunk chunk = SableStructureReads.plotChunk(level, structureId, at);
@@ -84,17 +128,15 @@ public final class SimulatedPartReads implements SimulatedParts {
             if (state.hasProperty(RedstoneLinkBlock.RECEIVER) && !state.getValue(RedstoneLinkBlock.RECEIVER)) continue;
             listening.put(at.immutable(), link.getNetworkKey());
         }
-        List<KeyLink> links = new ArrayList<>();
-        for (Map.Entry<Integer, LinkedTypewriterEntries.KeyboardEntry> entry
-                : typewriter.getTypewriterEntries().getKeyMap().entrySet()) {
-            Couple<RedstoneLinkNetworkHandler.Frequency> key = entry.getValue().getNetworkKey();
-            List<BlockPos> hearing = listening.entrySet().stream()
-                    .filter(heard -> heard.getValue().getFirst().equals(key.getFirst())
-                            && heard.getValue().getSecond().equals(key.getSecond()))
-                    .map(Map.Entry::getKey).toList();
-            links.add(new KeyLink(entry.getKey(), id(key.getFirst()), id(key.getSecond()), hearing));
-        }
-        return links;
+        return listening;
+    }
+
+    private static List<BlockPos> matching(Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening,
+            Couple<RedstoneLinkNetworkHandler.Frequency> key) {
+        return listening.entrySet().stream()
+                .filter(heard -> heard.getValue().getFirst().equals(key.getFirst())
+                        && heard.getValue().getSecond().equals(key.getSecond()))
+                .map(Map.Entry::getKey).toList();
     }
 
     @Override public Map<Integer, List<String>> typewriterBindings(ClientLevel level, String structureId, BlockPos local) {
@@ -149,12 +191,27 @@ public final class SimulatedPartReads implements SimulatedParts {
 
     // 结构上的读地块里那一块；在世界里（还没组装）直接读那一格。
     private static LinkedTypewriterBlockEntity typewriter(ClientLevel level, String structureId, BlockPos local) {
+        return blockEntity(level, structureId, local) instanceof LinkedTypewriterBlockEntity typewriter
+                ? typewriter : null;
+    }
+
+    private static ThrottleLeverBlockEntity throttle(ClientLevel level, String structureId, BlockPos local) {
+        return blockEntity(level, structureId, local) instanceof ThrottleLeverBlockEntity lever ? lever : null;
+    }
+
+    private static BlockEntity blockEntity(ClientLevel level, String structureId, BlockPos local) {
         if (structureId == null) {
-            return level.isLoaded(local) && level.getBlockEntity(local) instanceof LinkedTypewriterBlockEntity typewriter
-                    ? typewriter : null;
+            return level.isLoaded(local) ? level.getBlockEntity(local) : null;
         }
         LevelChunk chunk = SableStructureReads.plotChunk(level, structureId, local);
-        return chunk != null && chunk.getBlockEntity(local) instanceof LinkedTypewriterBlockEntity typewriter
-                ? typewriter : null;
+        return chunk == null ? null : chunk.getBlockEntity(local);
+    }
+
+    private static BlockState blockState(ClientLevel level, String structureId, BlockPos local) {
+        if (structureId == null) {
+            return level.isLoaded(local) ? level.getBlockState(local) : null;
+        }
+        LevelChunk chunk = SableStructureReads.plotChunk(level, structureId, local);
+        return chunk == null ? null : chunk.getBlockState(local);
     }
 }

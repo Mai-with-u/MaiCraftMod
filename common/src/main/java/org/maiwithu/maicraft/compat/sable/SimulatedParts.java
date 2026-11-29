@@ -81,6 +81,48 @@ public interface SimulatedParts {
      */
     void honeyGlue(BlockPos from, BlockPos to);
 
-    /** 交还打字机：和真人接管时按 Esc 一样，客户端先放下，再告诉服务器断开。 */
+    /** 交还无线红石打字机：和真人接管时按 Esc 一样，客户端先放下，再告诉服务器断开。 */
     void typewriterDisconnect(ClientLevel level, String structureId, BlockPos local);
+
+    /**
+     * 一台切在发射模式的机械动力无线红石链路的频率与结构上同频收端。
+     *
+     * @param first     第一格频率物品的 ID（空着为 minecraft:air）
+     * @param second    第二格频率物品的 ID
+     * @param receivers 结构上同频且切到接收的收端所在格（地块坐标）
+     */
+    record LinkMatch(String first, String second, List<BlockPos> receivers) {
+        public LinkMatch {
+            receivers = List.copyOf(receivers);
+        }
+    }
+
+    /**
+     * 读油门拉杆当前的实际红石输出档位（0～15）。
+     *
+     * @param structureId 在哪个结构上；在世界里（还没组装）为 null，这时 local 就是世界坐标
+     * @return 当前红石输出 0～15；那一格不是油门拉杆或没加载为 null
+     */
+    default Integer throttleState(ClientLevel level, String structureId, BlockPos local) {
+        return null;
+    }
+
+    /**
+     * 调油门拉杆的目标红石输出档位（0～15）：钳制到 0～15，按方块反转属性换算后发原生信号包。
+     *
+     * @param structureId  在哪个结构上；在世界里为 null
+     * @param outputSignal 期望的实际红石输出强度（0～15）
+     */
+    default void throttleSet(ClientLevel level, String structureId, BlockPos local, int outputSignal) {}
+
+    /**
+     * 若结构地块里 {@code transmitter} 是一台切在发射模式的机械动力无线红石链路，读它的频率并返回结构上同频的接收端列表；
+     * 不是发射端、没加载或读不到频率为 null。
+     *
+     * @param receivers 结构上的收端候选（地块坐标）
+     */
+    default LinkMatch redstoneLinkReceivers(ClientLevel level, String structureId, BlockPos transmitter,
+            List<BlockPos> receivers) {
+        return null;
+    }
 }

@@ -143,6 +143,7 @@ class CreateCompatTest {
         for (CreateMachineCatalog.Kind kind : CreateMachineCatalog.kinds()) {
             // 机械动力自己的方块带 create: 前缀；载具部件（Simulated 一套）用它们自己的命名空间。
             assertTrue(kind.id().matches("(create|simulated|aeronautics|offroad):.+"), kind.id());
+            assertFalse(kind.id().equals("simulated:throttle_lever"), "油门拉杆已归 Simulated 独立机器类型");
             for (String block : kind.blocks()) {
                 assertTrue(seen.add(block), "方块出现在两行里：" + block);
             }

@@ -106,11 +106,10 @@ final class CreateMachineCatalog {
 
     // 载具部件（Simulated、Create Aeronautics、Offroad 一套，都是机械动力的附属模组）：它们的设置用的就是机械动力的设置框，
     // 读法、改法和机械动力自己的方块一样，所以归在这里；没装那一套时这些方块不出现，这几行认领不到东西。
-    // 无线红石打字机不在这里：它的设置是绑键，归 Simulated 的联动。
+    // 无线红石打字机、油门拉杆不在这里：它们有各自的原生协议，归 Simulated 的联动。
     private static List<Kind> vehicleParts() {
         return List.of(
                 foreign("simulated:steering_wheel", "舵轮", MachineRole.CONTROL, Work.TURNING),
-                foreign("simulated:throttle_lever", "油门拉杆", MachineRole.CONTROL, Work.STILL),
                 foreign("simulated:torsion_spring", "扭力弹簧", MachineRole.CONTROL, Work.TURNING),
                 foreign("simulated:directional_gearshift", "定向齿轮换向器", MachineRole.CONTROL, Work.TURNING),
                 foreign("simulated:analog_transmission", "模拟传动器", MachineRole.CONTROL, Work.TURNING),

@@ -45,6 +45,10 @@ final class StructureGeometry {
     static final String ASSEMBLER = "simulated:physics_assembler";
     /** Simulated 的无线红石打字机：接管后按键就往绑的频率发信号。 */
     static final String TYPEWRITER = "simulated:linked_typewriter";
+    /** Simulated 的油门拉杆：按 0～15 档连续输出红石信号。 */
+    static final String THROTTLE_LEVER = "simulated:throttle_lever";
+    /** Simulated 的舵轮。 */
+    static final String STEERING_WHEEL = "simulated:steering_wheel";
 
     private StructureGeometry() {}
 
