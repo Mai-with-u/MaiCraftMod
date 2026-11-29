@@ -2088,7 +2088,7 @@
           "name": "inputs",
           "type": "array",
           "required": false,
-          "doc": "test 逐条按/推的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}] 或 {\"control\": \"油门\", \"ticks\": 20}；ticks 保持几刻（1～200），最多 16 条"
+          "doc": "test 逐条按/推的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}]、{\"control\": \"油门\", \"ticks\": 20}、{\"control\": \"舵轮:左\", \"ticks\": 20}、{\"control\": \"讲台:上\", \"ticks\": 20} 或 {\"control\": \"遥控器:上\", \"ticks\": 20}；ticks 保持几刻（1～200），最多 16 条"
         },
         {
           "name": "cruise_altitude",
