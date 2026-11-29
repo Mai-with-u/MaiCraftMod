@@ -21,8 +21,11 @@ public record McpConfig(
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     public McpConfig {
-        // 配置不合法就在启动前拒绝；监听地址只允许本机回环地址，不能直接开放到局域网或公网。
+        // 配置不合法就在启动前拒绝；非本机回环地址必须配有非空口令，避免把未鉴权服务暴露到局域网或公网。
         Objects.requireNonNull(host, "host");
+        if (host.isBlank()) {
+            throw new IllegalArgumentException("MCP bind host must not be blank");
+        }
         Objects.requireNonNull(bearerToken, "bearerToken");
         Objects.requireNonNull(requestTimeout, "requestTimeout");
         if (port < 0 || port > 65_535) {
@@ -36,8 +39,9 @@ public record McpConfig(
             throw new IllegalArgumentException("requestTimeout must be positive");
         }
         try {
-            if (!InetAddress.getByName(host).isLoopbackAddress()) {
-                throw new IllegalArgumentException("the embedded MCP server may only bind a loopback address");
+            if (!InetAddress.getByName(host).isLoopbackAddress() && bearerToken.isBlank()) {
+                throw new IllegalArgumentException(
+                        "non-loopback MCP bind host requires a non-blank bearerToken");
             }
         } catch (UnknownHostException exception) {
             throw new IllegalArgumentException("invalid MCP bind host", exception);

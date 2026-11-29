@@ -18,6 +18,7 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.mcp.transport.EmbeddedMcpService;
@@ -72,8 +73,12 @@ class ServerControlRoutesHttpTest {
         assertEquals(200, status.statusCode());
         JsonObject statusJson = JsonParser.parseString(status.body()).getAsJsonObject();
         assertTrue(statusJson.get("ok").getAsBoolean());
-        assertEquals("OFFLINE", statusJson.get("online_state").getAsString());
+        assertEquals("OFFLINE", statusJson.get("state").getAsString());
+        assertFalse(statusJson.has("online_state"));
+        assertFalse(statusJson.has("runtime_mode"));
         assertEquals("world-abc", statusJson.get("world_id").getAsString());
+        assertEquals("ServerBot", statusJson.get("character_name").getAsString());
+        assertEquals(StubHost.BOT_UUID.toString(), statusJson.get("player_uuid").getAsString());
 
         // 同端口的 /mcp 端点继续正常工作。
         HttpResponse<String> mcpInit = client.send(HttpRequest.newBuilder(endpoint("/mcp"))
@@ -118,7 +123,10 @@ class ServerControlRoutesHttpTest {
         assertEquals("woken", wokenJson.get("status").getAsString());
         assertEquals(3600, wokenJson.get("effective_duration_seconds").getAsInt());
         assertEquals(600, wokenJson.get("effective_idle_timeout_seconds").getAsInt());
-        assertEquals("SERVER_BOT_ONLINE", wokenJson.get("online_state").getAsString());
+        assertEquals("SERVER_BOT_ONLINE", wokenJson.get("state").getAsString());
+        assertEquals("server_bot", wokenJson.get("runtime_mode").getAsString());
+        assertEquals("ServerBot", wokenJson.get("character_name").getAsString());
+        assertEquals(StubHost.BOT_UUID.toString(), wokenJson.get("player_uuid").getAsString());
 
         // 切换到窗口外时间（21:00 UTC） -> 403
         service.close();
@@ -228,6 +236,8 @@ class ServerControlRoutesHttpTest {
     }
 
     private static final class StubHost implements ServerBotControlHost {
+        static final UUID BOT_UUID = UUID.fromString("12345678-1234-5678-9abc-def012345678");
+
         OnlineState onlineState = OnlineState.OFFLINE;
         double tps = 20.0;
         ServerBotGuardrail guardrail = ServerBotGuardrail.defaults();
@@ -236,10 +246,15 @@ class ServerControlRoutesHttpTest {
         @Override public boolean isEnabled() { return true; }
 
         @Override public StatusSnapshot status() {
+            String runtimeMode = switch (onlineState) {
+                case SERVER_BOT_ONLINE -> "server_bot";
+                case CLIENT_ONLINE -> "client";
+                case OFFLINE, HANDING_OVER -> null;
+            };
             return new StatusSnapshot(onlineState, "world-abc", "minecraft:overworld",
                     new Coordinates(1.0, 64.0, 2.0), "整理仓库", tps,
                     Instant.parse("2026-11-29T09:00:00Z"), Instant.parse("2026-11-29T09:50:00Z"),
-                    3000L, 1200L, guardrail);
+                    3000L, 1200L, guardrail, runtimeMode, "ServerBot", BOT_UUID);
         }
 
         @Override public WakeResult wake(WakeRequest request) {

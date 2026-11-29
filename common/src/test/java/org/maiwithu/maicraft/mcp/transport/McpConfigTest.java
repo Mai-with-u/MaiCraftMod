@@ -38,7 +38,13 @@ class McpConfigTest {
     @Test
     void rejectsValuesOutsideTheReadableRange() {
         assertThrows(IllegalArgumentException.class,
-                () -> config("0.0.0.0", 0, 4096, Duration.ofSeconds(15)), "不允许对外网监听");
+                () -> config("0.0.0.0", 0, 4096, Duration.ofSeconds(15)), "非回环地址缺少口令不允许监听");
+        assertThrows(IllegalArgumentException.class,
+                () -> new McpConfig("192.168.1.20", 0, "   ", 4096, Duration.ofSeconds(15)), "非回环地址空白口令不允许监听");
+        assertThrows(IllegalArgumentException.class,
+                () -> new McpConfig("   ", 0, "secret", 4096, Duration.ofSeconds(15)), "空白主机名必须拒绝");
+        assertThrows(IllegalArgumentException.class,
+                () -> new McpConfig("http://bad host", 0, "secret", 4096, Duration.ofSeconds(15)), "非法主机名必须拒绝");
         assertThrows(IllegalArgumentException.class,
                 () -> config("127.0.0.1", 65536, 4096, Duration.ofSeconds(15)), "非法端口仍需拒绝");
         assertThrows(IllegalArgumentException.class,
@@ -50,6 +56,14 @@ class McpConfigTest {
         assertEquals(Integer.MAX_VALUE - 1,
                 config("127.0.0.1", 0, Integer.MAX_VALUE - 1, Duration.ofSeconds(15)).maxRequestBytes(),
                 "构造器保留实际可读取的上界");
+    }
+
+    @Test
+    void allowsNonLoopbackHostWhenBearerTokenIsConfigured() {
+        McpConfig remote = new McpConfig("0.0.0.0", 8767, "strong-secret", 4096, Duration.ofSeconds(15));
+        assertEquals("0.0.0.0", remote.host());
+        assertEquals(8767, remote.port());
+        assertEquals("strong-secret", remote.bearerToken());
     }
 
     private static McpConfig config(String host, int port, int maxRequestBytes, Duration timeout) {

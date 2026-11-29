@@ -244,8 +244,12 @@ public final class ServerControlRoutes {
     }
 
     private static void writeSnapshotFields(JsonObject json, StatusSnapshot snapshot) {
-        json.addProperty("online_state", snapshot.onlineState().name());
+        // 状态字段统一使用对外接口约定的 state，并在非空时附上运行模式、角色名与玩家 UUID 归档锚点。
+        json.addProperty("state", snapshot.onlineState().name());
+        if (snapshot.runtimeMode() != null) json.addProperty("runtime_mode", snapshot.runtimeMode());
         if (snapshot.worldId() != null) json.addProperty("world_id", snapshot.worldId());
+        if (snapshot.characterName() != null) json.addProperty("character_name", snapshot.characterName());
+        if (snapshot.playerUuid() != null) json.addProperty("player_uuid", snapshot.playerUuid().toString());
         if (snapshot.dimension() != null) json.addProperty("dimension", snapshot.dimension());
         if (snapshot.position() != null) {
             JsonObject pos = new JsonObject();

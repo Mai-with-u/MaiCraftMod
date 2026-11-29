@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.server.control;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 服务端角色控制宿主的最小接口：供 {@code /control/*} 管理端点与 {@code /mai bot} 服主命令调用，
@@ -86,7 +87,24 @@ public interface ServerBotControlHost {
     /** 角色当前坐标快照。 */
     record Coordinates(double x, double y, double z) {}
 
-    /** 服务端角色当前状态快照。 */
+    /**
+     * 服务端角色当前状态快照。
+     *
+     * @param onlineState              服务端权威在线态
+     * @param worldId                  存档世界编号
+     * @param dimension                角色当前所在维度（在线时非空）
+     * @param position                 角色当前位置（在线时非空）
+     * @param activeGoalSummary        当前活跃目标摘要（可选）
+     * @param currentTps               服务端实时 TPS
+     * @param sessionStartedAt         本趟服务端角色会话开始时间（在线时非空）
+     * @param lastActivityAt           最近一次活动时间（在线时非空）
+     * @param remainingDurationSeconds 距单次最长在线上限的剩余秒数（在线时非空）
+     * @param remainingIdleSeconds     距空闲自动休眠的剩余秒数（在线时非空）
+     * @param guardrail                当前生效的安全运行策略
+     * @param runtimeMode              当前运行模式（{@code "server_bot"}、{@code "client"} 或 {@code null}）
+     * @param characterName            配置或在线角色名（可选）
+     * @param playerUuid               配置或在线角色 UUID（可选）
+     */
     record StatusSnapshot(
             OnlineState onlineState,
             String worldId,
@@ -98,11 +116,39 @@ public interface ServerBotControlHost {
             Instant lastActivityAt,
             Long remainingDurationSeconds,
             Long remainingIdleSeconds,
-            ServerBotGuardrail guardrail
+            ServerBotGuardrail guardrail,
+            String runtimeMode,
+            String characterName,
+            UUID playerUuid
     ) {
         public StatusSnapshot {
             Objects.requireNonNull(onlineState, "onlineState");
             Objects.requireNonNull(guardrail, "guardrail");
+            runtimeMode = runtimeMode == null || runtimeMode.isBlank() ? null : runtimeMode.trim();
+            // 仅允许对外协议约定的两种运行模式取值，避免上游拼错状态字符串。
+            if (runtimeMode != null && !"server_bot".equals(runtimeMode) && !"client".equals(runtimeMode)) {
+                throw new IllegalArgumentException("runtimeMode 只能是 server_bot、client 或 null：" + runtimeMode);
+            }
+            characterName = characterName == null || characterName.isBlank() ? null : characterName.trim();
+        }
+
+        /** 向后兼容的旧 11 参构造重载：运行模式、角色名与 UUID 置空。 */
+        public StatusSnapshot(
+                OnlineState onlineState,
+                String worldId,
+                String dimension,
+                Coordinates position,
+                String activeGoalSummary,
+                double currentTps,
+                Instant sessionStartedAt,
+                Instant lastActivityAt,
+                Long remainingDurationSeconds,
+                Long remainingIdleSeconds,
+                ServerBotGuardrail guardrail
+        ) {
+            this(onlineState, worldId, dimension, position, activeGoalSummary, currentTps,
+                    sessionStartedAt, lastActivityAt, remainingDurationSeconds, remainingIdleSeconds,
+                    guardrail, null, null, null);
         }
     }
 
