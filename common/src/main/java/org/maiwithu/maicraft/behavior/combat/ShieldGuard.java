@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.combat;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -58,7 +58,7 @@ final class ShieldGuard {
     void tick(TickContext context, double distance, boolean aboutToStrike) {
         PlayerContext player = context.player();
         current = player;
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null || player.interactionSender() == null) return;
         if (lowering != null && !lowering.terminal()) lowering = player.interactionSender().poll(player, lowering);
         if (equipping != null) {
@@ -79,14 +79,14 @@ final class ShieldGuard {
     }
 
     // 举起来：没举就右键副手，确认在用了；举着就每刻续上投影。原版把它放下了（被砸进冷却、换了副手）就重新来。
-    private void raise(PlayerContext player, LocalPlayer self) {
+    private void raise(PlayerContext player, Player self) {
         boolean up = self.isUsingItem() && self.getUsedItemHand() == InteractionHand.OFF_HAND;
         if (raising != null && raising.terminal() && !up) raising = null;
         if (raising == null) {
             if (self.isUsingItem() || !player.canInteractThisTick() || lowering != null && !lowering.terminal()) return;
             shieldAtRaise = self.getOffhandItem().copy();
             PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.OFF_HAND,
-                    c -> c.localPlayer().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
+                    c -> c.player().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
             // 提交入口这一刻不收（别的动作还在等确认）：这一刻不举，下一刻再试。举盾只是锦上添花，
             // 不能因为它把整场自卫掀翻——站在点着引信的苦力怕旁边也得等得起这一刻。
@@ -103,7 +103,7 @@ final class ShieldGuard {
     }
 
     // 放下：交还投影，举着就原生松手（盾松开不会放出什么）。
-    private void lower(PlayerContext player, LocalPlayer self) {
+    private void lower(PlayerContext player, Player self) {
         if (raising == null) return;
         projection.release(this);
         boolean up = self.isUsingItem() && self.getUsedItemHand() == InteractionHand.OFF_HAND;
@@ -115,7 +115,7 @@ final class ShieldGuard {
         if (!up || lowering != null) raising = null;
     }
 
-    private static boolean carriesShield(LocalPlayer self) {
+    private static boolean carriesShield(Player self) {
         for (ItemStack stack : self.getInventory().items) {
             if (stack.is(Items.SHIELD)) return true;
         }

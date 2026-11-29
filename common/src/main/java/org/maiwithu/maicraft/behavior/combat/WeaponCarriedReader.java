@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.combat;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -32,7 +32,7 @@ public final class WeaponCarriedReader {
     private WeaponCarriedReader() {}
 
     /** 背包与双手的清单：物品注册 ID、数量、弩是否已上弦、在哪一格、拿在主手时的攻击伤害与攻速。 */
-    public static List<WeaponChoice.Carried> read(LocalPlayer player) {
+    public static List<WeaponChoice.Carried> read(Player player) {
         List<WeaponChoice.Carried> carried = new ArrayList<>();
         var items = player.getInventory().items;
         for (int slot = 0; slot < items.size(); slot++) {
@@ -69,12 +69,12 @@ public final class WeaponCarriedReader {
     private static final double BASE_SPEED = 4.0;
 
     /** 背包里有没有箭：弓要用它才拉得开。 */
-    public static boolean hasArrows(LocalPlayer player) {
+    public static boolean hasArrows(Player player) {
         return arrowCount(player) > 0;
     }
 
     /** 背包与副手里箭的总只数（各种箭都算）：开打时和打着时各读，差值就是这一仗箭少了几支。 */
-    public static int arrowCount(LocalPlayer player) {
+    public static int arrowCount(Player player) {
         int count = 0;
         for (ItemStack stack : player.getInventory().items) {
             if (isArrow(stack)) count += stack.getCount();

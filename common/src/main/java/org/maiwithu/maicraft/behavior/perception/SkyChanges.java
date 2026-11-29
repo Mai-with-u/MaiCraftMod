@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.Objects;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.WorldTime;
@@ -38,8 +38,8 @@ public final class SkyChanges {
 
     /** 每刻看一眼天：能不能睡、晴雨，和上一眼不同就发一条。 */
     public void tick(PlayerContext context) {
-        if (context == null || context.localPlayer() == null || context.level() == null) return;
-        ClientLevel level = context.level();
+        if (context == null || context.player() == null || context.gameLevel() == null) return;
+        Level level = context.gameLevel();
         observe(new Sky(level.dimension().location().toString(), level.dimensionType().hasFixedTime(),
                 WorldTime.canAttemptSleep(level), level.getDayTime(),
                 ClientEnvironmentSight.weatherWord(level.getRainLevel(1.0F), level.getThunderLevel(1.0F))));

@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.navigation;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -62,7 +62,7 @@ public final class StraightWalk implements Action {
     // 每刻：到了就停住；没到就看向那一点（眼睛平视）按住前进；半天没挪近或超时就停住报告。
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext current = context.get();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         if (player == null || current.input() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，" + what + "走不了"));
         }
@@ -95,7 +95,7 @@ public final class StraightWalk implements Action {
         boolean jump = shouldJump(climb, target.y, player.getY(), distance, player.onGround(), stalled);
         // 朝着目标按键，不管镜头转没转过去：原先镜头朝哪就往前走，走过了目标点、镜头转身那几秒会一直走远。
         // 按键用本刻的客户端刻号，不用世界时间（两者不同，传错了输入层判过期抛错）。
-        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(), current.clientTick());
+        input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(), current.gameTick());
         return gained ? ActionStatus.progressed() : ActionStatus.running();
     }
 
@@ -124,8 +124,8 @@ public final class StraightWalk implements Action {
 
     private void release() {
         PlayerContext current = context.get();
-        if (current != null && current.input() != null && current.localPlayer() != null) {
-            current.input().halt(current.localPlayer());
+        if (current != null && current.input() != null && current.player() != null) {
+            current.input().halt(current.player());
         }
     }
 

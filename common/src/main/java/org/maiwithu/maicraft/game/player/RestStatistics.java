@@ -6,7 +6,9 @@ import java.util.OptionalInt;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * 角色多久没睡了：只读请求原版的个人统计（离上次休息过了多少刻），只认服务器真正发来的休息计数，
@@ -25,22 +27,36 @@ public final class RestStatistics {
     private long lastSleepTick = -1;
     private long nextRequestAt;
 
-    /** 每刻看一眼：在床上就作废旧计数；到点就请求一次统计。断线、发不出去时只作废，不打断别的事。 */
-    public void tick(LocalPlayer player) {
+    /** 每刻看一眼：在床上就作废旧计数；客户端定时发包请求统计，服务端直接读权威统计值。 */
+    public void tick(Player player) {
         long now = player.level().getGameTime();
         observeClock(now);
         if (player.isSleeping()) {
             sleeping(now);
             return;
         }
+        // 服务端玩家直接读取本机权威休息统计，无需走网络请求包。
+        if (player instanceof ServerPlayer serverPlayer) {
+            int value = serverPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
+            if (value < 0 || lastSleepTick >= 0 && value > now - lastSleepTick + 40) {
+                invalidate();
+                return;
+            }
+            ticksSinceRest = value;
+            observedAt = now;
+            return;
+        }
+        if (!(player instanceof LocalPlayer localPlayer)) {
+            return;
+        }
         if (now >= nextRequestAt) {
             nextRequestAt = now + REQUEST_INTERVAL;
             try {
-                if (player.connection == null) {
+                if (localPlayer.connection == null) {
                     invalidate();
                     return;
                 }
-                player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
+                localPlayer.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
             } catch (RuntimeException unavailable) {
                 invalidate();
             }
@@ -48,7 +64,7 @@ public final class RestStatistics {
     }
 
     /** 服务器发来的统计包：只读同一包里的个人休息项；别的统计更新不延长旧休息计数的有效期。 */
-    public void received(LocalPlayer player, ClientboundAwardStatsPacket packet) {
+    public void received(Player player, ClientboundAwardStatsPacket packet) {
         if (player == null || player.level() == null) return;
         long now = player.level().getGameTime();
         observeClock(now);

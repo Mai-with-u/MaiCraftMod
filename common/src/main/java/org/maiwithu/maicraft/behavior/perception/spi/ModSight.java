@@ -3,8 +3,8 @@ package org.maiwithu.maicraft.behavior.perception.spi;
 
 import java.util.function.Consumer;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -15,5 +15,5 @@ import net.minecraft.world.phys.AABB;
 public interface ModSight {
 
     /** 角色附近（这个区域里）此刻看得到的这类东西，逐个交给回答口。 */
-    void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink);
+    void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink);
 }

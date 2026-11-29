@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.combat;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.interaction.UseKeyProjection;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
@@ -49,12 +49,12 @@ public final class LiveCombatHands {
     }
 
     public boolean canShoot(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self != null && RangedShot.canShoot(self, weapons);
     }
 
     public boolean hasMeleeWeapon(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self != null && WeaponChoice.pickMelee(WeaponCarriedReader.read(self), false).weapon()
                 != WeaponChoice.Weapon.BARE_HANDS;
     }
@@ -76,7 +76,7 @@ public final class LiveCombatHands {
      * 一路拿着火把打，半分钟没打死，被尸壳打死。
      */
     public void arm(TickContext context, double distance) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null || arming != null) return;
         if (distance <= ARM_DISTANCE) return;
         WeaponChoice.Picked best = WeaponChoice.pickMelee(WeaponCarriedReader.read(self), false);
@@ -108,8 +108,8 @@ public final class LiveCombatHands {
         shield.close();
     }
 
-    private LocalPlayer self(TickContext context) {
+    private Player self(TickContext context) {
         current = context.player();
-        return context.player() == null ? null : context.player().localPlayer();
+        return context.player() == null ? null : context.player().player();
     }
 }

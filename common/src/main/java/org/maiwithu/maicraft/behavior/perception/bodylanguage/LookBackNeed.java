@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.game.menu.MenuActions;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -83,7 +83,7 @@ public final class LookBackNeed implements SurvivalNeed {
 
     @Override public Urgency urgency(TickContext context, Task currentTask) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null) return null;
+        if (player == null || player.player() == null) return null;
         return decide(context.gameTick(), busy(context, player, currentTask));
     }
 
@@ -153,7 +153,7 @@ public final class LookBackNeed implements SurvivalNeed {
     }
 
     private static Busy busy(TickContext context, PlayerContext player, Task currentTask) {
-        LocalPlayer me = player.localPlayer();
+        Player me = player.player();
         MenuActions menus = player.menuActions();
         boolean unsafe = currentTask != null
                 && currentTask.interruptibility(context) == Interruptibility.UNSAFE_TO_STOP;

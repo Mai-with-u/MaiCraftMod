@@ -19,7 +19,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -99,7 +98,7 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
     private final Set<Integer> knownItems = new HashSet<>();
     /** 别的玩家扔过来、落在角色身边的东西：掉落物实体编号 → 落地那刻。角色捡他扔来的东西时从这里找。 */
     private final Map<Integer, Long> tossedNear = new HashMap<>();
-    private LocalPlayer me;
+    private Player me;
     private Poke latestPoke;
     private UUID lastToward;
     private long lastTowardTick = Long.MIN_VALUE;
@@ -128,7 +127,7 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
 
     // 角色被打中：出手的是别的玩家（直接打的、射箭扔雪球的都算他）就记下来，等 2 刻看清掉了多少血再分拍一下还是连打；
     // 正在和他切磋的不记，记进切磋自己的数，他之前拍的几下也清掉（切磋完再打从零记）。背后打的也记：身体被打中感觉得到。
-    @Override public void hurt(LocalPlayer player, DamageSource source, long gameTick) {
+    @Override public void hurt(Player player, DamageSource source, long gameTick) {
         if (!(source.getEntity() instanceof Player other) || other == player) return;
         if (sparring.with(other.getUUID())) {
             sparring.tookHit(gameTick);
@@ -217,9 +216,9 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
 
     /** 每刻：采样看得见的人、认扔过来的东西、判挥手，到点的段发出去。 */
     public void tick(PlayerContext context) {
-        if (context == null || context.localPlayer() == null || context.level() == null) return;
-        me = context.localPlayer();
-        Level level = context.level();
+        if (context == null || context.player() == null || context.gameLevel() == null) return;
+        me = context.player();
+        Level level = context.gameLevel();
         long now = level.getGameTime();
         sample(level, now);
         watchTosses(level, now);

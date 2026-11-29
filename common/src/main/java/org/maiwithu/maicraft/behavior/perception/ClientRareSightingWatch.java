@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -35,6 +35,7 @@ import org.maiwithu.maicraft.game.world.FieldOfView;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 看见罕见目标的客户端观察读端：每刻从周围渲染实体里认 Boss，每隔半秒从方块扫描索引里找眼前看得清的天然稀有矿脉，
@@ -87,11 +88,11 @@ public class ClientRareSightingWatch {
 
     /** 每刻随世界扫描推进：先看周围有没有 Boss 进入视野，到半秒间隔再看眼前有没有露出来的稀有矿脉。 */
     public void tick(PlayerContext current, long gameTick, Instant when) {
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return;
         }
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        Player player = current.player();
+        Level level = current.gameLevel();
         String dimension = level.dimension().location().toString();
         RareSightings.Viewer viewer = new RareSightings.Viewer(
                 player.getX(), player.getY(), player.getZ(), current.facingYaw(), dimension);
@@ -103,9 +104,9 @@ public class ClientRareSightingWatch {
         }
     }
 
-    private List<RareSightings.BossCandidate> collectBossCandidates(LocalPlayer player, ClientLevel level, String dimension) {
+    private List<RareSightings.BossCandidate> collectBossCandidates(Player player, Level level, String dimension) {
         List<RareSightings.BossCandidate> found = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             if (!(entity instanceof LivingEntity living) || entity == player || living.isRemoved() || living.isDeadOrDying()) {
                 continue;
             }
@@ -128,7 +129,7 @@ public class ClientRareSightingWatch {
         return found;
     }
 
-    private List<RareSightings.VisibleOre> collectVisibleOres(LocalPlayer player, ClientLevel level, String dimension) {
+    private List<RareSightings.VisibleOre> collectVisibleOres(Player player, Level level, String dimension) {
         Set<Block> targets = rareOreBlocks();
         if (targets.isEmpty()) {
             return List.of();

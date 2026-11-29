@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.Objects;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.WorldTime;
@@ -25,14 +25,14 @@ public final class ClientEnvironmentSight implements EnvironmentSight {
     @Override
     public SceneEnvironment current() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return null;
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         return new SceneEnvironment(
-                timeText(current.level().getDayTime()),
-                weatherWord(current.level().getRainLevel(1.0F), current.level().getThunderLevel(1.0F)),
-                current.level().getMaxLocalRawBrightness(player.blockPosition()),
+                timeText(current.gameLevel().getDayTime()),
+                weatherWord(current.gameLevel().getRainLevel(1.0F), current.gameLevel().getThunderLevel(1.0F)),
+                current.gameLevel().getMaxLocalRawBrightness(player.blockPosition()),
                 biomeId(player));
     }
 
@@ -71,7 +71,7 @@ public final class ClientEnvironmentSight implements EnvironmentSight {
         return CLEAR;
     }
 
-    private static String biomeId(LocalPlayer player) {
+    private static String biomeId(Player player) {
         return player.level().getBiome(player.blockPosition()).unwrapKey()
                 .map(key -> key.location().toString())
                 .orElse("未知");

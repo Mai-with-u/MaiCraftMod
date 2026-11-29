@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.util;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * 在客户端查某一列的地面高度：从已经同步的高度上界往下读方块，补出客户端没有同步的“忽略树叶高度图”。
+ * 查某一列的地面高度：从已经同步的高度上界往下读方块，补出客户端没有同步的“忽略树叶高度图”；
+ * 参数取世界基类，双端通用。
  */
 public final class ClientSurfaceHeight {
 
@@ -17,7 +18,7 @@ public final class ClientSurfaceHeight {
     /**
      * 返回最高的非树叶遮挡物上面一格。它找的是这一整列的顶部，不是玩家当前楼层的地板。
      */
-    public static int motionBlockingNoLeaves(ClientLevel level, int x, int z) {
+    public static int motionBlockingNoLeaves(Level level, int x, int z) {
         int minY = level.getMinBuildHeight();
         int upperY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -34,7 +35,7 @@ public final class ClientSurfaceHeight {
     /**
      * 允许清树的选址再跳过树干和树叶，但遇到水、建筑或容器仍保留；最多向下找六十四格。
      */
-    public static int constructionGround(ClientLevel level, int x, int z) {
+    public static int constructionGround(Level level, int x, int z) {
         return constructionGround(level, x, z,
                 level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
     }

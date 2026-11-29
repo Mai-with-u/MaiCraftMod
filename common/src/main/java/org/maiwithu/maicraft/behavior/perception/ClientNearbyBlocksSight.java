@@ -14,8 +14,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -97,12 +97,12 @@ public final class ClientNearbyBlocksSight implements NearbyBlocksSight {
     @Override
     public List<BlockSighting> nearby(Set<String> blockTypes) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null
+        if (current == null || current.player() == null || current.gameLevel() == null
                 || blockTypes.isEmpty()) {
             return List.of();
         }
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        Player player = current.player();
+        Level level = current.gameLevel();
         Collection<Block> targets = blocksOf(blockTypes);
         if (targets.isEmpty()) {
             if (!warnedUnknownTypes) {
@@ -203,7 +203,7 @@ public final class ClientNearbyBlocksSight implements NearbyBlocksSight {
     }
 
     // 读取客户端原版营火此刻的点燃状态与架上非空烤位物品：客户端不同步已烤刻数，只给真实读到的物品与配方总烤制秒数。
-    private static CampfireState campfireAt(ClientLevel level, BlockPos cell) {
+    private static CampfireState campfireAt(Level level, BlockPos cell) {
         BlockState state = level.getBlockState(cell);
         if (!(state.getBlock() instanceof CampfireBlock)) return null;
         boolean lit = state.hasProperty(CampfireBlock.LIT) && state.getValue(CampfireBlock.LIT);
@@ -227,11 +227,11 @@ public final class ClientNearbyBlocksSight implements NearbyBlocksSight {
     @Override
     public List<SignSighting> signs() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return List.of();
         }
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        Player player = current.player();
+        Level level = current.gameLevel();
         Set<Block> targets = signBlocks();
         if (targets.isEmpty()) {
             return List.of();
@@ -254,7 +254,7 @@ public final class ClientNearbyBlocksSight implements NearbyBlocksSight {
 
     // 牌子上写的字以客户端收到的方块实体为准：模组的告示牌只要方块实体是原版告示牌那一类就照读；
     // 方块实体还没同步过来时不知道写了什么，交空，不冒充一块空牌子。
-    private static SignLines linesAt(ClientLevel level, BlockPos at, boolean filtered) {
+    private static SignLines linesAt(Level level, BlockPos at, boolean filtered) {
         if (!(level.getBlockEntity(at) instanceof SignBlockEntity sign)) {
             return null;
         }

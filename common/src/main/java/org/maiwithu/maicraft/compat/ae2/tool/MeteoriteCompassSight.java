@@ -7,11 +7,11 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -45,7 +45,7 @@ public final class MeteoriteCompassSight implements ModSight {
         this.compassMatcher = Objects.requireNonNull(compassMatcher, "compassMatcher");
     }
 
-    @Override public void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
         if (level == null || viewer == null || sink == null) return;
         Optional<JsonObject> summary = buildSummary(carriesCompass(viewer, compassMatcher),
                 viewer.position(), viewer.blockPosition());

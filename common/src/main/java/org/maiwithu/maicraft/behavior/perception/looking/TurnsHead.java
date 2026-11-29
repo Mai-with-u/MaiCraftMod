@@ -34,7 +34,7 @@ public interface TurnsHead {
     /** 按这一刻的角色上下文取一份；不在世界里时为 null。 */
     static TurnsHead of(TickContext context) {
         PlayerContext player = context == null ? null : context.player();
-        return player == null || player.localPlayer() == null ? null : new Live(player);
+        return player == null || player.player() == null ? null : new Live(player);
     }
 
     /** 生产实现：读本地玩家的镜头，经角色的视角输入转头，站定朝向记在控制边界那一份上。 */
@@ -46,11 +46,11 @@ public interface TurnsHead {
         }
 
         @Override public float yaw() {
-            return player.localPlayer().getYRot();
+            return player.player().getYRot();
         }
 
         @Override public float pitch() {
-            return player.localPlayer().getXRot();
+            return player.player().getXRot();
         }
 
         @Override public float standingYaw() {
@@ -70,7 +70,7 @@ public interface TurnsHead {
         @Override public void turnToward(float yaw, float pitch) {
             // 人按 F8 拿回了角色就不碰镜头；转头请求只在这一刻有效，下一刻不续就停住。
             if (player.input() == null || !player.input().automationOwnsControls()) return;
-            player.input().requestSmoothLook(yaw, pitch, player.clientTick());
+            player.input().requestSmoothLook(yaw, pitch, player.gameTick());
         }
     }
 }

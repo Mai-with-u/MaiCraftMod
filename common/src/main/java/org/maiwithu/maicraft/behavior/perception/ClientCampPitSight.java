@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -59,8 +59,8 @@ public class ClientCampPitSight {
 
     /** 按节拍刷新场景里的营地地面坑；不到刷新点时返回空表示沿用上一轮结果。 */
     public Optional<List<CampPits.Pit>> tick(PlayerContext current, long gameTick) {
-        LocalPlayer player = current == null ? null : current.localPlayer();
-        if (player == null || current.level() == null) return Optional.empty();
+        Player player = current == null ? null : current.player();
+        if (player == null || current.gameLevel() == null) return Optional.empty();
         BlockPos origin = player.blockPosition();
         boolean moved = lastOrigin == null || origin.distSqr(lastOrigin) >= MOVE_REFRESH_DIST_SQ;
         if (!moved && gameTick - lastTick < REFRESH_TICKS) {
@@ -76,7 +76,7 @@ public class ClientCampPitSight {
     }
 
     // 坑口中心空气格或坑口正下方凹格任一在角色 360° 视线内可见即算看得见这处地面坑，隔墙挡住则过滤。
-    private static boolean pitVisible(LocalPlayer player, CampPits.Pit pit) {
+    private static boolean pitVisible(Player player, CampPits.Pit pit) {
         BlockPos rim = pit.center();
         return ObservationVisibility.point(player, Vec3.atCenterOf(rim))
                 || ObservationVisibility.block(player, rim)
@@ -85,8 +85,8 @@ public class ClientCampPitSight {
 
     /** 对给定中心与半径立刻扫一遍地面坑：填坑动作开工前与复核时调它。 */
     public List<CampPits.Pit> scanNow(PlayerContext current, BlockPos origin, int radius, boolean requireCamp) {
-        if (current == null || current.level() == null) return List.of();
-        ClientLevel level = current.level();
+        if (current == null || current.gameLevel() == null) return List.of();
+        Level level = current.gameLevel();
         String dimension = level.dimension().location().toString();
         return CampPits.find(origin, radius, requireCamp, new CampPits.Ground() {
             @Override
@@ -117,7 +117,7 @@ public class ClientCampPitSight {
         });
     }
 
-    private static CampPits.Column readColumn(ClientLevel level, int x, int z, int refY) {
+    private static CampPits.Column readColumn(Level level, int x, int z, int refY) {
         BlockPos probe = new BlockPos(x, refY, z);
         if (!level.isLoaded(probe)) return CampPits.Column.drain();
         int groundFeetY = ClientSurfaceHeight.constructionGround(level, x, z);
@@ -145,7 +145,7 @@ public class ClientCampPitSight {
         return CampPits.Column.naturalGround(topY);
     }
 
-    private static boolean isArtificialFeature(ClientLevel level, BlockPos pos, BlockState state) {
+    private static boolean isArtificialFeature(Level level, BlockPos pos, BlockState state) {
         if (state.isAir()) return false;
         if (state.hasBlockEntity() || state.getMenuProvider(level, pos) != null) return true;
         var block = state.getBlock();
@@ -156,7 +156,7 @@ public class ClientCampPitSight {
     }
 
     // 坑底四邻若直接敞向天空光低于 8 的两格高暗通道，说明这是通往地下矿道或洞穴的入口，不堵口。
-    private static boolean leadsIntoDarkTunnel(ClientLevel level, BlockPos feet) {
+    private static boolean leadsIntoDarkTunnel(Level level, BlockPos feet) {
         for (Direction dir : Direction.Plane.HORIZONTAL) {
             BlockPos side = feet.relative(dir);
             if (!level.isLoaded(side)) continue;

@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -58,8 +58,8 @@ public final class PlayerReminders implements DamageObserver {
     private final CombatPressureReminder pressure;
     private final SleeplessReminder sleepless;
 
-    private LocalPlayer player;
-    private ClientLevel level;
+    private Player player;
+    private Level level;
     private long lastSlowTick = -1;
     /** 这一刻服务器的伤害包：几下来自敌怪、分别是哪种怪、有没有别的伤。 */
     private final List<String> hostileTypesThisTick = new ArrayList<>();
@@ -82,7 +82,7 @@ public final class PlayerReminders implements DamageObserver {
 
     /** 服务器的伤害包：敌怪打的记下是哪种怪，别的伤（摔、烧、淹）只记有过；这一刻结束时一起交给规则。 */
     @Override
-    public void hurt(LocalPlayer hurtPlayer, DamageSource source, long gameTick) {
+    public void hurt(Player hurtPlayer, DamageSource source, long gameTick) {
         if (source.getEntity() instanceof Enemy enemy) {
             hostileTypesThisTick.add(EntityType.getKey(source.getEntity().getType()).toString());
         } else {
@@ -92,7 +92,7 @@ public final class PlayerReminders implements DamageObserver {
 
     /** 每刻推进一次：读现状交给各条规则，最后合并通知。 */
     public void tick(PlayerContext context) {
-        LocalPlayer now = context == null ? null : context.localPlayer();
+        Player now = context == null ? null : context.player();
         if (!bind(now)) {
             hostileTypesThisTick.clear();
             otherDamageThisTick = false;
@@ -123,16 +123,16 @@ public final class PlayerReminders implements DamageObserver {
     }
 
     // 创造、旁观、死了不需要生存提醒，进去就作废；换了身体或世界就重新开始。
-    private boolean bind(LocalPlayer now) {
-        if (now == null || now.clientLevel == null || now.isDeadOrDying()
+    private boolean bind(Player now) {
+        if (now == null || now.level() == null || now.isDeadOrDying()
                 || now.getAbilities().instabuild || now.isSpectator()) {
             reset();
             return false;
         }
-        if (player != now || level != now.clientLevel) {
+        if (player != now || level != now.level()) {
             reset();
             player = now;
-            level = now.clientLevel;
+            level = now.level();
         }
         return true;
     }

@@ -15,7 +15,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -73,7 +73,7 @@ public final class PainfulBlocks implements DamageObserver {
 
     // 疼了一下：没有攻击者时看身上碰着什么，认出来的记一笔；名单变了就交给寻路。
     @Override
-    public void hurt(LocalPlayer player, DamageSource source, long gameTick) {
+    public void hurt(Player player, DamageSource source, long gameTick) {
         if (source.getEntity() != null || source.getDirectEntity() != null || player.level() == null) return;
         String damageType = source.typeHolder().unwrapKey().map(key -> key.location().toString())
                 .orElse(source.type().msgId());
@@ -105,7 +105,7 @@ public final class PainfulBlocks implements DamageObserver {
     }
 
     // 身体碰着的每一格：方块、是不是脚下的地面、是不是本来就不算、整格实心、可替换。
-    private List<PainCulprit.Touched> touched(LocalPlayer player) {
+    private List<PainCulprit.Touched> touched(Player player) {
         Level level = player.level();
         AABB body = player.getBoundingBox().inflate(TOUCH_MARGIN);
         List<PainCulprit.Touched> cells = new ArrayList<>();

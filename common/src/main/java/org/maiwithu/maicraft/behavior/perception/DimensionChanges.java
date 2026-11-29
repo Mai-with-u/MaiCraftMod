@@ -24,9 +24,9 @@ public final class DimensionChanges {
 
     /** 每刻看一眼所在维度：变了就发一条。 */
     public void tick(PlayerContext context) {
-        if (context == null || context.localPlayer() == null || context.level() == null) return;
-        String now = context.level().dimension().location().toString();
-        observe(now, context.localPlayer().blockPosition());
+        if (context == null || context.player() == null || context.gameLevel() == null) return;
+        String now = context.gameLevel().dimension().location().toString();
+        observe(now, context.player().blockPosition());
     }
 
     void observe(String dimension, BlockPos feet) {

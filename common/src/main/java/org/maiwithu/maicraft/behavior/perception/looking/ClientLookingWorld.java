@@ -8,8 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -64,7 +63,7 @@ final class ClientLookingWorld implements LookingWorld {
     // 只转头看东西要脚踏实地：骑马时马跟着视角转身，鞘翅和一部分载具靠视角操纵，睡着时转不了头。
     @Override public boolean playerCanLook(TickContext context) {
         PlayerContext player = context.player();
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null || !player.backpackReceived()) return false;
         boolean footing = self.onGround() || self.isInWater() && !self.isUnderWater();
         return footing && !self.isPassenger() && !self.isSleeping() && !self.isFallFlying()
@@ -72,7 +71,7 @@ final class ClientLookingWorld implements LookingWorld {
     }
 
     @Override public Optional<Aim> aim(TickContext context, LookTarget target) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null) return Optional.empty();
         Vec3 eye = self.getEyePosition();
         return switch (target) {
@@ -86,7 +85,7 @@ final class ClientLookingWorld implements LookingWorld {
 
     // 身边看得见的玩家、生物：玩家带编号认说话的人，生物报动没动；声音按场景给的相对方位折成大致的偏航。
     @Override public List<Candidate> around(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         List<Candidate> around = new ArrayList<>();
         if (self == null) return around;
         Vec3 eye = self.getEyePosition();
@@ -119,7 +118,7 @@ final class ClientLookingWorld implements LookingWorld {
 
     // 周围可看的几样：看得见的实体、地形特征、设施，三十二格以内；读周围是看身边看得到的，墙后、地下的不挑。
     @Override public List<Sighted> sceneSpots(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         List<Sighted> spots = new ArrayList<>();
         if (self == null) return spots;
         Vec3 eye = self.getEyePosition();
@@ -159,7 +158,7 @@ final class ClientLookingWorld implements LookingWorld {
     }
 
     private Optional<Sighted> resolve(TickContext context, String idOrLandmark, boolean farIsRough) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null) return Optional.empty();
         Vec3 eye = self.getEyePosition();
         String normalized = idOrLandmark.trim().toLowerCase(Locale.ROOT);
@@ -199,7 +198,7 @@ final class ClientLookingWorld implements LookingWorld {
     }
 
     @Override public List<Sighted> places(TickContext context, List<WorldPosition> places) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         List<Sighted> sighted = new ArrayList<>();
         if (self == null) return sighted;
         Vec3 eye = self.getEyePosition();
@@ -210,9 +209,9 @@ final class ClientLookingWorld implements LookingWorld {
     }
 
     // 开箱五条里由现场回答的四条：站在原地够得着看得见、额外保护的地标旁与记住的区域里的不开、陷阱箱不开、身边看得见敌对生物不开。
-    private ContainerFacts containerFacts(TickContext context, LocalPlayer self, Vec3 eye, WorldPosition position,
+    private ContainerFacts containerFacts(TickContext context, Player self, Vec3 eye, WorldPosition position,
             String blockType) {
-        ClientLevel level = context.player().level();
+        Level level = context.player().gameLevel();
         BlockPos cell = new BlockPos(position.x(), position.y(), position.z());
         boolean reachable = FirstPersonInteractionTargeting.visibleBlockHit(level, self, eye, cell,
                 InteractionRange.blockReach(self)) != null;
@@ -225,7 +224,7 @@ final class ClientLookingWorld implements LookingWorld {
 
     // 方块位置看它的中心。此刻看不见的（隔着墙、在地下，与感知判断"看见"同一份视线）和太远的标上，
     // 看的时候只朝大致方位瞥：LLM 读的可能是世界记忆里的矿、墙那边的箱子，盯着墙看过会儿挖出矿来像透视。
-    private static Sighted at(LocalPlayer self, Vec3 eye, String key, WorldPosition position, Kind kind,
+    private static Sighted at(Player self, Vec3 eye, String key, WorldPosition position, Kind kind,
             ContainerFacts container, boolean farIsRough) {
         double x = position.x() + 0.5;
         double y = position.y() + 0.5;
@@ -241,18 +240,18 @@ final class ClientLookingWorld implements LookingWorld {
     }
 
     private Optional<Entity> entity(TickContext context, String sceneId) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         return scene.seen().entityIn(level, sceneId);
     }
 
     private static boolean sameDimension(TickContext context, WorldPosition position) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         return level != null && (position.dimension() == null
                 || position.dimension().equals(level.dimension().location().toString()));
     }
 
-    private static LocalPlayer self(TickContext context) {
+    private static Player self(TickContext context) {
         PlayerContext player = context.player();
-        return player == null ? null : player.localPlayer();
+        return player == null ? null : player.player();
     }
 }

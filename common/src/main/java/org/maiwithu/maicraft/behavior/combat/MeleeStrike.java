@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,7 +41,7 @@ public final class MeleeStrike implements Action {
     private static final double INVENTORY_SWAP_DISTANCE = 4.0;
 
     /** 每刻从世界里找回要打的那个：平常按实体编号；龙头这类碰撞部件按编号找不到，由调用方给找法。 */
-    private final Function<ClientLevel, Entity> target;
+    private final Function<Level, Entity> target;
     private PlayerContext current;
     private final ClientMovesToMainhand hands = new ClientMovesToMainhand(() -> this.current);
     private Action arming;
@@ -53,7 +53,7 @@ public final class MeleeStrike implements Action {
     }
 
     /** 打一个按实体编号找不到的目标（末影龙的龙头这类碰撞部件）：找法由调用方给，找不到就收场不打空拳。 */
-    public MeleeStrike(Function<ClientLevel, Entity> target) {
+    public MeleeStrike(Function<Level, Entity> target) {
         this.target = target;
     }
 
@@ -61,8 +61,8 @@ public final class MeleeStrike implements Action {
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
         current = player;
-        Entity target = player == null || player.level() == null ? null : this.target.apply(player.level());
-        if (player == null || player.localPlayer() == null || player.interactionSender() == null) {
+        Entity target = player == null || player.gameLevel() == null ? null : this.target.apply(player.gameLevel());
+        if (player == null || player.player() == null || player.interactionSender() == null) {
             return ActionStatus.running();
         }
         // 已挥出的一刀交给交互动作继续走完确认窗口，哪怕目标在确认期间进入死亡动画或消失，也不提前中止误丢命中确认。
@@ -74,7 +74,7 @@ public final class MeleeStrike implements Action {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "出手前目标已不在或已倒下", null));
         }
         if (!armed) {
-            if (arming == null) arming = chooseArming(player.localPlayer(), target).orElse(null);
+            if (arming == null) arming = chooseArming(player.player(), target).orElse(null);
             if (arming != null) {
                 ActionStatus status = arming.tick(context);
                 if (status instanceof ActionStatus.Running) return status;
@@ -85,15 +85,15 @@ public final class MeleeStrike implements Action {
             Interaction swing = Interaction.attackEntity(player, player.interactionSender(), player.menuActions(),
                     player.input(), target);
             attack = new InteractionAction(swing, "攻击 " + EntityType.getKey(target.getType()));
-            LOG.info("[近战] 出手一次：主手 {}，眼睛到它碰撞箱 {} 格", player.localPlayer().getMainHandItem(),
-                    String.format("%.2f", CombatGeometry.distanceToBox(player.localPlayer().getEyePosition(),
+            LOG.info("[近战] 出手一次：主手 {}，眼睛到它碰撞箱 {} 格", player.player().getMainHandItem(),
+                    String.format("%.2f", CombatGeometry.distanceToBox(player.player().getEyePosition(),
                             target.getBoundingBox())));
         }
         return attack.tick(context);
     }
 
     // 拿哪件、怎么拿：挑不出合格武器先腾空主手（按空手打）；已在主手不动；快捷栏的选中；主背包的看对手远近决定开不开背包。
-    private Optional<Action> chooseArming(LocalPlayer self, Entity target) {
+    private Optional<Action> chooseArming(Player self, Entity target) {
         boolean shielding = target instanceof LivingEntity living && living.isBlocking();
         List<WeaponChoice.Carried> carried = WeaponCarriedReader.read(self);
         WeaponChoice.Picked best = WeaponChoice.pickMelee(carried, shielding);
@@ -110,12 +110,12 @@ public final class MeleeStrike implements Action {
     }
 
     // 空着手打：主手已经空着就不用动；不然选中一个空的快捷栏格。
-    private Optional<Action> bareHands(LocalPlayer self) {
+    private Optional<Action> bareHands(Player self) {
         return self.getMainHandItem().isEmpty() ? Optional.empty() : hands.emptyMainhand();
     }
 
     // 主手此刻拿的算不算合格武器（剑斧或加攻击力的工具）；空手为否。
-    private static boolean heldIsWeapon(LocalPlayer self, List<WeaponChoice.Carried> carried, boolean shielding) {
+    private static boolean heldIsWeapon(Player self, List<WeaponChoice.Carried> carried, boolean shielding) {
         int selected = self.getInventory().selected;
         for (WeaponChoice.Carried stack : carried) {
             if (stack.slot() == selected) {
@@ -130,7 +130,7 @@ public final class MeleeStrike implements Action {
      * 出手前贴着对手（{@code hotbarOnly}）不为换武器开背包，只在快捷栏里挑；还没贴脸、要去追一只猎物之前不限，
      * 主背包里的也拿出来——等游到跟前再发现手里拿的是终端，就只能拿它一下一下敲。
      */
-    public static Optional<String> weaponWorthTaking(LocalPlayer self, boolean opponentShielding, boolean hotbarOnly) {
+    public static Optional<String> weaponWorthTaking(Player self, boolean opponentShielding, boolean hotbarOnly) {
         List<WeaponChoice.Carried> carried = WeaponCarriedReader.read(self);
         WeaponChoice.Picked best = WeaponChoice.pickMelee(carried, opponentShielding);
         if (best.weapon() == WeaponChoice.Weapon.BARE_HANDS) return Optional.empty();
@@ -149,7 +149,7 @@ public final class MeleeStrike implements Action {
 
     // 挑中的比手里拿着的强才换：手里已经是一样好的剑斧，别为一样的东西来回切；手里不是剑斧就换。
     private static boolean betterThanHeld(WeaponChoice.Picked best, List<WeaponChoice.Carried> carried,
-                                          LocalPlayer self, boolean shielding) {
+                                          Player self, boolean shielding) {
         int selected = self.getInventory().selected;
         WeaponChoice.Carried held = null;
         WeaponChoice.Carried chosen = null;

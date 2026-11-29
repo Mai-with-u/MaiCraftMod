@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.combat;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -67,7 +67,7 @@ public final class ProjectileReturn implements Action {
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
         last = player;
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null || player.interactionSender() == null || player.input() == null) return ActionStatus.done();
         InteractionSender sender = player.interactionSender();
         if (pending != null) {
@@ -76,7 +76,7 @@ public final class ProjectileReturn implements Action {
             pending = null;
             return ActionStatus.done();
         }
-        Entity projectile = player.level().getEntity(projectileId);
+        Entity projectile = player.gameLevel().getEntity(projectileId);
         if (projectile == null || !projectile.isAlive()
                 || !headingAt(projectile.position(), projectile.getDeltaMovement(), self.getBoundingBox().getCenter())) {
             return ActionStatus.done();
@@ -95,7 +95,7 @@ public final class ProjectileReturn implements Action {
     }
 
     // 打中的证据：火球掉头往外飞了。火球炸没了说不清是打回去炸的还是撞到别处，等超时如实算不确定。
-    private static InteractionConfirmation turnedBack(LocalPlayer self, Entity projectile) {
+    private static InteractionConfirmation turnedBack(Player self, Entity projectile) {
         int id = projectile.getId();
         return context -> {
             Entity now = context.level().getEntity(id);

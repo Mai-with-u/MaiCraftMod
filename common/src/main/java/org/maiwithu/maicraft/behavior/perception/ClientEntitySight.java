@@ -7,8 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -53,6 +52,7 @@ import org.maiwithu.maicraft.game.world.LooksAt;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 实体观察的读端：把角色周围（原版渲染范围内）的实体逐只读成观察事实。
@@ -90,13 +90,13 @@ public final class ClientEntitySight implements EntitySight {
     @Override
     public List<Observation> nearby() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return List.of();
         }
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        Player player = current.player();
+        Level level = current.gameLevel();
         List<Observation> found = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             // 角色自己不在观察里；末影龙分段与强力胶、技术标记这类无交互入口的附着实体也不发观察编号。
             if (entity == player || !observable(entity)) {
                 continue;
@@ -195,7 +195,7 @@ public final class ClientEntitySight implements EntitySight {
     }
 
     // 只有怪物会"把攻击目标放在角色身上"；其他实体挨得再近也不算盯着我。
-    private static boolean targetsPlayer(Entity entity, LocalPlayer player) {
+    private static boolean targetsPlayer(Entity entity, Player player) {
         return entity instanceof Mob mob && mob.getTarget() == player;
     }
 

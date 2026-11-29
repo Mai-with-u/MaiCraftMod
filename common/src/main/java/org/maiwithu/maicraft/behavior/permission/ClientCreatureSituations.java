@@ -6,8 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +19,7 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 生物处境的读端：从客户端世界里把一只生物是玩家吗、敌对吗、有名字吗、被谁驯服了、
@@ -50,13 +50,13 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
     @Override
     public Optional<CreatureSituation> situationOf(UUID entityId) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        LocalPlayer self = current.localPlayer();
-        ClientLevel level = current.level();
+        Player self = current.player();
+        Level level = current.gameLevel();
         Entity found = null;
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             if (entityId.equals(entity.getUUID())) {
                 found = entity;
                 break;
@@ -72,12 +72,12 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
      * 手上已经拿着这只生物时直接读它的处境，不再按 UUID 满世界找一遍：打龙前逐颗看水晶爆炸范围里的生物用它，
      * 和按 UUID 问的是同一套判断。
      */
-    public static CreatureSituation of(ClientLevel level, LocalPlayer self, Entity found) {
+    public static CreatureSituation of(Level level, Player self, Entity found) {
         return of(level, self, found, TrustedPlayers.NOBODY);
     }
 
     /** 同上，按自家人名单分清驯服者是自家人还是别人。 */
-    public static CreatureSituation of(ClientLevel level, LocalPlayer self, Entity found, TrustedPlayers trusted) {
+    public static CreatureSituation of(Level level, Player self, Entity found, TrustedPlayers trusted) {
         TamedBy tamedBy = tamedBy(found, self, trusted);
         return new CreatureSituation(
                 found instanceof Player && found != self,

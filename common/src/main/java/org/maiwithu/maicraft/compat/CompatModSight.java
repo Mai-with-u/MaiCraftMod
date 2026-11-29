@@ -4,8 +4,8 @@ package org.maiwithu.maicraft.compat;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
@@ -25,7 +25,7 @@ final class CompatModSight implements ModSight {
         this.sight = Objects.requireNonNull(sight, "sight");
     }
 
-    @Override public void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
         DegradedAnswer.run(module, () -> sight.sight(level, viewer, region, sink));
     }
 }

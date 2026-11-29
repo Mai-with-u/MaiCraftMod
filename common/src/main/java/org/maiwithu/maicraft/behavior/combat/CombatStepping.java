@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.combat;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -43,7 +43,7 @@ public final class CombatStepping {
      */
     public static Footwork.Ground ground(TickContext tick) {
         PlayerContext player = tick.player();
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null) return (dx, dz) -> Footwork.Footing.BLOCKED;
         Level level = self.level();
         Vec3 at = self.position();
@@ -94,7 +94,7 @@ public final class CombatStepping {
     private static void move(TickContext tick, int faceEntityId, Footwork.Step step, boolean avertGaze,
                              boolean strikePoint) {
         PlayerContext player = tick.player();
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null) return;
         if (faceEntityId == KEEP_AIM) {
             // 不动镜头：按此刻实际朝向把世界方向折成前后左右，镜头留给出手的瞄点。
@@ -102,7 +102,7 @@ public final class CombatStepping {
             float forward = (float) Mth.clamp(-step.dx() * Math.sin(radians) + step.dz() * Math.cos(radians), -1, 1);
             float strafe = (float) Mth.clamp(step.dx() * Math.cos(radians) + step.dz() * Math.sin(radians), -1, 1);
             player.input().applyMovement(new PlayerInput.Movement(forward, strafe, step.jump(), false, false),
-                    player.clientTick());
+                    player.gameTick());
             return;
         }
         Entity target = faceEntityId < 0 ? null : self.level().getEntity(faceEntityId);
@@ -110,11 +110,11 @@ public final class CombatStepping {
         float pitch;
         if (step.sprint() && !step.standing() || target == null) {
             if (step.standing()) {
-                player.input().applyMovement(new PlayerInput.Movement(0f, 0f, false, false, false), player.clientTick());
+                player.input().applyMovement(new PlayerInput.Movement(0f, 0f, false, false, false), player.gameTick());
                 // 站着不动、没有要看的：此刻的镜头对上末影人就往下压。
                 if (avertGaze) {
                     float averted = avertedPitch(self, self.getYRot(), self.getXRot());
-                    if (averted != self.getXRot()) player.input().requestLook(self.getYRot(), averted, player.clientTick());
+                    if (averted != self.getXRot()) player.input().requestLook(self.getYRot(), averted, player.gameTick());
                 }
                 return;
             }
@@ -129,13 +129,13 @@ public final class CombatStepping {
             pitch = (float) -Math.toDegrees(Math.atan2(aim.y - eye.y, Math.hypot(aim.x - eye.x, aim.z - eye.z)));
         }
         if (avertGaze) pitch = avertedPitch(self, yaw, pitch);
-        player.input().requestLook(yaw, pitch, player.clientTick());
+        player.input().requestLook(yaw, pitch, player.gameTick());
         // 朝向 yaw 时，前方是 (-sin, cos)，左方是 (cos, sin)：世界方向投影到这两条上就是前后与左右的按键量。
         double radians = Math.toRadians(yaw);
         float forward = (float) Mth.clamp(-step.dx() * Math.sin(radians) + step.dz() * Math.cos(radians), -1, 1);
         float strafe = (float) Mth.clamp(step.dx() * Math.cos(radians) + step.dz() * Math.sin(radians), -1, 1);
         player.input().applyMovement(new PlayerInput.Movement(forward, strafe, step.jump(), false,
-                step.sprint() && forward > 0.8f), player.clientTick());
+                step.sprint() && forward > 0.8f), player.gameTick());
     }
 
     /** 迈步时不动镜头（手上正瞄着出手）。 */
@@ -145,7 +145,7 @@ public final class CombatStepping {
     private static final double GAZE_RANGE = EndermanGaze.RANGE;
 
     // 不惹毛附近没惹毛的末影人的俯仰角：统一按世界可见尺判断看得见它的眼睛的才算；戴着雕刻南瓜不会对视。
-    private static float avertedPitch(LocalPlayer self, float yaw, float pitch) {
+    private static float avertedPitch(Player self, float yaw, float pitch) {
         List<EndermanGaze.Eyes> eyes = new ArrayList<>();
         for (EnderMan enderman : self.level().getEntitiesOfClass(EnderMan.class,
                 self.getBoundingBox().inflate(GAZE_RANGE), candidate -> candidate.isAlive() && !candidate.isCreepy())) {

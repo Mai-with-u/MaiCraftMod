@@ -9,7 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
@@ -34,10 +34,10 @@ public final class ClientSelfSight implements SelfSight {
     @Override
     public Facts current() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return null;
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         List<String> armor = new ArrayList<>();
         for (ItemStack piece : player.getArmorSlots()) {
             if (!piece.isEmpty()) {
@@ -63,7 +63,7 @@ public final class ClientSelfSight implements SelfSight {
 
     // 六处装备格里画着条的东西：物品自己说画不画（isBarVisible）、画多长（满长 13），换成百分比，
     // 耐久、背罐的气、电量一视同仁，不认是哪种。
-    private static List<SelfSight.GearBar> gearBars(LocalPlayer player) {
+    private static List<SelfSight.GearBar> gearBars(Player player) {
         List<SelfSight.GearBar> bars = new ArrayList<>();
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (slot.getType() != EquipmentSlot.Type.HAND && slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR) continue;
@@ -75,7 +75,7 @@ public final class ClientSelfSight implements SelfSight {
     }
 
     // 只读主手：主手空着就是 null，不再拿副手顶替；副手由独立字段单独报告。
-    private static String heldItem(LocalPlayer player) {
+    private static String heldItem(Player player) {
         return mainHandItemId(player.getMainHandItem());
     }
 

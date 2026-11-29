@@ -13,8 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.FlyingMob;
@@ -83,11 +82,11 @@ public final class LiveCombatSenses implements CombatSenses {
 
     @Override
     public List<Threat> threats(TickContext context, double radius) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null) {
             return List.of();
         }
-        var self = context.player().localPlayer();
+        var self = context.player().player();
         AABB box = self.getBoundingBox().inflate(radius);
         // 敌对生物之外，十秒内真打过她的中立生物（被惹毛的狼、铁傀儡、僵尸猪灵）也算威胁：打起人来一样疼。
         // 没惹毛的僵尸猪灵、末影人路过不算威胁：主动去打它反倒招来一群。
@@ -119,9 +118,9 @@ public final class LiveCombatSenses implements CombatSenses {
     // 二十四格内冲着角色飞来、能打回去的火球，挑最近的；自己打回去的（主人是自己）不算。
     @Override
     public OptionalInt returnableIncoming(TickContext context) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null) return OptionalInt.empty();
-        var self = context.player().localPlayer();
+        var self = context.player().player();
         Vec3 body = self.getBoundingBox().getCenter();
         Projectile nearest = null;
         for (Projectile projectile : level.getEntitiesOfClass(Projectile.class,
@@ -140,8 +139,8 @@ public final class LiveCombatSenses implements CombatSenses {
 
     @Override
     public Optional<Threat> living(TickContext context, int entityId) {
-        ClientLevel level = level(context);
-        var self = level == null ? null : context.player().localPlayer();
+        Level level = level(context);
+        var self = level == null ? null : context.player().player();
         if (self == null || !(level.getEntity(entityId) instanceof LivingEntity living)
                 || !living.isAlive() || living == self) {
             return Optional.empty();
@@ -152,7 +151,7 @@ public final class LiveCombatSenses implements CombatSenses {
     // 一只活物的身板与几何。看不看得见按视线判断，地下、墙后的不算看得见；攻击标记读原版同步的那一位。
     // 够不够得着按战斗几何：我这边是眼睛到它碰撞箱；它那边玩家按他的交互距离，会打人的怪按原版攻击框，
     // 苦力怕按点火距离，不会打人的（鸡牛羊、没惹毛的中立生物）危险半径为 0——走上去打就是，不必保持距离。
-    private static Threat threatOf(LocalPlayer self, LivingEntity other) {
+    private static Threat threatOf(Player self, LivingEntity other) {
         double halfWidth = other.getBbWidth() / 2.0;
         double myHalf = self.getBbWidth() / 2.0;
         boolean aggressive = other instanceof Mob mob && mob.isAggressive();
@@ -195,7 +194,7 @@ public final class LiveCombatSenses implements CombatSenses {
     // 饱食度从角色的饥饿数据读；创造模式没有饥饿机制，读作没有，撤离收场就不按"没吃的回不了血"说。
     @Override
     public OptionalInt foodLevel(TickContext context) {
-        LocalPlayer self = context.player() == null ? null : context.player().localPlayer();
+        Player self = context.player() == null ? null : context.player().player();
         if (self == null) return OptionalInt.empty();
         ClientHungerView hunger = new ClientHungerView(self);
         return hunger.hungerMechanicsOn() ? OptionalInt.of(hunger.foodLevel()) : OptionalInt.empty();
@@ -203,7 +202,7 @@ public final class LiveCombatSenses implements CombatSenses {
 
     @Override
     public CombatProfile profile(TickContext context) {
-        var self = context.player().localPlayer();
+        var self = context.player().player();
         if (self == null) {
             return new CombatProfile(0, 0, Optional.empty(), 0);
         }
@@ -232,7 +231,7 @@ public final class LiveCombatSenses implements CombatSenses {
 
     @Override
     public Entity entityById(TickContext context, int entityId) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level == null ? null : level.getEntity(entityId);
     }
 
@@ -267,7 +266,7 @@ public final class LiveCombatSenses implements CombatSenses {
         return EntityType.getKey(entity.getType()).toString();
     }
 
-    private static ClientLevel level(TickContext context) {
+    private static Level level(TickContext context) {
         var player = context.player();
         return player == null ? null : player.level();
     }

@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.permission;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -154,48 +154,48 @@ public final class FarmlandIrrigation {
     }
 
     /** 包装客户端当前世界为只读水格视图；不在世界里或目标格未加载时一律返回假。 */
-    public static WaterGrid live(Supplier<ClientLevel> levelSupplier) {
+    public static WaterGrid live(Supplier<Level> levelSupplier) {
         Objects.requireNonNull(levelSupplier, "levelSupplier");
         return new WaterGrid() {
             @Override public String dimension() {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 return level == null ? null : level.dimension().location().toString();
             }
 
             @Override public boolean isWaterSource(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 return level != null && level.isLoaded(pos)
                         && level.getFluidState(pos).isSourceOfType(Fluids.WATER);
             }
 
             @Override public boolean hasWater(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 return level != null && level.isLoaded(pos)
                         && (level.getFluidState(pos).is(Fluids.WATER) || level.getFluidState(pos).is(Fluids.FLOWING_WATER));
             }
 
             @Override public boolean isPureWaterBlock(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 return level != null && level.isLoaded(pos)
                         && level.getBlockState(pos).is(Blocks.WATER)
                         && level.getFluidState(pos).isSourceOfType(Fluids.WATER);
             }
 
             @Override public boolean isSolidFloor(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 if (level == null || !level.isLoaded(pos)) return false;
                 BlockState state = level.getBlockState(pos);
                 return state.isSolidRender(level, pos);
             }
 
             @Override public boolean isFarmland(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 return level != null && level.isLoaded(pos)
                         && level.getBlockState(pos).is(Blocks.FARMLAND);
             }
 
             @Override public WaterWheelAt waterWheelAt(BlockPos pos) {
-                ClientLevel level = levelSupplier.get();
+                Level level = levelSupplier.get();
                 if (level == null || !level.isLoaded(pos)) return WaterWheelAt.NONE;
                 // 只读取标准注册 ID 与原版方块状态属性，不依赖第三方模组类。
                 BlockState state = level.getBlockState(pos);

@@ -3,8 +3,8 @@ package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
@@ -28,16 +28,16 @@ public class ClientCaveOpeningSight implements CaveOpenings.Ground {
     private CaveOpenings.Sweep sweep;
     private String sweepDimension;
     /** 这一刻在读的世界与角色：扫描只在本刻推进时读，跨刻不留。 */
-    private ClientLevel level;
-    private LocalPlayer player;
+    private Level level;
+    private Player player;
 
     /**
      * 推进一刻：扫完一圈给这一圈看到的开口（近的在前），没扫完给空。没有角色时作废手上的这一圈，
      * 换了维度从头扫——上一个维度的地表不能拿来认这边的洞。
      */
     public Optional<List<CaveOpenings.Opening>> tick(PlayerContext current) {
-        level = current == null ? null : current.level();
-        player = current == null ? null : current.localPlayer();
+        level = current == null ? null : current.gameLevel();
+        player = current == null ? null : current.player();
         if (level == null || player == null) {
             sweep = null;
             return Optional.empty();

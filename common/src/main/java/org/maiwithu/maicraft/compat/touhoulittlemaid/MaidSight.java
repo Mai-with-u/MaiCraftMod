@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
@@ -36,10 +37,11 @@ final class MaidSight implements ModSight {
         this.compat = Objects.requireNonNull(compat, "compat");
     }
 
-    @Override public void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink) {
-        String dimension = level.dimension().location().toString();
+    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+        if (!(level instanceof ClientLevel clientLevel)) return;
+        String dimension = clientLevel.dimension().location().toString();
         LocalPlayer local = viewer instanceof LocalPlayer client ? client : null;
-        for (GomokuState board : compat.gomokuBoards(level, region)) {
+        for (GomokuState board : compat.gomokuBoards(clientLevel, region)) {
             BlockPos center = board.center();
             // 棋盘与女仆感知统一过世界可见尺，隔墙不再透视报进场景。
             if (local != null && !ObservationVisibility.block(local, center)) continue;
@@ -47,7 +49,7 @@ final class MaidSight implements ModSight {
                     new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension), gomoku(board),
                     gomokuDetail(board)));
         }
-        for (Entity entity : level.getEntities((Entity) null, region, found -> !found.isRemoved())) {
+        for (Entity entity : clientLevel.getEntities((Entity) null, region, found -> !found.isRemoved())) {
             if (local != null && !ObservationVisibility.entity(local, entity)) continue;
             WorldPosition at = new WorldPosition(entity.getBlockX(), entity.getBlockY(), entity.getBlockZ(), dimension);
             if (compat.isMaid(entity)) {

@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
@@ -48,7 +48,7 @@ public final class DismountsBeforeWalks implements WalkTo {
 
     /** 这一刻坐在载具上没有：读本地玩家的乘客位；角色不在世界里当没坐。 */
     private static boolean playerRiding(TickContext tick) {
-        LocalPlayer player = tick.player().localPlayer();
+        Player player = tick.player().player();
         return player != null && player.isPassenger();
     }
 

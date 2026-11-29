@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 
@@ -55,7 +55,7 @@ public final class ModRangedWeapons {
     }
 
     /** 身上这一刻能用的第一件：快捷栏里的先（拿起来只按一下数字键）；离目标 distance 格。 */
-    public Optional<Ready> ready(LocalPlayer self, double distance) {
+    public Optional<Ready> ready(Player self, double distance) {
         List<RangedWeapon> all = rules.get();
         if (all.isEmpty()) return Optional.empty();
         Optional<Ready> found = Optional.empty();
@@ -71,7 +71,7 @@ public final class ModRangedWeapons {
     }
 
     // 这一格的东西：有规则认它、原版会打出的不是口粮就直接用；是口粮就挑一件能打的非口粮弹药放副手。
-    private Optional<Ready> readyAt(List<RangedWeapon> all, ItemStack stack, int slot, LocalPlayer self, double distance) {
+    private Optional<Ready> readyAt(List<RangedWeapon> all, ItemStack stack, int slot, Player self, double distance) {
         if (stack.isEmpty()) return Optional.empty();
         for (RangedWeapon rule : all) {
             if (!rule.covers(stack)) continue;

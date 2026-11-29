@@ -10,6 +10,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,14 +32,15 @@ final class SableSight implements ModSight {
         this.compat = Objects.requireNonNull(compat, "compat");
     }
 
-    @Override public void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+        if (!(level instanceof ClientLevel clientLevel)) return;
         LocalPlayer local = viewer instanceof LocalPlayer client ? client : null;
-        for (SableStructures.Structure structure : compat.structures(level, viewer, region)) {
+        for (SableStructures.Structure structure : compat.structures(clientLevel, viewer, region)) {
             // 物理结构未载着角色且整个世界包围盒都被墙挡住时，不再隔墙透视报进场景。
             if (local != null && !structure.carriesPlayer() && !structureVisible(local, structure.worldBounds())) {
                 continue;
             }
-            StructureGeometry.Scan scan = compat.scan(level, structure);
+            StructureGeometry.Scan scan = compat.scan(clientLevel, structure);
             JsonObject summary = new JsonObject();
             if (!structure.name().isBlank()) summary.addProperty("name", structure.name());
             summary.addProperty("moving", StructureGeometry.moving(structure));

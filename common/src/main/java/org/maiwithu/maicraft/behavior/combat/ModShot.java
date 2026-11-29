@@ -4,7 +4,6 @@ package org.maiwithu.maicraft.behavior.combat;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -73,8 +72,8 @@ final class ModShot implements Action {
         current = player;
         if (failure != null) return ActionStatus.failed(failure);
         if (stage == Stage.DONE) return ActionStatus.done();
-        if (player == null || player.localPlayer() == null || player.interactionSender() == null) return ActionStatus.running();
-        Entity target = player.level() == null ? null : player.level().getEntity(targetId);
+        if (player == null || player.player() == null || player.interactionSender() == null) return ActionStatus.running();
+        Entity target = player.gameLevel() == null ? null : player.gameLevel().getEntity(targetId);
         if (target == null || !target.isAlive()) {
             stage = Stage.DONE;
             return ActionStatus.done();
@@ -84,11 +83,11 @@ final class ModShot implements Action {
             if (!pending.terminal()) return ActionStatus.running();
         }
         return switch (stage) {
-            case ARM -> runStep(context, () -> idOf(player.localPlayer().getMainHandItem()).equals(ready.weaponItem()) ? null
+            case ARM -> runStep(context, () -> idOf(player.player().getMainHandItem()).equals(ready.weaponItem()) ? null
                     // 联动的远程武器也和弓一样：换进快捷栏空格再选中，不挤掉手里的。
                     : hands.actionToMainhand(ready.weaponItem()).orElse(null), Stage.AMMO, "没能把" + ready.weaponItem() + "拿到手上");
             case AMMO -> runStep(context, () -> ready.offhandAmmo() == null
-                    || idOf(player.localPlayer().getOffhandItem()).equals(ready.offhandAmmo()) ? null
+                    || idOf(player.player().getOffhandItem()).equals(ready.offhandAmmo()) ? null
                     : gear.wear(ready.offhandAmmo(), GearSlotName.OFFHAND).orElse(null), Stage.AIM,
                     "没能把" + ready.offhandAmmo() + "放到副手当弹药");
             case AIM -> aim(player, target);
@@ -117,7 +116,7 @@ final class ModShot implements Action {
 
     // 对准：手上这件按一下会打出哪一发重新问一遍（换过副手）；口粮不打；冷却没过等；按枪口算弹道，对准了点一下。
     private ActionStatus aim(PlayerContext player, Entity target) {
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         ItemStack weapon = self.getMainHandItem();
         Optional<RangedWeapon.Shot> shot = ready.rule().nextShot(weapon, self);
         if (shot.isEmpty()) return fail("手上的" + ready.weaponItem() + "没有能打的弹药");
@@ -126,7 +125,7 @@ final class ModShot implements Action {
         RangedWeapon.Ballistics ballistics = shot.get().ballistics();
         Vec3 eye = self.getEyePosition();
         Vec3 muzzle = barrel(self, ballistics.muzzle());
-        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.level(), self, target, muzzle, ballistics.speed(),
+        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.gameLevel(), self, target, muzzle, ballistics.speed(),
                 ballistics.gravity(), ballistics.drag(), ballistics.gravityBeforeDrag(), MAX_RANGE);
         if (aim.isEmpty()) return waitOr("没有弹道");
         // 发射方向 = 视线 + 修正再归一：倒过来，视线取发射方向减去修正（修正很小，一阶就够）。
@@ -142,7 +141,7 @@ final class ModShot implements Action {
         int before = ready.rule().usesInternalAmmo() ? 0 : carried(self, ammo);
         ItemStack weaponBefore = weapon.copy();
         PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                c -> confirmedShot(ready.rule(), ammo, before, weaponBefore, c.localPlayer())
+                c -> confirmedShot(ready.rule(), ammo, before, weaponBefore, c.player())
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
         // 提交入口这一刻不收：扳机下一刻再扣，瞄准的账都还在。
         if (submitted == null) return ActionStatus.progressed();
@@ -186,7 +185,7 @@ final class ModShot implements Action {
      * 枪口这类"右手持枪、朝前"写的偏移落到世界里：和 Create 的 getGunBarrelVec 一样从眼睛出发，
      * 主手在右边时 x 取反，先绕俯仰再绕偏航转过去。
      */
-    static Vec3 barrel(LocalPlayer self, Vec3 rightHandForward) {
+    static Vec3 barrel(Player self, Vec3 rightHandForward) {
         Vec3 eye = self.getEyePosition();
         if (rightHandForward.lengthSqr() < 1.0e-9) return eye;
         float yaw = (float) (self.getYRot() / -180.0 * Math.PI);

@@ -9,7 +9,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -90,7 +89,7 @@ public final class HurtEpisodes implements DamageObserver {
     }
 
     // 伤害包：认出伤害类型并记下来源；是不是真看见了凶手按当刻视野记，随后几秒回头看见了也会补认。
-    @Override public void hurt(LocalPlayer player, DamageSource source, long gameTick) {
+    @Override public void hurt(Player player, DamageSource source, long gameTick) {
         Entity attacker = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
         String type = source.type().msgId();
         // 别的玩家打中的：先只记下"这一下是玩家打的"，掉的血不算别人头上，也不算"只看到血掉了"。
@@ -116,9 +115,9 @@ public final class HurtEpisodes implements DamageObserver {
 
     /** 每刻看一眼血量与还没认出凶手的在途片段：回头看见凶手就补认，到点的段发出去。 */
     public void tick(PlayerContext context) {
-        if (context == null || context.localPlayer() == null || context.level() == null) return;
-        LocalPlayer self = context.localPlayer();
-        health(self.getHealth(), self.isDeadOrDying(), context.level().getGameTime());
+        if (context == null || context.player() == null || context.gameLevel() == null) return;
+        Player self = context.player();
+        health(self.getHealth(), self.isDeadOrDying(), context.gameLevel().getGameTime());
     }
 
     /**

@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.OptionalInt;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
@@ -87,7 +87,7 @@ public final class LiveBattleMoves implements BattleMoves {
     @Override
     public boolean arcTo(TickContext context, int entityId, double maxRange) {
         var player = context.player();
-        var self = player == null ? null : player.localPlayer();
+        var self = player == null ? null : player.player();
         Entity target = self == null || player.level() == null ? null : player.level().getEntity(entityId);
         return target != null
                 && ArrowAim.find(player.level(), self, target, ArrowAim.BOW_FULL_SPEED, true, maxRange).isPresent();
@@ -101,7 +101,7 @@ public final class LiveBattleMoves implements BattleMoves {
     // 地表：这一列最高的实心面上站得住（已加载、干的、身子两格空、脚下踩得住且不伤人）；虚空那一列为空。
     @Override
     public DragonGeometry.Surface surface(TickContext context) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         return (x, z) -> {
             if (level == null || !level.isLoaded(new BlockPos(x, level.getMinBuildHeight(), z))) return OptionalInt.empty();
             int y = ClientSurfaceHeight.motionBlockingNoLeaves(level, x, z);
@@ -114,13 +114,13 @@ public final class LiveBattleMoves implements BattleMoves {
 
     @Override
     public boolean loaded(TickContext context, double x, double z) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         return level != null && level.isLoaded(BlockPos.containing(x, level.getMinBuildHeight(), z));
     }
 
     @Override
     public boolean hasShield(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self != null && self.getOffhandItem().getItem() instanceof ShieldItem;
     }
 
@@ -132,7 +132,7 @@ public final class LiveBattleMoves implements BattleMoves {
     // 背包与副手里箭的只数：结果里"箭少了几支"按它开打与打着时的差算，不按射击次数推。
     @Override
     public OptionalInt arrowsCarried(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self == null ? OptionalInt.empty() : OptionalInt.of(WeaponCarriedReader.arrowCount(self));
     }
 
@@ -158,7 +158,7 @@ public final class LiveBattleMoves implements BattleMoves {
     // 走进出手带按走路算，疾跑会吃掉暴击。
     @Override
     public double walkPerTick(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         if (self == null) return StrikeCadence.WALK_PER_TICK;
         double speed = self.getAttributeValue(Attributes.MOVEMENT_SPEED) / (self.isSprinting() ? SPRINT_BOOST : 1.0);
         return speed * StrikeCadence.WALK_PER_SPEED;
@@ -215,7 +215,7 @@ public final class LiveBattleMoves implements BattleMoves {
     // 准星落在它身上：按近战的真实触及距离从眼睛顺着视线打一条原生射线，先碰到的实体就是它才算。
     @Override
     public boolean crosshairOn(TickContext context, int entityId) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self != null && Interaction.nativeRaytrace(self, InteractionRange.entityReach(self))
                 instanceof EntityHitResult hit && hit.getEntity().getId() == entityId;
     }
@@ -233,13 +233,13 @@ public final class LiveBattleMoves implements BattleMoves {
 
     @Override
     public double[] selfPosition(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self == null ? new double[] {0, 0, 0} : new double[] {self.getX(), self.getY(), self.getZ()};
     }
 
     @Override
     public boolean standable(TickContext context, int x, int y, int z) {
-        var level = context.player() == null ? null : context.player().level();
+        var level = context.player() == null ? null : context.player().gameLevel();
         BlockPos feet = new BlockPos(x, y, z);
         return level != null && level.isLoaded(feet) && level.isLoaded(feet.below())
                 && BlockPassability.isDryStandable(level, feet);
@@ -247,14 +247,14 @@ public final class LiveBattleMoves implements BattleMoves {
 
     @Override
     public String mainHand(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         if (self == null || self.getMainHandItem().isEmpty()) return "空手";
         return BuiltInRegistries.ITEM.getKey(self.getMainHandItem().getItem()).toString();
     }
 
     @Override
     public boolean canPillar(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         if (self == null || !self.level().isDay()) return false;
         // 身上能拿去垫的废料够三块，头顶三格空着（垫上去不撞头）：预留的、正要用的不算，垫柱子交给走到，它也只垫多出来的。
         Map<String, Integer> carried = new HashMap<>();
@@ -275,7 +275,7 @@ public final class LiveBattleMoves implements BattleMoves {
 
     @Override
     public Action pillarUp(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         if (self == null || walks == null) return null;
         // 交给走到：目标是脚下这一列往上三格，只垫不挖，寻路会原地起跳往脚下垫方块。
         BlockPos top = self.blockPosition().above(3);
@@ -316,7 +316,7 @@ public final class LiveBattleMoves implements BattleMoves {
 
     @Override
     public Posture posture(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         if (self == null) return Posture.GROUNDED;
         boolean onGround = self.onGround();
         boolean falling = !onGround && self.getDeltaMovement().y < 0 && self.fallDistance > 0;

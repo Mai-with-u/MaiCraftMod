@@ -10,10 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.function.Predicate;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BaseFireBlock;
@@ -94,8 +94,8 @@ public final class BreathingRoute {
         return new Route(List.of(origin, prior), 16 / .12, false);
     }
 
-    public static View observed(LocalPlayer player, LongSet forbidden) {
-        var world = player.clientLevel;
+    public static View observed(Player player, LongSet forbidden) {
+        var world = player.level();
         var geometry = geometry(world, world::isLoaded, forbidden, player.getBbWidth(), Math.max(.6, player.getBbHeight()), player.getEyeHeight());
         // 移动结构（Create 装置等）的碰撞观察还没有接入，这里只按固定地形判断换气通道。
         return new View() {

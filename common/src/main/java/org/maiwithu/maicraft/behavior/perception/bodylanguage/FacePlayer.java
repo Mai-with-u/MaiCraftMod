@@ -38,15 +38,15 @@ public final class FacePlayer implements Action {
     // 第一刻记下站定朝向（看人只是转头，观察的前后左右不跟着头走），之后每刻对准他的眼睛。
     @Override public ActionStatus tick(TickContext context) {
         head = heads.apply(context);
-        if (head == null || context.player() == null || context.player().level() == null) return ActionStatus.running();
+        if (head == null || context.player() == null || context.player().gameLevel() == null) return ActionStatus.running();
         if (!holding) {
             head.hold();
             holding = true;
         }
-        Entity him = context.player().level().getEntity(entityId);
+        Entity him = context.player().gameLevel().getEntity(entityId);
         seen = him != null && !him.isRemoved();
         if (!seen) return ActionStatus.running();
-        Vec3 eye = context.player().localPlayer().getEyePosition();
+        Vec3 eye = context.player().player().getEyePosition();
         Vec3 his = him.getEyePosition();
         Aim aim = Aim.between(eye.x, eye.y, eye.z, his.x, his.y, his.z);
         head.turnToward(aim.yaw(), aim.pitch());

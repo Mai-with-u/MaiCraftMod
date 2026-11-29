@@ -16,6 +16,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
@@ -35,11 +36,12 @@ final class CreateModSight implements ModSight {
         this.compat = Objects.requireNonNull(compat, "compat");
     }
 
-    @Override public void sight(ClientLevel level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+        if (!(level instanceof ClientLevel clientLevel)) return;
         LocalPlayer local = viewer instanceof LocalPlayer client ? client : null;
-        elevators(level, viewer, local, region, sink);
-        stations(level, local, region, sink);
-        trains(level, viewer, local, region, sink);
+        elevators(clientLevel, viewer, local, region, sink);
+        stations(clientLevel, local, region, sink);
+        trains(clientLevel, viewer, local, region, sink);
     }
 
     // 电梯：楼层表同步了才列楼层；最低一层的触点当编号的位置，轿厢上下动编号也不变；隔墙看不见且没乘梯时不报。

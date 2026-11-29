@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.combat;
 import java.util.List;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BowItem;
@@ -109,16 +109,16 @@ public final class RangedShot implements Action, RangedCombat.Fires {
     }
 
     /** 身上有没有能射的：有箭的弓、上了弦或有箭可装的弩。 */
-    public static boolean canShoot(LocalPlayer self) {
+    public static boolean canShoot(Player self) {
         return canShoot(self, ModRangedWeapons.none());
     }
 
     /** 同上，再算上联动的远程武器（有能打的非口粮弹药）。 */
-    public static boolean canShoot(LocalPlayer self, ModRangedWeapons weapons) {
+    public static boolean canShoot(Player self, ModRangedWeapons weapons) {
         return pick(self).isPresent() || weapons.ready(self, 0.0).isPresent();
     }
 
-    private static Optional<WeaponChoice.Picked> pick(LocalPlayer self) {
+    private static Optional<WeaponChoice.Picked> pick(Player self) {
         List<WeaponChoice.Carried> carried = WeaponCarriedReader.read(self);
         return WeaponChoice.pickRanged(carried, WeaponCarriedReader.hasArrows(self));
     }
@@ -130,7 +130,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
         if (modShot != null) return modShot.tick(context);
         if (failure != null) return ActionStatus.failed(failure);
         if (stage == Stage.DONE) return ActionStatus.done();
-        if (player == null || player.localPlayer() == null || player.interactionSender() == null) {
+        if (player == null || player.player() == null || player.interactionSender() == null) {
             return ActionStatus.running();
         }
         // 已经松手放箭或扣下弩扳机（Stage.FIRING）：箭已离弦，必须继续把放箭确认走完并置 fired=true，
@@ -142,7 +142,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
             }
             return settleFire(player);
         }
-        Entity target = player.level() == null ? null : player.level().getEntity(targetId);
+        Entity target = player.gameLevel() == null ? null : player.gameLevel().getEntity(targetId);
         if (target == null || !target.isAlive()) {
             cancelDraw(player);
             stage = Stage.DONE;
@@ -170,7 +170,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
     // 拿到手上：上了弦的弩先；没有就看联动的远程武器（点一下就发，排在弓之前），挑中了整发交给它；
     // 再是弓、有箭可装的弩。已经在主手就不动，换不成如实失败。
     private ActionStatus arm(TickContext context, PlayerContext player, Entity target) {
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         if (arming == null) {
             Optional<WeaponChoice.Picked> weapon = pick(self);
             boolean loadedCrossbow = weapon.filter(picked -> picked.weapon() == WeaponChoice.Weapon.LOADED_CROSSBOW).isPresent();
@@ -206,9 +206,9 @@ public final class RangedShot implements Action, RangedCombat.Fires {
     private ActionStatus start(PlayerContext player) {
         if (pending == null) {
             if (!player.canInteractThisTick()) return ActionStatus.running();
-            heldAtStart = player.localPlayer().getMainHandItem().copy();
+            heldAtStart = player.player().getMainHandItem().copy();
             PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                    c -> c.localPlayer().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
+                    c -> c.player().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
             // 提交入口这一刻不收（上一次动作还没结清）：下一刻原样再提交，还没开始拉弓。
             if (submitted == null) return ActionStatus.running();
@@ -226,12 +226,12 @@ public final class RangedShot implements Action, RangedCombat.Fires {
 
     // 拉弓：按住到拉满；快放前几刻转向弹道，对准了就松手放箭。等不到弹道拉太久就取消（切槽，不放）。
     private ActionStatus draw(PlayerContext player, Entity target) {
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         if (!self.isUsingItem()) return fail("弓被松开了，没射出去");
         renew(player);
         held = self.getTicksUsingItem();
         if (held < FULL_DRAW_TICKS - AIM_LEAD_TICKS) return ActionStatus.progressed();
-        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.level(), self, target,
+        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.gameLevel(), self, target,
                 ArrowAim.bowSpeed(Math.max(held, FULL_DRAW_TICKS)), true, maxRange);
         if (aim.isEmpty()) {
             if (held >= MAX_DRAW_TICKS) {
@@ -255,7 +255,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
 
     // 装弩：按住到装填时间，松手；松开确认、弩上了弦才去瞄。
     private ActionStatus load(PlayerContext player) {
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         if (!self.isUsingItem()) {
             if (CrossbowItem.isCharged(self.getMainHandItem())) {
                 stage = Stage.AIM;
@@ -279,7 +279,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
     }
 
     private ActionStatus loaded(PlayerContext player) {
-        if (!CrossbowItem.isCharged(player.localPlayer().getMainHandItem())) {
+        if (!CrossbowItem.isCharged(player.player().getMainHandItem())) {
             return fail("松开后弩没有上弦：" + (pending == null ? "" : pending.detail()));
         }
         pending = null;
@@ -289,10 +289,10 @@ public final class RangedShot implements Action, RangedCombat.Fires {
 
     // 弩上了弦：转向弹道，对准了点一下射出去；等不到弹道太久就先留着弦（不浪费），这一下算没射。
     private ActionStatus aimCrossbow(PlayerContext player, Entity target) {
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         ItemStack hand = self.getMainHandItem();
         if (!CrossbowItem.isCharged(hand)) return fail("弩没有上弦");
-        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.level(), self, target, ArrowAim.CROSSBOW_SPEED, false, maxRange);
+        Optional<ArrowAim.Aim> aim = ArrowAim.find(player.gameLevel(), self, target, ArrowAim.CROSSBOW_SPEED, false, maxRange);
         if (aim.isEmpty()) {
             if (++aimWaited >= MAX_AIM_TICKS) stage = Stage.DONE;
             return ActionStatus.running();
@@ -334,7 +334,7 @@ public final class RangedShot implements Action, RangedCombat.Fires {
     // 原版看不到松键，不会替角色放出一箭。这时要是直接交还投影，怪贴近换近战、目标倒下换目标时拉到一半的弓就会被
     // 原版按松手放出去：没人报"射出"，背包却少了箭，一仗下来少的比报的多出十几支。
     private void cancelDraw(PlayerContext player) {
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Player self = player == null ? null : player.player();
         if (self == null || pending == null || !self.isUsingItem()
                 || self.getUsedItemHand() != InteractionHand.MAIN_HAND) {
             LOG.debug("[射箭] 停手时没在拉弓（阶段 {}，拉弓 {} 刻），只交还投影", stage, held);

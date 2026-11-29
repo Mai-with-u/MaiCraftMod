@@ -75,11 +75,11 @@ public final class FillerPlacement implements Action {
     @Override
     public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null) {
+        if (player == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "不在世界里，垫不了"));
         }
         // 先换手：废料已经在主手就不换。
-        String held = BuiltInRegistries.ITEM.getKey(player.localPlayer().getMainHandItem().getItem()).toString();
+        String held = BuiltInRegistries.ITEM.getKey(player.player().getMainHandItem().getItem()).toString();
         if (!filler.equals(held) && moving == null && clicking == null) {
             Optional<Action> move = toMainhand.actionToMainhand(filler);
             if (move.isEmpty()) {
@@ -138,8 +138,8 @@ public final class FillerPlacement implements Action {
         return new InteractionConfirmation() {
             @Override
             public Verdict observe(PlayerContext context) {
-                if (!context.level().isLoaded(cell)) return Verdict.PENDING;
-                return context.level().getBlockState(cell).getCollisionShape(context.level(), cell).isEmpty()
+                if (!context.gameLevel().isLoaded(cell)) return Verdict.PENDING;
+                return context.gameLevel().getBlockState(cell).getCollisionShape(context.gameLevel(), cell).isEmpty()
                         ? Verdict.PENDING : Verdict.APPLIED;
             }
 

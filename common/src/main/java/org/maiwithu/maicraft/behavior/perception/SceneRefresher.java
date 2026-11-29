@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
@@ -82,7 +82,7 @@ public final class SceneRefresher {
         if (self == null) {
             return;
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         scene.updateSelf(self);
         scene.updateEnvironment(environmentSight.current());
         scene.updateEntities(gameTick, entitySight.nearby());
@@ -101,7 +101,7 @@ public final class SceneRefresher {
         // 读端跨刻复用一份，先换上当刻的现场再读。
         observing = current;
         scene.updateFacilities(gameTick, when, facilitySight.nearby(kinds.facilityBlockTypes()),
-                StandingContainers.ReadsCells.inLevel(current.level())::blockIdAt);
+                StandingContainers.ReadsCells.inLevel(current.gameLevel())::blockIdAt);
         // 看得见的告示牌连同牌子上的字：主播在基地立的路牌、留言，观察里读得到。
         scene.updateSigns(gameTick, facilitySight.signs());
         // 洞口与峡谷：每刻扫一小段，扫完一圈才换上这一圈看到的；看见的顺路记进世界记忆。
@@ -112,12 +112,12 @@ public final class SceneRefresher {
         List<ModThing> things = new ArrayList<>();
         AABB around = new AABB(BlockPos.containing(self.x(), self.y(), self.z())).inflate(THINGS_RADIUS);
         for (ModSight sight : modSights) {
-            sight.sight(current.level(), player, around, things::add);
+            sight.sight(current.gameLevel(), player, around, things::add);
         }
         scene.updateModThings(gameTick, things);
         // 目标在推进时，LLM 排好的后几步点的还是开头看到的编号：到期时先看东西还在不在，还在就留着；
         // 没有目标在推进时到期就失效。
-        scene.expire(gameTick, goalUnderway ? entry -> scene.seen().stillThere(current.level(), entry) : null);
+        scene.expire(gameTick, goalUnderway ? entry -> scene.seen().stillThere(current.gameLevel(), entry) : null);
         // 实体观察编号刚刷新完，核对眼前视野有没有新撞见的 Boss 或露出来的天然稀有矿脉。
         rareSightings.tick(current, gameTick, when);
     }

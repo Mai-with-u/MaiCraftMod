@@ -7,10 +7,9 @@ import java.util.UUID;
 import org.maiwithu.maicraft.game.player.DamageObserver;
 import org.maiwithu.maicraft.game.world.Hostility;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.client.player.LocalPlayer;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -44,7 +43,7 @@ public final class CombatMemory implements DamageObserver {
 
     /** 服务器的伤害包：是谁打的、什么伤都写清了，照实记，不猜。 */
     @Override
-    public void hurt(LocalPlayer player, DamageSource source, long gameTick) {
+    public void hurt(Player player, DamageSource source, long gameTick) {
         Entity attacker = source.getEntity();
         String kind = source.type().msgId();
         boolean hostile = attacker instanceof Enemy;
@@ -82,12 +81,12 @@ public final class CombatMemory implements DamageObserver {
      * 每刻喂一次现场：血掉落时记下最近敌对生物，投射物在飞时记下它的主人。
      * 角色不在或世界换了（含死亡重生）就清空重来。
      */
-    public void observe(TickContext context, ClientLevel level) {
-        if (level == null || context.player() == null || context.player().localPlayer() == null) {
+    public void observe(TickContext context, Level level) {
+        if (level == null || context.player() == null || context.player().player() == null) {
             clear();
             return;
         }
-        var self = context.player().localPlayer();
+        var self = context.player().player();
         // 世界或身体换了：重生不继承上一具身体的敌人。世界对象换了就是换了。
         if (lastLevel != null && lastLevel != level) {
             clear();
@@ -156,5 +155,5 @@ public final class CombatMemory implements DamageObserver {
         return EntityType.getKey(entity.getType()).toString();
     }
 
-    private ClientLevel lastLevel;
+    private Level lastLevel;
 }

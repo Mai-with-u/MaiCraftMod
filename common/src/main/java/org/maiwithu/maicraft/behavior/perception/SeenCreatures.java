@@ -38,7 +38,7 @@ public final class SeenCreatures {
         Scene current = scene.get();
         PlayerContext player = contexts.get();
         if (current == null || player == null) return Optional.empty();
-        return current.seen().entityIn(player.level(), seenId).filter(Entity::isAlive);
+        return current.seen().entityIn(player.gameLevel(), seenId).filter(Entity::isAlive);
     }
 
     /** 此刻的角色；不在世界里为 null。 */

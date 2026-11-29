@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -67,8 +67,8 @@ final class LiveDragonSight {
      */
     Optional<DragonArena> read(TickContext context, int preferredId, Protection protection, Set<String> landmarks) {
         var player = context.player();
-        LocalPlayer self = player == null ? null : player.localPlayer();
-        ClientLevel level = player == null ? null : player.level();
+        Player self = player == null ? null : player.player();
+        Level level = player == null ? null : player.level();
         if (self == null || level == null) return Optional.empty();
         long tick = context.gameTick();
         EnderDragon dragon = pick(level, self, preferredId);
@@ -83,7 +83,7 @@ final class LiveDragonSight {
     }
 
     // 挑一条龙：点名的那条；不点名时离战斗原点（出口门）最近的那条。
-    private static EnderDragon pick(ClientLevel level, LocalPlayer self, int preferredId) {
+    private static EnderDragon pick(Level level, Player self, int preferredId) {
         if (preferredId >= 0) {
             return level.getEntity(preferredId) instanceof EnderDragon named && !named.isRemoved() ? named : null;
         }
@@ -102,7 +102,7 @@ final class LiveDragonSight {
     }
 
     // 龙：阶段归并成在干什么，记下这件事干了几刻；速度按上一刻的位置估。
-    private DragonArena.Dragon dragon(LocalPlayer self, EnderDragon dragon, long tick) {
+    private DragonArena.Dragon dragon(Player self, EnderDragon dragon, long tick) {
         EnderDragonPhase<?> phase = dragon.getPhaseManager().getCurrentPhase().getPhase();
         if (dragon.getId() != dragonId || phase != lastPhase) {
             phaseSince = tick;
@@ -152,7 +152,7 @@ final class LiveDragonSight {
     }
 
     // 主岛的水晶：有没有铁栏笼；爆炸范围里有没有受保护的（别的玩家、有主的生物、记住的区域、这次额外保护的地标）、末影人。
-    private static List<DragonArena.Crystal> crystals(ClientLevel level, LocalPlayer self, DragonArena.Portal portal,
+    private static List<DragonArena.Crystal> crystals(Level level, Player self, DragonArena.Portal portal,
                                                       Protection protection, Set<String> landmarks) {
         String dimension = level.dimension().location().toString();
         AABB island = new AABB(portal.x() - DragonGeometry.ISLAND_RADIUS, level.getMinBuildHeight(),
@@ -184,7 +184,7 @@ final class LiveDragonSight {
 
     // 爆炸范围里这只受不受保护，和别处碰不碰生物同一个判断：别的玩家；有名字、驯服、拴着、圈着、坐在船或矿车里的。
     // 受保护就说清是谁，不受保护为 null。
-    private static String bystander(ClientLevel level, LocalPlayer self, LivingEntity near, Protection protection) {
+    private static String bystander(Level level, Player self, LivingEntity near, Protection protection) {
         ReadsCreatureSituation.CreatureSituation situation = ClientCreatureSituations.of(level, self, near);
         if (situation.player()) return "爆炸范围里有别的玩家 " + near.getName().getString();
         boolean bonded = protection != null ? protection.creatureProtected(situation) : situation.bondedToSomeone();
@@ -192,7 +192,7 @@ final class LiveDragonSight {
     }
 
     // 原版铁栏笼：水晶周围 5×5、从水晶脚下一格往上四格的那一圈铁栏，数够了就算。
-    private static boolean caged(ClientLevel level, BlockPos crystal) {
+    private static boolean caged(Level level, BlockPos crystal) {
         int bars = 0;
         for (BlockPos cell : BlockPos.betweenClosed(crystal.offset(-2, -1, -2), crystal.offset(2, 2, 2))) {
             if (level.isLoaded(cell) && level.getBlockState(cell).is(Blocks.IRON_BARS)) bars++;
@@ -201,7 +201,7 @@ final class LiveDragonSight {
     }
 
     // 龙息：龙息粒子的药水云（龙喷的、火球落地的）。
-    private static List<DragonArena.Cloud> clouds(ClientLevel level, LocalPlayer self) {
+    private static List<DragonArena.Cloud> clouds(Level level, Player self) {
         List<DragonArena.Cloud> clouds = new ArrayList<>();
         for (AreaEffectCloud cloud : level.getEntitiesOfClass(AreaEffectCloud.class,
                 self.getBoundingBox().inflate(NEAR_RANGE),
@@ -212,7 +212,7 @@ final class LiveDragonSight {
     }
 
     // 龙火球：速度按上一刻的位置估，第一眼看到时用它同步来的速度。
-    private List<DragonArena.Fireball> fireballs(ClientLevel level, LocalPlayer self, long tick) {
+    private List<DragonArena.Fireball> fireballs(Level level, Player self, long tick) {
         List<DragonArena.Fireball> balls = new ArrayList<>();
         Map<Integer, Vec3> positions = new HashMap<>();
         for (DragonFireball ball : level.getEntitiesOfClass(DragonFireball.class,
@@ -232,7 +232,7 @@ final class LiveDragonSight {
     }
 
     // 末影人：眼睛在哪、惹没惹毛（发抖、在进攻）、我看不看得见它（统一走世界可见尺）。
-    private static List<DragonArena.Watcher> endermen(ClientLevel level, LocalPlayer self) {
+    private static List<DragonArena.Watcher> endermen(Level level, Player self) {
         List<DragonArena.Watcher> watchers = new ArrayList<>();
         for (EnderMan enderman : level.getEntitiesOfClass(EnderMan.class, self.getBoundingBox().inflate(NEAR_RANGE),
                 EnderMan::isAlive)) {
@@ -243,7 +243,7 @@ final class LiveDragonSight {
     }
 
     // 出口门：门心在战斗原点那一柱上，门洞那一层的高度与亮没亮都交给出口门那一份游戏事实读。
-    private static DragonArena.Portal portal(ClientLevel level, int x, int z) {
+    private static DragonArena.Portal portal(Level level, int x, int z) {
         EndExitPortal.Sighting exit = EndExitPortal.look(level, x, z);
         return new DragonArena.Portal(x + 0.5, exit.center().getY(), z + 0.5, exit.lit());
     }
