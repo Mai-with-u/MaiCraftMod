@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -34,11 +34,11 @@ import net.minecraft.world.level.Level;
  */
 public final class ClientFoodValues implements ReadsFoodValues {
 
-    private final LocalPlayer player;
+    private final Player player;
     /** 当前配方表里能经烟熏或烧炼变成更高营养无害食物的生食材集合；首次用到时扫描并缓存于本实例。 */
     private Set<Item> cookableRawItems;
 
-    public ClientFoodValues(LocalPlayer player) {
+    public ClientFoodValues(Player player) {
         this.player = Objects.requireNonNull(player, "player");
     }
 

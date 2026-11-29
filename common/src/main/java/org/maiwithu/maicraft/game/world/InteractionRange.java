@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.world;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import org.maiwithu.maicraft.network.CharacterReachTolerance;
@@ -38,9 +37,9 @@ public final class InteractionRange {
      * 服务端距离消息属于网络消息移植轨，接入后在启动时换成读消息的实现。
      */
     public static final class VanillaAttributeBedDistance implements ServerBedDistance {
-        private final LocalPlayer player;
+        private final Player player;
 
-        public VanillaAttributeBedDistance(LocalPlayer player) {
+        public VanillaAttributeBedDistance(Player player) {
             this.player = player;
         }
 

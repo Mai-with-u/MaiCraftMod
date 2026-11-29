@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.LightLayer;
@@ -28,7 +28,7 @@ public final class ClientLightLevels implements ReadsLightLevels {
      * 一格方块露出来的那几面挨着的格（不是整块挡光的方块）里最亮的那一格亮度（0..15）：
      * 方块光与按当前天色折减后的天空光取大，火把、岩浆、发光方块照到的都算。看洞壁与矿脉看不看得清共用。
      */
-    public static int exposedFaceLight(ClientLevel level, BlockPos block) {
+    public static int exposedFaceLight(Level level, BlockPos block) {
         if (level == null || block == null || !level.isLoaded(block)) {
             return 0;
         }

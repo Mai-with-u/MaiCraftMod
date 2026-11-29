@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -37,7 +36,7 @@ public final class BlockScanService implements RegistersScanTargets {
     private int nextSearchId = 1;
 
     /** 任务开始时登记它关心的目标方块（计数式，可重入）。 */
-    public void register(ClientLevel level, Collection<Block> blocks) {
+    public void register(Level level, Collection<Block> blocks) {
         index.register(level, blocks);
     }
 
@@ -54,7 +53,7 @@ public final class BlockScanService implements RegistersScanTargets {
     }
 
     /** 释放登记；索引暂留热缓存，整个维度闲置后按清扫周期回收。 */
-    public void unregister(ClientLevel level, Collection<Block> blocks) {
+    public void unregister(Level level, Collection<Block> blocks) {
         index.unregister(level, blocks);
     }
 
@@ -62,27 +61,27 @@ public final class BlockScanService implements RegistersScanTargets {
      * 从索引里取已登记目标的最近位置：一刻最多花小预算，未完成时返回已找到的部分和
      * {@code complete=false}，调用方下一刻再来问。
      */
-    public TargetIndex.Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public TargetIndex.Result query(Level level, BlockPos center, Collection<Block> targets,
                                     int want, int maxChunkRadius, int buildBudget, Set<BlockPos> excluded,
                                     boolean sourcesOnly) {
         return index.query(level, center, targets, want, maxChunkRadius, buildBudget, excluded, sourcesOnly);
     }
 
     /** 同 {@link #query}；{@code exposedOnly} 时六面埋着的格子不参与最近候选竞争，先让有面露出的入围。 */
-    public TargetIndex.Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public TargetIndex.Result query(Level level, BlockPos center, Collection<Block> targets,
                                     int want, int maxChunkRadius, int buildBudget, Set<BlockPos> excluded,
                                     boolean sourcesOnly, boolean exposedOnly) {
         return index.query(level, center, targets, want, maxChunkRadius, buildBudget, excluded, sourcesOnly, exposedOnly);
     }
 
     /** 同 {@link #query}，不带排除位置与水源过滤。 */
-    public TargetIndex.Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public TargetIndex.Result query(Level level, BlockPos center, Collection<Block> targets,
                                     int want, int maxChunkRadius, int buildBudget) {
         return index.query(level, center, targets, want, maxChunkRadius, buildBudget);
     }
 
     /** 这个维度至今补建过多少个区块段的索引条目：读端每刻看一眼这个数涨没涨，就知道视野的账还在不在补。 */
-    public long sectionsBuilt(ClientLevel level) {
+    public long sectionsBuilt(Level level) {
         return index.sectionsBuilt(level.dimension());
     }
 
@@ -92,7 +91,7 @@ public final class BlockScanService implements RegistersScanTargets {
      * @param want 调用方实际需要的最近命中数量，也是停止规则的配额；配额越大扫描越远。
      * @return 供 {@link #cancel(int)} 使用的搜索编号；每次搜索单独编号，取消其中一个不影响另一个。
      */
-    public int start(ClientLevel level, BlockPos center, int radius, int want,
+    public int start(Level level, BlockPos center, int radius, int want,
                      Set<Block> targets, Consumer<BlockSearch.ScanResult> onDone) {
         int id = nextSearchId++;
         searches.add(new BlockSearch(budget, id, UUID.randomUUID(), level, center, radius, want, targets, onDone));
@@ -112,7 +111,7 @@ public final class BlockScanService implements RegistersScanTargets {
     }
 
     /** 每刻推进：刷新预算、给每个等待中的扫描一段推进机会，再定期回收索引的过期条目。 */
-    public void tick(ClientLevel level) {
+    public void tick(Level level) {
         budget.refresh(level.getGameTime());
         Iterator<BlockSearch> iterator = searches.iterator();
         while (iterator.hasNext()) {
@@ -126,13 +125,13 @@ public final class BlockScanService implements RegistersScanTargets {
     }
 
     /** 客户端方块状态每次同步变化时调用；只记位置，不区分放置、破坏或状态改写。 */
-    public void onBlockChange(ClientLevel level, BlockPos pos, BlockState oldState, BlockState newState) {
+    public void onBlockChange(Level level, BlockPos pos, BlockState oldState, BlockState newState) {
         index.onBlockChange(level, pos, oldState, newState);
         recentWrites.record(level, pos);
     }
 
     /** 最新的方块变化位置排在前面；是否真是目标、能否看见仍由读侧按现场状态裁决。 */
-    public List<BlockPos> recentWrites(ClientLevel level) {
+    public List<BlockPos> recentWrites(Level level) {
         return recentWrites.recent(level);
     }
 }

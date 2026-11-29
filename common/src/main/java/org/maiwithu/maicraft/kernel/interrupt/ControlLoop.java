@@ -485,7 +485,8 @@ public final class ControlLoop {
                     : "它下的目标停在原地：" + stack.getFirst().task.describe();
             events.publish(TaskEvent.Kind.CHARACTER_DIED,
                     "角色死了" + cause + "，等重生；" + main + "，重生后接着做");
-            deathDecisions.characterDied(facts, body != null && body.connection() != null);
+            // 经双端会话标识判断连接是否仍在，避免内核层依赖客户端连接类型。
+            deathDecisions.characterDied(facts, body != null && body.sessionToken() != null);
             LOG.info("角色死亡：控制循环停摆，等重生");
         } else {
             // 还死着：到点没人选，普通世界直接点重生（像真人看一眼死亡界面就点），掉的东西还来得及捡。

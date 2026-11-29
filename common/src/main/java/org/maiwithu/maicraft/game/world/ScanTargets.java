@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -34,7 +33,7 @@ public final class ScanTargets {
     }
 
     /** 查询前调用：这个维度还没登记过、或索引已经不认得的目标方块补登记，登记过且索引认得的不再重复计数。 */
-    public void ensure(ClientLevel level, Collection<Block> blocks) {
+    public void ensure(Level level, Collection<Block> blocks) {
         ensure(level.dimension(), blocks);
     }
 

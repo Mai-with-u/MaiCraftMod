@@ -370,14 +370,14 @@ public final class ObserveTool implements McpTool {
             throw new GameThread.NotInWorld();
         }
         PlayerContext player = context.player();
-        if (player != null && player.level() != null) {
+        if (player != null && player.gameLevel() != null) {
             // 读取详情、地点计数或世界记忆前，先按已加载区块现场淘汰刚被破坏的容器记录，避免返回已经不存在的旧箱子。
             WorldMemoryView.pruneLoadedContainers(currentMemory,
-                    StandingContainers.ReadsCells.inLevel(player.level())::blockIdAt,
+                    StandingContainers.ReadsCells.inLevel(player.gameLevel())::blockIdAt,
                     currentScene.facilityKinds());
         }
-        String dimension = player == null || player.level() == null
-                ? null : player.level().dimension().location().toString();
+        String dimension = player == null || player.gameLevel() == null
+                ? null : player.gameLevel().dimension().location().toString();
         Protection guard = protection == null ? null : protection.get();
         WorldMemoryView.ContainerOrigin recordOrigin =
                 WorldMemoryView.originFrom(currentScene.facilityKinds(), guard, dimension);
@@ -518,8 +518,8 @@ public final class ObserveTool implements McpTool {
     // 这个世界、这个维度里叫这个名的在役建筑。
     private Optional<BuildingArchive> building(TickContext context, String name) {
         BuildingArchives archives = pictures.archives().get();
-        if (archives == null || context.player() == null || context.player().level() == null) return Optional.empty();
-        String dimension = context.player().level().dimension().location().toString();
+        if (archives == null || context.player() == null || context.player().gameLevel() == null) return Optional.empty();
+        String dimension = context.player().gameLevel().dimension().location().toString();
         return archives.find(name).filter(archive -> !archive.removed() && archive.dimension().equals(dimension));
     }
 
@@ -631,16 +631,16 @@ public final class ObserveTool implements McpTool {
             throw new GameThread.Busy("刚进世界，还没看清自己，下一刻再看");
         }
         PlayerContext player = context.player();
-        String dimension = player == null || player.level() == null
-                ? null : player.level().dimension().location().toString();
+        String dimension = player == null || player.gameLevel() == null
+                ? null : player.gameLevel().dimension().location().toString();
         GoalRun main = table.mainGoal().orElse(null);
         // 没有主目标时身体也可能被生存需求的临时任务占着（闲着被打了在自卫）：doing 写明被哪件占着，
         // 不写"空闲"，对面才不用靠事件流猜角色为什么在跑动、战斗。
         String doing = main == null ? table.occupiedByTemporaryTask().orElse(null) : table.doing(main.id()).orElse(null);
         Boolean automation = player == null || player.input() == null ? null : player.input().automationOwnsControls();
         boolean tookOver = player != null && player.input() != null && player.input().humanTookOver();
-        // 背包里的吃的按游戏的食物组件写上补多少、有什么效果。
-        ReadsFoodValues foods = player == null || player.localPlayer() == null ? null : new ClientFoodValues(player.localPlayer());
+        // 背包里的吃的按游戏的食物组件写上补多少、有什么效果；经双端角色入口构建，不依赖仅客户端类型。
+        ReadsFoodValues foods = player == null || player.player() == null ? null : new ClientFoodValues(player.player());
         JsonObject view = SelfView.of(currentScene.self(), dimension, player == null ? null : player.backpack(), foods,
                 main, doing, automation, tookOver);
         // 还成立的提醒原样交出：一句话、证据数值与阈值、可以考虑的做法；没有提醒时是空数组。

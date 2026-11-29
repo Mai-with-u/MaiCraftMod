@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.game.interaction;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -76,7 +76,7 @@ public final class Interaction {
 
     private static final int CONFIRM_TIMEOUT_TICKS = 20;
 
-    private final LocalPlayer player;
+    private final Player player;
     private final InteractionSender sender;
     private final MenuActions menuActions;
     private final PlayerInput playerInput;
@@ -105,7 +105,7 @@ public final class Interaction {
     /** 仅在单次实体交互实例中保留并平滑瞄准点。 */
     private Vec3 trackedEntityAim;
 
-    private Interaction(LocalPlayer player, InteractionSender sender, MenuActions menuActions,
+    private Interaction(Player player, InteractionSender sender, MenuActions menuActions,
                         PlayerInput playerInput, Button button, Entity entity,
                         InteractionHand hand, Timing timing) {
         this.player = player;
@@ -149,7 +149,7 @@ public final class Interaction {
      * 墙会遮住后方生物，实体只在方块命中位置以内搜索；{@code reach} 为 4.5 时对应生存模式距离。
      */
     // 沿玩家当前准星看出去。先找到挡路方块，再看前面是否有更近的可点击实体，不能点穿墙。
-    public static HitResult nativeRaytrace(LocalPlayer player, double reach) {
+    public static HitResult nativeRaytrace(Player player, double reach) {
         Level level = player.level();
         Vec3 eye = player.getEyePosition();
         Vec3 reachVec = player.getViewVector(1.0f).scale(reach);

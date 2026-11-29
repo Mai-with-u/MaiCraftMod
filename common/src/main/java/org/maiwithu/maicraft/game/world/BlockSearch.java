@@ -8,7 +8,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -85,7 +84,7 @@ public final class BlockSearch {
         }
     }
 
-    BlockSearch(SearchBudget budget, int id, UUID entityUuid, ClientLevel level, BlockPos center, int radius, int want,
+    BlockSearch(SearchBudget budget, int id, UUID entityUuid, Level level, BlockPos center, int radius, int want,
                 Set<Block> targets, Consumer<ScanResult> onDone) {
         this.budget = budget;
         this.id = id;
@@ -116,7 +115,7 @@ public final class BlockSearch {
     /** @return 已完成并发送答复时返回 true。 */
     // 记住扫到哪一圈、哪列和哪个高度段；用完额度就暂停在这里，下刻接着扫。
     // 三十秒左右的游戏刻期限从首次推进时开始，不按每个任务实际获得的 CPU 时间计。
-    boolean tickOne(ClientLevel level) {
+    boolean tickOne(Level level) {
         long now = level.getGameTime();
         if (!level.dimension().equals(dimension)) {
             finish(now, true);
@@ -163,7 +162,7 @@ public final class BlockSearch {
      * 只有螺旋范围耗尽或共享柱列检查预算用尽时才返回 false；未加载柱列同样消耗配额，避免大范围空扫描绕过 tick 期限。
      */
     // 按方形圈取下一列；未加载区块只计为缺失，不主动加载。已有最近结果足够好时可以证明后续外圈无需再扫。
-    private boolean nextColumn(ClientLevel level) {
+    private boolean nextColumn(Level level) {
         while (ring <= maxRing) {
             if (perimIdx >= RingSpiral.perimeter(ring)) {
                 if (SearchGeometry.canStop(ring, bound)) {

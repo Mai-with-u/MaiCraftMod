@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Direction;
@@ -46,7 +46,7 @@ public final class BlockDigger {
     /** 生存模式破坏一个方块后，到下一次开挖前等待的游戏刻数；与原版破坏间隔一致。 */
     private static final int POST_BREAK_DELAY_TICKS = 5;
 
-    private final LocalPlayer player;
+    private final Player player;
     private final InteractionSender sender;
     private final MenuActions menuActions;
     private final PlayerInput playerInput;
@@ -115,7 +115,7 @@ public final class BlockDigger {
     private ItemStack destroyingItem;
 
     /** @param tools 挖之前拿哪件工具的规矩；照准星点一下的原始点击给 {@link DigToolRule#HELD} */
-    public BlockDigger(LocalPlayer player, InteractionSender sender, MenuActions menuActions,
+    public BlockDigger(Player player, InteractionSender sender, MenuActions menuActions,
                        PlayerInput playerInput, DigToolRule tools) {
         this.tools = Objects.requireNonNull(tools, "tools");
         this.player = player;

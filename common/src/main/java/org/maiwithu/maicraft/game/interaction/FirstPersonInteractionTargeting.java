@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.game.interaction;
 import org.maiwithu.maicraft.game.world.InteractionRange;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -57,7 +57,7 @@ public final class FirstPersonInteractionTargeting {
      * 原版准星此刻指着谁：方块按方块触及距离、实体按实体触及距离各算各的（两者都读玩家属性），
      * 墙后的实体点不到，超过方块距离的方块算没指着。和原版每刻刷新准星的规则一致。
      */
-    public static HitResult crosshairTarget(LocalPlayer player) {
+    public static HitResult crosshairTarget(Player player) {
         double blockRange = InteractionRange.blockReach(player);
         double entityRange = InteractionRange.entityReach(player);
         double range = Math.max(blockRange, entityRange);

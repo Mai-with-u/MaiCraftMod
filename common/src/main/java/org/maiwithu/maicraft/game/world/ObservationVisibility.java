@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.game.world;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
@@ -29,7 +29,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class ObservationVisibility {
     private ObservationVisibility() {}
 
-    public static boolean block(LocalPlayer player, BlockPos at) {
+    public static boolean block(Player player, BlockPos at) {
         return player != null && blockFrom(player, player.getEyePosition(), at);
     }
 
@@ -37,7 +37,7 @@ public final class ObservationVisibility {
      * 从世界里另一点（第三人称时的镜头）看这一格看不看得见：和从眼睛看同一份视线判断，只把起点换掉。
      * 拍画面时按镜头标编号用；第一人称时镜头就是眼睛，结果和 {@link #block} 一样。
      */
-    public static boolean blockFrom(LocalPlayer player, Vec3 origin, BlockPos at) {
+    public static boolean blockFrom(Player player, Vec3 origin, BlockPos at) {
         if (player == null || origin == null || at == null || !player.level().isLoaded(at)) return false;
         // 小箱子、台阶和栅栏按各段实际外形取观察点，不能把组合外形中间的空气当成目标表面。
         var shape = player.level().getBlockState(at).getShape(player.level(), at);
@@ -46,7 +46,7 @@ public final class ObservationVisibility {
         return false;
     }
 
-    private static boolean box(LocalPlayer player, Vec3 origin, AABB box, BlockPos targetBlock) {
+    private static boolean box(Player player, Vec3 origin, AABB box, BlockPos targetBlock) {
         Vec3 center = box.getCenter();
         if (ray(player, origin, center, targetBlock)) return true;
         for (Direction face : Direction.values()) {
@@ -68,7 +68,7 @@ public final class ObservationVisibility {
     /** 地面掉落物在所在格内悬浮旋转显示的最高采样高度偏移（不出本格 1 格净空，避开低 1 格台阶唇沿遮挡）。 */
     static final double ITEM_HOVER_SAMPLE_HEIGHT = 0.85;
 
-    public static boolean entity(LocalPlayer player, Entity target) {
+    public static boolean entity(Player player, Entity target) {
         return player != null && entityFrom(player, player.getEyePosition(), target);
     }
 
@@ -77,7 +77,7 @@ public final class ObservationVisibility {
      * 生物头部或身体边缘露出即可观察；贴地 {@code 0.25} 高的 {@link ItemEntity} 在游戏里悬浮显示在本格下半至上半空间，
      * 额外对所在格未被顶盖封死的上部悬浮区采样，避免隔 1 格台阶唇沿把脚边掉落物全部误判为遮挡。
      */
-    public static boolean entityFrom(LocalPlayer player, Vec3 origin, Entity target) {
+    public static boolean entityFrom(Player player, Vec3 origin, Entity target) {
         if (player == null || origin == null || target == null || target.isRemoved()) return false;
         if (pointFrom(player, origin, target.getEyePosition())
                 || box(player, origin, target.getBoundingBox(), null)) {
@@ -113,7 +113,7 @@ public final class ObservationVisibility {
     }
 
     // 探测掉落物盒顶往本格上部延伸时有没有被上半砖、活板门等遮挡体封盖，截断在封盖底面之下防止穿顶透视。
-    private static double unoccludedHoverCeiling(LocalPlayer player, AABB box) {
+    private static double unoccludedHoverCeiling(Player player, AABB box) {
         double maxSampleY = box.minY + ITEM_HOVER_SAMPLE_HEIGHT;
         if (maxSampleY <= box.maxY) return box.maxY;
         Vec3 center = box.getCenter();
@@ -124,16 +124,16 @@ public final class ObservationVisibility {
         return Math.max(box.maxY, upHit.getLocation().y - 0.02);
     }
 
-    public static boolean point(LocalPlayer player, Vec3 point) {
+    public static boolean point(Player player, Vec3 point) {
         return player != null && pointFrom(player, player.getEyePosition(), point);
     }
 
     /** 从世界里另一点（第三人称时的镜头）看这一点有没有被挡住：同一份视线判断，只把起点换掉。 */
-    public static boolean pointFrom(LocalPlayer player, Vec3 origin, Vec3 point) {
+    public static boolean pointFrom(Player player, Vec3 origin, Vec3 point) {
         return player != null && origin != null && point != null && ray(player, origin, point, null);
     }
 
-    private static boolean ray(LocalPlayer player, Vec3 eye, Vec3 end, BlockPos targetBlock) {
+    private static boolean ray(Player player, Vec3 eye, Vec3 end, BlockPos targetBlock) {
         // 原生射线穿过的每一格都须已加载；不能越过未知区块看到另一侧目标。
         boolean loaded = BlockGetter.traverseBlocks(eye, end, player.level(),
                 (level, cell) -> level.isLoaded(cell) ? null : Boolean.FALSE, level -> Boolean.TRUE);
@@ -144,16 +144,19 @@ public final class ObservationVisibility {
                 || targetBlock != null && targetBlock.equals(hit.getBlockPos());
     }
 
-    private static BlockHitResult clipVisual(LocalPlayer player, Vec3 start, Vec3 end) {
+    private static BlockHitResult clipVisual(Player player, Vec3 start, Vec3 end) {
         return player.level().clip(new ClipContext(start, end,
                 ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player) {
             @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
                 VoxelShape visual = super.getBlockShape(state, level, pos);
                 if (visual.isEmpty()) return visual;
-                // 玻璃、冰、黏液与树叶的碰撞体会挡住身体，但透光材质不应挡住观察；模组注册的半透明渲染层同样适用。
+                // 玻璃、冰、黏液与树叶的碰撞体会挡住身体，但透光材质不应挡住观察；客户端侧同时认模组注册的半透明渲染层。
                 if (state.getBlock() instanceof HalfTransparentBlock || state.getBlock() instanceof LeavesBlock
                         || state.is(BlockTags.LEAVES)
-                        || ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent()) return Shapes.empty();
+                        || (player.level().isClientSide()
+                                && ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent())) {
+                    return Shapes.empty();
+                }
                 // 栅栏横杆的视觉轮廓仍可能包住下方空隙；再与原生渲染遮挡外形相交，排除为碰撞/选取扩大的体积。
                 VoxelShape occlusion = state.getOcclusionShape(level, pos);
                 return visual == occlusion ? visual : Shapes.join(visual, occlusion, BooleanOp.AND);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.interaction;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -25,7 +25,7 @@ public final class ToolSelect {
      * 剪刀和带精准采集的工具会让方块只掉它自己，一件燧石、树苗都出不来，不拿；带时运的优先（时运越高出得越多），
      * 同样的时运再比挖得快。没有合适的、手上又正拿着剪刀或精准采集时，换到一格空着或拿着普通东西的格子，空手挖。
      */
-    public static int bestSlotForChanceDrops(LocalPlayer p, BlockState state) {
+    public static int bestSlotForChanceDrops(Player p, BlockState state) {
         Inventory inv = p.getInventory();
         int usableSlots = Math.min(36, inv.getContainerSize());
         int best = -1;
@@ -55,7 +55,7 @@ public final class ToolSelect {
     }
 
     /** 挖概率掉落时手上会是哪一件：按上面的挑法，挑不出来就是手上现在这件。报价按它的时运算机会。 */
-    public static ItemStack toolForChanceDrops(LocalPlayer p, BlockState state) {
+    public static ItemStack toolForChanceDrops(Player p, BlockState state) {
         int slot = bestSlotForChanceDrops(p, state);
         return slot >= 0 ? p.getInventory().getItem(slot) : p.getMainHandItem();
     }

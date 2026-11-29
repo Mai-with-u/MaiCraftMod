@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.game.interaction;
 import java.util.List;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -46,12 +46,12 @@ public final class MeleeAim {
     private MeleeAim() {}
 
     /** 此刻该瞄它身上的哪一点：离眼睛最近、够得着、没被方块挡住的那一点。 */
-    public static Vec3 point(LocalPlayer player, Entity target) {
+    public static Vec3 point(Player player, Entity target) {
         return visiblePoint(player, leadBox(player, target));
     }
 
     /** 这个身体框上该瞄的那一点：最近点被方块挡着就改瞄露出来的部位（够得着的里面挑）。 */
-    static Vec3 visiblePoint(LocalPlayer player, AABB box) {
+    static Vec3 visiblePoint(Player player, AABB box) {
         Vec3 eye = player.getEyePosition();
         double reach = InteractionRange.entityReach(player);
         return visiblePoint(eye, box, reach, point -> player.level().clip(new ClipContext(eye, point,
@@ -81,7 +81,7 @@ public final class MeleeAim {
     }
 
     /** 这一刻瞄准的一句话诊断：打谁、瞄点在哪（离眼睛几格）、准星打到了什么、镜头到没到位。 */
-    static String describe(LocalPlayer player, Entity target, Vec3 aimPoint, HitResult aimed, boolean settled) {
+    static String describe(Player player, Entity target, Vec3 aimPoint, HitResult aimed, boolean settled) {
         return "打 " + target.getType().getDescriptionId() + "：瞄点 " + aimPoint + "（离眼睛 "
                 + String.format("%.2f", player.getEyePosition().distanceTo(aimPoint)) + "），准星 " + hitName(aimed)
                 + "，镜头到位 " + settled;
@@ -94,7 +94,7 @@ public final class MeleeAim {
     }
 
     /** 它的身体框按它相对我的移动往前提。 */
-    static AABB leadBox(LocalPlayer player, Entity target) {
+    static AABB leadBox(Player player, Entity target) {
         return target.getBoundingBox().move(lead(ObservedMotion.of(target), ObservedMotion.of(player)));
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.world;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -60,14 +60,14 @@ public final class FieldOfView {
     }
 
     /** 角色此刻是不是在眼前亲眼看见这只实体（在前方视野锥内且视线没有方块遮挡）。 */
-    public static boolean canSeeEntity(LocalPlayer player, Entity target, double maxRange) {
+    public static boolean canSeeEntity(Player player, Entity target, double maxRange) {
         return player != null && target != null && !target.isRemoved()
                 && inFront(player.getEyePosition(), player.getViewVector(1.0f), target.getBoundingBox(), maxRange)
                 && ObservationVisibility.entity(player, target);
     }
 
     /** 角色此刻是不是在眼前亲眼看见这一格方块（在前方视野锥内且视线没有方块遮挡）。 */
-    public static boolean canSeeBlock(LocalPlayer player, BlockPos cell, double maxRange) {
+    public static boolean canSeeBlock(Player player, BlockPos cell, double maxRange) {
         return player != null && cell != null
                 && inFront(player.getEyePosition(), player.getViewVector(1.0f), cell, maxRange)
                 && ObservationVisibility.block(player, cell);

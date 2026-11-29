@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -23,10 +23,10 @@ public final class RecentBlockWrites {
 
     private record Entry(long gameTime, BlockPos pos) {}
 
-    private final Map<ClientLevel, ArrayDeque<Entry>> writes = new WeakHashMap<>();
+    private final Map<Level, ArrayDeque<Entry>> writes = new WeakHashMap<>();
 
     /** 客户端方块状态每次变化时记录；只记位置，不区分放置、破坏或状态改写。 */
-    public void record(ClientLevel level, BlockPos pos) {
+    public void record(Level level, BlockPos pos) {
         synchronized (writes) {
             ArrayDeque<Entry> trail = writes.computeIfAbsent(level, key -> new ArrayDeque<>());
             long now = level.getGameTime();
@@ -37,7 +37,7 @@ public final class RecentBlockWrites {
     }
 
     /** 最新的变化排在前面；同刻多次变化按发生顺序倒排，供读侧从最近事实开始核查。 */
-    public List<BlockPos> recent(ClientLevel level) {
+    public List<BlockPos> recent(Level level) {
         synchronized (writes) {
             ArrayDeque<Entry> trail = writes.get(level);
             if (trail == null) return List.of();

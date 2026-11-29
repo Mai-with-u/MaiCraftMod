@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.player;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.damagesource.CombatRules;
@@ -42,7 +42,7 @@ public record FallDamage(float health, float absorption, float safeFallDistance,
         }
     }
 
-    public static FallDamage capture(LocalPlayer player) {
+    public static FallDamage capture(Player player) {
         // 只在客户端线程读取游戏状态；线程由调用方保证。
         DamageSource fall = player.damageSources().fall();
         var resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
@@ -130,7 +130,7 @@ public record FallDamage(float health, float absorption, float safeFallDistance,
     private static boolean lasts(int ticks, double required) { return ticks == -1 || ticks > required; }
     private static int duration(MobEffectInstance effect) { return effect == null ? 0 : effect.getDuration(); }
 
-    private static float protection(LocalPlayer player, DamageSource fall) {
+    private static float protection(Player player, DamageSource fall) {
         float total = 0;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             var enchants = player.getItemBySlot(slot).getEnchantments();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.world;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -24,7 +24,7 @@ public final class ArrowPickups {
     }
 
     /** 这支箭能不能走过去捡回来。 */
-    public static boolean retrievable(Entity entity, LocalPlayer player) {
+    public static boolean retrievable(Entity entity, Player player) {
         if (!(entity instanceof AbstractArrow arrow) || player == null) return false;
         if (arrow.pickup != AbstractArrow.Pickup.ALLOWED || arrow.getOwner() != player) return false;
         if (!((AbstractArrowAccessor) arrow).maicraft$inGround()) return false;

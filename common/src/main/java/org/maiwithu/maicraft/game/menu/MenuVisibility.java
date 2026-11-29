@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -24,14 +24,14 @@ public final class MenuVisibility {
 
     /** 创造模式下也显示真实玩家背包及其槽位布局，确保点击对象与画面一致。 */
     public static final class PlayerInventoryScreen extends InventoryScreen {
-        public PlayerInventoryScreen(LocalPlayer player) { super(player); }
+        public PlayerInventoryScreen(Player player) { super(player); }
     }
 
     public static boolean matches(Minecraft minecraft, AbstractContainerMenu menu) {
         return minecraft.screen instanceof AbstractContainerScreen<?> screen && screen.getMenu() == menu;
     }
 
-    public static boolean inventoryVisible(Minecraft minecraft, LocalPlayer player) {
+    public static boolean inventoryVisible(Minecraft minecraft, Player player) {
         return matches(minecraft, player.inventoryMenu);
     }
 
@@ -43,7 +43,7 @@ public final class MenuVisibility {
     }
 
     /** 回到世界操作前，只接管鼠标及四格合成都已清空的普通玩家背包，避免关包时退料或掉物。 */
-    public static boolean idlePlayerInventory(Minecraft minecraft, LocalPlayer player) {
+    public static boolean idlePlayerInventory(Minecraft minecraft, Player player) {
         if (!(minecraft.screen instanceof InventoryScreen) || player.containerMenu != player.inventoryMenu
                 || !inventoryVisible(minecraft, player) || !player.inventoryMenu.getCarried().isEmpty()
                 || player.inventoryMenu.slots == null || player.inventoryMenu.slots.size() < 5) return false;

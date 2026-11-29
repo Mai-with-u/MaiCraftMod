@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.interaction;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 
 
@@ -18,22 +18,22 @@ public interface DigToolRule {
     DigToolRule HELD = (player, state, expectedBlocks, wantsDrop, wanted) -> DigToolPlan.keep();
 
     /**
-     * @param player         本地角色
+     * @param player         角色实体（双端通用）
      * @param state          要挖的方块
      * @param expectedBlocks 这一趟预计还要挖几格同样的（估不出给 1）
      * @param wantsDrop      这一趟挖下来的东西要不要；只要路通给 false
      * @param wanted         目标里点名的工具；为 null 时按每格代价自动挑
      */
-    DigToolPlan plan(LocalPlayer player, BlockState state, int expectedBlocks, boolean wantsDrop, DigTool wanted);
+    DigToolPlan plan(Player player, BlockState state, int expectedBlocks, boolean wantsDrop, DigTool wanted);
 
     /**
      * 徒手挖这一格要几刻：报工具现场时拿它当"比徒手快多少"的对照。
      * 接不上挑工具的场合给 0，结果里就不提省了多少。
      */
-    default int bareHandTicks(LocalPlayer player, BlockState state) { return 0; }
+    default int bareHandTicks(Player player, BlockState state) { return 0; }
 
     /** 只要格号的入口（寻路与拆结构自己搬东西）：不用换时 -1。 */
-    default int slotFor(LocalPlayer player, BlockState state, int expectedBlocks) {
+    default int slotFor(Player player, BlockState state, int expectedBlocks) {
         return plan(player, state, expectedBlocks, false, null) instanceof DigToolPlan.Hold(int slot) ? slot : -1;
     }
 }

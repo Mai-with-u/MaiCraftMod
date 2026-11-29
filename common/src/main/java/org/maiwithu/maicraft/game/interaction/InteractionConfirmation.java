@@ -6,7 +6,7 @@ import java.util.function.Function;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -180,7 +180,7 @@ public interface InteractionConfirmation {
      * 出手前充能已回到位（出手门槛更高），窗口内再低于出手线只能是这次挥击留下的。
      * 打中了和目标最终被打死分开判断：确认这一刀后目标还活着，由上层任务接着决定要不要再打。
      */
-    public static InteractionConfirmation entityStruck(LocalPlayer attacker, Entity target) {
+    public static InteractionConfirmation entityStruck(Player attacker, Entity target) {
         // 打的是末影龙的碰撞部件（龙头、翅膀）：部件不是活物、按编号也找不到，伤害记在龙本体上，按本体的掉血、红闪确认。
         Entity body = target instanceof EnderDragonPart part ? part.parentMob : target;
         int id = body.getId();

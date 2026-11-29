@@ -8,7 +8,6 @@ import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -86,7 +85,7 @@ public final class TargetIndex {
         boolean complete;
         long completedTick;
 
-        QueryProgress(ClientLevel level, QueryKey key) {
+        QueryProgress(Level level, QueryKey key) {
             sectionOrder = SearchGeometry.sectionOrder(level.getMinSection(),
                     level.getMaxSection() - 1, SectionPos.blockToSectionCoord(key.center().getY()));
             nearest = new SearchGeometry.NearestPositions(key.center(), key.want(), key.excluded());
@@ -152,7 +151,7 @@ public final class TargetIndex {
 
     /** 任务开始时登记其目标方块(计数式,可重入)。 */
     // 登记任务关心的方块类型并增加引用数；加入新类型时让旧段索引过期，下一次访问再补建。
-    public void register(ClientLevel level, Collection<Block> blocks) {
+    public void register(Level level, Collection<Block> blocks) {
         register(level.dimension(), blocks);
         indexes.get(level.dimension()).lastUseTick = level.getGameTime();
     }
@@ -181,7 +180,7 @@ public final class TargetIndex {
 
     /** 释放所有权；下一次清除扫描会回收连续 200 tick 未使用的缓存。 */
     // 释放任务的使用计数，暂留类型供跨刻登记／注销的查询复用；整个维度闲置后按清扫周期退出。
-    public void unregister(ClientLevel level, Collection<Block> blocks) {
+    public void unregister(Level level, Collection<Block> blocks) {
         LevelIndex idx = indexes.get(level.dimension());
         if (idx == null) {
             return;
@@ -202,7 +201,7 @@ public final class TargetIndex {
     /** 可选的客户端观察钩子，用于刷新已构建的 section 条目。 */
     // 客户端观察到关心的方块种类变化时更新索引；这也可能是客户端预测，使用位置前仍需核对实际世界。
     // 零引用类型仍可能被跨刻查询复用，因此维护其段缓存；只重置目标和范围确实受影响的查询。
-    public void onBlockChange(ClientLevel level, BlockPos pos, BlockState oldState, BlockState newState) {
+    public void onBlockChange(Level level, BlockPos pos, BlockState oldState, BlockState newState) {
         if (!anyActive) {
             return;
         }
@@ -249,20 +248,20 @@ public final class TargetIndex {
      * 包括热索引遍历和饱和段取位；游标跨 tick 续进，避免反复遍历前缀饿死冷段。未加载区块
      * 跳过——索引只回答已加载世界。
      */
-    public Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public Result query(Level level, BlockPos center, Collection<Block> targets,
                                int want, int maxChunkRadius, int buildBudget) {
         return query(level, center, targets, want, maxChunkRadius, buildBudget, Set.of());
     }
 
     /** 排除条件必须参与最近目标选择，不能在结果窗口截断后才应用。 */
     // 按起点、目标、数量、半径和排除位置复用扫描进度；一刻最多约两毫秒，未完成时返回当前已找到的部分。
-    public Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public Result query(Level level, BlockPos center, Collection<Block> targets,
                                int want, int maxChunkRadius, int buildBudget, Set<BlockPos> excluded) {
         return query(level, center, targets, want, maxChunkRadius, buildBudget, excluded, false, false);
     }
 
     /** 取桶时先筛源流体再比较远近，近处大量流水不能占满候选窗口而遮住稍远的真水源。 */
-    public Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public Result query(Level level, BlockPos center, Collection<Block> targets,
                                int want, int maxChunkRadius, int buildBudget, Set<BlockPos> excluded, boolean sourcesOnly) {
         return query(level, center, targets, want, maxChunkRadius, buildBudget, excluded, sourcesOnly, false);
     }
@@ -272,7 +271,7 @@ public final class TargetIndex {
      * 石头里的候选更近也更多，先放进窗口就会把远处暴露的候选挤出配额，读侧再筛已经晚了。
      * 暴露判断只读六个邻居，比读侧的视线射线便宜得多。
      */
-    public Result query(ClientLevel level, BlockPos center, Collection<Block> targets,
+    public Result query(Level level, BlockPos center, Collection<Block> targets,
                                int want, int maxChunkRadius, int buildBudget, Set<BlockPos> excluded,
                                boolean sourcesOnly, boolean exposedOnly) {
         LevelIndex idx = indexes.get(level.dimension());
@@ -399,7 +398,7 @@ public final class TargetIndex {
     /** 把条目中所请求目标的位置追加进 {@code out};饱和目标对该一个 section 现场取位。 */
     // 普通条目直接解码位置；饱和条目当场遍历该段，再交给最近位置容器排序。
     // exposedOnly 时先做六面暴露粗筛再进最近候选：埋着的候选多且更近，不先筛会把暴露的挤出窗口。
-    private void collect(SectionEntry e, LevelChunkSection section, ClientLevel level,
+    private void collect(SectionEntry e, LevelChunkSection section, Level level,
                                 int cx, int sy, int cz, Collection<Block> targets,
                                 SearchGeometry.NearestPositions nearest, boolean sourcesOnly, boolean exposedOnly) {
         if (e.hits.isEmpty()) {
@@ -453,7 +452,7 @@ public final class TargetIndex {
 
     /** 在 END_CLIENT_TICK 调用，定期回收所属区块已卸载的条目。 */
     // 周期性清理没人使用的维度索引与已卸载区块；活动索引的零引用类型目前不在这里单独清理。
-    public void clientTick(ClientLevel level) {
+    public void clientTick(Level level) {
         if (indexes.isEmpty() || ++sweepTimer < EVICT_SWEEP_TICKS) {
             return;
         }

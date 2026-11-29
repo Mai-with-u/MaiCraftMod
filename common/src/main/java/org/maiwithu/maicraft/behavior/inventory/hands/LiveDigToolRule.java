@@ -8,10 +8,10 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -49,7 +49,7 @@ public final class LiveDigToolRule implements DigToolRule {
     }
 
     @Override
-    public DigToolPlan plan(LocalPlayer player, BlockState state, int expectedBlocks, boolean wantsDrop,
+    public DigToolPlan plan(Player player, BlockState state, int expectedBlocks, boolean wantsDrop,
                             DigTool wanted) {
         // 点名了只认那一件：空手就腾主手，写了物品就挪到主手；身上的没有就如实说没有，不参与每格代价的账。
         if (wanted != null) return named(player, wanted);
@@ -67,7 +67,7 @@ public final class LiveDigToolRule implements DigToolRule {
      * 挖不动的（硬度小于零）返回 0。
      */
     @Override
-    public int bareHandTicks(LocalPlayer player, BlockState state) {
+    public int bareHandTicks(Player player, BlockState state) {
         DigToolChoice.Block block = block(player, state);
         return block == null ? 0
                 : DigToolChoice.ticksPerBlock(block, 1.0f, !block.needsCorrectTool());
@@ -78,7 +78,7 @@ public final class LiveDigToolRule implements DigToolRule {
      * 背包前 36 格都没有那一件时说没找到。副手放着的不算：那件挖不了方块，也不自动换过来，
      * 只把话说明白。不看硬度、够不够格、预留和掉落敏感——点名了就用。
      */
-    private static DigToolPlan named(LocalPlayer player, DigTool wanted) {
+    private static DigToolPlan named(Player player, DigTool wanted) {
         if (wanted instanceof DigTool.Hand) return DigToolPlan.bareHand();
         Inventory inventory = player.getInventory();
         List<String> itemIds = new ArrayList<>();
@@ -115,7 +115,7 @@ public final class LiveDigToolRule implements DigToolRule {
     /**
      * 挑工具的结论；挖不动的（基岩这类）当主手合适、不换，换了也挖不动。
      */
-    public DigToolChoice.Verdict verdict(LocalPlayer player, BlockState state, int expectedBlocks, boolean wantsDrop) {
+    public DigToolChoice.Verdict verdict(Player player, BlockState state, int expectedBlocks, boolean wantsDrop) {
         DigToolChoice.Block block = block(player, state);
         if (block == null) return new DigToolChoice.Verdict.Keep();
         Inventory inventory = player.getInventory();
@@ -126,7 +126,7 @@ public final class LiveDigToolRule implements DigToolRule {
      * 角色身上此刻没有可用的对路工具时，返回徒手挖这一格要多少刻；已有对路工具或这一格挖不动时返回空。
      * 清障、挖楼梯这类不要掉落的路径同样走这一问，避免没镐时退回空手硬抠硬方块。
      */
-    public OptionalInt handTicksWithoutTool(LocalPlayer player, BlockState state, boolean wantsDrop) {
+    public OptionalInt handTicksWithoutTool(Player player, BlockState state, boolean wantsDrop) {
         DigToolChoice.Block block = block(player, state);
         if (block == null) return OptionalInt.empty();
         Inventory inventory = player.getInventory();
@@ -134,7 +134,7 @@ public final class LiveDigToolRule implements DigToolRule {
     }
 
     /** 要挖的这一格的事实：硬度、要不要够格工具、掉落敏感不敏感；挖不动的为 null。 */
-    public DigToolChoice.Block block(LocalPlayer player, BlockState state) {
+    public DigToolChoice.Block block(Player player, BlockState state) {
         float hardness = state.getDestroySpeed(player.level(), player.blockPosition());
         if (hardness < 0) return null;
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
