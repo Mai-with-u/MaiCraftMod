@@ -68,7 +68,8 @@ public final class ServerBotHost implements ServerBotControlHost {
 
     private volatile ServerBotConfig config;
     private volatile Supplier<String> activeGoalSummarySupplier = () -> null;
-    private @Nullable ActiveSession activeSession;
+    // 主线程更新会话引用、HTTP/MCP 虚拟线程经 recordActivity() 并发读取，需 volatile 保证安全发布与可见性。
+    private volatile @Nullable ActiveSession activeSession;
 
     /** 角色或真人在世界中的位置与身份快照，供只读状态查询复用。 */
     record PlayerLocation(String dimension, Coordinates position, @Nullable String playerName) {}
