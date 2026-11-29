@@ -88,10 +88,15 @@ public final class ServerBotMoveInput {
         this.holdTicks = 0;
     }
 
+    /** 仅清空视角目标，保留当前移动输入与保持刻数，避免松开视角时顺手刹停行进。 */
+    public synchronized void clearLookTarget() {
+        this.hasLookTarget = false;
+    }
+
     /** 清空移动输入与视角目标，用于下线或原子交接前的即时刹停。 */
     public synchronized void clearAll() {
         clearMovement();
-        this.hasLookTarget = false;
+        clearLookTarget();
     }
 
     /** 消费一刻输入：返回本刻应施加的移动量与平滑插值后的新朝向，并递减移动保持刻数。 */

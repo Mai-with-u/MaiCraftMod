@@ -91,6 +91,7 @@ import org.maiwithu.maicraft.mcp.tool.GoalTool;
 import org.maiwithu.maicraft.mcp.tool.LookupTool;
 import org.maiwithu.maicraft.mcp.tool.ObserveTool;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
+import org.maiwithu.maicraft.mcp.view.MenuView;
 import org.maiwithu.maicraft.mcp.view.SelfBrief;
 import org.maiwithu.maicraft.mcp.view.SelfView;
 import org.maiwithu.maicraft.server.BlockOwnershipRecord;
@@ -255,6 +256,7 @@ final class ServerBotWorldScope implements AutoCloseable {
 
     private void attachHostAndRosterHooks() {
         host.setFeedbackListener(chat);
+        host.setSessionEventListener(this::forwardSessionEvent);
         host.setActiveGoalSummarySupplier(this::activeGoalSummary);
         roster.addSleepHook(sleepHook);
         roster.addHandoverHook(handoverHook);
@@ -286,6 +288,8 @@ final class ServerBotWorldScope implements AutoCloseable {
         try {
             interactionSender.advance(ctx);
             menuActions.advance(ctx);
+            blockScans.tick(bot.serverLevel());
+            ownHome.refresh(System.currentTimeMillis());
             regions.refresh();
             sceneRefresh.refresh(ctx, tick, goals.mainGoal().isPresent());
             // 先排空挂起的 MCP 请求，使 execute/observe/goal 在本刻立即生效并进入控制循环推进。
@@ -310,8 +314,10 @@ final class ServerBotWorldScope implements AutoCloseable {
         roster.removeSleepHook(sleepHook);
         roster.removeHandoverHook(handoverHook);
         host.setFeedbackListener(null);
+        host.setSessionEventListener(null);
         host.setActiveGoalSummarySupplier(null);
         detachSession("服务端运行现场关闭");
+        blockScans.dropAll();
     }
 
     private void advanceOfflineTick() {
@@ -412,13 +418,15 @@ final class ServerBotWorldScope implements AutoCloseable {
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
         LookupTool lookup = LookupSources.lookupTool(abilities, CompatRegistry.empty(), now,
                 gameThread, false, server.getServerVersion(), LooksAfterReading.NONE);
+        MenuView.Reads menuReads = new MenuView.Reads(
+                new ServerBotOpenScreenReads(now), ServerBotOpenScreenReads.noTradeMenu());
         ObserveTool observe = new ObserveTool(
                 () -> scene,
                 () -> memory,
                 goals,
                 gameThread,
                 List::of,
-                () -> null,
+                () -> menuReads,
                 () -> reserved.list().stream()
                         .map(entry -> new SelfView.Reserved(entry.item(), entry.atLeast(), reserved.carriedFor(entry)))
                         .toList(),
@@ -502,8 +510,20 @@ final class ServerBotWorldScope implements AutoCloseable {
 
     private @Nullable String activeGoalSummary() {
         return goals.mainGoal()
-                .map(run -> run.goal().ability() + "：" + run.goal().purpose())
+                .map(run -> {
+                    String purpose = run.goal().purpose();
+                    return purpose == null || purpose.isBlank()
+                            ? run.goal().ability()
+                            : run.goal().ability() + "：" + purpose;
+                })
                 .orElse(null);
+    }
+
+    // 把宿主落盘的会话起止事件同步发布进内存事件流，供 events(topic="self") 实时读取；
+    // ServerBotJournalSync 会跳过这两类事件，不会向持久化日志重复写入。
+    private void forwardSessionEvent(TaskEvent event) {
+        if (event == null) return;
+        taskEvents.publish(event.kind(), event.message(), event.facts());
     }
 
     private @Nullable Map<String, Integer> carriedNow() {

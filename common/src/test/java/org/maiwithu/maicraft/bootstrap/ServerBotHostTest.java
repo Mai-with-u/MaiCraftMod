@@ -43,6 +43,7 @@ import org.maiwithu.maicraft.bootstrap.ServerBotHost.PlayerLocation;
 import org.maiwithu.maicraft.bootstrap.ServerBotHost.ServerAccess;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
+import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.mcp.tool.McpTool;
 import org.maiwithu.maicraft.mcp.tool.ToolCatalog;
@@ -388,6 +389,30 @@ class ServerBotHostTest {
         assertEquals(SleepStatus.DISABLED, proxy.sleep(new SleepRequest(SleepMode.GRACEFUL, "首刻前休眠")).status());
     }
 
+    @Test
+    void 仅配角色名且正版解析返回非离线UUID时在线态查询与事件转发保持一致() {
+        UUID onlineUuid = UUID.fromString("11111111-2222-4333-8444-555555555555");
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
+        FakeServerAccess access = new FakeServerAccess(tempDir);
+        access.resolvedOverride = new GameProfile(onlineUuid, "OnlineHero");
+        ServerBotConfig nameOnly = new ServerBotConfig(
+                true, "127.0.0.1", 0, "token", "OnlineHero", null, 6, 1800, ServerBotGuardrail.defaults());
+        ServerBotHost host = new ServerBotHost(access, nameOnly, WORLD_KEY, null, clock);
+        List<TaskEvent.Kind> forwarded = new CopyOnWriteArrayList<>();
+        host.setSessionEventListener(event -> forwarded.add(event.kind()));
+
+        assertEquals(Optional.of(onlineUuid), host.configuredUuid());
+        assertEquals(ServerBotState.OFFLINE, host.currentOnlineState());
+
+        assertEquals(WakeStatus.WOKEN, host.wake(new WakeRequest("正版服唤醒", null, null)).status());
+        assertEquals(Optional.of(onlineUuid), host.configuredUuid());
+        assertEquals(ServerBotState.SERVER_BOT_ONLINE, host.currentOnlineState());
+        assertEquals(List.of(TaskEvent.Kind.SESSION_STARTED), forwarded);
+
+        assertEquals(SleepStatus.SLEPT, host.sleep(new SleepRequest(SleepMode.GRACEFUL, "正版服休眠")).status());
+        assertEquals(List.of(TaskEvent.Kind.SESSION_STARTED, TaskEvent.Kind.SESSION_HANDOVER), forwarded);
+    }
+
     private ServerBotConfig enabledConfig(ServerBotGuardrail guardrail) {
         return new ServerBotConfig(true, "127.0.0.1", 0, "token", "TestBot", BOT_UUID, 6, 1800, guardrail);
     }
@@ -429,6 +454,7 @@ class ServerBotHostTest {
         private double tps = 20.0;
         private ServerBotRoster.SleepMode lastSleepMode;
         private ServerBotPacketListener.FeedbackSink lastFeedbackSink;
+        private GameProfile resolvedOverride;
 
         private FakeServerAccess(Path configDirectory) {
             this.configDirectory = configDirectory;
@@ -467,6 +493,9 @@ class ServerBotHostTest {
         @Override public double currentTps() { return tps; }
 
         @Override public Optional<GameProfile> resolveProfile(UUID configuredUuid, String configuredName) {
+            if (resolvedOverride != null) {
+                return Optional.of(resolvedOverride);
+            }
             if (configuredUuid == null && (configuredName == null || configuredName.isBlank())) {
                 return Optional.empty();
             }

@@ -235,12 +235,27 @@ public final class ServerBotMvpGameChecks {
                             fail("在线 observe(scene) 失败：" + sceneReply);
                             return;
                         }
-                        callTool("observe", json("{\"what\":\"picture\"}"), pictureReply -> {
-                            if (isOk(pictureReply) || !"unavailable".equals(errorCode(pictureReply))) {
-                                fail("纯服务端 observe(picture) 应返回 unavailable，实际：" + pictureReply);
+                        callTool("observe", json("{\"what\":\"menu\"}"), menuReply -> {
+                            if (!isOk(menuReply)
+                                    || menuReply.getAsJsonObject("data").get("open").getAsBoolean()) {
+                                fail("在线常规背包态 observe(menu) 应返回 ok=true 且 open=false，实际：" + menuReply);
                                 return;
                             }
-                            runChatAndBodyLanguage();
+                            callTool("observe", json("{\"what\":\"picture\"}"), pictureReply -> {
+                                if (isOk(pictureReply) || !"unavailable".equals(errorCode(pictureReply))) {
+                                    fail("纯服务端 observe(picture) 应返回 unavailable，实际：" + pictureReply);
+                                    return;
+                                }
+                                // 唤醒后事件流仅有首条会话上线事件，此时核对 events(topic=self) 实时可见 session_started。
+                                callTool("events", json("{\"topic\":\"self\",\"after_cursor\":0,\"wait_ms\":0}"),
+                                        wakeEvents -> {
+                                            if (!isOk(wakeEvents) || !wakeEvents.toString().contains("session_started")) {
+                                                fail("唤醒后 events(topic=self) 缺少 session_started 事件：" + wakeEvents);
+                                                return;
+                                            }
+                                            runChatAndBodyLanguage();
+                                        });
+                            });
                         });
                     });
                 });
@@ -358,11 +373,11 @@ public final class ServerBotMvpGameChecks {
                     }
                     String rawEvents = eventsReply.toString();
                     if (!rawEvents.contains("timer_due") || !rawEvents.contains("一秒到点提醒")) {
-                        fail("events 未收到 timer_due 事件或备注缺失：" + eventsReply);
+                        fail("events 未收到 timer_due 事件或备注缺失");
                         return;
                     }
                     if (!rawEvents.contains("world_memory_changed")) {
-                        fail("events 缺少 world_memory_changed 事件：" + eventsReply);
+                        fail("events 缺少 world_memory_changed 事件");
                         return;
                     }
                     sleepAndVerifyFinalGateAndJournal();
@@ -383,7 +398,13 @@ public final class ServerBotMvpGameChecks {
                         fail("休眠后 observe(self) 应回到 offline 门控，实际：" + offlineReply);
                         return;
                     }
-                    verifyPersistedJournal();
+                    callTool("events", json("{\"topic\":\"self\",\"after_cursor\":0,\"wait_ms\":0}"), sleepEvents -> {
+                        if (!isOk(sleepEvents) || !sleepEvents.toString().contains("session_handover")) {
+                            fail("休眠后 events(topic=self) 缺少 session_handover 事件");
+                            return;
+                        }
+                        verifyPersistedJournal();
+                    });
                 });
             });
         }

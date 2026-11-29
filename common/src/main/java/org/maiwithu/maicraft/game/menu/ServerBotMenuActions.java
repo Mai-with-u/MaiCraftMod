@@ -32,8 +32,8 @@ public final class ServerBotMenuActions implements MenuActions {
 
     @Override
     public boolean ensureVisible(PlayerContext context) {
-        // 纯服务端无客户端界面渲染延迟，上下文有效且没有挂起事务即可直接操作菜单。
-        return context != null && context.isCurrent() && !hasPendingTransaction();
+        // 纯服务端无客户端界面渲染延迟，仍要求上下文有效、本刻有剩余交互机会且无挂起事务。
+        return context != null && context.isCurrent() && context.canInteractThisTick() && !hasPendingTransaction();
     }
 
     @Override
@@ -220,6 +220,9 @@ public final class ServerBotMenuActions implements MenuActions {
         requireIdle();
         Objects.requireNonNull(send, "send");
         Objects.requireNonNull(confirmation, "confirmation");
+        if (!context.tryClaimInteraction()) {
+            return null;
+        }
         ServerPlayer player = requireServerPlayer(context);
         AbstractContainerMenu menu = player.containerMenu;
         PendingMenuAction pending = create(PendingMenuAction.Kind.MOD_ACTION, context, menu, -1, timeoutTicks,

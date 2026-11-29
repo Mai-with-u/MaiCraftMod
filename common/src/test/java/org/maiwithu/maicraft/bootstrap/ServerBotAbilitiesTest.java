@@ -41,6 +41,7 @@ import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.event.WorldMemoryChangedFacts;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
+import org.maiwithu.maicraft.server.bot.ServerBotMoveInput;
 
 /**
  * 纯服务端能力创建与登记、侧别过滤、事件日志增量镜像与输入安全退化的离线单测。
@@ -149,5 +150,21 @@ class ServerBotAbilitiesTest {
         assertTrue(input.sneakingOnlyKept());
         input.releaseAll();
         assertFalse(input.sneakingOnlyKept());
+    }
+
+    @Test
+    void 清空视角目标时保留当前移动输入且无玩家上下文时界面读端返回空() {
+        ServerBotMoveInput moveInput = new ServerBotMoveInput();
+        moveInput.setMovement(1.0F, 0.0F, false, false, false, 5);
+        moveInput.setLookTarget(90.0F, 15.0F);
+        assertTrue(moveInput.hasLookTarget());
+        assertEquals(5, moveInput.remainingHoldTicks());
+
+        moveInput.clearLookTarget();
+        assertFalse(moveInput.hasLookTarget());
+        assertEquals(5, moveInput.remainingHoldTicks());
+
+        ServerBotOpenScreenReads screenReads = new ServerBotOpenScreenReads(() -> null);
+        assertTrue(screenReads.current().isEmpty());
     }
 }

@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
@@ -69,6 +70,8 @@ public final class ServerBotHost implements ServerBotControlHost {
     private volatile ServerBotConfig config;
     private volatile Supplier<String> activeGoalSummarySupplier = () -> null;
     private volatile @Nullable ServerBotPacketListener.FeedbackSink feedbackListener;
+    private volatile @Nullable Consumer<TaskEvent> sessionEventListener;
+    private volatile @Nullable UUID resolvedConfiguredUuid;
     // 主线程更新会话引用、HTTP/MCP 虚拟线程经 recordActivity() 并发读取，需 volatile 保证安全发布与可见性。
     private volatile @Nullable ActiveSession activeSession;
 
@@ -127,6 +130,11 @@ public final class ServerBotHost implements ServerBotControlHost {
         this.handoverHook = this::onBeforeHandover;
         this.access.addSleepHook(this.sleepHook);
         this.access.addHandoverHook(this.handoverHook);
+        if (this.config.characterUuid() != null) {
+            this.resolvedConfiguredUuid = this.config.characterUuid();
+        } else if (this.access.isSameThread()) {
+            configuredProfile();
+        }
     }
 
     /** 根据服务端平均每刻耗时纳秒换算实时 TPS（上限 20.0）。 */
@@ -197,17 +205,36 @@ public final class ServerBotHost implements ServerBotControlHost {
         this.feedbackListener = listener;
     }
 
-    /** 读取配置角色的快速 UUID（优先配置 UUID，其次离线名 UUID），供跨线程在线态门控检查使用。 */
+    /** 登记会话起止事件转发口，使 {@code events(topic="self")} 与持久化事件日志共用同一份事件语义。 */
+    void setSessionEventListener(@Nullable Consumer<TaskEvent> listener) {
+        this.sessionEventListener = listener;
+    }
+
+    /**
+     * 读取配置角色的权威 UUID：优先取活跃会话 UUID，其次在主线程经 ProfileCache 解析并缓存，
+     * 跨线程读缓存值，避免正版服仅填 {@code characterName} 时误退化为离线 UUID。
+     */
     Optional<UUID> configuredUuid() {
+        ActiveSession session = this.activeSession;
+        if (session != null) {
+            return Optional.of(session.playerUuid);
+        }
+        if (access.isSameThread()) {
+            Optional<GameProfile> resolved = configuredProfile();
+            if (resolved.isPresent()) {
+                return Optional.of(resolved.get().getId());
+            }
+        }
+        UUID cached = this.resolvedConfiguredUuid;
+        if (cached != null) {
+            return Optional.of(cached);
+        }
         ServerBotConfig current = this.config;
         if (current.characterUuid() != null) {
             return Optional.of(current.characterUuid());
         }
         String trimmed = current.characterName() == null ? "" : current.characterName().trim();
-        if (trimmed.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(UUIDUtil.createOfflinePlayerUUID(trimmed));
+        return trimmed.isEmpty() ? Optional.empty() : Optional.of(UUIDUtil.createOfflinePlayerUUID(trimmed));
     }
 
     /** 快速读取配置角色当前的权威在线态；未配置角色身份时返回 OFFLINE。 */
@@ -513,18 +540,19 @@ public final class ServerBotHost implements ServerBotControlHost {
     }
 
     private void recordSessionStarted(UUID uuid, String dimension, String rawReason) {
-        if (journal == null) return;
         String reason = rawReason == null || rawReason.isBlank() ? "唤醒服务端角色" : rawReason;
         String summary = "服务端角色已上线：" + reason;
         SessionStartedFacts facts = new SessionStartedFacts(
                 worldKey, dimension, RuntimeMode.SERVER_BOT, uuid.toString(), reason, summary);
         TaskEvent event = new TaskEvent(1L, TaskEvent.Kind.SESSION_STARTED, TaskEventLog.NO_GOAL,
                 summary, null, null, List.of(), facts);
-        appendJournalSafely(event);
+        if (journal != null) {
+            appendJournalSafely(event);
+        }
+        notifySessionEventListener(event);
     }
 
     private void recordSessionHandover(UUID uuid, String dimension, String reason, SessionSummary summary) {
-        if (journal == null) return;
         String headline = "服务端角色结束会话：" + reason;
         SessionHandoverFacts facts = new SessionHandoverFacts(
                 worldKey,
@@ -539,7 +567,20 @@ public final class ServerBotHost implements ServerBotControlHost {
                 summary.recentChatCount());
         TaskEvent event = new TaskEvent(1L, TaskEvent.Kind.SESSION_HANDOVER, TaskEventLog.NO_GOAL,
                 headline, null, null, List.of(), facts);
-        appendJournalSafely(event);
+        if (journal != null) {
+            appendJournalSafely(event);
+        }
+        notifySessionEventListener(event);
+    }
+
+    private void notifySessionEventListener(TaskEvent event) {
+        Consumer<TaskEvent> listener = this.sessionEventListener;
+        if (listener == null) return;
+        try {
+            listener.accept(event);
+        } catch (RuntimeException failure) {
+            LOG.warn("转发服务端会话事件到内存事件流失败（{}）", event.kind(), failure);
+        }
     }
 
     private void appendJournalSafely(TaskEvent event) {
@@ -553,7 +594,9 @@ public final class ServerBotHost implements ServerBotControlHost {
 
     private Optional<GameProfile> configuredProfile() {
         ServerBotConfig current = this.config;
-        return access.resolveProfile(current.characterUuid(), current.characterName());
+        Optional<GameProfile> resolved = access.resolveProfile(current.characterUuid(), current.characterName());
+        this.resolvedConfiguredUuid = resolved.map(GameProfile::getId).orElse(null);
+        return resolved;
     }
 
     private @Nullable ActiveSession activeSessionFor(UUID uuid) {

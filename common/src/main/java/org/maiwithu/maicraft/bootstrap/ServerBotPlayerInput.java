@@ -86,7 +86,8 @@ final class ServerBotPlayerInput implements PlayerInput {
     public void clearLook() {
         ServerBotPlayer bot = botSupplier.get();
         if (bot != null) {
-            bot.moveInput().clearAll();
+            // 仅清视角目标，不动正在进行的移动输入。
+            bot.moveInput().clearLookTarget();
         }
     }
 
