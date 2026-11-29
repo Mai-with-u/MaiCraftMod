@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 游戏刻里的工作队列：MCP 请求线程把要读写游戏状态的工作排进来，游戏主线程（客户端刻或服务端刻）
@@ -71,10 +72,18 @@ final class GameTickWork implements GameThread {
      * @param context 本刻的上下文；角色不在世界里时为 null
      */
     void drain(TickContext context) {
+        drain(context, NotInWorld::new);
+    }
+
+    /**
+     * 每个游戏刻调用一次，做完此刻排着的全部工作；角色不在世界里时按给定的异常工厂说明当前状态。
+     */
+    void drain(TickContext context, Supplier<NotInWorld> absentException) {
+        Objects.requireNonNull(absentException, "absentException");
         Job<?> job;
         while ((job = queue.poll()) != null) {
             if (context == null) {
-                job.result().completeExceptionally(new NotInWorld());
+                job.result().completeExceptionally(absentException.get());
             } else {
                 job.run(context);
             }

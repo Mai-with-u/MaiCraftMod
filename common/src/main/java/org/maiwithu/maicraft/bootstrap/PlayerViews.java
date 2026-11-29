@@ -74,14 +74,14 @@ public final class PlayerViews {
         return new ReadsHunger() {
             @Override public int foodLevel() {
                 PlayerContext current = context.get();
-                return current == null || current.localPlayer() == null
-                        ? 0 : new ClientHungerView(current.localPlayer()).foodLevel();
+                return current == null || current.player() == null
+                        ? 0 : new ClientHungerView(current.player()).foodLevel();
             }
 
             @Override public boolean hungerMechanicsOn() {
                 PlayerContext current = context.get();
-                return current == null || current.localPlayer() == null
-                        || new ClientHungerView(current.localPlayer()).hungerMechanicsOn();
+                return current == null || current.player() == null
+                        || new ClientHungerView(current.player()).hungerMechanicsOn();
             }
         };
     }
@@ -97,16 +97,16 @@ public final class PlayerViews {
             @Override
             public Optional<FoodValue> of(String itemId) {
                 PlayerContext current = context.get();
-                if (current == null || current.localPlayer() == null) {
+                if (current == null || current.player() == null) {
                     cached = null;
                     cachedPlayer = null;
                     cachedRecipes = null;
                     return Optional.empty();
                 }
-                Object recipes = current.level() == null ? null : current.level().getRecipeManager().getRecipes();
-                if (cached == null || cachedPlayer != current.localPlayer() || cachedRecipes != recipes) {
-                    cached = new ClientFoodValues(current.localPlayer());
-                    cachedPlayer = current.localPlayer();
+                Object recipes = current.gameLevel() == null ? null : current.gameLevel().getRecipeManager().getRecipes();
+                if (cached == null || cachedPlayer != current.player() || cachedRecipes != recipes) {
+                    cached = new ClientFoodValues(current.player());
+                    cachedPlayer = current.player();
                     cachedRecipes = recipes;
                 }
                 return cached.of(itemId);
@@ -119,8 +119,8 @@ public final class PlayerViews {
         Objects.requireNonNull(context, "context");
         return slot -> {
             PlayerContext current = context.get();
-            return current == null || current.localPlayer() == null
-                    ? Optional.empty() : new ClientEquipmentView(current.localPlayer()).slot(slot);
+            return current == null || current.player() == null
+                    ? Optional.empty() : new ClientEquipmentView(current.player()).slot(slot);
         };
     }
 
@@ -129,8 +129,8 @@ public final class PlayerViews {
         Objects.requireNonNull(context, "context");
         return () -> {
             PlayerContext current = context.get();
-            return current == null || current.localPlayer() == null
-                    ? List.of() : new ClientEffectReads(current.localPlayer()).active();
+            return current == null || current.player() == null
+                    ? List.of() : new ClientEffectReads(current.player()).active();
         };
     }
 
@@ -146,11 +146,11 @@ public final class PlayerViews {
         Objects.requireNonNull(context, "context");
         return entityId -> {
             PlayerContext current = context.get();
-            if (current == null || current.localPlayer() == null || current.level() == null) {
+            if (current == null || current.player() == null || current.gameLevel() == null) {
                 return false;
             }
-            Entity target = current.level().getEntity(entityId);
-            return FieldOfView.canSeeEntity(current.localPlayer(), target, 64.0);
+            Entity target = current.gameLevel().getEntity(entityId);
+            return FieldOfView.canSeeEntity(current.player(), target, 64.0);
         };
     }
 
