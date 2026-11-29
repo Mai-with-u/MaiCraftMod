@@ -135,6 +135,7 @@ public final class NavSnapshotCollector {
         int sizeZ = maxZ - minZ + 1;
         int[] cells = new int[sizeX * sizeY * sizeZ];
         String dimension = level.dimension().location().toString();
+        boolean checkAreaProtection = hasNearbyAreaProtection(request, dimension);
         LongSet dynamicBlocked = collectDynamicObstacles(request, minX, minY, minZ, maxX, maxY, maxZ);
 
         // 按区块遍历已加载区块，避免逐格查表开销，并复用单个可变坐标减少主线程对象分配。
@@ -147,7 +148,7 @@ public final class NavSnapshotCollector {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
                 if (chunk == null) continue;
-                fillChunk(request, chunk, dimension, dynamicBlocked, cursor,
+                fillChunk(request, chunk, dimension, checkAreaProtection, dynamicBlocked, cursor,
                         minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeZ, cells);
             }
         }
@@ -158,7 +159,8 @@ public final class NavSnapshotCollector {
     }
 
     private static void fillChunk(CaptureRequest request, LevelChunk chunk, String dimension,
-                                  LongSet dynamicBlocked, BlockPos.MutableBlockPos cursor,
+                                  boolean checkAreaProtection, LongSet dynamicBlocked,
+                                  BlockPos.MutableBlockPos cursor,
                                   int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
                                   int sizeX, int sizeZ, int[] cells) {
         int xStart = Math.max(minX, chunk.getPos().getMinBlockX());
@@ -179,8 +181,9 @@ public final class NavSnapshotCollector {
                     for (int x = xStart; x <= xEnd; x++) {
                         cursor.set(x, y, z);
                         int encoded = onlyAir
-                                ? encodeFastAir(request, dimension, dynamicBlocked, x, y, z)
-                                : encodeState(request, chunk.getBlockState(cursor), dimension, dynamicBlocked, cursor);
+                                ? encodeFastAir(request, dimension, checkAreaProtection, dynamicBlocked, x, y, z)
+                                : encodeState(request, chunk.getBlockState(cursor), dimension,
+                                        checkAreaProtection, dynamicBlocked, cursor);
                         cells[rowOffset + (x - minX)] = encoded;
                     }
                 }
@@ -189,43 +192,44 @@ public final class NavSnapshotCollector {
     }
 
     // 纯空气区段快速编码：无需访问碰撞箱与流体，只叠加密集保护、神圣格与动态障碍标记。
-    private static int encodeFastAir(CaptureRequest request, String dimension, LongSet dynamicBlocked,
-                                     int x, int y, int z) {
+    private static int encodeFastAir(CaptureRequest request, String dimension, boolean checkAreaProtection,
+                                     LongSet dynamicBlocked, int x, int y, int z) {
         long key = BlockPos.asLong(x, y, z);
         int flags = NavCell.FLAG_REPLACEABLE;
         if (request.sacred().contains(key)) flags |= NavCell.FLAG_SACRED;
         if (dynamicBlocked.contains(key)) flags |= NavCell.FLAG_DYNAMIC_OBSTACLE;
-        if (isProtectedAt(request, dimension, x, y, z)) flags |= NavCell.FLAG_PROTECTED;
+        if (isProtectedAt(request, dimension, checkAreaProtection, x, y, z)) flags |= NavCell.FLAG_PROTECTED;
         return NavCell.pack(NavCell.AIR, 0, flags, 0);
     }
 
     private static int encodeState(CaptureRequest request, BlockState state, String dimension,
-                                   LongSet dynamicBlocked, BlockPos.MutableBlockPos pos) {
+                                   boolean checkAreaProtection, LongSet dynamicBlocked,
+                                   BlockPos.MutableBlockPos pos) {
         int x = pos.getX();
         int y = pos.getY();
         int z = pos.getZ();
         long key = BlockPos.asLong(x, y, z);
         if (state.isAir()) {
-            return encodeFastAir(request, dimension, dynamicBlocked, x, y, z);
+            return encodeFastAir(request, dimension, checkAreaProtection, dynamicBlocked, x, y, z);
         }
         Level level = request.level();
-        int flags = collectOverlayFlags(request, state, dimension, dynamicBlocked, pos, key);
+        int flags = collectOverlayFlags(request, state, dimension, checkAreaProtection, dynamicBlocked, pos, key);
         FluidState fluid = state.getFluidState();
         if (!fluid.isEmpty()) {
-            return encodeFluid(level, pos, fluid, flags);
+            if (!fluid.is(FluidTags.WATER)) {
+                return NavCell.pack(NavCell.HAZARD, 0, flags | NavCell.FLAG_PAINFUL, 0);
+            }
+            // 仅无碰撞箱的水体（纯水、海草等）编为可游泳水域；含水栅栏/半砖/楼梯/箱子走实心编码并标释液。
+            if (BlockPassability.hasPassableEmptyCollision(level, pos, state)) {
+                int kind = BlockPassability.isFlowingWater(level, pos) ? NavCell.WATER_FLOW : NavCell.WATER_STILL;
+                return NavCell.pack(kind, 0, flags | NavCell.FLAG_REPLACEABLE, 0);
+            }
+            flags |= NavCell.FLAG_BREAK_FLUID;
         }
         if (isHazardBlock(request, state, level, pos)) {
             return NavCell.pack(NavCell.HAZARD, 0, flags | NavCell.FLAG_PAINFUL, 0);
         }
         return encodeSolidOrPassage(request, level, pos, state, flags);
-    }
-
-    private static int encodeFluid(Level level, BlockPos pos, FluidState fluid, int flags) {
-        if (!fluid.is(FluidTags.WATER)) {
-            return NavCell.pack(NavCell.HAZARD, 0, flags | NavCell.FLAG_PAINFUL, 0);
-        }
-        int kind = BlockPassability.isFlowingWater(level, pos) ? NavCell.WATER_FLOW : NavCell.WATER_STILL;
-        return NavCell.pack(kind, 0, flags | NavCell.FLAG_REPLACEABLE, 0);
     }
 
     private static int encodeSolidOrPassage(CaptureRequest request, Level level, BlockPos pos,
@@ -240,7 +244,8 @@ public final class NavSnapshotCollector {
             return encodeTrapdoor(state, flags, breakTier);
         }
         if (isClimbable(state)) {
-            return NavCell.pack(NavCell.CLIMBABLE, 0, flags | NavCell.FLAG_CAN_WALK_ON, breakTier);
+            // 梯子与藤蔓无实心顶面，不置 FLAG_CAN_WALK_ON，由攀爬与梯井入口原语单独放行。
+            return NavCell.pack(NavCell.CLIMBABLE, 0, flags, breakTier);
         }
         if (block instanceof CarpetBlock) {
             return NavCell.pack(NavCell.AIR, 1, flags, breakTier);
@@ -297,12 +302,15 @@ public final class NavSnapshotCollector {
     }
 
     private static int collectOverlayFlags(CaptureRequest request, BlockState state, String dimension,
-                                           LongSet dynamicBlocked, BlockPos pos, long key) {
+                                           boolean checkAreaProtection, LongSet dynamicBlocked,
+                                           BlockPos pos, long key) {
         Level level = request.level();
         int flags = 0;
         if (request.sacred().contains(key)) flags |= NavCell.FLAG_SACRED;
         if (dynamicBlocked.contains(key)) flags |= NavCell.FLAG_DYNAMIC_OBSTACLE;
-        if (isProtectedAt(request, dimension, pos.getX(), pos.getY(), pos.getZ())) flags |= NavCell.FLAG_PROTECTED;
+        if (isProtectedAt(request, dimension, checkAreaProtection, pos.getX(), pos.getY(), pos.getZ())) {
+            flags |= NavCell.FLAG_PROTECTED;
+        }
         if (BlockPassability.isReplaceableForPlacement(level, pos)) flags |= NavCell.FLAG_REPLACEABLE;
         if (canAttachScaffoldTo(level, pos)) flags |= NavCell.FLAG_PLACE_SUPPORT;
         if (BlockPassability.isBreakable(level, pos)) {
@@ -333,12 +341,27 @@ public final class NavSnapshotCollector {
         return false;
     }
 
-    private static boolean isProtectedAt(CaptureRequest request, String dimension, int x, int y, int z) {
+    // 区块循环前先按包围球粗筛区域与额外保护地标交叠，无交叠时跳过全快照数十万次区域遍历。
+    private static boolean hasNearbyAreaProtection(CaptureRequest request, String dimension) {
+        Protection protection = request.protection();
+        if (protection == null) return false;
+        double hr = request.horizontalRadius();
+        double vr = Math.max(request.verticalDown(), request.verticalUp());
+        double radius = Math.sqrt(hr * hr * 2.0 + vr * vr) + 1.0;
+        BlockPos center = request.center();
+        WorldPosition centerWp = new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension);
+        return protection.protectedAreaNear(centerWp, radius, request.protectedLandmarks()).isPresent();
+    }
+
+    private static boolean isProtectedAt(CaptureRequest request, String dimension,
+                                         boolean checkAreaProtection, int x, int y, int z) {
         Protection protection = request.protection();
         if (protection == null) return false;
         WorldPosition wp = new WorldPosition(x, y, z, dimension);
-        return protection.blockProtected(wp, null, request.protectedLandmarks())
-                || protection.structureBlockAt(wp).protects();
+        if (checkAreaProtection && protection.blockProtected(wp, null, request.protectedLandmarks())) {
+            return true;
+        }
+        return protection.structureBlockAt(wp).protects();
     }
 
     // 危险格识别：显式合并原版危险与调用方传入的吃过亏方块集合，绝不触碰 Baritone 静态表。

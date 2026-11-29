@@ -209,15 +209,16 @@ final class NavTerrainRules {
 
     /**
      * 判断指定格子是否允许放置临时垫块：
-     * 需要许可允许动土、角色携带可用垫块、格内可替换且非神圣、非保护、非动态障碍，
+     * 需要许可允许动土、角色携带可用垫块、格内可替换（或刚被前面步骤挖空）且非神圣、非保护、非动态障碍，
      * 并存在至少一个可供贴面放置的坚固邻格（或刚垫出的虚拟支撑）。
      */
     static boolean canPlaceScaffoldAt(NavWorldSnapshot snapshot, int x, int y, int z,
                                       TerrainPermit permit, boolean hasScaffoldBlocks,
-                                      LongSet sacred, BlockPos virtualSupportPos) {
+                                      LongSet sacred, BlockPos virtualSupportPos, boolean recentlyCleared) {
         if (!hasScaffoldBlocks || !permit.mayChangeTerrain()) return false;
         int cell = snapshot.cell(x, y, z);
-        if (!NavCell.isLoaded(cell) || !NavCell.hasFlag(cell, NavCell.FLAG_REPLACEABLE)) return false;
+        if (!NavCell.isLoaded(cell)) return false;
+        if (!recentlyCleared && !NavCell.hasFlag(cell, NavCell.FLAG_REPLACEABLE)) return false;
         if (NavCell.isHazard(cell) || NavCell.hasFlag(cell, NavCell.FLAG_DYNAMIC_OBSTACLE)) return false;
         if (NavCell.hasFlag(cell, NavCell.FLAG_SACRED) || NavCell.hasFlag(cell, NavCell.FLAG_PROTECTED)) return false;
         if (sacred != null && sacred.contains(BlockPos.asLong(x, y, z))) return false;

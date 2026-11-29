@@ -235,4 +235,64 @@ class NavMovesTest {
                 .withAirBudget(50, 1.0));
         assertEquals(NavPlan.Status.UNREACHABLE, lowAirRefused.status());
     }
+
+    @Test
+    void 禁止把藤蔓当实心块上坡或跑酷且允许安全步入与落入梯井() {
+        // 沟壑中央只有一格藤蔓 (3,0,1)，对岸是 (5,0,1)：不能靠踩藤蔓顶面跑酷或上坡。
+        NavWorldSnapshot vineGap = NavWorldSnapshot.builder(0, 0, 0, 7, 5, 3)
+                .fillBox(0, 0, 0, 6, 4, 2, NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS,
+                        NavCell.FLAG_CAN_WALK_ON, 15))
+                .fillBox(1, 1, 1, 5, 3, 1, NavWorldSnapshot.Builder.defaultAir())
+                .setAir(2, 0, 1).setClimbable(3, 0, 1).setAir(4, 0, 1)
+                .build();
+        // 目标 (3,1,1) 正下方只有藤蔓，不构成实心落脚地，不能靠跑酷落到藤蔓顶面。
+        NavPlan noParkourOnVine = planner.plan(vineGap, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(3, 1, 1)), new BlockPos(1, 1, 1), TerrainPermit.WALK_ONLY));
+        assertEquals(NavPlan.Status.UNREACHABLE, noParkourOnVine.status());
+
+        // 平地上正前方 (2,1,1) 是一格藤蔓，(3,1,1) 是高 1 格平台但 (2,1,1) 上方 (2,2,1) 绝不通过 STEP_UP 踩藤蔓顶面到达。
+        NavWorldSnapshot vineStep = NavWorldSnapshot.builder(0, 0, 0, 6, 5, 3)
+                .fillBox(0, 0, 0, 5, 4, 2, NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS,
+                        NavCell.FLAG_CAN_WALK_ON, 15))
+                .fillBox(1, 1, 1, 4, 3, 1, NavWorldSnapshot.Builder.defaultAir())
+                .setClimbable(2, 1, 1)
+                .setSolid(3, 1, 1)
+                .build();
+        NavPlan climbNotStepUp = planner.plan(vineStep, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(3, 2, 1)), new BlockPos(1, 1, 1), TerrainPermit.WALK_ONLY));
+        assertEquals(NavPlan.Status.COMPLETE, climbNotStepUp.status());
+        assertTrue(climbNotStepUp.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.STEP_UP
+                && m.to().equals(new BlockPos(2, 2, 1))));
+
+        // 从 15 格高台直接落入下方梯子格 (2,1,1)：梯子缓冲零摔伤，顺利到达一楼 (3,1,1)。
+        NavWorldSnapshot highLadderDrop = NavWorldSnapshot.builder(0, 0, 0, 6, 19, 3)
+                .fillAir().fillFloor(0)
+                .setSolid(1, 15, 1)
+                .setClimbable(2, 1, 1)
+                .build();
+        NavPlan dropIntoLadder = planner.plan(highLadderDrop, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(3, 1, 1)), new BlockPos(1, 16, 1),
+                TerrainPermit.WALK_ONLY.withoutParkour()));
+        assertEquals(NavPlan.Status.COMPLETE, dropIntoLadder.status());
+        assertTrue(dropIntoLadder.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.DESCEND
+                && m.to().equals(new BlockPos(2, 1, 1)) && m.fallDistance() == 0));
+    }
+
+    @Test
+    void 矮顶水洞禁止穿顶爬上高一格岸边() {
+        // 1 格高封闭水洞：(1,1,1) 为静水，正上方 (1,2,1) 为实心顶板，(1,3,1) 为空气；
+        // 旁侧 (2,1,1) 为实心岸、(2,2,1) 与 (2,3,1) 为空气，禁止穿顶从 (1,1,1) 爬上 (2,2,1)。
+        NavWorldSnapshot lowCeilingWater = NavWorldSnapshot.builder(0, 0, 0, 5, 5, 3)
+                .fillBox(0, 0, 0, 4, 4, 2, NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS,
+                        NavCell.FLAG_CAN_WALK_ON, 15))
+                .setWater(1, 1, 1)
+                .setAir(1, 3, 1)
+                .setAir(2, 2, 1)
+                .setAir(2, 3, 1)
+                .build();
+
+        NavPlan blockedByCeiling = planner.plan(lowCeilingWater, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(2, 2, 1)), new BlockPos(1, 1, 1), TerrainPermit.WALK_ONLY));
+        assertEquals(NavPlan.Status.UNREACHABLE, blockedByCeiling.status());
+    }
 }

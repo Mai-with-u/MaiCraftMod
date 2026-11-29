@@ -119,19 +119,34 @@ public final class NavPlanner {
                 if (!closed.add(currentKey)) continue;
 
                 BlockPos currentPos = BlockPos.of(currentKey);
-                NavMove arrivedVia = incoming.get(currentKey);
-                boolean virtualSupport = arrivedVia != null && arrivedVia.placedSupportUnderDestination();
-                if (currentKey != startKey && reachedAt(snapshot, goal, currentPos, virtualSupport)) {
+                NavMoveGenerator.ArrivalChanges arrival = arrivalChangesAt(currentKey, currentPos);
+                if (currentKey != startKey && reachedAt(snapshot, goal, currentPos, arrival.virtualSupport())) {
                     return buildPlan(NavPlan.Status.COMPLETE, currentKey);
                 }
                 if (currentKey != startKey) {
-                    considerPartialCandidate(currentKey, currentPos, bestG.get(currentKey), virtualSupport);
+                    considerPartialCandidate(currentKey, currentPos, bestG.get(currentKey), arrival.virtualSupport());
                 }
                 expandedNodes++;
-                NavMoveGenerator.expand(snapshot, currentPos, request, protectedFloor, virtualSupport, sink);
+                NavMoveGenerator.expand(snapshot, currentPos, request, protectedFloor, arrival, sink);
             }
 
             return finishWithoutComplete();
+        }
+
+        // 回溯最近两步入边，识别脚下刚垫的临时支撑以及刚被挖空的脚格/头格（支持连续多层挖顶垫高与挖入转垫高）。
+        private NavMoveGenerator.ArrivalChanges arrivalChangesAt(long currentKey, BlockPos currentPos) {
+            NavMove step1 = incoming.get(currentKey);
+            if (step1 == null) return NavMoveGenerator.ArrivalChanges.NONE;
+            boolean virtualSupport = step1.placedSupportUnderDestination();
+            BlockPos headPos = currentPos.above();
+            boolean feetCleared = step1.brokeCell(currentPos);
+            boolean headCleared = step1.brokeCell(headPos);
+            NavMove step2 = incoming.get(step1.from().asLong());
+            if (step2 != null) {
+                feetCleared = feetCleared || step2.brokeCell(currentPos);
+                headCleared = headCleared || step2.brokeCell(headPos);
+            }
+            return new NavMoveGenerator.ArrivalChanges(virtualSupport, feetCleared, headCleared);
         }
 
         private void relaxEdge(NavMove move) {

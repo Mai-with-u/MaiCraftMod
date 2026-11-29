@@ -241,10 +241,10 @@ public final class NavWorldSnapshot {
             return setCell(x, y, z, NavCell.pack(NavCell.TRAPDOOR, top, flags, 2));
         }
 
-        /** 设置可攀爬格（梯子或藤蔓）。 */
+        /** 设置可攀爬格（梯子或藤蔓；本身无实心顶面，不置可站立地面标记）。 */
         public Builder setClimbable(int x, int y, int z) {
             return setCell(x, y, z, NavCell.pack(NavCell.CLIMBABLE, 0,
-                    NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_BREAKABLE | NavCell.FLAG_CAN_HARVEST, 1));
+                    NavCell.FLAG_BREAKABLE | NavCell.FLAG_CAN_HARVEST, 1));
         }
 
         /** 设置静水源格。 */

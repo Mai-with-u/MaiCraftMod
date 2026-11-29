@@ -89,4 +89,12 @@ public record NavMove(
         }
         return false;
     }
+
+    /** 本步是否挖开了指定坐标的方块（供后续步跳过已挖格的原快照实心拦截）。 */
+    public boolean brokeCell(BlockPos pos) {
+        for (BlockPos broken : breakTargets) {
+            if (broken.equals(pos)) return true;
+        }
+        return false;
+    }
 }

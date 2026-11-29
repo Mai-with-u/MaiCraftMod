@@ -161,6 +161,46 @@ class NavTerrainEditTest {
         assertTrue(digOut.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE));
     }
 
+    @Test
+    void 深基岩井带天然盖顶可连续挖顶垫高脱困且支持水平挖入后原地垫高() {
+        // 场景 A：4 格深 1x1 基岩井（井口地面脚位 y=5），(2,1,2) 与 (2,2,2) 为空气，(2,3,2) 为天然石盖顶，
+        // 需要第 1 步挖顶垫到 y=2、第 2 步穿过刚挖空的 y=3 垫到 y=3、第 3 步在刚挖空的 y=3 放垫块垫到 y=4 再跳出井口。
+        int bedrock = NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS,
+                NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_PLACE_SUPPORT, 15);
+        NavWorldSnapshot deepCappedShaft = NavWorldSnapshot.builder(0, 0, 0, 6, 9, 6)
+                .fillAir()
+                .fillBox(0, 0, 0, 5, 4, 5, bedrock)
+                .setAir(2, 1, 2)
+                .setAir(2, 2, 2)
+                .setSolid(2, 3, 2)
+                .setAir(2, 4, 2)
+                .build();
+        NavPlan deepEscape = planner.plan(deepCappedShaft, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(4, 5, 2)), new BlockPos(2, 1, 2), TerrainPermit.NATURAL)
+                .withScaffoldBlocks(true));
+        assertEquals(NavPlan.Status.COMPLETE, deepEscape.status());
+        assertTrue(deepEscape.moves().stream().anyMatch(m -> m.breakTargets().contains(new BlockPos(2, 3, 2))));
+        long pillarSteps = deepEscape.moves().stream().filter(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE).count();
+        assertTrue(pillarSteps >= 3L, "4 格深井应连续垫高至少 3 次脱困");
+
+        // 场景 B：水平挖开 (2,1,1) 与 (2,2,1) 进入井底，再从刚挖空的 (2,1,1) 直接原地垫高踏上 (3,2,1)。
+        NavWorldSnapshot digThenPillar = NavWorldSnapshot.builder(0, 0, 0, 6, 6, 3)
+                .fillBox(0, 0, 0, 5, 5, 2, bedrock)
+                .setAir(1, 1, 1).setAir(1, 2, 1)
+                .setSolid(2, 1, 1).setSolid(2, 2, 1)
+                .setAir(2, 3, 1)
+                .setAir(3, 2, 1).setAir(3, 3, 1)
+                .build();
+        NavPlan dugAndPillared = planner.plan(digThenPillar, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(3, 2, 1)), new BlockPos(1, 1, 1), TerrainPermit.NATURAL)
+                .withScaffoldBlocks(true));
+        assertEquals(NavPlan.Status.COMPLETE, dugAndPillared.status());
+        assertTrue(dugAndPillared.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.DIG_AND_MOVE
+                && m.to().equals(new BlockPos(2, 1, 1))));
+        assertTrue(dugAndPillared.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE
+                && m.from().equals(new BlockPos(2, 1, 1)) && m.to().equals(new BlockPos(2, 2, 1))));
+    }
+
     // 构造一条四壁基岩封死的单宽隧道，在 x=3 放置两格高天然或人工障碍墙。
     private static NavWorldSnapshot sealedCorridorWithWall(boolean natural) {
         NavWorldSnapshot.Builder b = NavWorldSnapshot.builder(0, 0, 0, 7, 5, 3)

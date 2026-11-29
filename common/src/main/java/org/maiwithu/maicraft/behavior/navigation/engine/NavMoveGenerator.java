@@ -34,6 +34,11 @@ final class NavMoveGenerator {
     private static final int[][] CARDINAL = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int[][] DIAGONAL = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
+    /** 到达当前节点时由前序步带来的局部地形变化（虚拟支撑及刚刚挖空的脚格/头格）。 */
+    record ArrivalChanges(boolean virtualSupport, boolean feetCleared, boolean headCleared) {
+        static final ArrivalChanges NONE = new ArrivalChanges(false, false, false);
+    }
+
     /** 展开结果接收口：收集所有合法后继动作并回报是否触及未加载快照边界。 */
     interface ExpansionSink {
         void accept(NavMove move);
@@ -45,37 +50,40 @@ final class NavMoveGenerator {
     /**
      * 从指定脚位展开所有合法的第一批动作原语。
      *
-     * @param snapshot         只读地形快照
-     * @param from             当前脚位
-     * @param request          本次算路请求（许可、垫块标志、摔落与氧气参数）
-     * @param protectedFloor   终点脚下禁止挖塌的地板坐标（可为 null）
-     * @param virtualSupport   到达本节点时是否刚在脚下垫了临时方块
-     * @param sink             动作接收口
+     * @param snapshot       只读地形快照
+     * @param from           当前脚位
+     * @param request        本次算路请求（许可、垫块标志、摔落与氧气参数）
+     * @param protectedFloor 终点脚下禁止挖塌的地板坐标（可为 null）
+     * @param arrival        到达本节点前最近步骤产生的虚拟支撑与已挖空格
+     * @param sink           动作接收口
      */
     static void expand(NavWorldSnapshot snapshot, BlockPos from, NavPlanRequest request,
-                       BlockPos protectedFloor, boolean virtualSupport, ExpansionSink sink) {
+                       BlockPos protectedFloor, ArrivalChanges arrival, ExpansionSink sink) {
         int x = from.getX();
         int y = from.getY();
         int z = from.getZ();
         int feetCell = snapshot.cell(x, y, z);
         boolean inWater = NavCell.isWater(feetCell);
         boolean onClimbable = NavCell.isClimbable(feetCell);
-        boolean onGround = NavTerrainRules.isStandingOnGround(snapshot, x, y, z, virtualSupport);
+        boolean aboveClimbable = NavCell.isClimbable(snapshot.cell(x, y - 1, z));
+        boolean onGround = NavTerrainRules.isStandingOnGround(snapshot, x, y, z, arrival.virtualSupport());
 
         if (inWater) {
             expandSwimMoves(snapshot, from, request, sink);
         }
-        if (onClimbable || NavCell.isClimbable(snapshot.cell(x, y - 1, z))) {
+        if (onClimbable || aboveClimbable) {
             expandClimbMoves(snapshot, from, sink);
         }
-        if (onGround || onClimbable) {
-            expandCardinalGround(snapshot, from, request, protectedFloor, virtualSupport, sink);
+        if (onGround || onClimbable || aboveClimbable) {
+            expandCardinalGround(snapshot, from, request, protectedFloor, arrival.virtualSupport(), sink);
             expandDiagonalWalk(snapshot, from, sink);
             if (onGround && request.permit().mayParkour() && !inWater) {
                 expandParkourJumps(snapshot, from, sink);
             }
             expandTrapdoorDrop(snapshot, from, request, sink);
-            expandPillarEscape(snapshot, from, request, protectedFloor, virtualSupport, sink);
+            if (onGround) {
+                expandPillarEscape(snapshot, from, request, protectedFloor, arrival, sink);
+            }
         }
     }
 
@@ -120,7 +128,11 @@ final class NavMoveGenerator {
             sink.accept(NavMove.simple(NavMove.Kind.SWIM, from, new BlockPos(nx, y, nz), SWIM_FLAT_COST, 0, true));
             return true;
         }
-        if (!NavTerrainRules.isSpaceClearForWalk(snapshot, nx, y, nz) || !NavCell.canWalkOn(nextSupport)) {
+        // 允许走上实心支撑、抓住正前方可攀爬格或步入梯井顶口（脚下为梯子/藤蔓准备下爬）。
+        boolean hasSupport = NavCell.canWalkOn(nextSupport)
+                || NavCell.isClimbable(nextSupport)
+                || NavCell.isClimbable(nextFeet);
+        if (!NavTerrainRules.isSpaceClearForWalk(snapshot, nx, y, nz) || !hasSupport) {
             return false;
         }
         // 高差检查：防止从矮平顶直接平走进超过一步高的异常支撑，或踩上不可踏及的高碰撞体。
@@ -198,7 +210,8 @@ final class NavMoveGenerator {
             return;
         }
         boolean needsJump = rise > NavTerrainRules.MAX_STEP_UP_HEIGHT + 1.0e-4;
-        if (needsJump && !NavTerrainRules.isClearDry(snapshot, from.getX(), y + 2, from.getZ())) {
+        if (needsJump && (!NavCell.isPassableWithoutAction(snapshot.cell(from.getX(), y + 1, from.getZ()))
+                || !NavTerrainRules.isClearDry(snapshot, from.getX(), y + 2, from.getZ()))) {
             return;
         }
         BlockPos doorPos = NavTerrainRules.requiredDoorInteraction(snapshot, from.getX(), from.getZ(), nx, y + 1, nz);
@@ -235,6 +248,12 @@ final class NavMoveGenerator {
                 if (NavCell.isHazard(snapshot.cell(nx, probeY - 1, nz))) return;
                 double cost = WALK_COST + drop * HeuristicCosts.DESCEND_ONE_BLOCK + 3.0;
                 sink.accept(NavMove.simple(NavMove.Kind.DESCEND, from, new BlockPos(nx, probeY, nz), cost, drop, true));
+                return;
+            }
+            if (NavCell.isClimbable(probe)) {
+                // 落入梯子或藤蔓可完全抵消摔落伤害，落点即为该可攀爬格本身。
+                double cost = WALK_COST + drop * HeuristicCosts.DESCEND_ONE_BLOCK + 1.0;
+                sink.accept(NavMove.simple(NavMove.Kind.DESCEND, from, new BlockPos(nx, probeY, nz), cost, 0, false));
                 return;
             }
             if (NavCell.canWalkOn(probe)) {
@@ -425,10 +444,11 @@ final class NavMoveGenerator {
                     && NavCell.canWalkOn(snapshot.cell(nx, y - 1, nz))) {
                 sink.accept(NavMove.simple(NavMove.Kind.SWIM, from, new BlockPos(nx, y, nz), SWIM_EXIT_COST, 0, false));
             }
-            // 水中爬上高一格岸边。
+            // 水中爬上高一格岸边：同时确认当前头格与再上一格均无顶板阻挡，防止矮顶水洞穿顶上岸。
             if (NavCell.canWalkOn(nextFeet)
                     && NavTerrainRules.isClearDry(snapshot, nx, y + 1, nz)
                     && NavTerrainRules.isClearDry(snapshot, nx, y + 2, nz)
+                    && NavCell.isPassableWithoutAction(aboveFeet)
                     && NavCell.isPassableWithoutAction(aboveHead)) {
                 sink.accept(NavMove.simple(NavMove.Kind.SWIM, from, new BlockPos(nx, y + 1, nz),
                         SWIM_EXIT_COST, 0, false));
@@ -447,7 +467,7 @@ final class NavMoveGenerator {
         int supportBelow = snapshot.cell(nx, y - 1, nz);
         if (NavCell.canWalkOn(supportBelow)) return;
         if (!NavTerrainRules.canPlaceScaffoldAt(snapshot, nx, y - 1, nz, request.permit(),
-                request.hasScaffoldBlocks(), request.target().sacred(), virtualSupportPos)) {
+                request.hasScaffoldBlocks(), request.target().sacred(), virtualSupportPos, false)) {
             return;
         }
         BlockPos placePos = new BlockPos(nx, y - 1, nz);
@@ -455,16 +475,16 @@ final class NavMoveGenerator {
                 WALK_COST + PLACE_STEP_COST, 0, List.of(), List.of(placePos), List.of(), false));
     }
 
-    // 原地垫临时方块向上脱困（卡坑时支持先挖开盖顶再垫高一格）。
+    // 原地垫临时方块向上脱困（卡坑时支持先挖开盖顶再垫高一格，并兼容前序步刚挖空的脚格/头格）。
     private static void expandPillarEscape(NavWorldSnapshot snapshot, BlockPos from, NavPlanRequest request,
-                                           BlockPos protectedFloor, boolean virtualSupport, ExpansionSink sink) {
+                                           BlockPos protectedFloor, ArrivalChanges arrival, ExpansionSink sink) {
         if (!request.hasScaffoldBlocks() || !request.permit().mayChangeTerrain()) return;
         int x = from.getX();
         int y = from.getY();
         int z = from.getZ();
-        BlockPos virtualSupportPos = virtualSupport ? from.below() : null;
+        BlockPos virtualSupportPos = arrival.virtualSupport() ? from.below() : null;
         if (!NavTerrainRules.canPlaceScaffoldAt(snapshot, x, y, z, request.permit(), true,
-                request.target().sacred(), virtualSupportPos)) {
+                request.target().sacred(), virtualSupportPos, arrival.feetCleared())) {
             return;
         }
         int upFeet = snapshot.cell(x, y + 1, z);
@@ -473,7 +493,7 @@ final class NavMoveGenerator {
             sink.markUnloadedBoundary();
             return;
         }
-        if (!NavCell.isFreelyPassableDry(upFeet)) return;
+        if (!arrival.headCleared() && !NavCell.isFreelyPassableDry(upFeet)) return;
 
         List<BlockPos> breaks = List.of();
         double cost = PILLAR_UP_COST;
