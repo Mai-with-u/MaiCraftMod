@@ -21,6 +21,7 @@ import net.minecraft.world.level.material.PushReaction;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -116,5 +117,30 @@ class ClientEntitySightTest {
         assertTrue(ClientEntitySight.observable(new ItemEntity(EntityType.ITEM, null)));
         assertTrue(ClientEntitySight.observable(new ExperienceOrb(EntityType.EXPERIENCE_ORB, null)));
         assertTrue(ClientEntitySight.observable(new ArmorStand(EntityType.ARMOR_STAND, null)));
+    }
+
+    @Test
+    void refreshIntervalScalesByDistanceHostilityAndPlayer() {
+        assertEquals(4, ClientEntitySight.refreshIntervalTicks(100.0, false, false));
+        assertEquals(4, ClientEntitySight.refreshIntervalTicks(2500.0, true, false));
+        assertEquals(4, ClientEntitySight.refreshIntervalTicks(2500.0, false, true));
+        assertEquals(10, ClientEntitySight.refreshIntervalTicks(900.0, false, false));
+        assertEquals(20, ClientEntitySight.refreshIntervalTicks(3600.0, false, false));
+    }
+
+    @Test
+    void staggeredNextRefreshAndMovementInvalidationBehaveAsExpected() {
+        for (int id = -5; id < 25; id++) {
+            long next = ClientEntitySight.nextRefreshTick(100L, id, 10);
+            assertTrue(next >= 101L && next <= 110L, "下一次刷新必须严格分散在 1..10 刻窗口内");
+        }
+        ClientEntitySight.CachedVisibility cached =
+                new ClientEntitySight.CachedVisibility(true, 0.0, 65.0, 0.0, 10.0, 64.0, 0.0, 110L, 1L);
+        assertFalse(ClientEntitySight.needsRefresh(cached, 0.05, 65.0, 0.0, 10.05, 64.0, 0.0, 0.01, 109L));
+        assertTrue(ClientEntitySight.needsRefresh(cached, 0.2, 65.0, 0.0, 10.0, 64.0, 0.0, 0.01, 105L));
+        assertTrue(ClientEntitySight.needsRefresh(cached, 0.0, 65.0, 0.0, 10.2, 64.0, 0.0, 0.01, 105L));
+        assertFalse(ClientEntitySight.needsRefresh(cached, 0.0, 65.0, 0.0, 10.2, 64.0, 0.0, 0.25, 105L));
+        assertTrue(ClientEntitySight.needsRefresh(cached, 0.0, 65.0, 0.0, 10.6, 64.0, 0.0, 0.25, 105L));
+        assertTrue(ClientEntitySight.needsRefresh(cached, 0.0, 65.0, 0.0, 10.0, 64.0, 0.0, 0.01, 110L));
     }
 }

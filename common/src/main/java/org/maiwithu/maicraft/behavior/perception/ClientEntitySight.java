@@ -2,12 +2,14 @@
 package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -73,9 +75,46 @@ public final class ClientEntitySight implements EntitySight {
 
     /** 屏幕前方视野判定的最大有效距离（格），与挨打片段、玩家视野查询共用同一口径。 */
     private static final double ENTITY_VIEW_RANGE = 64.0;
+    private static final double NEAR_RANGE_SQ = 16.0 * 16.0;
+    private static final double MID_RANGE_SQ = 48.0 * 48.0;
+    private static final int NEAR_REFRESH_TICKS = 4;
+    private static final int MID_REFRESH_TICKS = 10;
+    private static final int FAR_REFRESH_TICKS = 20;
+    private static final double EYE_MOVE_LIMIT_SQ = 0.01;
+    private static final double ENTITY_MOVE_LIMIT_SQ = 0.01;
+    private static final double FAR_ENTITY_MOVE_LIMIT_SQ = 0.25;
 
     private final Supplier<PlayerContext> context;
     private final TrustedPlayers trusted;
+    private final Map<Integer, CachedVisibility> visibilityCache = new HashMap<>();
+    private Level cachedLevel;
+    private long lastTick = Long.MIN_VALUE;
+    private long sweepSeq;
+
+    static final class CachedVisibility {
+        final boolean visible;
+        final double eyeX;
+        final double eyeY;
+        final double eyeZ;
+        final double entX;
+        final double entY;
+        final double entZ;
+        final long nextRefreshTick;
+        long sweepSeq;
+
+        CachedVisibility(boolean visible, double eyeX, double eyeY, double eyeZ,
+                double entX, double entY, double entZ, long nextRefreshTick, long sweepSeq) {
+            this.visible = visible;
+            this.eyeX = eyeX;
+            this.eyeY = eyeY;
+            this.eyeZ = eyeZ;
+            this.entX = entX;
+            this.entY = entY;
+            this.entZ = entZ;
+            this.nextRefreshTick = nextRefreshTick;
+            this.sweepSeq = sweepSeq;
+        }
+    }
 
     public ClientEntitySight(Supplier<PlayerContext> context) {
         this(context, TrustedPlayers.NOBODY);
@@ -95,21 +134,28 @@ public final class ClientEntitySight implements EntitySight {
         }
         Player player = current.player();
         Level level = current.gameLevel();
+        long gameTick = level.getGameTime();
+        if (cachedLevel != level || gameTick < lastTick) {
+            visibilityCache.clear();
+            cachedLevel = level;
+        }
+        lastTick = gameTick;
+        long currentSweep = ++sweepSeq;
+        Vec3 eye = player.getEyePosition();
+        Vec3 view = player.getViewVector(1.0f);
         List<Observation> found = new ArrayList<>();
         for (Entity entity : WorldEntities.loaded(level)) {
             // 角色自己不在观察里；末影龙分段与强力胶、技术标记这类无交互入口的附着实体也不发观察编号。
             if (entity == player || !observable(entity)) {
                 continue;
             }
-            // 活体生物的血量是看得见的观察事实：按原版的LivingEntity读当前值与上限，
-            // 末影龙这类boss也走同一条路；掉落物、矿车这些不是活体，不报血量。
+            boolean hostile = Hostility.hostileNow(entity);
+            boolean visible = entityVisible(player, eye, entity, hostile, gameTick, currentSweep);
+            boolean inView = visible && FieldOfView.inFront(eye, view, entity.getBoundingBox(), ENTITY_VIEW_RANGE);
             EntitySight.Health health = entity instanceof LivingEntity living
                     ? new EntitySight.Health(living.getHealth(), living.getMaxHealth())
                     : null;
-            // 世界可见（360° 无遮挡）与屏幕前方视野（前方视野锥且无遮挡）分开记录：先算一次视线遮挡，再叠加前方视角锥。
-            boolean visible = ObservationVisibility.entity(player, entity);
-            boolean inView = visible && FieldOfView.inFront(player.getEyePosition(), player.getViewVector(1.0f),
-                    entity.getBoundingBox(), ENTITY_VIEW_RANGE);
+            TamedBy tamedBy = ClientCreatureSituations.tamedBy(entity, player, trusted);
             found.add(new Observation(
                     entity.getId(),
                     BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
@@ -118,15 +164,63 @@ public final class ClientEntitySight implements EntitySight {
                     WorldPosition.here((int) Math.floor(entity.getX()),
                             (int) Math.floor(entity.getY()), (int) Math.floor(entity.getZ())),
                     visible,
-                    Hostility.hostileNow(entity),
+                    hostile,
                     targetsPlayer(entity, player),
                     health,
-                    traits(entity, player, trusted),
+                    traits(entity, player, trusted, tamedBy),
                     // 谁驯服的都算有主：场景里带上它的 UUID，宿主才认得出主播身边的女仆、狗是哪一只。
-                    ClientCreatureSituations.tamedBy(entity, player, trusted) != TamedBy.NOBODY,
+                    tamedBy != TamedBy.NOBODY,
                     inView));
         }
+        visibilityCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
         return found;
+    }
+
+    // 静止实体按距离与威胁分级错峰重算可见性；玩家眼位或目标实体移动超出阈值、或到期时立即重算。
+    private boolean entityVisible(Player player, Vec3 eye, Entity entity, boolean hostile,
+            long gameTick, long currentSweep) {
+        double ex = entity.getX();
+        double ey = entity.getY();
+        double ez = entity.getZ();
+        double distSq = squareDistance(eye.x, eye.y, eye.z, ex, ey, ez);
+        double entityMoveLimitSq = distSq > MID_RANGE_SQ ? FAR_ENTITY_MOVE_LIMIT_SQ : ENTITY_MOVE_LIMIT_SQ;
+        CachedVisibility cached = visibilityCache.get(entity.getId());
+        if (!needsRefresh(cached, eye.x, eye.y, eye.z, ex, ey, ez, entityMoveLimitSq, gameTick)) {
+            cached.sweepSeq = currentSweep;
+            return cached.visible;
+        }
+        boolean visible = ObservationVisibility.entityFrom(player, eye, entity);
+        int interval = refreshIntervalTicks(distSq, hostile, entity instanceof Player);
+        long nextTick = nextRefreshTick(gameTick, entity.getId(), interval);
+        visibilityCache.put(entity.getId(), new CachedVisibility(visible, eye.x, eye.y, eye.z,
+                ex, ey, ez, nextTick, currentSweep));
+        return visible;
+    }
+
+    static int refreshIntervalTicks(double distSq, boolean hostile, boolean isPlayer) {
+        if (distSq <= NEAR_RANGE_SQ || hostile || isPlayer) return NEAR_REFRESH_TICKS;
+        if (distSq <= MID_RANGE_SQ) return MID_REFRESH_TICKS;
+        return FAR_REFRESH_TICKS;
+    }
+
+    static long nextRefreshTick(long gameTick, int entityId, int intervalTicks) {
+        int step = Math.max(1, intervalTicks);
+        long phase = Math.floorMod(entityId, step);
+        return gameTick + step - Math.floorMod(gameTick - phase, step);
+    }
+
+    static boolean needsRefresh(CachedVisibility cached, double eyeX, double eyeY, double eyeZ,
+            double entX, double entY, double entZ, double entityMoveLimitSq, long gameTick) {
+        if (cached == null || gameTick >= cached.nextRefreshTick) return true;
+        if (squareDistance(cached.eyeX, cached.eyeY, cached.eyeZ, eyeX, eyeY, eyeZ) > EYE_MOVE_LIMIT_SQ) return true;
+        return squareDistance(cached.entX, cached.entY, cached.entZ, entX, entY, entZ) > entityMoveLimitSq;
+    }
+
+    private static double squareDistance(double x1, double y1, double z1, double x2, double y2, double z2) {
+        double dx = x1 - x2;
+        double dy = y1 - y2;
+        double dz = z1 - z2;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /**
@@ -204,6 +298,10 @@ public final class ClientEntitySight implements EntitySight {
      * 手持物、身上穿的盔甲，别的玩家蹲没蹲着、看没看着角色。看不出来就不写。观察与找东西共用这一份。
      */
     public static Map<String, String> traits(Entity entity, Player viewer, TrustedPlayers trusted) {
+        return traits(entity, viewer, trusted, ClientCreatureSituations.tamedBy(entity, viewer, trusted));
+    }
+
+    private static Map<String, String> traits(Entity entity, Player viewer, TrustedPlayers trusted, TamedBy tamedBy) {
         Map<String, String> traits = new LinkedHashMap<>();
         if (entity.isOnFire()) {
             traits.put("着火", "是");
@@ -226,7 +324,6 @@ public final class ClientEntitySight implements EntitySight {
             }
         }
         // 驯服了的写清是谁的：角色自己的能喂、能骑、能开界面不用点名，别人的要点名；没驯服的不写。
-        TamedBy tamedBy = ClientCreatureSituations.tamedBy(entity, viewer, trusted);
         if (tamedBy.word() != null) {
             traits.put("驯服", tamedBy.word());
         }
