@@ -9,6 +9,7 @@ import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.gametest.ServerBotControlGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotMvpGameChecks;
+import org.maiwithu.maicraft.gametest.ServerBotStageTwoGameChecks;
 
 /**
  * 服务端角色本体、物理驱动、同 UUID 原子交接与控制端点的 NeoForge 游戏内测试登记入口。
@@ -40,5 +41,15 @@ public final class ServerBotGameTests {
     @GameTest(template = "empty9x7x9", timeoutTicks = 800)
     public static void serverBotMvpElevenAbilitiesAndOnlineStateGate(GameTestHelper helper) {
         ServerBotMvpGameChecks.serverBotMvpElevenAbilitiesAndOnlineStateGate(helper);
+    }
+
+    @GameTest(template = "empty9x7x9", timeoutTicks = 200)
+    public static void botBreaksBlockAttacksEntityAndConfirmsDrops(GameTestHelper helper) {
+        ServerBotStageTwoGameChecks.botBreaksBlockAttacksEntityAndConfirmsDrops(helper);
+    }
+
+    @GameTest(template = "empty9x7x9", timeoutTicks = 200)
+    public static void botBedSafetyLadderClimbAndWaterSwim(GameTestHelper helper) {
+        ServerBotStageTwoGameChecks.botBedSafetyLadderClimbAndWaterSwim(helper);
     }
 }
