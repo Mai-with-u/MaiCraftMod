@@ -145,7 +145,7 @@ class StabilizedFlightTest {
         StabilizedFlight flight = flight(fake);
         assertEquals("", flight.prime(0));
         assertEquals(StabilizedFlight.SPEED, fake.speed);
-        assertEquals(List.of("打开了 1 个没开的稳定器", "线速度耦合器的最大水平速度是 0，设成每秒 6 格"), flight.notes());
+        assertEquals(List.of("打开了 1 个没开的稳定器", "线速度耦合器有水平方向最大速度 ≤ 0，补设成每秒 6 格"), flight.notes());
 
         StabilizedFlight ignored = flight(new Fake(false));
         assertNull(ignored.prime(0), "还在等读回");
@@ -220,5 +220,24 @@ class StabilizedFlightTest {
         assertFalse(flyPos.fly(8, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1));
         assertTrue(flyPos.fly(12, new StabilizedPilot.Command(80, 2, 0), ship()).contains(1),
                 "+x 累计四组达到满额后才按住一次 +x 键");
+    }
+
+    @Test
+    void 讲台与手持遥控器驱动飞行稳定器四个方向并支持清空累加器() {
+        BlockPos lectern = new BlockPos(0, 1, -1);
+        Fake fake = new Fake(true).speeds(6, 6, 0, 0, 6, 6);
+        VehicleDriver.Stabilized plan = new VehicleDriver.Stabilized(fake,
+                Map.of("+x", "讲台:0,1,-1:右", "-x", "讲台:0,1,-1:左", "+z", "遥控器:上", "-z", "遥控器:下"),
+                List.of(HOLD), List.of(ATTITUDE), List.of(COUPLER));
+        StabilizedFlight flight = new StabilizedFlight("ship", plan, Map.of(), Map.of(
+                "+x", new ControllerControls.Binding(lectern, 3),
+                "-x", new ControllerControls.Binding(lectern, 2),
+                "+z", new ControllerControls.Binding(null, 0),
+                "-z", new ControllerControls.Binding(null, 1)));
+        assertTrue(flight.fly(0, new StabilizedPilot.Command(80, 6, 6), ship()).isEmpty());
+        assertEquals(Set.of(3), flight.controllers().lecterns().get(lectern), "+x 满速应按住讲台右键");
+        assertEquals(Set.of(0), flight.controllers().remote(), "+z 满速应按住手持遥控器上键");
+        flight.resetControllers();
+        assertTrue(flight.controllers().isEmpty(), "resetControllers 后应清空本刻输出");
     }
 }

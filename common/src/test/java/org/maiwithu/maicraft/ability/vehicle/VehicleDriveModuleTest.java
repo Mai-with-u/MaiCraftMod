@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
@@ -211,5 +213,32 @@ class VehicleDriveModuleTest {
         StepDecision.Run run = assertInstanceOf(StepDecision.Run.class, module(List.of(driver(Optional.empty())), controls)
                 .decide(step("{\"vehicle\":\"s3\"}", new Target.Position(200, 70, 0, null), List.of())));
         assertNull(assertInstanceOf(VehicleDriveInput.class, run.input()).drive().stabilized());
+    }
+
+    @Test
+    void 上船查询透传目标控制件与飞控代理频率_讲台目标收紧靠近容差() {
+        List<Collection<String>> seenControls = new ArrayList<>();
+        List<Set<String>> seenFreqs = new ArrayList<>();
+        VehicleDriver spyDriver = new VehicleDriver() {
+            @Override public Optional<WorldPosition> boardAt(String structureId) { return Optional.empty(); }
+            @Override public Optional<WorldPosition> boardAt(String structureId, Collection<String> controls,
+                    Set<String> extraFrequencies) {
+                seenControls.add(List.copyOf(controls));
+                seenFreqs.add(Set.copyOf(extraFrequencies));
+                return Optional.of(WorldPosition.here(6, 71, 5));
+            }
+            @Override public Optional<Run> test(TestRequest request) { return Optional.empty(); }
+        };
+        VehicleDriveModule module = module(List.of(spyDriver), controls(),
+                List.of(stabilizers("a + b", "a + c", "a + d", "a + e")));
+        StepDecision.Run walk = assertInstanceOf(StepDecision.Run.class, module.decide(step(
+                "{\"vehicle\":\"s3\",\"operation\":\"test\",\"inputs\":[{\"control\":\"讲台:上\",\"ticks\":20}]}",
+                null, List.of())));
+        assertInstanceOf(JourneyInput.class, walk.input());
+        assertEquals(List.of(List.of("讲台:上")), seenControls);
+        assertEquals(List.of(Set.of("a + b", "a + c", "a + d", "a + e")), seenFreqs);
+        assertEquals(0.3, VehicleDriveModule.boardTolerance(List.of("讲台:上")));
+        assertEquals(0.3, VehicleDriveModule.boardTolerance(List.of("lectern:0,1,0:jump")));
+        assertEquals(1.0, VehicleDriveModule.boardTolerance(List.of("打字机:W")));
     }
 }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.SharedConstants;
@@ -223,5 +224,66 @@ class VehicleReadingTest {
         VehicleReader.View view = VehicleReading.buildView(ship(), scan, source);
         VehicleReader.Input input = view.controls().getFirst();
         assertEquals(List.of("aeronautics:propeller_bearing"), input.drives(), "同一格执行件不能重复计成 ×2");
+    }
+
+    @Test
+    void 讲台遥控器与命中本船的手持遥控器均能识别回路和占用并区分近远驾驶座() {
+        BlockPos lectern = ORIGIN.offset(0, 1, -1);
+        BlockPos closeSeat = ORIGIN.offset(0, 1, 0);
+        BlockPos farSeat = ORIGIN.offset(0, 1, 2);
+        BlockPos rxProp = ORIGIN.offset(3, 1, 0);
+        BlockPos prop = rxProp.above();
+        BlockPos burner = ORIGIN.offset(0, 3, 0);
+        Map<BlockPos, String> ids = Map.of(
+                lectern, StructureGeometry.LECTERN_CONTROLLER,
+                rxProp, VehicleReading.REDSTONE_LINK,
+                prop, "aeronautics:propeller_bearing",
+                burner, "aeronautics:adjustable_burner");
+        StructureGeometry.Scan scan = new StructureGeometry.Scan(true, List.of(new AABB(ORIGIN)), 8,
+                List.of(closeSeat, farSeat),
+                List.of(new StructureGeometry.Part(lectern, StructureGeometry.LECTERN_CONTROLLER),
+                        new StructureGeometry.Part(rxProp, VehicleReading.REDSTONE_LINK),
+                        new StructureGeometry.Part(prop, "aeronautics:propeller_bearing"),
+                        new StructureGeometry.Part(burner, "aeronautics:adjustable_burner")),
+                List.of(ORIGIN), Map.of(), List.of());
+
+        // 讲台被别人占着、本机没坐驾驶座 -> driving="other"；讲台仅近座标为 driver。
+        VehicleReading.ReadSource otherUsingLectern = new VehicleReading.ReadSource(
+                pos -> Blocks.AIR.defaultBlockState(), ids::get, (t, r) -> List.of(), t -> false, pos -> null,
+                (tx, r) -> null, null, cell -> false, cell -> 0.0, pos -> null, pos -> false,
+                (pos, r) -> pos.equals(lectern)
+                        ? List.of(new SimulatedParts.KeyLink(0, "minecraft:iron_ingot", "minecraft:redstone", List.of(rxProp)))
+                        : List.of(),
+                pos -> false, pos -> pos.equals(lectern),
+                (r, extra) -> List.of(), Set.of());
+        VehicleReader.View view = VehicleReading.buildView(ship(), scan, otherUsingLectern);
+        assertEquals("airship", view.kind());
+        assertEquals("other", view.state().driving());
+        assertTrue(view.seats().get(0).driver(), "坐姿眼位 <= 1.65 格的近座应标为驾驶座");
+        assertFalse(view.seats().get(1).driver(), "坐姿眼位 > 1.65 格的远座不能标为讲台驾驶座");
+        assertEquals(1, view.controls().size());
+        assertEquals("讲台:0,1,-1:上", view.controls().getFirst().control());
+        assertEquals("power", view.controls().getFirst().role());
+
+        // 纯手持遥控器命中飞控红石代理频率（船上无固定控制件）-> 仍认成飞艇且收录遥控器键。
+        StructureGeometry.Scan remoteOnlyScan = new StructureGeometry.Scan(true, List.of(new AABB(ORIGIN)), 5,
+                List.of(farSeat),
+                List.of(new StructureGeometry.Part(burner, "aeronautics:adjustable_burner")),
+                List.of(ORIGIN), Map.of(), List.of());
+        String proxyFreq = "minecraft:gold_ingot + minecraft:redstone";
+        VehicleReading.ReadSource remoteSource = new VehicleReading.ReadSource(
+                pos -> Blocks.AIR.defaultBlockState(), ids::get, (t, r) -> List.of(), t -> false, pos -> null,
+                (tx, r) -> null, null, cell -> false, cell -> 0.0, pos -> null, pos -> false,
+                (pos, r) -> List.of(), pos -> false, pos -> false,
+                (r, extra) -> extra.contains(proxyFreq)
+                        ? List.of(new SimulatedParts.KeyLink(4, "minecraft:gold_ingot", "minecraft:redstone", List.of()))
+                        : List.of(),
+                Set.of(proxyFreq));
+        VehicleReader.View remoteView = VehicleReading.buildView(ship(), remoteOnlyScan, remoteSource);
+        assertEquals("airship", remoteView.kind());
+        assertTrue(remoteView.seats().getFirst().driver(), "随身遥控器命中本船时任一座位可作驾驶座");
+        assertEquals(1, remoteView.controls().size());
+        assertEquals("遥控器:跳", remoteView.controls().getFirst().control());
+        assertTrue(remoteView.controls().getFirst().basis().contains("飞控红石代理"));
     }
 }

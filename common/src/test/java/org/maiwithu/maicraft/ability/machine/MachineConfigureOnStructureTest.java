@@ -175,6 +175,9 @@ class MachineConfigureOnStructureTest {
         assertTrue(VehicleControlsTask.controlsKey("油门:0,1,-2"));
         assertTrue(VehicleControlsTask.controlsKey("舵轮:左"));
         assertTrue(VehicleControlsTask.controlsKey("舵轮:0,1,-2:右"));
+        assertTrue(VehicleControlsTask.controlsKey("讲台:上"));
+        assertTrue(VehicleControlsTask.controlsKey("讲台:0,1,-2:潜行"));
+        assertTrue(VehicleControlsTask.controlsKey("遥控器:跳"));
         assertTrue(VehicleControlsTask.controlsKey(" forward "));
         assertFalse(VehicleControlsTask.controlsKey("key.W"));
         assertFalse(VehicleControlsTask.controlsKey("signal"));
@@ -248,5 +251,39 @@ class MachineConfigureOnStructureTest {
         Problem unreadableProblem = ((StepDecision.Finish) missingView).result().problem();
         assertEquals(Problem.Kind.INVALID_PARAMETER, unreadableProblem.kind());
         assertTrue(unreadableProblem.message().contains("读不到这辆载具"), unreadableProblem.message());
+    }
+
+    @Test
+    void 操纵表讲台简写单台自动归一化_多台报错列出规范名_手持遥控器别名归一化(@TempDir Path dir) {
+        VehicleControls controls = new VehicleControls(new DocumentStore(dir.resolve("world.db")), "w");
+        VehicleReader singleReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "airship", true, List.of(),
+                        List.of(new VehicleReader.Input("讲台:0,1,-2:上", "minecraft:iron_ingot + minecraft:redstone",
+                                        0, List.of(), "power", ""),
+                                new VehicleReader.Input("遥控器:跳", "minecraft:gold_ingot + minecraft:redstone",
+                                        0, List.of(), "lift", "")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles singleVehicles = new MachineVehicles(List.of(singleReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision decision = VehicleControlsTask.decide("s1",
+                Map.of("讲台:前", "power", "讲台: 0, 1, -2 : jump", "lift", "remote:sneak", "descend"), singleVehicles);
+        assertTrue(decision instanceof StepDecision.Run);
+        VehicleControlsTask.Input input = (VehicleControlsTask.Input) ((StepDecision.Run) decision).input();
+        assertEquals(Map.of("讲台:0,1,-2:上", "power", "讲台:0,1,-2:跳", "lift", "遥控器:潜行", "descend"),
+                input.roles());
+
+        VehicleReader multiReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "airship", true, List.of(),
+                        List.of(new VehicleReader.Input("讲台:0,1,-2:上", "f1", 0, List.of(), "power", ""),
+                                new VehicleReader.Input("讲台:2,1,-2:上", "f2", 0, List.of(), "power", "")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles multiVehicles = new MachineVehicles(List.of(multiReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision rejected = VehicleControlsTask.decide("s1", Map.of("lectern:up", "power"), multiVehicles);
+        assertTrue(rejected instanceof StepDecision.Finish);
+        Problem problem = ((StepDecision.Finish) rejected).result().problem();
+        assertEquals(Problem.Kind.INVALID_PARAMETER, problem.kind());
+        assertTrue(problem.message().contains("讲台:0,1,-2:上") && problem.message().contains("讲台:2,1,-2:上"),
+                problem.message());
     }
 }

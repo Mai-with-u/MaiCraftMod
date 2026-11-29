@@ -163,4 +163,29 @@ class StabilizedPlanTest {
         assertEquals(4, plan.wires().size());
         assertEquals("打字机:A", plan.wires().get(3).control());
     }
+
+    @Test
+    void 讲台遥控器与手持遥控器同样匹配飞控红石代理四个方向走飞行稳定器() {
+        List<VehicleReader.Input> lecternKeys = List.of(
+                key("讲台:0,1,-1:上", "a + w"),
+                key("讲台:0,1,-1:下", "a + s"),
+                key("讲台:0,1,-1:右", "a + d"),
+                key("讲台:0,1,-1:左", "a + a"));
+        StabilizedPlan.Plan lecternPlan = StabilizedPlan.of("airship", lecternKeys,
+                new FlightStabilizers.Setup(parts(), FOUR, true, ""));
+        assertTrue(lecternPlan.ready(), lecternPlan.why());
+        assertEquals(Map.of("+z", "讲台:0,1,-1:上", "-z", "讲台:0,1,-1:下",
+                "+x", "讲台:0,1,-1:右", "-x", "讲台:0,1,-1:左"), lecternPlan.directions());
+
+        List<VehicleReader.Input> remoteKeys = List.of(
+                key("遥控器:上", "a + w"),
+                key("遥控器:下", "a + s"),
+                key("遥控器:右", "a + d"),
+                key("遥控器:左", "a + a"));
+        StabilizedPlan.Plan remotePlan = StabilizedPlan.of("airship", remoteKeys,
+                new FlightStabilizers.Setup(parts(), FOUR, true, ""));
+        assertTrue(remotePlan.ready(), remotePlan.why());
+        assertEquals(Map.of("+z", "遥控器:上", "-z", "遥控器:下", "+x", "遥控器:右", "-x", "遥控器:左"),
+                remotePlan.directions());
+    }
 }

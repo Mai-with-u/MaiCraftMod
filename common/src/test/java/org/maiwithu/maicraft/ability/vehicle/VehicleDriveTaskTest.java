@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.ability.vehicle.api.VehicleControls;
+import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -123,5 +126,47 @@ class VehicleDriveTaskTest {
         assertEquals("power", stored.entries().getFirst().role());
         assertEquals("+z", stored.forward());
         assertTrue(result.summary().contains("油门:0,1,-2"), result.summary());
+    }
+
+    @Test
+    void 试测手持遥控器绑定飞控代理频道时_结算透传代理频率保留载具种类与操纵表() {
+        List<Set<String>> seenFreqs = new ArrayList<>();
+        FlightStabilizers.Setup setup = new FlightStabilizers.Setup(List.of(),
+                List.of(new FlightStabilizers.ProxyInput("iron + redstone", FlightStabilizers.VELOCITY_COUPLER,
+                        BlockPos.ZERO, "body_vz_pos")), true, "");
+        FlightStabilizers stab = new FlightStabilizers() {
+            @Override public Optional<Setup> read(String structureId) { return Optional.of(setup); }
+            @Override public boolean holdAltitude(String structureId, BlockPos local, double y) { return true; }
+            @Override public boolean switchOn(String structureId, BlockPos local) { return true; }
+            @Override public boolean setHorizontalSpeed(String structureId, BlockPos local, double speed) { return true; }
+        };
+        VehicleReader proxyAwareReader = new VehicleReader() {
+            @Override public Optional<View> read(String structureId) { return read(structureId, Set.of()); }
+            @Override public Optional<View> read(String structureId, Set<String> extraFrequencies) {
+                seenFreqs.add(Set.copyOf(extraFrequencies));
+                String kind = extraFrequencies.contains("iron + redstone") ? "airship" : "structure";
+                List<Input> inputs = extraFrequencies.contains("iron + redstone")
+                        ? List.of(new Input("遥控器:上", "iron + redstone", 0, List.of(), "unknown", "")) : List.of();
+                return Optional.of(new View(structureId, "", kind, true, List.of(), inputs,
+                        new State(false, 0, 0, 0, 0, "grounded", ""), ""));
+            }
+        };
+        VehicleDriver.Tried remote = new VehicleDriver.Tried("遥控器:上", 20, true, true, "沿结构 +z 挪了 3.0 格",
+                new VehicleDriver.Effect(0, 0, 3.0, 0, 0, 0), "", List.of());
+        VehicleDriver.Report report = new VehicleDriver.Report("ship", "坐在驾驶座上", List.of(remote), true, true, "", null);
+        VehicleDriveInput input = new VehicleDriveInput(new VehicleDriver.TestRequest("ship", BlockPos.ZERO,
+                List.of(new VehicleDriver.Press("遥控器:上", 20)), Permissions.DEFAULT, Set.of("iron + redstone")), null);
+        VehicleDriveTask task = new VehicleDriveTask(input, List.of(driver(report)), List.of(proxyAwareReader),
+                controls, List.of(stab));
+        task.start(TickContext.of(0, null));
+        TaskResult result = null;
+        for (long tick = 1; tick <= 100; tick++) {
+            if (task.tick(TickContext.of(tick, null)) instanceof TickResult.Finished finished) {
+                result = finished.result();
+                break;
+            }
+        }
+        assertEquals(List.of(Set.of("iron + redstone")), seenFreqs, "试测结算读载具必须透传飞控代理频率");
+        assertTrue(result != null && result.summary().contains("遥控器:上 power"), String.valueOf(result));
     }
 }

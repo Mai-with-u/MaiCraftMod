@@ -53,7 +53,7 @@ class CompatFlightStabilizersTest {
             }
         };
         return CompatRegistry.load(List.of(new SupportedMod<>("create_flight_control", "Create: Flight Control",
-                new VerifiedVersions("0.5.0", "0.6"), () -> module)), new FakeLoader().with("create_flight_control", "0.5.0"));
+                new VerifiedVersions("0.8.3", "0.9"), () -> module)), new FakeLoader().with("create_flight_control", "0.8.3"));
     }
 
     @Test

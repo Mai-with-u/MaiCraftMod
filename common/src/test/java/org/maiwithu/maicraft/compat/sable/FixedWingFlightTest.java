@@ -157,4 +157,22 @@ class FixedWingFlightTest {
         flight.fly(SEA, new FixedWingPilot.Attitude(0, 0), cruise, 2, pos -> spec);
         assertTrue(flight.wheels().containsKey(wheelPos), "resetThrottles 后应清空舵轮节流并允许下一刻立即再发");
     }
+
+    @Test
+    void 固定翼使用讲台与手持遥控器控动力与偏航正常输出按键() {
+        BlockPos lectern = new BlockPos(0, 1, 0);
+        SableStructures.Pose pose = turnedAbout(new Vec3(0, 1, 0), 0);
+        SableStructures.Structure ship = new SableStructures.Structure("plane", "", new AABB(0, 0, 0, 5, 2, 11), pose, pose,
+                new BlockPos(0, 0, 0), new BlockPos(4, 1, 10), true, new BlockPos(0, 0, 0));
+        PilotSample onRunway = new PilotSample(0, new Vec3(0, 64, 900), Vec3.ZERO, 0, 0, 0, 0, VehicleAttitude.GROUNDED);
+        FixedWingFlight flight = new FixedWingFlight(
+                Map.of(), Map.of(), Map.of(),
+                Map.of("power", new ControllerControls.Binding(lectern, 0),
+                        "yaw_left", new ControllerControls.Binding(null, 2),
+                        "yaw_right", new ControllerControls.Binding(null, 3)),
+                Map.of("power", "讲台:0,1,0:上", "yaw_left", "遥控器:左", "yaw_right", "遥控器:右"),
+                ship, "+z", onRunway, new Vec3(0, 64, 1500), 100, false);
+        assertTrue(flight.fly(ISLAND, new FixedWingPilot.Attitude(0, 0), onRunway, 1).isEmpty());
+        assertTrue(flight.controllers().lecterns().get(lectern).contains(0), "起飞滑跑应通过讲台上键给满动力");
+    }
 }
