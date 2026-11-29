@@ -1,0 +1,606 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.bootstrap;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
+import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
+import org.maiwithu.maicraft.ability.timer.Timers;
+import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
+import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
+import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
+import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
+import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
+import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
+import org.maiwithu.maicraft.behavior.inventory.StoredReservations;
+import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
+import org.maiwithu.maicraft.behavior.perception.ClientCaveOpeningSight;
+import org.maiwithu.maicraft.behavior.perception.ClientEntitySight;
+import org.maiwithu.maicraft.behavior.perception.ClientEnvironmentSight;
+import org.maiwithu.maicraft.behavior.perception.ClientNearbyBlocksSight;
+import org.maiwithu.maicraft.behavior.perception.ClientRareSightingWatch;
+import org.maiwithu.maicraft.behavior.perception.ClientSelfSight;
+import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
+import org.maiwithu.maicraft.behavior.perception.OverheadGrid;
+import org.maiwithu.maicraft.behavior.perception.Scene;
+import org.maiwithu.maicraft.behavior.perception.SceneRefresher;
+import org.maiwithu.maicraft.behavior.perception.SceneSelf;
+import org.maiwithu.maicraft.behavior.perception.looking.LooksAfterReading;
+import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
+import org.maiwithu.maicraft.behavior.permission.ClientVillagers;
+import org.maiwithu.maicraft.behavior.permission.FarmlandIrrigation;
+import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.permission.ReadsBlockOwnership;
+import org.maiwithu.maicraft.behavior.permission.ReadsStructureProtection;
+import org.maiwithu.maicraft.behavior.permission.RegionsSnapshot;
+import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
+import org.maiwithu.maicraft.behavior.survival.beds.SleptBeds;
+import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
+import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.compat.CompatRegistry;
+import org.maiwithu.maicraft.game.interaction.ServerBotInteractionSender;
+import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
+import org.maiwithu.maicraft.game.menu.ServerBotMenuActions;
+import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.player.ServerBotPlayerContext;
+import org.maiwithu.maicraft.game.player.StandingFacing;
+import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
+import org.maiwithu.maicraft.game.world.KeepInventoryRule;
+import org.maiwithu.maicraft.game.world.OnlinePlayers;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
+import org.maiwithu.maicraft.game.world.RegistryBlockTags;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
+import org.maiwithu.maicraft.game.world.SaveIdentity;
+import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
+import org.maiwithu.maicraft.kernel.event.ChatEventLog;
+import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
+import org.maiwithu.maicraft.kernel.event.ReadsSelfBrief;
+import org.maiwithu.maicraft.kernel.event.RuntimeMode;
+import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
+import org.maiwithu.maicraft.kernel.event.TaskEvent;
+import org.maiwithu.maicraft.kernel.event.TaskEventLog;
+import org.maiwithu.maicraft.kernel.event.WorldMemoryChangedFacts;
+import org.maiwithu.maicraft.kernel.goal.DocumentGoalRunStore;
+import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
+import org.maiwithu.maicraft.kernel.goal.InMemoryGoalRunStore;
+import org.maiwithu.maicraft.kernel.goal.PlayerControlHandover;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.kernel.task.TaskFactories;
+import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.mcp.tool.EventsTool;
+import org.maiwithu.maicraft.mcp.tool.ExecuteTool;
+import org.maiwithu.maicraft.mcp.tool.GameThread;
+import org.maiwithu.maicraft.mcp.tool.GoalTool;
+import org.maiwithu.maicraft.mcp.tool.LookupTool;
+import org.maiwithu.maicraft.mcp.tool.ObserveTool;
+import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
+import org.maiwithu.maicraft.mcp.view.SelfBrief;
+import org.maiwithu.maicraft.mcp.view.SelfView;
+import org.maiwithu.maicraft.server.BlockOwnershipRecord;
+import org.maiwithu.maicraft.server.ServerLinkServices;
+import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
+import org.maiwithu.maicraft.server.bot.ServerBotRoster;
+import org.maiwithu.maicraft.server.bot.ServerBotState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 纯服务端模式的世界作用域：在服务端侧承载感知场景、世界记忆、预留、计时器、控制循环、目标运行表、
+ * 服务端能力注册表（首批 9 项可执行能力 + {@code observe} / {@code lookup}）、五工具 MCP 分发器
+ * 与持久化事件日志增量镜像，全链路零客户端类依赖。
+ */
+final class ServerBotWorldScope implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(ServerBotWorldScope.class);
+    private static final String CHAT_EVENT_TOPIC = "chat";
+
+    private record ServerTickContext(long gameTick, PlayerContext player) implements TickContext {}
+
+    private final MinecraftServer server;
+    private final ServerBotRoster roster;
+    private final ServerBotHost host;
+    private final SaveIdentity saveIdentity;
+    private final BlockScanService blockScans = new BlockScanService();
+    private final WorldMemory memory;
+    private final RegionsSnapshot regions;
+    private final OwnHomeSnapshot ownHome;
+    private final TrustedPlayers trusted;
+    private final Protection protection;
+    private final FacilityKinds kinds = new FacilityKinds(new RegistryBlockTags());
+    private final Scene scene;
+    private final ClientNearbyBlocksSight facilitySight;
+    private final ClientCaveOpeningSight openingSight = new ClientCaveOpeningSight();
+    private final ClientCampPitSight campPitSight;
+    private final ClientRareSightingWatch rareSightings;
+    private final SceneRefresher sceneRefresh;
+    private final KeepInventoryRule keepInventory;
+
+    private final ServerBotPlayerInput input;
+    private final ServerBotMenuActions menuActions = new ServerBotMenuActions();
+    private final ServerBotInteractionSender interactionSender = new ServerBotInteractionSender(menuActions);
+    private final TaskEventLog taskEvents = new TaskEventLog();
+    private final ChatEventLog chatEvents = new ChatEventLog();
+    private final ServerBotChat chat;
+    private final Timers timers = new Timers(taskEvents);
+    private final ReservedItems reserved;
+    private final AbilityRegistry abilities;
+    private final ControlLoop controlLoop;
+    private final EventPublishingGoalRunStore publishingGoalRuns;
+    private final GoalRunTable goals;
+    private final GameTickWork tickWork = new GameTickWork("服务端");
+    private final GameThread gameThread;
+    private final ToolDispatcher dispatcher;
+    private final ServerBotJournalSync journalSync;
+    private final ServerBotRoster.SleepHook sleepHook;
+    private final ServerBotRoster.HandoverHook handoverHook;
+
+    private volatile @Nullable ServerBotPlayer currentBot;
+    private volatile @Nullable ServerBotPlayerContext activeContext;
+    private Object sessionToken = new Object();
+    private StandingFacing standingFacing = new StandingFacing();
+    private @Nullable Item lastMainHandItem;
+    private long mainHandHeldSince;
+    private long lastInteractionTick = Long.MIN_VALUE;
+    private long respawns;
+    private boolean enteredWorld;
+    private boolean closed;
+
+    ServerBotWorldScope(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
+                        LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
+                        @Nullable StoredEventJournal selfJournal, Clock clock) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.roster = Objects.requireNonNull(roster, "roster");
+        this.host = Objects.requireNonNull(host, "host");
+        Objects.requireNonNull(loader, "loader");
+        Objects.requireNonNull(configDirectory, "configDirectory");
+        Objects.requireNonNull(clock, "clock");
+
+        Path stateDir = server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("maicraft");
+        DocumentStore store = documents != null ? documents
+                : new DocumentStore(stateDir.resolve(DocumentStore.FILE_NAME));
+        String worldKey = host.worldKey();
+        this.saveIdentity = new SaveIdentity(worldKey, SaveIdentity.Source.WORLD_ID_FILE,
+                readLevelName(server), worldKey, stateDir, server.usesAuthentication());
+
+        InstanceConfig instanceConfig = readInstanceConfigSafely(configDirectory);
+        this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
+        this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
+        this.memory = new WorldMemory(store, worldKey);
+        this.memory.setChangeListener(this::onWorldMemoryChanged);
+        this.regions = new RegionsSnapshot(memory);
+        this.regions.refresh();
+        this.trusted = new TrustedPlayers(instanceConfig.trustedPlayers(),
+                name -> OnlinePlayers.idByName(server, name));
+        this.ownHome = new OwnHomeSnapshot(memory, new BuildingArchives(store, worldKey), System.currentTimeMillis());
+
+        Supplier<PlayerContext> now = this::currentContext;
+        this.protection = buildProtection(now);
+        this.campPitSight = buildCampPitSight(now);
+        this.scene = new Scene(memory, kinds);
+        this.facilitySight = new ClientNearbyBlocksSight(blockScans, this::observingContext,
+                kinds, () -> false);
+        this.rareSightings = new ClientRareSightingWatch(blockScans, scene.seen(),
+                serverBlockOwnership(), memory, taskEvents);
+        this.sceneRefresh = buildSceneRefresher(now);
+        this.keepInventory = KeepInventoryRule.forServer(
+                () -> server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
+
+        this.reserved = buildReserved(store, worldKey);
+        ItemsToKeep kept = reserved.plus(new ItemsInUse(LiveCarryReads.itemTags()));
+        this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
+        ServerBotAbilities.registerMvp(abilities, now, scene, memory, reserved, kept, chat, chat, timers,
+                taskEvents, instanceConfig.allowGameCommands());
+
+        // 纯服务端阶段暂不挂需要走路移动的生存需求，避免触发占位寻路报错。
+        this.controlLoop = new ControlLoop(List.of(), taskEvents);
+        this.publishingGoalRuns = buildGoalRunStore(store, worldKey, now);
+        this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
+        this.gameThread = new ServerBotGameThread();
+        this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal,
+                openChatJournalSafely(store, worldKey, clock));
+        this.dispatcher = buildDispatcher(now);
+
+        this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
+        this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
+        attachHostAndRosterHooks();
+    }
+
+    private ClientCampPitSight buildCampPitSight(Supplier<PlayerContext> now) {
+        ClientCreatureSituations creatures = new ClientCreatureSituations(now, trusted);
+        Campground campground = Campground.of(new PermissionCheck(protection, creatures), memory);
+        return new ClientCampPitSight(campground,
+                pos -> ownHome.insideArchivedBuilding(pos)
+                        || memory.recordsNear(pos, 2.5).stream().anyMatch(rec -> rec.kind() == MemoryKind.MACHINE));
+    }
+
+    private SceneRefresher buildSceneRefresher(Supplier<PlayerContext> now) {
+        return new SceneRefresher(scene, kinds,
+                new ClientSelfSight(now),
+                new ClientEnvironmentSight(now),
+                new ClientEntitySight(now, trusted),
+                facilitySight,
+                List::of,
+                ctx -> OverheadGrid.render(ctx.gameLevel(), ctx.player().blockPosition(), OverheadGrid.DEFAULT_RADIUS),
+                openingSight, campPitSight, rareSightings, List.of());
+    }
+
+    private ReservedItems buildReserved(DocumentStore store, String worldKey) {
+        ReservedItems items = new ReservedItems(LiveCarryReads.itemTags(), this::carriedNow);
+        items.attach(new StoredReservations(store, worldKey));
+        return items;
+    }
+
+    private EventPublishingGoalRunStore buildGoalRunStore(DocumentStore store, String worldKey,
+                                                          Supplier<PlayerContext> now) {
+        DocumentGoalRunStore docGoalRuns = new DocumentGoalRunStore(store, worldKey, abilities);
+        return new EventPublishingGoalRunStore(docGoalRuns, taskEvents, this::selfBrief,
+                new ReadySequenceSteps(abilities, now));
+    }
+
+    private void attachHostAndRosterHooks() {
+        host.setFeedbackListener(chat);
+        host.setActiveGoalSummarySupplier(this::activeGoalSummary);
+        roster.addSleepHook(sleepHook);
+        roster.addHandoverHook(handoverHook);
+    }
+
+    /** 返回供 {@link ServerBotToolRelay} 挂接的完整五工具分发器。 */
+    ToolDispatcher dispatcher() {
+        return dispatcher;
+    }
+
+    /** 返回本服务端世界作用域已登记的能力注册表（供单测核对）。 */
+    AbilityRegistry abilities() {
+        return abilities;
+    }
+
+    /** 每服务端刻结束调用：维护当刻角色上下文、刷新感知、排空 MCP 主线程请求、推进任务与镜像事件日志。 */
+    void tickEnd(MinecraftServer currentServer) {
+        if (closed || currentServer != server) return;
+        ServerBotPlayer bot = onlineBot();
+        if (bot == null) {
+            advanceOfflineTick();
+            return;
+        }
+        long tick = currentServer.getTickCount();
+        ensureBotSessionReady(bot, tick);
+        ServerBotPlayerContext ctx = createTickContext(bot, tick);
+        activeContext = ctx;
+        TickContext tickContext = new ServerTickContext(tick, ctx);
+        try {
+            interactionSender.advance(ctx);
+            menuActions.advance(ctx);
+            regions.refresh();
+            sceneRefresh.refresh(ctx, tick, goals.mainGoal().isPresent());
+            // 先排空挂起的 MCP 请求，使 execute/observe/goal 在本刻立即生效并进入控制循环推进。
+            tickWork.drain(tickContext);
+            goals.tickAside(tickContext);
+            controlLoop.tick(tickContext);
+            timers.tick(ctx);
+            publishingGoalRuns.tick();
+            journalSync.syncNow();
+        } finally {
+            ctx.expire();
+            if (activeContext == ctx) {
+                activeContext = null;
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        roster.removeSleepHook(sleepHook);
+        roster.removeHandoverHook(handoverHook);
+        host.setFeedbackListener(null);
+        host.setActiveGoalSummarySupplier(null);
+        detachSession("服务端运行现场关闭");
+    }
+
+    private void advanceOfflineTick() {
+        expireActiveContext();
+        tickWork.drain(null, this::notOnlineException);
+        if (enteredWorld) {
+            detachSession("服务端角色已离线");
+        } else {
+            journalSync.syncNow();
+        }
+    }
+
+    private void ensureBotSessionReady(ServerBotPlayer bot, long tick) {
+        if (bot != currentBot) {
+            currentBot = bot;
+            sessionToken = new Object();
+            standingFacing = new StandingFacing();
+            lastMainHandItem = null;
+            mainHandHeldSince = tick;
+            lastInteractionTick = Long.MIN_VALUE;
+            interactionSender.revokeForBoundary("服务端角色重新上线");
+            menuActions.revokeForBoundary("服务端角色重新上线");
+            if (!enteredWorld) {
+                goals.enterWorld(memory, publishingGoalRuns);
+                enteredWorld = true;
+            }
+        }
+        Item held = bot.getMainHandItem().isEmpty() ? null : bot.getMainHandItem().getItem();
+        if (held != lastMainHandItem) {
+            lastMainHandItem = held;
+            mainHandHeldSince = tick;
+        }
+    }
+
+    private ServerBotPlayerContext createTickContext(ServerBotPlayer bot, long tick) {
+        return new ServerBotPlayerContext(
+                bot,
+                bot.serverLevel(),
+                sessionToken,
+                input,
+                interactionSender,
+                menuActions,
+                standingFacing,
+                mainHandHeldSince,
+                tick,
+                lastInteractionTick,
+                respawns,
+                claimedTick -> lastInteractionTick = claimedTick);
+    }
+
+    private void onBotDetaching(UUID uuid, String reason) {
+        Optional<UUID> configured = host.configuredUuid();
+        if (configured.isEmpty() || !configured.get().equals(uuid)) return;
+        detachSession(reason);
+    }
+
+    private void detachSession(String reason) {
+        if (enteredWorld) {
+            goals.leaveWorld();
+            enteredWorld = false;
+        }
+        timers.clear();
+        input.releaseAll();
+        interactionSender.revokeForBoundary(reason);
+        menuActions.revokeForBoundary(reason);
+        expireActiveContext();
+        currentBot = null;
+        memory.flush();
+        journalSync.syncNow();
+        taskEvents.wakeReaders();
+        chatEvents.wakeReaders();
+    }
+
+    private void expireActiveContext() {
+        ServerBotPlayerContext current = activeContext;
+        if (current != null) {
+            current.expire();
+            activeContext = null;
+        }
+    }
+
+    private @Nullable ServerBotPlayer onlineBot() {
+        Optional<UUID> uuid = host.configuredUuid();
+        if (uuid.isEmpty()) return null;
+        return roster.activeBot(uuid.get()).filter(bot -> !bot.isRemoved()).orElse(null);
+    }
+
+    private @Nullable PlayerContext currentContext() {
+        ServerBotPlayerContext ctx = activeContext;
+        return ctx != null && ctx.isCurrent() ? ctx : null;
+    }
+
+    private @Nullable PlayerContext observingContext() {
+        return sceneRefresh == null ? null : sceneRefresh.observingContext();
+    }
+
+    private ToolDispatcher buildDispatcher(Supplier<PlayerContext> now) {
+        ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
+        LookupTool lookup = LookupSources.lookupTool(abilities, CompatRegistry.empty(), now,
+                gameThread, false, server.getServerVersion(), LooksAfterReading.NONE);
+        ObserveTool observe = new ObserveTool(
+                () -> scene,
+                () -> memory,
+                goals,
+                gameThread,
+                List::of,
+                () -> null,
+                () -> reserved.list().stream()
+                        .map(entry -> new SelfView.Reserved(entry.item(), entry.atLeast(), reserved.carriedFor(entry)))
+                        .toList(),
+                LooksAfterReading.NONE,
+                this::selfIdentity,
+                this::afterDeath,
+                ObserveTool.Pictures.NONE,
+                () -> protection,
+                List::of,
+                List::of,
+                () -> null,
+                List::of,
+                localizedNames);
+        ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, LooksAfterReading.NONE, localizedNames);
+        GoalTool goal = new GoalTool(goals, gameThread);
+        EventsTool events = new EventsTool(taskEvents, chatEvents, goals, gameThread, () -> saveIdentity);
+        return new ToolDispatcher(List.of(observe, lookup, execute, goal, events));
+    }
+
+    private Protection buildProtection(Supplier<PlayerContext> now) {
+        String selfId = host.configuredUuid().map(UUID::toString).orElse("");
+        return new Protection(
+                serverBlockOwnership(),
+                regions,
+                memory,
+                selfId,
+                new ClientVillagers(() -> {
+                    PlayerContext ctx = now.get();
+                    return ctx == null ? null : ctx.gameLevel();
+                }),
+                ownHome,
+                id -> OnlinePlayers.nameOrSomeoneOffline(now.get(), id),
+                ReadsStructureProtection.NONE,
+                FarmlandIrrigation.live(() -> {
+                    PlayerContext ctx = now.get();
+                    return ctx == null ? null : ctx.gameLevel();
+                }));
+    }
+
+    private ReadsBlockOwnership serverBlockOwnership() {
+        return (dimension, x, y, z) -> {
+            BlockOwnershipRecord ownership = ServerLinkServices.ownership(server);
+            if (ownership == null) return Optional.empty();
+            return ownership.ownerOf(dimension, new BlockPos(x, y, z))
+                    .map(owner -> new ReadsBlockOwnership.PlacedBy(owner.playerId().toString()));
+        };
+    }
+
+    private PlayerControlHandover handover() {
+        return new PlayerControlHandover() {
+            @Override public boolean automationOwnsControls() { return input.automationOwnsControls(); }
+            @Override public void requestControl() {}
+            @Override public boolean humanTookOver() { return false; }
+        };
+    }
+
+    private @Nullable SelfView.Identity selfIdentity() {
+        ServerBotPlayer bot = onlineBot();
+        if (bot == null) return null;
+        return new SelfView.Identity(bot.getGameProfile().getName(), bot.getUUID(), saveIdentity, host.worldKey());
+    }
+
+    private @Nullable SelfView.AfterDeath afterDeath() {
+        ServerBotPlayer bot = onlineBot();
+        if (bot == null) return null;
+        RespawnPoint.Reading respawn = RespawnPoint.readOnServer(server, bot.getUUID());
+        BlockPos spawn = server.overworld().getSharedSpawnPos();
+        RespawnPoint.Spot worldSpawn = new RespawnPoint.Spot(
+                spawn.getX(), spawn.getY(), spawn.getZ(), Level.OVERWORLD.location().toString(),
+                RespawnPoint.Source.WORLD_SPAWN);
+        return SelfView.afterDeath(keepInventory.read(), respawn, SleptBeds.latest(memory), Optional.of(worldSpawn));
+    }
+
+    private Optional<String> selfBrief() {
+        SceneSelf self = scene.self();
+        ServerBotPlayer bot = onlineBot();
+        if (self == null || bot == null) return Optional.empty();
+        String dimension = bot.serverLevel().dimension().location().toString();
+        return Optional.of(SelfBrief.line(self, dimension, Optional.empty()));
+    }
+
+    private @Nullable String activeGoalSummary() {
+        return goals.mainGoal()
+                .map(run -> run.goal().ability() + "：" + run.goal().purpose())
+                .orElse(null);
+    }
+
+    private @Nullable Map<String, Integer> carriedNow() {
+        PlayerContext ctx = currentContext();
+        if (ctx == null) return null;
+        return CarriedItems.byItem(PlayerViews.backpack(() -> ctx), LiveCarryReads.offhand(() -> ctx));
+    }
+
+    private void onWorldMemoryChanged(String changeKind, String targetName, String summary) {
+        ServerBotPlayer bot = onlineBot();
+        String dimension = bot != null && bot.serverLevel() != null
+                ? bot.serverLevel().dimension().location().toString()
+                : Level.OVERWORLD.location().toString();
+        String playerUuid = bot != null
+                ? bot.getUUID().toString()
+                : host.configuredUuid().map(UUID::toString).orElse("");
+        WorldMemoryChangedFacts facts = new WorldMemoryChangedFacts(
+                host.worldKey(), dimension, RuntimeMode.SERVER_BOT, playerUuid,
+                changeKind, targetName, summary);
+        taskEvents.publish(TaskEvent.Kind.WORLD_MEMORY_CHANGED, summary, facts);
+        journalSync.syncNow();
+    }
+
+    private GameThread.NotInWorld notOnlineException() {
+        ServerBotState state = host.currentOnlineState();
+        String message = switch (state) {
+            case OFFLINE -> "服务端角色当前不在线（offline）：请先通过 /control/wake 唤醒后再试";
+            case CLIENT_ONLINE -> "真人客户端正使用该角色在线（client_online）：当前不可操作服务端角色";
+            case HANDING_OVER -> "服务端角色正在交接状态（handing_over）：请稍后再试";
+            case SERVER_BOT_ONLINE -> "服务端角色尚未就绪，请稍后再试";
+        };
+        return new GameThread.NotInWorld(message);
+    }
+
+    /** 服务端主线程派发入口：非服务端角色在线态直接带状态名拒绝，主线程直行、外部线程经队列排空。 */
+    private final class ServerBotGameThread implements GameThread {
+        @Override
+        public <T> T call(Function<TickContext, T> work) {
+            Objects.requireNonNull(work, "work");
+            if (host.currentOnlineState() != ServerBotState.SERVER_BOT_ONLINE) {
+                throw notOnlineException();
+            }
+            if (server.isSameThread()) {
+                return runOnServerThreadNow(work);
+            }
+            return tickWork.call(work);
+        }
+    }
+
+    private <T> T runOnServerThreadNow(Function<TickContext, T> work) {
+        ServerBotPlayer bot = onlineBot();
+        if (bot == null) {
+            throw notOnlineException();
+        }
+        long tick = server.getTickCount();
+        ensureBotSessionReady(bot, tick);
+        ServerBotPlayerContext existing = activeContext;
+        if (existing != null && existing.isCurrent()) {
+            return work.apply(new ServerTickContext(tick, existing));
+        }
+        ServerBotPlayerContext temporary = createTickContext(bot, tick);
+        activeContext = temporary;
+        try {
+            return work.apply(new ServerTickContext(tick, temporary));
+        } finally {
+            temporary.expire();
+            if (activeContext == temporary) {
+                activeContext = null;
+            }
+        }
+    }
+
+    private static String readLevelName(MinecraftServer server) {
+        try {
+            String name = server.getWorldData().getLevelName();
+            return name == null ? "" : name;
+        } catch (RuntimeException unavailable) {
+            return "";
+        }
+    }
+
+    private static InstanceConfig readInstanceConfigSafely(Path configDirectory) {
+        try {
+            return InstanceConfig.read(configDirectory);
+        } catch (RuntimeException failure) {
+            LOG.warn("读取实例配置失败，纯服务端模式将使用默认配置", failure);
+            return InstanceConfig.defaults();
+        }
+    }
+
+    private static @Nullable StoredEventJournal openChatJournalSafely(DocumentStore store, String worldKey, Clock clock) {
+        try {
+            return new StoredEventJournal(store, worldKey, CHAT_EVENT_TOPIC,
+                    StoredEventJournal.DEFAULT_CAPACITY, clock);
+        } catch (RuntimeException failure) {
+            LOG.warn("打开服务端聊天持久化事件日志失败，将跳过聊天事件落盘", failure);
+            return null;
+        }
+    }
+}
