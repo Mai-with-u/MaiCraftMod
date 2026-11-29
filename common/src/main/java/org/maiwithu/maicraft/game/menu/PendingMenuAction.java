@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.game.menu;
 
 import java.util.UUID;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +20,7 @@ public final class PendingMenuAction {
     private final UUID id = UUID.randomUUID();
     private final Kind kind;
     /** 提交时的角色对象；换了玩家对象（重生、换世界）后旧提交的结果不再可信。 */
-    private final LocalPlayer submittedPlayer;
+    private final Player submittedPlayer;
     private final long submittedTick;
     private final long deadlineTick;
     private final int containerId;
@@ -40,9 +40,10 @@ public final class PendingMenuAction {
     PendingMenuAction(Kind kind, PlayerContext context, int containerId, int beforeStateId,
                       int slot, int timeoutTicks, boolean allowContainerChange, MenuConfirmation confirmation) {
         if (timeoutTicks < 1) throw new IllegalArgumentException("等确认的期限至少要 1 刻");
+        // 按双端角色实体与游戏刻登记，重生或换会话后旧菜单操作即失效。
         this.kind = kind;
-        this.submittedPlayer = context.localPlayer();
-        this.submittedTick = context.clientTick();
+        this.submittedPlayer = context.player();
+        this.submittedTick = context.gameTick();
         this.deadlineTick = Math.addExact(submittedTick, timeoutTicks);
         this.containerId = containerId;
         this.beforeStateId = beforeStateId;
@@ -63,7 +64,7 @@ public final class PendingMenuAction {
     public boolean terminal() { return status != Status.PENDING; }
 
     boolean fromSamePlayer(PlayerContext context) {
-        return submittedPlayer == context.localPlayer();
+        return submittedPlayer == context.player();
     }
     boolean allowContainerChange() { return allowContainerChange; }
     static PendingMenuAction forMenu(Kind kind, PlayerContext context, AbstractContainerMenu menu,

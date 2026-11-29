@@ -3,7 +3,8 @@ package org.maiwithu.maicraft.game.menu;
 
 import java.util.function.BiPredicate;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -18,7 +19,7 @@ public interface MenuConfirmation {
     static MenuConfirmation stateChanged() {
         // 只证明同一菜单的版本变过；真正需要某物品出现时，调用方还要核对具体槽位。
         return (context, pending) -> {
-            var menu = context.localPlayer().containerMenu;
+            var menu = context.player().containerMenu;
             return menu.containerId == pending.containerId()
                     && menu.getStateId() != pending.beforeStateId()
                     ? Verdict.APPLIED : Verdict.PENDING;
@@ -34,7 +35,7 @@ public interface MenuConfirmation {
         ItemStack frozenSlot = slotBefore.copy();
         ItemStack frozenCarried = carriedBefore.copy();
         return (context, pending) -> {
-            var menu = context.localPlayer().containerMenu;
+            var menu = context.player().containerMenu;
             if (menu.containerId != pending.containerId()) return Verdict.PENDING;
             if (menu.getStateId() != pending.beforeStateId()) return Verdict.APPLIED;
             boolean slotChanged = slot >= 0 && slot < menu.slots.size()
@@ -59,8 +60,9 @@ public interface MenuConfirmation {
         ItemStack frozenSource = sourceBefore.copy();
         ItemStack frozenHotbar = hotbarBefore.copy();
         return (context, pending) -> {
-            ItemStack source = context.localPlayer().getInventory().getItem(sourceInventorySlot);
-            ItemStack hotbar = context.localPlayer().getInventory().getItem(hotbarSlot);
+            Player player = context.player();
+            ItemStack source = player.getInventory().getItem(sourceInventorySlot);
+            ItemStack hotbar = player.getInventory().getItem(hotbarSlot);
             if (equivalent.test(source, frozenHotbar) && equivalent.test(hotbar, frozenSource)) return Verdict.APPLIED;
             if (equivalent.test(source, frozenSource) && equivalent.test(hotbar, frozenHotbar)) return Verdict.NOT_APPLIED;
             return Verdict.DIVERGED;
@@ -69,14 +71,30 @@ public interface MenuConfirmation {
 
     static MenuConfirmation closedToInventory() {
         // 仅在关闭玩家自带随身背包（containerId == 0）时才要求 2×2 合成格一并清空；
-        // 关闭外部容器（箱子、精妙背包、ME 终端等）不会触动随身合成格，不能让旧的 2×2 残留锁死所有后续容器关闭。
-        return (context, pending) -> isClosedToInventory(
-                context.localPlayer().containerMenu == context.localPlayer().inventoryMenu,
-                Minecraft.getInstance().screen == null,
-                context.localPlayer().inventoryMenu.getCarried().isEmpty(),
-                pending.containerId() == 0,
-                GuiPreparation.inventoryGridOccupied(context.localPlayer()))
-                ? Verdict.APPLIED : Verdict.PENDING;
+        // 纯服务端角色没有客户端渲染屏幕，屏幕状态恒视为已关闭。
+        return (context, pending) -> {
+            Player player = context.player();
+            boolean screenClosed = player instanceof ServerPlayer || ClientScreenVisibility.isScreenClosed();
+            return isClosedToInventory(
+                    player.containerMenu == player.inventoryMenu,
+                    screenClosed,
+                    player.inventoryMenu.getCarried().isEmpty(),
+                    pending.containerId() == 0,
+                    inventoryGridOccupied(player))
+                    ? Verdict.APPLIED : Verdict.PENDING;
+        };
+    }
+
+    /** 检查角色自带背包 2×2 合成格是否还有未退回背包的残料（双端安全，零客户端类依赖）。 */
+    static boolean inventoryGridOccupied(Player player) {
+        if (player == null || player.inventoryMenu == null || player.inventoryMenu.slots == null
+                || player.inventoryMenu.slots.size() < 5) {
+            return false;
+        }
+        for (int slot = 1; slot <= 4; slot++) {
+            if (!player.inventoryMenu.getSlot(slot).getItem().isEmpty()) return true;
+        }
+        return false;
     }
 
     /**
