@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.Function;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -51,8 +52,10 @@ final class FixedWingFlight {
     private final ControlSurfaceCheck check = new ControlSurfaceCheck();
     private final KeyMixer mixer;
     private final ThrottleOutputs throttleOutputs;
+    private final SteeringWheelOutputs wheelOutputs;
     private final Map<String, String> roles;
     private Map<BlockPos, Integer> lastThrottles = Map.of();
+    private Map<BlockPos, Float> lastWheels = Map.of();
     private final Vec3 destination;
     private final String forward;
     private final double span;
@@ -102,8 +105,22 @@ final class FixedWingFlight {
     FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles, Map<String, String> roles,
             SableStructures.Structure ship, String forward, PilotSample start, Vec3 destination, double cruise,
             boolean water) {
+        this(keys, throttles, Map.of(), roles, ship, forward, start, destination, cruise, water);
+    }
+
+    /**
+     * @param keys      操纵表里走无线红石打字机的角色 → 键码
+     * @param throttles 操纵表里走油门拉杆的角色 → 拉杆地块格
+     * @param wheels    操纵表里走舵轮的角色 → 舵轮地块格与左右侧
+     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键、油门拉杆或舵轮），用于舵面检测与可用性判定
+     */
+    FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles,
+            Map<String, SteeringWheelOutputs.Binding> wheels, Map<String, String> roles,
+            SableStructures.Structure ship, String forward, PilotSample start, Vec3 destination, double cruise,
+            boolean water) {
         this.mixer = new KeyMixer(keys);
         this.throttleOutputs = new ThrottleOutputs(throttles);
+        this.wheelOutputs = new SteeringWheelOutputs(wheels);
         this.roles = Map.copyOf(roles);
         this.destination = destination;
         this.forward = forward;
@@ -116,13 +133,20 @@ final class FixedWingFlight {
         this.pilot = new FixedWingPilot(controls, length / 2.0, span, cruise, destination, !start.grounded());
     }
 
-    /** 这一刻该按着哪些键。 */
-    Set<Integer> fly(ClientLevel level, SableStructures.Structure ship, PilotSample sample, long now) {
-        return fly(ground(level), attitude(ship.pose(), forward), sample, now);
+    /** 这一刻该按着哪些键（带舵轮几何规格读法）。 */
+    Set<Integer> fly(ClientLevel level, SableStructures.Structure ship, PilotSample sample, long now,
+            Function<BlockPos, SteeringWheelOutputs.WheelSpec> wheelSpecs) {
+        return fly(ground(level), attitude(ship.pose(), forward), sample, now, wheelSpecs);
     }
 
-    /** 同上，地面怎么读、此刻的姿态交进来：离线测试走同一份。 */
+    /** 同上，不带舵轮规格时按空规格跑（离线测试兼容）。 */
     Set<Integer> fly(LandingSites.Ground ground, FixedWingPilot.Attitude attitude, PilotSample sample, long now) {
+        return fly(ground, attitude, sample, now, wheel -> null);
+    }
+
+    /** 同上，地面、姿态与舵轮规格交进来：离线测试走同一份。 */
+    Set<Integer> fly(LandingSites.Ground ground, FixedWingPilot.Attitude attitude, PilotSample sample, long now,
+            Function<BlockPos, SteeringWheelOutputs.WheelSpec> wheelSpecs) {
         Vec3 at = sample.position();
         int x = (int) Math.floor(at.x);
         int z = (int) Math.floor(at.z);
@@ -147,6 +171,7 @@ final class FixedWingFlight {
         checkControls(command, sample);
         Map<String, Double> demands = demands(command);
         lastThrottles = throttleOutputs.tick(now, demands);
+        lastWheels = wheelOutputs.tick(now, demands, wheelSpecs);
         return mixer.tick(now, demands);
     }
 
@@ -155,10 +180,17 @@ final class FixedWingFlight {
         return lastThrottles;
     }
 
-    /** 油门拉杆在外部被拉回 0 档后清掉节流记录。 */
+    /** 这一刻需要发包更新的舵轮目标角度（空表表示本刻无变化或未绑定舵轮）。 */
+    Map<BlockPos, Float> wheels() {
+        return lastWheels;
+    }
+
+    /** 油门拉杆与舵轮在外部归零复位后清掉节流记录。 */
     void resetThrottles() {
         throttleOutputs.reset();
         lastThrottles = Map.of();
+        wheelOutputs.reset();
+        lastWheels = Map.of();
     }
 
     // 隔几刻量一次现场：滑跑看前方畅通多远，下滑、拉平看跑道上有没有挡路的，爬升、巡航看前方地形。
@@ -414,7 +446,7 @@ final class FixedWingFlight {
 
     private boolean has(String... wanted) {
         for (String role : wanted) {
-            if (mixer.has(role) || throttleOutputs.has(role)) return true;
+            if (mixer.has(role) || throttleOutputs.has(role) || wheelOutputs.has(role)) return true;
         }
         return false;
     }

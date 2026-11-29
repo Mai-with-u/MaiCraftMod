@@ -102,20 +102,38 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
                             + String.join("、", throttles));
                 }
                 roles.put(throttles.getFirst(), value);
+            } else if (wheelShorthandSide(rawKey) != null) {
+                if (!VehicleControls.ROLES.contains(value)) {
+                    return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
+                }
+                String side = wheelShorthandSide(rawKey);
+                Optional<VehicleReader.View> view = vehicles.read(structure.get());
+                if (view.isEmpty()) {
+                    return invalid("读不到这辆载具（可能离得太远），没法按简写「" + rawKey + "」确定舵轮");
+                }
+                List<String> matched = wheelControls(view, side);
+                if (matched.isEmpty()) {
+                    return invalid("这辆载具上没有舵轮，不能把「" + rawKey + "」写进操纵表");
+                }
+                if (matched.size() > 1) {
+                    return invalid("这辆载具上有 " + matched.size() + " 台舵轮，请用规范名写明哪一台："
+                            + String.join("、", matched));
+                }
+                roles.put(matched.getFirst(), value);
             } else if (rawKey.contains(":") || rawKey.contains("：")) {
                 if (!VehicleControls.ROLES.contains(value)) {
                     return invalid("「" + rawKey + "」的角色写这些之一：" + String.join(" / ", VehicleControls.ROLES));
                 }
                 roles.put(normalizeControlKey(rawKey), value);
             } else {
-                return invalid("改载具的操纵表时，键写输入（例如 打字机:W、油门:0,1,-2 或单台简写 油门，取自 machine_inspect 的 controls）或 forward，"
+                return invalid("改载具的操纵表时，键写输入（例如 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左 或单台简写 油门/舵轮:左，取自 machine_inspect 的 controls）或 forward，"
                         + "收到「" + entry.getKey() + "」");
             }
         }
         return new StepDecision.Run(new Input(structure.get(), seenId, roles, forward));
     }
 
-    /** 这一项是写操纵表的：键是输入（打字机:W、油门:0,1,-2、单台简写 油门/油门拉杆/throttle，冒号全角半角都行）或 forward。 */
+    /** 这一项是写操纵表的：键是输入（打字机:W、油门:0,1,-2、舵轮:0,1,-2:左、单台简写 油门/舵轮:左，冒号全角半角都行）或 forward。 */
     static boolean controlsKey(String key) {
         String trimmed = key.trim();
         return trimmed.equals("forward") || trimmed.contains(":") || trimmed.contains("：")
@@ -128,6 +146,26 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
         return lower.equals("油门") || lower.equals("油门拉杆") || lower.equals("throttle");
     }
 
+    // 单台舵轮的简写形式（舵轮:左 / 舵轮:右 / wheel:left / steering_wheel:right）：命中返回 "左" 或 "右"，否则 null。
+    private static String wheelShorthandSide(String key) {
+        int first = firstColon(key);
+        if (first < 0) return null;
+        String prefix = key.substring(0, first).trim().toLowerCase(Locale.ROOT);
+        if (!isWheelPrefix(prefix)) return null;
+        String rest = key.substring(first + 1).trim();
+        if (firstColon(rest) >= 0) return null;
+        return normalizeWheelSide(rest);
+    }
+
+    // 读载具当前指定方向（左/右）的舵轮规范名列表（形如 舵轮:x,y,z:左）。
+    private static List<String> wheelControls(Optional<VehicleReader.View> view, String side) {
+        String suffix = ":" + side;
+        return view.map(found -> found.controls().stream()
+                .map(VehicleReader.Input::control)
+                .filter(name -> name.startsWith("舵轮:") && name.endsWith(suffix))
+                .toList()).orElse(List.of());
+    }
+
     // 读载具当前的油门拉杆规范名列表（形如 油门:x,y,z）。
     private static List<String> throttleControls(Optional<VehicleReader.View> view) {
         return view.map(found -> found.controls().stream()
@@ -136,17 +174,47 @@ final class VehicleControlsTask extends PhasedTask<VehicleControlsTask.Phase> {
                 .toList()).orElse(List.of());
     }
 
-    // 油门拉杆带坐标写法统一成规范名 油门:x,y,z（去掉多余空格与全角冒号/逗号）；别的输入（如 打字机:W）原样保留。
+    // 油门拉杆与舵轮带坐标写法统一成规范名（去掉多余空格与全角冒号/逗号）；别的输入（如 打字机:W）原样保留。
     private static String normalizeControlKey(String rawKey) {
-        int half = rawKey.indexOf(':');
-        int full = rawKey.indexOf('：');
-        int colon = half < 0 ? full : (full < 0 ? half : Math.min(half, full));
+        int colon = firstColon(rawKey);
         if (colon < 0) return rawKey;
         String prefix = rawKey.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-        if (!prefix.equals("油门") && !prefix.equals("油门拉杆") && !prefix.equals("throttle")) return rawKey;
-        String[] parts = rawKey.substring(colon + 1).trim().split("[,，]");
-        if (parts.length != 3) return rawKey;
-        return "油门:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim();
+        String rest = rawKey.substring(colon + 1).trim();
+        if (prefix.equals("油门") || prefix.equals("油门拉杆") || prefix.equals("throttle")) {
+            String[] parts = rest.split("[,，]");
+            if (parts.length != 3) return rawKey;
+            return "油门:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim();
+        }
+        if (isWheelPrefix(prefix)) {
+            int second = firstColon(rest);
+            if (second < 0) return rawKey;
+            String[] parts = rest.substring(0, second).trim().split("[,，]");
+            String side = normalizeWheelSide(rest.substring(second + 1).trim());
+            if (parts.length != 3 || side == null) return rawKey;
+            return "舵轮:" + parts[0].trim() + "," + parts[1].trim() + "," + parts[2].trim() + ":" + side;
+        }
+        return rawKey;
+    }
+
+    private static boolean isWheelPrefix(String prefix) {
+        return prefix.equals("舵轮") || prefix.equals("steering_wheel") || prefix.equals("wheel");
+    }
+
+    private static String normalizeWheelSide(String raw) {
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "左", "left" -> "左";
+            case "右", "right" -> "右";
+            default -> null;
+        };
+    }
+
+    private static int firstColon(String text) {
+        int half = text.indexOf(':');
+        int full = text.indexOf('：');
+        if (half < 0) return full;
+        if (full < 0) return half;
+        return Math.min(half, full);
     }
 
     private static StepDecision invalid(String why) {

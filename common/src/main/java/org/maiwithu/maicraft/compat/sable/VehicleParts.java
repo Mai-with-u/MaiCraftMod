@@ -142,6 +142,48 @@ final class VehicleParts {
     }
 
     /**
+     * 一路舵轮输入（左或右）的角色：结合侧向比较器与底/顶传动轴追踪到的执行件推导。
+     * 连着转向执行件时按载具种类给出左右转向角色（车为 steer_left/steer_right，其余为 yaw_left/yaw_right），
+     * 并说明对应正/负转角与接线方式；实际左右方向以试推实测为准。
+     */
+    static Role steeringWheelRole(String kind, SteeringWheelControls.Side side, String angleDir,
+            SteeringWheelControls.Circuit circuit) {
+        Collection<String> drives = circuit.actuators().values();
+        String prefix = (side == SteeringWheelControls.Side.LEFT ? "左打舵（" : "右打舵（") + angleDir + "）";
+        if (drives.isEmpty()) {
+            if (circuit.hasTransmitter() && circuit.receivers() == 0) {
+                return new Role(ROLE_UNKNOWN, prefix + "：比较器所连无线红石链路在结构上没有同频收端");
+            }
+            if (circuit.receivers() > 0) {
+                return new Role(ROLE_UNKNOWN, prefix + "：收端旁边没有认得的执行件，要试推才知道");
+            }
+            return new Role(ROLE_UNKNOWN, prefix + "：比较器侧与传动轴旁未发现认得的执行件，要试推才知道");
+        }
+        Set<String> roles = new LinkedHashSet<>();
+        for (String drive : drives) {
+            if (POWER.contains(drive)) roles.add(ROLE_POWER);
+            else if (LIFT.contains(drive)) roles.add(ROLE_LIFT);
+            else if (STEER.contains(drive)) roles.add(ROLE_STEER);
+        }
+        String named = names(drives);
+        String via = circuit.hasComparator() && circuit.hasShaft() ? "经比较器与传动轴连着"
+                : circuit.hasComparator() ? "经比较器连着" : "经传动轴连着";
+        if (roles.size() == 1) {
+            String single = roles.iterator().next();
+            if (single.equals(ROLE_STEER)) {
+                boolean left = side == SteeringWheelControls.Side.LEFT;
+                String inferred = "car".equals(kind)
+                        ? (left ? "steer_left" : "steer_right")
+                        : (left ? "yaw_left" : "yaw_right");
+                return new Role(inferred, prefix + via + named + "；实际左右以试推为准");
+            }
+            return new Role(single, prefix + via + named);
+        }
+        if (roles.size() > 1) return new Role(ROLE_UNKNOWN, prefix + "同时连着几样：" + named);
+        return new Role(ROLE_UNKNOWN, prefix + via + named + "，后面还连着什么要试推才知道");
+    }
+
+    /**
      * 整辆的种类，按这个先后认：没读全说不清；没有座位或控制件就只是结构；有浮力（燃烧器、蒸汽喷口、气球、浮空水晶）
      * 是飞艇，哪怕也装了机翼——能悬停、垂直起降最稳；没有浮力、有机翼又有推进是固定翼，带车轮也是（车轮当起落架）；
      * 有车轮是车；浮在水上是船；只有推进、没有机翼的（朝上的桨当直升机）说不清。

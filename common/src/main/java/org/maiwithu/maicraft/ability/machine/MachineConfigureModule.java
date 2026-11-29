@@ -98,7 +98,7 @@ final class MachineConfigureModule implements AbilityModule {
             long controls = settings.keySet().stream().filter(VehicleControlsTask::controlsKey).count();
             if (controls == settings.size()) return VehicleControlsTask.decide(seen.id(), settings, vehicles);
             if (controls > 0) {
-                return invalid("操纵表（打字机:W、油门:0,1,-2 这类输入、forward）和船上机器的设置（key.W、signal 这类）分两次下");
+                return invalid("操纵表（打字机:W、油门:0,1,-2、舵轮:0,1,-2:左 这类输入、forward）和船上机器的设置（key.W、signal、angle、angle_limit 这类）分两次下");
             }
             return onStructure(seen.id(), settings, step.goal().permissions());
         }

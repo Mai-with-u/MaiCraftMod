@@ -22,12 +22,12 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 在驾驶位上逐条试按无线红石打字机或试推油门拉杆（支持混测）：
+ * 在驾驶位上逐条试按无线红石打字机、试推油门拉杆或试转舵轮（支持混测）：
  * 驾驶位准备好（按需腾手、坐下、接管，见 {@link TypewriterCockpit}）→
- * 每条输入先观察 8 刻基线漂移（若油门拉杆原本已在 15 档，先拉回 0 档再看基线并记明）→
- * 按住键或推满 15 档保持给定刻数 → 松开键或恢复拉杆再看 10 刻（原生有延迟）→
+ * 每条输入先观察 8 刻基线漂移（若油门拉杆原本已在 15 档先拉回 0 档，若舵轮原本偏离中立先复位到 0° 并记明）→
+ * 按住键、推满 15 档或向目标侧打满舵保持给定刻数 → 松开键或复原控制件再看 10 刻（原生有延迟）→
  * 每 5 刻记一次结构挪了多少、转了多少 → 全部测完交还控制件。
- * 中途结构不见了、控制件断开或超距、从座位上掉下来：先松键并拉回拉杆再停，写明原因。
+ * 中途结构不见了、控制件断开或超距、从座位上掉下来：先松键并复位控制件再停，写明原因。
  */
 final class TypewriterTrial implements VehicleDriver.Run {
 
@@ -40,8 +40,8 @@ final class TypewriterTrial implements VehicleDriver.Run {
     /** 交还后等无线红石打字机熄掉最多几刻。 */
     static final int DISCONNECT_TICKS = 40;
 
-    /** 一条试测输入的种类：无线红石打字机键、油门拉杆，或其他不认得的写法。 */
-    enum Kind { TYPEWRITER, THROTTLE, OTHER }
+    /** 一条试测输入的种类：无线红石打字机键、油门拉杆、舵轮，或其他不认得的写法。 */
+    enum Kind { TYPEWRITER, THROTTLE, STEERING_WHEEL, OTHER }
 
     /**
      * 一条要试测的输入。
@@ -49,16 +49,23 @@ final class TypewriterTrial implements VehicleDriver.Run {
      * @param control   原样名字
      * @param kind      输入种类
      * @param key       无线红石打字机键码（非无线红石打字机或不认得为 -1）
-     * @param throttle  命中的油门拉杆地块坐标（非油门或未命中为 null）
-     * @param canonical 油门拉杆规范名（{@code 油门:x,y,z}）；其余为空串
-     * @param problem   油门拉杆解析失败原因；正常为空串
+     * @param throttle  命中的油门拉杆或舵轮地块坐标（非此类控制件或未命中为 null）
+     * @param wheelSide 舵轮打舵侧（左或右）；非舵轮为 null
+     * @param canonical 油门拉杆或舵轮规范名；其余为空串
+     * @param problem   解析失败原因；正常为空串
      * @param ticks     保持刻数
      */
-    record Planned(String control, Kind kind, int key, BlockPos throttle, String canonical, String problem, int ticks) {
+    record Planned(String control, Kind kind, int key, BlockPos throttle, SteeringWheelControls.Side wheelSide,
+                   String canonical, String problem, int ticks) {
 
-        /** 写进结果与操纵表的名字：油门拉杆统一成规范名，其余保持原样。 */
+        /** 兼容不带舵轮方向的旧构造器。 */
+        Planned(String control, Kind kind, int key, BlockPos throttle, String canonical, String problem, int ticks) {
+            this(control, kind, key, throttle, null, canonical, problem, ticks);
+        }
+
+        /** 写进结果与操纵表的名字：油门拉杆与舵轮统一成规范名，其余保持原样。 */
         String reportedControl() {
-            return kind == Kind.THROTTLE && !canonical.isEmpty() ? canonical : control;
+            return (kind == Kind.THROTTLE || kind == Kind.STEERING_WHEEL) && !canonical.isEmpty() ? canonical : control;
         }
     }
 
@@ -82,9 +89,10 @@ final class TypewriterTrial implements VehicleDriver.Run {
     private SableStructures.Pose lastPose;
     private boolean disconnected;
     private Set<Integer> bound;
-    /** 当前油门试推项复原时要拉回的档位，以及开始前是否原本就在 15 档。 */
+    /** 当前油门或舵轮试测项复原时的目标值与基线前复位备注。 */
     private int restoreSignal;
-    private boolean wasFullThrottle;
+    private float restoreAngle;
+    private String preResetNote = "";
     private VehicleDriver.Report report;
 
     TypewriterTrial(SimulatedCompat compat, PlayerServices services, String structureId, TypewriterDriver.Station station,
@@ -97,10 +105,13 @@ final class TypewriterTrial implements VehicleDriver.Run {
         boolean needTypewriter = this.planned.stream().anyMatch(item -> item.kind() == Kind.TYPEWRITER)
                 && station.typewriter() != null;
         Set<BlockPos> activeThrottles = new LinkedHashSet<>();
+        Set<BlockPos> activeWheels = new LinkedHashSet<>();
         for (Planned item : this.planned) {
             if (item.kind() == Kind.THROTTLE && item.throttle() != null) activeThrottles.add(item.throttle());
+            if (item.kind() == Kind.STEERING_WHEEL && item.throttle() != null) activeWheels.add(item.throttle());
         }
-        this.cockpit = new TypewriterCockpit(compat, services, structureId, station, needTypewriter, activeThrottles);
+        this.cockpit = new TypewriterCockpit(compat, services, structureId, station, needTypewriter,
+                activeThrottles, activeWheels);
     }
 
     @Override public ActionStatus tick(TickContext tick) {
@@ -147,21 +158,7 @@ final class TypewriterTrial implements VehicleDriver.Run {
             return go(Step.NEUTRAL, now);
         }
         if (neutralPose == null) {
-            if (input.kind() == Kind.THROTTLE) {
-                Integer current = compat.throttleState(level, structureId, input.throttle());
-                int originSignal = current == null ? 0 : current;
-                wasFullThrottle = originSignal >= ThrottleLeverMachine.MAX_SIGNAL;
-                if (wasFullThrottle) {
-                    // 拉杆本来就在满档时先拉回 0 档再看 8 刻基线，确保随后推满能测出真实增量。
-                    cockpit.setThrottle(level, input.throttle(), 0);
-                    restoreSignal = 0;
-                } else {
-                    restoreSignal = originSignal;
-                }
-            } else {
-                wasFullThrottle = false;
-                restoreSignal = 0;
-            }
+            prepareBaseline(level, input);
             neutralPose = lastPose;
             stepStart = now;
         }
@@ -170,21 +167,63 @@ final class TypewriterTrial implements VehicleDriver.Run {
         pressedAt = now;
         samples.clear();
         sample(now, true);
-        if (input.kind() == Kind.THROTTLE) {
-            cockpit.setThrottle(level, input.throttle(), ThrottleLeverMachine.MAX_SIGNAL);
-        } else {
-            cockpit.hold(Set.of(input.key()));
-        }
+        engageInput(level, input);
         return go(Step.HOLD, now);
     }
 
-    // 按住键或推满油门保持给定刻数，每 5 刻记一次；到了松开或复原。
+    // 开始观察 8 刻基线前：若油门拉杆原本满档则先拉回 0 档，若舵轮原本偏离中立则先复位 0°，避免测不出真实增量。
+    private void prepareBaseline(ClientLevel level, Planned input) {
+        preResetNote = "";
+        restoreSignal = 0;
+        restoreAngle = 0f;
+        if (input.kind() == Kind.THROTTLE) {
+            Integer current = compat.throttleState(level, structureId, input.throttle());
+            int originSignal = current == null ? 0 : current;
+            if (originSignal >= ThrottleLeverMachine.MAX_SIGNAL) {
+                cockpit.setThrottle(level, input.throttle(), 0);
+                restoreSignal = 0;
+                preResetNote = "拉杆本来就在 15 档，先拉回 0 档再推满试测";
+            } else {
+                restoreSignal = originSignal;
+            }
+        } else if (input.kind() == Kind.STEERING_WHEEL) {
+            SimulatedParts.WheelState state = compat.steeringWheelState(level, structureId, input.throttle());
+            float originAngle = state == null ? 0f : state.targetAngle();
+            if (Math.abs(originAngle) >= 1.0f) {
+                cockpit.setSteeringWheel(level, input.throttle(), 0f, true);
+                restoreAngle = 0f;
+                preResetNote = "舵轮原本偏在 " + Math.round(originAngle) + "°，先复位到 0° 并释放握持再试测";
+            } else {
+                restoreAngle = 0f;
+            }
+        }
+    }
+
+    // 施加试测动作：无线红石打字机按键、油门拉杆推满 15 档、舵轮向目标侧打满角度上限。
+    private void engageInput(ClientLevel level, Planned input) {
+        if (input.kind() == Kind.THROTTLE) {
+            cockpit.setThrottle(level, input.throttle(), ThrottleLeverMachine.MAX_SIGNAL);
+        } else if (input.kind() == Kind.STEERING_WHEEL) {
+            SimulatedParts.WheelState state = compat.steeringWheelState(level, structureId, input.throttle());
+            if (state != null) {
+                float fullAngle = SteeringWheelControls.targetAngleFor(
+                        state.facing(), state.angleLimit(), input.wheelSide(), 1.0);
+                cockpit.setSteeringWheel(level, input.throttle(), fullAngle, false);
+            }
+        } else {
+            cockpit.hold(Set.of(input.key()));
+        }
+    }
+
+    // 按住键、推满油门或打满舵保持给定刻数，每 5 刻记一次；到了松开或复原。
     private ActionStatus hold(ClientLevel level, long now) {
         Planned input = planned.get(index);
         if ((now - pressedAt) % SAMPLE_EVERY == 0) sample(now, true);
         if (now - pressedAt < input.ticks()) return ActionStatus.running();
         if (input.kind() == Kind.THROTTLE) {
             cockpit.restoreThrottle(level, input.throttle(), restoreSignal);
+        } else if (input.kind() == Kind.STEERING_WHEEL) {
+            cockpit.restoreSteeringWheel(level, input.throttle(), restoreAngle);
         } else {
             cockpit.hold(Set.of());
         }
@@ -198,20 +237,19 @@ final class TypewriterTrial implements VehicleDriver.Run {
         if ((now - pressedAt) % SAMPLE_EVERY == 0 || last) sample(now, false);
         if (!last) return ActionStatus.running();
         VehicleDriver.Effect effect = effect(now - pressedAt);
-        String note = wasFullThrottle ? "拉杆本来就在 15 档，先拉回 0 档再推满试测" : "";
-        String text = response(effect, now - pressedAt) + (note.isEmpty() ? "" : "；" + note);
+        String text = response(effect, now - pressedAt) + (preResetNote.isEmpty() ? "" : "；" + preResetNote);
         tried.add(new VehicleDriver.Tried(input.reportedControl(), input.ticks(), true, true,
-                text, effect, note, samples));
+                text, effect, preResetNote, samples));
         index++;
         return go(Step.NEUTRAL, now);
     }
 
-    // 全部测完：仅油门拉杆时直接完成，用了无线红石打字机就交还并等它熄掉。
+    // 全部测完：仅油门拉杆或舵轮时直接完成，用了无线红石打字机就交还并等它熄掉。
     private ActionStatus disconnect(ClientLevel level, long now) {
         cockpit.disconnect(level);
         if (!cockpit.usesTypewriter()) {
             disconnected = true;
-            return finish("试测完成，油门拉杆已复原");
+            return finish("试测完成，控制件已复原");
         }
         if (!cockpit.lit(level)) {
             disconnected = true;
@@ -223,12 +261,20 @@ final class TypewriterTrial implements VehicleDriver.Run {
 
     private String skipReason(ClientLevel level, Planned input) {
         if (input.kind() == Kind.OTHER) {
-            return "不是无线红石打字机或油门拉杆的输入（写 打字机:W、油门:0,1,-2 或单台简写 油门）";
+            return "不是无线红石打字机、油门拉杆或舵轮的输入（写 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左 或单台简写 油门/舵轮:左）";
         }
         if (input.kind() == Kind.THROTTLE) {
             if (!input.problem().isEmpty()) return input.problem();
             if (input.throttle() == null || compat.throttleState(level, structureId, input.throttle()) == null) {
                 return "这台油门拉杆在结构上读不到";
+            }
+            return null;
+        }
+        if (input.kind() == Kind.STEERING_WHEEL) {
+            if (!input.problem().isEmpty()) return input.problem();
+            if (input.throttle() == null || input.wheelSide() == null
+                    || compat.steeringWheelState(level, structureId, input.throttle()) == null) {
+                return "这台舵轮在结构上读不到";
             }
             return null;
         }
@@ -345,7 +391,7 @@ final class TypewriterTrial implements VehicleDriver.Run {
         return switch (step) {
             case PREPARE -> cockpit.describe();
             case NEUTRAL, HOLD, AFTER -> index < planned.size() ? "试测 " + planned.get(index).reportedControl() : "试测";
-            case DISCONNECT -> cockpit.usesTypewriter() ? "交还无线红石打字机" : "复原油门拉杆";
+            case DISCONNECT -> cockpit.usesTypewriter() ? "交还无线红石打字机" : "复原控制件";
         };
     }
 }

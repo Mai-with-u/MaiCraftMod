@@ -28,14 +28,14 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 读一辆 Sable 物理结构载具：座位（坐着够得着无线红石打字机或油门拉杆的是驾驶座）、
- * 无线红石打字机每个绑了频率的键和每台油门拉杆接到结构上哪些收端与执行件、推出来的角色；
- * 种类、姿态、接地、谁在驾驶。油门拉杆追两跳（自身六邻格及实心附着块其余五邻格里的执行件与无线红石发射端 →
- * 同频收端六邻格里的执行件），频率字段只记静态接线不放会变的当前档位。外面同频的发射端没读。
+ * 读一辆 Sable 物理结构载具：座位（坐着够得着无线红石打字机、油门拉杆或舵轮的是驾驶座）、
+ * 无线红石打字机每个绑了频率的键、每台油门拉杆和每台舵轮左右两路接到结构上哪些收端与执行件、推出来的角色；
+ * 种类、姿态、接地、谁在驾驶。油门拉杆与舵轮均追两跳回路，频率字段只记静态接线不放会变的当前档位或转角。
+ * 外面同频的发射端没读。
  */
 final class VehicleReading implements VehicleReader {
 
-    /** 机械动力的无线红石链路：油门拉杆旁边的发射端可把信号送到结构上同频收端。 */
+    /** 机械动力的无线红石链路：油门拉杆与舵轮比较器旁的发射端可把信号送到结构上同频收端。 */
     static final String REDSTONE_LINK = "create:redstone_link";
 
     private final SimulatedCompat compat;
@@ -56,7 +56,20 @@ final class VehicleReading implements VehicleReader {
             BiFunction<BlockPos, List<BlockPos>, SimulatedParts.LinkMatch> redstoneLinkReceivers,
             Vec3 sitting,
             Function<BlockPos, Boolean> fluid,
-            Function<BlockPos, Double> solidTop) {}
+            Function<BlockPos, Double> solidTop,
+            Function<BlockPos, SimulatedParts.WheelState> steeringWheelState,
+            Predicate<BlockPos> steeringWheelHeldBySelf) {
+
+        /** 兼容不关心舵轮状态的旧测试构造器。 */
+        ReadSource(Function<BlockPos, BlockState> block, Function<BlockPos, String> blockId,
+                   BiFunction<BlockPos, List<BlockPos>, List<SimulatedParts.KeyLink>> typewriterLinks,
+                   Predicate<BlockPos> typewriterUsedBySelf, Function<BlockPos, Integer> throttleState,
+                   BiFunction<BlockPos, List<BlockPos>, SimulatedParts.LinkMatch> redstoneLinkReceivers,
+                   Vec3 sitting, Function<BlockPos, Boolean> fluid, Function<BlockPos, Double> solidTop) {
+            this(block, blockId, typewriterLinks, typewriterUsedBySelf, throttleState, redstoneLinkReceivers,
+                    sitting, fluid, solidTop, pos -> null, pos -> false);
+        }
+    }
 
     // 受力只在服务端：结构在附近才问（不是这种联动认得的结构不答）。
     @Override public Optional<BalanceQuery> balance(String structureId, boolean ballast) {
@@ -98,7 +111,9 @@ final class VehicleReading implements VehicleReader {
                 (transmitter, receivers) -> compat.redstoneLinkReceivers(level, ship.id(), transmitter, receivers),
                 sitting,
                 cell -> !level.isLoaded(cell) ? null : !level.getFluidState(cell).isEmpty(),
-                cell -> solidTop(level, cell));
+                cell -> solidTop(level, cell),
+                wheel -> compat.steeringWheelState(level, ship.id(), wheel),
+                compat::steeringWheelHeldBySelf);
         return Optional.of(buildView(ship, scan, source));
     }
 
@@ -106,13 +121,15 @@ final class VehicleReading implements VehicleReader {
     static View buildView(SableStructures.Structure ship, StructureGeometry.Scan scan, ReadSource source) {
         List<BlockPos> typewriters = scan.partsOf(StructureGeometry.TYPEWRITER);
         List<BlockPos> throttles = ThrottleControls.sortedThrottles(scan);
+        List<BlockPos> wheels = SteeringWheelControls.sortedWheels(scan);
         List<BlockPos> receivers = scan.parts().stream().filter(part -> VehicleParts.RECEIVERS.contains(part.id()))
                 .map(StructureGeometry.Part::local).toList();
         boolean complete = scan.complete();
         List<String> notes = new ArrayList<>();
         if (!scan.complete()) notes.add("结构有格没读到（太大或没加载），种类与回路按读到的部分");
         List<Input> inputs = new ArrayList<>();
-        boolean litByOther = false;
+        boolean occupiedByOther = false;
+        boolean selfHoldingWheel = false;
         for (BlockPos typewriter : typewriters) {
             List<SimulatedParts.KeyLink> links = source.typewriterLinks().apply(typewriter, receivers);
             if (links == null) {
@@ -121,7 +138,7 @@ final class VehicleReading implements VehicleReader {
                 continue;
             }
             if (lit(source.block(), typewriter) && !source.typewriterUsedBySelf().test(typewriter)) {
-                litByOther = true;
+                occupiedByOther = true;
             }
             for (SimulatedParts.KeyLink link : links) {
                 List<String> drives = new ArrayList<>();
@@ -131,25 +148,50 @@ final class VehicleReading implements VehicleReader {
                         link.receivers().size(), VehicleParts.grouped(drives), role.role(), role.basis()));
             }
         }
+        SeatSummary seatSummary = readSeats(ship, scan.seats(), typewriters, throttles, wheels, source.sitting());
+        boolean onWater = VehicleAttitude.onWater(ship.pose(), scan.boxes(), source.fluid());
+        List<String> ids = scan.parts().stream().map(StructureGeometry.Part::id).toList();
+        String kind = VehicleParts.kind(complete, seatSummary.seats().size(), ids, !scan.wings().isEmpty(), onWater);
         BlockPos origin = ThrottleControls.origin(ship, scan);
         for (BlockPos throttle : throttles) {
             inputs.add(readThrottle(throttle, origin, receivers, source));
         }
-        if (typewriters.size() > 1) notes.add("结构上有 " + typewriters.size() + " 台无线红石打字机，输入名字相同的按离角色最近的那台开");
-        if (scan.controls().stream().anyMatch(part -> part.id().equals(StructureGeometry.STEERING_WHEEL))) {
-            notes.add("舵轮还不会读回路，也开不了");
+        for (BlockPos wheel : wheels) {
+            SimulatedParts.WheelState wheelState = source.steeringWheelState().apply(wheel);
+            boolean heldBySelf = source.steeringWheelHeldBySelf().test(wheel);
+            if (heldBySelf) selfHoldingWheel = true;
+            else if (wheelState != null && wheelState.held()) occupiedByOther = true;
+            inputs.addAll(readSteeringWheel(wheel, origin, kind, receivers, wheelState, source));
         }
+        if (typewriters.size() > 1) notes.add("结构上有 " + typewriters.size() + " 台无线红石打字机，输入名字相同的按离角色最近的那台开");
         notes.add("外面同频的发射端没读（别人可能在远处遥控）");
-        SeatSummary seatSummary = readSeats(ship, scan.seats(), typewriters, throttles, source.sitting());
-        boolean onWater = VehicleAttitude.onWater(ship.pose(), scan.boxes(), source.fluid());
-        List<String> ids = scan.parts().stream().map(StructureGeometry.Part::id).toList();
-        String kind = VehicleParts.kind(complete, seatSummary.seats().size(), ids, !scan.wings().isEmpty(), onWater);
         VehicleAttitude.Angles angles = VehicleAttitude.angles(ship.pose());
         String contact = VehicleAttitude.contact(ship.pose(), scan.boxes(), source.solidTop());
+        String driving = seatSummary.selfDriving() || selfHoldingWheel ? "self" : occupiedByOther ? "other" : "";
         State state = new State(StructureGeometry.moving(ship),
                 round(StructureGeometry.velocity(ship).length() * 20), round(angles.heading()), round(angles.pitch()),
-                round(angles.roll()), contact, seatSummary.selfDriving() ? "self" : litByOther ? "other" : "");
+                round(angles.roll()), contact, driving);
         return new View(ship.id(), ship.name(), kind, complete, seatSummary.seats(), inputs, state, String.join("；", notes));
+    }
+
+    // 追一台舵轮的左右两路回路：分别查左侧/右侧比较器两跳，并与底部/顶部传动轴两跳合并；动态转角只写进 basis 不进 frequency。
+    private static List<Input> readSteeringWheel(BlockPos wheel, BlockPos origin, String kind, List<BlockPos> receivers,
+            SimulatedParts.WheelState wheelState, ReadSource source) {
+        BlockState state = source.block().apply(wheel);
+        Direction face = wheelState != null ? wheelState.facing() : SteeringWheelControls.facing(state);
+        String angleNote = wheelState == null ? "当前转角读不到"
+                : "当前 " + Math.round(wheelState.targetAngle()) + "° / 上限 ±" + wheelState.angleLimit() + "°";
+        List<Input> result = new ArrayList<>(2);
+        for (SteeringWheelControls.Side side : SteeringWheelControls.Side.values()) {
+            SteeringWheelControls.Circuit circuit = SteeringWheelControls.traceCircuit(wheel, state, side, receivers,
+                    source.block(), source.blockId(), source.redstoneLinkReceivers());
+            String angleDir = SteeringWheelControls.angleDirectionLabel(face, side);
+            VehicleParts.Role role = VehicleParts.steeringWheelRole(kind, side, angleDir, circuit);
+            result.add(new Input(SteeringWheelControls.name(wheel, origin, side), circuit.staticWiring(),
+                    circuit.receivers(), VehicleParts.grouped(circuit.actuators().values()),
+                    role.role(), role.basis() + "；" + angleNote));
+        }
+        return result;
     }
 
     // 追一台油门拉杆的两跳回路：第一跳看自身六邻格 + 实心附着方块其余五邻格，第二跳看同频无线红石收端六邻格。
@@ -206,15 +248,16 @@ final class VehicleReading implements VehicleReader {
 
     private record SeatSummary(List<Seat> seats, boolean selfDriving) {}
 
-    // 座位在 3.5 格内够得着无线红石打字机或任意油门拉杆即标为驾驶座。
+    // 座位在 3.5 格内够得着无线红石打字机、油门拉杆或任意舵轮即标为驾驶座。
     private static SeatSummary readSeats(SableStructures.Structure ship, List<BlockPos> seatCells,
-            List<BlockPos> typewriters, List<BlockPos> throttles, Vec3 sitting) {
+            List<BlockPos> typewriters, List<BlockPos> throttles, List<BlockPos> wheels, Vec3 sitting) {
         List<Seat> seats = new ArrayList<>();
         boolean selfDriving = false;
         for (BlockPos seat : seatCells) {
             Vec3 seatCenter = Vec3.atCenterOf(seat);
             boolean driver = typewriters.stream().anyMatch(t -> seatCenter.distanceTo(Vec3.atCenterOf(t)) <= TypewriterDriver.SEAT_REACH)
-                    || throttles.stream().anyMatch(t -> seatCenter.distanceTo(Vec3.atCenterOf(t)) <= TypewriterDriver.SEAT_REACH);
+                    || throttles.stream().anyMatch(t -> seatCenter.distanceTo(Vec3.atCenterOf(t)) <= TypewriterDriver.SEAT_REACH)
+                    || wheels.stream().anyMatch(w -> seatCenter.distanceTo(Vec3.atCenterOf(w)) <= TypewriterDriver.SEAT_REACH);
             Vec3 at = ship.pose().toWorld(seatCenter);
             if (driver && sitting != null && sitting.distanceTo(at) < 1.5) selfDriving = true;
             seats.add(new Seat(round(at.x), round(at.y), round(at.z), driver));

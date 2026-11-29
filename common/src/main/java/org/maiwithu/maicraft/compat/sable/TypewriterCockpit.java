@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,11 +32,17 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 /**
  * 驾驶位上的一套，试按与开车共用：
  * 需要用到无线红石打字机时，先腾空手 → 坐驾驶座 → 空手右键接管无线红石打字机并等点亮；
- * 只用油门拉杆时直接坐上驾驶座即可，不用腾手也不接管无线红石打字机。
- * 运行期每刻核对无线红石打字机（如使用）还接管着、座位还坐着、本次控制的所有油门拉杆都在结构上且在安全交互距离内；
- * 收尾与中断时立即松开所有按着的键并将推过的油门拉杆拉回零档。
+ * 只用油门拉杆或舵轮时直接坐上驾驶座即可，不用腾手也不接管无线红石打字机。
+ * 运行期每刻核对无线红石打字机（如使用）还接管着、座位还坐着、本次控制的所有油门拉杆与舵轮都在结构上且在安全交互距离内；
+ * 收尾与中断时立即松开所有按着的键、将推过的油门拉杆拉回零档，并将用过的舵轮复位到中立 0° 且释放握持。
  */
 final class TypewriterCockpit {
+
+    /** 舵轮写入回调（离线测试与实机共用）。 */
+    @FunctionalInterface
+    interface WheelSender {
+        void send(BlockPos wheel, float targetAngle, boolean shouldStop);
+    }
 
     /** 右键接管后等服务器把无线红石打字机点亮最多几刻。 */
     static final int CONNECT_TICKS = 200;
@@ -50,11 +57,16 @@ final class TypewriterCockpit {
     private final TypewriterDriver.Station station;
     private final boolean useTypewriter;
     private final Set<BlockPos> activeThrottles;
+    private final Set<BlockPos> activeWheels;
     private final Set<Integer> held = new HashSet<>();
     /** 本次推过的油门拉杆及其最后发出的档位，收尾或中断时拉回 0 档。 */
     private final Map<BlockPos, Integer> throttleLevels = new LinkedHashMap<>();
     /** 当前仍处于本次推出状态（未复原）的油门拉杆。 */
     private final Set<BlockPos> pushedThrottles = new LinkedHashSet<>();
+    /** 本次动过的舵轮及其最后发出的角度，收尾或中断时复位到 0° 并释放握持。 */
+    private final Map<BlockPos, Float> wheelAngles = new LinkedHashMap<>();
+    /** 当前仍处于本次握持或偏离中立（未复原）的舵轮。 */
+    private final Set<BlockPos> heldWheels = new LinkedHashSet<>();
 
     private Step step;
     private Action current;
@@ -63,22 +75,34 @@ final class TypewriterCockpit {
     private boolean seated;
     private String seat;
 
+    /** 兼容不传舵轮集合的旧构造器。 */
     TypewriterCockpit(SimulatedCompat compat, PlayerServices services, String structureId,
             TypewriterDriver.Station station, boolean useTypewriter, Collection<BlockPos> activeThrottles) {
+        this(compat, services, structureId, station, useTypewriter, activeThrottles, List.of());
+    }
+
+    TypewriterCockpit(SimulatedCompat compat, PlayerServices services, String structureId,
+            TypewriterDriver.Station station, boolean useTypewriter, Collection<BlockPos> activeThrottles,
+            Collection<BlockPos> activeWheels) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.structureId = Objects.requireNonNull(structureId, "structureId");
         this.station = Objects.requireNonNull(station, "station");
         this.useTypewriter = useTypewriter && station.typewriter() != null;
         this.activeThrottles = Set.copyOf(activeThrottles);
+        this.activeWheels = Set.copyOf(activeWheels);
         this.step = initialStep();
         if (station.seat() == null) {
-            this.seat = this.useTypewriter
-                    ? "坐着够得着无线红石打字机的地方没有座位，站在它旁边"
-                    : "坐着够得着油门拉杆的地方没有座位，站在它旁边";
+            this.seat = "坐着够得着" + primaryControlLabel() + "的地方没有座位，站在它旁边";
         } else {
             this.seat = "";
         }
+    }
+
+    private String primaryControlLabel() {
+        if (useTypewriter) return "无线红石打字机";
+        if (!activeWheels.isEmpty() && activeThrottles.isEmpty()) return "舵轮";
+        return "控制件";
     }
 
     // 需要无线红石打字机时先腾空手；仅用油门拉杆时直接坐座位（无座位直接就绪）。
@@ -119,8 +143,7 @@ final class TypewriterCockpit {
     private ActionStatus afterAction(ActionStatus status) {
         if (status instanceof ActionStatus.Failed failed) {
             if (step == Step.SIT) {
-                seat = "座位坐不上（" + failed.problem().message() + "），站在"
-                        + (useTypewriter ? "无线红石打字机旁" : "油门拉杆旁");
+                seat = "座位坐不上（" + failed.problem().message() + "），站在" + primaryControlLabel() + "旁";
                 step = useTypewriter ? Step.CONNECT : Step.READY;
                 return ActionStatus.progressed();
             }
@@ -186,26 +209,36 @@ final class TypewriterCockpit {
         return ActionStatus.progressed();
     }
 
-    /** 这一刻控制件和座位是否还完好；断联、掉座或油门拉杆消失/超距时给出明确原因，完好返回 null。 */
+    /** 这一刻控制件和座位是否还完好；断联、掉座或油门拉杆/舵轮消失/超距时给出明确原因，完好返回 null。 */
     String lost(ClientLevel level, LocalPlayer player, SableStructures.Structure ship) {
         if (useTypewriter && !lit(level)) return "无线红石打字机断开了（开着界面、走远了都会断）";
         if (seated && !player.isPassenger()) return "从座位上掉下来了";
-        if (!activeThrottles.isEmpty()) {
+        if (!activeThrottles.isEmpty() || !activeWheels.isEmpty()) {
             double reach = InteractionRange.blockReach(player);
             Vec3 eye = player.getEyePosition();
             for (BlockPos lever : activeThrottles) {
                 if (compat.throttleState(level, structureId, lever) == null) {
                     return "油门拉杆不在结构上或读不到了";
                 }
-                Vec3 center = ship.pose().toWorld(Vec3.atCenterOf(lever));
-                if (!ThrottleLeverMachine.withinSafeReach(eye, center, reach)) {
-                    double distance = TypewriterTrial.round(eye.distanceTo(center), 10);
-                    double limit = TypewriterTrial.round(reach + ThrottleLeverMachine.SERVER_REACH_MARGIN, 10);
-                    return "离油门拉杆 " + distance + " 格，超过安全交互距离（" + limit + " 格）";
+                String tooFar = reachProblem("油门拉杆", eye, ship.pose().toWorld(Vec3.atCenterOf(lever)), reach);
+                if (tooFar != null) return tooFar;
+            }
+            for (BlockPos wheel : activeWheels) {
+                if (compat.steeringWheelState(level, structureId, wheel) == null) {
+                    return "舵轮不在结构上或读不到了";
                 }
+                String tooFar = reachProblem("舵轮", eye, ship.pose().toWorld(Vec3.atCenterOf(wheel)), reach);
+                if (tooFar != null) return tooFar;
             }
         }
         return null;
+    }
+
+    private static String reachProblem(String label, Vec3 eye, Vec3 center, double reach) {
+        if (ThrottleLeverMachine.withinSafeReach(eye, center, reach)) return null;
+        double distance = TypewriterTrial.round(eye.distanceTo(center), 10);
+        double limit = TypewriterTrial.round(reach + ThrottleLeverMachine.SERVER_REACH_MARGIN, 10);
+        return "离" + label + " " + distance + " 格，超过安全交互距离（" + limit + " 格）";
     }
 
     /** 让按着的键正好是这些：新要的发按下，不再要的发松开。 */
@@ -242,14 +275,77 @@ final class TypewriterCockpit {
         restoreThrottle(lever, signal, (pos, value) -> compat.throttleSet(level, structureId, pos, value));
     }
 
-    /** 松开所有无线红石打字机按键，并把本次控制过且尚未复原的非零油门拉杆立即拉回 0 档。 */
+    /** 调单台舵轮到目标角度，记下以便收尾或中断时复位到中立 0° 并释放握持。 */
+    void setSteeringWheel(ClientLevel level, BlockPos wheel, float targetAngle, boolean shouldStop) {
+        if (level == null || wheel == null) return;
+        setSteeringWheel(wheel, targetAngle, shouldStop,
+                (pos, angle, stop) -> compat.steeringWheelSet(level, structureId, pos, angle, stop));
+    }
+
+    /** 批量把这一刻有变化的舵轮角度发出去：归零（|angle| < 1e-3）同步传 shouldStop=true 释放握持，非零保持握持。 */
+    void applySteeringWheels(ClientLevel level, Map<BlockPos, Float> updates) {
+        if (level == null || updates.isEmpty()) return;
+        applySteeringWheels(updates, (pos, angle, stop) -> compat.steeringWheelSet(level, structureId, pos, angle, stop));
+    }
+
+    /** 离线测试与实机共用的批量舵轮下发：归零时传 shouldStop=true 释放握持，非零角传 shouldStop=false。 */
+    void applySteeringWheels(Map<BlockPos, Float> updates, WheelSender sender) {
+        if (updates.isEmpty()) return;
+        for (Map.Entry<BlockPos, Float> entry : updates.entrySet()) {
+            float angle = entry.getValue();
+            boolean shouldStop = Math.abs(angle) < 1e-3f;
+            setSteeringWheel(entry.getKey(), shouldStop ? 0f : angle, shouldStop, sender);
+        }
+    }
+
+    /** 试测单条结束后把该舵轮恢复到原角度并释放握持，移出待归零记录，避免收尾再强行覆盖。 */
+    void restoreSteeringWheel(ClientLevel level, BlockPos wheel, float restoreAngle) {
+        if (level == null || wheel == null) return;
+        restoreSteeringWheel(wheel, restoreAngle,
+                (pos, angle, stop) -> compat.steeringWheelSet(level, structureId, pos, angle, stop));
+    }
+
+    /** 松开所有无线红石打字机按键，把本次控制过且尚未复原的油门拉杆拉回 0 档，并将用过的舵轮复位到 0° 并松手。 */
     void releaseAll(ClientLevel level) {
         hold(Set.of());
         if (level != null) {
             releaseThrottles((pos, value) -> compat.throttleSet(level, structureId, pos, value));
+            releaseSteeringWheels((pos, angle, stop) -> compat.steeringWheelSet(level, structureId, pos, angle, stop));
         } else {
+            // 断线或切世界无法发包时，同步清掉本机握持记录，避免跨会话残留引起自驱/他驱误判。
+            compat.clearSelfHeldWheels(wheelAngles.keySet());
+            compat.clearSelfHeldWheels(heldWheels);
             pushedThrottles.clear();
+            wheelAngles.clear();
+            heldWheels.clear();
         }
+    }
+
+    /** 离线测试与实机共用的舵轮写入跟踪：非零或握持态入队，0° 且松手移出。 */
+    void setSteeringWheel(BlockPos wheel, float targetAngle, boolean shouldStop, WheelSender sender) {
+        sender.send(wheel, targetAngle, shouldStop);
+        wheelAngles.put(wheel, targetAngle);
+        if (shouldStop && Math.abs(targetAngle) < 1e-3f) heldWheels.remove(wheel);
+        else heldWheels.add(wheel);
+    }
+
+    /** 离线测试与实机共用的舵轮复原：发回原角并释放握持后清掉归零跟踪。 */
+    void restoreSteeringWheel(BlockPos wheel, float restoreAngle, WheelSender sender) {
+        sender.send(wheel, restoreAngle, true);
+        wheelAngles.remove(wheel);
+        heldWheels.remove(wheel);
+    }
+
+    /** 离线测试与实机共用的舵轮复位：把仍处于待复位集合中的舵轮全部拉回 0° 并松手（shouldStop=true）。 */
+    void releaseSteeringWheels(WheelSender sender) {
+        for (BlockPos wheel : Set.copyOf(wheelAngles.keySet())) {
+            float lastAngle = wheelAngles.getOrDefault(wheel, 0f);
+            if (Math.abs(lastAngle) >= 1e-3f || heldWheels.contains(wheel)) {
+                sender.send(wheel, 0f, true);
+                wheelAngles.put(wheel, 0f);
+            }
+        }
+        heldWheels.clear();
     }
 
     /** 离线测试与实机共用的拉杆写入跟踪：非零入队、归零移出。 */
@@ -280,9 +376,9 @@ final class TypewriterCockpit {
         pushedThrottles.clear();
     }
 
-    /** 本次按下的键都松开了，且推过的油门拉杆都已复原或拉回 0 档。 */
+    /** 本次按下的键都松开了，推过的油门拉杆与动过的舵轮也都已复原或归零释放。 */
     boolean released() {
-        return held.isEmpty() && pushedThrottles.isEmpty();
+        return held.isEmpty() && pushedThrottles.isEmpty() && heldWheels.isEmpty();
     }
 
     /** 绑了频率的键；不用无线红石打字机或读不到为 null。 */

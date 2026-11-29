@@ -286,7 +286,7 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
         }
         if (found.isEmpty()) {
             return Optional.of(Problem.of(Problem.Kind.UNSUPPORTED, "船上没有认「" + String.join("、", input.settings().keySet())
-                    + "」这些设置项的机器", "船上改得了的是无线红石打字机的键（key.W 这类）与油门拉杆的档位（signal）；其余部件的设置框在船上还不会改"));
+                    + "」这些设置项的机器", "船上改得了的是无线红石打字机的键（key.W 这类）、油门拉杆的档位（signal）与舵轮的转角与上限（angle、angle_limit）；其余部件的设置框在船上还不会改"));
         }
         cell = found.stream().min(Comparator.comparingDouble(at -> at.distSqr(me))).orElseThrow();
         type = services.claiming(worksite.blocks().state(cell));
