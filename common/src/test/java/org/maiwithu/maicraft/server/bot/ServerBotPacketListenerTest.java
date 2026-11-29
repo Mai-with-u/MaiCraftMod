@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FilterMask;
 import net.minecraft.network.chat.LastSeenMessages;
@@ -13,6 +14,8 @@ import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 以及无关渲染/保活包与环回连接关闭的安全吞掉行为。
  */
 class ServerBotPacketListenerTest {
+
+    /** 构造聊天过滤掩码会触发原版组件与注册表静态初始化，单独运行本测试类前先完成引导。 */
+    @BeforeAll
+    static void bootRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     @Test
     void dispatchesSystemChatPlayerChatAndActionBarPackets() {
