@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
 import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
 import org.maiwithu.maicraft.kernel.ability.Listing;
 import org.maiwithu.maicraft.kernel.ability.RequiredMod;
+import org.maiwithu.maicraft.kernel.ability.RuntimeSide;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.param.ParamSpec;
@@ -67,7 +68,9 @@ public final class QuestModule implements AbilityModule {
                 ExecutionMode.CONTROLS_PLAYER,
                 Set.of(RequiredMod.of(REQUIRED_MOD)),
                 List.of(),
-                Listing.LISTED);
+                Listing.LISTED,
+                // FTB 任务书依赖客户端任务书同步数据与客户端侧操作，纯服务端模式自动跳过登记。
+                RuntimeSide.CLIENT_ONLY);
     }
 
     @Override

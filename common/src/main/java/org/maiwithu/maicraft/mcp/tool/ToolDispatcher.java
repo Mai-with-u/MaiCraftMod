@@ -108,7 +108,14 @@ public final class ToolDispatcher {
         try {
             return tool.answer(arguments == null ? new JsonObject() : arguments);
         } catch (GameThread.NotInWorld exception) {
-            return ToolReply.WithImages.of(ToolReply.error(ErrorCode.NOT_IN_WORLD, "角色不在世界里：进入世界后再试"));
+            // 服务端模式抛出带具体在线态（offline/client_online/handing_over）的说明时原样透出；
+            // 客户端无参默认异常仍返回原有提示，确保客户端行为与接口快照零变化。
+            String custom = exception.getMessage();
+            String message = custom != null && !custom.isBlank()
+                    && !GameThread.NotInWorld.DEFAULT_MESSAGE.equals(custom)
+                    ? custom
+                    : "角色不在世界里：进入世界后再试";
+            return ToolReply.WithImages.of(ToolReply.error(ErrorCode.NOT_IN_WORLD, message));
         } catch (GameThread.Busy exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.BUSY, exception.getMessage()));
         } catch (GoalRunTable.UnknownGoalRun exception) {

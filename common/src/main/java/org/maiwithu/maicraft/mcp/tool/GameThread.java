@@ -24,8 +24,16 @@ public interface GameThread {
 
     /** 角色不在世界里：在主菜单、正在进入世界、服务端角色离线或已断线。 */
     final class NotInWorld extends RuntimeException {
+        /** 默认离线提示文案，客户端无参构造沿用此文案以保持对外输出不变。 */
+        public static final String DEFAULT_MESSAGE = "角色不在世界里";
+
         public NotInWorld() {
-            super("角色不在世界里");
+            super(DEFAULT_MESSAGE);
+        }
+
+        /** 携带明确在线态或原因的离线异常（例如服务端模式说明 offline / client_online / handing_over）。 */
+        public NotInWorld(String message) {
+            super(message == null || message.isBlank() ? DEFAULT_MESSAGE : message);
         }
     }
 

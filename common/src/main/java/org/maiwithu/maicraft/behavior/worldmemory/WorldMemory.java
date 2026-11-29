@@ -46,6 +46,13 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private static final long FLUSH_INTERVAL_NANOS = 5_000_000_000L;
     private static final Logger LOG = LoggerFactory.getLogger(WorldMemory.class);
 
+    /** 重要记忆变更通知（地标、地盘、加工站、建筑或机器档案）：供上层发出 world_memory_changed 事件。 */
+    @FunctionalInterface
+    public interface ChangeListener {
+        /** @param changeKind 变化分类（landmark/region/station/building/machine） */
+        void onChanged(String changeKind, String targetName, String summary);
+    }
+
     private final DocumentStore documents;
     private final String worldKey;
     private final MemoryCodec codec = new MemoryCodec();
@@ -53,10 +60,23 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private MemoryBook book;
     private boolean dirty;
     private long lastFlushNanos = System.nanoTime();
+    private ChangeListener changeListener;
 
     public WorldMemory(DocumentStore documents, String worldKey) {
         this.documents = documents;
         this.worldKey = worldKey;
+    }
+
+    /** 挂接重要记忆变更监听器（如地标与档案增改删），传 null 表示取消监听。 */
+    public void setChangeListener(ChangeListener listener) {
+        this.changeListener = listener;
+    }
+
+    private void notifyChanged(String changeKind, String targetName, String summary) {
+        ChangeListener listener = this.changeListener;
+        if (listener != null) {
+            listener.onChanged(changeKind, targetName, summary);
+        }
     }
 
     /**
@@ -167,11 +187,13 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     /** 记一台自己建起的机器：锚点与档案名，机器施工建档或改档时写入，observe 的记忆清单里看得到。 */
     public void rememberMachine(WorldPosition position, String archiveName, Instant when) {
         upsert(new MemoryRecord(MemoryKind.MACHINE, position, archiveName, null, MemoryOrigin.USED, when));
+        notifyChanged("machine", archiveName, "记下机器档案「" + archiveName + "」");
     }
 
     /** 记一栋自己盖起的建筑：锚点与档案名，盖完建档或改档时写入，observe 的记忆清单里看得到，按名字也指得过去。 */
     public void rememberBuilding(WorldPosition position, String archiveName, Instant when) {
         upsert(new MemoryRecord(MemoryKind.BUILDING, position, archiveName, null, MemoryOrigin.USED, when));
+        notifyChanged("building", archiveName, "记下建筑档案「" + archiveName + "」");
     }
 
     /** 还没收回的临时方块，记录时刻新的在前。 */
@@ -188,6 +210,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     @Override
     public void remember(String name, WorldPosition position) {
         modifyAndSave(book -> book.withPlace(name, position));
+        notifyChanged("landmark", name, "记住地标「" + name + "」");
     }
 
     /**
@@ -196,22 +219,29 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      */
     public void rememberRegion(String name, WorldPosition center, int radiusBlocks) {
         modifyAndSave(book -> book.withRegion(new RememberedRegion(name, center, radiusBlocks)));
+        notifyChanged("region", name, "圈下玩家地盘「" + name + "」");
     }
 
     /** 忘掉一块区域：地界变了或记错了；名字没记过就不动。 */
     public void forgetRegion(String name) {
+        boolean existed = readBook().regions().containsKey(name);
         modifyAndSave(book -> book.withoutRegion(name));
+        if (existed) {
+            notifyChanged("region", name, "忘掉玩家地盘「" + name + "」");
+        }
     }
 
     /** 记住一座命名箱式加工站（投料与取货容器及排除表）；同名覆盖并立刻存盘。 */
     public void rememberStation(RememberedStation station) {
         modifyAndSave(book -> book.withStation(station));
+        notifyChanged("station", station.name(), "标注箱式加工站「" + station.name() + "」");
     }
 
     /** 忘掉一座命名箱式加工站；名字没记过就不动，返回有没有真的忘掉。 */
     public boolean forgetStation(String name) {
         if (readBook().stations().containsKey(name)) {
             modifyAndSave(book -> book.withoutStation(name));
+            notifyChanged("station", name, "忘掉箱式加工站「" + name + "」");
             return true;
         }
         return false;
@@ -270,6 +300,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         // 先查再删：名字没记过时不进文档库的事务，也如实回答没忘掉什么。
         if (readBook().places().containsKey(name)) {
             modifyAndSave(book -> book.withoutPlace(name));
+            notifyChanged("landmark", name, "忘掉地标「" + name + "」");
             return true;
         }
         return false;

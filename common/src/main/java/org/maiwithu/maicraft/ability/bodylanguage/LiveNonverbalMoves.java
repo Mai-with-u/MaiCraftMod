@@ -69,16 +69,31 @@ public final class LiveNonverbalMoves implements NonverbalMoves {
     private final ClientDropPickup drops;
     /** 上一回捡东西收场时掉落物确认的序号：只认这之后进包的，不把上一回报过的再报一遍。 */
     private long pickUpSettledCursor = Long.MIN_VALUE;
-    private final AttackKeyPress keys;
+    private final NonverbalKeys keys;
 
     public LiveNonverbalMoves(SeenRegistry seen, NonverbalExchange exchange, ClientMovesToMainhand hands, WalkTo walks,
                               ClientDropPickup drops, AttackKeyPress keys) {
+        this(seen, exchange, hands, walks, drops, wrapAttackKey(Objects.requireNonNull(keys, "keys")));
+    }
+
+    /** 双端通用构造：允许纯服务端模式注入基于 FirstPersonScene 与 ServerPlayer 的挥手/拍打实现。 */
+    public LiveNonverbalMoves(SeenRegistry seen, NonverbalExchange exchange, ClientMovesToMainhand hands, WalkTo walks,
+                              ClientDropPickup drops, NonverbalKeys keys) {
         this.seen = Objects.requireNonNull(seen, "seen");
         this.exchange = Objects.requireNonNull(exchange, "exchange");
         this.hands = Objects.requireNonNull(hands, "hands");
         this.walks = Objects.requireNonNull(walks, "walks");
         this.drops = Objects.requireNonNull(drops, "drops");
         this.keys = Objects.requireNonNull(keys, "keys");
+    }
+
+    private static NonverbalKeys wrapAttackKey(AttackKeyPress attackKey) {
+        return new NonverbalKeys() {
+            @Override public boolean aimsAtNothing() { return attackKey.aimsAtNothing(); }
+            @Override public int aimedEntity() { return attackKey.aimedEntity(); }
+            @Override public boolean worldInFront() { return attackKey.worldInFront(); }
+            @Override public boolean press(PlayerContext player) { return attackKey.press(player); }
+        };
     }
 
     // 点名的玩家按名字在这个世界里找，观察编号按登记找；不点名找最近 30 秒里最后一个冲角色做过肢体动作的玩家。
