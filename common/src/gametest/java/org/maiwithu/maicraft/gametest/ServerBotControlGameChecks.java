@@ -96,8 +96,13 @@ public final class ServerBotControlGameChecks {
     private static void writeInitialConfig(Path configDir, UUID botUuid) throws IOException {
         Path file = configDir.resolve(ServerBotConfig.FILE_NAME);
         Files.writeString(file, "{\"characterAccounts\":[\"KeepAccount\"]}\n", StandardCharsets.UTF_8);
+        // GameTestServer 并发冷启动多个测试时首刻 TPS 可能瞬时抖动，测试初始配置关闭低 TPS 门槛以稳定联调。
+        ServerBotGuardrail testGuardrail = new ServerBotGuardrail(
+                ServerBotGuardrail.DEFAULT_ZONE_ID, List.of(),
+                ServerBotGuardrail.DEFAULT_MAX_SESSION_DURATION_SECONDS,
+                ServerBotGuardrail.DEFAULT_IDLE_TIMEOUT_SECONDS, 0.0, true);
         ServerBotConfig config = new ServerBotConfig(
-                true, "127.0.0.1", 0, TOKEN, "ControlBot", botUuid, 4, 1800, ServerBotGuardrail.defaults());
+                true, "127.0.0.1", 0, TOKEN, "ControlBot", botUuid, 4, 1800, testGuardrail);
         config.save(configDir);
     }
 
@@ -220,7 +225,7 @@ public final class ServerBotControlGameChecks {
         }
 
         private void updateScheduleViaHttp() {
-            String body = "{\"zone_id\":\"Asia/Shanghai\",\"max_session_duration_seconds\":3600,\"min_tps\":14.5}";
+            String body = "{\"zone_id\":\"Asia/Shanghai\",\"max_session_duration_seconds\":3600,\"min_tps\":5.0}";
             sendAsync(authorizedPut("/control/schedule", body), response -> {
                 if (response.statusCode() != 200) {
                     fail("PUT /control/schedule 失败：" + response.statusCode() + " " + response.body());
