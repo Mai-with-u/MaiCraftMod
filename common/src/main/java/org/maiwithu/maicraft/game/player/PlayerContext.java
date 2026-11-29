@@ -4,26 +4,56 @@ package org.maiwithu.maicraft.game.player;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
 import org.maiwithu.maicraft.game.menu.MenuActions;
 
 /**
- * 本刻的角色上下文：这一刻 Mod 控制的本地玩家、所在世界，以及本刻还能不能向游戏提交交互。
+ * 本刻的角色上下文：这一刻 Mod 控制的角色、所在世界，以及本刻还能不能向游戏提交交互。
  *
  * <p>每刻由游戏接口层重新取得，只在本刻有效，不能留到下一刻使用：重生、换世界之后玩家对象会换掉。
- * 移动输入、交互提交与容器界面三个入口都挂在这里。
+ * 移动输入、交互提交与容器界面三个入口都挂在这里。双端通用调用经 {@link #player()}、
+ * {@link #gameLevel()}、{@link #sessionToken()} 与 {@link #gameTick()} 读取角色与世界事实。
  */
 public interface PlayerContext {
 
     /** 本刻的本地玩家，也就是 Mod 控制的角色。 */
     LocalPlayer localPlayer();
 
+    /**
+     * 本刻的角色实体（双端通用入口）：客户端默认返回本地玩家，服务端角色实现返回对应的服务端玩家。
+     * 上层玩家行为与能力优先读这个入口，避免直接依赖仅客户端类型。
+     */
+    default Player player() {
+        // 默认委托给客户端本地玩家，确保已有客户端实现与测试替身零改动兼容。
+        return localPlayer();
+    }
+
     /** 本刻角色所在的客户端世界。 */
     ClientLevel level();
 
+    /**
+     * 本刻角色所在的世界（双端通用入口）：客户端默认返回客户端世界，服务端实现返回服务端世界。
+     * 读方块、实体、光照、维度与游戏时间都只需要世界基类。
+     */
+    default Level gameLevel() {
+        // 默认委托给客户端世界，让双端逻辑逐步迁出对客户端世界的直接依赖。
+        return level();
+    }
+
     /** 本刻角色使用的网络连接；交互确认按连接核对，防止换服后还用旧连接发操作。 */
     ClientPacketListener connection();
+
+    /**
+     * 本刻角色所属会话的不透明标识（双端通用入口）：客户端默认返回当前网络连接对象，
+     * 服务端实现返回对应的会话标识，用来判断换服、重连或换会话后旧确认是否作废。
+     */
+    default Object sessionToken() {
+        // 用当前连接对象作为客户端默认会话标识，换服后对象引用变化即可识别会话切换。
+        return connection();
+    }
 
     /** 本刻角色的移动与视角输入入口；只有自动化拥有控制权时指令才会被接受。 */
     PlayerInput input();
@@ -47,6 +77,15 @@ public interface PlayerContext {
 
     /** 客户端刻号；同一刻内重复读取得到相同的值，用来判断手里的上下文是不是已经过期。 */
     long clientTick();
+
+    /**
+     * 当前游戏刻号（双端通用入口）：客户端默认返回客户端刻号，服务端实现返回服务端刻号；
+     * 同一刻内重复读取得到相同的值，用来校验输入与交互请求是否仍属于本刻。
+     */
+    default long gameTick() {
+        // 默认委托给客户端刻号，保持现有客户端调用与测试替身行为不变。
+        return clientTick();
+    }
 
     /** 这份上下文是否仍属于本刻；过期的上下文不能再用来操作角色。 */
     boolean isCurrent();
@@ -76,7 +115,8 @@ public interface PlayerContext {
      * 只为看东西转了头时是站定朝向（{@link StandingFacing}），否则就是镜头此刻的偏航。测试替身不接时按镜头算。
      */
     default float facingYaw() {
-        return localPlayer().getYRot();
+        // 经双端通用角色入口读当前偏航，服务端角色覆写 player() 后也能直接读到真实朝向。
+        return player().getYRot();
     }
 
     /**
@@ -101,8 +141,9 @@ public interface PlayerContext {
      * 持续使用动作靠它认出按住被原版松开了：视线离开方块、使用到期或按住投影断掉时原版自己松手。
      */
     default boolean usingItem() {
-        LocalPlayer player = localPlayer();
-        return player != null && player.isUsingItem();
+        // 通过双端角色入口检查使用状态，客户端默认走 localPlayer()，服务端角色走自身实体。
+        Player current = player();
+        return current != null && current.isUsingItem();
     }
 
     /**
@@ -110,8 +151,9 @@ public interface PlayerContext {
      * 控制循环每刻推进前先看这里：死了就不再插生存需求的临时任务、不推进任务，等重生。
      */
     default boolean isDeadOrDying() {
-        LocalPlayer player = localPlayer();
-        return player != null && player.isDeadOrDying();
+        // 通过双端角色入口检查死亡状态，保证服务端角色与客户端角色共用同一条停摆判断。
+        Player current = player();
+        return current != null && current.isDeadOrDying();
     }
 
     /**

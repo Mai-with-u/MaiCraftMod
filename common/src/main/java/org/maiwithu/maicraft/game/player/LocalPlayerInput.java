@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.Minecraft;
@@ -281,7 +282,7 @@ public final class LocalPlayerInput implements PlayerInput {
     }
 
     @Override
-    public void halt(LocalPlayer player) {
+    public void halt(Player player) {
         // 交互在出手前定住身位：修订号用实现内部掌握的本刻编号，调用方不需要知道。
         // 控制权不在自动化手上时没有东西可停，也不该把交互流程炸掉，安静返回。
         if (!automationOwnsControls()) return;
@@ -299,7 +300,7 @@ public final class LocalPlayerInput implements PlayerInput {
     }
 
     @Override
-    public void lookAt(LocalPlayer player, Vec3 point) {
+    public void lookAt(Player player, Vec3 point) {
         // 镜头转向世界坐标里的一个点：按眼位换算偏航与俯仰，走本刻的交互瞄准通道——像真人一样
         // 平滑转过去，不闪现；调用方等真实视线到位（aimReady、AimCheck.settled）再出手。
         // 瞬转只留给紧急情况（落地救援那类），另走 requestImmediateLook。

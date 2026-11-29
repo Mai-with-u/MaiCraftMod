@@ -2,8 +2,8 @@
 package org.maiwithu.maicraft.game.player;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -25,7 +25,7 @@ public final class InputDriver {
     }
 
     // 朝目标的水平方向转头并按前进；这里不寻路，也不检查前面能否通过。
-    public void stepToward(LocalPlayer player, Vec3 target, boolean sprint) {
+    public void stepToward(Player player, Vec3 target, boolean sprint) {
         Vec3 delta = target.subtract(player.getEyePosition());
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90.0f;
         look(player, yaw, 12.0f);
@@ -34,7 +34,7 @@ public final class InputDriver {
 
     // 从眼睛到目标点算出左右、上下两个角度，再交给角色输入转头。
     // 坐在会旋转的载具上时，世界方向与相机方向差一个载具转角；那部分补偿属于对应的联动模组适配，不在这里做。
-    public void lookAt(LocalPlayer player, Vec3 point) {
+    public void lookAt(Player player, Vec3 point) {
         Vec3 delta = point.subtract(player.getEyePosition());
         double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90.0f;
@@ -42,20 +42,20 @@ public final class InputDriver {
         look(player, yaw, pitch);
     }
 
-    public void look(LocalPlayer player, float yaw, float pitch) {
+    public void look(Player player, float yaw, float pitch) {
         PlayerContext context = context(player);
         if (context == null) return;
-        context.input().requestLook(yaw, pitch, context.clientTick());
+        context.input().requestLook(yaw, pitch, context.gameTick());
     }
 
     /** 路线朝向只作为本刻背景视角，不能覆盖攻击、放置或落地救援已经申请的准星方向。 */
-    public void lookForNavigation(LocalPlayer player, float yaw, float pitch) {
+    public void lookForNavigation(Player player, float yaw, float pitch) {
         PlayerContext context = context(player);
-        if (context != null) context.input().requestNavigationLook(yaw, pitch, context.clientTick());
+        if (context != null) context.input().requestNavigationLook(yaw, pitch, context.gameTick());
     }
 
     // 给本刻已有的移动指令加上跳跃，不清掉同刻的前进或潜行。
-    public void jump(LocalPlayer player) {
+    public void jump(Player player) {
         PlayerContext context = context(player);
         if (context == null) return;
         TickCommand command = commandOf(context);
@@ -64,7 +64,7 @@ public final class InputDriver {
     }
 
     // 改变本刻潜行状态，同时重新判断这种状态下能否疾跑。
-    public void sneak(LocalPlayer player, boolean on) {
+    public void sneak(Player player, boolean on) {
         PlayerContext context = context(player);
         if (context == null) return;
         TickCommand command = commandOf(context);
@@ -73,15 +73,15 @@ public final class InputDriver {
         command.flush();
     }
 
-    public void steerVehicle(LocalPlayer player, Vec3 target) {
+    public void steerVehicle(Player player, Vec3 target) {
         stepToward(player, target, false);
     }
 
-    public void haltVehicle(LocalPlayer player) {
+    public void haltVehicle(Player player) {
         halt(player);
     }
 
-    public void halt(LocalPlayer player) {
+    public void halt(Player player) {
         // 取消请求可能到达于两个角色刻之间。松开已有的输入不需要本刻的交互机会；
         // 若强制要求完整上下文，普通取消会抛错并误报移动效果不确定。
         if (boundary.activeContext().isEmpty()) {
@@ -103,7 +103,7 @@ public final class InputDriver {
 
     // 用完整的一组要求覆盖本刻按键；越界的前后、左右数值压到 -1～1。
     public void applyMovement(
-            LocalPlayer player,
+            Player player,
             float requestedForward,
             float requestedStrafe,
             boolean requestedJump,
@@ -113,12 +113,12 @@ public final class InputDriver {
     }
 
     /** 已由路线朝向定义的按键一路保留这一依据；随后追加跳跃或潜行也不能误改为镜头相对移动。 */
-    public void applyNavigationMovement(LocalPlayer player, float forward, float strafe,
+    public void applyNavigationMovement(Player player, float forward, float strafe,
                                         boolean jump, boolean sneak, boolean sprint) {
         applyMovement(player, forward, strafe, jump, sneak, sprint, true);
     }
 
-    private void applyMovement(LocalPlayer player, float requestedForward, float requestedStrafe,
+    private void applyMovement(Player player, float requestedForward, float requestedStrafe,
                                boolean requestedJump, boolean requestedSneak, boolean requestedSprint,
                                boolean relativeToNavigation) {
         PlayerContext context = context(player);
@@ -138,17 +138,18 @@ public final class InputDriver {
         return requested && (!sneak || inWater);
     }
 
-    private PlayerContext context(LocalPlayer player) {
+    private PlayerContext context(Player player) {
+        // 经双端角色入口核对是否为本刻控制中的同一具角色，避免旧玩家对象写入当刻输入。
         return boundary.activeContext()
-                .filter(context -> context.localPlayer() == player)
+                .filter(context -> context.player() == player)
                 .filter(context -> context.input().automationOwnsControls())
                 .orElse(null);
     }
 
     // 取出本刻累积中的按键组；换了刻就先清成全松键。
     private TickCommand commandOf(PlayerContext context) {
-        if (accumulating == null || commandTick != context.clientTick()) {
-            commandTick = context.clientTick();
+        if (accumulating == null || commandTick != context.gameTick()) {
+            commandTick = context.gameTick();
             accumulating = new TickCommand();
             accumulating.reset(context);
         }
@@ -178,9 +179,9 @@ public final class InputDriver {
         void flush() {
             var movement = new PlayerInput.Movement(forward, strafe, jumping, sneaking, sprinting);
             if (navigationRelative) {
-                context.input().applyNavigationMovement(movement, context.clientTick());
+                context.input().applyNavigationMovement(movement, context.gameTick());
             } else {
-                context.input().applyMovement(movement, context.clientTick());
+                context.input().applyMovement(movement, context.gameTick());
             }
         }
     }

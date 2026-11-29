@@ -16,6 +16,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
@@ -249,11 +250,11 @@ public final class DimensionFakes {
 
         @Override public void releaseAll() {}
 
-        @Override public void lookAt(LocalPlayer player, Vec3 point) {
+        @Override public void lookAt(Player player, Vec3 point) {
             lookedAt = new Vec3Like(point.x, point.y, point.z);
         }
 
-        @Override public void halt(LocalPlayer player) {
+        @Override public void halt(Player player) {
             halts++;
         }
 

@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
  * @param requiredMods  需要的联动模组；全部装了才可用
  * @param knowledgeUris 相关知识条目的 URI
  * @param listing       是否出现在默认的能力列表里
+ * @param runtimeSide   支持的运行环境（默认 {@link RuntimeSide#BOTH}，仅客户端能力标为 {@link RuntimeSide#CLIENT_ONLY}）
  */
 public record AbilitySpec(
         String id,
@@ -35,7 +36,8 @@ public record AbilitySpec(
         ExecutionMode mode,
         Set<RequiredMod> requiredMods,
         List<String> knowledgeUris,
-        Listing listing) {
+        Listing listing,
+        RuntimeSide runtimeSide) {
 
     private static final Pattern ID = Pattern.compile(Pattern.quote(ModIdentity.MOD_ID) + ":[a-z][a-z0-9_]*");
 
@@ -46,6 +48,7 @@ public record AbilitySpec(
         Objects.requireNonNull(paramSpecs, "paramSpecs");
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(listing, "listing");
+        Objects.requireNonNull(runtimeSide, "runtimeSide");
         if (!ID.matcher(id).matches()) {
             throw new IllegalArgumentException("能力 ID 应形如 " + ModIdentity.MOD_ID + ":小写名：" + id);
         }
@@ -53,6 +56,21 @@ public record AbilitySpec(
         targets = targets == null ? Set.of() : Set.copyOf(targets);
         requiredMods = requiredMods == null ? Set.of() : Set.copyOf(requiredMods);
         knowledgeUris = knowledgeUris == null ? List.of() : List.copyOf(knowledgeUris);
+    }
+
+    /** 兼容入口：未显式声明运行环境的能力默认标记为双端通用，客户端与纯服务端模式均可启用。 */
+    public AbilitySpec(
+            String id,
+            String summary,
+            AbilityDoc doc,
+            ParamSpecs paramSpecs,
+            Set<TargetKind> targets,
+            ExecutionMode mode,
+            Set<RequiredMod> requiredMods,
+            List<String> knowledgeUris,
+            Listing listing) {
+        // 默认按双端通用能力登记，避免已有全部能力构造点改动，并确保新增能力天然兼容双端。
+        this(id, summary, doc, paramSpecs, targets, mode, requiredMods, knowledgeUris, listing, RuntimeSide.BOTH);
     }
 
     /** 能力名（去掉命名空间），例如 sleep；能力说明的资源文件按它命名。 */

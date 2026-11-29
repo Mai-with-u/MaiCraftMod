@@ -10,6 +10,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.interaction.BlockBreaking;
@@ -133,8 +134,8 @@ public final class SurvivalFakes {
             }
             @Override public void clearLook() {}
             @Override public void releaseAll() {}
-            @Override public void halt(LocalPlayer player) {}
-            @Override public void lookAt(LocalPlayer player, Vec3 point) {}
+            @Override public void halt(Player player) {}
+            @Override public void lookAt(Player player, Vec3 point) {}
         }
     }
 

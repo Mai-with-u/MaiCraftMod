@@ -18,6 +18,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -122,8 +123,8 @@ class EatTaskTest {
                 @Override public void requestLook(float yaw, float pitch, long requestTick) {}
                 @Override public void clearLook() {}
                 @Override public void releaseAll() {}
-                @Override public void lookAt(LocalPlayer player, Vec3 point) {}
-                @Override public void halt(LocalPlayer player) {}
+                @Override public void lookAt(Player player, Vec3 point) {}
+                @Override public void halt(Player player) {}
             };
         }
         @Override public InteractionSender interactionSender() { return sender; }

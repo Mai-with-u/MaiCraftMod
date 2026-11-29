@@ -15,6 +15,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
@@ -91,8 +92,8 @@ final class InteractionTestFakes {
         @Override public void alignLook(float yaw, float pitch, long requestTick) { alignLookCalls++; }
         @Override public void clearLook() {}
         @Override public void releaseAll() {}
-        @Override public void lookAt(LocalPlayer player, Vec3 point) { lookRequests.add(point); }
-        @Override public void halt(LocalPlayer player) { haltCalls++; }
+        @Override public void lookAt(Player player, Vec3 point) { lookRequests.add(point); }
+        @Override public void halt(Player player) { haltCalls++; }
     }
 
     /** 第一人称现场替身：视线跟着最后一次转头请求走；方块状态默认未加载（读不到）。 */

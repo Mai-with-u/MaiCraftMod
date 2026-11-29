@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.player;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 角色的移动与视角输入入口：所有走路、按键、转头指令都通过它写进同一个本地玩家。
+ * 角色的移动与视角输入入口：所有走路、按键、转头指令都通过它写进同一个角色。
  *
  * <p>动作必须每刻续发：下一刻没有重新发出，输入就自动松开，旧任务残留的指令不会一直生效。
  * 主动作本刻占用准星时，随行的小动作（例如补光）只能通过辅助瞄准通道借用，不能抢主线。
@@ -140,16 +140,16 @@ public interface PlayerInput {
     /** 立即清空自动注入的移动与按键信号；停止输入本身不发送交互包。 */
     void releaseAll();
 
-    // ---- 交互侧的便捷入口：交互与容器界面在出手前定住身位、对准目标时使用。----
+    // 交互侧的便捷入口：交互与容器界面在出手前定住身位、对准目标时使用；参数取双端玩家基类，两端实现共用同一份签名。
 
-    /** 把镜头转向世界坐标里的一个点：实现按眼位换算偏航与俯仰，走本刻立即瞄准通道。 */
-    void lookAt(LocalPlayer player, Vec3 point);
+    /** 把镜头转向世界坐标里的一个点：实现按眼位换算偏航与俯仰，走本刻瞄准通道。 */
+    void lookAt(Player player, Vec3 point);
 
     /** 本刻把移动按键落成"停住"；实现按当前刻的修订号落，调用方不需要知道修订号。 */
-    void halt(LocalPlayer player);
+    void halt(Player player);
 
     /** 松开全部按键（含使用、攻击与视角保持），把身体交回给下一个动作或玩家。 */
-    default void releaseAll(LocalPlayer player) {
+    default void releaseAll(Player player) {
         releaseAll();
     }
 }

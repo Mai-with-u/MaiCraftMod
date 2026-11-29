@@ -4,6 +4,8 @@ package org.maiwithu.maicraft.game.player;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.game.ClientHooks;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
@@ -52,8 +54,12 @@ final class DefaultPlayerContext implements PlayerContext {
     }
 
     @Override public LocalPlayer localPlayer() { return player; }
+    // 双端通用入口在客户端实现中直接交出当刻本地玩家、客户端世界、网络连接与刻号。
+    @Override public Player player() { return player; }
     @Override public ClientLevel level() { return level; }
+    @Override public Level gameLevel() { return level; }
     @Override public ClientPacketListener connection() { return connection; }
+    @Override public Object sessionToken() { return connection; }
     @Override public PlayerInput input() { return owner.input(); }
     @Override public long respawns() { return owner.respawns(); }
     // 背包发来没有由控制边界按身体记账：这具身体自己的那一包到了才算，旧身体收到过不算。
@@ -63,6 +69,7 @@ final class DefaultPlayerContext implements PlayerContext {
     @Override public MenuActions menuActions() { return menuActions; }
     @Override public BackpackView backpack() { return backpack; }
     @Override public long clientTick() { return tickRevision; }
+    @Override public long gameTick() { return tickRevision; }
     @Override public boolean isCurrent() { return owner.isCurrent(this); }
 
     /** 这一刻开始时自动化是否拥有控制权、且上下文仍属于本刻；按住使用键的投影续期只看这个，不占用交互机会。 */
