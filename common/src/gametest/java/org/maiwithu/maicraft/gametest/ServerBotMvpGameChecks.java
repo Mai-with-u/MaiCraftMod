@@ -92,13 +92,18 @@ public final class ServerBotMvpGameChecks {
         }
 
         AtomicBoolean finished = new AtomicBoolean(false);
+        AtomicBoolean pendingSuccess = new AtomicBoolean(false);
         AtomicReference<String> pendingFailure = new AtomicReference<>();
         // 测试现场独立于默认启动实例，需每刻驱动世界作用域刷新场景、排空 MCP 队列并推进任务；
-        // 异步回调里的失败也在此处由 GameTest 框架栈帧抛出，确保当刻立即失败而不干等超时。
+        // 异步回调里的成功与失败均在此处由 GameTest 框架栈帧提交，避免多批次 GameTestRunner 漏收非刻内完成通知。
         helper.onEachTick(() -> {
             String error = pendingFailure.getAndSet(null);
             if (error != null) {
                 helper.fail(error);
+                return;
+            }
+            if (pendingSuccess.compareAndSet(true, false)) {
+                helper.succeed();
                 return;
             }
             if (!finished.get()) {
@@ -113,7 +118,7 @@ public final class ServerBotMvpGameChecks {
                 }
             }
         });
-        new MvpRun(helper, level, server, botUuid, tempConfigDir, runtime, finished, pendingFailure).start();
+        new MvpRun(helper, level, server, botUuid, tempConfigDir, runtime, finished, pendingSuccess, pendingFailure).start();
     }
 
     private static void cleanup(ServerBotRuntime runtime, Path tempConfigDir) {
@@ -144,6 +149,7 @@ public final class ServerBotMvpGameChecks {
         private final Path tempConfigDir;
         private final ServerBotRuntime runtime;
         private final AtomicBoolean finished;
+        private final AtomicBoolean pendingSuccess;
         private final AtomicReference<String> pendingFailure;
         private final HttpClient http = HttpClient.newHttpClient();
         private final String baseUrl;
@@ -152,7 +158,7 @@ public final class ServerBotMvpGameChecks {
 
         private MvpRun(GameTestHelper helper, ServerLevel level, MinecraftServer server, UUID botUuid,
                        Path tempConfigDir, ServerBotRuntime runtime, AtomicBoolean finished,
-                       AtomicReference<String> pendingFailure) {
+                       AtomicBoolean pendingSuccess, AtomicReference<String> pendingFailure) {
             this.helper = helper;
             this.level = level;
             this.server = server;
@@ -160,6 +166,7 @@ public final class ServerBotMvpGameChecks {
             this.tempConfigDir = tempConfigDir;
             this.runtime = runtime;
             this.finished = finished;
+            this.pendingSuccess = pendingSuccess;
             this.pendingFailure = pendingFailure;
             this.baseUrl = "http://127.0.0.1:" + runtime.listeningSocketNumber();
         }
@@ -276,9 +283,11 @@ public final class ServerBotMvpGameChecks {
             ServerBotPlayer bot = requireBot();
             if (bot == null) return;
             // GameTestServer 默认以创造模式生成玩家，切到生存模式以真实检验进食耗料与恢复饱食度。
+            // 饱食度设到 14：熟牛排回复 8 点（14 + 8 > 20），不会在异步 HTTP 下达 eat 前触发空闲态 HungerNeed 提前自吃，
+            // 同时仍低于满食度 20，可真实检验手动 execute(eat) 消耗 1 块熟牛排并提升饱食度。
             bot.setGameMode(GameType.SURVIVAL);
             bot.getInventory().clearContent();
-            bot.getFoodData().setFoodLevel(10);
+            bot.getFoodData().setFoodLevel(14);
             bot.getFoodData().setSaturation(0.0F);
             bot.getInventory().setItem(0, new ItemStack(Items.COOKED_BEEF, 2));
 
@@ -288,7 +297,7 @@ public final class ServerBotMvpGameChecks {
                 if (afterEat == null) return;
                 int beefLeft = afterEat.getInventory().countItem(Items.COOKED_BEEF);
                 int foodLevel = afterEat.getFoodData().getFoodLevel();
-                if (beefLeft != 1 || foodLevel <= 10) {
+                if (beefLeft != 1 || foodLevel <= 14) {
                     fail("进食后牛排数量或饱食度未如实变化：beefLeft=" + beefLeft + " foodLevel=" + foodLevel);
                     return;
                 }
@@ -436,7 +445,7 @@ public final class ServerBotMvpGameChecks {
             }
             if (finished.compareAndSet(false, true)) {
                 cleanup(runtime, tempConfigDir);
-                helper.succeed();
+                pendingSuccess.set(true);
             }
         }
 
