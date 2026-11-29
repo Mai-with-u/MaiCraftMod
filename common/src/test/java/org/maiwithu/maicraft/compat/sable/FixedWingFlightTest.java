@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -130,5 +131,30 @@ class FixedWingFlightTest {
                 ship, "+z", onRunway, new Vec3(0, 64, 1500), 100, false);
         assertTrue(flight.fly(ISLAND, new FixedWingPilot.Attitude(0, 0), onRunway, 1).isEmpty());
         assertEquals(15, flight.throttles().get(new BlockPos(0, 1, 1)));
+    }
+
+    @Test
+    void 固定翼舵轮控偏航与油门拉杆混用输出连续转向角() {
+        BlockPos powerLever = new BlockPos(0, 1, 1);
+        BlockPos wheelPos = new BlockPos(0, 1, 2);
+        SableStructures.Pose pose = turnedAbout(new Vec3(0, 1, 0), 0);
+        SableStructures.Structure ship = new SableStructures.Structure("plane", "", new AABB(0, 0, 0, 5, 2, 11), pose, pose,
+                new BlockPos(0, 0, 0), new BlockPos(4, 1, 10), true, new BlockPos(0, 0, 0));
+        // 空中巡航朝南（+z），目的地在西侧（-x），应产生向右偏航需求并通过舵轮输出非零正角度。
+        PilotSample cruise = flying(0, new Vec3(0, 120, 0));
+        FixedWingFlight flight = new FixedWingFlight(
+                Map.of(),
+                Map.of("power", powerLever),
+                Map.of("yaw_left", new SteeringWheelOutputs.Binding(wheelPos, SteeringWheelControls.Side.LEFT),
+                        "yaw_right", new SteeringWheelOutputs.Binding(wheelPos, SteeringWheelControls.Side.RIGHT)),
+                Map.of("power", "油门:0,1,1", "yaw_left", "舵轮:0,1,2:左", "yaw_right", "舵轮:0,1,2:右"),
+                ship, "+z", cruise, new Vec3(-300, 64, 300), 120, false);
+        SteeringWheelOutputs.WheelSpec spec = new SteeringWheelOutputs.WheelSpec(Direction.NORTH, 180);
+        flight.fly(SEA, new FixedWingPilot.Attitude(0, 0), cruise, 1, pos -> spec);
+        assertTrue(flight.wheels().containsKey(wheelPos), "偏航时应向舵轮输出连续转向角");
+        assertTrue(flight.wheels().get(wheelPos) > 0f, "NORTH 朝向右打舵应输出正角度，实际：" + flight.wheels().get(wheelPos));
+        flight.resetThrottles();
+        flight.fly(SEA, new FixedWingPilot.Attitude(0, 0), cruise, 2, pos -> spec);
+        assertTrue(flight.wheels().containsKey(wheelPos), "resetThrottles 后应清空舵轮节流并允许下一刻立即再发");
     }
 }

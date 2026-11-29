@@ -134,7 +134,60 @@ class VehicleReadingTest {
         assertEquals(1, zeroInput.receivers());
         assertEquals("power", zeroInput.role());
         assertTrue(zeroInput.basis().contains("当前 0/15 档") && fullInput.basis().contains("当前 15/15 档"));
-        assertTrue(atZero.note().contains("舵轮还不会读回路，也开不了"), atZero.note());
+        assertFalse(atZero.note().contains("舵轮还不会"), atZero.note());
+        assertTrue(atZero.controls().stream().anyMatch(item -> item.control().equals("舵轮:-1,1,0:左")));
+        assertTrue(atZero.controls().stream().anyMatch(item -> item.control().equals("舵轮:-1,1,0:右")));
+    }
+
+    @Test
+    void 舵轮两跳回路拆左右两路_自驱握持不误判成他驱() {
+        BlockPos wheel = ORIGIN.offset(0, 1, -1);
+        BlockPos seat = ORIGIN.offset(0, 1, 0);
+        BlockPos shaft = wheel.below();
+        BlockPos wheelMount = shaft.below();
+        BlockState wheelState = Blocks.FURNACE.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        Map<BlockPos, BlockState> states = Map.of(wheel, wheelState);
+        Map<BlockPos, String> ids = Map.of(
+                wheel, StructureGeometry.STEERING_WHEEL,
+                shaft, "create:shaft",
+                wheelMount, "offroad:wheel_mount");
+        StructureGeometry.Scan scan = new StructureGeometry.Scan(true, List.of(new AABB(ORIGIN)), 6,
+                List.of(seat),
+                List.of(new StructureGeometry.Part(wheel, StructureGeometry.STEERING_WHEEL),
+                        new StructureGeometry.Part(wheelMount, "offroad:wheel_mount")),
+                List.of(ORIGIN), Map.of(), List.of());
+
+        SimulatedParts.WheelState heldState = new SimulatedParts.WheelState(45f, 45f, 180, true, Direction.NORTH, true);
+        // 本机自己正在握持舵轮（即使没坐驾驶座），driving 必须报 self，绝不能误判成 other。
+        VehicleReading.ReadSource selfHeld = new VehicleReading.ReadSource(
+                pos -> states.getOrDefault(pos, Blocks.AIR.defaultBlockState()),
+                ids::get, (t, r) -> List.of(), t -> false, pos -> null, (tx, r) -> null,
+                null, cell -> false, cell -> 0.0,
+                pos -> pos.equals(wheel) ? heldState : null,
+                pos -> pos.equals(wheel));
+        VehicleReader.View selfView = VehicleReading.buildView(ship(), scan, selfHeld);
+        assertEquals("car", selfView.kind());
+        assertTrue(selfView.seats().getFirst().driver(), "座位够得着舵轮应标为驾驶座");
+        assertEquals("self", selfView.state().driving());
+        assertEquals(2, selfView.controls().size());
+        VehicleReader.Input left = selfView.controls().get(0);
+        VehicleReader.Input right = selfView.controls().get(1);
+        assertEquals("舵轮:0,1,-1:左", left.control());
+        assertEquals("steer_left", left.role());
+        assertEquals("传动轴", left.frequency());
+        assertTrue(left.basis().contains("负角") && left.basis().contains("当前 45° / 上限 ±180°"), left.basis());
+        assertEquals("舵轮:0,1,-1:右", right.control());
+        assertEquals("steer_right", right.role());
+
+        // 别人握持舵轮且本机没坐驾驶座时，才判为 other。
+        VehicleReading.ReadSource otherHeld = new VehicleReading.ReadSource(
+                pos -> states.getOrDefault(pos, Blocks.AIR.defaultBlockState()),
+                ids::get, (t, r) -> List.of(), t -> false, pos -> null, (tx, r) -> null,
+                null, cell -> false, cell -> 0.0,
+                pos -> pos.equals(wheel) ? heldState : null,
+                pos -> false);
+        assertEquals("other", VehicleReading.buildView(ship(), scan, otherHeld).state().driving());
     }
 
     @Test

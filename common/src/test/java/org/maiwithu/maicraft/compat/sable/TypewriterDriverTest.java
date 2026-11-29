@@ -17,6 +17,7 @@ import java.util.UUID;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -165,6 +166,74 @@ class TypewriterDriverTest {
         Map<BlockPos, Integer> zeroed = new LinkedHashMap<>();
         TypewriterDrive.zeroActiveThrottles(List.of(nonZero, alreadyZero, nonZero), initial::get, zeroed::put);
         assertEquals(Map.of(nonZero, 0), zeroed, "只应把发车前非零的受控拉杆拉回 0 档，且重复坐标不发两次");
+    }
+
+    @Test
+    void 舵轮独立选座与试测规划及复位跟踪和发车前归零() {
+        BlockPos wheel = ORIGIN.offset(0, 1, -1);
+        BlockPos seat = ORIGIN.offset(0, 1, 0);
+        StructureGeometry.Scan scan = new StructureGeometry.Scan(true, List.of(), 4, List.of(seat),
+                List.of(new StructureGeometry.Part(wheel, StructureGeometry.STEERING_WHEEL)),
+                List.of(ORIGIN), Map.of(), List.of());
+
+        Optional<TypewriterDriver.Station> picked = TypewriterDriver.pickStation(ship(), scan, Vec3.atCenterOf(seat),
+                false, List.of(), List.of(wheel));
+        assertTrue(picked.isPresent());
+        assertEquals(List.of(wheel), picked.get().wheels());
+        assertEquals(seat, picked.get().seat());
+
+        List<TypewriterTrial.Planned> trial = TypewriterDriver.planTrial(
+                List.of(new VehicleDriver.Press("舵轮:左", 20), new VehicleDriver.Press("舵轮:0,1,-1:右", 15)),
+                ORIGIN, List.of(), List.of(wheel));
+        assertEquals(2, trial.size());
+        assertEquals(TypewriterTrial.Kind.STEERING_WHEEL, trial.get(0).kind());
+        assertEquals(SteeringWheelControls.Side.LEFT, trial.get(0).wheelSide());
+        assertEquals("舵轮:0,1,-1:左", trial.get(0).reportedControl());
+        assertEquals("舵轮:0,1,-1:右", trial.get(1).reportedControl());
+
+        // 舵轮复位跟踪：驱动中的舵轮在 releaseSteeringWheels 时归零且 shouldStop=true；已复原的不重复覆写。
+        // 批量下发时：非零角传 shouldStop=false，归零（0f）传 shouldStop=true 释放握持；releaseAll(null) 清理本机握持集合。
+        BlockPos wheel2 = ORIGIN.offset(1, 1, -1);
+        SimulatedCompat compat = offlineCompat();
+        TypewriterDriver.Station station = new TypewriterDriver.Station(null, List.of(), List.of(wheel, wheel2), ORIGIN, seat);
+        TypewriterCockpit cockpit = new TypewriterCockpit(compat, offlineServices(), "ship-1", station,
+                false, List.of(), List.of(wheel, wheel2));
+        List<String> sent = new ArrayList<>();
+        cockpit.applySteeringWheels(Map.of(wheel, 90f), (pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertEquals(List.of(wheel.toShortString() + "=90.0:false"), sent);
+        sent.clear();
+        cockpit.applySteeringWheels(Map.of(wheel, 0f), (pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertEquals(List.of(wheel.toShortString() + "=0.0:true"), sent, "批量下发 0° 必须同时传 shouldStop=true 释放握持");
+        assertTrue(cockpit.released());
+
+        cockpit.setSteeringWheel(wheel, 90f, false, (pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        cockpit.restoreSteeringWheel(wheel, 0f, (pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertTrue(cockpit.released());
+        cockpit.setSteeringWheel(wheel2, -60f, false, (pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertFalse(cockpit.released());
+        sent.clear();
+        cockpit.releaseSteeringWheels((pos, ang, stop) -> sent.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertTrue(cockpit.released());
+        assertEquals(List.of(wheel2.toShortString() + "=0.0:true"), sent);
+
+        // 断线兜底 releaseAll(null) 时同步清理 SimulatedCompat.selfHeldWheels。
+        compat.steeringWheelSet(null, "ship-1", wheel2, 45f, false);
+        assertTrue(compat.steeringWheelHeldBySelf(wheel2));
+        cockpit.setSteeringWheel(wheel2, 45f, false, (pos, ang, stop) -> {});
+        cockpit.releaseAll(null);
+        assertFalse(compat.steeringWheelHeldBySelf(wheel2), "断线兜底 releaseAll(null) 应同步清除本机握持记录");
+        assertTrue(cockpit.released());
+
+        // 发车前非零舵轮自动归零释放，已归零未握持的不重发。
+        SimulatedParts.WheelState offCenter = new SimulatedParts.WheelState(45f, 45f, 180, false,
+                Direction.NORTH, true);
+        SimulatedParts.WheelState centered = new SimulatedParts.WheelState(0f, 0f, 180, false,
+                Direction.NORTH, true);
+        List<String> preZeroed = new ArrayList<>();
+        TypewriterDrive.zeroActiveWheels(List.of(wheel, wheel2, wheel),
+                pos -> pos.equals(wheel) ? offCenter : centered,
+                (pos, ang, stop) -> preZeroed.add(pos.toShortString() + "=" + ang + ":" + stop));
+        assertEquals(List.of(wheel.toShortString() + "=0.0:true"), preZeroed);
     }
 
     private static SimulatedCompat offlineCompat() {

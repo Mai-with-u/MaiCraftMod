@@ -173,9 +173,44 @@ class MachineConfigureOnStructureTest {
         assertTrue(VehicleControlsTask.controlsKey("油门拉杆"));
         assertTrue(VehicleControlsTask.controlsKey("throttle"));
         assertTrue(VehicleControlsTask.controlsKey("油门:0,1,-2"));
+        assertTrue(VehicleControlsTask.controlsKey("舵轮:左"));
+        assertTrue(VehicleControlsTask.controlsKey("舵轮:0,1,-2:右"));
         assertTrue(VehicleControlsTask.controlsKey(" forward "));
         assertFalse(VehicleControlsTask.controlsKey("key.W"));
         assertFalse(VehicleControlsTask.controlsKey("signal"));
+        assertFalse(VehicleControlsTask.controlsKey("angle"));
+        assertFalse(VehicleControlsTask.controlsKey("angle_limit"));
+    }
+
+    @Test
+    void 操纵表舵轮简写单台自动归一化_多台报错列出规范名(@TempDir Path dir) {
+        VehicleControls controls = new VehicleControls(new DocumentStore(dir.resolve("world.db")), "w");
+        VehicleReader singleReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "car", true, List.of(),
+                        List.of(new VehicleReader.Input("舵轮:0,1,-2:左", "传动轴", 0, List.of(), "steer_left", ""),
+                                new VehicleReader.Input("舵轮:0,1,-2:右", "传动轴", 0, List.of(), "steer_right", "")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles singleVehicles = new MachineVehicles(List.of(singleReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision decision = VehicleControlsTask.decide("s1",
+                Map.of("舵轮:左", "steer_right", "舵轮: 0, 1, -2 : right", "steer_left"), singleVehicles);
+        assertTrue(decision instanceof StepDecision.Run);
+        VehicleControlsTask.Input input = (VehicleControlsTask.Input) ((StepDecision.Run) decision).input();
+        assertEquals(Map.of("舵轮:0,1,-2:左", "steer_right", "舵轮:0,1,-2:右", "steer_left"), input.roles());
+
+        VehicleReader multiReader = id -> Optional.of(
+                new VehicleReader.View(id, "", "car", true, List.of(),
+                        List.of(new VehicleReader.Input("舵轮:0,1,-2:左", "传动轴", 0, List.of(), "steer_left", ""),
+                                new VehicleReader.Input("舵轮:2,1,-2:左", "传动轴", 0, List.of(), "steer_left", "")),
+                        new VehicleReader.State(false, 0, 0, 0, 0, "grounded", ""), ""));
+        MachineVehicles multiVehicles = new MachineVehicles(List.of(multiReader), controls,
+                id -> Optional.of("ship-1"), List.of(), id -> Optional.empty(), List.of());
+        StepDecision rejected = VehicleControlsTask.decide("s1", Map.of("wheel:left", "steer_left"), multiVehicles);
+        assertTrue(rejected instanceof StepDecision.Finish);
+        Problem problem = ((StepDecision.Finish) rejected).result().problem();
+        assertEquals(Problem.Kind.INVALID_PARAMETER, problem.kind());
+        assertTrue(problem.message().contains("舵轮:0,1,-2:左") && problem.message().contains("舵轮:2,1,-2:左"),
+                problem.message());
     }
 
     @Test
