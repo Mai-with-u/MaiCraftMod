@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.server.bot;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FilterMask;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.SignedMessageBody;
+import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 服务端角色协议监听端与环回连接的离线测试：验证系统聊天、玩家聊天与动作栏三类下行包的拦截分派，
+ * 以及无关渲染/保活包与环回连接关闭的安全吞掉行为。
+ */
+class ServerBotPacketListenerTest {
+
+    @Test
+    void dispatchesSystemChatPlayerChatAndActionBarPackets() {
+        List<String> received = new ArrayList<>();
+        ServerBotPacketListener.FeedbackSink sink = new ServerBotPacketListener.FeedbackSink() {
+            @Override
+            public void onSystemChat(Component content, boolean overlay) {
+                received.add((overlay ? "overlay:" : "system:") + content.getString());
+            }
+
+            @Override
+            public void onPlayerChat(UUID sender, Component content) {
+                received.add("player:" + sender + ":" + content.getString());
+            }
+
+            @Override
+            public void onActionBar(Component text) {
+                received.add("actionbar:" + text.getString());
+            }
+        };
+
+        assertTrue(ServerBotPacketListener.dispatchFeedback(
+                new ClientboundSystemChatPacket(Component.literal("世界公告"), false), sink));
+        assertTrue(ServerBotPacketListener.dispatchFeedback(
+                new ClientboundSystemChatPacket(Component.literal("你只能在夜间或雷暴中入眠"), true), sink));
+
+        UUID alice = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        SignedMessageBody.Packed signed = new SignedMessageBody.Packed(
+                "原始签名正文", Instant.EPOCH, 0L, LastSeenMessages.Packed.EMPTY);
+        // 有未签名装饰文本时优先回传未签名内容。
+        assertTrue(ServerBotPacketListener.dispatchFeedback(
+                new ClientboundPlayerChatPacket(alice, 0, null, signed,
+                        Component.literal("装饰后的玩家聊天"), FilterMask.PASS_THROUGH, null), sink));
+        // 未签名内容为空时回退到签名正文里的原始文本。
+        assertTrue(ServerBotPacketListener.dispatchFeedback(
+                new ClientboundPlayerChatPacket(alice, 1, null, signed,
+                        null, FilterMask.PASS_THROUGH, null), sink));
+
+        assertTrue(ServerBotPacketListener.dispatchFeedback(
+                new ClientboundSetActionBarTextPacket(Component.literal("动作栏拒绝提示")), sink));
+
+        // 无关下行包返回 false 并被安全吞掉，不触发任何回调。
+        assertFalse(ServerBotPacketListener.dispatchFeedback(new ClientboundKeepAlivePacket(42L), sink));
+        assertFalse(ServerBotPacketListener.dispatchFeedback(null, sink));
+
+        assertEquals(List.of(
+                "system:世界公告",
+                "overlay:你只能在夜间或雷暴中入眠",
+                "player:" + alice + ":装饰后的玩家聊天",
+                "player:" + alice + ":原始签名正文",
+                "actionbar:动作栏拒绝提示"
+        ), received);
+    }
+
+    @Test
+    void loopbackConnectionSwallowsOutboundPacketsAndClosesSafely() {
+        ServerBotConnection connection = new ServerBotConnection();
+        assertTrue(connection.isConnected());
+        assertTrue(connection.isMemoryConnection());
+        assertFalse(connection.isClosed());
+        assertEquals("server-bot", connection.getLoggableAddress(true));
+
+        connection.send(new ClientboundKeepAlivePacket(1L));
+        connection.send(new ClientboundKeepAlivePacket(2L), null);
+        connection.send(new ClientboundKeepAlivePacket(3L), null, true);
+        connection.flushChannel();
+        connection.tick();
+        connection.setReadOnly();
+        connection.handleDisconnection();
+
+        connection.disconnect(Component.literal("normal_sleep"));
+        assertTrue(connection.isClosed());
+        assertFalse(connection.isConnected());
+        // 重复关闭必须幂等且不抛出异常。
+        connection.disconnect(Component.literal("second_close"));
+        assertTrue(connection.isClosed());
+    }
+}
