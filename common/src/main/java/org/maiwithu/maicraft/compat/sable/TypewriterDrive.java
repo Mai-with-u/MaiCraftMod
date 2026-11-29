@@ -2,7 +2,10 @@
 package org.maiwithu.maicraft.compat.sable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -10,6 +13,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -68,6 +73,9 @@ final class TypewriterDrive implements VehicleDriver.Run {
     private final PlayerServices services;
     private final VehicleDriver.DriveRequest request;
     private final TypewriterCockpit cockpit;
+    private final boolean hasTypewriter;
+    private final Map<String, BlockPos> throttleRoles;
+    private final String throttleProblem;
     private final boolean airship;
     private final boolean car;
     private final List<String> notes = new ArrayList<>();
@@ -76,6 +84,7 @@ final class TypewriterDrive implements VehicleDriver.Run {
     private long stepStart = Long.MIN_VALUE;
     private long deadline;
     private KeyMixer mixer;
+    private ThrottleOutputs throttleOutputs;
     private Set<Integer> bound;
     private AirshipPilot flying;
     private GroundPilot driving;
@@ -116,7 +125,22 @@ final class TypewriterDrive implements VehicleDriver.Run {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.request = Objects.requireNonNull(request, "request");
-        this.cockpit = new TypewriterCockpit(compat, services, request.structureId(), station);
+        Map<String, BlockPos> throttles = new LinkedHashMap<>();
+        String badThrottle = null;
+        for (Map.Entry<String, String> entry : request.roles().entrySet()) {
+            if (!ThrottleControls.addressed(entry.getValue())) continue;
+            ThrottleControls.Resolution resolved = ThrottleControls.resolve(entry.getValue(), station.origin(),
+                    station.throttles());
+            if (resolved.matched()) throttles.put(entry.getKey(), resolved.pos());
+            else if (badThrottle == null) badThrottle = entry.getKey() + "（" + entry.getValue() + "）：" + resolved.problem();
+        }
+        this.throttleRoles = Map.copyOf(throttles);
+        this.throttleProblem = badThrottle;
+        this.hasTypewriter = station.typewriter() != null;
+        boolean useTypewriter = request.stabilized() != null
+                || request.roles().values().stream().anyMatch(TypewriterKeys::addressed);
+        this.cockpit = new TypewriterCockpit(compat, services, request.structureId(), station,
+                useTypewriter, this.throttleRoles.values());
         // 装了能用的飞行稳定器就按飞行器开（推进器不在认得的名单里时种类可能说不清）。
         this.airship = request.kind().equals("airship") || request.stabilized() != null;
         this.car = request.kind().equals("car");
@@ -144,7 +168,7 @@ final class TypewriterDrive implements VehicleDriver.Run {
         }
         PilotSample sample = sample(level, ship.get(), now);
         if (step != Step.DISCONNECT) {
-            String lost = cockpit.lost(level, player);
+            String lost = cockpit.lost(level, player, ship.get());
             if (lost != null) return stop(level, Problem.of(Problem.Kind.STUCK, lost));
         }
         return switch (step) {
@@ -152,31 +176,36 @@ final class TypewriterDrive implements VehicleDriver.Run {
             case PRIME -> prime(level, now);
             case MOVE -> move(level, ship.get(), sample, now);
             case PARK -> park(sample, now);
-            case HOLD -> hold();
+            case HOLD -> hold(level);
             case DISCONNECT -> disconnect(level, now);
             case PREPARE -> ActionStatus.running();
         };
     }
 
-    // 定这一趟：用飞行稳定器开就把四个方向换成键码，不然把操纵表的输入换成键码，都核对绑着频率；
-    // 飞艇找落点、定巡航高度；按路程给时间。
+    // 定这一趟：用飞行稳定器开就把四个方向换成键码，不然把操纵表拆成无线红石打字机键与油门拉杆两路；
+    // 缺无线红石打字机但操纵表仍指着无线红石打字机键时明确拦截，起步前把处于非零档位的受控油门拉杆拉回 0 档。
     private ActionStatus plan(ClientLevel level, LocalPlayer player, SableStructures.Structure ship, PilotSample sample,
             long now) {
         bound = cockpit.bound(level);
         if (request.stabilized() != null && !keysOnly && flight == null) {
+            if (!hasTypewriter) return fallBack(level, "结构上没有无线红石打字机", now);
             String far = StabilizedFlight.outOfReach(request.stabilized(), ship, player.getEyePosition());
             if (far != null) return fallBack(level, far, now);
             Map<String, Integer> directions = keys(request.stabilized().directions());
             if (directions == null) return fallBack(level, "线速度耦合器 " + unbound + " 没绑频率", now);
+            if (directions.size() != request.stabilized().directions().size()) {
+                return fallBack(level, "线速度耦合器有方向没接到无线红石打字机的键", now);
+            }
             flight = new StabilizedFlight(request.structureId(), request.stabilized(), directions);
         }
         if (flight == null) {
-            Map<String, Integer> keys = keys(request.roles());
-            if (keys == null) {
-                return stop(level, Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "操纵表里 " + unbound + " 没绑频率",
-                        "用 machine_inspect 看这辆现在的 controls，再用 machine_configure 改操纵表"));
-            }
-            mixer = new KeyMixer(keys);
+            Problem missing = checkControlsReady(level);
+            if (missing != null) return stop(level, missing);
+            // 发车前把本来留在非零档位的受控油门拉杆拉回 0 档，防止起步或到点即停时残留旧档位。
+            zeroActiveThrottles(throttleRoles.values(),
+                    lever -> compat.throttleState(level, request.structureId(), lever),
+                    (lever, zero) -> cockpit.setThrottle(level, lever, zero));
+            throttleOutputs.reset();
         }
         // 停下过再接着开：之前那一趟的阶段留着，时间、落点、就地降落都按这一趟重新算。
         if (replan) {
@@ -238,10 +267,54 @@ final class TypewriterDrive implements VehicleDriver.Run {
                 : Math.max(sample.position().y, ground) + 32;
         boolean water = VehicleAttitude.onWater(ship.pose(), compat.scan(level, ship).boxes(),
                 cell -> !level.isLoaded(cell) ? null : !level.getFluidState(cell).isEmpty());
-        Map<String, Integer> keys = keys(request.roles());
-        wing = new FixedWingFlight(keys == null ? Map.of() : keys, request.roles(), ship, request.forward(), sample,
-                new Vec3(request.destination().x, ground, request.destination().z), cruise, water);
+        Map<String, Integer> keys = cockpit.usesTypewriter() ? keys(request.roles()) : Map.of();
+        wing = new FixedWingFlight(keys == null ? Map.of() : keys, throttleRoles, request.roles(), ship, request.forward(),
+                sample, new Vec3(request.destination().x, ground, request.destination().z), cruise, water);
         landing = wing.landing();
+    }
+
+    // 校验非稳定器模式的控制件：缺无线红石打字机但操纵表仍指着无线红石打字机键、油门拉杆对不上、或键没绑频率均拦截，防止盲开。
+    private Problem checkControlsReady(ClientLevel level) {
+        if (throttleProblem != null) {
+            return Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "操纵表里的油门拉杆对不上：" + throttleProblem,
+                    "用 machine_inspect 看这辆现在的 controls，再用 machine_configure 改操纵表");
+        }
+        String noTypewriter = missingTypewriterProblem(request.roles(), hasTypewriter);
+        if (noTypewriter != null) {
+            return Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, noTypewriter,
+                    "装上无线红石打字机，或用 machine_configure 把这些角色改绑到油门拉杆");
+        }
+        Map<String, Integer> keys = cockpit.usesTypewriter() ? keys(request.roles()) : Map.of();
+        if (keys == null) {
+            return Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "操纵表里 " + unbound + " 没绑频率",
+                    "用 machine_inspect 看这辆现在的 controls，再用 machine_configure 改操纵表");
+        }
+        mixer = new KeyMixer(keys);
+        throttleOutputs = new ThrottleOutputs(throttleRoles);
+        return null;
+    }
+
+    /** 操纵表里有角色指向无线红石打字机但结构上没有无线红石打字机时返回明确原因，否则返回 null。 */
+    static String missingTypewriterProblem(Map<String, String> roles, boolean hasTypewriter) {
+        if (hasTypewriter) return null;
+        List<String> needing = new ArrayList<>();
+        for (Map.Entry<String, String> entry : roles.entrySet()) {
+            if (TypewriterKeys.addressed(entry.getValue())) {
+                needing.add(entry.getKey() + " 用的 " + entry.getValue());
+            }
+        }
+        if (needing.isEmpty()) return null;
+        return "操纵表里 " + String.join("、", needing) + " 需要无线红石打字机，但结构上没有无线红石打字机";
+    }
+
+    /** 发车前把所有受控且当前不在 0 档的油门拉杆拉回 0 档，避免残留旧档位。 */
+    static void zeroActiveThrottles(Collection<BlockPos> levers, Function<BlockPos, Integer> readState,
+            BiConsumer<BlockPos, Integer> sendZero) {
+        Set<BlockPos> unique = new LinkedHashSet<>(levers);
+        for (BlockPos lever : unique) {
+            Integer current = readState.apply(lever);
+            if (current != null && current != 0) sendZero.accept(lever, 0);
+        }
     }
 
     // 输入换成键码：认不出的跳过，有一个没绑频率就整张不能用（null），哪个没绑记在 unbound 里。
@@ -283,9 +356,10 @@ final class TypewriterDrive implements VehicleDriver.Run {
         return go(Step.PLAN, now);
     }
 
-    // 开：每刻把样本交给飞控或开车，输出调成键；到了松键去停稳确认，做不下去松键停。
+    // 开：每刻把样本交给飞控或开车，输出分别调成无线红石打字机开关键与油门拉杆 0～15 档；到了收油松键去停稳确认。
     private ActionStatus move(ClientLevel level, SableStructures.Structure ship, PilotSample sample, long now) {
-        if ((now - stepStart) % CIRCUIT_EVERY == 0 && bound != null && !bound.equals(cockpit.bound(level))) {
+        if (cockpit.usesTypewriter() && (now - stepStart) % CIRCUIT_EVERY == 0 && bound != null
+                && !bound.equals(cockpit.bound(level))) {
             return stop(level, Problem.of(Problem.Kind.STUCK, "开着开着回路变了（绑的键不一样了），松开所有键停下"));
         }
         if (wing != null) return moveWing(level, ship, sample, now);
@@ -322,7 +396,7 @@ final class TypewriterDrive implements VehicleDriver.Run {
             StabilizedPilot.Command wanted = steady.tick(sample, course);
             if (steady.phase() == StabilizedPilot.Phase.FAILED) return stop(level, Problem.of(Problem.Kind.STUCK, steady.failure()));
             if (steady.phase() == StabilizedPilot.Phase.LANDED) {
-                cockpit.releaseAll();
+                releaseControls(level);
                 return go(Step.PARK, now);
             }
             Set<Integer> held = flight.fly(now, wanted, ship);
@@ -335,22 +409,25 @@ final class TypewriterDrive implements VehicleDriver.Run {
             command = flying.tick(sample, course);
             if (flying.phase() == AirshipPilot.Phase.FAILED) return stop(level, Problem.of(Problem.Kind.STUCK, flying.failure()));
             if (flying.phase() == AirshipPilot.Phase.LANDED) {
-                cockpit.releaseAll();
+                releaseControls(level);
                 return go(Step.PARK, now);
             }
         } else {
             command = driving.tick(sample, target);
             if (driving.phase() == GroundPilot.Phase.FAILED) return stop(level, Problem.of(Problem.Kind.STUCK, driving.failure()));
             if (driving.phase() == GroundPilot.Phase.STOPPED) {
-                cockpit.releaseAll();
+                releaseControls(level);
                 return go(Step.PARK, now);
             }
         }
-        cockpit.hold(mixer.tick(now, command, car));
+        if (cockpit.usesTypewriter()) cockpit.hold(mixer.tick(now, command, car));
+        if (throttleOutputs != null && !throttleOutputs.isEmpty()) {
+            cockpit.applyThrottles(level, throttleOutputs.tick(now, command, car));
+        }
         return ActionStatus.running();
     }
 
-    // 开固定翼：被叫先停、时间用完都交给手上那一半就近找跑道降（滑跑中刹住）；落下停住了去停稳确认，做不下去松键停。
+    // 开固定翼：被叫先停、时间用完都交给手上那一半就近找跑道降（滑跑中刹住）；落下停住了收油松键去停稳确认。
     private ActionStatus moveWing(ClientLevel level, SableStructures.Structure ship, PilotSample sample, long now) {
         if (stopping && !stopAimed) {
             stopAimed = true;
@@ -365,11 +442,12 @@ final class TypewriterDrive implements VehicleDriver.Run {
         Set<Integer> held = wing.fly(level, ship, sample, now);
         if (wing.phase() == FixedWingPilot.Phase.FAILED) return stop(level, Problem.of(Problem.Kind.STUCK, wing.failure()));
         if (wing.phase() == FixedWingPilot.Phase.LANDED) {
-            cockpit.releaseAll();
+            releaseControls(level);
             return go(Step.PARK, now);
         }
         landing = wing.landing();
-        cockpit.hold(held);
+        if (cockpit.usesTypewriter()) cockpit.hold(held);
+        if (!wing.throttles().isEmpty()) cockpit.applyThrottles(level, wing.throttles());
         return ActionStatus.running();
     }
 
@@ -418,14 +496,19 @@ final class TypewriterDrive implements VehicleDriver.Run {
         return ActionStatus.running();
     }
 
-    // 按要求停稳了：键都松开，坐在驾驶位上等，等暂停（再接着开）或收掉（交还无线红石打字机）。
-    private ActionStatus hold() {
-        cockpit.releaseAll();
+    // 按要求停稳了：键都松开、油门拉回 0 档，坐在驾驶位上等，等暂停（再接着开）或收掉（交还控制件）。
+    private ActionStatus hold(ClientLevel level) {
+        releaseControls(level);
         return ActionStatus.running();
     }
 
     private ActionStatus disconnect(ClientLevel level, long now) {
+        releaseControls(level);
         cockpit.disconnect(level);
+        if (!cockpit.usesTypewriter()) {
+            disconnected = true;
+            return finish();
+        }
         if (!cockpit.lit(level)) {
             disconnected = true;
             return finish();
@@ -435,6 +518,13 @@ final class TypewriterDrive implements VehicleDriver.Run {
             return finish();
         }
         return ActionStatus.running();
+    }
+
+    // 安全收油松键：立即松开无线红石打字机全部按键并把推过的油门拉杆拉回 0 档。
+    private void releaseControls(ClientLevel level) {
+        cockpit.releaseAll(level);
+        if (throttleOutputs != null) throttleOutputs.reset();
+        if (wing != null) wing.resetThrottles();
     }
 
     // 这一刻的样本：船底中心、速度（每秒）、车头朝向、倾斜、转速、接地；顺手记行程与最大倾斜。
@@ -501,9 +591,9 @@ final class TypewriterDrive implements VehicleDriver.Run {
         return ActionStatus.progressed();
     }
 
-    // 停：先松开按着的键，接管着就交还，经过照写；用稳定器开时船会悬在最后设的高度，也写明。
+    // 停：先松开按着的键并把油门拉回 0 档，接管着就交还，经过照写；用稳定器开时船会悬在最后设的高度，也写明。
     private ActionStatus stop(ClientLevel level, Problem problem) {
-        cockpit.releaseAll();
+        releaseControls(level);
         cockpit.disconnect(level);
         notes.add(problem.message());
         if (flight != null && last != null && !last.grounded() && !Double.isNaN(flight.target())) {
@@ -559,7 +649,10 @@ final class TypewriterDrive implements VehicleDriver.Run {
     // 被打断：松开所有键（飞艇会慢慢往下沉，不会悬着加速），回来先核对还接管着，再按现在的样子接着开。
     // 正在就近停或已经停稳的：不用再停了，回来从停下的地方重新定一趟去原来的目的地。
     @Override public void pause() {
-        cockpit.pause();
+        PlayerContext context = services.context().get();
+        cockpit.pause(context == null ? null : context.level());
+        if (throttleOutputs != null) throttleOutputs.reset();
+        if (wing != null) wing.resetThrottles();
         if (stopping || step == Step.HOLD) replan = true;
         stopping = false;
         stopAimed = false;
@@ -586,6 +679,8 @@ final class TypewriterDrive implements VehicleDriver.Run {
 
     @Override public void close() {
         cockpit.close();
+        if (throttleOutputs != null) throttleOutputs.reset();
+        if (wing != null) wing.resetThrottles();
         if (report == null) {
             notes.add("开到一半被收掉了");
             writeReport();
@@ -611,7 +706,7 @@ final class TypewriterDrive implements VehicleDriver.Run {
                     : airship ? "飞（" + flying.phase().name().toLowerCase(Locale.ROOT) + "）" : stopping ? "刹住" : "开过去");
             case PARK -> "停稳确认";
             case HOLD -> "按要求停稳了，坐在驾驶位上等";
-            case DISCONNECT -> "交还无线红石打字机";
+            case DISCONNECT -> cockpit.usesTypewriter() ? "交还无线红石打字机" : "拉回油门拉杆";
         };
     }
 }

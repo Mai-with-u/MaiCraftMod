@@ -50,7 +50,9 @@ final class FixedWingFlight {
     private final FixedWingPilot pilot;
     private final ControlSurfaceCheck check = new ControlSurfaceCheck();
     private final KeyMixer mixer;
+    private final ThrottleOutputs throttleOutputs;
     private final Map<String, String> roles;
+    private Map<BlockPos, Integer> lastThrottles = Map.of();
     private final Vec3 destination;
     private final String forward;
     private final double span;
@@ -85,7 +87,23 @@ final class FixedWingFlight {
      */
     FixedWingFlight(Map<String, Integer> keys, Map<String, String> roles, SableStructures.Structure ship, String forward,
             PilotSample start, Vec3 destination, double cruise, boolean water) {
+        this(keys, Map.of(), roles, ship, forward, start, destination, cruise, water);
+    }
+
+    /**
+     * @param keys      操纵表里走无线红石打字机的角色 → 键码
+     * @param throttles 操纵表里走油门拉杆的角色 → 拉杆地块格
+     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键或油门拉杆），用于舵面检测与可用性判定
+     * @param forward   车头朝结构自己的哪根水平轴
+     * @param start     接手这一刻的样本
+     * @param cruise    巡航高度（船底的世界 y）
+     * @param water     起飞时浮在水上：前方水面也当跑道
+     */
+    FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles, Map<String, String> roles,
+            SableStructures.Structure ship, String forward, PilotSample start, Vec3 destination, double cruise,
+            boolean water) {
         this.mixer = new KeyMixer(keys);
+        this.throttleOutputs = new ThrottleOutputs(throttles);
         this.roles = Map.copyOf(roles);
         this.destination = destination;
         this.forward = forward;
@@ -127,7 +145,20 @@ final class FixedWingFlight {
             stop(sample, ground);
         }
         checkControls(command, sample);
-        return mixer.tick(now, demands(command));
+        Map<String, Double> demands = demands(command);
+        lastThrottles = throttleOutputs.tick(now, demands);
+        return mixer.tick(now, demands);
+    }
+
+    /** 这一刻需要发包更新的油门拉杆档位（空表表示本刻无变化或未绑定油门拉杆）。 */
+    Map<BlockPos, Integer> throttles() {
+        return lastThrottles;
+    }
+
+    /** 油门拉杆在外部被拉回 0 档后清掉节流记录。 */
+    void resetThrottles() {
+        throttleOutputs.reset();
+        lastThrottles = Map.of();
     }
 
     // 隔几刻量一次现场：滑跑看前方畅通多远，下滑、拉平看跑道上有没有挡路的，爬升、巡航看前方地形。
@@ -383,7 +414,7 @@ final class FixedWingFlight {
 
     private boolean has(String... wanted) {
         for (String role : wanted) {
-            if (roles.containsKey(role)) return true;
+            if (mixer.has(role) || throttleOutputs.has(role)) return true;
         }
         return false;
     }

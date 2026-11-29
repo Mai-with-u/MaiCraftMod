@@ -99,4 +99,36 @@ class FixedWingFlightTest {
         }
         assertTrue(flight.landing().startsWith("附近没有能降的地，回原来挑的那条"), flight.landing() + " " + flight.notes());
     }
+
+    @Test
+    void 固定翼油门拉杆控动力与无线红石打字机混用输出连续档位() {
+        BlockPos powerLever = new BlockPos(0, 1, 1);
+        SableStructures.Pose pose = turnedAbout(new Vec3(0, 1, 0), 0);
+        SableStructures.Structure ship = new SableStructures.Structure("plane", "", new AABB(0, 0, 0, 5, 2, 11), pose, pose,
+                new BlockPos(0, 0, 0), new BlockPos(4, 1, 10), true, new BlockPos(0, 0, 0));
+        // 放在岛上干燥平直地面（z=900，前方到 z=1150 全是畅通平地），起飞滑跑应把油门拉杆推到满档 15。
+        PilotSample onRunway = new PilotSample(0, new Vec3(0, 64, 900), Vec3.ZERO, 0, 0, 0, 0, VehicleAttitude.GROUNDED);
+        FixedWingFlight flight = new FixedWingFlight(
+                Map.of("yaw_left", 65, "yaw_right", 68),
+                Map.of("power", powerLever),
+                Map.of("power", "油门:0,1,1", "yaw_left", "打字机:A", "yaw_right", "打字机:D"),
+                ship, "+z", onRunway, new Vec3(0, 64, 1500), 100, false);
+        flight.fly(ISLAND, new FixedWingPilot.Attitude(0, 0), onRunway, 1);
+        assertEquals(15, flight.throttles().get(powerLever), "滑跑起飞应把油门拉杆推到满档 15");
+    }
+
+    @Test
+    void 固定翼未落进按键或油门通道的角色不算可用() {
+        SableStructures.Pose pose = turnedAbout(new Vec3(0, 1, 0), 0);
+        SableStructures.Structure ship = new SableStructures.Structure("plane", "", new AABB(0, 0, 0, 5, 2, 11), pose, pose,
+                new BlockPos(0, 0, 0), new BlockPos(4, 1, 10), true, new BlockPos(0, 0, 0));
+        PilotSample onRunway = new PilotSample(0, new Vec3(0, 64, 900), Vec3.ZERO, 0, 0, 0, 0, VehicleAttitude.GROUNDED);
+        // roles 写了 pitch_up，但既不在 keys 也不在 throttles：FixedWingFlight 构造正常，不误报存在俯仰控制。
+        FixedWingFlight flight = new FixedWingFlight(
+                Map.of("yaw_left", 65), Map.of("power", new BlockPos(0, 1, 1)),
+                Map.of("power", "油门:0,1,1", "yaw_left", "打字机:A", "pitch_up", "打字机:S"),
+                ship, "+z", onRunway, new Vec3(0, 64, 1500), 100, false);
+        assertTrue(flight.fly(ISLAND, new FixedWingPilot.Attitude(0, 0), onRunway, 1).isEmpty());
+        assertEquals(15, flight.throttles().get(new BlockPos(0, 1, 1)));
+    }
 }

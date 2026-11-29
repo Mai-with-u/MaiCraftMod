@@ -83,7 +83,7 @@ final class VehicleLeg implements TravelLeg {
                     return null;
                 }
             }
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机）"));
+            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆）"));
         }
         return ActionStatus.done();
     }

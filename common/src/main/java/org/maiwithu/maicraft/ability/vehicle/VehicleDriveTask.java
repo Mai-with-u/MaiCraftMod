@@ -67,8 +67,8 @@ final class VehicleDriveTask extends PhasedTask<VehicleDriveTask.Phase> {
                 return Next.go(Phase.RUN, "去驾驶座接管控制件");
             }
         }
-        return Next.fail(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机）",
-                "observe(detail) 看结构的 controls；无线红石打字机要装在结构上"));
+        return Next.fail(Problem.of(Problem.Kind.NOT_FOUND, "这辆载具上没有认得的控制件（无线红石打字机、油门拉杆）",
+                "observe(detail) 看结构的 controls；无线红石打字机或油门拉杆要装在结构上"));
     }
 
     // 结算：开到某处写开到没有、停稳没有；试按写按了几条、每条的反应，认出的角色记进操纵表。

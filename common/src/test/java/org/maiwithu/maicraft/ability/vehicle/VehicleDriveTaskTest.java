@@ -108,4 +108,20 @@ class VehicleDriveTaskTest {
         assertEquals("+z", stored.forward());
         assertTrue(result.summary().contains("固定翼的舵要有速度才起作用"), result.summary());
     }
+
+    @Test
+    void 试推油门拉杆按规范名记入操纵表并定车头() {
+        VehicleDriver.Tried throttle = new VehicleDriver.Tried("油门:0,1,-2", 20, true, true, "沿结构 +z 挪了 3.0 格",
+                new VehicleDriver.Effect(0, 0, 3.0, 0, 0, 0), "", List.of());
+        VehicleDriver.Report report = new VehicleDriver.Report("ship", "坐在驾驶座上", List.of(throttle), true, true,
+                "试测完成，油门拉杆已复原", null);
+        VehicleDriveInput input = new VehicleDriveInput(new VehicleDriver.TestRequest("ship", BlockPos.ZERO,
+                List.of(new VehicleDriver.Press("油门", 20)), Permissions.DEFAULT), null);
+        TaskResult result = run(input, report);
+        VehicleControls.Stored stored = controls.stored("ship");
+        assertEquals(List.of("油门:0,1,-2"), stored.entries().stream().map(VehicleControls.Entry::control).toList());
+        assertEquals("power", stored.entries().getFirst().role());
+        assertEquals("+z", stored.forward());
+        assertTrue(result.summary().contains("油门:0,1,-2"), result.summary());
+    }
 }

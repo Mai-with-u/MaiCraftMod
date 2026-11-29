@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.ability.vehicle.api;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -73,8 +74,10 @@ public final class StabilizedPlan {
     public static Plan of(String kind, List<VehicleReader.Input> controls, FlightStabilizers.Setup setup) {
         List<Wire> wires = new ArrayList<>();
         for (FlightStabilizers.ProxyInput input : setup.inputs()) {
+            // 线速度耦合器的四个方向由无线红石打字机按键驱动，排除经无线红石链路的油门拉杆，避免把拉杆误当成方向键。
             String control = input.frequency().isEmpty() ? "" : controls.stream()
-                    .filter(key -> key.frequency().equals(input.frequency())).map(VehicleReader.Input::control)
+                    .filter(key -> isTypewriterControl(key.control()) && key.frequency().equals(input.frequency()))
+                    .map(VehicleReader.Input::control)
                     .findFirst().orElse("");
             wires.add(new Wire(control, input.frequency(), input.device(), input.action()));
         }
@@ -177,6 +180,14 @@ public final class StabilizedPlan {
                     coupler ? part.maxZ() : null));
         }
         return new Section(parts, plan.wires(), plan.ready() ? BY_STABILIZERS : BY_KEYS, plan.why(), setup.note());
+    }
+
+    private static boolean isTypewriterControl(String control) {
+        if (control == null) return false;
+        String lower = control.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("打字机:") || lower.startsWith("打字机：")
+                || lower.startsWith("无线红石打字机:") || lower.startsWith("无线红石打字机：")
+                || lower.startsWith("typewriter:") || lower.startsWith("typewriter：");
     }
 
     private static Double number(double value) {

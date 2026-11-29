@@ -94,8 +94,8 @@ public final class VehicleDriveModule implements AbilityModule {
                         ParamSpec.of("operation", ParamType.CHOICE).choices("drive", "test").defaultValue("drive")
                                 .doc("drive 开到 target（默认）/ test 逐条按 inputs 看反应").build(),
                         ParamSpec.of("inputs", ParamType.JSON_ARRAY)
-                                .doc("test 逐条按的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}]；control 写控制件和键，"
-                                        + "ticks 按住几刻（1～" + MAX_PRESS_TICKS + "），最多 " + MAX_INPUTS + " 条").build(),
+                                .doc("test 逐条按/推的输入：[{\"control\": \"打字机:W\", \"ticks\": 20}] 或 {\"control\": \"油门\", \"ticks\": 20}；"
+                                        + "ticks 保持几刻（1～" + MAX_PRESS_TICKS + "），最多 " + MAX_INPUTS + " 条").build(),
                         ParamSpec.of("cruise_altitude", ParamType.INTEGER).range(-64, 320)
                                 .doc("只对飞艇和固定翼：巡航高度（船底的世界 y）；不给按当前与目的地高的那个 + 32").build()),
                 Set.of(TargetKind.POSITION, TargetKind.LANDMARK, TargetKind.DIRECTION),
@@ -118,7 +118,7 @@ public final class VehicleDriveModule implements AbilityModule {
             String wrong = inputs(goal, inputs);
             if (wrong != null) return invalid(wrong);
             if (!inputs.stream().allMatch(press -> press.control().startsWith("遥控器"))) {
-                return invalid("不给 vehicle 时只能按遥控器（遥控器:上 这样）；按无线红石打字机要给结构的 s#");
+                return invalid("不给 vehicle 时只能按遥控器（遥控器:上 这样）；按无线红石打字机或油门拉杆要给结构的 s#");
             }
             return new StepDecision.Run(new VehicleDriveInput(new VehicleDriver.TestRequest("", feet.get(), inputs,
                     goal.permissions()), null));

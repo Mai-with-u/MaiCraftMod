@@ -100,4 +100,17 @@ class StabilizedPlanTest {
         assertEquals(0.0, section.parts().get(2).maxX());
         assertEquals("打字机:W", section.inputs().get(0).control());
     }
+
+    @Test
+    void 经无线红石链路的油门拉杆不被误匹配为飞行稳定器方向键() {
+        List<VehicleReader.Input> mixed = List.of(
+                key("打字机:W", "a + w"),
+                key("打字机:S", "a + s"),
+                key("打字机:D", "a + d"),
+                key("油门:0,1,-2", "a + a"));
+        StabilizedPlan.Plan plan = StabilizedPlan.of("airship", mixed, new FlightStabilizers.Setup(parts(), FOUR, true, ""));
+        assertFalse(plan.ready(), "油门拉杆不能顶替无线红石打字机的方向键");
+        assertTrue(plan.why().contains("-x"), plan.why());
+        assertEquals("", plan.wires().get(3).control(), "代理那一面匹配不到无线红石打字机键应留空");
+    }
 }

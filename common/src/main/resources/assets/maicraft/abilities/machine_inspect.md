@@ -5,14 +5,14 @@
 target 给物理结构的观察编号 `s#`（装了 Simulated 时）就是看一辆载具，不扫世界里的方块，结果是 `vehicle` 一节：
 
 - `kind`：`airship` 飞艇（有燃烧器、蒸汽喷口、气球或浮空水晶，哪怕也装了机翼）/ `plane` 固定翼（没有浮力，有机翼又有螺旋桨轴承，带车轮也是；机翼是固定在船身上的普通风帆、风帆框架，螺旋桨桨叶和舵面不算）/ `car` 车（有车轮悬架）/ `boat` 船（底下是水）；没有座位或控制件的是 `structure`（只是会动的结构，不是载具）；没读全、只有螺旋桨没有机翼说不清是 `unknown`。
-- `seats[]`：每个座位此刻在世界里的位置，`driver` 是坐着够得着无线红石打字机的驾驶座。
-- `controls[]`：无线红石打字机每个绑了频率的键——`control` 就是 `vehicle_drive` 的 `inputs` 里写的名字（`打字机:W`），`frequency` 两格频率物品，`receivers` 结构上收这个频率的收端几个，`drives` 收端旁边接着的执行件，`role` 推出来的角色（`power` 动力、`lift` 升力、`steer` 转向，左右要试按）与 `basis` 依据；隔着离合器、齿轮、红石线的推不出，是 `unknown`，用 `vehicle_drive(test)` 试按看它让船怎么动。
+- `seats[]`：每个座位此刻在世界里的位置，`driver` 是坐着够得着无线红石打字机或油门拉杆的驾驶座。
+- `controls[]`：无线红石打字机每个绑了频率的键与每台油门拉杆——`control` 就是 `vehicle_drive` 的 `inputs` 里写的名字（`打字机:W`、`油门:0,1,-2`），`frequency` 静态接线（无线红石链路的两格频率物品或 `直连红石`），`receivers` 结构上收这个频率的收端几个，`drives` 旁边的执行件，`role` 推出来的角色（`power` 动力、`lift` 升力、`steer` 转向，左右要试按试推）与 `basis` 依据（油门拉杆另写当前档位）；隔着离合器、齿轮、红石线的推不出，是 `unknown`，用 `vehicle_drive(test)` 试测看它让船怎么动。
 - `state`：`moving`、`speed` 每秒几格、`heading` 结构自己的 +z（造的时候朝南那头）此刻朝哪（0 南、90 西、180 北、270 东）、`pitch` 与 `roll` 绕自己的 x、z 轴斜了几度、`contact` 底面压着地面 `grounded` / 悬空 `airborne` / 底下有格没加载 `unknown`、`driving` 谁在驾驶（`self` 角色坐在驾驶座上、`other` 别人在用无线红石打字机）。
 - `control_map`：操纵表——每个输入一行（`role` 角色、`source` 来源：`inferred` 推出来的 / `tested` 试按过的 / `llm` 你定的，以后者为准、`note` 依据），`forward` 车头朝结构自己的哪根水平轴（试按动力时看出来或你定的），`missing` 开这一类载具还缺的必需角色；角色推错了或想换用 machine_configure 对同一个 `s#` 改。
 - `balance`（参数 `balance=forces` 或 `ballast` 时才有，要服务端也装了 MaiCraft）：受力。`cases` 是两种静态情况——`开着动力`（此刻记到的全部力，动力没开时没有这一种）与 `关着动力`（去掉推进）——各自绕结构自己的 x、z 轴的角加速度（`tilt_x`、`tilt_z`，度每二次方秒）、`steady` 稳不稳、`tendency` 往哪头倒；`lift_ratio` 升力（不算推进）比重量，1 就是刚好托住；`mass` 质量。`balance=ballast` 时 `ballast` 给几处放一块铁块能让两种情况都倒得慢的位置（世界坐标、`before` / `after` 放前放后最坏的那种情况，同样几处的局部坐标在 `local.ballast`），重心跟着挪也算了；不自动放，要放用 `machine_build(target=s#)` 直接在船上补，停在地上放，不在天上加。这是静态预测，不是实飞：阻力跟着速度走没算，开着动力那种要在开着时看；实飞用 `vehicle_drive` 验。服务端第一次被问时才开始记各处的力，所以第一次要多等几刻。
 - `stabilizers`（装了 Create: Flight Control、船上有它的稳定器时才有）：飞行稳定器。`parts[]` 每个稳定器——`kind` 是 `altitude_hold` 高度稳定器 / `attitude_hold` 智能姿态稳定器 / `velocity_coupler` 线速度耦合器，`on` 开没开，`powered` 底下的轴转没转（没动力它什么都不做），`output` 怎么出力（`computer` 接了飞控计算机 / `direct` 直接施力 / `none` 都没有，算了也不出力），`mode` 模式（高度稳定器 `hold_current` / `hold_set` / `minimum`，姿态稳定器 `level` 配平 / `level_heading` 配平并保持航向 / `hold_attitude`），`target` 与 `altitude` 高度稳定器的目标高度与此刻高度（结构转动点的世界 y，不是船底），`max_x` / `max_y` / `max_z` 耦合器沿机体三根轴的最大目标速度（格每秒，0 就是只会刹）；`inputs[]` 飞控红石代理每个接了动作的面——`control` 是哪个无线红石打字机键发它旁边那个无线收端的频率（没有键发为空），`frequency`，`device` 转给谁，`action` 动作原名（耦合器的 `body_vx_pos` 就是沿机体 +x）；`driven_by` 是 `vehicle_drive` 开它会走哪条路：`stabilizers`（设目标高度、按键给方向，不用升力和转向键）或 `keys`（照旧按键），后者 `why` 写为什么。要走稳定器得三样都能干活，而且无线红石打字机的键经代理接到耦合器沿机体 +x、-x、+z、-z 四个方向。
 - `local`（装了 Sable 时）：结构局部坐标，在船上施工（`machine_build` 指 `s#`）照这一套写偏移。`origin` 原点是哪一格——船上跟着机器档案时是档案锚点（造船时蓝图的偏移照用），没有档案是物理组装器，再没有是地块中心；`archive` 跟在船上的机器档案名；`min` / `max` 方块范围；`seats` 座位、`ballast` 配重建议各在哪一格。
-- `complete` 为 false 时种类与回路只按读到的部分；`note` 写明没读的部分（舵轮、油门拉杆的回路、外面同频的发射端）。
+- `complete` 为 false 时种类与回路只按读到的部分；`note` 写明没读的部分（舵轮的回路、外面同频的发射端）。
 
 target 指跟到船上的机器档案名（组装后档案会跟着船走）时也是看这辆载具：给 `vehicle` 与 `local`，再按局部坐标和档案整机比对（`archive_check`：没对上的格、多出来的格、安装段与部件装成没有，格都按局部坐标写）。船这会儿不在附近看不到时照实说。
 
