@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.sable;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +35,8 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
     private final SimulatedParts parts;
     private final SableStructures structures;
     private final StructureScans scans;
+    /** 本机当前正在发包握持的舵轮坐标集合（实例级状态），用于区分本机操控与其他玩家占用。 */
+    private final Set<BlockPos> selfHeldWheels = new LinkedHashSet<>();
 
     public SimulatedCompat(SimulatedParts parts, SableStructures structures) {
         this(parts, structures, new StructureScans());
@@ -57,6 +61,8 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
         registry.machineType(this, services -> new TypewriterMachine(this, services));
         // 油门拉杆当一种机器：读当前红石输出档位，地上和船上都能用 machine_configure 改 signal（0～15 档）。
         registry.machineType(this, services -> new ThrottleLeverMachine(this, services));
+        // 舵轮当一种机器：读当前转角与角度上限，地上和船上都能用 machine_configure 改 angle 与 angle_limit。
+        registry.machineType(this, services -> new SteeringWheelMachine(this, services));
         // 蜂蜜胶当一种只管安装段的机器类型：组装前补胶时身上有蜂蜜胶就先用它，蓝图里也能写蜂蜜胶安装段。
         registry.machineType(this, services -> new HoneyGlueType(this, services));
         // 载具部件资料：只在这一套接上时进资料目录，部件的物品资料页也挂上它，不用玩家行为。
@@ -166,5 +172,36 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
     SimulatedParts.LinkMatch redstoneLinkReceivers(ClientLevel level, String structureId, BlockPos transmitter,
             List<BlockPos> receivers) {
         return call("读红石链路同频收端", () -> parts.redstoneLinkReceivers(level, structureId, transmitter, receivers));
+    }
+
+    /** 读舵轮的目标转角、实际转角、角度上限与握持状态；见 {@link SimulatedParts#steeringWheelState}。 */
+    SimulatedParts.WheelState steeringWheelState(ClientLevel level, String structureId, BlockPos local) {
+        return call("读舵轮状态", () -> parts.steeringWheelState(level, structureId, local));
+    }
+
+    /** 调舵轮的目标转角并同步维护本机握持集合；见 {@link SimulatedParts#steeringWheelSet}。 */
+    void steeringWheelSet(ClientLevel level, String structureId, BlockPos local, float targetAngle, boolean shouldStop) {
+        BlockPos key = local.immutable();
+        if (shouldStop) selfHeldWheels.remove(key);
+        else selfHeldWheels.add(key);
+        run("调舵轮转角", () -> parts.steeringWheelSet(level, structureId, key, targetAngle, shouldStop));
+    }
+
+    /** 本机当前是否正通过发包握持这台舵轮，避免把自己的驾驶操控误判成他人在开。 */
+    boolean steeringWheelHeldBySelf(BlockPos local) {
+        return local != null && selfHeldWheels.contains(local);
+    }
+
+    /** 断线、切世界或收尾兜底无法发包时，从本机握持集合中清理这批舵轮，避免残留导致跨会话自驱/他驱误判。 */
+    void clearSelfHeldWheels(Collection<BlockPos> wheels) {
+        if (wheels == null || wheels.isEmpty()) return;
+        for (BlockPos wheel : wheels) {
+            if (wheel != null) selfHeldWheels.remove(wheel);
+        }
+    }
+
+    /** 改舵轮的最大转角上限（1～360 度）；见 {@link SimulatedParts#steeringWheelLimit}。 */
+    void steeringWheelLimit(ClientLevel level, String structureId, BlockPos local, int limit) {
+        run("改舵轮角度上限", () -> parts.steeringWheelLimit(level, structureId, local, limit));
     }
 }
