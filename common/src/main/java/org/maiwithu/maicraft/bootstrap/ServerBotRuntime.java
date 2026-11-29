@@ -5,15 +5,17 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
+import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
@@ -29,8 +31,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 单个 {@link MinecraftServer} 实例的服务端角色运行现场：
- * 负责容错读取配置、登记在线态名册、打开存档持久化事件日志、启动同端口 {@code /mcp} 与 {@code /control/*} HTTP 服务、
- * 每刻推进角色物理步与每 20 刻巡检自动休眠，以及停服时的彻底收尾释放。
+ * 负责容错读取配置、登记在线态名册、打开存档持久化事件日志、创建纯服务端世界作用域与五工具 MCP 转发器、
+ * 启动同端口 {@code /mcp} 与 {@code /control/*} HTTP 服务、每刻推进角色物理步与任务循环、每 20 刻巡检自动休眠，
+ * 以及停服时的彻底收尾释放。
  */
 public final class ServerBotRuntime implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(ServerBotRuntime.class);
@@ -43,23 +46,56 @@ public final class ServerBotRuntime implements AutoCloseable {
     private final MinecraftServer server;
     private final ServerBotRoster roster;
     private final ServerBotHost host;
+    private final @Nullable ServerBotWorldScope worldScope;
     private final @Nullable EmbeddedMcpService httpService;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private ServerBotRuntime(MinecraftServer server, ServerBotRoster roster,
-                             ServerBotHost host, @Nullable EmbeddedMcpService httpService) {
+    private ServerBotRuntime(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
+                             @Nullable ServerBotWorldScope worldScope, @Nullable EmbeddedMcpService httpService) {
         this.server = server;
         this.roster = roster;
         this.host = host;
+        this.worldScope = worldScope;
         this.httpService = httpService;
     }
 
-    /** 为指定服务端创建完整运行现场；本阶段默认使用空占位工具分发器挂载 {@code /mcp}。 */
+    /** 为指定服务端创建完整运行现场（启动时创建服务端世界作用域并登记首批 11 项能力五工具）。 */
     public static ServerBotRuntime create(MinecraftServer server, Path configDirectory, @Nullable String worldId) {
-        return create(server, configDirectory, worldId, Clock.systemUTC(), ignored -> new ToolDispatcher(List.of()));
+        return create(server, fallbackLoader(configDirectory), worldId, Clock.systemUTC());
     }
 
-    /** 允许注入时钟与工具分发器工厂的重载，供测试与后续服务端 MCP 工具接入使用。 */
+    /** 使用真实加载器环境创建完整运行现场，供服务端启动入口接入联动模组查询与完整五工具。 */
+    public static ServerBotRuntime create(MinecraftServer server, LoaderEnvironment loader, @Nullable String worldId) {
+        return create(server, loader, worldId, Clock.systemUTC());
+    }
+
+    /** 允许注入时钟与加载器环境的完整运行现场入口，自动构建服务端世界作用域并经动态转发器挂载五工具。 */
+    public static ServerBotRuntime create(MinecraftServer server, LoaderEnvironment loader,
+                                          @Nullable String worldId, Clock clock) {
+        Objects.requireNonNull(server, "server");
+        Objects.requireNonNull(loader, "loader");
+        Objects.requireNonNull(clock, "clock");
+        Path configDirectory = loader.configDirectory();
+        ServerBotRoster roster = ServerBotServices.attachIfAbsent(server, () -> new ServerBotRoster(server));
+        ServerBotConfig config = readConfigSafely(configDirectory);
+        Path worldRoot = server.getWorldPath(LevelResource.ROOT);
+        String worldKey = resolveWorldKey(worldRoot, worldId);
+        DocumentStore documents = openDocumentsSafely(worldRoot);
+        StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
+        ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
+        ServerBotWorldScope scope = createWorldScopeSafely(
+                server, roster, host, loader, configDirectory, documents, journal, clock);
+        ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
+        if (scope != null) {
+            relay.attach(scope.dispatcher());
+        }
+        EmbeddedMcpService httpService = config.enabled()
+                ? startHttpServiceSafely(config, host, clock, ignored -> relay.dispatcher())
+                : null;
+        return new ServerBotRuntime(server, roster, host, scope, httpService);
+    }
+
+    /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现。 */
     public static ServerBotRuntime create(MinecraftServer server, Path configDirectory, @Nullable String worldId,
                                           Clock clock, Function<ServerBotHost, ToolDispatcher> toolFactory) {
         Objects.requireNonNull(server, "server");
@@ -70,21 +106,23 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotRoster roster = ServerBotServices.attachIfAbsent(server, () -> new ServerBotRoster(server));
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
-        String worldKey = worldId != null && !worldId.isBlank()
-                ? worldId
-                : ServerBotHost.fallbackWorldKey(worldRoot);
-        StoredEventJournal journal = openJournalSafely(worldRoot, worldKey, clock);
+        String worldKey = resolveWorldKey(worldRoot, worldId);
+        DocumentStore documents = openDocumentsSafely(worldRoot);
+        StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         EmbeddedMcpService httpService = config.enabled()
                 ? startHttpServiceSafely(config, host, clock, toolFactory)
                 : null;
-        return new ServerBotRuntime(server, roster, host, httpService);
+        return new ServerBotRuntime(server, roster, host, null, httpService);
     }
 
-    /** 每服务端刻结束调用：推进角色物理步，并每 20 刻在服务端角色在线时巡检安全策略自动休眠。 */
+    /** 每服务端刻结束调用：推进角色物理步、服务端世界作用域任务与事件同步，并每 20 刻巡检安全策略自动休眠。 */
     public void tickEnd(MinecraftServer currentServer) {
         if (closed.get() || currentServer != server) return;
         roster.tick();
+        if (worldScope != null) {
+            worldScope.tickEnd(currentServer);
+        }
         if (currentServer.getTickCount() % SESSION_CHECK_INTERVAL_TICKS == 0) {
             host.checkRunningSession();
         }
@@ -106,6 +144,11 @@ public final class ServerBotRuntime implements AutoCloseable {
         return roster;
     }
 
+    /** 返回本服的服务端世界作用域（自定义工具工厂重载下为 null）。 */
+    @Nullable ServerBotWorldScope worldScope() {
+        return worldScope;
+    }
+
     /** 内嵌 HTTP 服务当前是否处于运行状态。 */
     public boolean httpRunning() {
         return httpService != null && httpService.isRunning();
@@ -117,7 +160,7 @@ public final class ServerBotRuntime implements AutoCloseable {
     }
 
     /**
-     * 关闭运行现场：先记录停服交接事件，再下线角色、卸载钩子并关闭内嵌 HTTP 服务。
+     * 关闭运行现场：先记录停服交接事件（保留当前目标摘要），再关闭世界作用域、下线角色、卸载钩子并关闭内嵌 HTTP 服务。
      *
      * @param detachSharedRoster true 表示停服全量清理（下线全服角色并从全局登记表注销该服）；
      *                           false 表示局部释放（仅下线本现场配置的角色，不拆同服共享登记项）
@@ -129,6 +172,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         } catch (RuntimeException failure) {
             LOG.warn("停服收尾服务端角色会话时出错", failure);
         }
+        closeWorldScopeSafely();
         try {
             if (detachSharedRoster) {
                 roster.shutdownAll();
@@ -149,6 +193,15 @@ public final class ServerBotRuntime implements AutoCloseable {
         shutdown(false);
     }
 
+    private void closeWorldScopeSafely() {
+        if (worldScope == null) return;
+        try {
+            worldScope.close();
+        } catch (RuntimeException failure) {
+            LOG.warn("关闭服务端世界作用域时出错", failure);
+        }
+    }
+
     private void closeHttpSafely() {
         if (httpService == null) return;
         try {
@@ -156,6 +209,12 @@ public final class ServerBotRuntime implements AutoCloseable {
         } catch (RuntimeException failure) {
             LOG.warn("关闭服务端角色内嵌 HTTP 服务时出错", failure);
         }
+    }
+
+    private static String resolveWorldKey(Path worldRoot, @Nullable String worldId) {
+        return worldId != null && !worldId.isBlank()
+                ? worldId
+                : ServerBotHost.fallbackWorldKey(worldRoot);
     }
 
     // 配置文件格式坏掉或非本机绑定缺口令时只记录错误并降级为未启用，绝不拖崩正常开服。
@@ -168,16 +227,51 @@ public final class ServerBotRuntime implements AutoCloseable {
         }
     }
 
-    private static @Nullable StoredEventJournal openJournalSafely(Path worldRoot, String worldKey, Clock clock) {
+    private static @Nullable DocumentStore openDocumentsSafely(Path worldRoot) {
         Path storePath = worldRoot.resolve("data").resolve("maicraft").resolve(DocumentStore.FILE_NAME);
         try {
-            DocumentStore documents = new DocumentStore(storePath);
+            return new DocumentStore(storePath);
+        } catch (RuntimeException failure) {
+            LOG.error("打开服务端角色世界存储失败（{}），本次将跳过状态落盘", storePath, failure);
+            return null;
+        }
+    }
+
+    private static @Nullable StoredEventJournal openJournalSafely(
+            @Nullable DocumentStore documents, String worldKey, Clock clock) {
+        if (documents == null) return null;
+        try {
             return new StoredEventJournal(documents, worldKey, SELF_EVENT_TOPIC,
                     StoredEventJournal.DEFAULT_CAPACITY, clock);
         } catch (RuntimeException failure) {
-            LOG.error("打开服务端角色持久化事件日志失败（{}），本次将跳过事件落盘", storePath, failure);
+            LOG.error("打开服务端角色持久化事件日志失败，本次将跳过事件落盘", failure);
             return null;
         }
+    }
+
+    private static @Nullable ServerBotWorldScope createWorldScopeSafely(
+            MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
+            LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
+            @Nullable StoredEventJournal journal, Clock clock) {
+        try {
+            return new ServerBotWorldScope(server, roster, host, loader, configDirectory, documents, journal, clock);
+        } catch (RuntimeException failure) {
+            LOG.error("初始化纯服务端世界作用域失败，将退回仅开放 /control/* 端点", failure);
+            return null;
+        }
+    }
+
+    private static LoaderEnvironment fallbackLoader(Path configDirectory) {
+        Path gameDir = configDirectory.getParent() != null ? configDirectory.getParent() : configDirectory;
+        return new LoaderEnvironment() {
+            @Override public String loaderName() { return "server"; }
+            @Override public boolean isModLoaded(String modId) { return false; }
+            @Override public Optional<String> modVersion(String modId) { return Optional.empty(); }
+            @Override public Path gameDirectory() { return gameDir; }
+            @Override public Path configDirectory() { return configDirectory; }
+            @Override public boolean isDevelopment() { return false; }
+            @Override public FurnaceFuels furnaceFuels() { return stack -> 0; }
+        };
     }
 
     private static @Nullable EmbeddedMcpService startHttpServiceSafely(

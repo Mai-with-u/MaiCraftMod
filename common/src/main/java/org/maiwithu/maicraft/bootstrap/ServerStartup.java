@@ -94,7 +94,7 @@ final class ServerStartup {
                 () -> WorldIdFile.of(server).loadOrCreate(),
                 () -> generatedTerrain(server),
                 () -> accounts);
-        botHosts.attachIfAbsent(server, loader.configDirectory(), () -> ServerLinkServices.worldId(server));
+        botHosts.attachIfAbsent(server, loader, () -> ServerLinkServices.worldId(server));
     }
 
     private static ServerLifecycle buildLifecycle(CharacterAccounts accounts, ServerLinkNetwork network,

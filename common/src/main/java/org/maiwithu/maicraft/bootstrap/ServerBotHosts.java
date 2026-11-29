@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotServices;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
@@ -25,6 +26,22 @@ final class ServerBotHosts {
     private final Map<MinecraftServer, ServerBotRuntime> runtimes = new IdentityHashMap<>();
     private final ServerBotControlHost proxy = new ActiveServerProxy();
     private volatile @Nullable ServerBotRuntime latestActive;
+
+    /** 尚未为该服务端建立运行现场时按需创建并绑定（传入真实加载器环境以读取模组列表）。 */
+    synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
+                                                 Supplier<String> worldIdSupplier) {
+        Objects.requireNonNull(server, "server");
+        Objects.requireNonNull(loader, "loader");
+        ServerBotRuntime existing = runtimes.get(server);
+        if (existing != null) {
+            latestActive = existing;
+            return existing;
+        }
+        ServerBotRuntime created = ServerBotRuntime.create(server, loader, worldIdSupplier.get());
+        runtimes.put(server, created);
+        latestActive = created;
+        return created;
+    }
 
     /** 尚未为该服务端建立运行现场时按需创建并绑定；同一服务端重复调用保持既有现场。 */
     synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, Path configDirectory,

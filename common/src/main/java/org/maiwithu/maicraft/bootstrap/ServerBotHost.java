@@ -68,6 +68,7 @@ public final class ServerBotHost implements ServerBotControlHost {
 
     private volatile ServerBotConfig config;
     private volatile Supplier<String> activeGoalSummarySupplier = () -> null;
+    private volatile @Nullable ServerBotPacketListener.FeedbackSink feedbackListener;
     // 主线程更新会话引用、HTTP/MCP 虚拟线程经 recordActivity() 并发读取，需 volatile 保证安全发布与可见性。
     private volatile @Nullable ActiveSession activeSession;
 
@@ -189,6 +190,30 @@ public final class ServerBotHost implements ServerBotControlHost {
     /** 登记当前活跃目标摘要读取口；供后续接入目标运行表时向状态快照提供实时摘要。 */
     public void setActiveGoalSummarySupplier(@Nullable Supplier<String> supplier) {
         this.activeGoalSummarySupplier = supplier == null ? () -> null : supplier;
+    }
+
+    /** 登记服务端角色消息反馈转发口（系统消息、玩家聊天与动作栏提示），在唤醒挂入环回连接时同步触发。 */
+    public void setFeedbackListener(@Nullable ServerBotPacketListener.FeedbackSink listener) {
+        this.feedbackListener = listener;
+    }
+
+    /** 读取配置角色的快速 UUID（优先配置 UUID，其次离线名 UUID），供跨线程在线态门控检查使用。 */
+    Optional<UUID> configuredUuid() {
+        ServerBotConfig current = this.config;
+        if (current.characterUuid() != null) {
+            return Optional.of(current.characterUuid());
+        }
+        String trimmed = current.characterName() == null ? "" : current.characterName().trim();
+        if (trimmed.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(UUIDUtil.createOfflinePlayerUUID(trimmed));
+    }
+
+    /** 快速读取配置角色当前的权威在线态；未配置角色身份时返回 OFFLINE。 */
+    ServerBotState currentOnlineState() {
+        Optional<UUID> uuid = configuredUuid();
+        return uuid.map(access::stateOf).orElse(ServerBotState.OFFLINE);
     }
 
     /** 当前生效的服务端角色配置快照。 */
@@ -352,10 +377,19 @@ public final class ServerBotHost implements ServerBotControlHost {
         ServerBotPacketListener.FeedbackSink feedbackSink = new ServerBotPacketListener.FeedbackSink() {
             @Override public void onSystemChat(Component content, boolean overlay) {
                 if (!overlay) chatCounter.incrementAndGet();
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onSystemChat(content, overlay);
             }
 
             @Override public void onPlayerChat(UUID sender, Component content) {
                 chatCounter.incrementAndGet();
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onPlayerChat(sender, content);
+            }
+
+            @Override public void onActionBar(Component text) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onActionBar(text);
             }
         };
         ServerBotRoster.WakeResult spawned = access.wakeBot(profile, config.botViewDistance(), feedbackSink);
