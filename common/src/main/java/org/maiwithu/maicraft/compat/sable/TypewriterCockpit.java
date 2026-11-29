@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.sable;
 
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -21,10 +29,11 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 驾驶位上的一套，试按与开车共用：腾空手 → 坐到驾驶座（没有、坐不上就站在旁边）→ 空手右键接管无线红石打字机、
- * 等服务器把它点亮（已经亮着是自己在用就接着用，别人在用不抢）；接管后让按着的键正好是要的那几个（只发变化的），
- * 每刻核对还接管着、还坐着；最后交还（和真人按 Esc 一样）。
- * 拿着染料右键座位会给座位染色，右键无线红石打字机要空手才接管，所以先腾手。
+ * 驾驶位上的一套，试按与开车共用：
+ * 需要用到无线红石打字机时，先腾空手 → 坐驾驶座 → 空手右键接管无线红石打字机并等点亮；
+ * 只用油门拉杆时直接坐上驾驶座即可，不用腾手也不接管无线红石打字机。
+ * 运行期每刻核对无线红石打字机（如使用）还接管着、座位还坐着、本次控制的所有油门拉杆都在结构上且在安全交互距离内；
+ * 收尾与中断时立即松开所有按着的键并将推过的油门拉杆拉回零档。
  */
 final class TypewriterCockpit {
 
@@ -39,9 +48,15 @@ final class TypewriterCockpit {
     private final PlayerServices services;
     private final String structureId;
     private final TypewriterDriver.Station station;
+    private final boolean useTypewriter;
+    private final Set<BlockPos> activeThrottles;
     private final Set<Integer> held = new HashSet<>();
+    /** 本次推过的油门拉杆及其最后发出的档位，收尾或中断时拉回 0 档。 */
+    private final Map<BlockPos, Integer> throttleLevels = new LinkedHashMap<>();
+    /** 当前仍处于本次推出状态（未复原）的油门拉杆。 */
+    private final Set<BlockPos> pushedThrottles = new LinkedHashSet<>();
 
-    private Step step = Step.HAND;
+    private Step step;
     private Action current;
     private boolean connected;
     private boolean disconnectSent;
@@ -49,12 +64,32 @@ final class TypewriterCockpit {
     private String seat;
 
     TypewriterCockpit(SimulatedCompat compat, PlayerServices services, String structureId,
-            TypewriterDriver.Station station) {
+            TypewriterDriver.Station station, boolean useTypewriter, Collection<BlockPos> activeThrottles) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.structureId = Objects.requireNonNull(structureId, "structureId");
         this.station = Objects.requireNonNull(station, "station");
-        this.seat = station.seat() == null ? "坐着够得着无线红石打字机的地方没有座位，站在它旁边" : "";
+        this.useTypewriter = useTypewriter && station.typewriter() != null;
+        this.activeThrottles = Set.copyOf(activeThrottles);
+        this.step = initialStep();
+        if (station.seat() == null) {
+            this.seat = this.useTypewriter
+                    ? "坐着够得着无线红石打字机的地方没有座位，站在它旁边"
+                    : "坐着够得着油门拉杆的地方没有座位，站在它旁边";
+        } else {
+            this.seat = "";
+        }
+    }
+
+    // 需要无线红石打字机时先腾空手；仅用油门拉杆时直接坐座位（无座位直接就绪）。
+    private Step initialStep() {
+        if (useTypewriter) return Step.HAND;
+        return station.seat() != null ? Step.SIT : Step.READY;
+    }
+
+    /** 本次是否接管了无线红石打字机。 */
+    boolean usesTypewriter() {
+        return useTypewriter;
     }
 
     /** 推进准备：准备好了是 done（再调还是 done）；做不下去 failed。 */
@@ -80,12 +115,13 @@ final class TypewriterCockpit {
         };
     }
 
-    // 子动作结束：坐不上座位改站着开（无线红石打字机够得着就行）；腾手、接管失败就停。
+    // 子动作结束：坐不上座位改站着开；腾手、接管失败就停。
     private ActionStatus afterAction(ActionStatus status) {
         if (status instanceof ActionStatus.Failed failed) {
             if (step == Step.SIT) {
-                seat = "座位坐不上（" + failed.problem().message() + "），站在无线红石打字机旁";
-                step = Step.CONNECT;
+                seat = "座位坐不上（" + failed.problem().message() + "），站在"
+                        + (useTypewriter ? "无线红石打字机旁" : "油门拉杆旁");
+                step = useTypewriter ? Step.CONNECT : Step.READY;
                 return ActionStatus.progressed();
             }
             return failed;
@@ -95,7 +131,7 @@ final class TypewriterCockpit {
             case SIT -> {
                 seat = "坐在驾驶座上";
                 seated = true;
-                step = Step.CONNECT;
+                step = useTypewriter ? Step.CONNECT : Step.READY;
             }
             default -> {
                 connected = true;
@@ -120,7 +156,7 @@ final class TypewriterCockpit {
         if (player.isPassenger()) {
             seat = "坐在驾驶座上（本来就坐着）";
             seated = true;
-            step = Step.CONNECT;
+            step = useTypewriter ? Step.CONNECT : Step.READY;
             return ActionStatus.progressed();
         }
         current = new StructureBlockUse(compat, structureId, station.seat(),
@@ -150,15 +186,31 @@ final class TypewriterCockpit {
         return ActionStatus.progressed();
     }
 
-    /** 这一刻还接管着、还坐着；不是的话给一句是哪一样，好的话为 null。 */
-    String lost(ClientLevel level, LocalPlayer player) {
-        if (!lit(level)) return "无线红石打字机断开了（开着界面、走远了都会断）";
+    /** 这一刻控制件和座位是否还完好；断联、掉座或油门拉杆消失/超距时给出明确原因，完好返回 null。 */
+    String lost(ClientLevel level, LocalPlayer player, SableStructures.Structure ship) {
+        if (useTypewriter && !lit(level)) return "无线红石打字机断开了（开着界面、走远了都会断）";
         if (seated && !player.isPassenger()) return "从座位上掉下来了";
+        if (!activeThrottles.isEmpty()) {
+            double reach = InteractionRange.blockReach(player);
+            Vec3 eye = player.getEyePosition();
+            for (BlockPos lever : activeThrottles) {
+                if (compat.throttleState(level, structureId, lever) == null) {
+                    return "油门拉杆不在结构上或读不到了";
+                }
+                Vec3 center = ship.pose().toWorld(Vec3.atCenterOf(lever));
+                if (!ThrottleLeverMachine.withinSafeReach(eye, center, reach)) {
+                    double distance = TypewriterTrial.round(eye.distanceTo(center), 10);
+                    double limit = TypewriterTrial.round(reach + ThrottleLeverMachine.SERVER_REACH_MARGIN, 10);
+                    return "离油门拉杆 " + distance + " 格，超过安全交互距离（" + limit + " 格）";
+                }
+            }
+        }
         return null;
     }
 
     /** 让按着的键正好是这些：新要的发按下，不再要的发松开。 */
     void hold(Set<Integer> keys) {
+        if (!useTypewriter) return;
         for (Integer key : Set.copyOf(held)) {
             if (!keys.contains(key)) {
                 compat.typewriterKey(station.typewriter(), key, false);
@@ -170,31 +222,91 @@ final class TypewriterCockpit {
         }
     }
 
-    void releaseAll() {
+    /** 调单根油门拉杆到目标档位（0～15），记下以便收尾或中断时归零。 */
+    void setThrottle(ClientLevel level, BlockPos lever, int signal) {
+        if (level == null || lever == null) return;
+        setThrottle(lever, signal, (pos, value) -> compat.throttleSet(level, structureId, pos, value));
+    }
+
+    /** 批量把这一刻有变化的油门拉杆发出去。 */
+    void applyThrottles(ClientLevel level, Map<BlockPos, Integer> updates) {
+        if (level == null || updates.isEmpty()) return;
+        for (Map.Entry<BlockPos, Integer> entry : updates.entrySet()) {
+            setThrottle(level, entry.getKey(), entry.getValue());
+        }
+    }
+
+    /** 试推单条结束后把该拉杆恢复到原档位，并移出待归零记录，避免后续收尾把它强行拉回 0 档。 */
+    void restoreThrottle(ClientLevel level, BlockPos lever, int signal) {
+        if (level == null || lever == null) return;
+        restoreThrottle(lever, signal, (pos, value) -> compat.throttleSet(level, structureId, pos, value));
+    }
+
+    /** 松开所有无线红石打字机按键，并把本次控制过且尚未复原的非零油门拉杆立即拉回 0 档。 */
+    void releaseAll(ClientLevel level) {
         hold(Set.of());
+        if (level != null) {
+            releaseThrottles((pos, value) -> compat.throttleSet(level, structureId, pos, value));
+        } else {
+            pushedThrottles.clear();
+        }
     }
 
-    /** 本次按下的键都松开了。 */
+    /** 离线测试与实机共用的拉杆写入跟踪：非零入队、归零移出。 */
+    void setThrottle(BlockPos lever, int signal, BiConsumer<BlockPos, Integer> sender) {
+        int clamped = Math.max(ThrottleLeverMachine.MIN_SIGNAL, Math.min(ThrottleLeverMachine.MAX_SIGNAL, signal));
+        sender.accept(lever, clamped);
+        throttleLevels.put(lever, clamped);
+        if (clamped == 0) pushedThrottles.remove(lever);
+        else pushedThrottles.add(lever);
+    }
+
+    /** 离线测试与实机共用的拉杆复原：发回原档后清掉归零跟踪，后续 releaseAll 不再覆写它。 */
+    void restoreThrottle(BlockPos lever, int signal, BiConsumer<BlockPos, Integer> sender) {
+        int clamped = Math.max(ThrottleLeverMachine.MIN_SIGNAL, Math.min(ThrottleLeverMachine.MAX_SIGNAL, signal));
+        sender.accept(lever, clamped);
+        throttleLevels.remove(lever);
+        pushedThrottles.remove(lever);
+    }
+
+    /** 离线测试与实机共用的油门归零：把仍处于待归零集合中的非零拉杆全部拉回 0 档。 */
+    void releaseThrottles(BiConsumer<BlockPos, Integer> sender) {
+        for (BlockPos lever : Set.copyOf(throttleLevels.keySet())) {
+            if (throttleLevels.getOrDefault(lever, 0) != 0 || pushedThrottles.contains(lever)) {
+                sender.accept(lever, 0);
+                throttleLevels.put(lever, 0);
+            }
+        }
+        pushedThrottles.clear();
+    }
+
+    /** 本次按下的键都松开了，且推过的油门拉杆都已复原或拉回 0 档。 */
     boolean released() {
-        return held.isEmpty();
+        return held.isEmpty() && pushedThrottles.isEmpty();
     }
 
-    /** 绑了频率的键；读不到为 null。 */
+    /** 绑了频率的键；不用无线红石打字机或读不到为 null。 */
     Set<Integer> bound(ClientLevel level) {
+        if (!useTypewriter) return null;
         return compat.typewriterKeys(level, structureId, station.typewriter());
     }
 
-    /** 交还：只发一次；之后它熄了才算交还了。 */
+    /** 交还：不用无线红石打字机时直接收尾；用了就只发一次断开，之后它熄了才算交还。 */
     void disconnect(ClientLevel level) {
+        releaseAll(level);
+        if (!useTypewriter) {
+            disconnectSent = true;
+            return;
+        }
         if (!connected || disconnectSent || level == null) return;
-        releaseAll();
         compat.typewriterDisconnect(level, structureId, station.typewriter());
         disconnectSent = true;
     }
 
-    /** 无线红石打字机这一刻亮着（服务器认它有人在用）。 */
+    /** 无线红石打字机这一刻亮着（不用无线红石打字机时恒为 false）。 */
     boolean lit(ClientLevel level) {
-        BlockState state = level == null ? null : compat.block(level, structureId, station.typewriter());
+        if (!useTypewriter || level == null) return false;
+        BlockState state = compat.block(level, structureId, station.typewriter());
         return state != null && state.hasProperty(BlockStateProperties.POWERED)
                 && state.getValue(BlockStateProperties.POWERED);
     }
@@ -207,22 +319,25 @@ final class TypewriterCockpit {
         return seat;
     }
 
-    /** 被打断：子动作停手、松开所有键；回来先重新核对还接管着。 */
-    void pause() {
+    /** 被打断：子动作停手、松开所有键并把油门拉杆拉回 0 档；回来先重新核对还接管着或还坐着。 */
+    void pause(ClientLevel level) {
         if (current != null) current.pause();
-        releaseAll();
-        if (step == Step.READY) step = Step.CONNECT;
+        releaseAll(level);
+        if (step == Step.READY) {
+            step = useTypewriter ? Step.CONNECT : (station.seat() != null ? Step.SIT : Step.READY);
+        }
     }
 
-    /** 收尾：松开所有键，接管着就交还。 */
+    /** 收尾：松开所有键、油门拉杆拉回 0 档，接管着就交还。 */
     void close() {
         if (current != null) {
             current.close();
             current = null;
         }
-        releaseAll();
         PlayerContext context = services.context().get();
-        disconnect(context == null ? null : context.level());
+        ClientLevel level = context == null ? null : context.level();
+        releaseAll(level);
+        disconnect(level);
     }
 
     Interruptibility interruptibility() {

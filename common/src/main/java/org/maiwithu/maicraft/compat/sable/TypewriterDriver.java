@@ -2,10 +2,13 @@
 package org.maiwithu.maicraft.compat.sable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -13,9 +16,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
+import org.maiwithu.maicraft.behavior.interaction.StepsInOrder;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.behavior.interaction.StepsInOrder;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -24,12 +27,13 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 接管无线红石打字机开载具：驾驶位是离角色最近的那台无线红石打字机，坐着够得着它的座位里挑最近的一个当驾驶座；
- * 没有这样的座位就站在无线红石打字机旁。角色不在船上、或在船上但够不着驾驶位，先告诉驾驶能力走到驾驶位旁的甲板格。
+ * 用无线红石打字机与油门拉杆开载具：船上装有无线红石打字机、油门拉杆或两者混用时都能接手。
+ * 驾驶座优先挑能同时够得着本次要用到的控制件最多的座位，其次最近的；没有合适座位就站在控制件旁。
+ * 角色不在船上、或在船上但够不着驾驶位，先告诉驾驶能力走到驾驶位旁的甲板格。
  */
 final class TypewriterDriver implements VehicleDriver {
 
-    /** 座位离无线红石打字机多近（方块中心之间，格）算坐着够得着。 */
+    /** 座位离控制件多近（方块中心之间，格）算坐着够得着。 */
     static final double SEAT_REACH = 3.5;
 
     private final SimulatedCompat compat;
@@ -40,12 +44,21 @@ final class TypewriterDriver implements VehicleDriver {
         this.services = Objects.requireNonNull(services, "services");
     }
 
-    /** 驾驶位：一台无线红石打字机，和坐着够得着它的座位（没有为 null）。地块坐标。 */
-    record Station(BlockPos typewriter, BlockPos seat) {
+    /**
+     * 驾驶位：离角色最近的无线红石打字机（没有为 null）、船上全部油门拉杆、结构基准原点，
+     * 以及挑出来的驾驶座（没有为 null）。坐标均为地块坐标。
+     */
+    record Station(BlockPos typewriter, List<BlockPos> throttles, BlockPos origin, BlockPos seat) {
 
-        /** 角色要待的那一格：有座位是座位，没有是无线红石打字机。 */
+        Station {
+            throttles = List.copyOf(throttles);
+        }
+
+        /** 角色要待的那一格：有座位是座位，没有时是无线红石打字机，再没有是第一台油门拉杆。 */
         BlockPos spot() {
-            return seat != null ? seat : typewriter;
+            if (seat != null) return seat;
+            if (typewriter != null) return typewriter;
+            return throttles.getFirst();
         }
     }
 
@@ -57,7 +70,9 @@ final class TypewriterDriver implements VehicleDriver {
         if (level == null || player == null) return Optional.empty();
         Optional<SableStructures.Structure> ship = compat.structure(level, player, structureId);
         if (ship.isEmpty()) return Optional.empty();
-        Optional<Station> station = station(level, player, ship.get());
+        StructureGeometry.Scan scan = compat.scan(level, ship.get());
+        Optional<Station> station = pickStation(ship.get(), scan, player.getEyePosition(),
+                true, ThrottleControls.sortedThrottles(scan));
         if (station.isEmpty()) return Optional.empty();
         Vec3 spot = ship.get().pose().toWorld(Vec3.atCenterOf(station.get().spot()));
         if (ship.get().carriesPlayer() && player.getEyePosition().distanceTo(spot) <= StructureBlockUse.REACH - 0.5) {
@@ -78,7 +93,9 @@ final class TypewriterDriver implements VehicleDriver {
         Optional<SableStructures.Structure> found = compat.structure(level, player, structureId);
         if (found.isEmpty()) return Optional.empty();
         SableStructures.Structure ship = found.get();
-        Optional<Station> station = station(level, player, ship);
+        StructureGeometry.Scan scan = compat.scan(level, ship);
+        Optional<Station> station = pickStation(ship, scan, player.getEyePosition(),
+                true, ThrottleControls.sortedThrottles(scan));
         if (station.isEmpty()) return Optional.empty();
         Vec3 spot = ship.pose().toWorld(Vec3.atCenterOf(station.get().spot()));
         if (ship.carriesPlayer() && player.getEyePosition().distanceTo(spot) <= StructureBlockUse.REACH - 0.5) {
@@ -115,21 +132,27 @@ final class TypewriterDriver implements VehicleDriver {
     }
 
     @Override public Optional<Run> test(TestRequest request) {
-        // 一条无线红石打字机的输入都没有（只按遥控器）：不是这种办法管的。
-        if (request.inputs().stream().noneMatch(press -> TypewriterKeys.addressed(press.control()))) return Optional.empty();
+        // 一条无线红石打字机或油门拉杆的输入都没有（例如只按遥控器）：不是这种办法管的。
+        boolean handlesAny = request.inputs().stream()
+                .anyMatch(press -> TypewriterKeys.addressed(press.control()) || ThrottleControls.addressed(press.control()));
+        if (!handlesAny) return Optional.empty();
         PlayerContext context = services.context().get();
         ClientLevel level = context == null ? null : context.level();
         LocalPlayer player = context == null ? null : context.localPlayer();
         if (level == null || player == null) return Optional.empty();
-        Optional<SableStructures.Structure> ship = compat.structure(level, player, request.structureId());
-        if (ship.isEmpty()) return Optional.empty();
-        return station(level, player, ship.get()).map(station -> {
-            List<TypewriterTrial.Planned> planned = new ArrayList<>();
-            for (Press press : request.inputs()) {
-                planned.add(new TypewriterTrial.Planned(press.control(), TypewriterKeys.key(press.control()), press.ticks()));
-            }
-            return new TypewriterTrial(compat, services, ship.get().id(), station, planned);
-        });
+        Optional<SableStructures.Structure> found = compat.structure(level, player, request.structureId());
+        if (found.isEmpty()) return Optional.empty();
+        SableStructures.Structure ship = found.get();
+        StructureGeometry.Scan scan = compat.scan(level, ship);
+        BlockPos origin = ThrottleControls.origin(ship, scan);
+        List<BlockPos> allThrottles = ThrottleControls.sortedThrottles(scan);
+        boolean wantTypewriter = request.inputs().stream().anyMatch(press -> TypewriterKeys.addressed(press.control()));
+        List<BlockPos> wantedThrottles = resolveAllThrottles(
+                request.inputs().stream().map(Press::control).toList(), origin, allThrottles);
+        Optional<Station> station = pickStation(ship, scan, player.getEyePosition(), wantTypewriter, wantedThrottles);
+        if (station.isEmpty()) return Optional.empty();
+        List<TypewriterTrial.Planned> planned = planTrial(request.inputs(), origin, allThrottles);
+        return Optional.of(new TypewriterTrial(compat, services, ship.id(), station.get(), planned));
     }
 
     @Override public Optional<Run> drive(DriveRequest request) {
@@ -137,19 +160,93 @@ final class TypewriterDriver implements VehicleDriver {
         ClientLevel level = context == null ? null : context.level();
         LocalPlayer player = context == null ? null : context.localPlayer();
         if (level == null || player == null) return Optional.empty();
-        Optional<SableStructures.Structure> ship = compat.structure(level, player, request.structureId());
-        if (ship.isEmpty()) return Optional.empty();
-        return station(level, player, ship.get()).map(station -> new TypewriterDrive(compat, services, request, station));
+        Optional<SableStructures.Structure> found = compat.structure(level, player, request.structureId());
+        if (found.isEmpty()) return Optional.empty();
+        SableStructures.Structure ship = found.get();
+        StructureGeometry.Scan scan = compat.scan(level, ship);
+        BlockPos origin = ThrottleControls.origin(ship, scan);
+        List<BlockPos> allThrottles = ThrottleControls.sortedThrottles(scan);
+        boolean wantTypewriter = request.stabilized() != null
+                || request.roles().values().stream().anyMatch(TypewriterKeys::addressed);
+        List<BlockPos> wantedThrottles = resolveAllThrottles(request.roles().values(), origin, allThrottles);
+        Optional<Station> station = pickStation(ship, scan, player.getEyePosition(), wantTypewriter, wantedThrottles);
+        if (station.isEmpty()) return Optional.empty();
+        return Optional.of(new TypewriterDrive(compat, services, request, station.get()));
     }
 
-    // 离角色最近的无线红石打字机，和坐着够得着它的座位里最近的一个。
-    private Optional<Station> station(ClientLevel level, LocalPlayer player, SableStructures.Structure ship) {
-        StructureGeometry.Scan scan = compat.scan(level, ship);
-        Vec3 eye = player.getEyePosition();
-        return scan.partsOf(StructureGeometry.TYPEWRITER).stream()
+    /**
+     * 按本次实际要用到的控制件挑选驾驶位与驾驶座（纯函数，离线可测）：
+     * 船上至少有一台无线红石打字机或油门拉杆才接手；座位优先选能同时够得着目标控制件最多的，平局选最近的。
+     */
+    static Optional<Station> pickStation(SableStructures.Structure ship, StructureGeometry.Scan scan, Vec3 eye,
+            boolean needTypewriter, List<BlockPos> wantedThrottles) {
+        List<BlockPos> typewriters = scan.partsOf(StructureGeometry.TYPEWRITER);
+        List<BlockPos> throttles = ThrottleControls.sortedThrottles(scan);
+        if (typewriters.isEmpty() && throttles.isEmpty()) return Optional.empty();
+        BlockPos typewriter = typewriters.stream()
                 .min(Comparator.comparingDouble(local -> ship.pose().toWorld(Vec3.atCenterOf(local)).distanceToSqr(eye)))
-                .map(typewriter -> new Station(typewriter, scan.seats().stream()
-                        .filter(seat -> Vec3.atCenterOf(seat).distanceTo(Vec3.atCenterOf(typewriter)) <= SEAT_REACH)
-                        .min(Comparator.comparingDouble(seat -> seat.distSqr(typewriter))).orElse(null)));
+                .orElse(null);
+        List<BlockPos> targets = new ArrayList<>();
+        if (needTypewriter && typewriter != null) targets.add(typewriter);
+        for (BlockPos lever : wantedThrottles) {
+            if (!targets.contains(lever)) targets.add(lever);
+        }
+        if (targets.isEmpty()) {
+            if (typewriter != null) targets.add(typewriter);
+            targets.addAll(throttles);
+        }
+        BlockPos seat = scan.seats().stream()
+                .filter(candidate -> reachableCount(candidate, targets) > 0)
+                .min(Comparator.comparingInt((BlockPos candidate) -> -reachableCount(candidate, targets))
+                        .thenComparingDouble(candidate -> nearestDistSqr(candidate, targets)))
+                .orElse(null);
+        return Optional.of(new Station(typewriter, throttles, ThrottleControls.origin(ship, scan), seat));
+    }
+
+    /** 把试按请求里的每条输入翻译成计划项（无线红石打字机键、油门拉杆或其他）。 */
+    static List<TypewriterTrial.Planned> planTrial(List<Press> inputs, BlockPos origin, List<BlockPos> allThrottles) {
+        List<TypewriterTrial.Planned> planned = new ArrayList<>();
+        for (Press press : inputs) {
+            if (TypewriterKeys.addressed(press.control())) {
+                planned.add(new TypewriterTrial.Planned(press.control(), TypewriterTrial.Kind.TYPEWRITER,
+                        TypewriterKeys.key(press.control()), null, "", "", press.ticks()));
+            } else if (ThrottleControls.addressed(press.control())) {
+                ThrottleControls.Resolution resolved = ThrottleControls.resolve(press.control(), origin, allThrottles);
+                planned.add(new TypewriterTrial.Planned(press.control(), TypewriterTrial.Kind.THROTTLE,
+                        TypewriterKeys.UNKNOWN, resolved.pos(), resolved.canonical(), resolved.problem(), press.ticks()));
+            } else {
+                planned.add(new TypewriterTrial.Planned(press.control(), TypewriterTrial.Kind.OTHER,
+                        TypewriterKeys.UNKNOWN, null, "", "", press.ticks()));
+            }
+        }
+        return planned;
+    }
+
+    private static List<BlockPos> resolveAllThrottles(Collection<String> controls, BlockPos origin,
+            List<BlockPos> allThrottles) {
+        Set<BlockPos> found = new LinkedHashSet<>();
+        for (String control : controls) {
+            if (!ThrottleControls.addressed(control)) continue;
+            ThrottleControls.Resolution resolved = ThrottleControls.resolve(control, origin, allThrottles);
+            if (resolved.matched()) found.add(resolved.pos());
+        }
+        return List.copyOf(found);
+    }
+
+    private static int reachableCount(BlockPos seat, List<BlockPos> targets) {
+        Vec3 seatCenter = Vec3.atCenterOf(seat);
+        int count = 0;
+        for (BlockPos target : targets) {
+            if (seatCenter.distanceTo(Vec3.atCenterOf(target)) <= SEAT_REACH) count++;
+        }
+        return count;
+    }
+
+    private static double nearestDistSqr(BlockPos seat, List<BlockPos> targets) {
+        double best = Double.MAX_VALUE;
+        for (BlockPos target : targets) {
+            best = Math.min(best, seat.distSqr(target));
+        }
+        return best;
     }
 }
