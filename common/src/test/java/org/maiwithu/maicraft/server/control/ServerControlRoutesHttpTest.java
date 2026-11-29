@@ -167,6 +167,12 @@ class ServerControlRoutesHttpTest {
         assertEquals(400, rejectedWebhook.statusCode());
         assertFalse(JsonParser.parseString(rejectedWebhook.body()).getAsJsonObject().get("ok").getAsBoolean());
 
+        // 顶层夹带 webhook_url 且同时包裹 guardrail 子对象时，同样必须返回 400 拒绝。
+        HttpResponse<String> rejectedTopLevelWebhook = put("/control/schedule",
+                "{\"webhook_url\":\"https://agent.invalid/callback\",\"guardrail\":{\"min_tps\":16.0}}");
+        assertEquals(400, rejectedTopLevelWebhook.statusCode());
+        assertFalse(JsonParser.parseString(rejectedTopLevelWebhook.body()).getAsJsonObject().get("ok").getAsBoolean());
+
         // 非法方法与未知路径
         HttpResponse<String> badMethod = post("/control/status", "{}");
         assertEquals(405, badMethod.statusCode());

@@ -99,8 +99,9 @@ public final class StoredEventJournal {
         Objects.requireNonNull(payload, "payload");
         Instant now = clock.instant();
         Entry[] appended = new Entry[1];
+        JournalState[] committed = new JournalState[1];
         try {
-            // 在文档库写事务里完成读改写，确保同世界单调游标不回退、并发写不互覆。
+            // 在文档库写事务里完成读改写；只有事务提交成功后才刷新内存状态，避免回滚或超预算污染游标与缓存。
             documents.update(SCOPE, worldKey, topic, DOCUMENT_LIMIT, existing -> {
                 JournalState state = parseState(existing);
                 long nextCursor = state.latestCursor + 1;
@@ -109,12 +110,13 @@ public final class StoredEventJournal {
                 state.entries.addLast(entry);
                 trimToCapacityAndBudget(state);
                 appended[0] = entry;
-                applyState(state);
+                committed[0] = state;
                 return encodeState(state).toString();
             });
         } catch (IOException failure) {
             throw new UncheckedIOException("event_journal_write_failed", failure);
         }
+        applyState(committed[0]);
         return appended[0];
     }
 
@@ -258,6 +260,21 @@ public final class StoredEventJournal {
         }
         if (event.selfBrief() != null) {
             json.addProperty("self_brief", event.selfBrief());
+        }
+        // sequence 一步结束时一并保留后续此刻不用走路就能做的步骤列表，与对外 events 序列化字段保持一致。
+        if (!event.readyNow().isEmpty()) {
+            JsonArray ready = new JsonArray();
+            for (TaskEvent.ReadyStep step : event.readyNow()) {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("step", step.step());
+                entry.addProperty("ability", step.ability());
+                if (step.purpose() != null && !step.purpose().isBlank()) {
+                    entry.addProperty("purpose", step.purpose());
+                }
+                entry.addProperty("how", step.how());
+                ready.add(entry);
+            }
+            json.add("ready_now", ready);
         }
         if (event.facts() != null) {
             JsonElement facts = FACTS_GSON.toJsonTree(event.facts());

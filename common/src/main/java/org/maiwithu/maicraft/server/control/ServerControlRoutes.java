@@ -176,6 +176,8 @@ public final class ServerControlRoutes {
         }
         try {
             JsonObject object = parseRequiredObject(payload);
+            // 无论回调字段放在顶层还是嵌套在 guardrail 内，一律明确返回 400 拒绝，绝不静默忽略。
+            ServerBotGuardrail.rejectForbiddenCallbackKeys(object);
             JsonObject target = object.has("guardrail") && object.get("guardrail").isJsonObject()
                     ? object.getAsJsonObject("guardrail")
                     : object;

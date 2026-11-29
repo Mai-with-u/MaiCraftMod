@@ -4,9 +4,12 @@ package org.maiwithu.maicraft.kernel.event;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
 import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal.Entry;
+import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
 /** 滚动持久化事件日志测试：跨休眠重启按游标续读、滚动淘汰感知、任务事件与归档锚点持久化。 */
@@ -117,5 +121,55 @@ class StoredEventJournalTest {
         assertEquals(CursorStatus.STREAM_CHANGED, page.cursorStatus());
         assertEquals(1, page.events().size());
         assertEquals("{\"keep\":true}", store.read("world-memory", WORLD_KEY, "self", 1024));
+    }
+
+    @Test
+    void failedOverBudgetAppendDoesNotPolluteInMemoryCursorOrEntries() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        StoredEventJournal journal = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
+        String streamId = journal.streamId();
+
+        JsonObject normal = new JsonObject();
+        normal.addProperty("kind", "started");
+        assertEquals(1L, journal.append(normal).cursor());
+
+        // 单条事件超过 1 MB 文档预算导致事务回滚：内存中的游标与事件缓存不得被提前污染。
+        JsonObject oversized = new JsonObject();
+        oversized.addProperty("padding", "x".repeat(1_200_000));
+        assertThrows(UncheckedIOException.class, () -> journal.append(oversized));
+
+        assertEquals(1L, journal.latestCursor(), "回滚后内存游标必须保持 1");
+        Page<Entry> page = journal.read(streamId, 0, 10);
+        assertEquals(1, page.events().size());
+        assertEquals(1L, page.cursor());
+        assertEquals("started", page.events().getFirst().payload().get("kind").getAsString());
+    }
+
+    @Test
+    void persistsReadyNowStepsForStepFinishedTaskEvent() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        StoredEventJournal journal = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
+        String streamId = journal.streamId();
+
+        TaskEvent stepFinished = new TaskEvent(
+                1, TaskEvent.Kind.STEP_FINISHED, 12L, "第 1 步做完", TaskResult.Status.DONE,
+                "在主世界", List.of(new TaskEvent.ReadyStep(3, "maicraft:obtain", "做木剑", "背包合成"),
+                        new TaskEvent.ReadyStep(4, "maicraft:chat", "", "直接说话")),
+                null, "maicraft:obtain");
+        journal.appendTaskEvent(stepFinished);
+
+        StoredEventJournal reopened = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
+        Page<Entry> page = reopened.read(streamId, 0, 10);
+        assertEquals(1, page.events().size());
+        JsonArray readyNow = page.events().getFirst().payload().getAsJsonArray("ready_now");
+        assertEquals(2, readyNow.size());
+        JsonObject first = readyNow.get(0).getAsJsonObject();
+        assertEquals(3, first.get("step").getAsInt());
+        assertEquals("maicraft:obtain", first.get("ability").getAsString());
+        assertEquals("做木剑", first.get("purpose").getAsString());
+        assertEquals("背包合成", first.get("how").getAsString());
+        JsonObject second = readyNow.get(1).getAsJsonObject();
+        assertFalse(second.has("purpose"));
+        assertEquals("直接说话", second.get("how").getAsString());
     }
 }

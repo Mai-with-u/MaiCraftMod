@@ -184,17 +184,25 @@ public record ServerBotGuardrail(
     }
 
     /**
+     * 校验 JSON 对象中不得夹带反向 Webhook 或回调字段：排程主控权归独立 Agent，MC 服务端不接受回调配置。
+     */
+    public static void rejectForbiddenCallbackKeys(JsonObject json) {
+        Objects.requireNonNull(json, "json");
+        for (String key : json.keySet()) {
+            if (FORBIDDEN_CALLBACK_KEYS.contains(key)) {
+                throw new IllegalArgumentException("MC 服务端不支持反向 Webhook 回调字段：" + key);
+            }
+        }
+    }
+
+    /**
      * 从 JSON 解析安全策略；兼容下划线与驼峰键名，明确拒绝任何 Webhook/回调字段。
      */
     public static ServerBotGuardrail fromJson(JsonObject json, ServerBotGuardrail fallback) {
         Objects.requireNonNull(json, "json");
         ServerBotGuardrail base = fallback == null ? defaults() : fallback;
         // 明确拒绝反向回调配置：排程主控权归独立 Agent，MC 服务端不做反向 Webhook。
-        for (String key : json.keySet()) {
-            if (FORBIDDEN_CALLBACK_KEYS.contains(key)) {
-                throw new IllegalArgumentException("MC 服务端不支持反向 Webhook 回调字段：" + key);
-            }
-        }
+        rejectForbiddenCallbackKeys(json);
         String zone = readString(json, "zone_id", "zoneId", base.zoneId());
         List<TimeWindow> windows = readWindows(json, base.allowedWindows());
         int maxDuration = readInt(json, "max_session_duration_seconds", "maxSessionDurationSeconds",
