@@ -48,27 +48,49 @@ public record SaveIdentity(String key, Source source, String name, String legacy
      * @param server 与服务端 MaiCraft 的握手现状
      */
     public static Optional<SaveIdentity> current(Minecraft minecraft, ServerCapabilityState server) {
-        if (minecraft == null || minecraft.player == null || minecraft.level == null) {
-            return Optional.empty();
+        return ClientCurrent.current(minecraft, server);
+    }
+
+    /** 惰性隔离客户端单人/多人存档身份识别，避免专用服加载本记录类时校验器触发加载客户端类型。 */
+    private static final class ClientCurrent {
+        private ClientCurrent() {}
+
+        private static Optional<SaveIdentity> current(Minecraft minecraft, ServerCapabilityState server) {
+            if (minecraft == null || minecraft.player == null || minecraft.level == null) {
+                return Optional.empty();
+            }
+            if (server == null || server.scope() == null) return Optional.empty();
+            MinecraftServer local = minecraft.getSingleplayerServer();
+            String raw = local == null ? null : singleplayerIdentity(local);
+            boolean singleplayer = raw != null;
+            if (raw == null) raw = multiplayerIdentity(minecraft);
+            String legacy = raw == null ? null : sha256(raw);
+            String name = local != null ? levelName(local) : serverName(minecraft);
+            // 进度数据放在 config/maicraft/state 里，与外部工具放在 config 根下的数据文件互不干扰。
+            Path directory = minecraft.gameDirectory.toPath().resolve("config").resolve("maicraft").resolve("state");
+            String worldId = server.worldId();
+            // 正版验证跟世界编号一样取自这次握手：进世界时认一次，这一趟里不再变。
+            Boolean onlineMode = server.onlineMode();
+            if (worldId != null) {
+                return Optional.of(new SaveIdentity(worldId, Source.WORLD_ID_FILE, name, legacy, directory, onlineMode));
+            }
+            if (legacy == null) return Optional.empty();
+            return Optional.of(new SaveIdentity(legacy, singleplayer ? Source.SAVE_FOLDER : Source.SERVER_ADDRESS,
+                    name, legacy, directory, onlineMode));
         }
-        if (server == null || server.scope() == null) return Optional.empty();
-        MinecraftServer local = minecraft.getSingleplayerServer();
-        String raw = local == null ? null : singleplayerIdentity(local);
-        boolean singleplayer = raw != null;
-        if (raw == null) raw = multiplayerIdentity(minecraft);
-        String legacy = raw == null ? null : sha256(raw);
-        String name = local != null ? levelName(local) : serverName(minecraft);
-        // 进度数据放在 config/maicraft/state 里，与外部工具放在 config 根下的数据文件互不干扰。
-        Path directory = minecraft.gameDirectory.toPath().resolve("config").resolve("maicraft").resolve("state");
-        String worldId = server.worldId();
-        // 正版验证跟世界编号一样取自这次握手：进世界时认一次，这一趟里不再变。
-        Boolean onlineMode = server.onlineMode();
-        if (worldId != null) {
-            return Optional.of(new SaveIdentity(worldId, Source.WORLD_ID_FILE, name, legacy, directory, onlineMode));
+
+        /** 多人世界按服务器地址区分；同一地址上换地图时仍算同一个身份，地址里也不含玩家账号。 */
+        private static String multiplayerIdentity(Minecraft minecraft) {
+            ServerData server = minecraft.getCurrentServer();
+            if (server == null || server.ip == null || server.ip.isBlank()) return null;
+            return "multiplayer\n" + server.ip.strip().toLowerCase(Locale.ROOT);
         }
-        if (legacy == null) return Optional.empty();
-        return Optional.of(new SaveIdentity(legacy, singleplayer ? Source.SAVE_FOLDER : Source.SERVER_ADDRESS,
-                name, legacy, directory, onlineMode));
+
+        /** 多人服务器在服务器列表里的名字；直连或读不到时为空串。名字是玩家自己起的，不是地址。 */
+        private static String serverName(Minecraft minecraft) {
+            ServerData server = minecraft.getCurrentServer();
+            return server == null || server.name == null ? "" : server.name;
+        }
     }
 
     /** 单人世界按存档目录区分；Windows 路径不区分大小写，先统一成小写再算，同一存档才算同一个世界。 */
@@ -84,13 +106,6 @@ public record SaveIdentity(String key, Source source, String name, String legacy
         }
     }
 
-    /** 多人世界按服务器地址区分；同一地址上换地图时仍算同一个身份，地址里也不含玩家账号。 */
-    private static String multiplayerIdentity(Minecraft minecraft) {
-        ServerData server = minecraft.getCurrentServer();
-        if (server == null || server.ip == null || server.ip.isBlank()) return null;
-        return "multiplayer\n" + server.ip.strip().toLowerCase(Locale.ROOT);
-    }
-
     /** 单人存档的显示名（存档列表里那一行）；读不到时为空串。 */
     private static String levelName(MinecraftServer server) {
         try {
@@ -99,12 +114,6 @@ public record SaveIdentity(String key, Source source, String name, String legacy
         } catch (RuntimeException unavailable) {
             return "";
         }
-    }
-
-    /** 多人服务器在服务器列表里的名字；直连或读不到时为空串。名字是玩家自己起的，不是地址。 */
-    private static String serverName(Minecraft minecraft) {
-        ServerData server = minecraft.getCurrentServer();
-        return server == null || server.name == null ? "" : server.name;
     }
 
     /** 把路径或地址变成固定长度编号；这只用于区分文件，不代表服务器内容没有变化。 */

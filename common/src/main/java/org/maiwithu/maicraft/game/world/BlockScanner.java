@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.game.world;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,14 +26,28 @@ public final class BlockScanner {
     private BlockScanner() {}
 
     /**
-     * 返回 ({@code cx},{@code cz}) 处完整加载的区块；若尚未加载则返回 {@code null}。此方法只读客户端区块缓存，<b>绝不</b>强制加载、生成区块或切换到主线程。
-     * 本包中的所有扫描都通过这里读取地形；带状态参数的 {@code getChunk} 可能因区块 I/O 或生成而阻塞服务器线程。
-     * 扫描只是感知查询，只报告当前已加载内容，不会为了回答而扩展世界。
+     * 返回 ({@code cx},{@code cz}) 处已加载区块；若尚未加载则返回 {@code null}。
+     * 服务端直接读 {@link ServerLevel} 已加载区块缓存，客户端经惰性内部类读客户端缓存，<b>绝不</b>强制加载或生成区块。
      */
     static ChunkAccess loadedChunk(Level level, int cx, int cz) {
-        return level instanceof ClientLevel clientLevel
-                ? clientLevel.getChunkSource().getChunkNow(cx, cz)
-                : null;
+        if (level instanceof ServerLevel serverLevel) {
+            return serverLevel.getChunkSource().getChunkNow(cx, cz);
+        }
+        if (level != null && level.isClientSide()) {
+            return ClientOnly.loadedChunk(level, cx, cz);
+        }
+        return null;
+    }
+
+    /** 惰性隔离客户端区块缓存读取，避免专用服务端路径加载客户端世界类。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static ChunkAccess loadedChunk(Level level, int cx, int cz) {
+            return level instanceof ClientLevel clientLevel
+                    ? clientLevel.getChunkSource().getChunkNow(cx, cz)
+                    : null;
+        }
     }
 
     /** 一个命中结果：世界坐标、方块状态以及到搜索中心的欧几里得距离。 */

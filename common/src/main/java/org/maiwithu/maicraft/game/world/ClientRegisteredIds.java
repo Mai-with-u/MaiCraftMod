@@ -64,9 +64,9 @@ public final class ClientRegisteredIds implements ReadsRegisteredIds {
     /** 从当刻的世界拿数据包注册表；不在世界里、或这份注册表没同步到客户端都给空。 */
     private <T> Optional<Registry<T>> worldRegistry(ResourceKey<Registry<T>> key) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        return current.level().registryAccess().registry(key);
+        return current.gameLevel().registryAccess().registry(key);
     }
 }

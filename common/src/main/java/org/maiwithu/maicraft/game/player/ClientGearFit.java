@@ -53,8 +53,8 @@ public final class ClientGearFit implements ReadsGearFit {
         int menuSlot = slot.armorScreenSlot();
         if (menuSlot < 0) return false;
         PlayerContext current = contexts.get();
-        if (current == null || current.localPlayer() == null) return false;
-        var menu = current.localPlayer().inventoryMenu;
+        if (current == null || current.player() == null) return false;
+        var menu = current.player().inventoryMenu;
         return menu != null && menuSlot < menu.slots.size() && menu.getSlot(menuSlot).mayPlace(stack);
     }
 }

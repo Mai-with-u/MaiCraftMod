@@ -79,9 +79,9 @@ public final class ClientItemDescriptions implements ReadsItemDescriptions {
     // 鼠标悬停时名字下面那几行：模组在这一步可能读世界与角色，读出错就当没有，不让一页资料因为它整页失败。
     private List<String> tooltip(ItemStack stack) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return List.of();
+        if (current == null || current.gameLevel() == null) return List.of();
         try {
-            List<Component> lines = stack.getTooltipLines(Item.TooltipContext.of(current.level()), current.localPlayer(),
+            List<Component> lines = stack.getTooltipLines(Item.TooltipContext.of(current.gameLevel()), current.player(),
                     TooltipFlag.Default.NORMAL);
             List<String> text = new ArrayList<>();
             for (Component line : lines.subList(Math.min(1, lines.size()), lines.size())) {

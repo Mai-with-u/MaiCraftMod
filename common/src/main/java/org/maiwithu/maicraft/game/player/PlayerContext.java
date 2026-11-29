@@ -19,32 +19,40 @@ import org.maiwithu.maicraft.game.menu.MenuActions;
  */
 public interface PlayerContext {
 
-    /** 本刻的本地玩家，也就是 Mod 控制的角色。 */
-    LocalPlayer localPlayer();
+    /** 本刻的本地玩家，也就是客户端模式 Mod 控制的角色；纯服务端模式默认返回 null。 */
+    default LocalPlayer localPlayer() {
+        return null;
+    }
 
     /**
      * 本刻的角色实体（双端通用入口）：客户端默认返回本地玩家，服务端角色实现返回对应的服务端玩家。
      * 上层玩家行为与能力优先读这个入口，避免直接依赖仅客户端类型。
      */
     default Player player() {
-        // 默认委托给客户端本地玩家，确保已有客户端实现与测试替身零改动兼容。
-        return localPlayer();
+        // 经 Object 中转再强转，避免专用服加载本接口时字节码校验器解析 LocalPlayer 继承关系。
+        Object raw = localPlayer();
+        return (Player) raw;
     }
 
-    /** 本刻角色所在的客户端世界。 */
-    ClientLevel level();
+    /** 本刻角色所在的客户端世界；纯服务端模式默认返回 null。 */
+    default ClientLevel level() {
+        return null;
+    }
 
     /**
      * 本刻角色所在的世界（双端通用入口）：客户端默认返回客户端世界，服务端实现返回服务端世界。
      * 读方块、实体、光照、维度与游戏时间都只需要世界基类。
      */
     default Level gameLevel() {
-        // 默认委托给客户端世界，让双端逻辑逐步迁出对客户端世界的直接依赖。
-        return level();
+        // 经 Object 中转再强转，避免专用服加载本接口时字节码校验器解析 ClientLevel 继承关系。
+        Object raw = level();
+        return (Level) raw;
     }
 
-    /** 本刻角色使用的网络连接；交互确认按连接核对，防止换服后还用旧连接发操作。 */
-    ClientPacketListener connection();
+    /** 本刻角色使用的客户端网络连接；纯服务端模式默认返回 null。 */
+    default ClientPacketListener connection() {
+        return null;
+    }
 
     /**
      * 本刻角色所属会话的不透明标识（双端通用入口）：客户端默认返回当前网络连接对象，
@@ -75,8 +83,10 @@ public interface PlayerContext {
         return null;
     }
 
-    /** 客户端刻号；同一刻内重复读取得到相同的值，用来判断手里的上下文是不是已经过期。 */
-    long clientTick();
+    /** 客户端刻号；同一刻内重复读取得到相同的值，纯服务端模式默认返回 0。 */
+    default long clientTick() {
+        return 0L;
+    }
 
     /**
      * 当前游戏刻号（双端通用入口）：客户端默认返回客户端刻号，服务端实现返回服务端刻号；

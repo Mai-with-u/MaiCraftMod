@@ -65,38 +65,28 @@ public final class RespawnPoint {
     /** 读到的值记多久再重读（毫秒）：睡了一张新床，几秒后就能看到。 */
     private static final long REFRESH_MILLIS = 5_000;
 
-    /** 上一次是从哪个集成服务端读的：换了世界就作废重读。 */
-    private IntegratedServer readFrom;
-    private CompletableFuture<Spot> pending;
-    private Spot known;
-    private long readAtMillis;
+    private final ClientOnly clientOnly;
+
+    /** 客户端默认实例：按集成服务端惰性读取重生点。 */
+    public RespawnPoint() {
+        this.clientOnly = new ClientOnly();
+    }
+
+    /** 纯服务端权威读取指定角色此刻的真实重生点，不触发任何客户端类加载。 */
+    public static Reading readOnServer(MinecraftServer server, UUID self) {
+        if (server == null || self == null) return NOT_HERE;
+        Spot spot = onServer(server, self, null);
+        return spot == null ? NOT_HERE : new Reading(Status.READ, spot);
+    }
 
     /** 此刻读到的样子；只在客户端线程调用。 */
     public Reading read() {
-        Minecraft minecraft = Minecraft.getInstance();
-        IntegratedServer server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) {
-            forget(null);
-            return NOT_HERE;
-        }
-        if (server != readFrom) forget(server);
-        long now = System.currentTimeMillis();
-        settle(now);
-        // 还没读过或读到的太旧：交给服务端线程读一次，回来之前照旧答上次读到的（第一次答"正在读"）。
-        if (pending == null && (known == null || now - readAtMillis >= REFRESH_MILLIS)) {
-            UUID self = minecraft.player.getUUID();
-            Spot before = known;
-            pending = server.submit(() -> onServer(server, self, before));
-        }
-        return known == null ? STILL_READING : new Reading(Status.READ, known);
+        return clientOnly.read();
     }
 
     /** 客户端知道的世界出生点：服务器进世界、重生、换维度时都告诉客户端；还没进世界为空。只在客户端线程调用。 */
     public Optional<Spot> worldSpawn() {
-        Level level = Minecraft.getInstance().level;
-        if (level == null) return Optional.empty();
-        BlockPos spawn = level.getSharedSpawnPos();
-        return Optional.of(new Spot(spawn.getX(), spawn.getY(), spawn.getZ(), OVERWORLD, Source.WORLD_SPAWN));
+        return clientOnly.worldSpawn();
     }
 
     // 服务端线程上照原版重生的判断读：设下的点还能用就是它，不能用或没设过就是世界出生点。
@@ -138,26 +128,58 @@ public final class RespawnPoint {
         return room ? Optional.of(Source.COMMAND) : Optional.empty();
     }
 
-    // 服务端线程读回来了就记下；读的时候出错（服务端正在关）或角色还没在服务端上，当没读到，下次再读。
-    private void settle(long now) {
-        if (pending == null || !pending.isDone()) return;
-        try {
-            Spot read = pending.join();
-            if (read != null) {
-                known = read;
-                readAtMillis = now;
-            }
-        } catch (RuntimeException failed) {
-            known = null;
-        }
-        pending = null;
-    }
+    /** 惰性隔离客户端集成服务端重生点读取，防止专用服加载 {@code net.minecraft.client.*} 类。 */
+    private static final class ClientOnly {
+        private IntegratedServer readFrom;
+        private CompletableFuture<Spot> pending;
+        private Spot known;
+        private long readAtMillis;
 
-    // 换了世界或连到别人的服务器：上一个世界读到的重生点不能拿来用。
-    private void forget(IntegratedServer server) {
-        readFrom = server;
-        pending = null;
-        known = null;
-        readAtMillis = 0;
+        private Reading read() {
+            Minecraft minecraft = Minecraft.getInstance();
+            IntegratedServer server = minecraft.getSingleplayerServer();
+            if (server == null || minecraft.player == null) {
+                forget(null);
+                return NOT_HERE;
+            }
+            if (server != readFrom) forget(server);
+            long now = System.currentTimeMillis();
+            settle(now);
+            // 还没读过或读到的太旧：交给服务端线程读一次，回来之前照旧答上次读到的（第一次答"正在读"）。
+            if (pending == null && (known == null || now - readAtMillis >= REFRESH_MILLIS)) {
+                UUID self = minecraft.player.getUUID();
+                Spot before = known;
+                pending = server.submit(() -> onServer(server, self, before));
+            }
+            return known == null ? STILL_READING : new Reading(Status.READ, known);
+        }
+
+        private Optional<Spot> worldSpawn() {
+            Level level = Minecraft.getInstance().level;
+            if (level == null) return Optional.empty();
+            BlockPos spawn = level.getSharedSpawnPos();
+            return Optional.of(new Spot(spawn.getX(), spawn.getY(), spawn.getZ(), OVERWORLD, Source.WORLD_SPAWN));
+        }
+
+        private void settle(long now) {
+            if (pending == null || !pending.isDone()) return;
+            try {
+                Spot read = pending.join();
+                if (read != null) {
+                    known = read;
+                    readAtMillis = now;
+                }
+            } catch (RuntimeException failed) {
+                known = null;
+            }
+            pending = null;
+        }
+
+        private void forget(IntegratedServer server) {
+            readFrom = server;
+            pending = null;
+            known = null;
+            readAtMillis = 0;
+        }
     }
 }
