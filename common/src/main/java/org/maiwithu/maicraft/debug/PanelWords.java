@@ -105,6 +105,9 @@ final class PanelWords {
             case RARE_LOOT_FOUND -> "开出稀罕战利品";
             case RARE_SIGHTING -> "看见罕见目标";
             case ITEMS_TOSSED -> "扔出物品";
+            case SESSION_STARTED -> "会话上线";
+            case SESSION_HANDOVER -> "会话交接";
+            case WORLD_MEMORY_CHANGED -> "世界记忆更新";
         };
     }
 

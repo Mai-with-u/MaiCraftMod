@@ -134,7 +134,22 @@ public record TaskEvent(long cursor, Kind kind, long goalRunId, String message, 
          * 如实记录朝谁扔出了什么几件、扔出时角色在哪，不假定对方已捡起；
          * 对方名字、UUID、扔出坐标与物品清单在附带的 items_tossed 里。
          */
-        ITEMS_TOSSED
+        ITEMS_TOSSED,
+        /**
+         * 角色上线开始本趟会话：标明当前运行模式（客户端或服务端角色）、上线原因及归档锚点，
+         * 供外部 Agent 对齐在线态与长期记忆时间线。
+         */
+        SESSION_STARTED,
+        /**
+         * 角色结束或交接本趟会话（真人客户端接管、达到运行上限或主动休眠）：
+         * 附带归档锚点与本趟会话摘要，供外部长期记忆系统在收尾时归档经历。
+         */
+        SESSION_HANDOVER,
+        /**
+         * 世界记忆发生重要变化（新增或修改地标、完工建筑、新建机器档案）：
+         * 附带归档锚点与语义摘要，坐标明细仍留在世界存储中。
+         */
+        WORLD_MEMORY_CHANGED
     }
 
     /** 不附自身摘要的事件：开始、提问、暂停、生存需求这些都是这一种。 */

@@ -191,7 +191,10 @@
     "others_things_touched",
     "rare_loot_found",
     "rare_sighting",
-    "items_tossed"
+    "items_tossed",
+    "session_started",
+    "session_handover",
+    "world_memory_changed"
   ],
   "chat_kinds": [
     "player",

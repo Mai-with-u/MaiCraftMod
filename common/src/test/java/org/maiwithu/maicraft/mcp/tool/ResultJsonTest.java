@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.kernel.event.CloseReasonFacts;
+import org.maiwithu.maicraft.kernel.event.RuntimeMode;
+import org.maiwithu.maicraft.kernel.event.SessionHandoverFacts;
+import org.maiwithu.maicraft.kernel.event.SessionStartedFacts;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
+import org.maiwithu.maicraft.kernel.event.TaskEventLog;
+import org.maiwithu.maicraft.kernel.event.WorldMemoryChangedFacts;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.CloseReason;
@@ -41,5 +46,44 @@ class ResultJsonTest {
 
         assertEquals("replaced", json.get("close_reason").getAsString());
         assertEquals("cancelled", json.get("status").getAsString());
+    }
+
+    @Test
+    void 会话上线交接与世界记忆变化事件带完整归档锚点字段() {
+        String worldId = "ab".repeat(32);
+        String playerUuid = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+
+        JsonObject started = ResultJson.event(new TaskEvent(1, TaskEvent.Kind.SESSION_STARTED, TaskEventLog.NO_GOAL,
+                "服务端角色上线", null, null, List.of(),
+                new SessionStartedFacts(worldId, "minecraft:overworld", RuntimeMode.SERVER_BOT,
+                        playerUuid, "agent_wake", "开始日常整理")));
+        assertEquals("session_started", started.get("kind").getAsString());
+        JsonObject startedFacts = started.getAsJsonObject("session_started");
+        assertEquals(worldId, startedFacts.get("world_id").getAsString());
+        assertEquals("minecraft:overworld", startedFacts.get("dimension").getAsString());
+        assertEquals("server_bot", startedFacts.get("runtime_mode").getAsString());
+        assertEquals(playerUuid, startedFacts.get("player_uuid").getAsString());
+        assertEquals("开始日常整理", startedFacts.get("summary").getAsString());
+
+        JsonObject handover = ResultJson.event(new TaskEvent(2, TaskEvent.Kind.SESSION_HANDOVER, TaskEventLog.NO_GOAL,
+                "真人客户端登录接管", null, null, List.of(),
+                new SessionHandoverFacts(worldId, "minecraft:overworld", RuntimeMode.SERVER_BOT,
+                        playerUuid, "client_login", "已完成仓库补货并保存存档",
+                        List.of("补充火把"), List.of("主仓库"), List.of("温室"), 5)));
+        assertEquals("session_handover", handover.get("kind").getAsString());
+        JsonObject handoverFacts = handover.getAsJsonObject("session_handover");
+        assertEquals(worldId, handoverFacts.get("world_id").getAsString());
+        assertEquals("server_bot", handoverFacts.get("runtime_mode").getAsString());
+        assertEquals(playerUuid, handoverFacts.get("player_uuid").getAsString());
+        assertEquals(5, handoverFacts.get("recent_chat_count").getAsInt());
+
+        JsonObject memoryChanged = ResultJson.event(new TaskEvent(3, TaskEvent.Kind.WORLD_MEMORY_CHANGED,
+                TaskEventLog.NO_GOAL, "新增地标 温室", null, null, List.of(),
+                new WorldMemoryChangedFacts(worldId, "minecraft:overworld", RuntimeMode.CLIENT,
+                        playerUuid, "building", "温室", "温室建设完成并建档")));
+        assertEquals("world_memory_changed", memoryChanged.get("kind").getAsString());
+        JsonObject memoryFacts = memoryChanged.getAsJsonObject("world_memory_changed");
+        assertEquals("client", memoryFacts.get("runtime_mode").getAsString());
+        assertEquals("温室", memoryFacts.get("target_name").getAsString());
     }
 }

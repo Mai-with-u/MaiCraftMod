@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.kernel.event;
+
+import com.google.gson.FieldNamingPolicy;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSerializer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
+import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+
+/**
+ * 基于 {@link DocumentStore} 的滚动持久化事件日志：使用独立存储范围保存每个世界的最近 N 条事件与单调递增游标。
+ *
+ * <p>服务端角色休眠、被真人顶下线或服务器重启后，重新打开同一世界与主题的日志会沿用同一个 {@code streamId}
+ * 并接着上一次的游标递增，保证外部 Agent 重连后可以按上次游标无缝续读离线前最后一批事件，不丢交接与里程碑记录。
+ */
+public final class StoredEventJournal {
+    /** 文档库里专供事件日志使用的独立范围，与目标运行、世界记忆互不覆盖。 */
+    public static final String SCOPE = "event-journal";
+    /** 默认保留最近多少条事件。 */
+    public static final int DEFAULT_CAPACITY = 256;
+    /** 单个主题事件日志文档的字节上限（1 MB），超限时优先挤掉最早条目保证新事件可落盘。 */
+    private static final int DOCUMENT_LIMIT = 1024 * 1024;
+
+    private static final Gson FACTS_GSON = new GsonBuilder()
+            .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
+            .registerTypeHierarchyAdapter(Enum.class,
+                    (JsonSerializer<Enum<?>>) (value, type, context) ->
+                            new JsonPrimitive(value.name().toLowerCase(Locale.ROOT)))
+            .disableHtmlEscaping()
+            .create();
+
+    private final DocumentStore documents;
+    private final String worldKey;
+    private final String topic;
+    private final int capacity;
+    private final Clock clock;
+
+    private final Deque<Entry> entries = new ArrayDeque<>();
+    private String streamId;
+    private long latestCursor;
+
+    /** 一条持久化落盘的事件记录。 */
+    public record Entry(long cursor, Instant recordedAt, JsonObject payload) {
+        public Entry {
+            if (cursor < 1) throw new IllegalArgumentException("事件游标必须从 1 开始：" + cursor);
+            Objects.requireNonNull(recordedAt, "recordedAt");
+            Objects.requireNonNull(payload, "payload");
+            payload = payload.deepCopy();
+        }
+    }
+
+    /** 使用默认保留条数与 UTC 时钟打开指定世界与主题的持久化事件日志。 */
+    public StoredEventJournal(DocumentStore documents, String worldKey, String topic) {
+        this(documents, worldKey, topic, DEFAULT_CAPACITY, Clock.systemUTC());
+    }
+
+    /** 指定保留条数与时钟打开持久化事件日志；若库里已有记录则直接恢复原有流编号、游标与历史条目。 */
+    public StoredEventJournal(DocumentStore documents, String worldKey, String topic, int capacity, Clock clock) {
+        this.documents = Objects.requireNonNull(documents, "documents");
+        this.worldKey = requireNonBlank(worldKey, "worldKey");
+        this.topic = requireNonBlank(topic, "topic");
+        if (capacity < 1) throw new IllegalArgumentException("至少保留一条事件：" + capacity);
+        this.capacity = capacity;
+        this.clock = Objects.requireNonNull(clock, "clock");
+        loadFromStore();
+    }
+
+    /** 当前流编号；跨休眠与重启保持不变，仅在显式重置时更换。 */
+    public synchronized String streamId() {
+        return streamId;
+    }
+
+    /** 当前最新事件游标；尚未写入任何事件时为 0。 */
+    public synchronized long latestCursor() {
+        return latestCursor;
+    }
+
+    /** 追加一条 JSON 事件并原子落盘；超容量时滚动挤掉最早条目，返回分配到单调游标的记录。 */
+    public synchronized Entry append(JsonObject payload) {
+        Objects.requireNonNull(payload, "payload");
+        Instant now = clock.instant();
+        Entry[] appended = new Entry[1];
+        try {
+            // 在文档库写事务里完成读改写，确保同世界单调游标不回退、并发写不互覆。
+            documents.update(SCOPE, worldKey, topic, DOCUMENT_LIMIT, existing -> {
+                JournalState state = parseState(existing);
+                long nextCursor = state.latestCursor + 1;
+                Entry entry = new Entry(nextCursor, now, payload);
+                state.latestCursor = nextCursor;
+                state.entries.addLast(entry);
+                trimToCapacityAndBudget(state);
+                appended[0] = entry;
+                applyState(state);
+                return encodeState(state).toString();
+            });
+        } catch (IOException failure) {
+            throw new UncheckedIOException("event_journal_write_failed", failure);
+        }
+        return appended[0];
+    }
+
+    /** 将一条任务事件（含结构化事实）序列化为 JSON 并追加到滚动持久化日志。 */
+    public synchronized Entry appendTaskEvent(TaskEvent event) {
+        Objects.requireNonNull(event, "event");
+        return append(encodeTaskEventPayload(event));
+    }
+
+    /**
+     * 按游标读取事件：语义与内存 {@link CursorLog} 一致。
+     * <ul>
+     *   <li>首次读取（{@code expectedStream == null && afterCursor == 0}）返回最新的 {@code limit} 条；</li>
+     *   <li>带着上次的流编号与游标读取，从 {@code afterCursor} 之后连续返回，支持休眠重启后无缝续读；</li>
+     *   <li>流编号不匹配或游标超前返回 {@link CursorStatus#STREAM_CHANGED}；</li>
+     *   <li>落后太多导致中间条目已被滚动淘汰时返回 {@link CursorStatus#HISTORY_LOST}。</li>
+     * </ul>
+     */
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit) {
+        if (afterCursor < 0 || limit < 1) {
+            throw new IllegalArgumentException("游标或读取条数不合法：" + afterCursor + "、" + limit);
+        }
+        boolean changed = (expectedStream != null && !streamId.equals(expectedStream)) || afterCursor > latestCursor;
+        boolean first = expectedStream == null && afterCursor == 0;
+        long from = changed ? 0 : afterCursor;
+        long oldest = entries.isEmpty() ? latestCursor + 1 : entries.peekFirst().cursor();
+        boolean lost = !first && !changed && from < oldest - 1;
+        List<Entry> matching = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (entry.cursor() > from) matching.add(entry);
+        }
+        int start = first ? Math.max(0, matching.size() - limit) : 0;
+        int end = Math.min(matching.size(), start + limit);
+        List<Entry> slice = matching.subList(start, end);
+        boolean hasMore = end < matching.size();
+        long nextCursor = hasMore ? slice.get(slice.size() - 1).cursor() : latestCursor;
+        CursorStatus status = changed ? CursorStatus.STREAM_CHANGED
+                : lost ? CursorStatus.HISTORY_LOST
+                : CursorStatus.VALID;
+        return new Page<>(streamId, nextCursor, slice, hasMore, status);
+    }
+
+    /** 显式开启全新事件流（换新流编号、清空旧条目并把游标归零），用于世界重置。 */
+    public synchronized void reset() {
+        JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
+        try {
+            documents.write(SCOPE, worldKey, topic, encodeState(fresh).toString(), false);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("event_journal_reset_failed", failure);
+        }
+        applyState(fresh);
+    }
+
+    private void loadFromStore() {
+        try {
+            String raw = documents.read(SCOPE, worldKey, topic, DOCUMENT_LIMIT);
+            if (raw == null || raw.isBlank()) {
+                JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
+                documents.write(SCOPE, worldKey, topic, encodeState(fresh).toString(), true);
+                String reloaded = documents.read(SCOPE, worldKey, topic, DOCUMENT_LIMIT);
+                applyState(reloaded == null ? fresh : parseState(reloaded));
+                return;
+            }
+            applyState(parseState(raw));
+        } catch (IOException failure) {
+            throw new UncheckedIOException("event_journal_read_failed", failure);
+        }
+    }
+
+    private void applyState(JournalState state) {
+        this.streamId = state.streamId;
+        this.latestCursor = state.latestCursor;
+        this.entries.clear();
+        this.entries.addAll(state.entries);
+    }
+
+    // 超出条数上限或接近文档字节预算时滚动丢弃最早条目，保证新事件可以持续写入。
+    private void trimToCapacityAndBudget(JournalState state) {
+        while (state.entries.size() > capacity) {
+            state.entries.removeFirst();
+        }
+        while (state.entries.size() > 1
+                && encodeState(state).toString().getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) {
+            state.entries.removeFirst();
+        }
+    }
+
+    private JournalState parseState(String raw) {
+        if (raw == null || raw.isBlank()) {
+            String id = streamId != null ? streamId : UUID.randomUUID().toString();
+            return new JournalState(id, 0L, new ArrayDeque<>());
+        }
+        JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+        String id = root.has("stream_id") && !root.get("stream_id").isJsonNull()
+                ? root.get("stream_id").getAsString()
+                : UUID.randomUUID().toString();
+        long latest = root.has("latest_cursor") ? root.get("latest_cursor").getAsLong() : 0L;
+        Deque<Entry> restored = new ArrayDeque<>();
+        if (root.has("entries") && root.get("entries").isJsonArray()) {
+            for (JsonElement element : root.getAsJsonArray("entries")) {
+                JsonObject item = element.getAsJsonObject();
+                long cursor = item.get("cursor").getAsLong();
+                Instant recordedAt = Instant.parse(item.get("recorded_at").getAsString());
+                JsonObject payload = item.getAsJsonObject("payload");
+                restored.addLast(new Entry(cursor, recordedAt, payload));
+                if (cursor > latest) latest = cursor;
+            }
+        }
+        while (restored.size() > capacity) restored.removeFirst();
+        return new JournalState(id, latest, restored);
+    }
+
+    private static JsonObject encodeState(JournalState state) {
+        JsonObject root = new JsonObject();
+        root.addProperty("stream_id", state.streamId);
+        root.addProperty("latest_cursor", state.latestCursor);
+        JsonArray list = new JsonArray();
+        for (Entry entry : state.entries) {
+            JsonObject item = new JsonObject();
+            item.addProperty("cursor", entry.cursor());
+            item.addProperty("recorded_at", entry.recordedAt().toString());
+            item.add("payload", entry.payload());
+            list.add(item);
+        }
+        root.add("entries", list);
+        return root;
+    }
+
+    private static JsonObject encodeTaskEventPayload(TaskEvent event) {
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", event.kind().name().toLowerCase(Locale.ROOT));
+        if (event.goalRunId() != TaskEventLog.NO_GOAL) {
+            json.addProperty("goal_id", event.goalRunId());
+        }
+        if (event.ability() != null) {
+            json.addProperty("ability", event.ability());
+        }
+        json.addProperty("message", event.message());
+        if (event.status() != null) {
+            json.addProperty("status", event.status().name().toLowerCase(Locale.ROOT));
+        }
+        if (event.selfBrief() != null) {
+            json.addProperty("self_brief", event.selfBrief());
+        }
+        if (event.facts() != null) {
+            JsonElement facts = FACTS_GSON.toJsonTree(event.facts());
+            if (event.facts().field() != null) {
+                json.add(event.facts().field(), facts);
+            } else {
+                facts.getAsJsonObject().entrySet().forEach(entry -> {
+                    if (!json.has(entry.getKey())) json.add(entry.getKey(), entry.getValue());
+                });
+            }
+        }
+        return json;
+    }
+
+    private static String requireNonBlank(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " 不能为空");
+        }
+        return value.trim();
+    }
+
+    private static final class JournalState {
+        final String streamId;
+        long latestCursor;
+        final Deque<Entry> entries;
+
+        private JournalState(String streamId, long latestCursor, Deque<Entry> entries) {
+            this.streamId = streamId;
+            this.latestCursor = latestCursor;
+            this.entries = entries;
+        }
+    }
+}

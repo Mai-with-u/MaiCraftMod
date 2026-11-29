@@ -118,6 +118,10 @@ final class Timeline {
             case RARE_LOOT_FOUND, RARE_SIGHTING -> PanelColor.GOOD;
             // 朝玩家扔出物品已确认扣减背包，用成功色标出当面扔出事实
             case ITEMS_TOSSED -> PanelColor.GOOD;
+            // 会话上线、交接与世界记忆更新属于跨端生命周期与归档锚点里程碑，按提示色展示
+            case SESSION_STARTED -> PanelColor.DOING;
+            case SESSION_HANDOVER -> PanelColor.WAITING;
+            case WORLD_MEMORY_CHANGED -> PanelColor.MINOR;
             case FINISHED -> event.status() == null ? PanelColor.MINOR : switch (event.status()) {
                 case DONE -> PanelColor.GOOD;
                 case PARTIAL -> PanelColor.WAITING;
