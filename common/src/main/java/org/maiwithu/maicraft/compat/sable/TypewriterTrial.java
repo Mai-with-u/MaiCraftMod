@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.compat.sable;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -40,18 +41,18 @@ final class TypewriterTrial implements VehicleDriver.Run {
     /** 交还后等无线红石打字机熄掉最多几刻。 */
     static final int DISCONNECT_TICKS = 40;
 
-    /** 一条试测输入的种类：无线红石打字机键、油门拉杆、舵轮，或其他不认得的写法。 */
-    enum Kind { TYPEWRITER, THROTTLE, STEERING_WHEEL, OTHER }
+    /** 一条试测输入的种类：无线红石打字机键、油门拉杆、舵轮、讲台遥控器、手持遥控器，或其他不认得的写法。 */
+    enum Kind { TYPEWRITER, THROTTLE, STEERING_WHEEL, LECTERN, REMOTE, OTHER }
 
     /**
      * 一条要试测的输入。
      *
      * @param control   原样名字
      * @param kind      输入种类
-     * @param key       无线红石打字机键码（非无线红石打字机或不认得为 -1）
-     * @param throttle  命中的油门拉杆或舵轮地块坐标（非此类控制件或未命中为 null）
+     * @param key       无线红石打字机键码，或讲台/手持遥控器按钮序号（0..5）；其他为 -1
+     * @param throttle  命中的油门拉杆、舵轮或讲台遥控器地块坐标（非此类控制件或未命中为 null）
      * @param wheelSide 舵轮打舵侧（左或右）；非舵轮为 null
-     * @param canonical 油门拉杆或舵轮规范名；其余为空串
+     * @param canonical 油门拉杆、舵轮、讲台或遥控器规范名；其余为空串
      * @param problem   解析失败原因；正常为空串
      * @param ticks     保持刻数
      */
@@ -63,9 +64,9 @@ final class TypewriterTrial implements VehicleDriver.Run {
             this(control, kind, key, throttle, null, canonical, problem, ticks);
         }
 
-        /** 写进结果与操纵表的名字：油门拉杆与舵轮统一成规范名，其余保持原样。 */
+        /** 写进结果与操纵表的名字：油门拉杆、舵轮、讲台与遥控器统一成规范名，其余保持原样。 */
         String reportedControl() {
-            return (kind == Kind.THROTTLE || kind == Kind.STEERING_WHEEL) && !canonical.isEmpty() ? canonical : control;
+            return !canonical.isEmpty() ? canonical : control;
         }
     }
 
@@ -77,6 +78,7 @@ final class TypewriterTrial implements VehicleDriver.Run {
     private final TypewriterDriver.Station station;
     private final TypewriterCockpit cockpit;
     private final List<Planned> planned;
+    private final BlockPos activeLectern;
     private final List<VehicleDriver.Tried> tried = new ArrayList<>();
     private final List<VehicleDriver.Sample> samples = new ArrayList<>();
 
@@ -97,6 +99,11 @@ final class TypewriterTrial implements VehicleDriver.Run {
 
     TypewriterTrial(SimulatedCompat compat, PlayerServices services, String structureId, TypewriterDriver.Station station,
             List<Planned> planned) {
+        this(compat, services, structureId, station, planned, Set.of());
+    }
+
+    TypewriterTrial(SimulatedCompat compat, PlayerServices services, String structureId, TypewriterDriver.Station station,
+            List<Planned> planned, Set<String> extraFrequencies) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.structureId = Objects.requireNonNull(structureId, "structureId");
@@ -104,14 +111,21 @@ final class TypewriterTrial implements VehicleDriver.Run {
         this.planned = List.copyOf(planned);
         boolean needTypewriter = this.planned.stream().anyMatch(item -> item.kind() == Kind.TYPEWRITER)
                 && station.typewriter() != null;
+        boolean needRemote = this.planned.stream()
+                .anyMatch(item -> item.kind() == Kind.REMOTE && item.problem().isEmpty() && item.key() >= 0);
+        BlockPos firstLectern = null;
         Set<BlockPos> activeThrottles = new LinkedHashSet<>();
         Set<BlockPos> activeWheels = new LinkedHashSet<>();
         for (Planned item : this.planned) {
             if (item.kind() == Kind.THROTTLE && item.throttle() != null) activeThrottles.add(item.throttle());
             if (item.kind() == Kind.STEERING_WHEEL && item.throttle() != null) activeWheels.add(item.throttle());
+            if (item.kind() == Kind.LECTERN && item.problem().isEmpty() && item.throttle() != null && firstLectern == null) {
+                firstLectern = item.throttle();
+            }
         }
+        this.activeLectern = firstLectern;
         this.cockpit = new TypewriterCockpit(compat, services, structureId, station, needTypewriter,
-                activeThrottles, activeWheels);
+                activeThrottles, activeWheels, activeLectern, needRemote, extraFrequencies);
     }
 
     @Override public ActionStatus tick(TickContext tick) {
@@ -141,7 +155,7 @@ final class TypewriterTrial implements VehicleDriver.Run {
             case NEUTRAL -> neutral(level, now);
             case HOLD -> hold(level, now);
             case AFTER -> after(now);
-            case DISCONNECT -> disconnect(level, now);
+            case DISCONNECT -> disconnect(level, player, now);
             case PREPARE -> ActionStatus.running();
         };
     }
@@ -167,7 +181,7 @@ final class TypewriterTrial implements VehicleDriver.Run {
         pressedAt = now;
         samples.clear();
         sample(now, true);
-        engageInput(level, input);
+        engageInput(level, input, now);
         return go(Step.HOLD, now);
     }
 
@@ -199,8 +213,8 @@ final class TypewriterTrial implements VehicleDriver.Run {
         }
     }
 
-    // 施加试测动作：无线红石打字机按键、油门拉杆推满 15 档、舵轮向目标侧打满角度上限。
-    private void engageInput(ClientLevel level, Planned input) {
+    // 施加试测动作：无线红石打字机按键、油门拉杆推满 15 档、舵轮向目标侧打满角度上限、讲台或手持遥控器按键。
+    private void engageInput(ClientLevel level, Planned input, long now) {
         if (input.kind() == Kind.THROTTLE) {
             cockpit.setThrottle(level, input.throttle(), ThrottleLeverMachine.MAX_SIGNAL);
         } else if (input.kind() == Kind.STEERING_WHEEL) {
@@ -210,20 +224,29 @@ final class TypewriterTrial implements VehicleDriver.Run {
                         state.facing(), state.angleLimit(), input.wheelSide(), 1.0);
                 cockpit.setSteeringWheel(level, input.throttle(), fullAngle, false);
             }
+        } else if (input.kind() == Kind.LECTERN) {
+            cockpit.applyControllers(now, new ControllerOutputs.Frame(Map.of(input.throttle(), Set.of(input.key())), Set.of()));
+        } else if (input.kind() == Kind.REMOTE) {
+            cockpit.applyControllers(now, new ControllerOutputs.Frame(Map.of(), Set.of(input.key())));
         } else {
             cockpit.hold(Set.of(input.key()));
         }
     }
 
-    // 按住键、推满油门或打满舵保持给定刻数，每 5 刻记一次；到了松开或复原。
+    // 按住键、推满油门或打满舵保持给定刻数，每 5 刻记一次（讲台与遥控器同步发保活）；到了松开或复原。
     private ActionStatus hold(ClientLevel level, long now) {
         Planned input = planned.get(index);
         if ((now - pressedAt) % SAMPLE_EVERY == 0) sample(now, true);
-        if (now - pressedAt < input.ticks()) return ActionStatus.running();
+        if (now - pressedAt < input.ticks()) {
+            if (input.kind() == Kind.LECTERN || input.kind() == Kind.REMOTE) cockpit.keepaliveControllers(now);
+            return ActionStatus.running();
+        }
         if (input.kind() == Kind.THROTTLE) {
             cockpit.restoreThrottle(level, input.throttle(), restoreSignal);
         } else if (input.kind() == Kind.STEERING_WHEEL) {
             cockpit.restoreSteeringWheel(level, input.throttle(), restoreAngle);
+        } else if (input.kind() == Kind.LECTERN || input.kind() == Kind.REMOTE) {
+            cockpit.applyControllers(now, ControllerOutputs.Frame.EMPTY);
         } else {
             cockpit.hold(Set.of());
         }
@@ -244,24 +267,22 @@ final class TypewriterTrial implements VehicleDriver.Run {
         return go(Step.NEUTRAL, now);
     }
 
-    // 全部测完：仅油门拉杆或舵轮时直接完成，用了无线红石打字机就交还并等它熄掉。
-    private ActionStatus disconnect(ClientLevel level, long now) {
+    // 全部测完：不需等断开的直接完成，用了无线红石打字机或讲台遥控器则等服务端释放确认。
+    private ActionStatus disconnect(ClientLevel level, LocalPlayer player, long now) {
         cockpit.disconnect(level);
-        if (!cockpit.usesTypewriter()) {
+        boolean twDone = !cockpit.usesTypewriter() || !cockpit.lit(level);
+        boolean lecternDone = !cockpit.usesLectern() || !cockpit.lecternActive(level, player);
+        if (twDone && lecternDone) {
             disconnected = true;
-            return finish("试测完成，控制件已复原");
+            return finish(cockpit.usesTypewriter() || cockpit.usesLectern() ? "按完交还了控制件" : "试测完成，控制件已复原");
         }
-        if (!cockpit.lit(level)) {
-            disconnected = true;
-            return finish("按完交还了无线红石打字机");
-        }
-        if (now - stepStart >= DISCONNECT_TICKS) return finish("交还无线红石打字机后 " + DISCONNECT_TICKS / 20 + " 秒它还亮着");
+        if (now - stepStart >= DISCONNECT_TICKS) return finish("交还控制件后 " + DISCONNECT_TICKS / 20 + " 秒仍未确认断开");
         return ActionStatus.running();
     }
 
     private String skipReason(ClientLevel level, Planned input) {
         if (input.kind() == Kind.OTHER) {
-            return "不是无线红石打字机、油门拉杆或舵轮的输入（写 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左 或单台简写 油门/舵轮:左）";
+            return "不是认得的控制件输入（写 打字机:W、油门:0,1,-2、舵轮:0,1,-2:左、讲台:上 或 遥控器:上）";
         }
         if (input.kind() == Kind.THROTTLE) {
             if (!input.problem().isEmpty()) return input.problem();
@@ -277,6 +298,17 @@ final class TypewriterTrial implements VehicleDriver.Run {
                 return "这台舵轮在结构上读不到";
             }
             return null;
+        }
+        if (input.kind() == Kind.LECTERN) {
+            if (!input.problem().isEmpty()) return input.problem();
+            if (input.throttle() == null || input.key() < 0) return "这台讲台遥控器在结构上读不到";
+            if (activeLectern != null && !activeLectern.equals(input.throttle())) {
+                return "同一轮只能接管一台讲台遥控器，请分两次试测";
+            }
+            return null;
+        }
+        if (input.kind() == Kind.REMOTE) {
+            return input.problem().isEmpty() ? null : input.problem();
         }
         if (station.typewriter() == null) {
             return "这辆载具上没有无线红石打字机";
