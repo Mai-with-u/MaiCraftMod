@@ -3,7 +3,8 @@ package org.maiwithu.maicraft.game.menu;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,10 +24,12 @@ public final class LeftoverScreens {
 
     /** 有容器界面或背包界面开着就请原版关上；关的过程由菜单入口每刻接着推进，新的那件事等它关完再点界面。 */
     public static void close(PlayerContext player) {
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        // 双端统一经 Player 检查容器菜单；仅在客户端世界再核对本地屏幕，服务端不触发客户端类加载。
+        Player self = player == null ? null : player.player();
         if (self == null) return;
+        Level level = self.level();
         boolean open = self.containerMenu != self.inventoryMenu
-                || Minecraft.getInstance().screen instanceof AbstractContainerScreen<?>;
+                || (level != null && level.isClientSide && ClientOnly.containerScreenOpen());
         if (!open) return;
         try {
             player.menuActions().closeForTaskBoundary(player, CLOSE_TICKS, "换一件事做之前关掉上一件留下的界面");
@@ -34,6 +37,15 @@ public final class LeftoverScreens {
         } catch (RuntimeException notNow) {
             // 这一刻交不出关界面（交互机会已用掉）：要用世界的动作自己会先关界面再做。
             LOG.debug("换事时没能关上留下的界面", notNow);
+        }
+    }
+
+    /** 仅客户端侧的容器界面检查：专用服务端不会加载本类，避免触发客户端类解析。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean containerScreenOpen() {
+            return Minecraft.getInstance().screen instanceof AbstractContainerScreen<?>;
         }
     }
 }

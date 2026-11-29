@@ -310,7 +310,7 @@ public final class BlockDigger {
                 if (++aimTicks < turnBudget) {
                     return DigResult.PROGRESSING;
                 }
-                playerInput.alignLookToward(player.getEyePosition(), hit.getLocation(), context.clientTick());
+                playerInput.alignLookToward(player.getEyePosition(), hit.getLocation(), context.gameTick());
             }
             if (!preparation.test(hit)) return DigResult.PROGRESSING;
             PendingInteraction started = sender.startBreaking(context, hit, BREAK_TIMEOUT_TICKS);
@@ -452,7 +452,8 @@ public final class BlockDigger {
         pos = target.immutable();
         // 先问这一趟挖之前要不要动手：换到哪一格、还是腾空主手，结论里的原生动作为此跨刻推进。
         pendingToolPlan = !selectTool || !player.level().isLoaded(pos) ? null : planFor(player.level().getBlockState(pos));
-        if (Minecraft.getInstance().screen != null || player.containerMenu != player.inventoryMenu) {
+        // 服务端无客户端界面对象，只在客户端世界检查 screen；服务端只需核对容器菜单是否打开。
+        if (hasBlockingScreen(player) || player.containerMenu != player.inventoryMenu) {
             toolClosePending = menuActions.close(context, TOOL_TIMEOUT_TICKS);
         } else {
             submitToolSelection(context);
@@ -595,8 +596,7 @@ public final class BlockDigger {
         }
         boolean pendingMenu = (toolClosePending != null && !toolClosePending.terminal())
                 || (toolStagePending != null && !toolStagePending.terminal())
-                || MenuVisibility.inventoryVisible(
-                        Minecraft.getInstance(), player);
+                || isInventoryScreenVisible(player);
         if (pendingBreak) {
             sender.cancelBreakingForTaskBoundary(context, pending, "挖方块的任务在这一格挖开前就结束了");
         }
@@ -765,5 +765,29 @@ public final class BlockDigger {
         double y = shape.min(Direction.Axis.Y) * my + shape.max(Direction.Axis.Y) * (1 - my);
         double z = shape.min(Direction.Axis.Z) * mz + shape.max(Direction.Axis.Z) * (1 - mz);
         return new Vec3(pos.getX() + x, pos.getY() + y, pos.getZ() + z);
+    }
+
+    // 仅在逻辑客户端世界检查屏幕状态，防止专用服务端触发客户端单例类加载。
+    private static boolean hasBlockingScreen(Player player) {
+        Level level = player.level();
+        return level != null && level.isClientSide && ClientOnly.hasOpenScreen();
+    }
+
+    private static boolean isInventoryScreenVisible(Player player) {
+        Level level = player.level();
+        return level != null && level.isClientSide && ClientOnly.inventoryVisible(player);
+    }
+
+    /** 仅客户端侧的界面可见性读取：专用服务端不会加载本类，避免触发客户端类解析。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean hasOpenScreen() {
+            return Minecraft.getInstance().screen != null;
+        }
+
+        private static boolean inventoryVisible(Player player) {
+            return MenuVisibility.inventoryVisible(Minecraft.getInstance(), player);
+        }
     }
 }

@@ -122,7 +122,7 @@ public final class Interaction {
     /** 左键攻击实体一次，并遵循原版攻击冷却。 */
     public static Interaction attackEntity(PlayerContext context, InteractionSender sender, MenuActions menuActions,
                                            PlayerInput playerInput, Entity target) {
-        return new Interaction(context.localPlayer(), sender, menuActions, playerInput,
+        return new Interaction(context.player(), sender, menuActions, playerInput,
                 Button.ATTACK, target, InteractionHand.MAIN_HAND, Timing.once());
     }
 
@@ -140,7 +140,7 @@ public final class Interaction {
     /** 按给定 {@link Timing} 在空气中右键使用手持物品；{@code hold()} 用于吃完食物，{@code hold(n)} 用于拉弓后放箭。 */
     public static Interaction useInAir(PlayerContext context, InteractionSender sender, MenuActions menuActions,
                                        PlayerInput playerInput, InteractionHand hand, Timing timing) {
-        return new Interaction(context.localPlayer(), sender, menuActions, playerInput,
+        return new Interaction(context.player(), sender, menuActions, playerInput,
                 Button.USE, null, hand, timing);
     }
 
@@ -171,9 +171,10 @@ public final class Interaction {
     // 先处理还没关好的界面，再推进对空气使用物品或对实体的攻击。
     // 已经发出的动作优先等结果，不因这次动作刚打开了箱子就立刻把箱子关上。
     public Status tick(PlayerContext context) {
+        // 服务端无客户端界面，只在客户端世界检查 screen，避免专用服推进瞄准与点击时触发客户端类加载。
         if (pending == null
                 && (closePending != null || player.containerMenu != player.inventoryMenu
-                || Minecraft.getInstance().screen != null)) {
+                || hasOpenScreen(player))) {
             Status menuStatus = awaitWorldInputReady(context);
             if (menuStatus != null) {
                 return menuStatus;
@@ -226,7 +227,7 @@ public final class Interaction {
             InteractionConfirmation confirmation = InteractionConfirmation.anyOf(
                     InteractionConfirmation.heldItemChanged(hand, before),
                     InteractionConfirmation.menuChanged(beforeMenu),
-                    c -> c.localPlayer().isUsingItem()
+                    c -> c.usingItem()
                             ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING);
             PendingInteraction submitted = sender.useItem(
@@ -337,7 +338,7 @@ public final class Interaction {
                 && living.hurtTime > 0;
         // 目标还在短暂无敌期、主手这一刻才换上（这一刀会按旧东西算，下一刻原版就清冷却）、攻击条没恢复到位，
         // 都先等；否则伤害会被吞掉或打折。够格线与换手隔一刻都按攻击充能那一份。
-        boolean handSettled = AttackCharge.handSettled(context.mainHandHeldSince(), context.clientTick());
+        boolean handSettled = AttackCharge.handSettled(context.mainHandHeldSince(), context.gameTick());
         if (recovering || !handSettled || player.getAttackStrengthScale(0.0f) < AttackCharge.READY
                 || !context.canInteractThisTick()) {
             return attackWait(recovering ? "它刚挨过打" : !handSettled ? "主手这一刻才换上，隔一刻再出手"
@@ -424,5 +425,20 @@ public final class Interaction {
             }
         }
         playerInput.halt(player);
+    }
+
+    // 仅在逻辑客户端世界检查是否存在打开的屏幕，避免专用服触发客户端单例加载。
+    private static boolean hasOpenScreen(Player player) {
+        Level level = player.level();
+        return level != null && level.isClientSide && ClientOnly.hasOpenScreen();
+    }
+
+    /** 仅客户端侧的界面打开状态读取：专用服务端不会加载本类，避免触发客户端类解析。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean hasOpenScreen() {
+            return Minecraft.getInstance().screen != null;
+        }
     }
 }

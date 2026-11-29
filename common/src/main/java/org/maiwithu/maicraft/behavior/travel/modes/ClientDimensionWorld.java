@@ -126,12 +126,20 @@ public final class ClientDimensionWorld implements DimensionWorldView {
 
     @Override
     public boolean endPoemShowing() {
-        return EndPoemScreen.showing();
+        // 仅客户端世界存在终末之诗界面，专用服不触发客户端界面类加载。
+        return isClientWorld() && EndPoemScreen.showing();
     }
 
     @Override
     public void closeEndPoem() {
-        EndPoemScreen.close();
+        if (isClientWorld()) {
+            EndPoemScreen.close();
+        }
+    }
+
+    private boolean isClientWorld() {
+        PlayerContext current = context.get();
+        return current != null && current.gameLevel() != null && current.gameLevel().isClientSide;
     }
 
     @Override

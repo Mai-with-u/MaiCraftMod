@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.interaction;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
@@ -46,7 +46,7 @@ public final class AttackCharge {
      * 离下一刀还差几刻：攻击条与主手拿没拿稳一起看；主手这一刻才换上的至少还差一刻。
      *
      * @param heldSince 主手此刻这种东西是哪一刻拿上的
-     * @param now       此刻的客户端刻
+     * @param now       此刻的游戏刻
      */
     public static int ticksToReady(float charge, double fullTicks, long heldSince, long now) {
         int ticks = ticksToReady(charge, fullTicks);
@@ -55,10 +55,11 @@ public final class AttackCharge {
 
     /** 读角色此刻离下一刀还差几刻；没有角色时按够格算（不替不存在的身体等）。 */
     public static int ticksToReady(PlayerContext context) {
-        LocalPlayer self = context == null ? null : context.localPlayer();
+        // 双端统一经 Player 与 gameTick 读取原版攻击充能，服务端 ServerPlayer 的 tick 与攻击同样维护充能计数。
+        Player self = context == null ? null : context.player();
         if (self == null) return 0;
         return ticksToReady(self.getAttackStrengthScale(0.0F), self.getCurrentItemAttackStrengthDelay(),
-                context.mainHandHeldSince(), context.clientTick());
+                context.mainHandHeldSince(), context.gameTick());
     }
 
     /** 角色此刻够格出手（攻击条到 0.95、主手不是这一刻才换上的）。 */
