@@ -49,6 +49,8 @@ final class StructureGeometry {
     static final String THROTTLE_LEVER = "simulated:throttle_lever";
     /** Simulated 的舵轮。 */
     static final String STEERING_WHEEL = "simulated:steering_wheel";
+    /** 机械动力的讲台遥控器：非潜行右键接管后发六键无线红石信号。 */
+    static final String LECTERN_CONTROLLER = "create:lectern_controller";
 
     private StructureGeometry() {}
 

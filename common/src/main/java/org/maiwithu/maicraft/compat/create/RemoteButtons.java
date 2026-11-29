@@ -57,6 +57,8 @@ final class RemoteButtons implements VehicleDriver {
     }
 
     @Override public Optional<Run> test(TestRequest request) {
+        // 指定了物理结构（vehicle=s#）时让给载具驾驶办法处理，以便联动船体位移采样、操纵表落盘及与船上其他控制件混测。
+        if (!request.structureId().isEmpty()) return Optional.empty();
         if (request.inputs().isEmpty() || !request.inputs().stream().allMatch(press -> press.control().startsWith("遥控器"))) {
             return Optional.empty();
         }

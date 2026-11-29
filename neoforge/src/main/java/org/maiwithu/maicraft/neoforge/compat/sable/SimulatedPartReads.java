@@ -2,16 +2,23 @@
 package org.maiwithu.maicraft.neoforge.compat.sable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import com.simibubi.create.content.redstone.link.LinkBehaviour;
 import com.simibubi.create.content.redstone.link.RedstoneLinkBlock;
 import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
+import com.simibubi.create.content.redstone.link.controller.LecternControllerBlockEntity;
+import com.simibubi.create.content.redstone.link.controller.LinkedControllerClientHandler;
+import com.simibubi.create.content.redstone.link.controller.LinkedControllerInputPacket;
+import com.simibubi.create.content.redstone.link.controller.LinkedControllerItem;
+import com.simibubi.create.content.redstone.link.controller.LinkedControllerStopLecternPacket;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsPacket;
@@ -36,6 +43,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -233,6 +241,105 @@ public final class SimulatedPartReads implements SimulatedParts {
         Direction side = onFloor ? Direction.UP : Direction.DOWN;
         CatnipServices.NETWORK.sendToServer(
                 new ValueSettingsPacket(local, 0, clamped, null, null, side, false, wheel.angleInput.netId()));
+    }
+
+    @Override public List<KeyLink> lecternLinks(ClientLevel level, String structureId, BlockPos local,
+            List<BlockPos> receivers) {
+        LecternControllerBlockEntity lectern = lectern(level, structureId, local);
+        if (lectern == null) return null;
+        ItemStack controller = lectern.getController();
+        Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening = listeningReceivers(level, structureId, receivers);
+        List<KeyLink> links = new ArrayList<>();
+        for (int button = 0; button < 6; button++) {
+            Couple<RedstoneLinkNetworkHandler.Frequency> key = LinkedControllerItem.toFrequency(controller, button);
+            if (isEmptyFrequency(key)) continue;
+            links.add(new KeyLink(button, id(key.getFirst()), id(key.getSecond()), matching(listening, key)));
+        }
+        return links;
+    }
+
+    @Override public Optional<RemoteMatch> matchingRemote(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        if (player == null) return Optional.empty();
+        Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening = listeningReceivers(level, structureId, receivers);
+        Set<String> extra = extraFrequencies == null ? Set.of() : extraFrequencies;
+        int selected = player.getInventory().selected;
+        boolean mainIsController = !player.getMainHandItem().isEmpty()
+                && player.getMainHandItem().getItem() instanceof LinkedControllerItem;
+        // 严格按主手 -> 副手 -> 快捷栏与背包扫描每把遥控器，独立统计命中键数后只选最佳单把，绝不跨把拼键。
+        List<RemoteCandidate> candidates = new ArrayList<>();
+        collectRemoteCandidate(selected, player.getMainHandItem(), listening, extra, candidates);
+        collectRemoteCandidate(OFFHAND_SLOT, player.getOffhandItem(), listening, extra, candidates);
+        for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
+            if (slot == selected) continue;
+            collectRemoteCandidate(slot, player.getInventory().items.get(slot), listening, extra, candidates);
+        }
+        return SimulatedParts.selectBestRemote(selected, mainIsController, candidates);
+    }
+
+    @Override public List<KeyLink> linkedControllerLinks(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        return matchingRemote(level, structureId, player, receivers, extraFrequencies)
+                .map(RemoteMatch::links).orElse(List.of());
+    }
+
+    private static void collectRemoteCandidate(int slot, ItemStack stack,
+            Map<BlockPos, Couple<RedstoneLinkNetworkHandler.Frequency>> listening,
+            Set<String> extra, List<RemoteCandidate> into) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof LinkedControllerItem)) return;
+        List<KeyLink> links = new ArrayList<>();
+        for (int button = 0; button < 6; button++) {
+            Couple<RedstoneLinkNetworkHandler.Frequency> key = LinkedControllerItem.toFrequency(stack, button);
+            if (isEmptyFrequency(key)) continue;
+            String first = id(key.getFirst());
+            String second = id(key.getSecond());
+            List<BlockPos> matched = matching(listening, key);
+            if (!matched.isEmpty() || extra.contains(first + " + " + second)) {
+                links.add(new KeyLink(button, first, second, matched));
+            }
+        }
+        if (!links.isEmpty()) into.add(new RemoteCandidate(slot, links));
+    }
+
+    @Override public boolean lecternUsedBy(ClientLevel level, String structureId, BlockPos local, Player player) {
+        if (player == null) return false;
+        LecternControllerBlockEntity lectern = lectern(level, structureId, local);
+        return lectern != null && lectern.isUsedBy(player);
+    }
+
+    @Override public boolean lecternHasUser(ClientLevel level, String structureId, BlockPos local) {
+        LecternControllerBlockEntity lectern = lectern(level, structureId, local);
+        return lectern != null && lectern.hasUser();
+    }
+
+    @Override public void lecternKey(BlockPos local, Collection<Integer> buttons, boolean press) {
+        if (buttons == null || buttons.isEmpty()) return;
+        CatnipServices.NETWORK.sendToServer(new LinkedControllerInputPacket(buttons, press, local));
+    }
+
+    @Override public void remoteKey(Collection<Integer> buttons, boolean press) {
+        if (buttons == null || buttons.isEmpty()) return;
+        CatnipServices.NETWORK.sendToServer(new LinkedControllerInputPacket(buttons, press));
+    }
+
+    @Override public void lecternStop(ClientLevel level, String structureId, BlockPos local, Player player) {
+        // 客户端正处于讲台控制态时，deactivateInLectern() 内部 onReset() 会发送停止包并清理本地状态，不得重复乱发；
+        // 仅当客户端已退出讲台态但方块实体仍显示由本机占用时，补发一次停止包确保服务端解除占用。
+        if (LinkedControllerClientHandler.inLectern()) {
+            LinkedControllerClientHandler.deactivateInLectern();
+            return;
+        }
+        if (level != null && player != null && lecternUsedBy(level, structureId, local, player)) {
+            CatnipServices.NETWORK.sendToServer(new LinkedControllerStopLecternPacket(local));
+        }
+    }
+
+    private static boolean isEmptyFrequency(Couple<RedstoneLinkNetworkHandler.Frequency> key) {
+        return key.getFirst().getStack().isEmpty() && key.getSecond().getStack().isEmpty();
+    }
+
+    private static LecternControllerBlockEntity lectern(ClientLevel level, String structureId, BlockPos local) {
+        return blockEntity(level, structureId, local) instanceof LecternControllerBlockEntity found ? found : null;
     }
 
     private static ThrottleLeverBlockEntity throttle(ClientLevel level, String structureId, BlockPos local) {

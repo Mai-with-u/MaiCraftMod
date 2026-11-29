@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.sable;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -161,4 +164,94 @@ public interface SimulatedParts {
      * 发机械动力数值设置包修改舵轮最大转角上限（1～360 整数度），地上与结构上均走同一协议。
      */
     default void steeringWheelLimit(ClientLevel level, String structureId, BlockPos local, int limit) {}
+
+    /**
+     * 结构上某台讲台遥控器（{@code create:lectern_controller}）6 个键中已绑非空频率的键及其命中的结构无线收端。
+     * 那一格不是讲台遥控器或地块没加载为 null。
+     */
+    default List<KeyLink> lecternLinks(ClientLevel level, String structureId, BlockPos local,
+            List<BlockPos> receivers) {
+        return null;
+    }
+
+    /**
+     * 随身手持遥控器（{@code create:linked_controller}）中命中本船频率最多的一把：
+     *
+     * @param slot         所在槽位（主背包与快捷栏 0~35，或副手 40）
+     * @param activeInHand 此刻是否就是机械动力服务端实际读取的手持位（主手优先于副手）
+     * @param links        该把遥控器中频率命中本船无线收端或飞控代理频道的键列表
+     */
+    record RemoteMatch(int slot, boolean activeInHand, List<KeyLink> links) {
+        public RemoteMatch {
+            links = List.copyOf(links);
+        }
+    }
+
+    /** 扫描随身遥控器时单把候选（槽位号与该把命中的键列表），供纯选把算法使用。 */
+    record RemoteCandidate(int slot, List<KeyLink> links) {
+        public RemoteCandidate {
+            links = List.copyOf(links);
+        }
+    }
+
+    /** 副手在玩家容器中的槽位号（与原版及切手接缝一致）。 */
+    int OFFHAND_SLOT = 40;
+
+    /**
+     * 从随身候选遥控器中选出唯一最佳匹配的一把（绝不跨两把拼键）：
+     * 按命中本船键数最多优先，命中数相同时按扫描顺序（主手 → 副手 → 背包靠前格）取先扫到的那把；
+     * 严格按机械动力服务端规则判定 {@code activeInHand}：主手就是该槽，或副手且主手不是遥控器。
+     */
+    static Optional<RemoteMatch> selectBestRemote(int selectedSlot, boolean mainIsController,
+            List<RemoteCandidate> candidates) {
+        RemoteCandidate best = null;
+        for (RemoteCandidate candidate : candidates) {
+            if (candidate.links().isEmpty()) continue;
+            if (best == null || candidate.links().size() > best.links().size()) {
+                best = candidate;
+            }
+        }
+        if (best == null) return Optional.empty();
+        boolean activeInHand = best.slot() == selectedSlot
+                || (best.slot() == OFFHAND_SLOT && !mainIsController);
+        return Optional.of(new RemoteMatch(best.slot(), activeInHand, best.links()));
+    }
+
+    /**
+     * 扫描玩家主手、副手与背包中的机械动力手持遥控器（{@code create:linked_controller}），
+     * 只返回命中本船无线收端或飞控红石代理频道（{@code extraFrequencies}）键数最多的一把及其槽位与生效态；
+     * 没有任何遥控器命中本船时为空。
+     */
+    default Optional<RemoteMatch> matchingRemote(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        return Optional.empty();
+    }
+
+    /**
+     * 玩家随身遥控器中最佳匹配本船那一把命中的键列表（单把匹配，不跨把拼键）。
+     */
+    default List<KeyLink> linkedControllerLinks(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        return matchingRemote(level, structureId, player, receivers, extraFrequencies)
+                .map(RemoteMatch::links).orElse(List.of());
+    }
+
+    /** 结构上那台讲台遥控器此刻是不是这个玩家在用。 */
+    default boolean lecternUsedBy(ClientLevel level, String structureId, BlockPos local, Player player) {
+        return false;
+    }
+
+    /** 结构上那台讲台遥控器此刻是否有人在用（自己或他人）。 */
+    default boolean lecternHasUser(ClientLevel level, String structureId, BlockPos local) {
+        return false;
+    }
+
+    /** 向结构上的讲台遥控器发送按键按下或松开包（按住期间需每 5 刻重发 press=true 保活）。 */
+    default void lecternKey(BlockPos local, Collection<Integer> buttons, boolean press) {}
+
+    /** 向手持遥控器发送按键按下或松开包（按住期间需每 5 刻重发 press=true 保活）。 */
+    default void remoteKey(Collection<Integer> buttons, boolean press) {}
+
+    /** 安全交还讲台遥控器：优先经客户端状态机退出，未在本地讲台态但服务端仍占用时补发停止包。 */
+    default void lecternStop(ClientLevel level, String structureId, BlockPos local, Player player) {}
 }

@@ -204,4 +204,53 @@ public final class SimulatedCompat extends CompatModule implements StructureRead
     void steeringWheelLimit(ClientLevel level, String structureId, BlockPos local, int limit) {
         run("改舵轮角度上限", () -> parts.steeringWheelLimit(level, structureId, local, limit));
     }
+
+    /** 结构上讲台遥控器各非空键的频率与命中的结构收端；见 {@link SimulatedParts#lecternLinks}。 */
+    List<SimulatedParts.KeyLink> lecternLinks(ClientLevel level, String structureId, BlockPos local,
+            List<BlockPos> receivers) {
+        return call("读讲台遥控器的回路", () -> parts.lecternLinks(level, structureId, local, receivers));
+    }
+
+    /** 玩家随身遥控器中最佳匹配本船的一把及其槽位与生效态；见 {@link SimulatedParts#matchingRemote}。 */
+    Optional<SimulatedParts.RemoteMatch> matchingRemote(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        Optional<SimulatedParts.RemoteMatch> found = call("读随身遥控器的匹配槽位",
+                () -> parts.matchingRemote(level, structureId, player, receivers, extraFrequencies));
+        return found == null ? Optional.empty() : found;
+    }
+
+    /** 玩家随身手持遥控器中频率命中本船无线收端或飞控代理频道的键；见 {@link SimulatedParts#linkedControllerLinks}。 */
+    List<SimulatedParts.KeyLink> linkedControllerLinks(ClientLevel level, String structureId, Player player,
+            List<BlockPos> receivers, Set<String> extraFrequencies) {
+        List<SimulatedParts.KeyLink> found = call("读随身遥控器的回路",
+                () -> parts.linkedControllerLinks(level, structureId, player, receivers, extraFrequencies));
+        return found == null ? List.of() : found;
+    }
+
+    /** 讲台遥控器此刻是不是这个玩家在用；见 {@link SimulatedParts#lecternUsedBy}。 */
+    boolean lecternUsedBy(ClientLevel level, String structureId, BlockPos local, Player player) {
+        return Boolean.TRUE.equals(call("读讲台遥控器谁在用", () -> parts.lecternUsedBy(level, structureId, local, player)));
+    }
+
+    /** 讲台遥控器此刻是否正被任意玩家使用；见 {@link SimulatedParts#lecternHasUser}。 */
+    boolean lecternHasUser(ClientLevel level, String structureId, BlockPos local) {
+        return Boolean.TRUE.equals(call("读讲台遥控器占用状态", () -> parts.lecternHasUser(level, structureId, local)));
+    }
+
+    /** 按下或松开讲台遥控器的一组键；见 {@link SimulatedParts#lecternKey}。 */
+    void lecternKey(BlockPos local, Collection<Integer> buttons, boolean press) {
+        if (buttons == null || buttons.isEmpty()) return;
+        run(press ? "按下讲台遥控器的键" : "松开讲台遥控器的键", () -> parts.lecternKey(local, buttons, press));
+    }
+
+    /** 按下或松开手持遥控器的一组键；见 {@link SimulatedParts#remoteKey}。 */
+    void remoteKey(Collection<Integer> buttons, boolean press) {
+        if (buttons == null || buttons.isEmpty()) return;
+        run(press ? "按下遥控器的键" : "松开遥控器的键", () -> parts.remoteKey(buttons, press));
+    }
+
+    /** 交还讲台遥控器；见 {@link SimulatedParts#lecternStop}。 */
+    void lecternStop(ClientLevel level, String structureId, BlockPos local, Player player) {
+        run("交还讲台遥控器", () -> parts.lecternStop(level, structureId, local, player));
+    }
 }

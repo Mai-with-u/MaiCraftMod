@@ -45,6 +45,11 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         return actionToMainhand(itemId);
     }
 
+    @Override
+    public Optional<Action> moveSlotToMainhand(int sourceSlot, String what) {
+        return actionToMainhandFrom(sourceSlot, what);
+    }
+
     /** 这件东西在不在身上（任意格，含副手与盔甲）。 */
     public boolean carried(String itemId) {
         PlayerContext context = contexts.get();
