@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -125,4 +126,39 @@ public interface SimulatedParts {
             List<BlockPos> receivers) {
         return null;
     }
+
+    /**
+     * 一台舵轮此刻同步到客户端的状态。
+     *
+     * @param targetAngle  目标转角（原生度数，{@code targetAngleToUpdate}）
+     * @param currentAngle 当前实际转角（原生度数，{@code getAngle()}）
+     * @param angleLimit   角度上限（1～360 度）
+     * @param held         是否处于握持状态
+     * @param facing       舵轮正面朝向（决定比较器输出侧与正负角反转）
+     * @param onFloor      是否贴地板放置（真为底面出轴，假为顶面出轴）
+     */
+    record WheelState(float targetAngle, float currentAngle, int angleLimit, boolean held,
+                      Direction facing, boolean onFloor) {}
+
+    /**
+     * 读舵轮此刻的目标转角、实际转角、角度上限与放置状态。
+     *
+     * @param structureId 在哪个结构上；在世界里（还没组装）为 null，这时 local 就是世界坐标
+     * @return 舵轮状态；那一格不是舵轮或没加载为 null
+     */
+    default WheelState steeringWheelState(ClientLevel level, String structureId, BlockPos local) {
+        return null;
+    }
+
+    /**
+     * 发原生舵轮更新包调整目标转角：钳制到当前角度上限内，{@code shouldStop=false} 保持握持转动，
+     * {@code shouldStop=true} 停在该角度并松手释放握持。
+     */
+    default void steeringWheelSet(ClientLevel level, String structureId, BlockPos local,
+                                  float targetAngle, boolean shouldStop) {}
+
+    /**
+     * 发机械动力数值设置包修改舵轮最大转角上限（1～360 整数度），地上与结构上均走同一协议。
+     */
+    default void steeringWheelLimit(ClientLevel level, String structureId, BlockPos local, int limit) {}
 }

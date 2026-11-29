@@ -14,20 +14,26 @@ import com.simibubi.create.content.redstone.link.RedstoneLinkBlock;
 import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsPacket;
 import dev.simulated_team.simulated.content.entities.honey_glue.HoneyGlueEntity;
 import dev.simulated_team.simulated.content.blocks.redstone.linked_typewriter.LinkedTypewriterBlockEntity;
 import dev.simulated_team.simulated.content.blocks.redstone.linked_typewriter.LinkedTypewriterEntries;
+import dev.simulated_team.simulated.content.blocks.steering_wheel.SteeringWheelBlock;
+import dev.simulated_team.simulated.content.blocks.steering_wheel.SteeringWheelBlockEntity;
 import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverBlock;
 import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverBlockEntity;
 import dev.simulated_team.simulated.network.packets.AssemblePacket;
+import dev.simulated_team.simulated.network.packets.SteeringWheelPacket;
 import dev.simulated_team.simulated.network.packets.ThrottleLeverSignalPacket;
 import dev.simulated_team.simulated.network.packets.honey_glue.HoneyGlueSpawnPacket;
 import dev.simulated_team.simulated.network.packets.linked_typewriter.TypewriterDisconnectUser;
 import dev.simulated_team.simulated.network.packets.linked_typewriter.TypewriterKeyInteractionPacket;
 import dev.simulated_team.simulated.network.packets.linked_typewriter.TypewriterKeySavePacket;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.createmod.catnip.data.Couple;
+import net.createmod.catnip.platform.CatnipServices;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -195,8 +201,46 @@ public final class SimulatedPartReads implements SimulatedParts {
                 ? typewriter : null;
     }
 
+    @Override public WheelState steeringWheelState(ClientLevel level, String structureId, BlockPos local) {
+        SteeringWheelBlockEntity wheel = steeringWheel(level, structureId, local);
+        BlockState state = blockState(level, structureId, local);
+        if (wheel == null || state == null || wheel.angleInput == null) return null;
+        Direction facing = state.hasProperty(SteeringWheelBlock.FACING)
+                ? state.getValue(SteeringWheelBlock.FACING) : Direction.NORTH;
+        boolean onFloor = !state.hasProperty(SteeringWheelBlock.ON_FLOOR)
+                || state.getValue(SteeringWheelBlock.ON_FLOOR);
+        return new WheelState(wheel.targetAngleToUpdate, wheel.getAngle(), wheel.angleInput.getValue(),
+                wheel.held, facing, onFloor);
+    }
+
+    @Override public void steeringWheelSet(ClientLevel level, String structureId, BlockPos local,
+            float targetAngle, boolean shouldStop) {
+        // 发包前按当前角度上限钳制目标角；shouldStop 为真时服务端停在目标角并释放握持，为假时保持握持。
+        SteeringWheelBlockEntity wheel = steeringWheel(level, structureId, local);
+        float limit = wheel != null && wheel.angleInput != null ? wheel.angleInput.getValue() : 360f;
+        float clamped = Math.max(-limit, Math.min(limit, targetAngle));
+        PacketDistributor.sendToServer(new SteeringWheelPacket(shouldStop, clamped, local));
+    }
+
+    @Override public void steeringWheelLimit(ClientLevel level, String structureId, BlockPos local, int limit) {
+        // 舵轮角度上限挂在机械动力的 ScrollValueBehaviour 上，地面和 Sable 结构上都通过 ValueSettingsPacket 修改。
+        SteeringWheelBlockEntity wheel = steeringWheel(level, structureId, local);
+        BlockState state = blockState(level, structureId, local);
+        if (wheel == null || state == null || wheel.angleInput == null) return;
+        int clamped = Math.max(1, Math.min(360, limit));
+        boolean onFloor = !state.hasProperty(SteeringWheelBlock.ON_FLOOR)
+                || state.getValue(SteeringWheelBlock.ON_FLOOR);
+        Direction side = onFloor ? Direction.UP : Direction.DOWN;
+        CatnipServices.NETWORK.sendToServer(
+                new ValueSettingsPacket(local, 0, clamped, null, null, side, false, wheel.angleInput.netId()));
+    }
+
     private static ThrottleLeverBlockEntity throttle(ClientLevel level, String structureId, BlockPos local) {
         return blockEntity(level, structureId, local) instanceof ThrottleLeverBlockEntity lever ? lever : null;
+    }
+
+    private static SteeringWheelBlockEntity steeringWheel(ClientLevel level, String structureId, BlockPos local) {
+        return blockEntity(level, structureId, local) instanceof SteeringWheelBlockEntity wheel ? wheel : null;
     }
 
     private static BlockEntity blockEntity(ClientLevel level, String structureId, BlockPos local) {
