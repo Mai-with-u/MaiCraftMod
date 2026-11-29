@@ -166,21 +166,36 @@ public final class CharacterAccounts {
         return List.copyOf(entries);
     }
 
-    /** 把名单整份写回服务端配置；写成了返回 true。离线测试里建的名单没有文件，直接算写成。 */
+    /** 把名单写回服务端配置，保留同一文件里的其他顶层配置项；写成了返回 true。离线测试里建的名单没有文件，直接算写成。 */
     public boolean save() {
         if (file == null) return true;
-        JsonObject json = new JsonObject();
+        // 写回角色名单时先读回原有顶层配置对象，避免把同文件里的 serverBot 等其他服务端配置覆盖丢失。
+        JsonObject json = readExistingRoot(file);
         JsonArray list = new JsonArray();
         entries.forEach(list::add);
         json.add(KEY, list);
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(file, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json) + "\n",
+                    StandardCharsets.UTF_8);
             return true;
         } catch (IOException exception) {
             LOG.warn("{} 角色账号名单写不回服务端配置：{}", ModIdentity.NAME, file, exception);
             return false;
         }
+    }
+
+    // 读取已有配置文件的顶层对象以保留其他键；文件不存在、损坏或顶层不是 JSON 对象时从空对象重写。
+    private static JsonObject readExistingRoot(Path file) {
+        if (!Files.exists(file)) return new JsonObject();
+        try {
+            JsonElement parsed = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));
+            if (parsed.isJsonObject()) return parsed.getAsJsonObject();
+            LOG.warn("{} 服务端配置顶层不是 JSON 对象，写回角色账号名单时将重新生成：{}", ModIdentity.NAME, file);
+        } catch (Exception exception) {
+            LOG.warn("{} 服务端配置已有内容读不出来，写回角色账号名单时将重新生成：{}", ModIdentity.NAME, file, exception);
+        }
+        return new JsonObject();
     }
 
     /** 名单里写的是不是 UUID：是就给出来，玩家名给空。 */

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.server;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -94,5 +96,32 @@ class CharacterAccountsTest {
         Files.writeString(file, "{\"characterAccounts\": [\"Character01\", 42]}", StandardCharsets.UTF_8);
         CharacterAccounts.read(configDir);
         assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("42"), "服主写坏的文件留着让他自己改，开服不盖掉");
+    }
+
+    @Test
+    void 写回角色名单时保留同文件里的其他顶层配置项() throws IOException {
+        Path file = configDir.resolve(CharacterAccounts.FILE_NAME);
+        Files.writeString(file, """
+                {
+                  "characterAccounts": ["Character01"],
+                  "serverBot": {
+                    "enabled": true,
+                    "bindHost": "127.0.0.1",
+                    "port": 8767
+                  },
+                  "customFlag": "keep-me"
+                }
+                """, StandardCharsets.UTF_8);
+
+        CharacterAccounts accounts = CharacterAccounts.read(configDir);
+        assertTrue(accounts.add(FAN.toString()));
+        assertTrue(accounts.save());
+
+        JsonObject saved = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+        assertTrue(saved.has("serverBot"), "save 不得覆盖丢失 serverBot 块");
+        assertTrue(saved.getAsJsonObject("serverBot").get("enabled").getAsBoolean());
+        assertEquals(8767, saved.getAsJsonObject("serverBot").get("port").getAsInt());
+        assertEquals("keep-me", saved.get("customFlag").getAsString(), "save 不得覆盖丢失其他自定义顶层键");
+        assertEquals(List.of("Character01", FAN.toString()), CharacterAccounts.read(configDir).entries());
     }
 }
