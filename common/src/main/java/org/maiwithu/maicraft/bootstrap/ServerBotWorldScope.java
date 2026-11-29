@@ -12,6 +12,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.GameRules;
@@ -24,6 +26,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
+import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.behavior.inventory.StoredReservations;
@@ -61,6 +64,7 @@ import org.maiwithu.maicraft.game.player.ServerBotPlayerContext;
 import org.maiwithu.maicraft.game.player.StandingFacing;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
+import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
@@ -96,6 +100,7 @@ import org.maiwithu.maicraft.mcp.view.SelfBrief;
 import org.maiwithu.maicraft.mcp.view.SelfView;
 import org.maiwithu.maicraft.server.BlockOwnershipRecord;
 import org.maiwithu.maicraft.server.ServerLinkServices;
+import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotState;
@@ -135,9 +140,11 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final ServerBotPlayerInput input;
     private final ServerBotMenuActions menuActions = new ServerBotMenuActions();
     private final ServerBotInteractionSender interactionSender = new ServerBotInteractionSender(menuActions);
+    private final DropConfirmations dropConfirmations = new DropConfirmations();
     private final TaskEventLog taskEvents = new TaskEventLog();
     private final ChatEventLog chatEvents = new ChatEventLog();
     private final ServerBotChat chat;
+    private final ClientGameRefusals refusals;
     private final Timers timers = new Timers(taskEvents);
     private final ReservedItems reserved;
     private final AbilityRegistry abilities;
@@ -182,6 +189,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         InstanceConfig instanceConfig = readInstanceConfigSafely(configDirectory);
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
+        this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
         this.memory = new WorldMemory(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
         this.regions = new RegionsSnapshot(memory);
@@ -206,7 +214,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         ItemsToKeep kept = reserved.plus(new ItemsInUse(LiveCarryReads.itemTags()));
         this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
         ServerBotAbilities.registerMvp(abilities, now, scene, memory, reserved, kept, chat, chat, timers,
-                taskEvents, instanceConfig.allowGameCommands());
+                taskEvents, instanceConfig.allowGameCommands(), dropConfirmations);
 
         // 纯服务端阶段暂不挂需要走路移动的生存需求，避免触发占位寻路报错。
         this.controlLoop = new ControlLoop(List.of(), taskEvents);
@@ -255,7 +263,40 @@ final class ServerBotWorldScope implements AutoCloseable {
     }
 
     private void attachHostAndRosterHooks() {
-        host.setFeedbackListener(chat);
+        host.setFeedbackListener(new ServerBotPacketListener.FeedbackSink() {
+            @Override public void onSystemChat(Component content, boolean overlay) {
+                chat.onSystemChat(content, overlay);
+            }
+
+            @Override public void onPlayerChat(UUID sender, Component content) {
+                chat.onPlayerChat(sender, content);
+            }
+
+            @Override public void onActionBar(Component text) {
+                chat.onActionBar(text);
+            }
+
+            @Override public void onEntityAdded(int entityId) {
+                ServerBotPlayer bot = onlineBot();
+                if (bot != null) {
+                    dropConfirmations.entityAdded(bot, bot.serverLevel(), entityId);
+                }
+            }
+
+            @Override public void onEntitySynced(int entityId) {
+                ServerBotPlayer bot = onlineBot();
+                if (bot != null) {
+                    dropConfirmations.rememberDropItem(bot, bot.serverLevel(), entityId);
+                }
+            }
+
+            @Override public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {
+                ServerBotPlayer bot = onlineBot();
+                if (bot != null) {
+                    dropConfirmations.taking(bot, bot.serverLevel(), packet);
+                }
+            }
+        });
         host.setSessionEventListener(this::forwardSessionEvent);
         host.setActiveGoalSummarySupplier(this::activeGoalSummary);
         roster.addSleepHook(sleepHook);
@@ -272,6 +313,16 @@ final class ServerBotWorldScope implements AutoCloseable {
         return abilities;
     }
 
+    /** 返回本服务端世界作用域共享的游戏拒绝读端（动作栏提示与服务端系统消息）。 */
+    ClientGameRefusals refusals() {
+        return refusals;
+    }
+
+    /** 返回本服务端世界作用域共享的掉落物生成与拾取确认读端。 */
+    DropConfirmations dropConfirmations() {
+        return dropConfirmations;
+    }
+
     /** 每服务端刻结束调用：维护当刻角色上下文、刷新感知、排空 MCP 主线程请求、推进任务与镜像事件日志。 */
     void tickEnd(MinecraftServer currentServer) {
         if (closed || currentServer != server) return;
@@ -281,6 +332,7 @@ final class ServerBotWorldScope implements AutoCloseable {
             return;
         }
         long tick = currentServer.getTickCount();
+        chat.tick(tick);
         ensureBotSessionReady(bot, tick);
         ServerBotPlayerContext ctx = createTickContext(bot, tick);
         activeContext = ctx;

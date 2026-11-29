@@ -12,6 +12,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,20 +23,74 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 纯服务端角色的 {@link InteractionSender} 实现：面向 {@link ServerPlayer} 与 {@link ServerLevel}
- * 执行切换快捷栏、持续使用物品（进食/饮用/持用）、投掷主手物品、近战攻击、实体右键与方块右键，
- * 通过原版服务端入口完成权威结算与第三人称动画广播，零客户端类依赖。
+ * 执行切换快捷栏、持续挖掘（含逐刻破坏裂纹动画、真实工具耗时与消耗结算）、持续使用物品（进食/饮用/拉弓/举盾与松手）、
+ * 投掷主手物品、近战攻击、实体右键与方块右键，通过原版服务端入口完成权威结算与第三人称动画广播，零客户端类依赖。
  */
 public final class ServerBotInteractionSender implements InteractionSender {
     private static final Logger LOG = LoggerFactory.getLogger(ServerBotInteractionSender.class);
 
+    /** 当前持续挖掘的进度与第三人称裂纹状态。 */
+    private static final class BreakingProgress {
+        final int playerId;
+        final ServerLevel level;
+        final BlockPos pos;
+        BlockState state;
+        float progress;
+        int lastStage = -1;
+
+        BreakingProgress(int playerId, ServerLevel level, BlockPos pos, BlockState state) {
+            this.playerId = playerId;
+            this.level = level;
+            this.pos = pos;
+            this.state = state;
+        }
+    }
+
     private final MenuActions menuActions;
     private PendingInteraction active;
+    private PendingInteraction auxiliary;
+    private BreakingProgress breaking;
     private boolean activeItemUseWasHeld;
     private boolean deferredMainHandCancel;
 
     /** 构造服务端交互提交入口，与同角色的服务端菜单操作入口共享每刻交互互斥语义。 */
     public ServerBotInteractionSender(MenuActions menuActions) {
         this.menuActions = Objects.requireNonNull(menuActions, "menuActions");
+    }
+
+    /** 根据累计破坏进度换算原版 0~9 破坏裂纹阶段；未起进度返回 -1（无裂纹）。 */
+    static int destroyStage(float progress) {
+        if (!Float.isFinite(progress) || progress <= 0.0F) return -1;
+        return Math.min(9, (int) (progress * 10.0F));
+    }
+
+    /** 累计破坏进度是否达到破坏完成阈值（1.0）。 */
+    static boolean breakCompleted(float progress) {
+        return Float.isFinite(progress) && progress >= 1.0F;
+    }
+
+    /** 同一目标、同一角色且未过期的近战攻击是否仍在等待确认，避免同目标重复挥击。 */
+    static boolean sameTargetAttackAwaiting(PendingInteraction current, PlayerContext context, int targetId) {
+        return current != null && !current.terminal()
+                && current.kind() == PendingInteraction.Kind.ATTACK_ENTITY
+                && current.attackTargetId() == targetId
+                && current.fromSamePlayer(context)
+                && context.gameTick() < current.deadlineTick();
+    }
+
+    @Override
+    public PendingInteraction tryAuxiliaryBlockUse(PlayerContext context, BlockHitResult hit,
+                                                   InteractionConfirmation confirmation, int timeoutTicks) {
+        if (context == null || !context.canInteractThisTick()
+                || (active != null && !active.terminal())
+                || menuActions.hasPendingTransaction()
+                || (auxiliary != null && !auxiliary.terminal())) {
+            return null;
+        }
+        PendingInteraction previous = active;
+        auxiliary = useBlock(context, InteractionHand.OFF_HAND, hit, confirmation, timeoutTicks);
+        active = previous;
+        return auxiliary;
     }
 
     @Override
@@ -70,7 +125,8 @@ public final class ServerBotInteractionSender implements InteractionSender {
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.USE_ITEM, context, confirmation, timeoutTicks, null, null);
         try {
-            // 调原版服务端 useItem 启动进食/饮用/穿甲/持用，后续每刻由 ServerBotPlayer.doTick 自然推进到完成。
+            // 调原版服务端 useItem 启动进食/饮用/穿甲/拉弓/举盾，后续每刻由 ServerBotPlayer.doTick 自然推进。
+            player.resetLastActionTime();
             ItemStack stack = player.getItemInHand(hand);
             InteractionResult result = player.gameMode.useItem(player, level, stack, hand);
             activeItemUseWasHeld = player.isUsingItem();
@@ -88,7 +144,7 @@ public final class ServerBotInteractionSender implements InteractionSender {
     @Override
     public PendingInteraction releaseUsingItem(PlayerContext context, PendingInteraction pending) {
         if (!claimSubmission(context)) return null;
-        if (pending == null || pending != active
+        if (pending == null || (pending != active && pending != auxiliary)
                 || (pending.kind() != PendingInteraction.Kind.USE_ITEM
                 && pending.kind() != PendingInteraction.Kind.USE_BLOCK)) {
             throw new IllegalArgumentException("这条等待记录不是正在等确认的那一下");
@@ -97,7 +153,9 @@ public final class ServerBotInteractionSender implements InteractionSender {
         PendingInteraction release = createPending(
                 PendingInteraction.Kind.RELEASE_ITEM, context,
                 InteractionConfirmation.itemUseStopped(), 10, null, null);
+        activeItemUseWasHeld = false;
         try {
+            player.resetLastActionTime();
             if (player.isUsingItem()) {
                 player.releaseUsingItem();
             }
@@ -187,14 +245,24 @@ public final class ServerBotInteractionSender implements InteractionSender {
                                      InteractionConfirmation confirmation, int timeoutTicks) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(confirmation, "confirmation");
+        if (context == null || !context.isCurrent()) {
+            throw new IllegalStateException("不能用过期的角色上下文提交交互");
+        }
+        // 同一目标的挥击仍在等确认时直接复用现有等待，避免连挥。
+        if (sameTargetAttackAwaiting(active, context, target.getId())) {
+            return active;
+        }
         if (!acceptSubmission(context)) return null;
         ServerPlayer player = requireServerPlayer(context);
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.ATTACK_ENTITY, context, confirmation, timeoutTicks, null, null);
         pending.attachAttackTarget(target.getId());
         try {
+            // 原版 ServerPlayer.attack 内部结算攻击冷却倍率、附魔、击退与武器耐久，并重置攻击冷却计数。
+            player.resetLastActionTime();
             player.attack(target);
             player.swing(InteractionHand.MAIN_HAND, true);
+            player.inventoryMenu.broadcastChanges();
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色攻击实体失败（target={}）", target.getId(), failure);
             pending.finish(PendingInteraction.Status.UNCERTAIN, "攻击实体时服务端出错，没能确认打没打中");
@@ -243,8 +311,11 @@ public final class ServerBotInteractionSender implements InteractionSender {
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.USE_BLOCK, context, confirmation, timeoutTicks, null, null);
         try {
+            player.resetLastActionTime();
             ItemStack stack = player.getItemInHand(hand);
             InteractionResult result = player.gameMode.useItemOn(player, level, stack, hand, hit);
+            pending.noteNativeAnswer(result.consumesAction());
+            activeItemUseWasHeld = player.isUsingItem();
             if (result.shouldSwing()) {
                 player.swing(hand, true);
             }
@@ -279,22 +350,108 @@ public final class ServerBotInteractionSender implements InteractionSender {
     public PendingInteraction startBreaking(PlayerContext context, BlockHitResult hit, int timeoutTicks) {
         Objects.requireNonNull(hit, "hit");
         if (!acceptSubmission(context)) return null;
+        ServerPlayer player = requireServerPlayer(context);
+        ServerLevel level = requireServerLevel(context);
         BlockPos pos = hit.getBlockPos().immutable();
+        BlockState before = level.isLoaded(pos) ? level.getBlockState(pos) : null;
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.BREAK_BLOCK, context,
-                InteractionConfirmation.blockBecomesAir(pos, requireServerLevel(context).getBlockState(pos)),
+                before == null ? InteractionConfirmation.pending()
+                        : InteractionConfirmation.blockBecomesAir(pos, before),
                 timeoutTicks, pos, hit.getDirection());
-        pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "纯服务端持续挖掘尚未接入");
-        return pending;
+        if (before == null || before.isAir()) {
+            return poll(context, pending);
+        }
+        // 按原版规则核对游戏模式限制与方块硬度，不绕过基岩或冒险模式规则。
+        if (player.blockActionRestricted(level, pos, player.gameMode.getGameModeForPlayer())) {
+            pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "当前游戏模式不允许破坏该方块");
+            clearIfActive(pending);
+            return pending;
+        }
+        boolean creative = player.getAbilities().instabuild;
+        float stepProgress = before.getDestroyProgress(player, level, pos);
+        if (!creative && (before.getDestroySpeed(level, pos) < 0.0F || stepProgress <= 0.0F)) {
+            pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "该方块无法被破坏");
+            clearIfActive(pending);
+            return pending;
+        }
+        try {
+            player.resetLastActionTime();
+            player.swing(InteractionHand.MAIN_HAND, true);
+            if (creative || breakCompleted(stepProgress)) {
+                finishBreakOnServer(context, player, level, pos, before, pending);
+            } else {
+                BreakingProgress session = new BreakingProgress(player.getId(), level, pos, before);
+                session.progress = stepProgress;
+                breaking = session;
+                updateBreakCrack(session);
+            }
+        } catch (RuntimeException failure) {
+            LOG.warn("服务端角色开挖方块失败（pos={}）", pos, failure);
+            clearBreakingCrack();
+            pending.finish(PendingInteraction.Status.UNCERTAIN, "开挖方块时服务端出错，没能确认挖没挖动");
+            clearIfActive(pending);
+        }
+        return poll(context, pending);
     }
 
     @Override
     public PendingInteraction continueBreaking(PlayerContext context, PendingInteraction pending) {
-        return pending;
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(pending, "pending");
+        if (!context.isCurrent()) {
+            throw new IllegalStateException("不能用过期的角色上下文继续挖掘");
+        }
+        if (pending.terminal()) return pending;
+        if (pending != active || pending.kind() != PendingInteraction.Kind.BREAK_BLOCK) {
+            throw new IllegalArgumentException("这条等待记录不是正在等确认的挖掘");
+        }
+        poll(context, pending);
+        if (pending.terminal() || pending.lastNativeTick() == context.gameTick()) {
+            if (pending.terminal()) clearBreakingCrack();
+            return pending;
+        }
+        if (!claimSubmission(context)) return pending;
+        ServerPlayer player = requireServerPlayer(context);
+        ServerLevel level = requireServerLevel(context);
+        BlockPos pos = pending.breakTarget();
+        if (pos == null || !level.isLoaded(pos)) return poll(context, pending);
+        BlockState live = level.getBlockState(pos);
+        if (live.isAir()) {
+            clearBreakingCrack();
+            return poll(context, pending);
+        }
+        boolean creative = player.getAbilities().instabuild;
+        float delta = live.getDestroyProgress(player, level, pos);
+        if (!creative && (live.getDestroySpeed(level, pos) < 0.0F || delta <= 0.0F)) {
+            clearBreakingCrack();
+            pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "当前无法继续破坏该方块");
+            clearIfActive(pending);
+            return pending;
+        }
+        try {
+            BreakingProgress session = ensureBreakingSession(player, level, pos, live);
+            session.progress += delta;
+            pending.nativeAdvanced(context.gameTick());
+            player.resetLastActionTime();
+            player.swing(InteractionHand.MAIN_HAND, true);
+            if (creative || breakCompleted(session.progress)) {
+                finishBreakOnServer(context, player, level, pos, live, pending);
+            } else {
+                updateBreakCrack(session);
+            }
+        } catch (RuntimeException failure) {
+            LOG.warn("服务端角色持续挖掘方块失败（pos={}）", pos, failure);
+            clearBreakingCrack();
+            pending.finish(PendingInteraction.Status.UNCERTAIN, "接着挖方块时服务端出错，没能确认这一格挖没挖开");
+            clearIfActive(pending);
+        }
+        return poll(context, pending);
     }
 
     @Override
     public PendingInteraction cancelBreaking(PlayerContext context, PendingInteraction pending) {
+        clearBreakingCrack();
         if (pending != null && !pending.terminal()) {
             pending.finish(PendingInteraction.Status.CANCELLED, "服务端角色已停止挖掘");
         }
@@ -305,7 +462,66 @@ public final class ServerBotInteractionSender implements InteractionSender {
     @Override
     public PendingInteraction cancelBreakingForTaskBoundary(
             PlayerContext context, PendingInteraction pending, String boundaryReason) {
-        return cancelBreaking(context, pending);
+        clearBreakingCrack();
+        if (pending != null && !pending.terminal()) {
+            pending.finish(PendingInteraction.Status.CANCELLED, normalizeReason(boundaryReason, "任务结束停止挖掘"));
+        }
+        if (pending == active) active = null;
+        return pending;
+    }
+
+    private BreakingProgress ensureBreakingSession(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState live) {
+        if (breaking == null || !pos.equals(breaking.pos) || breaking.level != level) {
+            clearBreakingCrack();
+            breaking = new BreakingProgress(player.getId(), level, pos, live);
+        } else if (!breaking.state.equals(live)) {
+            // 中途方块种类变化时按新方块重新累计破坏进度，避免沿用旧方块的进度条。
+            breaking.state = live;
+            breaking.progress = 0.0F;
+        }
+        return breaking;
+    }
+
+    private void finishBreakOnServer(PlayerContext context, ServerPlayer player, ServerLevel level,
+                                     BlockPos pos, BlockState before, PendingInteraction pending) {
+        clearBreakingCrack();
+        // 通过原版 ServerPlayerGameMode.destroyBlock 真实触发掉落、工具耐久消耗与模组事件。
+        boolean broken = player.gameMode.destroyBlock(pos);
+        player.inventoryMenu.broadcastChanges();
+        if (!broken && level.getBlockState(pos).equals(before)) {
+            pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "服务端拒绝破坏该方块，方块仍在原位");
+            clearIfActive(pending);
+            return;
+        }
+        // 服务端破块已在当刻权威落定：直接按确认条件当刻终结，避免同刻前序 poll 置位 lastStableTickRevision
+        // 把终结推迟到下一刻 advance()，导致 BlockDigger 在方块消失后错过终态。
+        InteractionConfirmation confirmation = pending.confirmation();
+        InteractionConfirmation.Verdict verdict = confirmation == null
+                ? InteractionConfirmation.Verdict.APPLIED
+                : confirmation.observe(context);
+        if (verdict == InteractionConfirmation.Verdict.APPLIED) {
+            pending.finish(PendingInteraction.Status.CONFIRMED_APPLIED, "服务端已确认方块破坏完成");
+            clearIfActive(pending);
+        } else if (verdict == InteractionConfirmation.Verdict.DIVERGED) {
+            pending.finish(PendingInteraction.Status.DIVERGED, "服务端破坏后方块状态与预期不一致");
+            clearIfActive(pending);
+        }
+    }
+
+    private void updateBreakCrack(BreakingProgress session) {
+        int stage = destroyStage(session.progress);
+        if (stage != session.lastStage) {
+            session.lastStage = stage;
+            session.level.destroyBlockProgress(session.playerId, session.pos, stage);
+        }
+    }
+
+    private void clearBreakingCrack() {
+        BreakingProgress current = breaking;
+        breaking = null;
+        if (current != null && current.lastStage >= 0) {
+            current.level.destroyBlockProgress(current.playerId, current.pos, -1);
+        }
     }
 
     @Override
@@ -381,6 +597,7 @@ public final class ServerBotInteractionSender implements InteractionSender {
 
     @Override
     public void deferBreakCancellationForTaskBoundary(PendingInteraction pending, String boundaryReason) {
+        clearBreakingCrack();
         if (pending != null && !pending.terminal()) {
             pending.finish(PendingInteraction.Status.CANCELLED, normalizeReason(boundaryReason, "任务结束停止挖掘"));
         }
@@ -495,14 +712,22 @@ public final class ServerBotInteractionSender implements InteractionSender {
         if (active != null && !active.terminal()) {
             poll(context, active);
         }
+        if (auxiliary != null && !auxiliary.terminal()) {
+            poll(context, auxiliary);
+        }
     }
 
     @Override
     public void revokeForBoundary(String reason) {
+        clearBreakingCrack();
         if (active != null && !active.terminal()) {
             active.finish(PendingInteraction.Status.UNCERTAIN, normalizeReason(reason, "会话边界已回收旧交互"));
         }
+        if (auxiliary != null && !auxiliary.terminal()) {
+            auxiliary.finish(PendingInteraction.Status.UNCERTAIN, normalizeReason(reason, "会话边界已回收旧交互"));
+        }
         active = null;
+        auxiliary = null;
         activeItemUseWasHeld = false;
         deferredMainHandCancel = false;
     }
@@ -537,6 +762,9 @@ public final class ServerBotInteractionSender implements InteractionSender {
     }
 
     private void clearIfActive(PendingInteraction pending) {
+        if (pending == active && pending.kind() == PendingInteraction.Kind.BREAK_BLOCK) {
+            clearBreakingCrack();
+        }
         if (pending == active && pending.kind() != PendingInteraction.Kind.USE_ITEM
                 && pending.kind() != PendingInteraction.Kind.USE_BLOCK) {
             active = null;

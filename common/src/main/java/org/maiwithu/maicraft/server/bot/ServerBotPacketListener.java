@@ -9,11 +9,17 @@ import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.PlayerChunkSender;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.jetbrains.annotations.Nullable;
 
@@ -36,6 +42,15 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
 
         /** 收到独立的动作栏标题提示包。 */
         default void onActionBar(Component text) {}
+
+        /** 收到视野内新实体加入包（用于记录掉落物与箭矢出生序号与物品类型）。 */
+        default void onEntityAdded(int entityId) {}
+
+        /** 收到实体同步包（用于在掉落物物品栈延迟同步时刷新缓存）。 */
+        default void onEntitySynced(int entityId) {}
+
+        /** 收到掉落物或箭矢拾取确认包（用于准确确认是否是本服务端角色拾入背包）。 */
+        default void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {}
     }
 
     /** 什么都不做的默认空监听器，避免未挂接事件系统时产生空判断分支。 */
@@ -70,6 +85,14 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
         if (packet == null || sink == null) {
             return false;
         }
+        // 原版实体入视野配对（新增实体与初始实体数据）打包在 ClientboundBundlePacket 中下发，逐条拆包分发。
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            boolean handled = false;
+            for (Packet<?> sub : bundle.subPackets()) {
+                handled |= dispatchFeedback(sub, sink);
+            }
+            return handled;
+        }
         // 系统消息与大部分原版拒绝提示（如床边有怪、不能在此时睡觉）走 ClientboundSystemChatPacket。
         if (packet instanceof ClientboundSystemChatPacket systemChat) {
             sink.onSystemChat(systemChat.content(), systemChat.overlay());
@@ -89,18 +112,42 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
             sink.onActionBar(actionBar.text());
             return true;
         }
+        // 新实体加入与实体数据同步：用于追踪服务端角色周围新生成的掉落物与箭矢。
+        if (packet instanceof ClientboundAddEntityPacket addEntity) {
+            sink.onEntityAdded(addEntity.getId());
+            return true;
+        }
+        if (packet instanceof ClientboundSetEntityDataPacket entitySync) {
+            sink.onEntitySynced(entitySync.id());
+            return true;
+        }
+        // 拾取掉落物或箭矢广播包：与客户端拾取确认保持同一口径，区分自己捡到与别人捡走。
+        if (packet instanceof ClientboundTakeItemEntityPacket takeItem) {
+            sink.onTakeItemEntity(takeItem);
+            return true;
+        }
         return false;
     }
 
-    /** 拦截下行包：聊天与动作栏交给反馈监听器，其余渲染同步包安全吞掉。 */
+    /** 拦截下行包：确认区块批次、分发聊天/动作栏/掉落物反馈，其余渲染同步包安全吞掉。 */
     @Override
     public void send(Packet<?> packet) {
-        dispatchFeedback(packet, this.feedbackSink);
+        interceptOutbound(packet);
     }
 
-    /** 拦截带发送回调的下行包：只分发聊天与动作栏，其余渲染包安全吞掉。 */
+    /** 拦截带发送回调的下行包：确认区块批次、分发聊天/动作栏/掉落物反馈，其余渲染包安全吞掉。 */
     @Override
     public void send(Packet<?> packet, @Nullable PacketSendListener listener) {
+        interceptOutbound(packet);
+    }
+
+    private void interceptOutbound(Packet<?> packet) {
+        // 环回连接无真实客户端回发区块确认包：收到批次结束包时立即回写 chunkSender，
+        // 防止服务端角色移动或传送后新区块永久滞留待发队列，导致实体配对与掉落拾取包无法送达。
+        if (packet instanceof ClientboundChunkBatchFinishedPacket) {
+            this.chunkSender.onChunkBatchReceivedByClient(PlayerChunkSender.MAX_CHUNKS_PER_TICK);
+            return;
+        }
         dispatchFeedback(packet, this.feedbackSink);
     }
 

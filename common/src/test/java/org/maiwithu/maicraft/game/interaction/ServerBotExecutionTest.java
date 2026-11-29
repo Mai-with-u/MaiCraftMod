@@ -74,6 +74,47 @@ class ServerBotExecutionTest {
         assertEquals(KeepInventoryRule.Reading.ON, rule.read());
     }
 
+    @Test
+    void 服务端破坏进度换算裂纹阶段与完成阈值() {
+        assertEquals(-1, ServerBotInteractionSender.destroyStage(0.0F));
+        assertEquals(-1, ServerBotInteractionSender.destroyStage(-0.1F));
+        assertEquals(-1, ServerBotInteractionSender.destroyStage(Float.NaN));
+        assertEquals(0, ServerBotInteractionSender.destroyStage(0.05F));
+        assertEquals(5, ServerBotInteractionSender.destroyStage(0.55F));
+        assertEquals(9, ServerBotInteractionSender.destroyStage(0.99F));
+        assertEquals(9, ServerBotInteractionSender.destroyStage(1.5F));
+
+        assertFalse(ServerBotInteractionSender.breakCompleted(0.99F));
+        assertFalse(ServerBotInteractionSender.breakCompleted(Float.NaN));
+        assertTrue(ServerBotInteractionSender.breakCompleted(1.0F));
+        assertTrue(ServerBotInteractionSender.breakCompleted(1.2F));
+    }
+
+    @Test
+    void 攻击充能与同目标攻击幂等在纯服务端上下文按游戏刻计算() {
+        AtomicLong tick = new AtomicLong(200L);
+        MinimalServerContext context = new MinimalServerContext(tick);
+        // 角色实体为空时攻击充能按够格处理，不触发客户端本地玩家访问。
+        assertEquals(0, AttackCharge.ticksToReady(context));
+        assertTrue(AttackCharge.ready(context));
+
+        PendingInteraction attack = new PendingInteraction(
+                PendingInteraction.Kind.ATTACK_ENTITY,
+                context,
+                10,
+                1,
+                ctx -> InteractionConfirmation.Verdict.PENDING,
+                null,
+                null);
+        attack.attachAttackTarget(77);
+        assertTrue(ServerBotInteractionSender.sameTargetAttackAwaiting(attack, context, 77));
+        assertFalse(ServerBotInteractionSender.sameTargetAttackAwaiting(attack, context, 88));
+
+        tick.set(210L);
+        assertFalse(ServerBotInteractionSender.sameTargetAttackAwaiting(attack, context, 77),
+                "超过截止游戏刻后不再视为同目标等待中");
+    }
+
     /** 仅实现服务端公共接口的最小玩家上下文替身，不引用任何客户端类。 */
     private static final class MinimalServerContext implements PlayerContext {
         private final AtomicLong tick;

@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
@@ -417,6 +418,21 @@ public final class ServerBotHost implements ServerBotControlHost {
             @Override public void onActionBar(Component text) {
                 ServerBotPacketListener.FeedbackSink listener = feedbackListener;
                 if (listener != null) listener.onActionBar(text);
+            }
+
+            @Override public void onEntityAdded(int entityId) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onEntityAdded(entityId);
+            }
+
+            @Override public void onEntitySynced(int entityId) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onEntitySynced(entityId);
+            }
+
+            @Override public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onTakeItemEntity(packet);
             }
         };
         ServerBotRoster.WakeResult spawned = access.wakeBot(profile, config.botViewDistance(), feedbackSink);

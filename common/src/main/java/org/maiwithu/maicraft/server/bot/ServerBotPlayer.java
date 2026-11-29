@@ -153,11 +153,16 @@ public class ServerBotPlayer extends ServerPlayer {
         this.lastDrivenServerTick = currentTick;
         // 角色已死亡或濒死时不施加移动输入，只保留原版 doTick 完成死亡倒地与状态维护。
         if (this.isDeadOrDying()) {
-            this.moveInput.clearMovement();
-            this.xxa = 0.0F;
-            this.zza = 0.0F;
-            this.setJumping(false);
+            clearActiveMovementState();
             this.doTick();
+            return;
+        }
+        // 角色躺床睡觉时清零移动输入与潜行/跳跃，避免把睡在床上的角色移开打断睡觉，
+        // 仍保留原版 doTick 推进睡眠刻计数与跳夜结算。
+        if (this.isSleeping()) {
+            clearActiveMovementState();
+            this.doTick();
+            this.connection.resetPosition();
             return;
         }
         ServerBotMoveInput.Frame frame = this.moveInput.consumeTick(this.getYRot(), this.getXRot());
@@ -181,6 +186,15 @@ public class ServerBotPlayer extends ServerPlayer {
         }
         this.serverLevel().getChunkSource().move(this);
         this.connection.resetPosition();
+    }
+
+    private void clearActiveMovementState() {
+        this.moveInput.clearMovement();
+        this.xxa = 0.0F;
+        this.zza = 0.0F;
+        this.setJumping(false);
+        this.setShiftKeyDown(false);
+        this.setSprinting(false);
     }
 
     private void applyInputFrame(ServerBotMoveInput.Frame frame) {

@@ -34,6 +34,8 @@ public final class DropConfirmations {
     private long lastTick;
     private long sessionFloor;
     private final Map<UUID, Birth> births = new LinkedHashMap<>();
+    /** 已知掉落物或箭的实体编号到物品 ID 缓存：服务端整堆拾取瞬间原实体物品栈会被先扣空，靠此表还原物品 ID。 */
+    private final Map<Integer, String> knownItems = new LinkedHashMap<>();
     private final ArrayDeque<Pickup> pickups = new ArrayDeque<>();
 
     private record Birth(long cursor, long tick) {}
@@ -74,7 +76,7 @@ public final class DropConfirmations {
         return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
-    /** 服务器新增了一个实体：是掉落物就记下它出生的序号。 */
+    /** 服务器新增了一个实体：是掉落物就记下它出生的序号与物品种类。 */
     public void entityAdded(Player player, Level level, int entityId) {
         if (player == null || player.level() != level) return;
         observeWorld(player);
@@ -83,6 +85,17 @@ public final class DropConfirmations {
         if (!(added instanceof ItemEntity) && !(added instanceof AbstractArrow)) return;
         births.put(added.getUUID(), new Birth(++sequence, level.getGameTime()));
         while (births.size() > MAX_EVENTS) births.remove(births.keySet().iterator().next());
+        cacheDropItem(added);
+    }
+
+    /** 刷新指定掉落物或箭的物品种类缓存：服务端实体数据同步包到来时补记延迟写入的物品栈。 */
+    public void rememberDropItem(Player player, Level level, int entityId) {
+        if (player == null || player.level() != level) return;
+        observeWorld(player);
+        Entity entity = level.getEntity(entityId);
+        if (entity instanceof ItemEntity || entity instanceof AbstractArrow) {
+            cacheDropItem(entity);
+        }
     }
 
     /** 服务器说有人收了一件掉落物：只记发给本玩家的那些。 */
@@ -90,15 +103,25 @@ public final class DropConfirmations {
         if (player == null || player.level() != level || packet.getPlayerId() != player.getId()
                 || packet.getAmount() <= 0) return;
         observeWorld(player);
-        // 必须在原版处理前读：处理后原实体可能已被移除。收取者不是本玩家的一概不记，不沿用原版视觉效果的默认。
-        // 收的是掉落物，或是插在地上的箭（走过去捡回来的）。
+        // 客户端处理前实体物品栈仍非空；服务端在 ItemEntity.playerTouch 先扣空物品栈再发拾取包，
+        // 若此刻物品栈已空则回退读取出生或数据同步时缓存的物品 ID，确保整堆拾取准确入账。
         Entity taken = level.getEntity(packet.getItemId());
+        if (taken == null) return;
         ItemStack stack = taken instanceof ItemEntity item ? item.getItem() : ArrowPickups.item(taken);
-        if (taken == null || stack.isEmpty()) return;
-        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String itemId = !stack.isEmpty()
+                ? BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()
+                : knownItems.get(taken.getId());
+        if (itemId == null || itemId.isEmpty()) return;
         pickups.addLast(new Pickup(++sequence, level.getGameTime(), taken.getUUID(), taken.getId(),
                 packet.getAmount(), itemId));
         while (pickups.size() > MAX_EVENTS) pickups.removeFirst();
+    }
+
+    private void cacheDropItem(Entity entity) {
+        ItemStack stack = entity instanceof ItemEntity item ? item.getItem() : ArrowPickups.item(entity);
+        if (stack.isEmpty()) return;
+        knownItems.put(entity.getId(), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        while (knownItems.size() > MAX_EVENTS) knownItems.remove(knownItems.keySet().iterator().next());
     }
 
     // 死亡换身体、换维度或断线后清空旧证据；序号保持递增，旧会话的序号不会碰巧指向新会话的事件。
@@ -107,6 +130,7 @@ public final class DropConfirmations {
         long now = level == null ? 0 : level.getGameTime();
         if (owner != player || world != level || now < lastTick) {
             births.clear();
+            knownItems.clear();
             pickups.clear();
             owner = player;
             world = level;

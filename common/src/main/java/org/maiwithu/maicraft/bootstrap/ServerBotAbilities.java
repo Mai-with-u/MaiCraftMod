@@ -84,7 +84,25 @@ final class ServerBotAbilities {
                             Timers timers,
                             TaskEventSink taskEvents,
                             boolean allowGameCommands) {
+        registerMvp(registry, now, scene, memory, reserved, kept, chatSender, chatEcho, timers,
+                taskEvents, allowGameCommands, new DropConfirmations());
+    }
+
+    /** 在服务端能力注册表中登记首批 9 项非寻路能力，并接入共享的服务端掉落物确认读端。 */
+    static void registerMvp(AbilityRegistry registry,
+                            Supplier<PlayerContext> now,
+                            Scene scene,
+                            WorldMemory memory,
+                            ReservedItems reserved,
+                            ItemsToKeep kept,
+                            SendsChatMessage chatSender,
+                            ReadsChatEcho chatEcho,
+                            Timers timers,
+                            TaskEventSink taskEvents,
+                            boolean allowGameCommands,
+                            DropConfirmations dropConfirmations) {
         Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(dropConfirmations, "dropConfirmations");
         registry.clearRegistered();
 
         BackpackView backpack = PlayerViews.backpack(now);
@@ -99,7 +117,7 @@ final class ServerBotAbilities {
         DropsItems.Parts dropping = new DropsItems.Parts(FirstPersonScene::of, position,
                 Optional.of(toMainhand), Optional.empty(), new DropAvoidance());
         WalkTo placeholderWalk = unavailableWalk();
-        ClientDropPickup dropPickup = new ClientDropPickup(now, placeholderWalk, new DropConfirmations());
+        ClientDropPickup dropPickup = new ClientDropPickup(now, placeholderWalk, dropConfirmations);
 
         // 聊天：纯服务端直发并确认回显或命令反馈行，关闭客户端逐字草稿动画。
         registry.register(new ChatAbility(chatSender, chatEcho, ServerBotChat.noDraftScreen(),

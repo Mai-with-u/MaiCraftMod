@@ -11,10 +11,16 @@ import net.minecraft.network.chat.FilterMask;
 import net.minecraft.network.chat.LastSeenMessages;
 import net.minecraft.network.chat.SignedMessageBody;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -110,5 +116,36 @@ class ServerBotPacketListenerTest {
         // 重复关闭必须幂等且不抛出异常。
         connection.disconnect(Component.literal("second_close"));
         assertTrue(connection.isClosed());
+    }
+
+    @Test
+    void dispatchesEntitySpawnDataAndTakeItemPacketsForDropConfirmations() {
+        List<String> events = new ArrayList<>();
+        ServerBotPacketListener.FeedbackSink sink = new ServerBotPacketListener.FeedbackSink() {
+            @Override
+            public void onEntityAdded(int entityId) {
+                events.add("add:" + entityId);
+            }
+
+            @Override
+            public void onEntitySynced(int entityId) {
+                events.add("sync:" + entityId);
+            }
+
+            @Override
+            public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {
+                events.add("take:" + packet.getItemId() + ":" + packet.getPlayerId() + ":" + packet.getAmount());
+            }
+        };
+
+        ClientboundAddEntityPacket addPacket = new ClientboundAddEntityPacket(
+                301, UUID.randomUUID(), 1.0, 64.0, 2.0, 0.0F, 0.0F, EntityType.ITEM, 0, Vec3.ZERO, 0.0);
+        ClientboundSetEntityDataPacket dataPacket = new ClientboundSetEntityDataPacket(301, List.of());
+        ClientboundBundlePacket bundlePacket = new ClientboundBundlePacket(List.of(addPacket, dataPacket));
+        ClientboundTakeItemEntityPacket takePacket = new ClientboundTakeItemEntityPacket(301, 42, 3);
+
+        assertTrue(ServerBotPacketListener.dispatchFeedback(bundlePacket, sink));
+        assertTrue(ServerBotPacketListener.dispatchFeedback(takePacket, sink));
+        assertEquals(List.of("add:301", "sync:301", "take:301:42:3"), events);
     }
 }
