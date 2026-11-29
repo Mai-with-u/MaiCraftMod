@@ -111,7 +111,7 @@ public final class NavPlanner {
             while (!open.isEmpty()) {
                 if (expandedNodes >= request.maxExpandedNodes()
                         || (expandedNodes > 0 && (expandedNodes & (CLOCK_CHECK_STRIDE - 1)) == 0
-                        && System.nanoTime() >= deadlineNanos)) {
+                        && (System.nanoTime() >= deadlineNanos || Thread.currentThread().isInterrupted()))) {
                     budgetExhausted = true;
                     break;
                 }

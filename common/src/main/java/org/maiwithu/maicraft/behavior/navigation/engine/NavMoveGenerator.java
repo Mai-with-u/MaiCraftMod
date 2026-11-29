@@ -191,8 +191,10 @@ final class NavMoveGenerator {
     }
 
     // 一格上坡：支持楼梯、半砖、矮平顶（免跳低代价）以及整格跳跃上坡，拒绝 1.5 格栅栏与石墙。
+    // 起点泡在水中时，一格高岸沿必须经水中持续上浮翻岸（SWIM），不生成陆地点按起跳的 STEP_UP。
     private static void tryStepUp(NavWorldSnapshot snapshot, BlockPos from,
                                   int nx, int y, int nz, boolean virtualSupport, ExpansionSink sink) {
+        if (NavCell.isWater(snapshot.cell(from))) return;
         int support = snapshot.cell(nx, y, nz);
         if (!NavCell.canWalkOn(support)) return;
         int destFeet = snapshot.cell(nx, y + 1, nz);

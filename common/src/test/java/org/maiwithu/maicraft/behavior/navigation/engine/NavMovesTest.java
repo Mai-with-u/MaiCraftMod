@@ -295,4 +295,21 @@ class NavMovesTest {
                 GoalCompiler.standOn(new BlockPos(2, 2, 1)), new BlockPos(1, 1, 1), TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.UNREACHABLE, blockedByCeiling.status());
     }
+
+    @Test
+    void 浅水池爬高一格岸沿必须走游泳原语而非陆地上坡() {
+        // 1 格深浅水池：y=0 为池底，x=1..3, y=1 为静水，x=4, y=1 为实心石岸（岸顶脚位 y=2）。
+        NavWorldSnapshot shallowPool = NavWorldSnapshot.builder(0, 0, 0, 7, 5, 3)
+                .fillAir().fillFloor(0)
+                .fillBox(1, 1, 1, 3, 1, 1, NavCell.pack(NavCell.WATER_STILL, 0, NavCell.FLAG_REPLACEABLE, 0))
+                .fillBox(4, 1, 1, 5, 1, 1, NavWorldSnapshot.Builder.defaultSolid(true))
+                .build();
+
+        NavPlan climbShore = planner.plan(shallowPool, NavPlanRequest.of(
+                GoalCompiler.standOn(new BlockPos(5, 2, 1)), new BlockPos(2, 1, 1), TerrainPermit.WALK_ONLY));
+        assertEquals(NavPlan.Status.COMPLETE, climbShore.status());
+        assertTrue(climbShore.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.SWIM
+                && m.to().equals(new BlockPos(4, 2, 1))));
+        assertTrue(climbShore.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.STEP_UP));
+    }
 }
