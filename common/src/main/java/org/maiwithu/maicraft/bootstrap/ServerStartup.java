@@ -76,18 +76,35 @@ final class ServerStartup {
         ServerCompatLoading.load(compatCatalog, loader, new ServerCompatRegistry(operations));
         // 方块归属存盘：主线程只拍快照，压缩写盘在后台，存盘时不卡服。
         OwnershipSaver ownershipSaver = new OwnershipSaver();
+        // 按服务端实例管理纯服务端角色现场、事件日志与同端口 HTTP 服务；停服时逐服释放，不跨存档残留。
+        ServerBotHosts botHosts = new ServerBotHosts();
         // 这台服务器的服务只建一份：从存档读回归属记录、登记确认通道，再读出（第一次就生成）这个存档的世界编号，
         // 最后读一遍世界生成数据，记下往地上铺的实心方块，握手时报给客户端当天然地形认；角色账号名单一并挂入供距离钩子读取。
-        Consumer<MinecraftServer> attach = server -> ServerLinkServices.attachIfAbsent(server,
+        Consumer<MinecraftServer> attach = server -> attachServerServices(
+                server, loader, push, accounts, network, botHosts);
+        return buildLifecycle(accounts, network, push, ownershipSaver, botHosts, attach);
+    }
+
+    private static void attachServerServices(MinecraftServer server, LoaderEnvironment loader,
+                                             ServerConfirmations.Push push, CharacterAccounts accounts,
+                                             ServerLinkNetwork network, ServerBotHosts botHosts) {
+        ServerLinkServices.attachIfAbsent(server,
                 () -> OwnershipFile.of(server).load(),
                 () -> new ServerConfirmations(push, network::hasSession),
                 () -> WorldIdFile.of(server).loadOrCreate(),
                 () -> generatedTerrain(server),
                 () -> accounts);
+        botHosts.attachIfAbsent(server, loader.configDirectory(), () -> ServerLinkServices.worldId(server));
+    }
+
+    private static ServerLifecycle buildLifecycle(CharacterAccounts accounts, ServerLinkNetwork network,
+                                                  ServerConfirmations.Push push, OwnershipSaver ownershipSaver,
+                                                  ServerBotHosts botHosts, Consumer<MinecraftServer> attach) {
         return new ServerLifecycle() {
             @Override public void tickEnd(MinecraftServer server) {
-                // 首刻建好本服务器的服务；之后每五分钟把归属记录的改动存一次盘，停服时再存一次。
+                // 首刻建好本服务器的服务与服务端角色现场；每刻推进角色物理并在每 20 刻巡检自动休眠。
                 attach.accept(server);
+                botHosts.tickEnd(server);
                 // 服主中途改了死亡不掉落：推给有会话的角色，寻死和看自己照新值读。
                 network.watchRules(server, push);
                 if (server.getTickCount() % OWNERSHIP_SAVE_INTERVAL_TICKS == 0) {
@@ -96,7 +113,8 @@ final class ServerStartup {
             }
 
             @Override public void stopped(MinecraftServer server) {
-                // 停服前存最后一份，并等后台把排着的快照都写完，不丢最后的改动。
+                // 停服前先收尾服务端角色、保存玩家存档并关闭内嵌 HTTP 服务，再完成归属落盘与服务端清理。
+                botHosts.stopped(server);
                 ownershipSaver.saveAndWait(server);
                 ServerLinkServices.detach(server);
                 network.stopped(server);
@@ -112,6 +130,7 @@ final class ServerStartup {
 
             @Override public void clientDisconnected(ServerPlayer player) {
                 network.disconnected(player);
+                botHosts.playerDisconnected(player);
             }
 
             @Override public void clientWorldChanged(ServerPlayer player) {
@@ -128,9 +147,10 @@ final class ServerStartup {
                 if (confirmations != null) confirmations.broke(player, position, state);
             }
 
-            // 服主管角色账号名单的 /mai：改完当场写回配置，在线的玩家当场重新握手或断开服务端链路。
+            // 服主管角色账号名单与服务端角色的 /mai：传入延迟解析代理宿主，确保命令登记早于首刻也不拿到空引用。
             @Override public void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
-                CharacterAccountCommand.register(dispatcher, accounts, player -> network.admissionChanged(player, push));
+                CharacterAccountCommand.register(dispatcher, accounts,
+                        player -> network.admissionChanged(player, push), botHosts.commandProxy());
             }
         };
     }
