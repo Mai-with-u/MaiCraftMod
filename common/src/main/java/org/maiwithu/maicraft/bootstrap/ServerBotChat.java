@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.network.chat.Component;
@@ -16,6 +17,7 @@ import org.maiwithu.maicraft.ability.chat.SendsChatMessage;
 import org.maiwithu.maicraft.game.ChatLog;
 import org.maiwithu.maicraft.game.ReceivedChat;
 import org.maiwithu.maicraft.game.interaction.ChatDraftScreen;
+import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
@@ -25,21 +27,37 @@ import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
  * <ul>
  *   <li>普通聊天向同服全部玩家广播并写入本地 {@link ChatLog}（确认自己那条回显）；</li>
  *   <li>以 {@code /} 开头的命令按服务端角色自身权限交由服务端命令分发器执行，命令反馈经反馈监听回流；</li>
- *   <li>通过 {@link ServerBotPacketListener.FeedbackSink} 收集系统聊天、玩家聊天与动作栏提示并写入 {@link ChatEventLog}。</li>
+ *   <li>通过 {@link ServerBotPacketListener.FeedbackSink} 收集系统聊天、玩家聊天与动作栏提示并写入 {@link ChatEventLog}，
+ *       同时按原版动作栏持续刻数维护带剩余刻数的 {@link OverlayMessages.Shown} 供拒睡等判定读取。</li>
  * </ul>
  */
 final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotPacketListener.FeedbackSink {
+
+    /** 原版动作栏提示默认显示刻数（3 秒），每过一刻减一，同一提示重发时重新回满。 */
+    static final int ACTION_BAR_DURATION_TICKS = 60;
+
+    private record ActionBarEntry(String text, long shownAtTick) {}
 
     private final MinecraftServer server;
     private final Supplier<ServerBotPlayer> botSupplier;
     private final ChatLog chatLog = new ChatLog();
     private final ChatEventLog chatEvents;
+    private final LongSupplier tickClock;
     private volatile String lastActionBar = "";
+    private volatile ActionBarEntry activeActionBar;
+    private volatile long lastTick;
 
     ServerBotChat(MinecraftServer server, Supplier<ServerBotPlayer> botSupplier, ChatEventLog chatEvents) {
-        this.server = Objects.requireNonNull(server, "server");
+        this(Objects.requireNonNull(server, "server"), botSupplier, chatEvents, server::getTickCount);
+    }
+
+    ServerBotChat(MinecraftServer server, Supplier<ServerBotPlayer> botSupplier,
+                  ChatEventLog chatEvents, LongSupplier tickClock) {
+        this.server = server;
         this.botSupplier = Objects.requireNonNull(botSupplier, "botSupplier");
         this.chatEvents = Objects.requireNonNull(chatEvents, "chatEvents");
+        this.tickClock = Objects.requireNonNull(tickClock, "tickClock");
+        this.lastTick = this.tickClock.getAsLong();
     }
 
     /** 服务端无客户端聊天草稿框，提供安全空实现配合非逐字模式直接提交。 */
@@ -54,6 +72,41 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
     /** 最近一次收到的动作栏提示语；尚未收到时为空串。 */
     String lastActionBar() {
         return lastActionBar;
+    }
+
+    /**
+     * 每服务端刻推进动作栏计时：同步最新刻号并在显示期限耗尽时清空过期的动作栏提示，
+     * 避免旧提示语跨多分钟被后续睡床或交互误当新拒绝。
+     */
+    void tick(long gameTick) {
+        lastTick = gameTick;
+        ActionBarEntry entry = activeActionBar;
+        if (entry != null && remainingTicks(entry, gameTick) <= 0) {
+            activeActionBar = null;
+        }
+    }
+
+    /**
+     * 返回此刻正在显示的动作栏提示及剩余显示刻数；未显示或已过期时返回 {@code null}。
+     * 同文本再次收到时剩余刻数重新回满，使 {@link OverlayMessages.Shown#newerThan} 能识别重复拒绝。
+     */
+    OverlayMessages.Shown shownActionBar() {
+        ActionBarEntry entry = activeActionBar;
+        if (entry == null) {
+            return null;
+        }
+        long now = currentTick();
+        int remaining = remainingTicks(entry, now);
+        if (remaining <= 0) {
+            activeActionBar = null;
+            return null;
+        }
+        return new OverlayMessages.Shown(entry.text(), remaining);
+    }
+
+    /** 动作栏提示提供器：供游戏拒绝读端与睡觉任务直接订阅。 */
+    Supplier<OverlayMessages.Shown> actionBarSupplier() {
+        return this::shownActionBar;
     }
 
     @Override
@@ -99,7 +152,7 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
         if (content == null) return;
         String text = content.getString();
         if (overlay) {
-            lastActionBar = text == null ? "" : text;
+            recordActionBar(text);
             return;
         }
         if (text == null || text.isBlank()) return;
@@ -115,7 +168,7 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
         ServerBotPlayer self = botSupplier.get();
         UUID selfId = self == null ? null : self.getUUID();
         chatLog.shown(text);
-        ServerPlayer speaker = sender == null ? null : server.getPlayerList().getPlayer(sender);
+        ServerPlayer speaker = sender == null || server == null ? null : server.getPlayerList().getPlayer(sender);
         String senderName = speaker == null ? null : speaker.getGameProfile().getName();
         boolean online = speaker != null;
         Double distance = measureDistance(self, speaker);
@@ -127,8 +180,32 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
     @Override
     public void onActionBar(Component text) {
         if (text != null) {
-            lastActionBar = text.getString();
+            recordActionBar(text.getString());
         }
+    }
+
+    private void recordActionBar(String text) {
+        String normalized = text == null ? "" : text;
+        lastActionBar = normalized;
+        if (normalized.isBlank()) {
+            activeActionBar = null;
+            return;
+        }
+        // 新收到动作栏提示时按当前游戏刻重新记满 60 刻，便于区分连续两次相同的拒睡提示。
+        activeActionBar = new ActionBarEntry(normalized, currentTick());
+    }
+
+    private long currentTick() {
+        long clocked = tickClock.getAsLong();
+        return Math.max(clocked, lastTick);
+    }
+
+    private static int remainingTicks(ActionBarEntry entry, long nowTick) {
+        long elapsed = Math.max(0L, nowTick - entry.shownAtTick());
+        if (elapsed >= ACTION_BAR_DURATION_TICKS) {
+            return 0;
+        }
+        return (int) (ACTION_BAR_DURATION_TICKS - elapsed);
     }
 
     private static Double measureDistance(ServerBotPlayer self, ServerPlayer speaker) {

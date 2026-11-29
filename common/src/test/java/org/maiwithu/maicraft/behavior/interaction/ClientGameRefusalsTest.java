@@ -3,9 +3,12 @@ package org.maiwithu.maicraft.behavior.interaction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.ReceivedChat;
@@ -50,6 +53,24 @@ class ClientGameRefusalsTest {
         assertTrue(ClientGameRefusals.isNonRefusalBroadcast(system("x", "chat.type.advancement.challenge")));
         assertFalse(ClientGameRefusals.isNonRefusalBroadcast(system("箱子已上锁", "container.isLocked")));
         assertFalse(ClientGameRefusals.isNonRefusalBroadcast(system("领地受保护，禁止交互", null)));
+    }
+
+    @Test
+    void 动作栏提供器重载在无客户端界面时准确读取拒睡提示() {
+        AtomicReference<OverlayMessages.Shown> overlay = new AtomicReference<>();
+        ChatEventLog chat = new ChatEventLog();
+        ClientGameRefusals refusals = new ClientGameRefusals(overlay::get, List::of, () -> 100L, chat);
+
+        assertNull(refusals.shownMessage());
+        assertEquals(Optional.empty(), refusals.latestMessage());
+
+        overlay.set(new OverlayMessages.Shown("你只能在夜间或雷暴中入眠", 60));
+        assertEquals(new OverlayMessages.Shown("你只能在夜间或雷暴中入眠", 60), refusals.shownMessage());
+        assertEquals(Optional.of("你只能在夜间或雷暴中入眠"), refusals.latestMessage());
+
+        overlay.set(null);
+        assertNull(refusals.shownMessage());
+        assertEquals(Optional.empty(), refusals.latestMessage());
     }
 
     private static ReceivedChat system(String text, String translationKey) {

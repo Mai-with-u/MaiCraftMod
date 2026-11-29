@@ -25,7 +25,8 @@ public final class ClientGameRefusals {
     /** 多久没有新确认才算"交互没被处理"；半分钟是服务端推送与网络余量的宽松上限。 */
     static final long UNHANDLED_WINDOW_TICKS = 20L * 30;
 
-    private final OverlayMessages overlayMessages;
+    private final Supplier<OverlayMessages.Shown> shownMessages;
+    private final Supplier<String> latestMessages;
     private final Supplier<List<ReceivedConfirmations.ServerConfirmation>> confirmations;
     private final LongSupplier clientTicks;
     private final ChatEventLog chat;
@@ -42,12 +43,37 @@ public final class ClientGameRefusals {
     public ClientGameRefusals(OverlayMessages overlayMessages,
                               Supplier<List<ReceivedConfirmations.ServerConfirmation>> confirmations,
                               LongSupplier clientTicks, ChatEventLog chat) {
-        this.overlayMessages = Objects.requireNonNull(overlayMessages);
+        OverlayMessages messages = Objects.requireNonNull(overlayMessages);
+        this.shownMessages = messages::shown;
+        this.latestMessages = messages::latest;
         this.confirmations = Objects.requireNonNull(confirmations);
         this.clientTicks = Objects.requireNonNull(clientTicks);
         this.chat = Objects.requireNonNull(chat);
         this.seenCount = confirmations.get().size();
         this.lastFlowTick = clientTicks.getAsLong();
+    }
+
+    /**
+     * 双端通用构造：直接接入动作栏提示提供器（如纯服务端角色的动作栏缓冲），不依赖客户端界面单例。
+     *
+     * @param shownMessages 动作栏当前提示提供器（带剩余显示刻数；无提示时返回 null）
+     * @param confirmations 服务端交互确认流读端
+     * @param gameTicks     当前游戏刻时钟
+     * @param chat          聊天栏收到的消息
+     */
+    public ClientGameRefusals(Supplier<OverlayMessages.Shown> shownMessages,
+                              Supplier<List<ReceivedConfirmations.ServerConfirmation>> confirmations,
+                              LongSupplier gameTicks, ChatEventLog chat) {
+        this.shownMessages = Objects.requireNonNull(shownMessages);
+        this.latestMessages = () -> {
+            OverlayMessages.Shown shown = this.shownMessages.get();
+            return shown == null ? null : shown.text();
+        };
+        this.confirmations = Objects.requireNonNull(confirmations);
+        this.clientTicks = Objects.requireNonNull(gameTicks);
+        this.chat = Objects.requireNonNull(chat);
+        this.seenCount = confirmations.get().size();
+        this.lastFlowTick = gameTicks.getAsLong();
     }
 
     /** 出手前记一下聊天栏读到哪了：之后收到的服务端系统消息才算"这一下前后"的回应。 */
@@ -93,7 +119,7 @@ public final class ClientGameRefusals {
 
     /** 最近一条动作栏提示语；没有在显示时为空。 */
     public Optional<String> latestMessage() {
-        String text = overlayMessages.latest();
+        String text = latestMessages.get();
         return text == null ? Optional.empty() : Optional.of(text);
     }
 
@@ -102,7 +128,7 @@ public final class ClientGameRefusals {
      * 用它：同一句拒绝连说两遍文字一样，只有剩余显示刻数会跳回满格。
      */
     public OverlayMessages.Shown shownMessage() {
-        return overlayMessages.shown();
+        return shownMessages.get();
     }
 
     /** 最近一段时间服务端没有推送过任何交互成果，最近的交互多半没被处理。 */
