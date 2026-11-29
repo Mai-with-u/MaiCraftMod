@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.mcp.knowledge.ItemPages;
 import org.maiwithu.maicraft.mcp.knowledge.KnowledgeLibrary;
 import org.maiwithu.maicraft.mcp.knowledge.web.WebHttpClient;
 import org.maiwithu.maicraft.mcp.knowledge.web.WebKnowledgeService;
-import org.maiwithu.maicraft.mcp.tool.ClientThread;
+import org.maiwithu.maicraft.mcp.tool.GameThread;
 import org.maiwithu.maicraft.mcp.tool.LookupTool;
 
 /**
@@ -39,13 +39,13 @@ final class LookupSources {
      * @param abilities  能力注册表：查能力说明
      * @param compat     联动登记表：配方查看器、资料来源与这局装上了哪些联动模组
      * @param now        当刻的角色上下文：物品说明、配方表都从角色所在的世界读
-     * @param clientWork 读游戏现场的部分交给客户端线程
+     * @param gameThread 读游戏现场的部分交给游戏主线程
      * @param wikiOnline 启动开关：联网查 Wiki 开不开
      * @param minecraftVersion 本实例的 Minecraft 版本：联网查到的网页随回答带上它，版本对不上时一眼看得出
      * @param looks      查完配方告诉闲时看：角色闲着时翻开那一页给观众看
      */
     static LookupTool lookupTool(AbilityRegistry abilities, CompatRegistry compat, Supplier<PlayerContext> now,
-            ClientThread clientWork, boolean wikiOnline, String minecraftVersion, LooksAfterReading looks) {
+            GameThread gameThread, boolean wikiOnline, String minecraftVersion, LooksAfterReading looks) {
         RecipeLookup recipes = new RecipeLookup(compat.recipeViewers(), new GameRecipeTable(GameRecipes.fromPlayer(now)));
         ReadsItemDescriptions items = new ClientItemDescriptions(now);
         // 群系与结构目录、配方里物品 ID 写错时挑相近的名字，都读这一份：群系从角色当刻所在世界的注册表读。
@@ -60,7 +60,7 @@ final class LookupSources {
         WebKnowledgeService wiki = wikiOnline ? new WebKnowledgeService(new WebHttpClient(), true, minecraftVersion)
                 : WebKnowledgeService.off();
         // 列能力时顶上那一行装了哪些联动模组，照登记表此刻的样子给：进没进世界都一样。
-        return new LookupTool(abilities, new KnowledgeLibrary(sources), recipes, items, registered, clientWork,
+        return new LookupTool(abilities, new KnowledgeLibrary(sources), recipes, items, registered, gameThread,
                 compat::installedModIds, wiki, looks, ClientLocalizedNames.builtIn());
     }
 }

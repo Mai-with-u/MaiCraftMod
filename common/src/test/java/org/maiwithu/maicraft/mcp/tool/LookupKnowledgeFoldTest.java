@@ -223,7 +223,7 @@ class LookupKnowledgeFoldTest {
     }
 
     private static LookupTool lookup(KnowledgeSource source) {
-        ClientThread thread = new ClientThread() {
+        GameThread thread = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 return work.apply(null);
             }

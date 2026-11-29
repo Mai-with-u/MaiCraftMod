@@ -51,7 +51,7 @@ public final class ExecuteTool implements McpTool {
     private final AbilityRegistry registry;
     private final GoalReader reader;
     private final GoalRunTable table;
-    private final ClientThread clientThread;
+    private final GameThread gameThread;
     private final GoalEstimates estimates;
     /** 只读能力出完报告告诉闲时看：报告指着世界里的地方（看的那片机器、读的那一栋），角色闲着时顺着看过去。 */
     private final LooksAfterReading looks;
@@ -63,33 +63,33 @@ public final class ExecuteTool implements McpTool {
         }
     };
 
-    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, ClientThread clientThread) {
-        this(registry, table, clientThread, LooksAfterReading.NONE);
+    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread) {
+        this(registry, table, gameThread, LooksAfterReading.NONE);
     }
 
     /** @param looks 只读能力出完报告告诉闲时看；不演的给 {@link LooksAfterReading#NONE} */
-    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, ClientThread clientThread, LooksAfterReading looks) {
-        this(registry, table, clientThread, looks, ReadsLocalizedNames.NONE);
+    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks) {
+        this(registry, table, gameThread, looks, ReadsLocalizedNames.NONE);
     }
 
     /** @param localizedNames 当前游戏语言的名称读端：入参里写了中文名时自动反查标准英文 ID */
-    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, ClientThread clientThread,
+    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread,
                        LooksAfterReading looks, ReadsLocalizedNames localizedNames) {
-        this(registry, table, clientThread, looks, localizedNames, ASIDE_WAIT_MILLIS, ASIDE_POLL_MILLIS);
+        this(registry, table, gameThread, looks, localizedNames, ASIDE_WAIT_MILLIS, ASIDE_POLL_MILLIS);
     }
 
-    ExecuteTool(AbilityRegistry registry, GoalRunTable table, ClientThread clientThread, LooksAfterReading looks,
+    ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks,
             long asideWaitMillis, long asidePollMillis) {
-        this(registry, table, clientThread, looks, ReadsLocalizedNames.NONE, asideWaitMillis, asidePollMillis);
+        this(registry, table, gameThread, looks, ReadsLocalizedNames.NONE, asideWaitMillis, asidePollMillis);
     }
 
-    ExecuteTool(AbilityRegistry registry, GoalRunTable table, ClientThread clientThread, LooksAfterReading looks,
+    ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks,
             ReadsLocalizedNames localizedNames, long asideWaitMillis, long asidePollMillis) {
         this.looks = Objects.requireNonNull(looks, "looks");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.reader = new GoalReader(registry, Objects.requireNonNull(localizedNames, "localizedNames"));
         this.table = Objects.requireNonNull(table, "table");
-        this.clientThread = Objects.requireNonNull(clientThread, "clientThread");
+        this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.estimates = new GoalEstimates(registry);
         this.asideWaitMillis = Math.max(1L, asideWaitMillis);
         this.asidePollMillis = Math.max(1L, asidePollMillis);
@@ -155,7 +155,7 @@ public final class ExecuteTool implements McpTool {
             return ToolReply.ok(runAsideUntilSettled(goal), notes, null);
         }
         String key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-        GoalRunTable.Launch launch = clientThread.call(context -> table.launch(goal, key));
+        GoalRunTable.Launch launch = gameThread.call(context -> table.launch(goal, key));
         GoalRun run = launch.runner().run();
         JsonObject data = new JsonObject();
         data.addProperty("goal_id", run.id());
@@ -175,10 +175,10 @@ public final class ExecuteTool implements McpTool {
     }
 
     // 启动旁路只读目标并在需要跨真实游戏刻等网回包时于 MCP 工作线程轮询至落定：
-    // GoalRun 仅在客户端主线程读写与序列化；轮询期容忍瞬时 ClientThread.Busy；超时或线程被中断时在客户端线程
+    // GoalRun 仅在游戏主线程读写与序列化；轮询期容忍瞬时 GameThread.Busy；超时或线程被中断时在游戏主线程
     // 显式取消并移出旁路运行表后再取终态 JSON，杜绝残留孤儿任务或返回未完结半成品。
     private JsonObject runAsideUntilSettled(Goal goal) {
-        AsidePoll first = clientThread.call(context -> snapshotAside(table.runAside(goal, context)));
+        AsidePoll first = gameThread.call(context -> snapshotAside(table.runAside(goal, context)));
         if (first.finishedJson() != null) return first.finishedJson();
         long runId = first.runId();
         long deadline = System.currentTimeMillis() + asideWaitMillis;
@@ -191,34 +191,34 @@ public final class ExecuteTool implements McpTool {
                 break;
             }
             try {
-                AsidePoll polled = clientThread.call(context -> table.find(runId).map(this::snapshotAside).orElse(null));
+                AsidePoll polled = gameThread.call(context -> table.find(runId).map(this::snapshotAside).orElse(null));
                 if (polled == null) break;
                 if (polled.finishedJson() != null) return polled.finishedJson();
-            } catch (ClientThread.Busy transientBusy) {
-                // 客户端主线程瞬时繁忙：在截止时间前继续下一轮采样，不误中断正在等回包的旁路目标。
+            } catch (GameThread.Busy transientBusy) {
+                // 游戏主线程瞬时繁忙：在截止时间前继续下一轮采样，不误中断正在等回包的旁路目标。
             }
         }
-        // 中断退出时先在清除中断位状态下把取消请求送到客户端线程，收尾完毕后再恢复当前线程中断标记。
+        // 中断退出时先在清除中断位状态下把取消请求送到游戏主线程，收尾完毕后再恢复当前线程中断标记。
         try {
-            return cancelAsideOnClient(runId, goal.ability(),
+            return cancelAsideOnGameThread(runId, goal.ability(),
                     interrupted ? "等待只读目标结果时被中断" : "等待只读目标结果超时");
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
-    // 在客户端主线程安全采样旁路目标：未完成时只带出编号，已完成时同步通知闲时看并当场序列化成不可变 JSON。
+    // 在游戏主线程安全采样旁路目标：未完成时只带出编号，已完成时同步通知闲时看并当场序列化成不可变 JSON。
     private AsidePoll snapshotAside(GoalRun run) {
         if (run.unfinished()) return new AsidePoll(run.id(), null);
         notifyLookIfFinished(run);
         return new AsidePoll(run.id(), ResultJson.goalRun(run, null, null));
     }
 
-    // 超时或中断后的客户端收尾：取消并移出仍在运行的旁路目标后序列化终态；若角色已离世界或短暂繁忙则兜底返回终态 JSON。
-    private JsonObject cancelAsideOnClient(long runId, String ability, String fallbackSummary) {
+    // 超时或中断后的游戏主线程收尾：取消并移出仍在运行的旁路目标后序列化终态；若角色已离世界或短暂繁忙则兜底返回终态 JSON。
+    private JsonObject cancelAsideOnGameThread(long runId, String ability, String fallbackSummary) {
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                JsonObject settled = clientThread.call(context -> table.cancelAside(runId)
+                JsonObject settled = gameThread.call(context -> table.cancelAside(runId)
                         .map(run -> {
                             notifyLookIfFinished(run);
                             return ResultJson.goalRun(run, null, null);
@@ -226,9 +226,9 @@ public final class ExecuteTool implements McpTool {
                         .orElse(null));
                 if (settled != null) return settled;
                 return cancelledFallbackJson(runId, ability, fallbackSummary);
-            } catch (ClientThread.Busy transientBusy) {
+            } catch (GameThread.Busy transientBusy) {
                 if (attempt == 2) return cancelledFallbackJson(runId, ability, fallbackSummary);
-            } catch (ClientThread.NotInWorld leftWorld) {
+            } catch (GameThread.NotInWorld leftWorld) {
                 // 角色已离开世界，leaveWorld() 已统一取消并清空旁路任务表。
                 return cancelledFallbackJson(runId, ability, fallbackSummary);
             }
@@ -253,8 +253,8 @@ public final class ExecuteTool implements McpTool {
         }
     }
 
-    // 估算在客户端线程上问价；dry_run 时附近还没扫完就隔一会儿再估，最多等 5 秒（在 MCP 请求线程上等，不卡游戏）。
-    // 角色不在世界里、客户端忙时如实说估不了，不影响检查与下达。
+    // 估算在游戏主线程上问价；dry_run 时附近还没扫完就隔一会儿再估，最多等 5 秒（在 MCP 请求线程上等，不卡游戏）。
+    // 角色不在世界里、游戏主线程忙时如实说估不了，不影响检查与下达。
     private JsonObject estimate(Goal goal, boolean waitForScans) {
         long deadline = System.currentTimeMillis() + ESTIMATE_WAIT_MILLIS;
         while (true) {
@@ -262,15 +262,15 @@ public final class ExecuteTool implements McpTool {
             boolean stillLooking;
             try {
                 if (goal.steps().isEmpty()) {
-                    GoalEstimate single = clientThread.call(context -> estimates.single(goal, context));
+                    GoalEstimate single = gameThread.call(context -> estimates.single(goal, context));
                     json = EstimateJson.of(single);
                     stillLooking = single.stillLooking();
                 } else {
-                    List<StepEstimate> steps = clientThread.call(context -> estimates.steps(goal, 0, context));
+                    List<StepEstimate> steps = gameThread.call(context -> estimates.steps(goal, 0, context));
                     json = EstimateJson.steps(steps);
                     stillLooking = steps.stream().anyMatch(StepEstimate::stillLooking);
                 }
-            } catch (ClientThread.NotInWorld | ClientThread.Busy unavailable) {
+            } catch (GameThread.NotInWorld | GameThread.Busy unavailable) {
                 return EstimateJson.of(GoalEstimate.unknown(goal.ability(), "此刻估不了：" + unavailable.getMessage()));
             }
             if (!waitForScans || !stillLooking || System.currentTimeMillis() >= deadline) return json;

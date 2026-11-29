@@ -68,7 +68,7 @@ public final class LookupTool implements McpTool {
     private final RecipeLookup recipes;
     private final ReadsItemDescriptions items;
     private final ReadsRegisteredIds registered;
-    private final ClientThread clientThread;
+    private final GameThread gameThread;
     private final Supplier<List<String>> installedMods;
     private final WikiTopic wiki;
     /** 查完配方告诉闲时看：角色闲着时翻开那一页给观众看，查到的内容不变。 */
@@ -81,27 +81,27 @@ public final class LookupTool implements McpTool {
      * @param recipes      配方查询
      * @param items        读物品名字、按名字找物品
      * @param registered   本实例注册了哪些 ID：物品 ID 写错时从这里挑相近的名字
-     * @param clientThread 读游戏现场的部分交给客户端线程
+     * @param gameThread   读游戏现场的部分交给游戏主线程
      * @param installedMods 这局登记上的联动模组 ID：每次列能力时问一遍，联动中途停用的就不再列
      * @param web          联网查 Wiki：开关关着时传 {@link WebKnowledgeService#off()}
      */
     public LookupTool(AbilityRegistry registry, KnowledgeLibrary knowledge, RecipeLookup recipes,
-                      ReadsItemDescriptions items, ReadsRegisteredIds registered, ClientThread clientThread,
+                      ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
                       Supplier<List<String>> installedMods, WebKnowledgeService web) {
-        this(registry, knowledge, recipes, items, registered, clientThread, installedMods, web, LooksAfterReading.NONE);
+        this(registry, knowledge, recipes, items, registered, gameThread, installedMods, web, LooksAfterReading.NONE);
     }
 
     /** @param looks 查完配方告诉闲时看；不演的给 {@link LooksAfterReading#NONE} */
     public LookupTool(AbilityRegistry registry, KnowledgeLibrary knowledge, RecipeLookup recipes,
-                      ReadsItemDescriptions items, ReadsRegisteredIds registered, ClientThread clientThread,
+                      ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
                       Supplier<List<String>> installedMods, WebKnowledgeService web, LooksAfterReading looks) {
-        this(registry, knowledge, recipes, items, registered, clientThread, installedMods, web, looks,
+        this(registry, knowledge, recipes, items, registered, gameThread, installedMods, web, looks,
                 ReadsLocalizedNames.NONE);
     }
 
     /** @param localizedNames 当前游戏语言的名称读端：id 写了中文名时反查标准英文 ID */
     public LookupTool(AbilityRegistry registry, KnowledgeLibrary knowledge, RecipeLookup recipes,
-                      ReadsItemDescriptions items, ReadsRegisteredIds registered, ClientThread clientThread,
+                      ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
                       Supplier<List<String>> installedMods, WebKnowledgeService web, LooksAfterReading looks,
                       ReadsLocalizedNames localizedNames) {
         this.looks = Objects.requireNonNull(looks, "looks");
@@ -111,7 +111,7 @@ public final class LookupTool implements McpTool {
         this.recipes = Objects.requireNonNull(recipes, "recipes");
         this.items = Objects.requireNonNull(items, "items");
         this.registered = Objects.requireNonNull(registered, "registered");
-        this.clientThread = Objects.requireNonNull(clientThread, "clientThread");
+        this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.installedMods = Objects.requireNonNull(installedMods, "installedMods");
         this.wiki = new WikiTopic(web);
     }
@@ -149,7 +149,7 @@ public final class LookupTool implements McpTool {
     };
 
     /** 离线时角色永远不在世界里。 */
-    private static final ClientThread NEVER_IN_WORLD = new ClientThread() {
+    private static final GameThread NEVER_IN_WORLD = new GameThread() {
         @Override public <T> T call(Function<TickContext, T> work) {
             throw new NotInWorld();
         }
@@ -239,13 +239,13 @@ public final class LookupTool implements McpTool {
 
     private JsonObject knowledgeOnce(String id, String query, Integer offset, RequestCheck check) {
         try {
-            return clientThread.call(context -> knowledge(knowledge, id, query, offset,
+            return gameThread.call(context -> knowledge(knowledge, id, query, offset,
                     new ArrayList<>(check.notes()), localizedNames));
-        } catch (ClientThread.NotInWorld absent) {
+        } catch (GameThread.NotInWorld absent) {
             List<String> notes = new ArrayList<>(check.notes());
             notes.add("角色不在世界里：这次只查得到随包的机制常识，物品资料页与模组的资料要进了世界才读得到");
             return knowledge(offline, id, query, offset, notes, localizedNames);
-        } catch (ClientThread.Busy busy) {
+        } catch (GameThread.Busy busy) {
             return ToolReply.error(ErrorCode.BUSY, "游戏这会儿腾不出手查资料：" + busy.getMessage() + "；稍后再试");
         }
     }
@@ -321,14 +321,14 @@ public final class LookupTool implements McpTool {
         return ToolReply.ok(data, notes, next);
     }
 
-    // 查配方在客户端线程上做：配方查看器与游戏配方表都在客户端线程上读。角色不在世界里时没有配方表可读。
+    // 查配方在游戏主线程上做：配方查看器与游戏配方表都在游戏主线程上读。角色不在世界里时没有配方表可读。
     // 给了 id 就查它的页（query 有就当过滤词），只给 query 才是按名字找物品。
     private JsonObject recipeNow(String id, String query, boolean uses, RequestCheck check) {
         try {
-            return clientThread.call(context -> id != null ? recipe(id, uses, query, check) : recipeSearch(query, check));
-        } catch (ClientThread.NotInWorld absent) {
+            return gameThread.call(context -> id != null ? recipe(id, uses, query, check) : recipeSearch(query, check));
+        } catch (GameThread.NotInWorld absent) {
             return ToolReply.error(ErrorCode.NOT_IN_WORLD, "角色不在世界里，读不到配方；进了世界再查");
-        } catch (ClientThread.Busy busy) {
+        } catch (GameThread.Busy busy) {
             return ToolReply.error(ErrorCode.BUSY, "游戏这会儿腾不出手查配方：" + busy.getMessage() + "；稍后再试");
         }
     }

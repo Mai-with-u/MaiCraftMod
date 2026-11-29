@@ -79,7 +79,7 @@ class ToolsTest {
                     @Override public void requestControl() {
                     }
                 });
-        ClientThread direct = new ClientThread() {
+        GameThread direct = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 if (!inWorld) throw new NotInWorld();
                 return work.apply(new Tick(tick));

@@ -203,7 +203,7 @@ class ObserveToolTest {
     private final List<WhatWasRead> reads = new ArrayList<>();
     /** 目标表与客户端线程替身：拍画面的用例另装一份带取画面的 observe 时共用。 */
     private GoalRunTable table;
-    private ClientThread direct;
+    private GameThread direct;
 
     @BeforeEach
     void world() {
@@ -232,7 +232,7 @@ class ObserveToolTest {
                     @Override public void requestControl() {
                     }
                 });
-        direct = new ClientThread() {
+        direct = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 return work.apply(new Tick(10, heldPlayer));
             }

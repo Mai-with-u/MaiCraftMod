@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.mcp.tool.EventsTool;
 import org.maiwithu.maicraft.mcp.tool.ExecuteTool;
+import org.maiwithu.maicraft.mcp.tool.GameThread;
 import org.maiwithu.maicraft.mcp.tool.GoalTool;
 import org.maiwithu.maicraft.mcp.tool.LookupTool;
 import org.maiwithu.maicraft.mcp.tool.ObserveTool;
@@ -33,7 +34,7 @@ final class McpTools {
     private McpTools() {}
 
     /** 五个工具装进一个调用分发；观察读当前世界的现场，不在世界里时各视图如实说不在。 */
-    static ToolDispatcher dispatcher(AbilityRegistry abilities, GoalRunTable goals, ClientTickWork clientWork,
+    static ToolDispatcher dispatcher(AbilityRegistry abilities, GoalRunTable goals, GameThread gameThread,
                                      TaskEventLog taskEvents, ChatEventLog chatEvents, Supplier<WorldScope> worldScope,
                                      RecentToolCalls recentCalls, LookupTool lookup,
                                      Supplier<List<Reminder>> reminders, ReservedItems reserved,
@@ -46,7 +47,7 @@ final class McpTools {
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
         return new ToolDispatcher(List.of(
                 new ObserveTool(inWorld(worldScope, WorldScope::scene),
-                        inWorld(worldScope, WorldScope::memory), goals, clientWork,
+                        inWorld(worldScope, WorldScope::memory), goals, gameThread,
                         reminders, inWorld(worldScope, WorldScope::menus),
                         // 预留与身上各有几件：读的是客户端全程那一份，进世界时已换成这个世界存着的。
                         () -> reserved.list().stream().map(entry -> new SelfView.Reserved(entry.item(),
@@ -69,10 +70,10 @@ final class McpTools {
                         localizedNames),
                 // 查资料接随包的机制常识、物品资料页、联动模组登记的资料来源与配方；联网的资料来源还没登记。
                 lookup,
-                new ExecuteTool(abilities, goals, clientWork, looks, localizedNames),
-                new GoalTool(goals, clientWork),
+                new ExecuteTool(abilities, goals, gameThread, looks, localizedNames),
+                new GoalTool(goals, gameThread),
                 // 读事件每一页都带角色眼下在哪个世界：读的是这一趟进世界认出的那个，不在世界里为 null。
-                new EventsTool(taskEvents, chatEvents, goals, clientWork,
+                new EventsTool(taskEvents, chatEvents, goals, gameThread,
                         inWorld(worldScope, WorldScope::world))), recentCalls);
     }
 

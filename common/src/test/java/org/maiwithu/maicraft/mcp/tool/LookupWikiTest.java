@@ -148,7 +148,7 @@ class LookupWikiTest {
         @Override public List<String> tags(IdKind kind) { return List.of(); }
     };
 
-    private static final ClientThread NOT_IN_WORLD = new ClientThread() {
+    private static final GameThread NOT_IN_WORLD = new GameThread() {
         @Override public <T> T call(Function<TickContext, T> work) { throw new NotInWorld(); }
     };
 

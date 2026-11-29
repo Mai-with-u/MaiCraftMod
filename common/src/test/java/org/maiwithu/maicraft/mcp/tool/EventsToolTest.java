@@ -42,12 +42,12 @@ class EventsToolTest {
                     @Override public boolean automationOwnsControls() { return true; }
                     @Override public void requestControl() { }
                 });
-        ClientThread clientThread = new ClientThread() {
+        GameThread gameThread = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> action) {
                 return action.apply(null);
             }
         };
-        return new EventsTool(log, new ChatEventLog(), table, clientThread, () -> null);
+        return new EventsTool(log, new ChatEventLog(), table, gameThread, () -> null);
     }
 
     @Test

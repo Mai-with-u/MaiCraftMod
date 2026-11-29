@@ -229,7 +229,7 @@ class LookupRecipeTest {
             }
             @Override public String status() { return ""; }
         };
-        ClientThread thread = new ClientThread() {
+        GameThread thread = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 return work.apply(null);
             }
@@ -266,7 +266,7 @@ class LookupRecipeTest {
     }
 
     private static LookupTool lookup(boolean inWorld, RecipeViewer viewer) {
-        ClientThread thread = new ClientThread() {
+        GameThread thread = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 if (!inWorld) throw new NotInWorld();
                 return work.apply(null);

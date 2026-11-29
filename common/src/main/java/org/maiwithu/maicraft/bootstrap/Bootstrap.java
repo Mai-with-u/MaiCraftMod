@@ -224,8 +224,8 @@ public final class Bootstrap {
         private LookBackNeed lookBack;
         /** 正在和谁切磋：fight 开打时登记，拍一下的账、挨打片段与自卫都看它。 */
         private final SparPartner sparPartner = new SparPartner();
-        // MCP 请求线程排工作、客户端刻里做：下达、暂停、回答与控制循环推进在同一个线程上。
-        private final ClientTickWork clientWork = new ClientTickWork();
+        // MCP 请求线程排工作、游戏主线程每刻排空：下达、暂停、回答与控制循环推进在同一个线程上。
+        private final GameTickWork clientWork = new GameTickWork();
         /** 取画面的观察口：客户端全程一份，渲染的 Mixin 与 observe(picture) 共用。 */
         private final CameraPictures cameraPictures = new CameraPictures();
         // 任务事件流一份：目标处境变化与生存需求的事件都进它，events 工具从这里读。

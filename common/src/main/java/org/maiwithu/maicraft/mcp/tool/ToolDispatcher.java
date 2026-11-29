@@ -107,9 +107,9 @@ public final class ToolDispatcher {
     private ToolReply.WithImages dispatch(String name, McpTool tool, JsonObject arguments) {
         try {
             return tool.answer(arguments == null ? new JsonObject() : arguments);
-        } catch (ClientThread.NotInWorld exception) {
+        } catch (GameThread.NotInWorld exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.NOT_IN_WORLD, "角色不在世界里：进入世界后再试"));
-        } catch (ClientThread.Busy exception) {
+        } catch (GameThread.Busy exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.BUSY, exception.getMessage()));
         } catch (GoalRunTable.UnknownGoalRun exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.UNKNOWN_ID, exception.getMessage()));

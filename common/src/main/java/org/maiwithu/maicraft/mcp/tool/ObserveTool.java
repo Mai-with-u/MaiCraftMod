@@ -94,7 +94,7 @@ public final class ObserveTool implements McpTool {
     private final Supplier<Scene> scene;
     private final Supplier<WorldMemory> memory;
     private final GoalRunTable table;
-    private final ClientThread clientThread;
+    private final GameThread gameThread;
     /** 角色身上还成立的提醒：observe(self) 每次都完整交出去，事件只负责叫醒。 */
     private final Supplier<List<Reminder>> reminders;
     /** 看界面要读的东西：开着的界面与交易报价；不在世界里时给 null。 */
@@ -127,47 +127,47 @@ public final class ObserveTool implements McpTool {
      * @param memory 当前世界的世界记忆；不在世界里时给 null
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders) {
-        this(scene, memory, table, clientThread, reminders, () -> null);
+                       GameThread gameThread, Supplier<List<Reminder>> reminders) {
+        this(scene, memory, table, gameThread, reminders, () -> null);
     }
 
     /** @param menus 看界面要读的东西；不在世界里时给 null */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus) {
-        this(scene, memory, table, clientThread, reminders, menus, List::of);
+        this(scene, memory, table, gameThread, reminders, menus, List::of);
     }
 
     /** @param reserved 调用方写下的预留与身上各有几件；没有预留时给空 */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, LooksAfterReading.NONE);
+        this(scene, memory, table, gameThread, reminders, menus, reserved, LooksAfterReading.NONE);
     }
 
     /** @param looks 读完告诉闲时看读了什么；不演的给 {@link LooksAfterReading#NONE} */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, () -> null);
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, () -> null);
     }
 
     /** @param identity 角色是谁、在哪个世界；不在世界里时给 null */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, () -> null);
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, () -> null);
     }
 
-    /** @param afterDeath 死一次会怎样；在客户端线程上读，不在世界里时给 null */
+    /** @param afterDeath 死一次会怎样；在游戏主线程上读，不在世界里时给 null */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, afterDeath, Pictures.NONE,
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, afterDeath, Pictures.NONE,
                 () -> null);
     }
 
@@ -176,12 +176,12 @@ public final class ObserveTool implements McpTool {
      * @param protection 归属读端：容器记录的"最后由谁放下"从这来；不在世界里时给 null
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath, Pictures pictures,
                        Supplier<Protection> protection) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
                 protection, List::of);
     }
 
@@ -189,13 +189,13 @@ public final class ObserveTool implements McpTool {
      * @param carriedBackpacks 角色身上各栏位（含饰品栏）的随身背包及新鲜存货摘要；没有时给空列表
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath, Pictures pictures,
                        Supplier<Protection> protection,
                        Supplier<List<CarriedBackpack.CarriedPack>> carriedBackpacks) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
                 protection, carriedBackpacks, List::of, () -> null);
     }
 
@@ -204,7 +204,7 @@ public final class ObserveTool implements McpTool {
      * @param lastChainMining 本世界最近一次挖掘动作的连锁统计；还没挖过方块时给 null
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath, Pictures pictures,
@@ -212,7 +212,7 @@ public final class ObserveTool implements McpTool {
                        Supplier<List<CarriedBackpack.CarriedPack>> carriedBackpacks,
                        Supplier<List<String>> modFeatures,
                        Supplier<ChainMiningLedger.Summary> lastChainMining) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
                 protection, carriedBackpacks, modFeatures, lastChainMining, List::of);
     }
 
@@ -220,7 +220,7 @@ public final class ObserveTool implements McpTool {
      * @param rememberedNetworks 最近五分钟内角色点开终端记下的 ME 网络存货快照；没有时给空列表
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath, Pictures pictures,
@@ -229,7 +229,7 @@ public final class ObserveTool implements McpTool {
                        Supplier<List<String>> modFeatures,
                        Supplier<ChainMiningLedger.Summary> lastChainMining,
                        Supplier<List<NetworkStorage.RememberedNetwork>> rememberedNetworks) {
-        this(scene, memory, table, clientThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
+        this(scene, memory, table, gameThread, reminders, menus, reserved, looks, identity, afterDeath, pictures,
                 protection, carriedBackpacks, modFeatures, lastChainMining, rememberedNetworks,
                 ReadsLocalizedNames.NONE);
     }
@@ -238,7 +238,7 @@ public final class ObserveTool implements McpTool {
      * @param localizedNames 当前游戏语言的名称读端：各视图响应尾部附去重非原版模组短词表 mod_labels
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
-                       ClientThread clientThread, Supplier<List<Reminder>> reminders,
+                       GameThread gameThread, Supplier<List<Reminder>> reminders,
                        Supplier<MenuView.Reads> menus, Supplier<List<SelfView.Reserved>> reserved,
                        LooksAfterReading looks, Supplier<SelfView.Identity> identity,
                        Supplier<SelfView.AfterDeath> afterDeath, Pictures pictures,
@@ -262,7 +262,7 @@ public final class ObserveTool implements McpTool {
         this.scene = Objects.requireNonNull(scene, "scene");
         this.memory = Objects.requireNonNull(memory, "memory");
         this.table = Objects.requireNonNull(table, "table");
-        this.clientThread = Objects.requireNonNull(clientThread, "clientThread");
+        this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.reminders = Objects.requireNonNull(reminders, "reminders");
         this.menus = Objects.requireNonNull(menus, "menus");
     }
@@ -348,7 +348,7 @@ public final class ObserveTool implements McpTool {
     private JsonObject view(String what, String id, Boolean grid, Integer radius, MemoryKind kindFilter,
             Set<String> sections, RequestCheck check) {
         List<String> viewNotes = new ArrayList<>();
-        JsonObject data = clientThread.call(
+        JsonObject data = gameThread.call(
                 context -> view(what, id, Boolean.TRUE.equals(grid), radius, kindFilter, sections, viewNotes, context));
         if (data == null) {
             return ToolReply.error(ErrorCode.UNKNOWN_ID, "没有观察编号或地标叫 " + id
@@ -361,13 +361,13 @@ public final class ObserveTool implements McpTool {
     /** world_memory 的五节名字：sections 参数只认这几个。 */
     private static final Set<String> SECTIONS = Set.of("places", "regions", "stations", "records", "network_stock");
 
-    /** 在客户端线程上读场景与记忆；找不到 detail 的对象时返回 null。 */
+    /** 在游戏主线程上读场景与记忆；找不到 detail 的对象时返回 null。 */
     private JsonObject view(String what, String id, boolean grid, Integer radius, MemoryKind kindFilter,
             Set<String> sections, List<String> notes, TickContext context) {
         Scene currentScene = scene.get();
         WorldMemory currentMemory = memory.get();
         if (currentScene == null || currentMemory == null) {
-            throw new ClientThread.NotInWorld();
+            throw new GameThread.NotInWorld();
         }
         PlayerContext player = context.player();
         if (player != null && player.level() != null) {
@@ -426,7 +426,7 @@ public final class ObserveTool implements McpTool {
         }
         CameraPictures.Asked refused = cameras.refusal(System.nanoTime());
         if (refused != null) return ToolReply.WithImages.of(ToolReply.error(ErrorCode.BUSY, busyMessage(refused)));
-        Prepared prepared = clientThread.call(context -> prepare(context, id));
+        Prepared prepared = gameThread.call(context -> prepare(context, id));
         if (prepared.unknown() != null) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.UNKNOWN_ID, prepared.unknown()));
         }
@@ -440,7 +440,7 @@ public final class ObserveTool implements McpTool {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.UNAVAILABLE,
                     "游戏这一秒没画出新的一帧画面，窗口可能最小化了；把游戏窗口还原后再拍"));
         }
-        PictureView.Facts facts = clientThread.call(context -> facts(context, picture, prepared, arrived, withMenu,
+        PictureView.Facts facts = gameThread.call(context -> facts(context, picture, prepared, arrived, withMenu,
                 unlabeled));
         PictureView.Result result = PictureView.of(picture, facts);
         byte[] jpeg = PictureEncoding.jpeg(picture, result.placements());
@@ -464,7 +464,7 @@ public final class ObserveTool implements McpTool {
     private Prepared prepare(TickContext context, String id) {
         Scene currentScene = scene.get();
         WorldMemory currentMemory = memory.get();
-        if (currentScene == null || currentMemory == null) throw new ClientThread.NotInWorld();
+        if (currentScene == null || currentMemory == null) throw new GameThread.NotInWorld();
         String menuOpen = menuKind();
         boolean temporary = table.occupiedByTemporaryTask().isPresent();
         boolean automation = context.player() != null && context.player().input() != null
@@ -578,11 +578,11 @@ public final class ObserveTool implements McpTool {
         }
     }
 
-    // 拍下以后回客户端线程：画面里看得见的编号、镜头朝哪、要看的那样东西的外框、此刻开着的界面。
+    // 拍下以后回游戏主线程：画面里看得见的编号、镜头朝哪、要看的那样东西的外框、此刻开着的界面。
     private PictureView.Facts facts(TickContext context, CameraPicture picture, Prepared prepared, boolean arrived,
                                     boolean withMenu, boolean unlabeled) {
         Scene currentScene = scene.get();
-        if (currentScene == null || context.player() == null) throw new ClientThread.NotInWorld();
+        if (currentScene == null || context.player() == null) throw new GameThread.NotInWorld();
         PictureView.Camera camera = PictureSightings.camera(picture, context.player().facingYaw());
         PictureView.Toward toward = null;
         if (prepared.id() != null) {
@@ -619,16 +619,16 @@ public final class ObserveTool implements McpTool {
         };
     }
 
-    // 此刻开着的界面：在客户端线程上当场读，读不到界面读端说明不在世界里。
+    // 此刻开着的界面：在游戏主线程上当场读，读不到界面读端说明不在世界里。
     private JsonObject menu() {
         MenuView.Reads reads = menus.get();
-        if (reads == null) throw new ClientThread.NotInWorld();
+        if (reads == null) throw new GameThread.NotInWorld();
         return MenuView.read(reads);
     }
 
     private JsonObject self(Scene currentScene, TickContext context) {
         if (currentScene.self() == null) {
-            throw new ClientThread.Busy("刚进世界，还没看清自己，下一刻再看");
+            throw new GameThread.Busy("刚进世界，还没看清自己，下一刻再看");
         }
         PlayerContext player = context.player();
         String dimension = player == null || player.level() == null

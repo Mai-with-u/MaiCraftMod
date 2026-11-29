@@ -21,11 +21,11 @@ public final class GoalTool implements McpTool {
     private static final List<String> OPERATIONS = List.of("get", "list", "pause", "resume", "cancel", "answer");
 
     private final GoalRunTable table;
-    private final ClientThread clientThread;
+    private final GameThread gameThread;
 
-    public GoalTool(GoalRunTable table, ClientThread clientThread) {
+    public GoalTool(GoalRunTable table, GameThread gameThread) {
         this.table = Objects.requireNonNull(table, "table");
-        this.clientThread = Objects.requireNonNull(clientThread, "clientThread");
+        this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
     }
 
     @Override public String name() {
@@ -52,7 +52,7 @@ public final class GoalTool implements McpTool {
         if (path != null) {
             return readPath(goalId, path, offset, limit, check.notes());
         }
-        JsonObject data = clientThread.call(context -> switch (operation) {
+        JsonObject data = gameThread.call(context -> switch (operation) {
             case "list" -> list();
             case "pause" -> {
                 table.pause(goalId);
@@ -100,8 +100,8 @@ public final class GoalTool implements McpTool {
      * 目标还没结束、路径不对都按参数问题回，说清结果里有哪些段。
      */
     private JsonObject readPath(long id, String path, Integer offset, Integer limit, List<String> notes) {
-        // 结果在客户端线程上写成 JSON（目标运行表只在那条线程上动），按路径找与翻页在这里做。
-        JsonObject result = clientThread.call(context -> {
+        // 结果在游戏主线程上写成 JSON（目标运行表只在那条线程上动），按路径找与翻页在这里做。
+        JsonObject result = gameThread.call(context -> {
             GoalRun run = table.find(id).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(id));
             return run.result() == null ? null : ResultJson.result(run.result());
         });

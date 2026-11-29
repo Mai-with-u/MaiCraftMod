@@ -120,7 +120,7 @@ class ExecuteAsideTest {
         registry.register(new SlowReadAbility(task));
         GoalRunTable table = newTable(registry);
         AtomicInteger tick = new AtomicInteger(1);
-        ClientThread direct = new ClientThread() {
+        GameThread direct = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 return work.apply(new Tick(tick.getAndIncrement()));
             }
@@ -150,7 +150,7 @@ class ExecuteAsideTest {
         CountDownLatch launched = new CountDownLatch(1);
         AtomicInteger tick = new AtomicInteger(1);
         Object clientLock = new Object();
-        ClientThread synchronizedClient = new ClientThread() {
+        GameThread synchronizedClient = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 // 模拟真实客户端线程排他访问：若调用线程仍带着未清除的中断位也会被及时发现。
                 assertFalse(Thread.currentThread().isInterrupted(), "向客户端线程提交取消前不应携带未清除的中断标记");
@@ -196,7 +196,7 @@ class ExecuteAsideTest {
         GoalRunTable table = newTable(registry);
         AtomicInteger callCount = new AtomicInteger();
         AtomicInteger tick = new AtomicInteger(1);
-        ClientThread flakyClient = new ClientThread() {
+        GameThread flakyClient = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 int index = callCount.incrementAndGet();
                 // 第 1 次为启动 runAside；第 2、3 次模拟客户端主线程瞬时繁忙；第 4 次模拟真实刻回包到达。

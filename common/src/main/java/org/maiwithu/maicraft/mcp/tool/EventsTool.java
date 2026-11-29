@@ -46,16 +46,16 @@ public final class EventsTool implements McpTool {
     private final TaskEventLog log;
     private final ChatEventLog chat;
     private final GoalRunTable table;
-    private final ClientThread clientThread;
+    private final GameThread gameThread;
     private final Supplier<SaveIdentity> world;
 
     /** @param world 角色眼下在哪个世界；不在世界里、握手还没认出世界时给 null */
-    public EventsTool(TaskEventLog log, ChatEventLog chat, GoalRunTable table, ClientThread clientThread,
+    public EventsTool(TaskEventLog log, ChatEventLog chat, GoalRunTable table, GameThread gameThread,
                       Supplier<SaveIdentity> world) {
         this.log = Objects.requireNonNull(log, "log");
         this.chat = Objects.requireNonNull(chat, "chat");
         this.table = Objects.requireNonNull(table, "table");
-        this.clientThread = Objects.requireNonNull(clientThread, "clientThread");
+        this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.world = Objects.requireNonNull(world, "world");
     }
 
@@ -164,7 +164,7 @@ public final class EventsTool implements McpTool {
     /** 附上目标此刻的样子；角色不在世界里或编号已经不保留时，说明一句，不让整次读事件失败。 */
     private void attachGoal(JsonObject data, long goalId, List<String> notes) {
         try {
-            JsonObject goal = clientThread.call(context -> {
+            JsonObject goal = gameThread.call(context -> {
                 GoalRun run = table.find(goalId).orElse(null);
                 // 附的是目标的默认样子：大块证据折起来，按 goal(get, path) 读，一次读事件不被几十 KB 的结果撑大。
                 return run == null ? null : ResultJson.goalRunFolded(run, table.pendingQuestion(goalId).orElse(null),
@@ -175,7 +175,7 @@ public final class EventsTool implements McpTool {
             } else {
                 data.add("goal", goal);
             }
-        } catch (ClientThread.NotInWorld | ClientThread.Busy unavailable) {
+        } catch (GameThread.NotInWorld | GameThread.Busy unavailable) {
             notes.add("这次没能附上目标此刻的样子：" + unavailable.getMessage());
         }
     }
