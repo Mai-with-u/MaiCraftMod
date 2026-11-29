@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -41,7 +41,7 @@ public final class ClientBrewingReads implements ReadsBrewing {
 
     @Override public List<BrewStep> steps() {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) return List.of();
         PotionBrewing brewing = level.potionBrewing();
         if (brewing != readFrom) {

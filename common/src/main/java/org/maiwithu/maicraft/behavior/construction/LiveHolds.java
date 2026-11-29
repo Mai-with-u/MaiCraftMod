@@ -25,10 +25,10 @@ public final class LiveHolds implements ConstructionSeams.HoldsItem {
 
     @Override public ConstructionSeams.HoldPlan hold(String itemId) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return new ConstructionSeams.HoldPlan.Cannot(Problem.of(Problem.Kind.WRONG_TIME, "这一刻还掌握不到角色，备不了手", null));
         }
-        var held = current.localPlayer().getMainHandItem();
+        var held = current.player().getMainHandItem();
         if (!held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(itemId)) {
             return new ConstructionSeams.HoldPlan.Ready();
         }

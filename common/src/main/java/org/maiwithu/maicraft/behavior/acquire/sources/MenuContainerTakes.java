@@ -14,7 +14,7 @@ import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -94,7 +94,7 @@ public final class MenuContainerTakes implements ContainerBatchTakes {
             OthersThingsNotice othersNotice, RareLootNotice rareLootNotice) {
         this(tags, memory, contexts, clientOpenings(close, interactions, contexts, layouts), at -> {
             PlayerContext player = contexts.get();
-            return player != null && player.level() != null && ContainerFeeds.feedsAutomation(player.level(), at);
+            return player != null && player.gameLevel() != null && ContainerFeeds.feedsAutomation(player.gameLevel(), at);
         }, othersNotice, rareLootNotice);
     }
 
@@ -263,7 +263,7 @@ public final class MenuContainerTakes implements ContainerBatchTakes {
         // 按剩的 137 又算一半，最后只剩 123）。料箱被补满了，最满的数跟着涨。
         private int fullestFeederCount(String describe, int total) {
             PlayerContext current = contexts.get();
-            ClientLevel level = current == null ? null : current.level();
+            Level level = current == null ? null : current.gameLevel();
             String key = (level == null ? "" : level.dimension().location().toString()) + "@" + at.asLong()
                     + "#" + describe;
             return fullestFeeders.merge(key, total, Math::max);
@@ -595,14 +595,14 @@ public final class MenuContainerTakes implements ContainerBatchTakes {
 
         private WorldPosition currentPosition() {
             PlayerContext current = contexts.get();
-            ClientLevel level = current == null ? null : current.level();
+            Level level = current == null ? null : current.gameLevel();
             return level == null ? container.at()
                     : new WorldPosition(at.getX(), at.getY(), at.getZ(), level.dimension().location().toString());
         }
 
         private String currentBlockType() {
             PlayerContext current = contexts.get();
-            ClientLevel level = current == null ? null : current.level();
+            Level level = current == null ? null : current.gameLevel();
             return level == null ? container.blockTypeId()
                     : BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).toString();
         }

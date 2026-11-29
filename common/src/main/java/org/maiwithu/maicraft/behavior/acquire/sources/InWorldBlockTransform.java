@@ -121,15 +121,15 @@ public final class InWorldBlockTransform implements Action {
 
     private static Optional<Action> prepareMainhand(PlayerContext current, MovesToMainhand toMainhand,
             WantedItem held, ReadsItemTags itemTags) {
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return Optional.of(failing(Problem.of(Problem.Kind.UNREACHABLE, "不在世界里，换不了主手物品", null)));
         }
-        ItemStack main = current.localPlayer().getMainHandItem();
+        ItemStack main = current.player().getMainHandItem();
         if (!main.isEmpty()) {
             String mainId = BuiltInRegistries.ITEM.getKey(main.getItem()).toString();
             if (held.matches(mainId, itemTags.tagsOf(mainId))) return Optional.empty();
         }
-        Inventory inventory = current.localPlayer().getInventory();
+        Inventory inventory = current.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (stack.isEmpty()) continue;
@@ -146,13 +146,13 @@ public final class InWorldBlockTransform implements Action {
 
     private static Action clickBlock(PlayerContext current, Interactions interactions, HoldsSneak sneak,
             BlockPos cell, String resultBlockId, boolean intoAir) {
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return failing(Problem.of(Problem.Kind.UNREACHABLE, "不在世界里，点不了方块", null));
         }
         InteractionConfirmation confirmation = transformedConfirmation(cell, resultBlockId, intoAir);
-        String mainId = current.localPlayer().getMainHandItem().isEmpty() ? null
-                : BuiltInRegistries.ITEM.getKey(current.localPlayer().getMainHandItem().getItem()).toString();
-        boolean shieldInOffhand = current.localPlayer().getOffhandItem().is(Items.SHIELD);
+        String mainId = current.player().getMainHandItem().isEmpty() ? null
+                : BuiltInRegistries.ITEM.getKey(current.player().getMainHandItem().getItem()).toString();
+        boolean shieldInOffhand = current.player().getOffhandItem().is(Items.SHIELD);
         if (ItemUseAim.sneaksPastOffhandShield(ItemUseAim.gestureOf(mainId), shieldInOffhand)) {
             return interactions.useBlockSneaking(cell, sneak, confirmation);
         }
@@ -216,8 +216,8 @@ public final class InWorldBlockTransform implements Action {
         }
         // 底线保护：即便放置接缝未过滤，也不对属于建筑或机器结构保护区的格动手改造与挖回。
         if (seams.protection() != null) {
-            String dimension = context.player() == null || context.player().level() == null
-                    ? null : context.player().level().dimension().location().toString();
+            String dimension = context.player() == null || context.player().gameLevel() == null
+                    ? null : context.player().gameLevel().dimension().location().toString();
             WorldPosition spot = new WorldPosition(placedCell.getX(), placedCell.getY(), placedCell.getZ(), dimension);
             StructureProtection guarded = seams.protection().structureBlockAt(spot);
             if (guarded.protects()) {

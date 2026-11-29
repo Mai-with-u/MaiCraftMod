@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -78,7 +78,7 @@ public final class FluidTransformRun implements Action {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.localPlayer() == null)) {
+        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.player() == null)) {
             return ActionStatus.running();
         }
         return switch (stage) {
@@ -150,8 +150,8 @@ public final class FluidTransformRun implements Action {
 
     // 等：看着那格水，数扔料以后新冒出来的产物；够数、冒出来后两秒不再多、十秒一件没冒，都去捡。
     private ActionStatus waitFor(PlayerContext player) {
-        player.input().lookAt(player.localPlayer(), Vec3.atCenterOf(pool));
-        TransformWatch.Verdict verdict = watch.observe(productsNear(player.level()));
+        player.input().lookAt(player.player(), Vec3.atCenterOf(pool));
+        TransformWatch.Verdict verdict = watch.observe(productsNear(player.gameLevel()));
         if (verdict == TransformWatch.Verdict.WAITING) return ActionStatus.running();
         if (verdict == TransformWatch.Verdict.NOTHING) {
             notes.add("扔下去 " + TransformWatch.GIVE_UP_TICKS / 20 + " 秒没变出 " + plan.recipe().resultId());
@@ -184,7 +184,7 @@ public final class FluidTransformRun implements Action {
         return ActionStatus.done();
     }
 
-    private int productsNear(ClientLevel level) {
+    private int productsNear(Level level) {
         int count = 0;
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, new AABB(pool).inflate(PRODUCT_RADIUS),
                 entity -> !before.contains(entity.getId()) && idOf(entity.getItem()).equals(plan.recipe().resultId()))) {
@@ -195,7 +195,7 @@ public final class FluidTransformRun implements Action {
 
     // 水面有多高：东西从上面落到水面就被接住、浮在那里；读不到按整格。
     private double surface(TickContext context) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         if (level == null) return 0.9;
         return Math.max(0.0, Math.min(1.0, level.getFluidState(pool).getHeight(level, pool)));
     }

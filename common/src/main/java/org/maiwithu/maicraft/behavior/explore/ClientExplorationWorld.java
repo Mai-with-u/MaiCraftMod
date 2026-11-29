@@ -9,8 +9,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 探索现场的生产读端：逐列抽样问客户端世界的区块高度图与群系，视线闸走观察共用的
@@ -56,7 +57,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     @Override
     public WorldPosition currentSpot() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) {
             return null;
         }
@@ -68,12 +69,12 @@ public final class ClientExplorationWorld implements ExplorationWorld {
     public Float facingYaw() {
         // 扇形朝向按角色朝哪边固定：闲着转头看东西时仍是站定的那个方向。
         PlayerContext current = context.get();
-        return current == null || current.localPlayer() == null ? null : current.facingYaw();
+        return current == null || current.player() == null ? null : current.facingYaw();
     }
 
     @Override
     public String currentBiome() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) {
             return null;
         }
@@ -92,7 +93,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
      * 读一列的样本：顶盖（忽略树叶的最高实体或液体遮挡物）在哪、是什么、什么群系。探索逐列抽样、
      * 出行判断回没回到露天都读这一份；世界为空或那一列没加载给未加载样本。
      */
-    public static ColumnSample sample(ClientLevel level, int x, int z) {
+    public static ColumnSample sample(Level level, int x, int z) {
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         if (level == null || !level.isLoaded(new BlockPos(x, 0, z))) {
             return ColumnSample.unloaded();
@@ -112,13 +113,13 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     @Override
     public boolean sightClear(int x, int y, int z) {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && ObservationVisibility.point(player, new Vec3(x + 0.5, y + 0.5, z + 0.5));
     }
 
     @Override
     public boolean matches(String registeredId, List<String> selectors) {
-        ClientLevel level = level();
+        Level level = level();
         // 方块查静态注册表；群系在数据包注册表里，从世界拿。两边都不是就当没命中。
         if (SelectorMatch.blockMatches(registeredId, selectors)) {
             return true;
@@ -130,7 +131,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     @Override
     public boolean supportedAt(int x, int footY, int z) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(new BlockPos(x, footY, z))) {
             return false;
         }
@@ -143,8 +144,8 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     @Override
     public List<Spotted> entitySightings(List<String> entitySelectors) {
-        LocalPlayer player = player();
-        ClientLevel level = level();
+        Player player = player();
+        Level level = level();
         if (player == null || level == null || entitySelectors.isEmpty()) {
             return List.of();
         }
@@ -156,7 +157,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
             }
         }
         List<Spotted> sightings = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             // 角色自己不算留意命中；被墙挡住的不冒充看见。
             if (entity == player || entity.isRemoved() || !wanted.contains(entity.getType())) {
                 continue;
@@ -173,8 +174,8 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     @Override
     public List<Spotted> structureClues(List<String> structureSelectors) {
-        ClientLevel level = level();
-        LocalPlayer player = player();
+        Level level = level();
+        Player player = player();
         if (level == null || player == null || structureSelectors.isEmpty()) {
             return List.of();
         }
@@ -199,13 +200,13 @@ public final class ClientExplorationWorld implements ExplorationWorld {
         return clues;
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

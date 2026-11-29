@@ -41,10 +41,10 @@ public final class LiveCarryReads {
             @Override
             public Optional<BackpackStack> heldInOffhand() {
                 PlayerContext current = context.get();
-                if (current == null || current.localPlayer() == null) {
+                if (current == null || current.player() == null) {
                     return Optional.empty();
                 }
-                ItemStack offhand = current.localPlayer().getOffhandItem();
+                ItemStack offhand = current.player().getOffhandItem();
                 return offhand.isEmpty() ? Optional.empty()
                         : Optional.of(ClientBackpackView.snapshot(offhand));
             }
@@ -74,10 +74,10 @@ public final class LiveCarryReads {
     public static ReadsCharacterPosition characterPosition(Supplier<PlayerContext> context) {
         return () -> {
             PlayerContext current = context.get();
-            if (current == null || current.localPlayer() == null) {
+            if (current == null || current.player() == null) {
                 return null;
             }
-            var player = current.localPlayer();
+            var player = current.player();
             // 带上此刻所在的维度：施工锚点、记地点、找设施都按它判断是不是同一个维度。
             return new WorldPosition(player.getBlockX(), player.getBlockY(), player.getBlockZ(),
                     player.level().dimension().location().toString());

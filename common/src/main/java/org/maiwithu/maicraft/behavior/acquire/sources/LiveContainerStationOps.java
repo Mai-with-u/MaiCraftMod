@@ -14,7 +14,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -104,7 +104,7 @@ public final class LiveContainerStationOps implements ContainerStationOps {
     // 读当前已加载格子的真实方块 ID，写入世界记忆与通报用；读不到现场时留空，不做猜测。
     private Optional<String> readBlockTypeAt(WorldPosition position) {
         PlayerContext current = contexts.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) return Optional.empty();
         BlockPos cell = new BlockPos(position.x(), position.y(), position.z());
         return Optional.of(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cell).getBlock()).toString());

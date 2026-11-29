@@ -8,8 +8,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import it.unimi.dsi.fastutil.longs.LongSets;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -78,7 +78,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
 
     @Override
     public int eyesCarried() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return 0;
         int count = player.getOffhandItem().is(Items.ENDER_EYE) ? player.getOffhandItem().getCount() : 0;
         for (ItemStack stack : player.getInventory().items) {
@@ -89,10 +89,10 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
 
     @Override
     public Optional<WorldPosition> feet() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) return Optional.empty();
         return Optional.of(new WorldPosition(player.getBlockX(), player.getBlockY(), player.getBlockZ(),
-                player.clientLevel.dimension().location().toString()));
+                player.level().dimension().location().toString()));
     }
 
     @Override
@@ -111,9 +111,9 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         return walks.start(new GoalCompiler.Compiled(NavGoal.column(x, z, LEG_ARRIVAL), LongSets.emptySet()), permit);
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
     /** 扔一只眼：换到主手 → 抬头 → 右键空气 → 等眼飞起 → 盯着它飞 → 看它落下还是碎了。 */
@@ -137,7 +137,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         @Override
         public ActionStatus tick(TickContext tick) {
             PlayerContext current = tick.player();
-            LocalPlayer player = current == null ? null : current.localPlayer();
+            Player player = current == null ? null : current.player();
             if (player == null || current.interactionSender() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，扔不了眼", null));
             }
@@ -153,7 +153,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 眼不在主手就换上来：快捷栏按数字键，主背包里的换进快捷栏，手里原来的东西留在原格。
-        private ActionStatus hold(TickContext tick, LocalPlayer player) {
+        private ActionStatus hold(TickContext tick, Player player) {
             if (player.getMainHandItem().is(Items.ENDER_EYE)) {
                 holding = null;
                 step = Step.LOOK_UP;
@@ -171,9 +171,9 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 抬头对着天空：镜头真的抬上去了才右键，转不上去如实收场。
-        private ActionStatus lookUp(PlayerContext current, LocalPlayer player) {
+        private ActionStatus lookUp(PlayerContext current, Player player) {
             current.input().halt(player);
-            current.input().requestLook(player.getYRot(), LOOK_UP_PITCH, current.clientTick());
+            current.input().requestLook(player.getYRot(), LOOK_UP_PITCH, current.gameTick());
             if (player.getXRot() <= LOOKED_UP_ENOUGH) {
                 step = Step.CLICK;
                 return ActionStatus.running();
@@ -185,11 +185,11 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 右键空气扔出去：先记下身边已有的眼与地上已有的末影之眼，再经原生使用物品点一下。
-        private ActionStatus click(TickContext tick, PlayerContext current, LocalPlayer player) {
-            current.input().requestLook(player.getYRot(), LOOK_UP_PITCH, current.clientTick());
+        private ActionStatus click(TickContext tick, PlayerContext current, Player player) {
+            current.input().requestLook(player.getYRot(), LOOK_UP_PITCH, current.gameTick());
             if (click == null) {
-                eyesBefore = eyesNear(player.clientLevel, player.position(), SPAWN_REACH * 4);
-                dropsBefore = eyeDrops(player.clientLevel, player.getBoundingBox().inflate(64));
+                eyesBefore = eyesNear(player.level(), player.position(), SPAWN_REACH * 4);
+                dropsBefore = eyeDrops(player.level(), player.getBoundingBox().inflate(64));
                 click = new InteractionAction(Interaction.useInAir(current, current.interactionSender(),
                         current.menuActions(), current.input(), InteractionHand.MAIN_HAND, Interaction.Timing.once()),
                         "对着天空扔末影之眼");
@@ -204,8 +204,8 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 等眼飞起来：身边冒出一只新眼就开始盯；等不到是这个世界里没有它能指的要塞。
-        private ActionStatus awaitEye(LocalPlayer player) {
-            for (Entity entity : player.clientLevel.getEntitiesOfClass(EyeOfEnder.class,
+        private ActionStatus awaitEye(Player player) {
+            for (Entity entity : player.level().getEntitiesOfClass(EyeOfEnder.class,
                     player.getBoundingBox().inflate(SPAWN_REACH))) {
                 if (!eyesBefore.contains(entity.getId())) {
                     eyeId = entity.getId();
@@ -224,8 +224,8 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 盯着眼飞：镜头一路跟着它，记下最后看到它的位置；它消失了再看落下还是碎了。
-        private ActionStatus follow(PlayerContext current, LocalPlayer player) {
-            Entity eye = player.clientLevel.getEntity(eyeId);
+        private ActionStatus follow(PlayerContext current, Player player) {
+            Entity eye = player.level().getEntity(eyeId);
             if (eye instanceof EyeOfEnder && !eye.isRemoved()) {
                 last = eye.position();
                 current.input().halt(player);
@@ -243,8 +243,8 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
         }
 
         // 眼消失的地方冒出一颗新的末影之眼就是落下了（记下它好去捡），等不到就是碎了。
-        private ActionStatus awaitDrop(LocalPlayer player) {
-            for (int id : eyeDrops(player.clientLevel, new AABB(last, last).inflate(DROP_REACH))) {
+        private ActionStatus awaitDrop(Player player) {
+            for (int id : eyeDrops(player.level(), new AABB(last, last).inflate(DROP_REACH))) {
                 if (!dropsBefore.contains(id)) {
                     flight = flightEnding(EyeFlight.Landing.DROPPED, id);
                     step = Step.DONE;
@@ -291,7 +291,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
     }
 
     // 一片范围里的末影之眼（飞着的那种实体）。
-    private static Set<Integer> eyesNear(ClientLevel level, Vec3 center, double reach) {
+    private static Set<Integer> eyesNear(Level level, Vec3 center, double reach) {
         Set<Integer> ids = new HashSet<>();
         for (Entity entity : level.getEntitiesOfClass(EyeOfEnder.class, new AABB(center, center).inflate(reach))) {
             ids.add(entity.getId());
@@ -300,7 +300,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
     }
 
     // 一片范围里躺在地上的末影之眼（掉落物）。
-    private static Set<Integer> eyeDrops(ClientLevel level, AABB area) {
+    private static Set<Integer> eyeDrops(Level level, AABB area) {
         Set<Integer> ids = new HashSet<>();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, area)) {
             if (item.getItem().is(Items.ENDER_EYE)) ids.add(item.getId());

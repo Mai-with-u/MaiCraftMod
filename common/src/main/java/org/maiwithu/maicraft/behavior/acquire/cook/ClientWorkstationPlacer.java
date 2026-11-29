@@ -107,26 +107,26 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
     @Override
     public boolean gone(WorldPosition at, String blockType) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return false;
+        if (current == null || current.gameLevel() == null) return false;
         BlockPos pos = new BlockPos(at.x(), at.y(), at.z());
         // 只认同一维度、已加载的那一格：读不到的不下结论。
-        if (at.dimension() != null && !at.dimension().equals(current.level().dimension().location().toString())) return false;
+        if (at.dimension() != null && !at.dimension().equals(current.gameLevel().dimension().location().toString())) return false;
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
-        if (!current.level().isLoaded(pos)) return false;
-        return !blockType.equals(BuiltInRegistries.BLOCK.getKey(current.level().getBlockState(pos).getBlock()).toString());
+        if (!current.gameLevel().isLoaded(pos)) return false;
+        return !blockType.equals(BuiltInRegistries.BLOCK.getKey(current.gameLevel().getBlockState(pos).getBlock()).toString());
     }
 
     @Override
     public Optional<String> blockTypeAt(WorldPosition at) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return Optional.empty();
+        if (current == null || current.gameLevel() == null) return Optional.empty();
         BlockPos pos = new BlockPos(at.x(), at.y(), at.z());
         // 只读同一维度、真加载着的那一格：读不到的不下结论，空气就是"那里没东西了"。
-        if (at.dimension() != null && !at.dimension().equals(current.level().dimension().location().toString())) {
+        if (at.dimension() != null && !at.dimension().equals(current.gameLevel().dimension().location().toString())) {
             return Optional.empty();
         }
-        if (!current.level().isLoaded(pos)) return Optional.empty();
-        BlockState state = current.level().getBlockState(pos);
+        if (!current.gameLevel().isLoaded(pos)) return Optional.empty();
+        BlockState state = current.gameLevel().getBlockState(pos);
         if (state.isAir()) return Optional.empty();
         return Optional.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
     }
@@ -187,7 +187,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
                 return ActionStatus.failed(failure);
             }
             PlayerContext current = context.get();
-            if (current == null || current.level() == null) {
+            if (current == null || current.gameLevel() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE,
                         "不在世界里，放不了" + displayName(), null));
             }
@@ -228,7 +228,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
             // 刚做好的设施常直接落在选中的那一格、已经拿在主手：不用换（换手对已在主手的给空）。
             // 实机 10-14 现做的熔炉就在主手上，被当成"身上没有熔炉，放不了"，烤肉白做了一台熔炉。
             boolean inHand = blockType.equals(BuiltInRegistries.ITEM.getKey(
-                    current.localPlayer().getMainHandItem().getItem()).toString());
+                    current.player().getMainHandItem().getItem()).toString());
             if (moving == null && !inHand) {
                 Optional<Action> move = toMainhand.actionToMainhand(blockType);
                 if (move.isEmpty()) {
@@ -254,7 +254,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
             alreadyThere = holding(current, support, block);
             // 放格里长着草、花这类一碰就换掉的：像人一样直接点那丛草，东西就顶替它放下；
             // 放格是空气或水时，方块射线穿得过液体，必须点下面的结实支撑格顶面才能把工作台放稳。
-            BlockState spotState = current.level().getBlockState(spot);
+            BlockState spotState = current.gameLevel().getBlockState(spot);
             BlockPos clickAt = spotState.isAir() || !spotState.getFluidState().isEmpty() ? support : spot;
             placing = interactions.useBlock(clickAt, placedAround(support, block, alreadyThere));
             return ActionStatus.progressed();
@@ -303,7 +303,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
         // 挑放格：身边一格空着（或可被替换）、没有人或生物挡着、下面是顶面结实的地面、头顶也空着；
         // 分数越小越好：离得近，和角色同一层，在眼前（不在身后）。试过放不下的跳过。
         private BlockPos findSpot(PlayerContext current) {
-            var self = current.localPlayer();
+            var self = current.player();
             BlockPos base = self.blockPosition();
             var look = self.getViewVector(1.0f);
             BlockPos best = null;
@@ -327,18 +327,18 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
         }
 
         private boolean isProtectedCell(PlayerContext current, BlockPos cell) {
-            if (protection == null || current == null || current.level() == null) return false;
+            if (protection == null || current == null || current.gameLevel() == null) return false;
             WorldPosition spot = new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
-                    current.level().dimension().location().toString());
+                    current.gameLevel().dimension().location().toString());
             return protection.blockProtected(spot, blockType, Set.of())
                     || protection.structureBlockAt(spot).protects();
         }
 
         // 浅水中落工作台会直接顶替水格：额外避开建筑水池、机器流体与耕地非无限灌溉水源。
         private boolean isProtectedFluidCell(PlayerContext current, BlockPos cell) {
-            if (protection == null || current == null || current.level() == null) return false;
+            if (protection == null || current == null || current.gameLevel() == null) return false;
             WorldPosition spot = new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
-                    current.level().dimension().location().toString());
+                    current.gameLevel().dimension().location().toString());
             return protection.structureFluidAt(spot).protects();
         }
 
@@ -347,27 +347,27 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
             if (isProtectedCell(current, cell)) {
                 return false;
             }
-            BlockState state = current.level().getBlockState(cell);
+            BlockState state = current.gameLevel().getBlockState(cell);
             // 空着，或长着草、花这类可被顶替的；水、岩浆里不放（点不到，放下去也泡着）。
             if (!state.isAir() && !state.canBeReplaced() || !state.getFluidState().isEmpty()) {
                 return false;
             }
             // 角色自己站的两格、别的生物占着的格子，原版不让把方块放进去。
             BlockState placed = blockOf(blockType).orElseThrow().defaultBlockState();
-            if (!current.level().isUnobstructed(placed, cell, CollisionContext.empty())) {
+            if (!current.gameLevel().isUnobstructed(placed, cell, CollisionContext.empty())) {
                 return false;
             }
             BlockPos below = cell.below();
-            if (!current.level().getBlockState(below).isFaceSturdy(current.level(), below, Direction.UP)) return false;
+            if (!current.gameLevel().getBlockState(below).isFaceSturdy(current.gameLevel(), below, Direction.UP)) return false;
             // 头顶那一格要空着：树叶、原木、天花板底下不放，压在底下用起来别扭。
             BlockPos above = cell.above();
-            BlockState over = current.level().getBlockState(above);
-            return over.isAir() || over.canBeReplaced() && over.getCollisionShape(current.level(), above).isEmpty();
+            BlockState over = current.gameLevel().getBlockState(above);
+            return over.isAir() || over.canBeReplaced() && over.getCollisionShape(current.gameLevel(), above).isEmpty();
         }
 
         // 泡在水里且周围 24 格内有干地岸边时，挑最近一格站上去就能在旁边摆下工作台的岸格。
         private BlockPos findShoreStance(PlayerContext current) {
-            var self = current.localPlayer();
+            var self = current.player();
             BlockPos base = self.blockPosition();
             BlockPos best = null;
             double bestDistSq = Double.MAX_VALUE;
@@ -377,8 +377,8 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
                     if (distSq >= bestDistSq) continue;
                     for (int dy = -4; dy <= 4; dy++) {
                         BlockPos stance = base.offset(dx, dy, dz);
-                        if (!current.level().isLoaded(stance)
-                                || !BlockPassability.isDryStandable(current.level(), stance)) {
+                        if (!current.gameLevel().isLoaded(stance)
+                                || !BlockPassability.isDryStandable(current.gameLevel(), stance)) {
                             continue;
                         }
                         if (hasAdjacentDrySpot(current, stance)) {
@@ -395,14 +395,14 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
         private boolean hasAdjacentDrySpot(PlayerContext current, BlockPos stance) {
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 BlockPos cell = stance.relative(dir);
-                if (current.level().isLoaded(cell) && placeableAt(current, cell)) return true;
+                if (current.gameLevel().isLoaded(cell) && placeableAt(current, cell)) return true;
             }
             return false;
         }
 
         // 附近没有干地岸边、但脚下水深只有一到三格够得着结实水底时，挑水底之上那一格直接放下工作台顶替水格。
         private BlockPos findShallowWaterSpot(PlayerContext current) {
-            var self = current.localPlayer();
+            var self = current.player();
             BlockPos base = self.blockPosition();
             var eye = self.getEyePosition();
             BlockPos best = null;
@@ -424,21 +424,21 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
         }
 
         private boolean placeableSubmergedAt(PlayerContext current, BlockPos cell, Vec3 eye) {
-            if (!current.level().isLoaded(cell) || isProtectedCell(current, cell)
+            if (!current.gameLevel().isLoaded(cell) || isProtectedCell(current, cell)
                     || isProtectedFluidCell(current, cell)) {
                 return false;
             }
-            BlockState state = current.level().getBlockState(cell);
+            BlockState state = current.gameLevel().getBlockState(cell);
             if (!BlockPassability.isWater(state) || !state.canBeReplaced()) return false;
             BlockState placed = blockOf(blockType).orElseThrow().defaultBlockState();
-            if (!current.level().isUnobstructed(placed, cell, CollisionContext.empty())) return false;
+            if (!current.gameLevel().isUnobstructed(placed, cell, CollisionContext.empty())) return false;
             BlockPos below = cell.below();
             if (below.distToCenterSqr(eye) > SHALLOW_SUPPORT_REACH * SHALLOW_SUPPORT_REACH) return false;
-            if (!current.level().getBlockState(below).isFaceSturdy(current.level(), below, Direction.UP)) return false;
+            if (!current.gameLevel().getBlockState(below).isFaceSturdy(current.gameLevel(), below, Direction.UP)) return false;
             BlockPos above = cell.above();
-            BlockState over = current.level().getBlockState(above);
+            BlockState over = current.gameLevel().getBlockState(above);
             return over.isAir() || BlockPassability.isWater(over)
-                    || over.canBeReplaced() && over.getCollisionShape(current.level(), above).isEmpty();
+                    || over.canBeReplaced() && over.getCollisionShape(current.gameLevel(), above).isEmpty();
         }
 
         // 被生存需求打断：游上岸、换手、放置先停住，恢复后接着推进。
@@ -483,7 +483,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
 
     // 紧挨门口或夹在两面墙之间的单格窄通道往后排：有空地就先挑空地放，不在基地走廊或门框口留挡路木桩。
     private static double passagePenalty(PlayerContext current, BlockPos cell) {
-        var level = current.level();
+        var level = current.gameLevel();
         double penalty = 0;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             Block neighbor = level.getBlockState(cell.relative(side)).getBlock();
@@ -513,7 +513,7 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
         Set<BlockPos> cells = new HashSet<>();
         for (Direction face : Direction.values()) {
             BlockPos cell = support.relative(face);
-            if (current.level().getBlockState(cell).is(block)) {
+            if (current.gameLevel().getBlockState(cell).is(block)) {
                 cells.add(cell.immutable());
             }
         }
@@ -528,8 +528,8 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
             public Verdict observe(PlayerContext context) {
                 for (Direction face : Direction.values()) {
                     BlockPos cell = frozen.relative(face);
-                    if (!context.level().isLoaded(cell)) return Verdict.PENDING;
-                    if (!before.contains(cell) && context.level().getBlockState(cell).is(block)) {
+                    if (!context.gameLevel().isLoaded(cell)) return Verdict.PENDING;
+                    if (!before.contains(cell) && context.gameLevel().getBlockState(cell).is(block)) {
                         return Verdict.APPLIED;
                     }
                 }
@@ -544,8 +544,8 @@ public final class ClientWorkstationPlacer implements SetsUpWorkstation, ReadsBl
     }
 
     private static boolean inWater(PlayerContext current) {
-        var self = current.localPlayer();
-        return self.isInWaterOrBubble() || BlockPassability.isWater(current.level(), self.blockPosition());
+        var self = current.player();
+        return self.isInWaterOrBubble() || BlockPassability.isWater(current.gameLevel(), self.blockPosition());
     }
 
     private static Optional<Block> blockOf(String blockTypeId) {

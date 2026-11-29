@@ -67,7 +67,7 @@ final class ClaimedTradeMenu implements OpenedMenu {
     // 布局判定只证明得了原版箱子一族，交易界面的三格是游戏事实，在这里写明。
     @Override public Optional<MenuContent.Reading> reading() {
         PlayerContext context = contexts.get();
-        var menu = context == null || context.localPlayer() == null ? null : context.localPlayer().containerMenu;
+        var menu = context == null || context.player() == null ? null : context.player().containerMenu;
         if (menu == null || menu.getType() != MenuType.MERCHANT || !stillOpen()) {
             return Optional.empty();
         }

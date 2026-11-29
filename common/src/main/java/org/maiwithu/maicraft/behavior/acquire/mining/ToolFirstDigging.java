@@ -14,7 +14,7 @@ import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -287,7 +287,7 @@ public final class ToolFirstDigging implements DigsBlocks {
         }
 
         @Override public Optional<TargetCell> inspect(TickContext context, BlockPos target, boolean wantsDrop) {
-            LocalPlayer player = player(context);
+            Player player = player(context);
             if (player == null || player.level() == null || !player.level().isLoaded(target)) return Optional.empty();
             BlockState state = player.level().getBlockState(target);
             if (state.isAir()) return Optional.empty();
@@ -319,7 +319,7 @@ public final class ToolFirstDigging implements DigsBlocks {
 
         // 身上能拿来做工具的料：每种按身上件数减去要留的，木板、原木、木棍、石质工具材料、工作台分开数；被留着的另记。
         @Override public ToolMaking.Stock stock(TickContext context) {
-            LocalPlayer player = player(context);
+            Player player = player(context);
             if (player == null) return new ToolMaking.Stock(0, 0, 0, 0, false, 0, 0);
             Map<String, Integer> carried = new LinkedHashMap<>();
             var inventory = player.getInventory();
@@ -356,7 +356,7 @@ public final class ToolFirstDigging implements DigsBlocks {
 
         // 身上被预留着、又挖得下这块方块的这类东西：按要做的工具的名字认（stone_pickaxe 认 "pickaxe"）。
         @Override public String reservedMention(TickContext context, BlockPos target, String itemId) {
-            LocalPlayer player = player(context);
+            Player player = player(context);
             if (player == null || player.level() == null || !player.level().isLoaded(target)) return null;
             BlockState state = player.level().getBlockState(target);
             String kind = itemId.substring(itemId.lastIndexOf('_') + 1);
@@ -374,8 +374,8 @@ public final class ToolFirstDigging implements DigsBlocks {
             return null;
         }
 
-        private static LocalPlayer player(TickContext context) {
-            return context.player() == null ? null : context.player().localPlayer();
+        private static Player player(TickContext context) {
+            return context.player() == null ? null : context.player().player();
         }
     }
 }

@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -62,7 +62,7 @@ public final class ClientCaveWorld implements CaveWorld {
 
     @Override
     public WorldPosition currentSpot() {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null) {
             return null;
         }
@@ -74,30 +74,30 @@ public final class ClientCaveWorld implements CaveWorld {
     public Float facingYaw() {
         // 方向按角色站定时朝哪边算：转头看一圈时头扭到一边，挑洞口、往哪边偏不跟着头走。
         PlayerContext current = context.get();
-        return current == null || current.localPlayer() == null ? null : current.facingYaw();
+        return current == null || current.player() == null ? null : current.facingYaw();
     }
 
     @Override
     public boolean loaded(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(cell);
     }
 
     @Override
     public boolean standable(BlockPos feet) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(feet) && BlockPassability.isDryStandable(level, feet);
     }
 
     @Override
     public boolean roomy(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.isLoaded(cell) && ClientCaveOpeningSight.roomy(level, cell);
     }
 
     @Override
     public Liquid liquid(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(cell)) {
             return Liquid.NONE;
         }
@@ -110,7 +110,7 @@ public final class ClientCaveWorld implements CaveWorld {
 
     @Override
     public int skyLight(BlockPos cell) {
-        ClientLevel level = level();
+        Level level = level();
         return level == null ? 0 : level.getBrightness(LightLayer.SKY, cell);
     }
 
@@ -122,8 +122,8 @@ public final class ClientCaveWorld implements CaveWorld {
     @Override
     public boolean prepareSight(int radius, List<String> interestBlocks) {
         // 看一眼的两秒里每刻问一次：索引一刻补一点，这一片都补完了才算扫稳。
-        ClientLevel level = level();
-        LocalPlayer player = player();
+        Level level = level();
+        Player player = player();
         if (level == null || player == null) {
             return true;
         }
@@ -134,8 +134,8 @@ public final class ClientCaveWorld implements CaveWorld {
 
     @Override
     public List<Sighting> blocksInSight(int radius, List<String> interestBlocks) {
-        ClientLevel level = level();
-        LocalPlayer player = player();
+        Level level = level();
+        Player player = player();
         if (level == null || player == null) {
             return List.of();
         }
@@ -163,7 +163,7 @@ public final class ClientCaveWorld implements CaveWorld {
     }
 
     // 查索引：先登记，只要露在外面的，半径换成区块圈数。
-    private TargetIndex.Result query(ClientLevel level, BlockPos center, int radius, Set<Block> targets,
+    private TargetIndex.Result query(Level level, BlockPos center, int radius, Set<Block> targets,
             int want) {
         registered.ensure(level, targets);
         return scans.query(level, center, targets, want, Math.max(1, radius / 16 + 1), BUILD_BUDGET,
@@ -205,13 +205,13 @@ public final class ClientCaveWorld implements CaveWorld {
         return blocks;
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

@@ -8,8 +8,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -36,6 +36,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 附近可见地面掉落物的来源：身上不够时先看周围地面有没有亲眼看得见的目标掉落物（{@code ItemEntity}），
@@ -92,15 +93,15 @@ public final class GroundDropSource implements ItemSource {
         Objects.requireNonNull(contexts, "contexts");
         return radiusBlocks -> {
             PlayerContext current = contexts.get();
-            if (current == null || current.localPlayer() == null || current.level() == null) {
+            if (current == null || current.player() == null || current.gameLevel() == null) {
                 return List.of();
             }
-            LocalPlayer player = current.localPlayer();
-            ClientLevel level = current.level();
+            Player player = current.player();
+            Level level = current.gameLevel();
             double maxDistSqr = (double) radiusBlocks * radiusBlocks;
             String dimension = level.dimension().location().toString();
             List<VisibleDrop> found = new ArrayList<>();
-            for (Entity entity : level.entitiesForRendering()) {
+            for (Entity entity : WorldEntities.loaded(level)) {
                 if (!(entity instanceof ItemEntity itemEntity) || !itemEntity.isAlive()) continue;
                 ItemStack stack = itemEntity.getItem();
                 if (stack.isEmpty()) continue;

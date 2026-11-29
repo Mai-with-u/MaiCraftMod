@@ -77,10 +77,10 @@ public final class LiveWorkTools implements ReadsWorkTools {
     // 主背包 36 格加副手；角色不在世界里给 null。
     private List<ItemStack> carried() {
         PlayerContext player = context.get();
-        if (player == null || player.localPlayer() == null) return null;
-        var inventory = player.localPlayer().getInventory();
+        if (player == null || player.player() == null) return null;
+        var inventory = player.player().getInventory();
         List<ItemStack> stacks = new ArrayList<>(inventory.items);
-        stacks.add(player.localPlayer().getOffhandItem());
+        stacks.add(player.player().getOffhandItem());
         return stacks;
     }
 

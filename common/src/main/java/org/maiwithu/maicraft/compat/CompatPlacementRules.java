@@ -6,10 +6,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.behavior.construction.ReadsBlocks;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
@@ -36,7 +36,7 @@ public final class CompatPlacementRules implements PlacementRules {
         return DegradedAnswer.ask(module, () -> rules.placeAfter(state), List.of());
     }
 
-    @Override public BlockState afterPlacing(Item item, BlockState placed, ClientLevel level, BlockPos at, Direction playerFacing) {
+    @Override public BlockState afterPlacing(Item item, BlockState placed, Level level, BlockPos at, Direction playerFacing) {
         return DegradedAnswer.ask(module, () -> rules.afterPlacing(item, placed, level, at, playerFacing), placed);
     }
 

@@ -70,7 +70,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
     @Override
     public List<WorkstationRecipe> recipesProducing(WantedItem wanted) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return List.of();
         }
         return byResult(current).producing(wanted, tags);
@@ -79,7 +79,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
     // 估一次价要问几十次做法：配方表没换就沿用分好的那份。重进世界、换服务器、重载数据包时服务端重发配方，
     // 配方管理器换上新的一张表，它交出的配方集合也换成新的一份，凭这个认出来再重分。
     private RecipesByResult byResult(PlayerContext current) {
-        Collection<RecipeHolder<?>> table = current.level().getRecipeManager().getRecipes();
+        Collection<RecipeHolder<?>> table = current.gameLevel().getRecipeManager().getRecipes();
         if (byResult == null || sortedTable != table) {
             byResult = new RecipesByResult(table(current));
             sortedTable = table;
@@ -89,7 +89,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
 
     // 整张配方表按设施种类排成一列：先合成，再熔炉、高炉、烟熏炉，然后石切台，最后锻造台。
     private List<RecipesByResult.Entry> table(PlayerContext current) {
-        RecipeManager manager = current.level().getRecipeManager();
+        RecipeManager manager = current.gameLevel().getRecipeManager();
         List<RecipesByResult.Entry> table = new ArrayList<>();
         collect(current, manager, RecipeType.CRAFTING, WorkstationRecipe.Kind.CRAFTING, table);
         collect(current, manager, RecipeType.SMELTING, WorkstationRecipe.Kind.SMELTING, table);
@@ -112,7 +112,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
     private <I extends RecipeInput, T extends Recipe<I>> void collect(PlayerContext current, RecipeManager manager,
             RecipeType<T> type, WorkstationRecipe.Kind kind, List<RecipesByResult.Entry> table) {
         for (RecipeHolder<?> holder : manager.getAllRecipesFor(type)) {
-            var result = holder.value().getResultItem(current.level().registryAccess());
+            var result = holder.value().getResultItem(current.gameLevel().registryAccess());
             if (result == null || result.isEmpty()) {
                 continue;
             }
@@ -133,7 +133,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
     // 这类配方不交出原料列表（getIngredients 是空的），模板、要升级的物品、升级材料三格从配方自己的序列化格式读回来，
     // 读不回来的那条不算做法，不猜。
     private void collectSmithing(PlayerContext current, RecipeManager manager, List<RecipesByResult.Entry> table) {
-        HolderLookup.Provider registries = current.level().registryAccess();
+        HolderLookup.Provider registries = current.gameLevel().registryAccess();
         for (RecipeHolder<?> holder : manager.getAllRecipesFor(RecipeType.SMITHING)) {
             if (!(holder.value() instanceof SmithingTransformRecipe upgrade)) continue;
             ItemStack result = upgrade.getResultItem(registries);

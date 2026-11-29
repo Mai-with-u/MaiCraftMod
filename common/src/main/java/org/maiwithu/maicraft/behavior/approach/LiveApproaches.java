@@ -112,11 +112,11 @@ public final class LiveApproaches implements BringsPlayerClose {
     private ReachRules reachNow() {
         double padding = serverPadding.getAsDouble();
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             // 没有角色上下文时给不出真实属性；按原版徒手触达给保底值，站位判断后面还会再核对。
             return new ReachRules(4.5, 3.0, BED_DISTANCE, 1.62, padding);
         }
-        var player = current.localPlayer();
+        var player = current.player();
         double blockRange = InteractionRange.blockReach(player);
         double entityRange = InteractionRange.entityReach(player);
         return new ReachRules(blockRange, entityRange, BED_DISTANCE, player.getEyeHeight(), padding);

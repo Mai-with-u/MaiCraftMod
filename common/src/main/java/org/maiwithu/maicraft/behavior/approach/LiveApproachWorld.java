@@ -42,26 +42,26 @@ public final class LiveApproachWorld implements ApproachWorldView {
     @Override
     public BlockPos currentFeet() {
         PlayerContext current = context.get();
-        return current == null || current.localPlayer() == null ? null : current.localPlayer().blockPosition();
+        return current == null || current.player() == null ? null : current.player().blockPosition();
     }
 
     @Override
     public Vec3 currentEye() {
         PlayerContext current = context.get();
-        return current == null || current.localPlayer() == null ? Vec3.ZERO : current.localPlayer().getEyePosition();
+        return current == null || current.player() == null ? Vec3.ZERO : current.player().getEyePosition();
     }
 
     // 走到站位后核对床距用人的精确位置：原版就是拿它和床那一格的底面中心比的。
     @Override
     public Vec3 currentPosition() {
         PlayerContext current = context.get();
-        return current == null || current.localPlayer() == null ? Vec3.ZERO : current.localPlayer().position();
+        return current == null || current.player() == null ? Vec3.ZERO : current.player().position();
     }
 
     @Override
     public boolean onGround() {
         PlayerContext current = context.get();
-        return current != null && current.localPlayer() != null && current.localPlayer().onGround();
+        return current != null && current.player() != null && current.player().onGround();
     }
 
     @Override
@@ -146,10 +146,10 @@ public final class LiveApproachWorld implements ApproachWorldView {
     public boolean visibleFrom(Vec3 eye, ApproachTarget target) {
         Level level = level();
         PlayerContext current = context.get();
-        if (level == null || current == null || current.localPlayer() == null) {
+        if (level == null || current == null || current.player() == null) {
             return false;
         }
-        var player = current.localPlayer();
+        var player = current.player();
         if (target.kind() == InteractionKind.ENTITY) {
             return entityVisible(level, player, eye, target.bounds());
         }
@@ -210,6 +210,6 @@ public final class LiveApproachWorld implements ApproachWorldView {
 
     private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

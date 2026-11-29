@@ -355,7 +355,7 @@ final class FurnaceRun implements Action {
     // 料和燃料都齐了。这一场能装好就走、这一炉还要烧一分钟以上：燃料不够烧完先补，补好了装好炉就走；
     // 不然关上界面去旁边等，估摸这一炉烧完的时刻再回来，烧得多时隔一阵回来收一次货。
     private ActionStatus leaveToWait(TickContext tick, MenuContent.Reading open, int loaded) {
-        float cooking = tick.player().localPlayer().containerMenu instanceof AbstractFurnaceMenu furnace
+        float cooking = tick.player().player().containerMenu instanceof AbstractFurnaceMenu furnace
                 ? furnace.getBurnProgress() : 0f;
         long left = FurnaceLeaving.cookTicksLeft(loaded, cooking, cookTicks);
         if (leavesLongCooking && FurnaceLeaving.leavesNow(left)) {
@@ -411,7 +411,7 @@ final class FurnaceRun implements Action {
     // 关着界面在旁边等：到了估摸的时刻回去看；炉子灭了一阵（燃料烧完或已经烧完）就提前回去。
     // 炉子亮着就是在烧，隔一阵按真实进展报一次。
     private ActionStatus away(TickContext tick) {
-        long now = tick.player().clientTick();
+        long now = tick.player().gameTick();
         boolean lit = blockLit(tick);
         if (lit) {
             unlitSince = -1;
@@ -493,7 +493,7 @@ final class FurnaceRun implements Action {
                 if (claim instanceof MenuSession.Claim.Owned owned) closingSession = owned.session();
             }
             if (closingSession != null) {
-                var closing = closingSession.closeNow(reading.get().channel(), tick.player().clientTick());
+                var closing = closingSession.closeNow(reading.get().channel(), tick.player().gameTick());
                 if (!(closing instanceof MenuSession.Closing.Closed || closing instanceof MenuSession.Closing.Failed)) {
                     return ActionStatus.running();
                 }
@@ -511,7 +511,7 @@ final class FurnaceRun implements Action {
             return ActionStatus.progressed();
         }
         if (awayAfterClose) {
-            long now = tick.player().clientTick();
+            long now = tick.player().gameTick();
             awayUntil = now + awayTicks;
             unlitSince = -1;
             lastLitReport = now;
@@ -687,12 +687,12 @@ final class FurnaceRun implements Action {
     }
 
     private boolean lit(TickContext tick) {
-        return tick.player().localPlayer().containerMenu instanceof AbstractFurnaceMenu furnace && furnace.isLit();
+        return tick.player().player().containerMenu instanceof AbstractFurnaceMenu furnace && furnace.isLit();
     }
 
     // 关着界面看不到格子，只看炉子亮不亮：亮着就是在烧。
     private boolean blockLit(TickContext tick) {
-        BlockState state = tick.player().level().getBlockState(at);
+        BlockState state = tick.player().gameLevel().getBlockState(at);
         return state.hasProperty(AbstractFurnaceBlock.LIT) && state.getValue(AbstractFurnaceBlock.LIT);
     }
 

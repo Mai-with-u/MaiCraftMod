@@ -88,15 +88,15 @@ final class LiveStandOpener implements StandOpener {
     @Override
     public Optional<Action> rescue(RejectedSpot blocked, ApproachTarget target) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) return Optional.empty();
+        if (current == null || current.player() == null) return Optional.empty();
         if ("头顶没空间".equals(blocked.failedItem())) return digIn(current, blocked.feet(), target);
         if (!"看不见".equals(blocked.failedItem())) return Optional.empty();
-        Level level = current.level();
+        Level level = current.gameLevel();
         BlockPos feet = blocked.feet();
         Vec3 eye = new Vec3(feet.getX() + 0.5, feet.getY() + reach.eyeHeight(), feet.getZ() + 0.5);
         List<BlockPos> best = null;
         for (Vec3 point : aimPoints(target)) {
-            List<BlockPos> cells = occluders(level, current.localPlayer(), eye, point, target);
+            List<BlockPos> cells = occluders(level, current.player(), eye, point, target);
             if (cells == null || cells.isEmpty()) continue;
             if (best == null || cells.size() < best.size()) best = cells;
         }
@@ -111,7 +111,7 @@ final class LiveStandOpener implements StandOpener {
      * 被拒为"头顶没空间"时够不够得着、看不看得见都还没问过，这里补问：挖开了也够不着、看不见的位置不挖。
      */
     private Optional<Action> digIn(PlayerContext current, BlockPos feet, ApproachTarget target) {
-        Level level = current.level();
+        Level level = current.gameLevel();
         if (level == null || StandSpots.reachFailureAt(feet, target, reach) != null) return Optional.empty();
         List<BlockPos> cells = BuriedSpots.cellsToDig(feet,
                 cell -> level.isLoaded(cell) && !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty(),
@@ -119,7 +119,7 @@ final class LiveStandOpener implements StandOpener {
         if (cells.isEmpty()) return Optional.empty();
         Vec3 eye = new Vec3(feet.getX() + 0.5, feet.getY() + reach.eyeHeight(), feet.getZ() + 0.5);
         for (Vec3 point : aimPoints(target)) {
-            List<BlockPos> blocking = occluders(level, current.localPlayer(), eye, point, target);
+            List<BlockPos> blocking = occluders(level, current.player(), eye, point, target);
             if (blocking != null && cells.containsAll(blocking)) return Optional.of(new ClearSight(feet, cells, "站位里埋着的"));
         }
         return Optional.empty();
@@ -210,7 +210,7 @@ final class LiveStandOpener implements StandOpener {
             while (index < cells.size() && cleared(player, cells.get(index))) index++;
             if (index >= cells.size()) return ActionStatus.done();
             if (digger == null) {
-                digger = new BlockDigger(player.localPlayer(), player.interactionSender(), player.menuActions(),
+                digger = new BlockDigger(player.player(), player.interactionSender(), player.menuActions(),
                         player.input(), tools);
             }
             BlockPos targetCell = cells.get(index);
@@ -237,16 +237,16 @@ final class LiveStandOpener implements StandOpener {
         }
 
         private void snapshotOwner(PlayerContext player, BlockPos cell) {
-            if (player == null || player.level() == null || cell.equals(watchedCell) || cleared(player, cell)) return;
+            if (player == null || player.gameLevel() == null || cell.equals(watchedCell) || cleared(player, cell)) return;
             watchedCell = cell;
-            String blockId = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(cell).getBlock()).toString();
+            String blockId = BuiltInRegistries.BLOCK.getKey(player.gameLevel().getBlockState(cell).getBlock()).toString();
             WorldPosition at = new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
-                    player.level().dimension().location().toString());
+                    player.gameLevel().dimension().location().toString());
             watchedOwner = othersNotice.snapshotBlock(at, blockId).orElse(null);
         }
 
         private boolean cleared(PlayerContext player, BlockPos cell) {
-            return player.level().getBlockState(cell).getShape(player.level(), cell).isEmpty();
+            return player.gameLevel().getBlockState(cell).getShape(player.gameLevel(), cell).isEmpty();
         }
 
         @Override

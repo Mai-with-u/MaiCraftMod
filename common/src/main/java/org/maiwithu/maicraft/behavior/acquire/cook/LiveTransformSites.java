@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -46,13 +46,13 @@ public final class LiveTransformSites implements TransformSites {
 
     @Override public Optional<List<FluidTransform>> recipes(FluidTransforms transforms) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null) return Optional.empty();
-        return Optional.of(transforms.recipes(current.level()));
+        if (current == null || current.gameLevel() == null) return Optional.empty();
+        return Optional.of(transforms.recipes(current.gameLevel()));
     }
 
     @Override public Pools pools(BlockPos center, Set<String> fluids, int radius) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) return new Pools(List.of(), true);
         Set<Block> targets = blocksOf(fluids);
         if (targets.isEmpty()) return new Pools(List.of(), true);

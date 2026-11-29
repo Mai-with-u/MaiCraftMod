@@ -11,6 +11,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -156,14 +157,15 @@ public final class PlacementPrediction {
      * 放成什么问物品自己（火把对着实墙放成墙式、漏斗放在传送带上变成带漏斗），和真的右键走同一条路；
      * 那一格被占着、物品说放不下时预测为空。算不出来返回 null。
      */
-    public static Placement predict(LocalPlayer player, ItemStack stack, BlockHitResult hit, float yaw, float pitch,
+    public static Placement predict(Player player, ItemStack stack, BlockHitResult hit, float yaw, float pitch,
                                     boolean sneak, BlockPos target) {
         if (!(stack.getItem() instanceof BlockItem blockItem)) return null;
         Direction[] nearest = LookDirections.ordered(yaw, pitch);
         // 机械动力的方向机器在试算时直接读角色的 isShiftKeyDown()：
-        // LocalPlayer 覆写的 isShiftKeyDown() 读的是 input.shiftKeyDown，只改实体潜行标志会被前序潜行续按污染，
-        // 必须在试算作用域内同步保存、覆写并恢复 input.shiftKeyDown 与实体潜行标志。
-        return withSneakOverride(player.input, player::isShiftKeyDown, player::setShiftKeyDown, sneak, () -> {
+        // 客户端玩家覆写的 isShiftKeyDown() 读的是 input.shiftKeyDown，只改实体潜行标志会被前序潜行续按污染，
+        // 仅客户端玩家需要同步保存、覆写并恢复 input.shiftKeyDown，服务端玩家只覆写实体潜行标志即可。
+        Input clientInput = player instanceof LocalPlayer local ? local.input : null;
+        return withSneakOverride(clientInput, player::isShiftKeyDown, player::setShiftKeyDown, sneak, () -> {
             try {
                 BlockPlaceContext context = new BlockPlaceContext(new UseOnContext(player.level(), player, InteractionHand.MAIN_HAND, stack, hit) {}) {
                     @Override public boolean isSecondaryUseActive() {

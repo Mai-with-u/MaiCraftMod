@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -21,7 +21,7 @@ public final class LiveGroundHeights implements AnchorResolver.GroundHeights {
 
     @Override public Optional<Integer> surfaceY(int x, int z) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         if (level == null || !level.isLoaded(new BlockPos(x, 0, z))) return Optional.empty();
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);

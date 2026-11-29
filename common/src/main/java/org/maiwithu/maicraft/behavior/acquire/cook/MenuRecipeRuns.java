@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.ClickType;
@@ -35,6 +35,7 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.menu.PendingMenuAction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.player.PlayerRecipeBooks;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -129,7 +130,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
     public Optional<Action> runAtAnyOf(WorkstationRecipe recipe, List<WorldPosition> stations, int times,
             Permissions permissions, TaskRecords records, boolean leavesLongCooking) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return Optional.empty();
         }
@@ -160,7 +161,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
     public Optional<Action> brew(BrewPlan plan, List<WorldPosition> stands, Permissions permissions, TaskRecords records,
             ItemNeeds needs, ToIntFunction<String> carried, Consumer<WorldPosition> occupied) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null || stands.isEmpty()) return Optional.empty();
+        if (current == null || current.gameLevel() == null || stands.isEmpty()) return Optional.empty();
         String doing = "酿" + plan.target().written();
         return Optional.of(new BrewingRun(plan, stands,
                 at -> visit(WorkstationRecipe.Kind.BREWING, doing, at, permissions),
@@ -202,7 +203,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
     @Override
     public Optional<Action> runInInventory(WorkstationRecipe recipe, int times, TaskRecords records) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         ResourceLocation id = ResourceLocation.tryParse(recipe.id());
         if (level == null || id == null || !recipe.fitsInInventory()) {
             return Optional.empty();
@@ -395,7 +396,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
                 return feedStonecutter(tick, open);
             }
             // 配方簿里这条还没解锁就直接逐格摆；解锁了先走配方簿。
-            if (!byHand && !tick.player().localPlayer().getRecipeBook().contains(holder)) {
+            if (!byHand && !PlayerRecipeBooks.contains(tick.player().player(), holder)) {
                 byHand = true;
             }
             return byHand ? placeByHand(tick, open) : placeByRecipeBook(tick);
@@ -533,7 +534,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
 
         // 喂料：右键一下放一件进投入口；放够了或手上没了，把多的放回原来那一格。
         private ActionStatus continueFeeding(TickContext tick, MenuContent.Reading open) {
-            ItemStack carried = tick.player().localPlayer().containerMenu.getCarried();
+            ItemStack carried = tick.player().player().containerMenu.getCarried();
             int inputSlot = open.containerSlotIds().get(CUTTER_INPUT);
             if (feedLeft > 0 && !carried.isEmpty()) {
                 int inputBefore = open.containerSnapshots().get(CUTTER_INPUT).count();
@@ -561,7 +562,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
         // 选配方：按这条配方在石切台按钮里的次序按下去，产出格出货才算选上。
         private ActionStatus selectCut(TickContext tick) {
             PlayerContext player = tick.player();
-            if (!(player.localPlayer().containerMenu instanceof StonecutterMenu cutter)) {
+            if (!(player.player().containerMenu instanceof StonecutterMenu cutter)) {
                 return fail(Problem.Kind.UNSUPPORTED, "打开的不是石切台，切不了" + recipe.result().describe());
             }
             List<? extends RecipeHolder<?>> choices = cutter.getRecipes();
@@ -576,7 +577,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
                 return ActionStatus.running();
             }
             int chosen = index;
-            MenuConfirmation selected = (who, click) -> who.localPlayer().containerMenu instanceof StonecutterMenu menu
+            MenuConfirmation selected = (who, click) -> who.player().containerMenu instanceof StonecutterMenu menu
                     && menu.getSelectedRecipeIndex() == chosen && menu.getSlot(1).hasItem()
                     ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
             return submit(player.menuActions().pressButton(player, chosen, selected, CLICK_TIMEOUT_TICKS),
@@ -598,7 +599,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
                 }
                 closingSession = ((MenuSession.Claim.Owned) claim).session();
             }
-            var closing = closingSession.closeNow(reading.get().channel(), tick.player().clientTick());
+            var closing = closingSession.closeNow(reading.get().channel(), tick.player().gameTick());
             if (closing instanceof MenuSession.Closing.Closed || closing instanceof MenuSession.Closing.Failed) {
                 return ActionStatus.done();
             }
@@ -723,19 +724,19 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
 
     // 这一格比点之前多了才算放进去。
     private static MenuConfirmation slotGrew(int slotId, int before) {
-        return (player, click) -> player.localPlayer().containerMenu.getSlot(slotId).getItem().getCount() > before
+        return (player, click) -> player.player().containerMenu.getSlot(slotId).getItem().getCount() > before
                 ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
     }
 
     // 手上拿起了东西才算拿起。
     private static MenuConfirmation cursorFilled() {
-        return (player, click) -> player.localPlayer().containerMenu.getCarried().isEmpty()
+        return (player, click) -> player.player().containerMenu.getCarried().isEmpty()
                 ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
     }
 
     // 手上空了才算放下。
     private static MenuConfirmation cursorEmptied() {
-        return (player, click) -> player.localPlayer().containerMenu.getCarried().isEmpty()
+        return (player, click) -> player.player().containerMenu.getCarried().isEmpty()
                 ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
     }
 

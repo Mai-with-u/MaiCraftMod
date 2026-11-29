@@ -22,13 +22,13 @@ public final class ClientCreatureSight implements SeesCreatures {
 
     @Override public Optional<Boolean> visible(int entityId) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null || current.localPlayer() == null) {
+        if (current == null || current.gameLevel() == null || current.player() == null) {
             return Optional.empty();
         }
-        var entity = current.level().getEntity(entityId);
+        var entity = current.gameLevel().getEntity(entityId);
         if (entity == null || entity.isRemoved() || !entity.isAlive()) {
             return Optional.empty();
         }
-        return Optional.of(ObservationVisibility.entity(current.localPlayer(), entity));
+        return Optional.of(ObservationVisibility.entity(current.player(), entity));
     }
 }

@@ -21,6 +21,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -90,12 +91,13 @@ final class CreatePlacementRules implements PlacementRules {
     }
 
     // 竖直齿轮箱放下以后：数四个水平方向哪几个有轴伸过来，只有一个轴向时取和它垂直的，不然按面朝方向转九十度。
-    @Override public BlockState afterPlacing(Item item, BlockState placed, ClientLevel level, BlockPos at, Direction playerFacing) {
+    @Override public BlockState afterPlacing(Item item, BlockState placed, Level level, BlockPos at, Direction playerFacing) {
         if (!idOf(item).equals(VERTICAL_GEARBOX) || !idOf(placed.getBlock()).equals(GEARBOX)) return placed;
+        if (!(level instanceof ClientLevel clientLevel)) return placed;
         Set<Direction.Axis> incoming = EnumSet.noneOf(Direction.Axis.class);
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos neighbor = at.relative(side);
-            if (compat.shaftFaces(level, neighbor, level.getBlockState(neighbor)).contains(side.getOpposite())) {
+            if (compat.shaftFaces(clientLevel, neighbor, clientLevel.getBlockState(neighbor)).contains(side.getOpposite())) {
                 incoming.add(side.getAxis());
             }
         }

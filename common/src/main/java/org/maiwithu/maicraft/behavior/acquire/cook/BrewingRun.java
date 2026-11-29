@@ -192,7 +192,7 @@ final class BrewingRun implements Action {
         if (!run.idle()) return run.tickAction(this::onMoveSettled);
         MenuContent.Reading open = reading.get();
         List<SlotSnapshot> slots = open.containerSnapshots();
-        if (slots.size() <= FUEL || !(tick.player().localPlayer().containerMenu instanceof BrewingStandMenu stand)) {
+        if (slots.size() <= FUEL || !(tick.player().player().containerMenu instanceof BrewingStandMenu stand)) {
             return fail(Problem.Kind.UNSUPPORTED, "打开的界面不是酿造台的，酿不了" + target());
         }
         // 头一回点开这台：瓶位、材料格里放着别人的东西就不动它，关上换一台；燃料格里的烈焰粉不算。
@@ -327,7 +327,7 @@ final class BrewingRun implements Action {
     // 在冒泡：关上界面去等，估摸这一炉酿完的时刻再回来。
     private ActionStatus leaveToWait(TickContext tick, int brewingTicks) {
         brewing = true;
-        awayUntil = tick.player().clientTick() + brewingTicks + CHECK_MARGIN_TICKS;
+        awayUntil = tick.player().gameTick() + brewingTicks + CHECK_MARGIN_TICKS;
         afterClose = AfterClose.AWAY;
         stage = Stage.CLOSE;
         return ActionStatus.progressed();
@@ -373,7 +373,7 @@ final class BrewingRun implements Action {
             startFetch(later.get(), false);
             return ActionStatus.progressed();
         }
-        long now = tick.player().clientTick();
+        long now = tick.player().gameTick();
         if (!brewing || now >= awayUntil) {
             brewing = false;
             stage = Stage.VISIT;
@@ -428,9 +428,9 @@ final class BrewingRun implements Action {
 
     // 没有要弄的：转过去看着酿造台冒泡，不对着空地发呆。
     private void lookAtStand(PlayerContext player) {
-        if (player == null || player.localPlayer() == null) return;
+        if (player == null || player.player() == null) return;
         WorldPosition at = station();
-        player.input().lookAt(player.localPlayer(), Vec3.atCenterOf(new BlockPos(at.x(), at.y(), at.z())));
+        player.input().lookAt(player.player(), Vec3.atCenterOf(new BlockPos(at.x(), at.y(), at.z())));
     }
 
     // 瓶位里是这种药水时该酿哪一步：一整条里从它起的那一步；不在这一整条里给 -1。
@@ -508,7 +508,7 @@ final class BrewingRun implements Action {
                 if (claim instanceof MenuSession.Claim.Owned owned) closingSession = owned.session();
             }
             if (closingSession != null) {
-                var closing = closingSession.closeNow(reading.get().channel(), tick.player().clientTick());
+                var closing = closingSession.closeNow(reading.get().channel(), tick.player().gameTick());
                 if (!(closing instanceof MenuSession.Closing.Closed || closing instanceof MenuSession.Closing.Failed)) {
                     return ActionStatus.running();
                 }

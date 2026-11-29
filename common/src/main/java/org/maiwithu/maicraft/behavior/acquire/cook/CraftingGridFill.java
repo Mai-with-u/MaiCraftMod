@@ -158,7 +158,7 @@ final class CraftingGridFill {
             return ActionStatus.progressed();
         }
         // 全部摆完：产出格出这条配方的成品才算摆对；出了别的东西或一直不出，说明摆法对不上。
-        ItemStack output = player.localPlayer().containerMenu.getSlot(resultSlot).getItem();
+        ItemStack output = player.player().containerMenu.getSlot(resultSlot).getItem();
         if (!output.isEmpty() && BuiltInRegistries.ITEM.getKey(output.getItem()).toString().equals(resultItem)) {
             return ActionStatus.done();
         }
@@ -172,13 +172,13 @@ final class CraftingGridFill {
     // 每一下点完的确认：拿起时鼠标上有了东西，放料时这一格比点之前多，放回时鼠标上空了。
     private static MenuConfirmation confirmation(PlayerContext player, Click click) {
         return switch (click.expect()) {
-            case CURSOR_FILLED -> (who, sent) -> who.localPlayer().containerMenu.getCarried().isEmpty()
+            case CURSOR_FILLED -> (who, sent) -> who.player().containerMenu.getCarried().isEmpty()
                     ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
-            case CURSOR_EMPTIED -> (who, sent) -> who.localPlayer().containerMenu.getCarried().isEmpty()
+            case CURSOR_EMPTIED -> (who, sent) -> who.player().containerMenu.getCarried().isEmpty()
                     ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
             case SLOT_GREW -> {
-                int before = player.localPlayer().containerMenu.getSlot(click.slot()).getItem().getCount();
-                yield (who, sent) -> who.localPlayer().containerMenu.getSlot(click.slot()).getItem().getCount() > before
+                int before = player.player().containerMenu.getSlot(click.slot()).getItem().getCount();
+                yield (who, sent) -> who.player().containerMenu.getSlot(click.slot()).getItem().getCount() > before
                         ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
             }
         };

@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -17,6 +17,7 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 商人扫描的读端：把角色周围认得的村民逐只读一遍，只留下点开会有交易界面的那些。
@@ -34,13 +35,13 @@ public final class ClientMerchantScans implements ScansMerchants {
 
     @Override public List<MerchantSpot> merchants(WorldPosition center, int radiusBlocks) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return List.of();
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         double radiusSquared = (double) radiusBlocks * radiusBlocks;
         List<MerchantSpot> found = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             if (!(entity instanceof AbstractVillager villager)) continue;
             double dx = entity.getX() - (center.x() + 0.5);
             double dy = entity.getY() - (center.y() + 0.5);
@@ -51,7 +52,7 @@ public final class ClientMerchantScans implements ScansMerchants {
                             (int) Math.floor(entity.getZ())),
                     describe(villager), villager.isBaby(), canTrade(villager), villager.isSleeping()));
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         found.sort(Comparator.comparingDouble(spot -> {
             Entity entity = level.getEntity(spot.entityId());
             return entity == null || player == null ? Double.MAX_VALUE : entity.distanceToSqr(player);

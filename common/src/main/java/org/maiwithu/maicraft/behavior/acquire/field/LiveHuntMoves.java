@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.field;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
@@ -63,14 +63,14 @@ public final class LiveHuntMoves implements HuntMoves {
 
     @Override public Optional<Action> readyWeapon(TickContext context) {
         current = context.player();
-        if (current == null || current.localPlayer() == null) return Optional.empty();
+        if (current == null || current.player() == null) return Optional.empty();
         // 还没追到跟前：主背包里的剑斧也拿出来，换进快捷栏的空格再选中；猎物不还手，开一下背包没关系。
-        return MeleeStrike.weaponWorthTaking(current.localPlayer(), false, false).flatMap(hands::actionToMainhand);
+        return MeleeStrike.weaponWorthTaking(current.player(), false, false).flatMap(hands::actionToMainhand);
     }
 
     @Override public Action strike(TickContext context, int entityId) {
         var player = context.player();
-        var target = player == null || player.level() == null ? null : player.level().getEntity(entityId);
+        var target = player == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         if (target == null || player.interactionSender() == null) {
             // 目标已经不在或这一刻交不出交互：返回一个立刻结束的空动作，下一刻重新决定。
             return AlreadyOver.INSTANCE;
@@ -81,8 +81,8 @@ public final class LiveHuntMoves implements HuntMoves {
 
     @Override public boolean inReach(TickContext context, int entityId) {
         var player = context.player();
-        var self = player == null ? null : player.localPlayer();
-        var target = self == null || player.level() == null ? null : player.level().getEntity(entityId);
+        var self = player == null ? null : player.player();
+        var target = self == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         if (target == null) return false;
         // 眼睛到它包围盒最近一点的距离，留一点余量：贴着触及边缘时准星常常差一丝打不到。
         var eye = self.getEyePosition();
@@ -92,20 +92,20 @@ public final class LiveHuntMoves implements HuntMoves {
 
     @Override public Optional<double[]> positionOf(TickContext context, int entityId) {
         var player = context.player();
-        var target = player == null || player.level() == null ? null : player.level().getEntity(entityId);
+        var target = player == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         if (target == null || target.isRemoved()) return Optional.empty();
         return Optional.of(new double[] {target.getX(), target.getY(), target.getZ()});
     }
 
     @Override public boolean sameWater(TickContext context, int entityId) {
         var player = context.player();
-        var self = player == null ? null : player.localPlayer();
-        var target = self == null || player.level() == null ? null : player.level().getEntity(entityId);
+        var self = player == null ? null : player.player();
+        var target = self == null || player.gameLevel() == null ? null : player.gameLevel().getEntity(entityId);
         if (target == null) return false;
         // 眼睛到它身体中心一路没有方块挡着（水不算挡）：同一片水里直着游得过去；隔着岸、隔着墙的照旧交给寻路绕。
         Vec3 eye = self.getEyePosition();
         Vec3 body = target.getBoundingBox().getCenter();
-        boolean clear = player.level().clip(new ClipContext(eye, body, ClipContext.Block.COLLIDER,
+        boolean clear = player.gameLevel().clip(new ClipContext(eye, body, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, self)).getType() == HitResult.Type.MISS;
         // 三项事实变了才记一行：实机里对得上为什么这一只是游过去还是走寻路。
         String facts = "自己在水里 " + self.isInWater() + "，它在水里 " + target.isInWater() + "，中间没挡着 " + clear;
@@ -172,7 +172,7 @@ public final class LiveHuntMoves implements HuntMoves {
     private static final double AREA_RADIUS = 4.0;
 
     @Override public double[] selfPosition(TickContext context) {
-        var self = context.player() == null ? null : context.player().localPlayer();
+        var self = context.player() == null ? null : context.player().player();
         return self == null ? new double[] {0, 0, 0}
                 : new double[] {self.getX(), self.getY(), self.getZ()};
     }
@@ -252,9 +252,9 @@ public final class LiveHuntMoves implements HuntMoves {
 
         @Override public ActionStatus tick(TickContext context) {
             player = context.player();
-            LocalPlayer self = player == null ? null : player.localPlayer();
-            if (self == null || player.input() == null || player.level() == null) return ActionStatus.done();
-            Entity target = player.level().getEntity(entityId);
+            Player self = player == null ? null : player.player();
+            if (self == null || player.input() == null || player.gameLevel() == null) return ActionStatus.done();
+            Entity target = player.gameLevel().getEntity(entityId);
             if (target == null || !target.isAlive() || !self.isInWater() && !chase.surfacing()) {
                 // 它不在了，或人出了水：停下按键，交回狩猎决定是收掉落、走寻路还是换下一只。
                 release();
@@ -266,7 +266,7 @@ public final class LiveHuntMoves implements HuntMoves {
             }
             Vec3 eye = self.getEyePosition();
             Vec3 body = target.getBoundingBox().getCenter();
-            long tick = player.clientTick();
+            long tick = player.gameTick();
             SwimChase.Stroke stroke = chase.next(new SwimChase.Scene(tick, body.x - eye.x, body.y - eye.y, body.z - eye.z,
                     self.getY() - body.y, self.isEyeInFluid(FluidTags.WATER), self.onGround(), self.getAirSupply(),
                     self.getMaxAirSupply(), surfaceAbove(self) - eye.y), self.getYRot());
@@ -300,19 +300,19 @@ public final class LiveHuntMoves implements HuntMoves {
         }
 
         // 按的键变了、或者隔了两秒，记一行：前进、横移、跳、潜行、疾跑，人在哪、眼睛进没进水、离它多远。
-        private void logKeys(LocalPlayer self, PlayerInput.Movement keys, SwimChase.Stroke stroke, double distance,
+        private void logKeys(Player self, PlayerInput.Movement keys, SwimChase.Stroke stroke, double distance,
                 long tick) {
             String now = String.format("前进 %.2f 横移 %.2f 跳 %s 潜行 %s 疾跑 %s 换气 %s", keys.forward(), keys.strafe(),
                     keys.jumping(), keys.sneaking(), keys.sprinting(), stroke.surfacing());
             if (now.equals(lastKeys) && tick - lastKeysTick < LOG_EVERY_TICKS) return;
             lastKeys = now;
             lastKeysTick = tick;
-            // 上一刻写进原版输入的前进量也记上：按了前进人却不挪时，分得清是键没送到还是被挡住。
+            // 上一刻写进实体移动输入的前进量与横移量也记上：按了前进人却不挪时，分得清是键没送到还是被挡住。
             LOG.info("[狩猎] 游：{}；人在 {}, {}, {}，眼睛在水里 {}，踩着地 {}，离它 {} 格，上一刻送到的前进 {}，横移 {}，"
                     + "撞墙 {}", now, String.format("%.2f", self.getX()), String.format("%.2f", self.getY()),
                     String.format("%.2f", self.getZ()), self.isEyeInFluid(FluidTags.WATER), self.onGround(),
-                    String.format("%.1f", distance), String.format("%.2f", self.input.forwardImpulse),
-                    String.format("%.2f", self.input.leftImpulse), self.horizontalCollision);
+                    String.format("%.1f", distance), String.format("%.2f", self.zza),
+                    String.format("%.2f", self.xxa), self.horizontalCollision);
         }
 
         /** 按键没变时多久再记一行（刻）。 */
@@ -320,7 +320,7 @@ public final class LiveHuntMoves implements HuntMoves {
 
         // 眼睛进了水：按着前进与疾跑，原版顺着镜头游（镜头正对着它）；水面上、浅水里站着：前进只管水平，
         // 按此刻实际朝向折成前后左右，镜头还没转过去也朝它挪。上浮按跳、下沉按潜行由判断给。
-        private static PlayerInput.Movement keys(LocalPlayer self, Vec3 body, SwimChase.Stroke stroke) {
+        private static PlayerInput.Movement keys(Player self, Vec3 body, SwimChase.Stroke stroke) {
             if (stroke.forward() <= 0.0f) {
                 return new PlayerInput.Movement(0.0f, 0.0f, stroke.jump(), stroke.sneak(), false);
             }
@@ -333,7 +333,7 @@ public final class LiveHuntMoves implements HuntMoves {
         }
 
         // 眼睛往上数到第一格不是水的：那一格的底就是水面。看了二十四格还全是水，就按那么深算。
-        private static double surfaceAbove(LocalPlayer self) {
+        private static double surfaceAbove(Player self) {
             BlockPos.MutableBlockPos cell = BlockPos.containing(self.getEyePosition()).mutable();
             for (int i = 0; i < SURFACE_SCAN; i++) {
                 if (!self.level().getFluidState(cell).is(FluidTags.WATER)) break;
@@ -351,8 +351,8 @@ public final class LiveHuntMoves implements HuntMoves {
         }
 
         private void release() {
-            if (player != null && player.input() != null && player.localPlayer() != null) {
-                player.input().halt(player.localPlayer());
+            if (player != null && player.input() != null && player.player() != null) {
+                player.input().halt(player.player());
             }
         }
 

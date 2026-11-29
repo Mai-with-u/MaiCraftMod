@@ -70,7 +70,7 @@ public final class ClientTradeMenuReads implements ReadsTradeMenu {
 
     private MerchantMenu tradeMenu() {
         PlayerContext context = contexts.get();
-        var menu = context == null || context.localPlayer() == null ? null : context.localPlayer().containerMenu;
+        var menu = context == null || context.player() == null ? null : context.player().containerMenu;
         return menu instanceof MerchantMenu merchant ? merchant : null;
     }
 

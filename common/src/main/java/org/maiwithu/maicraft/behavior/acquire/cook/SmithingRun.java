@@ -282,7 +282,7 @@ final class SmithingRun implements Action {
             if (claim instanceof MenuSession.Claim.Refused) return ActionStatus.done();
             closingSession = ((MenuSession.Claim.Owned) claim).session();
         }
-        var closing = closingSession.closeNow(reading.get().channel(), tick.player().clientTick());
+        var closing = closingSession.closeNow(reading.get().channel(), tick.player().gameTick());
         if (closing instanceof MenuSession.Closing.Closed || closing instanceof MenuSession.Closing.Failed) {
             return ActionStatus.done();
         }

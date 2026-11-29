@@ -6,10 +6,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.behavior.construction.ReadsBlocks;
 
@@ -41,7 +41,7 @@ public interface PlacementRules {
      * @param item         拿来放的物品（同一种方块，竖直齿轮箱与齿轮箱物品放下以后不一样）
      * @param playerFacing 出手那一刻角色面朝的水平方向
      */
-    default BlockState afterPlacing(Item item, BlockState placed, ClientLevel level, BlockPos at, Direction playerFacing) {
+    default BlockState afterPlacing(Item item, BlockState placed, Level level, BlockPos at, Direction playerFacing) {
         return placed;
     }
 

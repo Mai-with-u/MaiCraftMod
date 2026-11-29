@@ -9,8 +9,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.AgeableMob;
@@ -19,6 +19,7 @@ import net.minecraft.world.entity.animal.Sheep;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
  * 猎物扫描的读端：把角色周围认得的活物按类型过一遍，留下成年的，逐只读出位置与羊毛状态。
@@ -36,14 +37,14 @@ public final class ClientCreatureScans implements ScansCreatures {
 
     @Override public List<CreatureSpot> creatures(List<String> typeIds, WorldPosition center, int radiusBlocks) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return List.of();
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         Set<String> wanted = Set.copyOf(typeIds);
         double radiusSquared = (double) radiusBlocks * radiusBlocks;
         List<CreatureSpot> found = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
+        for (Entity entity : WorldEntities.loaded(level)) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
             if (!wanted.contains(type) || !entity.isAlive() || isBaby(entity)) continue;
             double dx = entity.getX() - (center.x() + 0.5);
@@ -53,10 +54,10 @@ public final class ClientCreatureScans implements ScansCreatures {
             found.add(new CreatureSpot(entity.getId(), entity.getUUID(), type,
                     WorldPosition.here((int) Math.floor(entity.getX()), (int) Math.floor(entity.getY()),
                             (int) Math.floor(entity.getZ())),
-                    current.localPlayer() != null && ObservationVisibility.entity(current.localPlayer(), entity),
+                    current.player() != null && ObservationVisibility.entity(current.player(), entity),
                     woolColor(entity), sheared(entity)));
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         found.sort(Comparator.comparingDouble(spot -> {
             Entity entity = level.getEntity(spot.entityId());
             return entity == null || player == null ? Double.MAX_VALUE : entity.distanceToSqr(player);

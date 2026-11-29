@@ -183,7 +183,7 @@ final class ChainedDig implements TellsToolUse {
 
     private void logStallIfNeeded(TickContext context) {
         if (!digging.swingPending() && ++ticksStalled % STALL_LOG_TICKS == 0) {
-            var self = context.player() == null ? null : context.player().localPlayer();
+            var self = context.player() == null ? null : context.player().player();
             LOG.info("[连锁挖] {}：{} 刻还没挥下去，挖掘器在{}；人在 {}，眼睛离这格中心 {} 格", trigger.toShortString(),
                     ticksStalled, digging.describe(), self == null ? "?" : self.blockPosition().toShortString(),
                     self == null ? "?" : String.format("%.1f", Math.sqrt(self.getEyePosition().distanceToSqr(
@@ -298,11 +298,11 @@ final class ChainedDig implements TellsToolUse {
     // 趁第一下挥下去之前整批方块还在世界里，把其中别人放的副格先抄下归属快照。
     private void snapshotBatchOwners() {
         batchOwners.clear();
-        if (current == null || current.level() == null) return;
-        String dimension = current.level().dimension().location().toString();
+        if (current == null || current.gameLevel() == null) return;
+        String dimension = current.gameLevel().dimension().location().toString();
         for (BlockPos cell : batch) {
-            if (BlockGone.gone(current.level(), cell)) continue;
-            String blockId = BuiltInRegistries.BLOCK.getKey(current.level().getBlockState(cell).getBlock()).toString();
+            if (BlockGone.gone(current.gameLevel(), cell)) continue;
+            String blockId = BuiltInRegistries.BLOCK.getKey(current.gameLevel().getBlockState(cell).getBlock()).toString();
             WorldPosition at = new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), dimension);
             othersNotice.snapshotBlock(at, blockId).ifPresent(owner -> batchOwners.put(cell.immutable(), owner));
         }

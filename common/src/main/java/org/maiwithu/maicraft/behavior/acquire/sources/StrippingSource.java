@@ -83,8 +83,8 @@ public final class StrippingSource implements ItemSource {
         Objects.requireNonNull(contexts, "contexts");
         return () -> {
             PlayerContext current = contexts.get();
-            if (current == null || current.localPlayer() == null) return 0;
-            var inventory = current.localPlayer().getInventory();
+            if (current == null || current.player() == null) return 0;
+            var inventory = current.player().getInventory();
             int total = 0;
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                 var stack = inventory.getItem(slot);

@@ -14,7 +14,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -110,22 +110,22 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
         for (BlockPos hit : hits) {
             // 埋在石头里、六面都被实心方块挡着的已在索引侧筛掉；露出来的再按观察同一套遮挡判断
             // 从眼睛看一眼；看不见的不算候选，要先下矿洞、挖开或走近。
-            if (!ObservationVisibility.block(current.localPlayer(), hit)) {
+            if (!ObservationVisibility.block(current.player(), hit)) {
                 continue;
             }
             // 只挖地图上自然长出来的：天然地形、矿石、长在树上的原木。机器零件、机壳、房子、平台、刷石机的圆石
             // 这些搭出来的不管谁搭的都不拆，缺料先从 AE、箱子拿。砍树只砍长着的树，木屋、栅栏柱、横梁的原木不算。
             // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
-            if (!NaturalBlocks.grown(current.level().getBlockState(hit), hit, current.level(), current.level()::isLoaded,
+            if (!NaturalBlocks.grown(current.gameLevel().getBlockState(hit), hit, current.gameLevel(), current.gameLevel()::isLoaded,
                     trunksChecked, generated)) {
                 continue;
             }
             // 箱子、熔炉、机器这类带方块实体的是摆着用的设施，不当矿挖：实机要箱子去建进料口，
             // 把机器的进料箱挖了，掉的箱子还没捡回来。
-            if (current.level().getBlockState(hit).hasBlockEntity()) continue;
+            if (current.gameLevel().getBlockState(hit).hasBlockEntity()) continue;
             String blockTypeId = blockTypeIdOf(current, hit);
-            BlockState state = current.level().getBlockState(hit);
-            boolean sideExposed = hasOpenSide(current.level(), hit);
+            BlockState state = current.gameLevel().getBlockState(hit);
+            boolean sideExposed = hasOpenSide(current.gameLevel(), hit);
             int fortune = fortunes.computeIfAbsent(state.getBlock(), block -> fortuneFor(current, state));
             // 线索点名的方块按 LLM 说的算会掉要的东西：挖了掉的是什么，挖完以进包的为准；
             // 对照里知道它是概率掉落的（点名砾石要燧石）按对照的机会，不知道的说不准、按每块一件估。
@@ -148,7 +148,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     }
 
     // 四个水平邻格里至少有一格在已加载区块中开放且不含流体，说明这是山坡侧面、小土包、坑壁或洞壁上的露头方块。
-    private static boolean hasOpenSide(ClientLevel level, BlockPos hit) {
+    private static boolean hasOpenSide(Level level, BlockPos hit) {
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos neighbor = hit.relative(side);
             if (!level.isLoaded(neighbor)) continue;
@@ -174,7 +174,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
 
     // 挖这种方块时手上会拿的那件工具的时运：和挖的时候同一套挑法（不拿剪刀和精准采集，时运高的优先）。
     private static int fortuneFor(PlayerContext current, BlockState state) {
-        return ToolSelect.fortuneLevel(ToolSelect.toolForChanceDrops(current.localPlayer(), state));
+        return ToolSelect.fortuneLevel(ToolSelect.toolForChanceDrops(current.player(), state));
     }
 
     @Override
@@ -203,8 +203,8 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
         // 不要求轮询者把二十次间隔全喂满——扫描早停了就该落报价。
         if (lastScanComplete) return true;
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return false;
-        return quietness.quiet(current.level().getGameTime());
+        if (current == null || current.gameLevel() == null) return false;
+        return quietness.quiet(current.gameLevel().getGameTime());
     }
 
     @Override
@@ -224,11 +224,11 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
         if (notInWorld()) return Optional.empty();
         PlayerContext current = context();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气；按区块真加载没加载判。
-        if (!current.level().isLoaded(pos)) return Optional.empty();
-        BlockState state = current.level().getBlockState(pos);
+        if (!current.gameLevel().isLoaded(pos)) return Optional.empty();
+        BlockState state = current.gameLevel().getBlockState(pos);
         // 和找候选同一套：只挖地图上自然长的、不拆设施；挖了掉的正是要的东西才算。
         if (state.isAir() || state.hasBlockEntity()) return Optional.empty();
-        if (!NaturalBlocks.grown(state, pos, current.level(), current.level()::isLoaded, new HashMap<>(), generated)) {
+        if (!NaturalBlocks.grown(state, pos, current.gameLevel(), current.gameLevel()::isLoaded, new HashMap<>(), generated)) {
             return Optional.empty();
         }
         String blockTypeId = blockTypeIdOf(current, pos);
@@ -243,7 +243,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     @Override
     public OptionalInt surfaceY(WorldPosition feet) {
         if (notInWorld()) return OptionalInt.empty();
-        ClientLevel level = context().level();
+        Level level = context().gameLevel();
         // 头顶是基岩顶的维度（下界）没有露天的地表；不在这个维度的位置读不到。
         if (level.dimensionType().hasCeiling()) return OptionalInt.empty();
         if (feet.dimension() != null && !feet.dimension().equals(level.dimension().location().toString())) {
@@ -299,7 +299,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
         List<BlockPos> hits = scan(targets, center, radiusBlocks, WANT, false);
         List<CropSpot> spots = new ArrayList<>();
         for (BlockPos hit : hits) {
-            BlockState state = context().level().getBlockState(hit);
+            BlockState state = context().gameLevel().getBlockState(hit);
             // 只有熟了的才算收成：没熟的被踩掉就白长了，等它长熟再来。
             if (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state)) {
                 spots.add(new CropSpot(hit, blockTypeIdOf(context(), hit)));
@@ -313,7 +313,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     private List<BlockPos> scan(Set<Block> targets, WorldPosition center, int radiusBlocks, int want,
             boolean exposedOnly) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null || targets.isEmpty()) {
             return List.of();
         }
@@ -359,7 +359,7 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
 
     private PlayerContext context() {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             throw new IllegalStateException("不在世界里却来读方块产出");
         }
         return current;
@@ -368,11 +368,11 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     // 角色不在世界或世界还没就绪时，扫描答"没有"，不把没读到的世界当成空场。
     private boolean notInWorld() {
         PlayerContext current = context.get();
-        return current == null || current.level() == null;
+        return current == null || current.gameLevel() == null;
     }
 
     private static String blockTypeIdOf(PlayerContext current, BlockPos at) {
-        return BuiltInRegistries.BLOCK.getKey(current.level().getBlockState(at).getBlock()).toString();
+        return BuiltInRegistries.BLOCK.getKey(current.gameLevel().getBlockState(at).getBlock()).toString();
     }
 
     // 掉落线索点名的方块：写的方块 ID 与方块标签下的全部方块，本实例没注册的认不出就不算。

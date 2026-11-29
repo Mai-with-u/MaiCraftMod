@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -37,51 +37,51 @@ public final class LiveSite implements ConstructionSeams.ReadsSite {
     }
 
     @Override public boolean loaded(BlockPos pos) {
-        ClientLevel level = level();
+        Level level = level();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         return level != null && level.isLoaded(pos) && level.isInWorldBounds(pos);
     }
 
     @Override public BlockState state(BlockPos pos) {
-        ClientLevel level = level();
+        Level level = level();
         return level == null ? null : level.getBlockState(pos);
     }
 
     @Override public String dimension() {
-        ClientLevel level = level();
+        Level level = level();
         return level == null ? null : level.dimension().location().toString();
     }
 
     // 下界这类超热维度岩浆每格只少一级、流得更远：倒岩浆前圈流路按维度类型的这一项取流距。
     @Override public boolean lavaSpreadsFar() {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && level.dimensionType().ultraWarm();
     }
 
     @Override public BlockPos feet() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? null : player.blockPosition();
     }
 
     @Override public Vec3 lookDirection() {
-        LocalPlayer player = player();
+        Player player = player();
         return player == null ? Vec3.ZERO : player.getViewVector(1.0f);
     }
 
     @Override public int carried(String itemId) {
-        LocalPlayer player = player();
+        Player player = player();
         Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(itemId)).orElse(null);
         return player == null || item == null ? 0 : player.getInventory().countItem(item);
     }
 
     @Override public boolean creative() {
-        LocalPlayer player = player();
+        Player player = player();
         return player != null && player.getAbilities().instabuild;
     }
 
     // 基岩这类挖掘速度为负的挖不动；世界边界外、建筑高度外也算做不了。
     @Override public boolean unbreakable(BlockPos pos) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) return true;
         BlockState state = level.getBlockState(pos);
         return !state.isAir() && state.getDestroySpeed(level, pos) < 0;
@@ -89,8 +89,8 @@ public final class LiveSite implements ConstructionSeams.ReadsSite {
 
     // 原版放方块前看那一格里有没有挡着放的实体（女仆、狐狸、船这类，掉落物和经验球不算）；角色自己不算。
     @Override public Optional<String> creatureIn(BlockPos pos) {
-        ClientLevel level = level();
-        LocalPlayer player = player();
+        Level level = level();
+        Player player = player();
         if (level == null || player == null || !loaded(pos)) return Optional.empty();
         return level.getEntities(player, new AABB(pos), entity -> !entity.isRemoved() && entity.blocksBuilding)
                 .stream().findFirst().map(LiveSite::describe);
@@ -98,7 +98,7 @@ public final class LiveSite implements ConstructionSeams.ReadsSite {
 
     // 从眼睛到那一面中心拉一条线，线上先碰到的能点中的实体就是挡着的：点下去点到的是它而不是那一面。
     @Override public Optional<String> creatureBetween(BlockPos clicked, Direction face) {
-        LocalPlayer player = player();
+        Player player = player();
         if (player == null || level() == null) return Optional.empty();
         Vec3 eye = player.getEyePosition();
         Vec3 point = Vec3.atCenterOf(clicked).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
@@ -132,13 +132,13 @@ public final class LiveSite implements ConstructionSeams.ReadsSite {
                 && !(blockItem.getBlock() instanceof FallingBlock);
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = context.get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
-    private LocalPlayer player() {
+    private Player player() {
         PlayerContext current = context.get();
-        return current == null ? null : current.localPlayer();
+        return current == null ? null : current.player();
     }
 }

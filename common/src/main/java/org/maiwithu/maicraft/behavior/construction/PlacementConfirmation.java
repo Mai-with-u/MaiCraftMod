@@ -137,11 +137,11 @@ public final class PlacementConfirmation implements InteractionConfirmation {
     }
 
     @Override public Verdict observe(PlayerContext context) {
-        return withMaterial(context, observe(pos -> context.level().isLoaded(pos), pos -> context.level().getBlockState(pos), false));
+        return withMaterial(context, observe(pos -> context.gameLevel().isLoaded(pos), pos -> context.gameLevel().getBlockState(pos), false));
     }
 
     @Override public Verdict observeAcknowledged(PlayerContext context) {
-        return withMaterial(context, observe(pos -> context.level().isLoaded(pos), pos -> context.level().getBlockState(pos), true));
+        return withMaterial(context, observe(pos -> context.gameLevel().isLoaded(pos), pos -> context.gameLevel().getBlockState(pos), true));
     }
 
     /** 顺带生成的另一半在哪。 */

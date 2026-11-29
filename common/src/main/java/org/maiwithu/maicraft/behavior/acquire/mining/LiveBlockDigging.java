@@ -151,7 +151,7 @@ public final class LiveBlockDigging implements DigsBlocks {
     // 目标格没了：空气，或只剩流体（含水的方块挖掉后留下原来的水）。没加载时不冒充挖完了。
     private static boolean gone(PlayerContext player, BlockPos cell) {
         if (player == null) return false;
-        return BlockGone.gone(player.level(), cell);
+        return BlockGone.gone(player.gameLevel(), cell);
     }
 
     /**

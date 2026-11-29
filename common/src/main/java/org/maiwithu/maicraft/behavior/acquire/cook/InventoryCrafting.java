@@ -17,6 +17,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.menu.PendingMenuAction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.player.PlayerRecipeBooks;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -73,24 +74,25 @@ final class InventoryCrafting implements Action {
 
     private static final InventoryView LIVE_VIEW = new InventoryView() {
         @Override public boolean hasPlayer(PlayerContext player) {
-            return player != null && player.localPlayer() != null;
+            return player != null && player.player() != null;
         }
 
         @Override public boolean onInventoryMenu(PlayerContext player) {
-            return player.localPlayer().containerMenu == player.localPlayer().inventoryMenu;
+            return player.player().containerMenu == player.player().inventoryMenu;
         }
 
         @Override public ItemStack slotItem(PlayerContext player, int slot) {
-            return player.localPlayer().inventoryMenu.getSlot(slot).getItem();
+            return player.player().inventoryMenu.getSlot(slot).getItem();
         }
 
         @Override public int carriedCount(PlayerContext player, String itemId) {
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId));
-            return player.localPlayer().getInventory().countItem(item);
+            return player.player().getInventory().countItem(item);
         }
 
         @Override public boolean recipeUnlocked(PlayerContext player, RecipeHolder<?> holder) {
-            return player.localPlayer().getRecipeBook().contains(holder);
+            // 经双端配方簿入口核对解锁状态，避免直接依赖仅客户端配方簿方法。
+            return PlayerRecipeBooks.contains(player.player(), holder);
         }
     };
 

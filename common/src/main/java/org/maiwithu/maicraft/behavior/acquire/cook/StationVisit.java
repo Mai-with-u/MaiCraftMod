@@ -125,7 +125,7 @@ final class StationVisit implements StationOpening {
     // 点开设施：确认条件是界面打开（容器编号变了），点完等界面递过来。
     private ActionStatus open(TickContext tick) {
         if (opening == null) {
-            int menuIdBefore = tick.player().localPlayer().containerMenu.containerId;
+            int menuIdBefore = tick.player().player().containerMenu.containerId;
             opening = interactions.useBlock(at, InteractionConfirmation.menuChanged(menuIdBefore));
         }
         ActionStatus status = opening.tick(tick);
@@ -135,7 +135,7 @@ final class StationVisit implements StationOpening {
         // 站的位置看不到台面、或够不着：挪个站位再点，换遍了才弃台。
         if (status instanceof ActionStatus.Failed failed && failed.problem().kind() == Problem.Kind.UNREACHABLE
                 && poorSpots.size() < MORE_SPOTS) {
-            poorSpots.add(tick.player().localPlayer().blockPosition());
+            poorSpots.add(tick.player().player().blockPosition());
             opening.close();
             opening = null;
             approaching.close();

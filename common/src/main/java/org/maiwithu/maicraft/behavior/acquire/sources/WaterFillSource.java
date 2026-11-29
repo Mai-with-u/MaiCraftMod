@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -174,7 +174,7 @@ public final class WaterFillSource implements ItemSource {
     // 附近不受保护的水源格，由近及远：refillingOnly 时只要舀了会补回来的（装水桶），否则露天的都算（装水瓶）。
     private List<BlockPos> waterSources(WorldPosition center, Permissions permissions, boolean refillingOnly) {
         PlayerContext player = services.context().get();
-        ClientLevel level = player == null ? null : player.level();
+        Level level = player == null ? null : player.gameLevel();
         if (level == null) return List.of();
         Set<Block> targets = Set.of(Blocks.WATER);
         registered.ensure(level, targets);
@@ -287,8 +287,8 @@ public final class WaterFillSource implements ItemSource {
                 case APPROACH -> services.approach().toward(
                         ApproachTarget.ofBlockFace(water, Direction.UP).requiringSightOnArrival(), permissions);
                 case HAND -> {
-                    if (player != null && player.localPlayer() != null
-                            && player.localPlayer().getMainHandItem().is(Items.GLASS_BOTTLE)) {
+                    if (player != null && player.player() != null
+                            && player.player().getMainHandItem().is(Items.GLASS_BOTTLE)) {
                         stage = Stage.FILL;
                         yield next(player);
                     }
@@ -375,15 +375,15 @@ public final class WaterFillSource implements ItemSource {
                 case APPROACH -> services.approach().toward(
                         ApproachTarget.ofBlockFace(water, Direction.UP).requiringSightOnArrival(), permissions);
                 case HAND -> {
-                    if (player != null && player.localPlayer() != null
-                            && player.localPlayer().getMainHandItem().is(Items.BUCKET)) {
+                    if (player != null && player.player() != null
+                            && player.player().getMainHandItem().is(Items.BUCKET)) {
                         stage = Stage.SCOOP;
                         yield next(player);
                     }
                     yield services.toMainhand().moveToMainhand(BUCKET).orElse(null);
                 }
                 case SCOOP -> services.interactions().useHeldItemToward(water, InteractionHand.MAIN_HAND,
-                        c -> c.localPlayer().getMainHandItem().is(Items.WATER_BUCKET)
+                        c -> c.player().getMainHandItem().is(Items.WATER_BUCKET)
                                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
             };
         }

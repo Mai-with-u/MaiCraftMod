@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
@@ -88,7 +88,7 @@ public final class CellPlacements {
     }
 
     /** 物品放下这一下以后自己再改成的样子（竖直齿轮箱定轴向）；第一份改了的规则算数，都不改原样返回。 */
-    public BlockState afterPlacing(Item item, BlockState placed, ClientLevel level, BlockPos at, Direction playerFacing) {
+    public BlockState afterPlacing(Item item, BlockState placed, Level level, BlockPos at, Direction playerFacing) {
         if (placed == null) return null;
         for (PlacementRules rule : rules) {
             BlockState settled = rule.afterPlacing(item, placed, level, at, playerFacing);

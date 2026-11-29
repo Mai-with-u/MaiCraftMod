@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
@@ -49,7 +49,7 @@ public final class ClientCropReplanting implements ReplantsCrops {
     @Override
     public Optional<Action> replant(BlockPos harvestedSpot, String cropType) {
         PlayerContext current = context.get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) {
             return Optional.empty();
         }
@@ -120,8 +120,8 @@ public final class ClientCropReplanting implements ReplantsCrops {
 
         private BlockState worldState(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.level() == null) return null;
-            return player.level().getBlockState(spot);
+            if (player == null || player.gameLevel() == null) return null;
+            return player.gameLevel().getBlockState(spot);
         }
 
         @Override

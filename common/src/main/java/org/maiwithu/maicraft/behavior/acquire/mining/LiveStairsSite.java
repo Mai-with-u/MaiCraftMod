@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -67,32 +67,32 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     @Override
     public OptionalInt surfaceY(TickContext context, BlockPos feet) {
         // 客户端区块带着高度图：这一列最高的挡路方块（不算树叶）就是头顶露天的地面。没加载的列读不到。
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null || !level.isLoaded(feet)) return OptionalInt.empty();
         return OptionalInt.of(ClientSurfaceHeight.motionBlockingNoLeaves(level, feet.getX(), feet.getZ()));
     }
 
     @Override
     public Optional<BlockPos> feet(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self == null ? Optional.empty() : Optional.of(self.blockPosition());
     }
 
     @Override
     public boolean onGround(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self != null && self.onGround();
     }
 
     @Override
     public Direction facing(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         return self == null ? Direction.NORTH : self.getDirection();
     }
 
     @Override
     public ClientStairsDown.Ground ground(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         // 没加载、看不到的格子不当成空的：按挖不动处理，楼梯停在这里。
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         if (level == null || !level.isLoaded(cell)) return ClientStairsDown.Ground.UNBREAKABLE;
@@ -115,14 +115,14 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     // 下一级脚下这一格站上去会不会烫脚（岩浆块）：寻路也不肯站，挖开了走不下去。没加载的不算，交给挖不动那条。
     @Override
     public boolean hurtsToStandOn(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level != null && level.isLoaded(cell) && BlockPassability.hurtsToStandOn(level.getBlockState(cell));
     }
 
     // 这一格是不是受重力影响会塌落的方块（沙子、沙砾、模组黑沙这类）：不写模组方块 ID，直接认 FallingBlock。
     @Override
     public boolean fallingBlock(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level != null && level.isLoaded(cell)
                 && level.getBlockState(cell).getBlock() instanceof FallingBlock;
     }
@@ -130,7 +130,7 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     // 检查该格及正上方竖直柱内是否已有正在下落的重力实体：避免单层重力方块实体化瞬间顶部变空气时漏检。
     @Override
     public boolean hasFallingEntityAbove(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null || !level.isLoaded(cell)) return false;
         AABB column = new AABB(cell.getX(), cell.getY(), cell.getZ(),
                 cell.getX() + 1.0, cell.getY() + 4.0, cell.getZ() + 1.0);
@@ -140,7 +140,7 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     // 实岩判定：已加载、属于天然可挖实心方块、不是重力方块也不烫脚，排除松散土沙冰雪，靠原版镐掘与基础岩石标签通吃原版与模组岩石。
     @Override
     public boolean solidRock(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         if (level == null || !level.isLoaded(cell)) return false;
         if (ground(context, cell) != ClientStairsDown.Ground.DIGGABLE) return false;
         BlockState state = level.getBlockState(cell);
@@ -156,14 +156,14 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
 
     @Override
     public String blockType(TickContext context, BlockPos cell) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level == null ? "minecraft:air"
                 : BuiltInRegistries.BLOCK.getKey(level.getBlockState(cell).getBlock()).toString();
     }
 
     @Override
     public String dimension(TickContext context) {
-        ClientLevel level = level(context);
+        Level level = level(context);
         return level == null ? null : level.dimension().location().toString();
     }
 
@@ -171,7 +171,7 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     // 预留的、正要用的留够数，只垫多出来的。
     @Override
     public List<String> fillers(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null || interactions == null || keeps == null) return List.of();
         return FillerPlacement.carriedFillers(self, keeps);
     }
@@ -180,8 +180,8 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     // 后面那格压在脚下那级底下、多半看不见，排最后。一个邻格都没有就垫不了。
     @Override
     public Optional<Action> placeFiller(TickContext context, BlockPos cell, String filler) {
-        ClientLevel level = level(context);
-        LocalPlayer self = self(context);
+        Level level = level(context);
+        Player self = self(context);
         if (level == null || self == null || interactions == null || toMainhand == null) return Optional.empty();
         Direction ahead = Direction.getNearest(cell.getX() + 0.5 - self.getX(), 0, cell.getZ() + 0.5 - self.getZ());
         List<BlockPos> supports = new ArrayList<>();
@@ -200,11 +200,11 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
         return walks.start(GoalCompiler.standOn(feet), TerrainPermit.WALK_ONLY);
     }
 
-    private static LocalPlayer self(TickContext context) {
-        return context.player() == null ? null : context.player().localPlayer();
+    private static Player self(TickContext context) {
+        return context.player() == null ? null : context.player().player();
     }
 
-    private static ClientLevel level(TickContext context) {
-        return context.player() == null ? null : context.player().level();
+    private static Level level(TickContext context) {
+        return context.player() == null ? null : context.player().gameLevel();
     }
 }

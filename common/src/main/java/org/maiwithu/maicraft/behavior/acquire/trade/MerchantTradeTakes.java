@@ -213,7 +213,7 @@ public final class MerchantTradeTakes implements TradesWithMerchants {
                 if (entity == null) {
                     return merchantGone();
                 }
-                int before = tick.player().localPlayer().containerMenu.containerId;
+                int before = tick.player().player().containerMenu.containerId;
                 step = interactions.useEntity(entity, InteractionConfirmation.menuChanged(before));
             }
             ActionStatus status = step.tick(tick);
@@ -449,7 +449,7 @@ public final class MerchantTradeTakes implements TradesWithMerchants {
                 session = owned.session();
             }
             if (session != null) {
-                switch (session.closeNow(menu.channel(), tick.player().clientTick())) {
+                switch (session.closeNow(menu.channel(), tick.player().gameTick())) {
                     case MenuSession.Closing.Closed closed -> {
                         return afterClosed();
                     }
@@ -550,7 +550,7 @@ public final class MerchantTradeTakes implements TradesWithMerchants {
         }
 
         private Entity entityOf(TickContext tick) {
-            var level = tick.player().level();
+            var level = tick.player().gameLevel();
             var entity = level.getEntity(merchant.entityId());
             return entity == null || entity.isRemoved() || !entity.isAlive() ? null : entity;
         }

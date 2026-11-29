@@ -7,8 +7,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -47,9 +47,9 @@ public final class LivePlacements implements ConstructionSeams.PlansPlacement {
 
     @Override public Optional<PlacementPrediction.Placement> predict(PlannedCell cell, BlockPos placeAt, BlockPos clicked, Direction face) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) return Optional.empty();
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        if (current == null || current.player() == null || current.gameLevel() == null) return Optional.empty();
+        Player player = current.player();
+        Level level = current.gameLevel();
         Vec3 eye = player.getEyePosition();
         // 点那一面按方块外形上朝这个方向的表面找（轮缘伸出格外、细轴都算），和挑站位、出手瞄准同一条规则：
         // 原先这里只试外形边界上七个点，站位按格子边界那一面挑，两边对不上，站到了又说点不到。
@@ -67,9 +67,9 @@ public final class LivePlacements implements ConstructionSeams.PlansPlacement {
     public Optional<PlacementPrediction.Placement> predictLooking(PlannedCell cell, BlockPos placeAt, BlockHitResult hit,
             Vec3 delta) {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null || current.level() == null) return Optional.empty();
-        LocalPlayer player = current.localPlayer();
-        ClientLevel level = current.level();
+        if (current == null || current.player() == null || current.gameLevel() == null) return Optional.empty();
+        Player player = current.player();
+        Level level = current.gameLevel();
         BlockPos clicked = hit.getBlockPos();
         // 看向命中点的角度：和交互动作转头后的真实视角一致，原版按它决定朝向。
         double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
@@ -90,8 +90,8 @@ public final class LivePlacements implements ConstructionSeams.PlansPlacement {
     }
 
     // 原版以为在放 placeAt；落下来以后物品自己再改的样子（朝向这一下的水平方向定）由放置规则补上，再拿去和蓝图比。
-    private Optional<PlacementPrediction.Placement> settle(PlannedCell cell, BlockPos placeAt, LocalPlayer player,
-            ClientLevel level, BlockHitResult hit, float yaw, float pitch, boolean sneak) {
+    private Optional<PlacementPrediction.Placement> settle(PlannedCell cell, BlockPos placeAt, Player player,
+            Level level, BlockHitResult hit, float yaw, float pitch, boolean sneak) {
         PlacementPrediction.Placement predicted = PlacementPrediction.predict(player, new ItemStack(cell.item()), hit, yaw, pitch, sneak, placeAt);
         if (predicted == null || predicted.predicted() == null) return Optional.ofNullable(predicted);
         BlockState settled = placements.afterPlacing(cell.item(), predicted.predicted(), level, cell.pos(), Direction.fromYRot(yaw));
@@ -105,7 +105,7 @@ public final class LivePlacements implements ConstructionSeams.PlansPlacement {
     @Override public boolean requiresSneak(BlockPos clicked) {
         PlayerContext current = context.get();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
-        if (current == null || current.level() == null || !current.level().isLoaded(clicked)) return false;
-        return PlaceAgainst.needsSneak(current.level(), clicked, current.level().getBlockState(clicked));
+        if (current == null || current.gameLevel() == null || !current.gameLevel().isLoaded(clicked)) return false;
+        return PlaceAgainst.needsSneak(current.gameLevel(), clicked, current.gameLevel().getBlockState(clicked));
     }
 }
