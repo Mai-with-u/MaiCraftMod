@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
@@ -68,8 +68,8 @@ public record SurvivalSituation(
      * 只读世界，不写任何东西；落点只在往下掉时才往下扫，平时不花这个开销。
      */
     public static SurvivalSituation read(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
-        Level level = context.level();
+        Player player = context.player();
+        Level level = context.gameLevel();
         BlockPos feet = player.blockPosition();
         BlockPos eyeCell = BlockPos.containing(player.getEyePosition());
         BlockPos headTopCell = BlockPos.containing(player.getX(), player.getBoundingBox().maxY - 1.0e-3, player.getZ());

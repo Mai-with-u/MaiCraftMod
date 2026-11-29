@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 
@@ -48,12 +48,12 @@ public final class LiveNightAndEdgeMoves {
             }
 
             @Override public double[] selfPosition(TickContext context) {
-                LocalPlayer self = context.player() == null ? null : context.player().localPlayer();
+                Player self = context.player() == null ? null : context.player().player();
                 return self == null ? null : new double[] {self.getX(), self.getY(), self.getZ()};
             }
 
             @Override public int carriedStacks(TickContext context) {
-                LocalPlayer self = context.player() == null ? null : context.player().localPlayer();
+                Player self = context.player() == null ? null : context.player().player();
                 if (self == null) return 0;
                 int stacks = 0;
                 Inventory inventory = self.getInventory();
@@ -70,7 +70,7 @@ public final class LiveNightAndEdgeMoves {
     public static LostItemsNeed.ReadsPlayer players() {
         return new LostItemsNeed.ReadsPlayer() {
             @Override public LostItemsNeed.PlayerNow read(TickContext context) {
-                LocalPlayer self = context.player() == null ? null : context.player().localPlayer();
+                Player self = context.player() == null ? null : context.player().player();
                 if (self == null) return null;
                 int stacks = 0;
                 Inventory inventory = self.getInventory();
@@ -82,7 +82,7 @@ public final class LiveNightAndEdgeMoves {
             }
 
             @Override public boolean died(Object identity) {
-                return identity instanceof LocalPlayer old && old.isDeadOrDying();
+                return identity instanceof Player old && old.isDeadOrDying();
             }
         };
     }
@@ -99,7 +99,7 @@ public final class LiveNightAndEdgeMoves {
 
         @Override
         public double[] selfPosition(TickContext context) {
-            var self = context.player() == null ? null : context.player().localPlayer();
+            var self = context.player() == null ? null : context.player().player();
             return self == null ? new double[] {0, 0, 0}
                     : new double[] {self.getX(), self.getY(), self.getZ()};
         }

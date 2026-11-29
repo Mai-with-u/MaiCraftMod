@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.survival.breath;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.navigation.baritone.BreathingRoute;
@@ -24,7 +24,7 @@ public final class LiveAirRoutes implements BreathTask.SwimsToAir {
 
     @Override
     public Optional<BreathTask.AirRoute> route(TickContext context) {
-        LocalPlayer player = context.player() == null ? null : context.player().localPlayer();
+        Player player = context.player() == null ? null : context.player().player();
         if (player == null) return Optional.empty();
         var view = BreathingRoute.observed(player, new LongOpenHashSet());
         var search = new BreathingRoute.Search(player.position());
@@ -37,14 +37,14 @@ public final class LiveAirRoutes implements BreathTask.SwimsToAir {
 
     @Override
     public boolean swimToward(TickContext context, Vec3 point) {
-        LocalPlayer player = context.player().localPlayer();
+        Player player = context.player().player();
         Vec3 here = player.position();
         Vec3 delta = point.subtract(here);
         if (delta.length() <= REACHED) return true;
         double flat = Math.hypot(delta.x, delta.z);
         float yaw = flat < 1.0E-3 ? player.getYRot() : (float) Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90;
         float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, Math.max(flat, 1.0E-3)));
-        long tick = context.player().clientTick();
+        long tick = context.player().gameTick();
         PlayerInput input = context.player().input();
         input.requestLook(yaw, pitch, tick);
         // 水平方向靠朝向往前游；竖直方向要上按跳、要下按潜行，差得不多就都不按。

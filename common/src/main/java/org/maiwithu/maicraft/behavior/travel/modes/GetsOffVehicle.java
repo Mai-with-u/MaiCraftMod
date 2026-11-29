@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.modes;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -39,7 +39,7 @@ public final class GetsOffVehicle implements Action {
     private final class Holding implements Action {
         @Override
         public ActionStatus tick(TickContext context) {
-            LocalPlayer me = context.player().localPlayer();
+            Player me = context.player().player();
             Off off = decide(me.isPassenger(), ticks);
             if (off == Off.DONE) {
                 halt(context, me);
@@ -67,7 +67,7 @@ public final class GetsOffVehicle implements Action {
         }
 
         // 松开身体：前进、平移都停，人站住。
-        private void halt(TickContext context, LocalPlayer self) {
+        private void halt(TickContext context, Player self) {
             if (context.player().input() != null && self != null) {
                 context.player().input().halt(self);
             }

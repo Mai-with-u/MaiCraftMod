@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityType;
@@ -102,7 +102,7 @@ final class MinecartRide implements TravelLeg {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext context = services.context().get();
-        LocalPlayer player = context == null ? null : context.localPlayer();
+        Player player = context == null ? null : context.player();
         BlockPos feet = services.world().feet();
         if (context == null || player == null || feet == null) {
             return failed(Problem.Kind.INTERNAL_ERROR, "角色不在世界里，坐不了矿车", null);
@@ -152,7 +152,7 @@ final class MinecartRide implements TravelLeg {
     // 备车：已经坐在矿车里（非它不可的那种）直接去坐；先看轨道旁停着的空车——
     // 世界记忆里记过上次留在哪的也查，到现场核实还在、没人坐就用它，不用消耗身上的；
     // 没有停着的才把身上的换到主手准备放；两样都没有如实失败，不现合成。
-    private ActionStatus cart(LocalPlayer player) {
+    private ActionStatus cart(Player player) {
         if (ridingCart(player) != null) return next(Step.RIDE);
         Optional<AbstractMinecart> parked = MinecartMode.usableParkedCart(services.context().get(), startCell,
                 services.memory());
@@ -172,7 +172,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 走到车旁：已经够得着车（或够得着要放车的起点轨道）就不走，否则走过去。
-    private ActionStatus walkToCart(PlayerContext context, LocalPlayer player) {
+    private ActionStatus walkToCart(PlayerContext context, Player player) {
         AbstractMinecart cart = findCart(context);
         if (cart == null && cartId != null) {
             return failed(Problem.Kind.TARGET_GONE, "要坐的那辆矿车不见了", null);
@@ -189,7 +189,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 放车：对着起点轨道格右键，以轨道旁恰好新出现一辆普通矿车为准（同时冒出两辆说不清是哪辆，按没放上算）。
-    private ActionStatus place(PlayerContext context, LocalPlayer player) {
+    private ActionStatus place(PlayerContext context, Player player) {
         if (cartId != null) return next(Step.PUSH);
         Set<UUID> before = new HashSet<>();
         for (AbstractMinecart cart : nearbyCarts(context, startCell, 2.0)) before.add(cart.getUUID());
@@ -222,7 +222,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 起点是通电的动力铁轨就直接去坐；不是就从后面推一下：绕到车尾朝线路方向顶，车动了一格就去坐。
-    private ActionStatus push(PlayerContext context, LocalPlayer player) {
+    private ActionStatus push(PlayerContext context, Player player) {
         AbstractMinecart cart = findCart(context);
         if (cart == null) return failed(Problem.Kind.TARGET_GONE, "要坐的那辆矿车不见了", null);
         if (services.world().stateAt(startCell).map(RailLine::powered).orElse(false)) return next(Step.BOARD);
@@ -248,13 +248,13 @@ final class MinecartRide implements TravelLeg {
         }
         lookAt(context, player, cart.getBoundingBox().getCenter().add(direction.scale(2)));
         context.input().applyMovement(new PlayerInput.Movement(1.0f, 0.0f, false, false, false),
-                context.clientTick());
+                context.gameTick());
         return ActionStatus.running();
     }
 
     // 坐上去：走近、对准、右键，以人真是这辆车的乘客为准（收在玩家行为层共有的那份"成为乘客"里）；
     // 车自己溜远了（推过头）如实放弃。
-    private ActionStatus board(PlayerContext context, LocalPlayer player) {
+    private ActionStatus board(PlayerContext context, Player player) {
         AbstractMinecart cart = findCart(context);
         if (cart == null) return failed(Problem.Kind.TARGET_GONE, "要坐的那辆矿车不见了", null);
         if (ridingCart(player) == cart) return next(Step.RIDE);
@@ -269,7 +269,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 坐着：每刻看车到了哪，离目的地最近的那格记下来；车几乎不动半秒就是到站（或半路停了），去下车。
-    private ActionStatus ride(PlayerContext context, LocalPlayer player) {
+    private ActionStatus ride(PlayerContext context, Player player) {
         halt(context);
         AbstractMinecart cart = ridingCart(player);
         if (cart == null) {
@@ -300,7 +300,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 下车：交给共有的那一份——按住潜行直到真的不坐在车上，两秒下不来如实失败。
-    private ActionStatus alight(PlayerContext context, LocalPlayer player) {
+    private ActionStatus alight(PlayerContext context, Player player) {
         if (!player.isPassenger()) {
             halt(context);
             return next(Step.SETTLE);
@@ -310,7 +310,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 站稳收尾：脚下半秒没动算站稳；车留下的位置记进世界记忆，交还行程从这儿接着走。
-    private ActionStatus settle(PlayerContext context, LocalPlayer player, BlockPos feet) {
+    private ActionStatus settle(PlayerContext context, Player player, BlockPos feet) {
         settleTicks++;
         still = feet.equals(lastFeet) ? still + 1 : 0;
         lastFeet = feet;
@@ -344,7 +344,7 @@ final class MinecartRide implements TravelLeg {
     }
 
     private void halt(PlayerContext context) {
-        if (context.input() != null) context.input().halt(context.localPlayer());
+        if (context.input() != null) context.input().halt(context.player());
     }
 
     /** 认车：按编号在起点附近找。 */
@@ -357,12 +357,12 @@ final class MinecartRide implements TravelLeg {
     }
 
     private static List<AbstractMinecart> nearbyCarts(PlayerContext context, BlockPos cell, double range) {
-        if (context == null || context.level() == null) return List.of();
-        return context.level().getEntitiesOfClass(AbstractMinecart.class, new AABB(cell).inflate(range));
+        if (context == null || context.gameLevel() == null) return List.of();
+        return context.gameLevel().getEntitiesOfClass(AbstractMinecart.class, new AABB(cell).inflate(range));
     }
 
     /** 人此刻坐着的普通矿车；没坐在矿车里给空。 */
-    private static AbstractMinecart ridingCart(LocalPlayer player) {
+    private static AbstractMinecart ridingCart(Player player) {
         return player.getVehicle() instanceof AbstractMinecart cart && cart.getType() == EntityType.MINECART
                 ? cart : null;
     }
@@ -398,12 +398,12 @@ final class MinecartRide implements TravelLeg {
     }
 
     // 转头看一点：让视线对准要右键的车或要顶的方向。
-    private static void lookAt(PlayerContext context, LocalPlayer player, Vec3 point) {
+    private static void lookAt(PlayerContext context, Player player, Vec3 point) {
         Vec3 delta = point.subtract(player.getEyePosition());
         double flat = Math.hypot(delta.x, delta.z);
         float yaw = flat < 0.001 ? player.getYRot() : (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90);
         float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, flat));
-        context.input().requestLook(yaw, pitch, context.clientTick());
+        context.input().requestLook(yaw, pitch, context.gameTick());
     }
 
     private static ActionStatus failed(Problem.Kind kind, String message, String suggestion) {
@@ -425,8 +425,8 @@ final class MinecartRide implements TravelLeg {
     // 让给生存需求：手上的动作收掉、松开按键；回来从这一步重新开始（车停着等，人挪了按现场再看）。
     @Override public void pause() {
         PlayerContext context = services.context().get();
-        if (context != null && context.input() != null && context.localPlayer() != null) {
-            context.input().halt(context.localPlayer());
+        if (context != null && context.input() != null && context.player() != null) {
+            context.input().halt(context.player());
         }
         dropCurrent();
     }

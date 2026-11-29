@@ -207,7 +207,7 @@ final class FetchesFood implements Action {
     // 估得慢时记一行，带上这一刻的空气：饿了找吃的估算卡住主线程时，水下的角色换不了气。
     private static void logSlowEstimate(String kind, long millis, TickContext context) {
         if (millis <= SLOW_ESTIMATE_MILLIS) return;
-        var player = context.player() == null ? null : context.player().localPlayer();
+        var player = context.player() == null ? null : context.player().player();
         String air = player == null ? "不知道" : player.getAirSupply() + "/" + player.getMaxAirSupply();
         LOG.info("[弄吃的] 估 {} 用了 {} 毫秒，这一刻空气 {}", kind, millis, air);
     }

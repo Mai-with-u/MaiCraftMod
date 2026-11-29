@@ -158,7 +158,7 @@ public final class BreathTask extends PhasedTask<BreathTask.Phase> {
         }
         PlayerContext player = context.player();
         PlayerInput input = player.input();
-        long tick = player.clientTick();
+        long tick = player.gameTick();
         // 按住跳跃：水下就往上游，到了水面就踩着水不沉下去。指令每刻续发，被打断的那几刻没续，输入自动松开。
         input.applyMovement(new PlayerInput.Movement(0.0f, 0.0f, true, false, false), tick);
         if (situation.headInWater()) {

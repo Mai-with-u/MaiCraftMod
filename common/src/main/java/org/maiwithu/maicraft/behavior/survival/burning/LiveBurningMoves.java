@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -61,7 +61,7 @@ public final class LiveBurningMoves implements BurningTask.Moves {
     @Override
     public List<BlockPos> lavaExits(TickContext context) {
         Level level = level(context);
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (level == null || self == null) return List.of();
         return LavaExits.find(new LevelCells(level), self.blockPosition(), LavaExits.NEAR);
     }
@@ -69,7 +69,7 @@ public final class LiveBurningMoves implements BurningTask.Moves {
     @Override
     public Optional<BlockPos> farShore(TickContext context) {
         Level level = level(context);
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (level == null || self == null) return Optional.empty();
         return LavaExits.find(new LevelCells(level), self.blockPosition(), LavaExits.FAR).stream().findFirst();
     }
@@ -79,12 +79,12 @@ public final class LiveBurningMoves implements BurningTask.Moves {
     @Override
     public double steer(TickContext context, BlockPos cell, boolean jump) {
         PlayerContext player = context.player();
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null || player.input() == null) return Double.MAX_VALUE;
         double dx = cell.getX() + 0.5 - self.getX();
         double dz = cell.getZ() + 0.5 - self.getZ();
         double flat = Math.hypot(dx, dz);
-        long tick = player.clientTick();
+        long tick = player.gameTick();
         PlayerInput input = player.input();
         if (flat > 0.2) input.requestLook((float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f, self.getXRot(), tick);
         input.applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), self.getYRot(), tick);
@@ -100,7 +100,7 @@ public final class LiveBurningMoves implements BurningTask.Moves {
     @Override
     public BurningTask.Foothold foothold(TickContext context) {
         Level level = level(context);
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (level == null || self == null) return new BurningTask.Foothold.Unavailable("这一刻掌握不到角色");
         if (blockChanges.get() == Permissions.BlockChanges.NONE) {
             return new BurningTask.Foothold.Unavailable("主目标的许可不让动方块（change_blocks=none）");
@@ -130,12 +130,12 @@ public final class LiveBurningMoves implements BurningTask.Moves {
         return supports;
     }
 
-    private static LocalPlayer self(TickContext context) {
-        return context.player() == null ? null : context.player().localPlayer();
+    private static Player self(TickContext context) {
+        return context.player() == null ? null : context.player().player();
     }
 
     private static Level level(TickContext context) {
-        return context.player() == null ? null : context.player().level();
+        return context.player() == null ? null : context.player().gameLevel();
     }
 
     /** 喝一瓶药：先把那一格换到主手，再按住使用直到主手那瓶变了（喝完变成空瓶）；换完手主手不是它就如实失败。 */
@@ -159,7 +159,7 @@ public final class LiveBurningMoves implements BurningTask.Moves {
                 moving = null;
             }
             if (drinking != null) return drinking.tick(context);
-            LocalPlayer self = self(context);
+            Player self = self(context);
             if (self == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，喝不了药"));
             }

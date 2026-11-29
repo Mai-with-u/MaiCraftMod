@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.survival.hunger;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.game.player.BackpackView;
@@ -30,7 +30,7 @@ public final class LiveHungerView implements HungerNeed.ReadsFacts {
 
     @Override
     public HungerNeed.Facts read(TickContext context) {
-        LocalPlayer self = self(context);
+        Player self = self(context);
         if (self == null) {
             return null;
         }
@@ -56,7 +56,7 @@ public final class LiveHungerView implements HungerNeed.ReadsFacts {
         return new HungerNeed.Facts(food, food <= 0, smallest, injured, badlyHurt, bestJunk);
     }
 
-    private static LocalPlayer self(TickContext context) {
-        return context.player() == null ? null : context.player().localPlayer();
+    private static Player self(TickContext context) {
+        return context.player() == null ? null : context.player().player();
     }
 }

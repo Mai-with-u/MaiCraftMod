@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.Direction;
@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.navigation.GroundSteering;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
@@ -63,7 +63,7 @@ public final class WalksIntoPortal implements Action {
                     "角色的输入入口不在，直走不了"));
         }
         PlayerInput input = current.input();
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         if (world.touchesPortal(portalBlock, portalCells)) {
             // 身体进了门格：停住站在门里，维度交接由任务等。
             input.halt(player);
@@ -91,7 +91,7 @@ public final class WalksIntoPortal implements Action {
 
     // 朝地上一点挪：朝着目标按键、离得近按得轻、前面是岩浆或火就停下不迈（要进的门本身不算）。
     // 实机 10-15 下界门口原先按"镜头朝哪就往前走"，转身那几秒一路往西走进岩浆湖烧死。
-    private ActionStatus walkToward(PlayerContext current, LocalPlayer player, Vec3 target, boolean jump) {
+    private ActionStatus walkToward(PlayerContext current, Player player, Vec3 target, boolean jump) {
         double dx = target.x - player.getX();
         double dz = target.z - player.getZ();
         if (GroundSteering.hazardAhead(player.level(), player.position(), dx, dz, state -> state.is(portalBlock))) {
@@ -101,12 +101,12 @@ public final class WalksIntoPortal implements Action {
         // 按键交给角色输入要用本刻的客户端刻号，不是世界时间：原先传世界时间，直走进门第一刻就内部错误
         // "input request is not for the active tick"，实机 10-14 三次都进不了下界。
         current.input().applySteering(yaw -> GroundSteering.keys(dx, dz, yaw, jump), player.getYRot(),
-                current.clientTick());
+                current.gameTick());
         return ActionStatus.running();
     }
 
     // 门正前方那一格的中心（脚的高度）：竖着的下界门按门面朝向，取角色这一侧；平躺的门（末地门）没有正前方。
-    private Vec3 frontOf(LocalPlayer player) {
+    private Vec3 frontOf(Player player) {
         if (player == null) return null;
         BlockState state = player.level().getBlockState(entrance);
         if (!state.hasProperty(BlockStateProperties.HORIZONTAL_AXIS)) return null;
@@ -130,7 +130,7 @@ public final class WalksIntoPortal implements Action {
     private void releaseControls() {
         PlayerContext current = context.get();
         if (current != null && current.input() != null) {
-            current.input().halt(current.localPlayer());
+            current.input().halt(current.player());
         }
     }
 
@@ -149,7 +149,7 @@ public final class WalksIntoPortal implements Action {
     }
 
     /** 身体有没有沾着门格：脚位或头位这一刻还是活的门方块。生产读端与动作共用。 */
-    static boolean touchesPortal(ClientLevel level, BlockPos feet, Set<Long> portalCells, Block portalBlock) {
+    static boolean touchesPortal(Level level, BlockPos feet, Set<Long> portalCells, Block portalBlock) {
         for (BlockPos cell : new BlockPos[]{feet, feet.above()}) {
             if (portalCells.contains(cell.asLong()) && PortalFinder.alive(level, cell, portalBlock)) {
                 return true;

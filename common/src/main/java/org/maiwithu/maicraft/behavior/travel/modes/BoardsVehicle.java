@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.travel.modes;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 
@@ -97,7 +97,7 @@ public final class BoardsVehicle implements Action {
     // 够不够得着按眼睛到它碰撞箱的距离在实体交互距离以内（留半格余量）。
     private static ReadsBoarding liveReads(Entity vehicle, Predicate<Entity> freeSeat) {
         return context -> {
-            LocalPlayer me = context.player().localPlayer();
+            Player me = context.player().player();
             double reach = InteractionRange.entityReach(me) - 0.5;
             return new Sighting(me.getVehicle() == vehicle, vehicle.isRemoved(),
                     freeSeat == null || freeSeat.test(vehicle),
@@ -173,7 +173,7 @@ public final class BoardsVehicle implements Action {
                 closeWalk();
                 sneakReleaseWaited++;
                 // 本刻把潜行键从角色输入里松开；按键状态要到这一刻收尾才写进角色，下一刻决定时再看它真的松没松。
-                context.player().input().applyMovement(PlayerInput.Movement.STOPPED, context.player().clientTick());
+                context.player().input().applyMovement(PlayerInput.Movement.STOPPED, context.player().gameTick());
                 yield ActionStatus.running();
             }
             case KEEP_CLICKING -> tickClick(context);

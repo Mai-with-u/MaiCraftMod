@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,7 +32,7 @@ public final class LiveCeilingDigs implements BreathTask.DigsCeiling {
 
     @Override
     public Optional<BlockBreaking> dig(TickContext context, BlockPos ceiling) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         if (level == null || level.getBlockState(ceiling).getDestroySpeed(level, ceiling) < 0) return Optional.empty();
         BlockBreaking digging = diggings.get();
         digging.aimAt(ceiling);
@@ -41,12 +41,12 @@ public final class LiveCeilingDigs implements BreathTask.DigsCeiling {
 
     @Override
     public boolean belongsToSomeone(TickContext context, BlockPos ceiling) {
-        ClientLevel level = context.player() == null ? null : context.player().level();
+        Level level = context.player() == null ? null : context.player().gameLevel();
         return level != null && !mayDig(level, ceiling, protection.get());
     }
 
     /** 这一格挖不挖得：挖得动、而且不是别人的东西（保护判断拿不到时按受保护）。 */
-    static boolean mayDig(ClientLevel level, BlockPos cell, Protection rules) {
+    static boolean mayDig(Level level, BlockPos cell, Protection rules) {
         BlockState state = level.getBlockState(cell);
         if (state.getDestroySpeed(level, cell) < 0 || rules == null) return false;
         String dimension = level.dimension().location().toString();

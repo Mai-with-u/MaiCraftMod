@@ -113,11 +113,11 @@ final class BoatCrossingLeg implements TravelLeg {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext live = services.context().get();
-        if (live == null || live.localPlayer() == null) {
+        if (live == null || live.player() == null) {
             return failed("角色不在世界里，划不了船", Problem.Kind.INTERNAL_ERROR, null);
         }
-        if (lastTick == live.clientTick()) return ActionStatus.running();
-        lastTick = live.clientTick();
+        if (lastTick == live.gameTick()) return ActionStatus.running();
+        lastTick = live.gameTick();
         if (live.input().humanTookOver()) {
             releaseKeys(live);
             return failed("划船途中人接回了角色，这一段停下", Problem.Kind.STUCK, null);
@@ -131,13 +131,13 @@ final class BoatCrossingLeg implements TravelLeg {
         // 手上那一下要先收尾（走路跳在半空）就先推进它到落地站稳，再收掉它停下。放船等确认的那一下等完再停；
         // 正好这一刻已经坐进船里的，照划船时被叫停的样子在水面停下。
         if (stopRequested && !boatPlacement.awaitingConfirmation() && step != Step.ROW && step != Step.DISMOUNT && step != Step.SETTLE
-                && !(live.localPlayer().getVehicle() instanceof Boat)) {
+                && !(live.player().getVehicle() instanceof Boat)) {
             if (current != null && !current.stoppedSafely()) {
                 current.tick(context);
                 return ActionStatus.running();
             }
             dropCurrent();
-            return failed("按要求停下，停在 " + live.localPlayer().blockPosition().toShortString() + "，还没坐上船",
+            return failed("按要求停下，停在 " + live.player().blockPosition().toShortString() + "，还没坐上船",
                     Problem.Kind.STUCK, null);
         }
         // 手上没有动作：按步骤起下一步；走到那一步先看停稳的运行能不能从原地接着走。
@@ -171,7 +171,7 @@ final class BoatCrossingLeg implements TravelLeg {
 
     // 备船：已经坐在原版船里（上一段没划完接着划）直接去划；岸边停着的船走过去坐；身上有船换到主手去放。
     private ActionStatus prep(PlayerContext live) {
-        if (live.localPlayer().getVehicle() instanceof Boat riding) {
+        if (live.player().getVehicle() instanceof Boat riding) {
             boatId = riding.getUUID();
             return startRowing();
         }
@@ -252,7 +252,7 @@ final class BoatCrossingLeg implements TravelLeg {
     // 附近恰好新出现一条普通船才算放成了。
     private ActionStatus place(PlayerContext live) {
         step = Step.PLACE;
-        var player = live.localPlayer();
+        var player = live.player();
         // 走到岸边这一路，寻路引擎垫路、挖路会切快捷栏、把备好的船顶回背包，到了岸边手上拿的是圆石：
         // 放船前先看主手是不是船，不是就再换一次手；船已经不在身上了如实说，不拿着别的东西对水面右键等一个不会来的确认。
         if (!BoatCrossing.isBoatItem(mainHandItemId(live))) {
@@ -275,7 +275,7 @@ final class BoatCrossingLeg implements TravelLeg {
         Vec3 eye = player.getEyePosition();
         if (eye.distanceTo(aim) > InteractionRange.blockReach(player)) return ActionStatus.running();
         // 准星得正落在那格水面上：没对准下一刻接着转，不出手。
-        var hit = live.level().clip(new ClipContext(eye, eye.add(player.getViewVector(1)
+        var hit = live.gameLevel().clip(new ClipContext(eye, eye.add(player.getViewVector(1)
                 .scale(InteractionRange.blockReach(player))), ClipContext.Block.OUTLINE, ClipContext.Fluid.ANY, player));
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(plan.launchWater())) {
             return ActionStatus.running();
@@ -286,7 +286,7 @@ final class BoatCrossingLeg implements TravelLeg {
         }
         if (!live.canInteractThisTick()) return ActionStatus.running();
         boatsBefore = new HashSet<>();
-        for (Boat boat : live.level().getEntitiesOfClass(Boat.class, new AABB(plan.launchWater()).inflate(2))) {
+        for (Boat boat : live.gameLevel().getEntitiesOfClass(Boat.class, new AABB(plan.launchWater()).inflate(2))) {
             boatsBefore.add(boat.getUUID());
         }
         PendingInteraction submitted = boatPlacement.submit(live, c -> c.interactionSender().useItem(c,
@@ -301,7 +301,7 @@ final class BoatCrossingLeg implements TravelLeg {
     // 放下去的船：放的位置附近恰好新出现一条普通船就是它；同时冒出两条说不清是哪条，按对不上收场。
     private InteractionConfirmation.Verdict observePlacement(PlayerContext live) {
         List<UUID> fresh = new ArrayList<>();
-        for (Boat boat : live.level().getEntitiesOfClass(Boat.class, new AABB(plan.launchWater()).inflate(0.5))) {
+        for (Boat boat : live.gameLevel().getEntitiesOfClass(Boat.class, new AABB(plan.launchWater()).inflate(0.5))) {
             if (!boatsBefore.contains(boat.getUUID())) fresh.add(boat.getUUID());
         }
         if (fresh.size() != 1) {
@@ -316,14 +316,14 @@ final class BoatCrossingLeg implements TravelLeg {
     // 以角色真是这条船的乘客为准，连点几次没坐上如实放弃。
     private ActionStatus mount(PlayerContext live) {
         step = Step.MOUNT;
-        var player = live.localPlayer();
+        var player = live.player();
         // 已经坐在这条船上（上一段没下船、或刚才坐上了）：直接开划。
         if (player.getVehicle() instanceof Boat riding && riding.getUUID().equals(boatId)) {
             return startRowing();
         }
         Boat boat = findBoat(live);
         if (boat == null && boatId == null && plan.existingBoat() != null) {
-            for (Boat nearby : live.level().getEntitiesOfClass(Boat.class,
+            for (Boat nearby : live.gameLevel().getEntitiesOfClass(Boat.class,
                     new AABB(plan.existingBoat()).inflate(3))) {
                 if (nearby.isAlive() && nearby.getPassengers().isEmpty()) {
                     boatId = nearby.getUUID();
@@ -356,7 +356,7 @@ final class BoatCrossingLeg implements TravelLeg {
 
     // 划：船没了、人不在船里都如实失败；靠岸点到了就贴岸下船。
     private ActionStatus row(PlayerContext live) {
-        var player = live.localPlayer();
+        var player = live.player();
         Boat boat = findBoat(live);
         if (boat == null) {
             releaseKeys(live);
@@ -391,14 +391,14 @@ final class BoatCrossingLeg implements TravelLeg {
         boolean blocked = BoatSteering.obstacleAhead(reader(), boatPos, boat.getYRot(), distance);
         // 观察窗结算：这一窗离靠岸点没比记过的最好成绩真近四分之三格算没前进，
         // 倒退再划回来的来回蹭动攒不出新纪录，连着几个窗没前进就换靠岸点。
-        if (live.clientTick() - windowStart >= BoatSteering.WINDOW_TICKS) {
+        if (live.gameTick() - windowStart >= BoatSteering.WINDOW_TICKS) {
             if (BoatSteering.approachingLanding(distance, bestDistance)) {
                 bestDistance = distance;
                 stalledWindows = 0;
             } else {
                 stalledWindows++;
             }
-            windowStart = live.clientTick();
+            windowStart = live.gameTick();
         }
         BoatSteering.Decision decision = BoatSteering.decide(error, blocked,
                 new BoatSteering.Pace(stalledWindows, reverseTicksLeft));
@@ -412,20 +412,20 @@ final class BoatCrossingLeg implements TravelLeg {
             stalledWindows = 0;
             reverseTicksLeft = 0;
             bestDistance = -1;
-            windowStart = live.clientTick();
+            windowStart = live.gameTick();
             return ActionStatus.progressed();
         }
         if (blocked && reverseTicksLeft == 0) reverseTicksLeft = BoatSteering.REVERSE_TICKS;
         if (reverseTicksLeft > 0) reverseTicksLeft--;
         look(live, target, false);
         live.input().applyMovement(new PlayerInput.Movement(decision.forward(), decision.strafe(),
-                false, false, false), live.clientTick());
+                false, false, false), live.gameTick());
         return ActionStatus.running();
     }
 
     // 下船：交给共有的那份"下车"——贴岸按住潜行，真的不坐在船上了再看脚下站不站得住；船留在水里不收。
     private ActionStatus dismount(PlayerContext live) {
-        var player = live.localPlayer();
+        var player = live.player();
         if (player.isPassenger()) {
             if (current == null) {
                 current = new GetsOffVehicle(services.sneaks());
@@ -453,7 +453,7 @@ final class BoatCrossingLeg implements TravelLeg {
 
     // 上岸站稳：脚下半秒没动这段就算完成，交还行程从岸上接着走。
     private ActionStatus settleDown(PlayerContext live) {
-        BlockPos feet = live.localPlayer().blockPosition();
+        BlockPos feet = live.player().blockPosition();
         still = feet.equals(lastFeet) ? still + 1 : 0;
         lastFeet = feet;
         return still >= STILL_TICKS ? ActionStatus.done() : ActionStatus.running();
@@ -481,8 +481,8 @@ final class BoatCrossingLeg implements TravelLeg {
 
     private Boat findBoat(PlayerContext live) {
         if (boatId == null) return null;
-        for (Boat boat : live.level().getEntitiesOfClass(Boat.class,
-                live.localPlayer().getBoundingBox().inflate(32))) {
+        for (Boat boat : live.gameLevel().getEntitiesOfClass(Boat.class,
+                live.player().getBoundingBox().inflate(32))) {
             if (boatId.equals(boat.getUUID())) return boat;
         }
         return null;
@@ -518,7 +518,7 @@ final class BoatCrossingLeg implements TravelLeg {
 
     /** 主手上此刻拿的物品 id；读不到给 "minecraft:air"。 */
     private String mainHandItemId(PlayerContext live) {
-        var stack = live.localPlayer().getMainHandItem();
+        var stack = live.player().getMainHandItem();
         if (stack == null || stack.isEmpty()) return "minecraft:air";
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
@@ -530,18 +530,18 @@ final class BoatCrossingLeg implements TravelLeg {
 
     // 转头看向一点：平滑地转，不打断身体。
     private static void look(PlayerContext live, Vec3 point, boolean urgent) {
-        var player = live.localPlayer();
+        var player = live.player();
         Vec3 delta = point.subtract(player.getEyePosition());
         double flat = Math.hypot(delta.x, delta.z);
         float yaw = flat < .001 ? player.getYRot() : (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90);
         float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, flat));
-        if (urgent) live.input().requestImmediateLook(yaw, pitch, live.clientTick());
-        else live.input().requestLook(yaw, pitch, live.clientTick());
+        if (urgent) live.input().requestImmediateLook(yaw, pitch, live.gameTick());
+        else live.input().requestLook(yaw, pitch, live.gameTick());
     }
 
     // 松开身体：船上的前进与平移都停，船自己滑行减速。
     private void releaseKeys(PlayerContext live) {
-        live.input().applyMovement(PlayerInput.Movement.STOPPED, live.clientTick());
+        live.input().applyMovement(PlayerInput.Movement.STOPPED, live.gameTick());
     }
 
     private ActionStatus failed(String message, Problem.Kind kind, String suggestion) {
@@ -551,7 +551,7 @@ final class BoatCrossingLeg implements TravelLeg {
 
     private void releaseKeysIfPossible() {
         PlayerContext live = services.context().get();
-        if (live != null && live.localPlayer() != null) releaseKeys(live);
+        if (live != null && live.player() != null) releaseKeys(live);
     }
 
     // 松手收掉手上的动作；走到运行留在 walk 里，停稳了还能从原地接着走，这一段整个结束时才一并收掉。
@@ -604,8 +604,8 @@ final class BoatCrossingLeg implements TravelLeg {
         } else {
             text.append("还没划到岸");
             PlayerContext live = services.context().get();
-            if (live != null && live.localPlayer() != null) {
-                text.append("，人在 ").append(live.localPlayer().blockPosition().toShortString());
+            if (live != null && live.player() != null) {
+                text.append("，人在 ").append(live.player().blockPosition().toShortString());
             }
         }
         return text.toString();

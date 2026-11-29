@@ -278,15 +278,15 @@ public final class BoatCrossing implements TravelMode {
     /** 人此刻正坐在原版船里吗（普通船或运输船）；读不到角色给假。 */
     private boolean ridingVanillaBoat() {
         PlayerContext context = services.context().get();
-        return context != null && context.localPlayer() != null
-                && context.localPlayer().getVehicle() instanceof Boat;
+        return context != null && context.player() != null
+                && context.player().getVehicle() instanceof Boat;
     }
 
     /** 附近没人坐的船：位置最近的先给；读不到现场给空。 */
     static Optional<BlockPos> nearestFreeBoat(PlayerContext context, BlockPos from) {
-        if (context == null || context.localPlayer() == null) return Optional.empty();
+        if (context == null || context.player() == null) return Optional.empty();
         Boat best = null;
-        for (Boat boat : context.level().getEntitiesOfClass(Boat.class,
+        for (Boat boat : context.gameLevel().getEntitiesOfClass(Boat.class,
                 new AABB(from.getX() - BOAT_SEARCH_DISTANCE, from.getY() - 16, from.getZ() - BOAT_SEARCH_DISTANCE,
                         from.getX() + BOAT_SEARCH_DISTANCE, from.getY() + 16, from.getZ() + BOAT_SEARCH_DISTANCE))) {
             if (!boat.isAlive() || !boat.getPassengers().isEmpty()) continue;

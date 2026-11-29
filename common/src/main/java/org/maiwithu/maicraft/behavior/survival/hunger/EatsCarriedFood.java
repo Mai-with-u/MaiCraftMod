@@ -158,11 +158,11 @@ public final class EatsCarriedFood implements EatSoonTask.FoodMoves {
 
         private ActionStatus startBite(TickContext context) {
             PlayerContext player = context.player();
-            if (player == null || player.localPlayer() == null) {
+            if (player == null || player.player() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME,
                         "这一刻掌握不到角色，吃不了一口", null));
             }
-            ItemStack held = player.localPlayer().getMainHandItem();
+            ItemStack held = player.player().getMainHandItem();
             String heldId = held.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
             // 主手已经是这件食物就直接按住；换过一次手还不是它就不再反复赌，如实失败。
             if (!heldId.equals(food)) {

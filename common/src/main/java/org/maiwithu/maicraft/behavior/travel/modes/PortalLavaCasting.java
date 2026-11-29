@@ -735,7 +735,7 @@ final class PortalLavaCasting extends PhasedTask<PortalLavaCasting.Phase> {
 
     /** 舀与倒回的确认：主手变成这种桶。 */
     private static InteractionConfirmation handBecomes(Item bucket) {
-        return context -> context.localPlayer().getMainHandItem().is(bucket)
+        return context -> context.player().getMainHandItem().is(bucket)
                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
     }
 

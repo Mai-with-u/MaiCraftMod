@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.survival;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 
@@ -25,7 +25,7 @@ public final class LiveSuicideWayOut implements SuicideWayOut {
     // 读不到角色（不在世界、人接管中）就不提：说不清此刻是什么模式。
     @Override public Optional<String> line() {
         PlayerContext current = context.get();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         if (player == null) return Optional.empty();
         return SuicideWayOut.line(keepInventory.read(), player.isCreative(), player.isSpectator(),
                 player.level().getLevelData().isHardcore());

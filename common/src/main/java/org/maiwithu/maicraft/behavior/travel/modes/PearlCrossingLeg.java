@@ -291,8 +291,8 @@ final class PearlCrossingLeg implements TravelLeg {
 
     private ItemStack mainHand() {
         PlayerContext context = services.context().get();
-        return context == null || context.localPlayer() == null ? ItemStack.EMPTY
-                : context.localPlayer().getMainHandItem().copy();
+        return context == null || context.player() == null ? ItemStack.EMPTY
+                : context.player().getMainHandItem().copy();
     }
 
     private static ActionStatus failed(Problem.Kind kind, String message, String suggestion) {

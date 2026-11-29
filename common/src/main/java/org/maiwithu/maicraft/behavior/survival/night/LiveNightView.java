@@ -5,8 +5,8 @@ import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 import org.maiwithu.maicraft.behavior.combat.WeaponChoice;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LightLayer;
 
@@ -43,8 +43,8 @@ public final class LiveNightView implements NightfallNeed.ReadsNight {
     @Override
     public NightfallNeed.Facts read(TickContext context) {
         var player = context.player();
-        ClientLevel level = player == null ? null : player.level();
-        LocalPlayer self = player == null ? null : player.localPlayer();
+        Level level = player == null ? null : player.level();
+        Player self = player == null ? null : player.player();
         if (level == null || self == null) {
             return null;
         }

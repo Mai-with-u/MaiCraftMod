@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,12 +46,12 @@ public final class ClientTravelWorldView implements TravelWorldView {
     @Override
     public WorldPosition currentSpot() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return null;
         }
         // 脚位和寻路引擎同一个口径：站在床、下半台阶、灵魂沙上算上面那一格。规划时判站到没有、每段停在哪
         // （legs 的 to）和走路段报的到达位置都按它，不会一个写床那一格、一个写床上面那一格。
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         BlockPos feet = BlockPassability.playerFeet(player.level(), player.getX(), player.getY(), player.getZ());
         return new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), player.level().dimension().location().toString());
     }
@@ -59,18 +59,18 @@ public final class ClientTravelWorldView implements TravelWorldView {
     @Override
     public boolean standable(int x, int y, int z) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return true;
+        if (current == null || current.gameLevel() == null) return true;
         BlockPos feet = new BlockPos(x, y, z);
-        if (!current.level().isLoaded(feet)) return true;
-        return BlockPassability.isStandable(current.level(), feet);
+        if (!current.gameLevel().isLoaded(feet)) return true;
+        return BlockPassability.isStandable(current.gameLevel(), feet);
     }
 
     // 门、栅栏门那一格，楼梯、下半台阶那一格或它上面那一格，门口（门前门后那一格）：去这些地方要站准。
     @Override
     public boolean doorwayOrStep(BlockPos cell) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return false;
-        return doorwayOrStep(current.level(), current.level()::isLoaded, cell);
+        if (current == null || current.gameLevel() == null) return false;
+        return doorwayOrStep(current.gameLevel(), current.gameLevel()::isLoaded, cell);
     }
 
     /**
@@ -119,12 +119,12 @@ public final class ClientTravelWorldView implements TravelWorldView {
     @Override
     public List<HazardCell> hazardsNear(BlockPos center, int radius) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return List.of();
+        if (current == null || current.gameLevel() == null) return List.of();
         List<HazardCell> found = new ArrayList<>();
         for (BlockPos cell : BlockPos.betweenClosed(center.offset(-radius, -1, -radius), center.offset(radius, 1, radius))) {
-            if (!current.level().isLoaded(cell)) continue;
-            BlockState state = current.level().getBlockState(cell);
-            BlockPassability.whyNotStoodOn(current.level(), cell, state).ifPresent(why -> found.add(new HazardCell(
+            if (!current.gameLevel().isLoaded(cell)) continue;
+            BlockState state = current.gameLevel().getBlockState(cell);
+            BlockPassability.whyNotStoodOn(current.gameLevel(), cell, state).ifPresent(why -> found.add(new HazardCell(
                     cell.immutable(), BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), why)));
         }
         return found;
@@ -133,26 +133,26 @@ public final class ClientTravelWorldView implements TravelWorldView {
     @Override
     public boolean inWater() {
         PlayerContext current = context.get();
-        return current != null && current.localPlayer() != null
-                && current.localPlayer().isInWater();
+        return current != null && current.player() != null
+                && current.player().isInWater();
     }
 
     @Override
     public OptionalInt surfaceFeet(int x, int z) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) return OptionalInt.empty();
+        if (current == null || current.gameLevel() == null) return OptionalInt.empty();
         // 客户端世界的 hasChunkAt 永远答"加载着"，没加载的格读出来是空气；按逐列样本自己带 loaded 判。
-        ColumnSample sample = ClientExplorationWorld.sample(current.level(), x, z);
+        ColumnSample sample = ClientExplorationWorld.sample(current.gameLevel(), x, z);
         if (!sample.loaded()) return OptionalInt.empty();
         // 落点要在能站的干地上：水面列的顶格悬在水上、封顶建筑的顶格在屋顶，都不能只凭"顶上有方块"就当落点。
         // 挑法见 ColumnLanding：站不站得住按 BlockPassability 的干地事实判，头顶有没有遮挡按露天判断判。
         WorldPosition spot = currentSpot();
         int playerY = spot == null ? sample.topY() + 1 : spot.y();
         boolean underCover = spot != null && OpenSky.judge(
-                ClientExplorationWorld.sample(current.level(), spot.x(), spot.z()), spot.y())
+                ClientExplorationWorld.sample(current.gameLevel(), spot.x(), spot.z()), spot.y())
                 instanceof OpenSky.Verdict.Buried;
         return ColumnLanding.feet(sample,
-                y -> BlockPassability.isDryStandable(current.level(), new BlockPos(x, y, z)),
+                y -> BlockPassability.isDryStandable(current.gameLevel(), new BlockPos(x, y, z)),
                 playerY, underCover);
     }
 
@@ -160,13 +160,13 @@ public final class ClientTravelWorldView implements TravelWorldView {
     @Override
     public ColumnSample column(int x, int z) {
         PlayerContext current = context.get();
-        return ClientExplorationWorld.sample(current == null ? null : current.level(), x, z);
+        return ClientExplorationWorld.sample(current == null ? null : current.gameLevel(), x, z);
     }
 
     @Override
     public Target.Toward currentFacing() {
         PlayerContext current = context.get();
-        if (current == null || current.localPlayer() == null) {
+        if (current == null || current.player() == null) {
             return null;
         }
         // "往前"按角色朝哪边解析：闲着转头看东西时仍是站定的那个方向，LLM 读观察时的前方不变。

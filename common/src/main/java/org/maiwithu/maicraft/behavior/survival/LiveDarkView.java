@@ -39,11 +39,11 @@ public final class LiveDarkView implements DarknessNeed.ReadsDarkness {
 
     @Override public DarknessNeed.DarknessFacts read(TickContext context) {
         var player = context.player();
-        if (player == null || player.localPlayer() == null || player.backpack() == null) {
+        if (player == null || player.player() == null || player.backpack() == null) {
             return null;
         }
-        BlockPos feet = player.localPlayer().blockPosition();
-        BlockPos eye = BlockPos.containing(player.localPlayer().getEyePosition());
+        BlockPos feet = player.player().blockPosition();
+        BlockPos eye = BlockPos.containing(player.player().getEyePosition());
         OptionalInt atFeet = lights.blockLight(feet);
         OptionalInt atEye = lights.blockLight(eye);
         if (atFeet.isEmpty() && atEye.isEmpty()) {
@@ -62,7 +62,7 @@ public final class LiveDarkView implements DarknessNeed.ReadsDarkness {
         // 客户端只同步了含树叶的高度图，"忽略树叶"那张一直是空的（整列读成世界最底层）；从同步的那张往下补读。
         boolean onlyLeaves = player.level() != null
                 && ClientSurfaceHeight.motionBlockingNoLeaves(player.level(), feet.getX(), feet.getZ()) <= feet.getY();
-        ItemStack offhand = player.localPlayer().getOffhandItem();
+        ItemStack offhand = player.player().getOffhandItem();
         int offhandTorches = offhand.is(Items.TORCH) ? offhand.getCount() : 0;
         return new DarknessNeed.DarknessFacts(OptionalInt.of(darkest),
                 availableTorches(player.backpack(), offhandTorches, keeps) > 0, feet, sky, onlyLeaves);

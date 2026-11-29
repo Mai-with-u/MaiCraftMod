@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,7 +29,7 @@ public final class ClientDimensionWorld implements DimensionWorldView {
     private final PortalFinder portals;
     private final BlockScanService scans;
     /** 登记过扫描目标的世界与方块种类：换目标或换世界时重新登记。 */
-    private ClientLevel registeredLevel;
+    private Level registeredLevel;
     private Block registeredBlock;
 
     public ClientDimensionWorld(Supplier<PlayerContext> context, PortalFinder portals, BlockScanService scans) {
@@ -41,21 +41,21 @@ public final class ClientDimensionWorld implements DimensionWorldView {
     @Override
     public String currentDimension() {
         PlayerContext current = context.get();
-        return current == null || current.level() == null
-                ? null : current.level().dimension().location().toString();
+        return current == null || current.gameLevel() == null
+                ? null : current.gameLevel().dimension().location().toString();
     }
 
     @Override
     public BlockPos feet() {
         PlayerContext current = context.get();
-        return current == null || current.level() == null
-                ? null : current.localPlayer().blockPosition();
+        return current == null || current.gameLevel() == null
+                ? null : current.player().blockPosition();
     }
 
     @Override
     public PortalFinder.Round scanPortals(Block portalBlock, int searchDistance, Set<Long> attemptedCells) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return new PortalFinder.Round(List.of(), true);
         }
         return portals.scan(portalBlock, searchDistance, attemptedCells);
@@ -64,35 +64,35 @@ public final class ClientDimensionWorld implements DimensionWorldView {
     @Override
     public boolean portalAlive(Block portalBlock, BlockPos cell) {
         PlayerContext current = context.get();
-        return current != null && current.level() != null
-                && PortalFinder.alive(current.level(), cell, portalBlock);
+        return current != null && current.gameLevel() != null
+                && PortalFinder.alive(current.gameLevel(), cell, portalBlock);
     }
 
     @Override
     public boolean touchesPortal(Block portalBlock, Set<Long> portalCells) {
         PlayerContext current = context.get();
-        return current != null && current.level() != null
-                && WalksIntoPortal.touchesPortal(current.level(),
-                        current.localPlayer().blockPosition(), portalCells, portalBlock);
+        return current != null && current.gameLevel() != null
+                && WalksIntoPortal.touchesPortal(current.gameLevel(),
+                        current.player().blockPosition(), portalCells, portalBlock);
     }
 
     @Override
     public Optional<BlockPos> stepAsideCell(Set<Long> portalCells) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        return WalksIntoPortal.stepAsideCell(current.level(), portalCells,
-                current.localPlayer().blockPosition());
+        return WalksIntoPortal.stepAsideCell(current.gameLevel(), portalCells,
+                current.player().blockPosition());
     }
 
     @Override
     public Optional<BlockState> stateAt(BlockPos cell) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null || !current.level().isLoaded(cell)) {
+        if (current == null || current.gameLevel() == null || !current.gameLevel().isLoaded(cell)) {
             return Optional.empty();
         }
-        return Optional.of(current.level().getBlockState(cell));
+        return Optional.of(current.gameLevel().getBlockState(cell));
     }
 
     @Override
@@ -116,12 +116,12 @@ public final class ClientDimensionWorld implements DimensionWorldView {
     @Override
     public EndExitPortal.Sighting exitPortal() {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             // 不在世界里：看不见门，按没加载答，不冒充"没亮"。
             return new EndExitPortal.Sighting(new BlockPos(EndExitPortal.CENTER_X, 0, EndExitPortal.CENTER_Z),
                     false, false);
         }
-        return EndExitPortal.look(current.level(), EndExitPortal.CENTER_X, EndExitPortal.CENTER_Z);
+        return EndExitPortal.look(current.gameLevel(), EndExitPortal.CENTER_X, EndExitPortal.CENTER_Z);
     }
 
     @Override
@@ -137,18 +137,18 @@ public final class ClientDimensionWorld implements DimensionWorldView {
     @Override
     public Scan scanBlocks(Block target, int searchDistance, int want) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return new Scan(List.of(), true);
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         ensureRegistered(level, target);
-        BlockPos center = current.localPlayer().blockPosition();
+        BlockPos center = current.player().blockPosition();
         var found = scans.query(level, center, Set.of(target), want,
                 Math.max(1, (searchDistance + 15) / 16), 200, Set.of(), false);
         return new Scan(List.copyOf(found.hits()), found.complete());
     }
 
-    private void ensureRegistered(ClientLevel level, Block target) {
+    private void ensureRegistered(Level level, Block target) {
         if (registeredLevel == level && registeredBlock == target) {
             return;
         }

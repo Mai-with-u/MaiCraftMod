@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.survival.night;
 import java.util.Comparator;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.combat.WeaponCarriedReader;
 import org.maiwithu.maicraft.behavior.combat.WeaponChoice;
@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 public final class LiveMeleeWeapons implements ReadsMeleeWeapons {
 
     @Override public boolean carryingMelee(TickContext context) {
-        LocalPlayer self = context == null || context.player() == null ? null : context.player().localPlayer();
+        Player self = context == null || context.player() == null ? null : context.player().player();
         if (self == null) return false;
         return WeaponCarriedReader.read(self).stream().anyMatch(stack -> stack.count() > 0
                 && (stack.gear() == WeaponChoice.Gear.AXE || stack.gear() == WeaponChoice.Gear.BLADE));

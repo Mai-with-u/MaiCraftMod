@@ -89,7 +89,7 @@ public final class FallGuardTask extends PhasedTask<FallGuardTask.Phase> {
         // 插进来到这一刻处境可能变了（踩空一格就落到下一层）：这一掉已经不会掉血就不出手。
         if (situation.landsUnhurt()) return Next.done(TaskResult.done("落地防护：这一掉不会掉血，不用接"));
         // 实机在平台上施工时一格的落差也开喷气背包刹车，难查：接手时把现场记一行。
-        var self = player.localPlayer();
+        var self = player.player();
         if (self != null) {
             LOG.info("[落地防护] 接手：脚 {}，下落速度 {}，已掉 {} 格", self.blockPosition().toShortString(),
                     String.format("%.2f", self.getDeltaMovement().y), String.format("%.1f", self.fallDistance));
@@ -97,7 +97,7 @@ public final class FallGuardTask extends PhasedTask<FallGuardTask.Phase> {
         rescue = rescues.apply(player);
         if (rescue == null) {
             // 下界放水会蒸发，水桶接不住自己：别让 LLM 照着建议去备水，也别从网络里白取一桶。实机 10-14 下界落地防护叫它带水桶。
-            if (player.level() != null && player.level().dimensionType().ultraWarm()) {
+            if (player.gameLevel() != null && player.gameLevel().dimensionType().ultraWarm()) {
                 return Next.fail(Problem.of(Problem.Kind.DANGER,
                         "这一掉会掉血，可身上没有能接住自己的东西（干草、黏液块、蛛网……；这里放水会蒸发，水桶接不住）；落地伤害由游戏结算",
                         "在下界高处走动时带干草块或黏液块，掉下去时就能接住自己"));
@@ -200,7 +200,7 @@ public final class FallGuardTask extends PhasedTask<FallGuardTask.Phase> {
             rescue.tick(player);
             if (rescue.complete()) return ActionStatus.done();
             player.input().applySteering(yaw -> rescue.steering(player, yaw),
-                    player.localPlayer().getYRot(), player.clientTick());
+                    player.player().getYRot(), player.gameTick());
             return ActionStatus.running();
         }
 

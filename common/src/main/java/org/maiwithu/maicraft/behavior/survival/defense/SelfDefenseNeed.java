@@ -97,8 +97,8 @@ public final class SelfDefenseNeed implements SurvivalNeed {
         if (memory == null) return Optional.empty();
         Optional<WorldPosition> home = memory.place(HOME);
         if (home.isEmpty()) return Optional.empty();
-        String here = context.player() == null || context.player().level() == null ? null
-                : context.player().level().dimension().location().toString();
+        String here = context.player() == null || context.player().gameLevel() == null ? null
+                : context.player().gameLevel().dimension().location().toString();
         // 没写维度的地点按"记的时候所在的维度"算，和哪个维度都对得上；写了的要和此刻所在的维度一样。
         String there = home.get().dimension();
         if (there != null && here != null && !there.equals(here)) return Optional.empty();

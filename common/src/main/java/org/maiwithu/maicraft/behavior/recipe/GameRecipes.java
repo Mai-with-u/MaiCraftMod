@@ -30,11 +30,11 @@ public record GameRecipes(Collection<RecipeHolder<?>> all, HolderLookup.Provider
         Objects.requireNonNull(context, "context");
         return () -> {
             PlayerContext current = context.get();
-            if (current == null || current.level() == null) {
+            if (current == null || current.gameLevel() == null) {
                 return Optional.empty();
             }
-            return Optional.of(new GameRecipes(current.level().getRecipeManager().getRecipes(),
-                    current.level().registryAccess()));
+            return Optional.of(new GameRecipes(current.gameLevel().getRecipeManager().getRecipes(),
+                    current.gameLevel().registryAccess()));
         };
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival.fall;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
@@ -23,8 +23,8 @@ public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
     @Override
     public EdgeProximityNeed.Facts read(TickContext context) {
         var player = context.player();
-        ClientLevel level = player == null ? null : player.level();
-        var self = player == null ? null : player.localPlayer();
+        Level level = player == null ? null : player.level();
+        var self = player == null ? null : player.player();
         if (level == null || self == null) {
             return null;
         }
@@ -60,7 +60,7 @@ public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
     // 找退回的落点：背对崖边两格、一格，再试左右两侧；脚下踩得住、不是另一道深落差、身体放得进去才算。
     // 就是脚下这一格、或旁边也是深落差的不算：站在一格宽的窄台上没有更稳的地方可退，就不退，
     // 不然每隔几秒插进来"退一步"、退完还贴着边，一直报退不回安全处。
-    private static double[] safeSpot(ClientLevel level, BlockPos foot, Vec3 toward) {
+    private static double[] safeSpot(Level level, BlockPos foot, Vec3 toward) {
         Vec3 away = toward.scale(-1.0);
         Vec3 side = new Vec3(-away.z, 0, away.x);
         Vec3[] tries = {away.scale(2.0), away, side, side.scale(-1.0)};
@@ -74,7 +74,7 @@ public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
     }
 
     // 这一格四面里有没有一面是深落差的边外。
-    private static boolean besideDeepDrop(ClientLevel level, BlockPos cell) {
+    private static boolean besideDeepDrop(Level level, BlockPos cell) {
         for (Direction direction : new Direction[] {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
             if (dropBelow(level, cell.relative(direction)) >= (int) EdgeProximityNeed.DEEP_DROP) return true;
         }
@@ -84,14 +84,14 @@ public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
     // 站得住：脚下那格有碰撞、脚和头两格空着、而且不是深落差的边外。
     // 不转调寻路共用的干地判断：这里要求身体碰撞盒当场放得进去（门、地毯也放不进），且脚下必须一格格碰得着——
     // 半砖、箱子这类能"站"的支撑面按碰撞盒扫不出来；退一步的落点本来就是踩着实体地面挪一格，这是崖边处境自己的事实。
-    private static boolean standable(ClientLevel level, BlockPos cell) {
+    private static boolean standable(Level level, BlockPos cell) {
         if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) return false;
         if (!level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()) return false;
         return dropBelow(level, cell) == 1;
     }
 
     /** 从一格往下数多少格是空的；碰到能站的方块就停。 */
-    private static int dropBelow(ClientLevel level, BlockPos cell) {
+    private static int dropBelow(Level level, BlockPos cell) {
         int depth = 0;
         BlockPos cursor = cell;
         while (depth < DROP_SCAN) {

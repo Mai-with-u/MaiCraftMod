@@ -179,9 +179,9 @@ public class MinecartMode implements TravelMode {
 
     /** 附近停着的空矿车（普通矿车、没人坐、还在）；测试与乘车段也用它认车。 */
     static Optional<AbstractMinecart> parkedCart(PlayerContext context, BlockPos cell, double range) {
-        if (context == null || context.level() == null) return Optional.empty();
+        if (context == null || context.gameLevel() == null) return Optional.empty();
         AABB around = new AABB(cell).inflate(range);
-        for (AbstractMinecart cart : context.level().getEntitiesOfClass(AbstractMinecart.class, around)) {
+        for (AbstractMinecart cart : context.gameLevel().getEntitiesOfClass(AbstractMinecart.class, around)) {
             if (cart.getType() == EntityType.MINECART && cart.isAlive() && cart.getPassengers().isEmpty()) {
                 return Optional.of(cart);
             }
@@ -192,8 +192,8 @@ public class MinecartMode implements TravelMode {
     /** 人此刻正坐在一辆原版矿车里。 */
     boolean ridingMinecart() {
         PlayerContext context = services.context().get();
-        return context != null && context.localPlayer() != null
-                && context.localPlayer().getVehicle() instanceof AbstractMinecart cart
+        return context != null && context.player() != null
+                && context.player().getVehicle() instanceof AbstractMinecart cart
                 && cart.getType() == EntityType.MINECART;
     }
 }

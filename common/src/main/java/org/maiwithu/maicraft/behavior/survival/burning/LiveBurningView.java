@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.survival.burning;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -34,8 +34,8 @@ public final class LiveBurningView implements BurningNeed.View {
     @Override
     public BurningNeed.Reading read(TickContext context) {
         PlayerContext player = context.player();
-        LocalPlayer self = player == null ? null : player.localPlayer();
-        Level level = player == null ? null : player.level();
+        Player self = player == null ? null : player.player();
+        Level level = player == null ? null : player.gameLevel();
         // 不在世界里、旁观、创造这类火伤不着的：没有着火处境。
         if (self == null || level == null || self.isSpectator() || self.getAbilities().invulnerable) return null;
         BlockPos feet = self.blockPosition();
@@ -43,7 +43,7 @@ public final class LiveBurningView implements BurningNeed.View {
         boolean inLava = self.isInLava();
         boolean inFire = cells.fire(feet) || cells.fire(feet.above());
         boolean onFire = self.isOnFire();
-        long tick = player.clientTick();
+        long tick = player.gameTick();
         exposures.observe(tick, inLava, inFire, onFire);
         if (!inLava && !inFire && !onFire) {
             return new BurningNeed.Reading(feet, false, resistanceTicks(self), false, null, false, BurnEstimate.NONE,
@@ -62,14 +62,14 @@ public final class LiveBurningView implements BurningNeed.View {
     }
 
     // 防火效果还剩几刻：没有是 0，无限时长按最大算。
-    private static int resistanceTicks(LocalPlayer self) {
+    private static int resistanceTicks(Player self) {
         MobEffectInstance effect = self.getEffect(MobEffects.FIRE_RESISTANCE);
         if (effect == null) return 0;
         return effect.isInfiniteDuration() ? Integer.MAX_VALUE : effect.getDuration();
     }
 
     // 主背包里带药水内容的每一格：能不能喝看按住使用是不是喝的动作，效果照药水内容读。
-    private static List<CarriedPotion> carriedPotions(LocalPlayer self) {
+    private static List<CarriedPotion> carriedPotions(Player self) {
         List<CarriedPotion> potions = new ArrayList<>();
         for (int slot = 0; slot < MAIN_SLOTS; slot++) {
             ItemStack stack = self.getInventory().getItem(slot);

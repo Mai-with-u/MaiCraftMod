@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.BedBlock;
@@ -67,7 +67,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     private List<Block> bedBlocks;
 
     /** 注册过床种类的世界：换世界后对新的世界重新登记，退出的世界注销。 */
-    private ClientLevel registeredLevel;
+    private Level registeredLevel;
 
     public LiveBedFinder(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
             BackpackView backpack, OffhandContents offhand, WorldMemory memory) {
@@ -80,7 +80,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     }
 
     /** 把全部种类的床登记进扫描索引：按"方块状态带床半身属性"认床，不写方块 ID 名单。 */
-    private void ensureRegistered(ClientLevel level) {
+    private void ensureRegistered(Level level) {
         if (bedBlocks == null) {
             bedBlocks = BuiltInRegistries.BLOCK.stream()
                     .filter(block -> block.defaultBlockState().hasProperty(BedBlock.PART))
@@ -109,12 +109,12 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     @Override
     public BedScan scan(TickContext tick, Set<BlockPos> excluded, Set<String> protectedLandmarks) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return new BedScan(List.of(), true);
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         ensureRegistered(level);
-        BlockPos center = current.localPlayer().blockPosition();
+        BlockPos center = current.player().blockPosition();
         var found = scans.query(level, center, bedBlocks, WANT_BEDS, SCAN_CHUNK_RADIUS, QUERY_BUDGET,
                 excluded, false);
         List<BedCandidate> candidates = new ArrayList<>();
@@ -137,7 +137,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     // 床所在那片加载着就现场核对（拆掉了的不去）；没加载的按记忆照报——能用得上 128 格召回的床
     // 大多在加载区之外（实机 10-15 睡过的床在 70 格外，之后每晚都在它 32 格内报"没有床"），
     // 占用与怪物到了跟前由原版结算，点不上再换。
-    private void rememberedBeds(ClientLevel level, BlockPos center, PlayerContext current, Set<String> landmarks,
+    private void rememberedBeds(Level level, BlockPos center, PlayerContext current, Set<String> landmarks,
             Set<BlockPos> seen, List<BedCandidate> candidates) {
         if (memory == null) return;
         for (MemoryRecord record : memory.recordsNear(here(center), REMEMBERED_BED_RANGE)) {
@@ -148,7 +148,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
                 // 只在扫到并核对过的床全部开不出去时才轮到它（实机身边有床却睡到几十格外的记忆床上）。
                 if (seen.add(cell)) {
                     candidates.add(new BedCandidate(cell, false, false, false,
-                            Math.sqrt(current.localPlayer().blockPosition().distSqr(cell)), true));
+                            Math.sqrt(current.player().blockPosition().distSqr(cell)), true));
                 }
                 continue;
             }
@@ -166,8 +166,8 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     @Override
     public void sleptIn(BlockPos bed) {
         PlayerContext current = context.get();
-        if (memory == null || current == null || current.level() == null) return;
-        Block block = current.level().getBlockState(bed).getBlock();
+        if (memory == null || current == null || current.gameLevel() == null) return;
+        Block block = current.gameLevel().getBlockState(bed).getBlock();
         if (!(block instanceof BedBlock)) return;
         // 真睡下了才记"睡过"：圈"她自己的家"只认这一种，放下没睡的床不算。
         memory.rememberBedSleptIn(here(bed), BuiltInRegistries.BLOCK.getKey(block).toString(), Instant.now());
@@ -210,7 +210,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
      * 别人放的床、归属还没问到的床都照睡（村庄的床本来就是给人睡的），
      * "归属拿不准就按受保护处理"是拆改方块的规矩，不套在用床上。
      */
-    private BedCandidate inspect(ClientLevel level, BlockPos hit, PlayerContext current, Set<String> landmarks) {
+    private BedCandidate inspect(Level level, BlockPos hit, PlayerContext current, Set<String> landmarks) {
         BlockState state = level.getBlockState(hit);
         if (!(state.getBlock() instanceof BedBlock)) {
             return null;
@@ -224,7 +224,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
         boolean protectedLand = protection.protectedLandmarkHit(here(cell), landmarks).isPresent();
         AABB around = new AABB(cell).inflate(HOSTILE_HORIZONTAL, HOSTILE_VERTICAL, HOSTILE_HORIZONTAL);
         boolean hostileNear = !level.getEntitiesOfClass(Monster.class, around).isEmpty();
-        double distance = Math.sqrt(current.localPlayer().blockPosition().distSqr(cell));
+        double distance = Math.sqrt(current.player().blockPosition().distSqr(cell));
         return new BedCandidate(cell, occupied, protectedLand, hostileNear, distance);
     }
 

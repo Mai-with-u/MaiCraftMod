@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -25,7 +25,7 @@ public final class ClientRailScout implements RailScout {
 
     private final Supplier<PlayerContext> context;
     private final BlockScanService scans;
-    private ClientLevel registeredLevel;
+    private Level registeredLevel;
 
     /** @param scans 游戏接口层的方块扫描服务（目标索引、分刻扫描） */
     public ClientRailScout(Supplier<PlayerContext> context, BlockScanService scans) {
@@ -36,17 +36,17 @@ public final class ClientRailScout implements RailScout {
     @Override
     public Scan scanRails(int searchDistance, int want) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return new Scan(List.of(), true);
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         // 四种铁轨一起登记：换世界（或第一次用）时把旧世界那份撤掉再登新的，避免一直扫不上的旧目标挂着。
         if (registeredLevel != level) {
             if (registeredLevel != null) scans.unregister(registeredLevel, RAILS);
             scans.register(level, RAILS);
             registeredLevel = level;
         }
-        BlockPos center = current.localPlayer().blockPosition();
+        BlockPos center = current.player().blockPosition();
         var found = scans.query(level, center, RAILS, want, Math.max(1, (searchDistance + 15) / 16), 200,
                 Set.of(), false);
         return new Scan(List.copyOf(found.hits()), found.complete());

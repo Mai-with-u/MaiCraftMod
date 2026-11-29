@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -43,7 +43,7 @@ public final class PortalFinder {
     /** 候选窗口：窗口内全部试败才加倍，不把固定次数的失败当成整个已加载区都试过。 */
     private int window = INITIAL_WINDOW;
     /** 登记过门方块的世界与方块种类：换门种类或换世界时重新登记。 */
-    private ClientLevel registeredLevel;
+    private Level registeredLevel;
     private Block registeredBlock;
 
     public PortalFinder(Supplier<PlayerContext> context, BlockScanService scans) {
@@ -61,11 +61,11 @@ public final class PortalFinder {
      */
     public Round scan(Block portalBlock, int maxDistance, Set<Long> attemptedCells) {
         PlayerContext current = context.get();
-        if (current == null || current.level() == null) {
+        if (current == null || current.gameLevel() == null) {
             return new Round(List.of(), true);
         }
-        ClientLevel level = current.level();
-        BlockPos center = current.localPlayer().blockPosition();
+        Level level = current.gameLevel();
+        BlockPos center = current.player().blockPosition();
         ensureRegistered(level, portalBlock);
         int chunkRadius = Math.max(1, (maxDistance + 15) / 16);
         var found = scans.query(level, center, Set.of(portalBlock), window, chunkRadius,
@@ -95,7 +95,7 @@ public final class PortalFinder {
         window = INITIAL_WINDOW;
     }
 
-    private void ensureRegistered(ClientLevel level, Block portalBlock) {
+    private void ensureRegistered(Level level, Block portalBlock) {
         if (registeredLevel == level && registeredBlock == portalBlock) {
             return;
         }
@@ -107,13 +107,13 @@ public final class PortalFinder {
         registeredBlock = portalBlock;
     }
 
-    private static Optional<BlockState> readState(ClientLevel level, BlockPos cell) {
+    private static Optional<BlockState> readState(Level level, BlockPos cell) {
         // 没加载的格没有证据：不把"读不到"当成"不是门"。
         return level.isLoaded(cell) ? Optional.of(level.getBlockState(cell)) : Optional.empty();
     }
 
     /** 这一格现在还是活的门方块：区块加载着、方块对得上。 */
-    public static boolean alive(ClientLevel level, BlockPos cell, Block portalBlock) {
+    public static boolean alive(Level level, BlockPos cell, Block portalBlock) {
         return level.isLoaded(cell) && level.getBlockState(cell).is(portalBlock);
     }
 
