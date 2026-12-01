@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -66,7 +66,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
     }
 
     // 扩展压印器除相对正面外的五面可连 ME 网、受电或安装木质曲柄。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Direction front = level == null ? Direction.NORTH : compat.exInscriberAt(level, at)
                 .map(ExtendedAeReads.ExInscriberView::front).orElse(Direction.NORTH);
         List<ExchangePoint> points = new ArrayList<>(5);
@@ -78,7 +78,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         return Optional.of(List.copyOf(points));
     }
 
-    @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos at, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到扩展压印器"));
         Optional<ExtendedAeReads.ExInscriberView> found = compat.exInscriberAt(level, at);
         if (found.isEmpty()) return Optional.empty();
@@ -129,7 +129,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
     }
 
     // 4 页输出格均由客户端同步，直接汇总全部输出槽物品。
-    @Override public List<MachineState.Shown> output(BlockPos at, ClientLevel level) {
+    @Override public List<MachineState.Shown> output(BlockPos at, Level level) {
         if (level == null) return List.of();
         Optional<ExtendedAeReads.ExInscriberView> found = compat.exInscriberAt(level, at);
         if (found.isEmpty()) return List.of();
@@ -144,7 +144,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         return Optional.of(new MachineFeeding() {
             @Override public FeedPlan plan(BlockPos at, ShownRecipe recipe, int batches, Permissions permissions) {
                 BlockPos target = at.immutable();
-                ClientLevel level = services.context().get() == null ? null : services.context().get().level();
+                Level level = services.context().get() == null ? null : services.context().get().gameLevel();
                 Optional<ExtendedAeReads.ExInscriberView> view = level == null
                         ? Optional.empty() : compat.exInscriberAt(level, target);
                 ExInscriberPlanner.PagePlan computed = ExInscriberPlanner.plan(recipe, batches, view);

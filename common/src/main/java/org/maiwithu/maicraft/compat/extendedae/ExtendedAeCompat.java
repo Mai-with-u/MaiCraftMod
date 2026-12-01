@@ -8,16 +8,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
 /**
@@ -31,6 +34,8 @@ public final class ExtendedAeCompat extends CompatModule {
     public static final String DEVICE_OPERATION = ExtendedAeDeviceReadings.DEVICE_OPERATION;
 
     private final ExtendedAeReads reads;
+    /** 进世界时绑定的角色上下文来源：供菜单布局证明与菜单读写在双端透传角色实体。 */
+    private Supplier<PlayerContext> activeContext = () -> null;
 
     public ExtendedAeCompat(ExtendedAeReads reads) {
         super(MOD_ID, "AE2 扩展");
@@ -41,6 +46,9 @@ public final class ExtendedAeCompat extends CompatModule {
         registry.menuLayout(this, new ExtendedAeSemanticsLayout(this));
         for (ExtendedAeMachineCatalog.Kind kind : ExtendedAeMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
+                if (services != null) {
+                    activeContext = services.context();
+                }
                 ExtendedAeDeviceReadings deviceReadings = new ExtendedAeDeviceReadings(
                         services == null ? ServerReads.NONE : services.serverReads());
                 Map<String, ExtendedAeDeviceOps> opsById = createDeviceOps(deviceReadings);
@@ -92,66 +100,99 @@ public final class ExtendedAeCompat extends CompatModule {
     }
 
     public boolean isMenuOpen() {
-        return call("检查 ExtendedAE 界面是否打开", reads::isMenuOpen);
+        Player player = currentPlayer();
+        return player != null
+                ? call("检查 ExtendedAE 界面是否打开", () -> reads.isMenuOpen(player))
+                : call("检查 ExtendedAE 界面是否打开", reads::isMenuOpen);
     }
 
     public List<Integer> enabledMenuSlotsOf(String semanticId) {
-        return call("按语义查 ExtendedAE 启用槽位", () -> reads.enabledSlotsOf(semanticId));
+        Player player = currentPlayer();
+        return player != null
+                ? call("按语义查 ExtendedAE 启用槽位", () -> reads.enabledSlotsOf(player, semanticId))
+                : call("按语义查 ExtendedAE 启用槽位", () -> reads.enabledSlotsOf(semanticId));
     }
 
     public List<Integer> allMenuSlotsOf(String semanticId) {
-        return call("按语义查 ExtendedAE 全部槽位", () -> reads.allSlotsOf(semanticId));
+        Player player = currentPlayer();
+        return player != null
+                ? call("按语义查 ExtendedAE 全部槽位", () -> reads.allSlotsOf(player, semanticId))
+                : call("按语义查 ExtendedAE 全部槽位", () -> reads.allSlotsOf(semanticId));
     }
 
     public boolean sendConfigButton(String settingName, boolean backwards) {
-        return call("发送 AE2 配置按钮包", () -> reads.sendConfigButton(settingName, backwards));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 配置按钮包", () -> reads.sendConfigButton(player, settingName, backwards))
+                : call("发送 AE2 配置按钮包", () -> reads.sendConfigButton(settingName, backwards));
     }
 
     public boolean sendGenericAction(String action, Object... args) {
-        return call("发送 ExtendedAE 通用动作包", () -> reads.sendGenericAction(action, args));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 ExtendedAE 通用动作包", () -> reads.sendGenericAction(player, action, args))
+                : call("发送 ExtendedAE 通用动作包", () -> reads.sendGenericAction(action, args));
     }
 
     public boolean sendUpdatePage(int page) {
-        return call("发送 ExtendedAE 切页包", () -> reads.sendUpdatePage(page));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 ExtendedAE 切页包", () -> reads.sendUpdatePage(player, page))
+                : call("发送 ExtendedAE 切页包", () -> reads.sendUpdatePage(page));
     }
 
     public boolean sendEmptyItemToTank(int tankSlotIndex) {
-        return call("发送储罐倒桶包", () -> reads.sendEmptyItemToTank(tankSlotIndex));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送储罐倒桶包", () -> reads.sendEmptyItemToTank(player, tankSlotIndex))
+                : call("发送储罐倒桶包", () -> reads.sendEmptyItemToTank(tankSlotIndex));
     }
 
     public boolean openSubMenu(String menuTypeId) {
-        return call("打开 AE2 子界面", () -> reads.openSubMenu(menuTypeId));
+        Player player = currentPlayer();
+        return player != null
+                ? call("打开 AE2 子界面", () -> reads.openSubMenu(player, menuTypeId))
+                : call("打开 AE2 子界面", () -> reads.openSubMenu(menuTypeId));
     }
 
     public boolean returnToParentMenu() {
-        return call("返回 AE2 上级界面", reads::returnToParentMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("返回 AE2 上级界面", () -> reads.returnToParentMenu(player))
+                : call("返回 AE2 上级界面", reads::returnToParentMenu);
     }
 
     public Optional<Integer> openPriorityMenu() {
-        return call("读优先级子界面数值", reads::openPriorityMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读优先级子界面数值", () -> reads.openPriorityMenu(player))
+                : call("读优先级子界面数值", reads::openPriorityMenu);
     }
 
     public boolean sendSetPriority(int priority) {
-        return call("写入优先级子界面数值", () -> reads.sendSetPriority(priority));
+        Player player = currentPlayer();
+        return player != null
+                ? call("写入优先级子界面数值", () -> reads.sendSetPriority(player, priority))
+                : call("写入优先级子界面数值", () -> reads.sendSetPriority(priority));
     }
 
-    public Optional<ExtendedAeReads.CrystalAssemblerView> crystalAssemblerAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.CrystalAssemblerView> crystalAssemblerAt(Level level, BlockPos at) {
         return call("读水晶组装器状态", () -> reads.crystalAssemblerAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.CircuitCutterView> circuitCutterAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.CircuitCutterView> circuitCutterAt(Level level, BlockPos at) {
         return call("读电路切片器状态", () -> reads.circuitCutterAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.ExInscriberView> exInscriberAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.ExInscriberView> exInscriberAt(Level level, BlockPos at) {
         return call("读扩展压印器状态", () -> reads.exInscriberAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.ExChargerView> exChargerAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.ExChargerView> exChargerAt(Level level, BlockPos at) {
         return call("读扩展充能器状态", () -> reads.exChargerAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.ChargerRecipeView> chargerRecipeForOutput(ClientLevel level, String outputItemId) {
+    public Optional<ExtendedAeReads.ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) {
         return call("查充能配方", () -> reads.chargerRecipeForOutput(level, outputItemId));
     }
 
@@ -159,59 +200,88 @@ public final class ExtendedAeCompat extends CompatModule {
         return call("读带电物品电量", () -> reads.itemPower(stack));
     }
 
-    public Optional<ExtendedAeReads.CrystalFixerView> crystalFixerAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.CrystalFixerView> crystalFixerAt(Level level, BlockPos at) {
         return call("读水晶修复器状态", () -> reads.crystalFixerAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.ExDriveView> exDriveAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.ExDriveView> exDriveAt(Level level, BlockPos at) {
         return call("读 ME 扩展驱动器槽位", () -> reads.exDriveAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.NetworkDeviceView> exMolecularAssemblerAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.NetworkDeviceView> exMolecularAssemblerAt(Level level, BlockPos at) {
         return call("读扩展分子组装室状态", () -> reads.exMolecularAssemblerAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.CanerView> canerAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.CanerView> canerAt(Level level, BlockPos at) {
         return call("读 ME 装罐机状态", () -> reads.canerAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.MatrixView> matrixBlockAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.MatrixView> matrixBlockAt(Level level, BlockPos at) {
         return call("读组装矩阵方块状态", () -> reads.matrixBlockAt(level, at));
     }
 
-    public Optional<ExtendedAeReads.NetworkDeviceView> networkDeviceAt(ClientLevel level, BlockPos at) {
+    public Optional<ExtendedAeReads.NetworkDeviceView> networkDeviceAt(Level level, BlockPos at) {
         return call("读扩展 ME 网络设备状态", () -> reads.networkDeviceAt(level, at));
     }
 
     public Optional<ExtendedAeReads.CrystalAssemblerMenuView> openCrystalAssemblerMenu() {
-        return call("读水晶组装器界面状态", reads::openCrystalAssemblerMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读水晶组装器界面状态", () -> reads.openCrystalAssemblerMenu(player))
+                : call("读水晶组装器界面状态", reads::openCrystalAssemblerMenu);
     }
 
     public Optional<ExtendedAeReads.CircuitCutterMenuView> openCircuitCutterMenu() {
-        return call("读电路切片器界面状态", reads::openCircuitCutterMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读电路切片器界面状态", () -> reads.openCircuitCutterMenu(player))
+                : call("读电路切片器界面状态", reads::openCircuitCutterMenu);
     }
 
     public Optional<ExtendedAeReads.ExInscriberMenuView> openExInscriberMenu() {
-        return call("读扩展压印器界面状态", reads::openExInscriberMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读扩展压印器界面状态", () -> reads.openExInscriberMenu(player))
+                : call("读扩展压印器界面状态", reads::openExInscriberMenu);
     }
 
     public Optional<ExtendedAeReads.PatternProviderMenuView> openPatternProviderMenu() {
-        return call("读扩展样板供应器界面状态", reads::openPatternProviderMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读扩展样板供应器界面状态", () -> reads.openPatternProviderMenu(player))
+                : call("读扩展样板供应器界面状态", reads::openPatternProviderMenu);
     }
 
     public Optional<ExtendedAeReads.CellTransferMenuView> openExCellTransferMenu() {
-        return call("读 ME 扩展 IO 传输站界面状态", reads::openExCellTransferMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读 ME 扩展 IO 传输站界面状态", () -> reads.openExCellTransferMenu(player))
+                : call("读 ME 扩展 IO 传输站界面状态", reads::openExCellTransferMenu);
     }
 
     public Optional<ExtendedAeReads.CanerMenuView> openCanerMenu() {
-        return call("读 ME 装罐机界面状态", reads::openCanerMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读 ME 装罐机界面状态", () -> reads.openCanerMenu(player))
+                : call("读 ME 装罐机界面状态", reads::openCanerMenu);
     }
 
     public Optional<ExtendedAeReads.WirelessHubMenuView> openWirelessHubMenu() {
-        return call("读 ME 无线集线器界面状态", reads::openWirelessHubMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("读 ME 无线集线器界面状态", () -> reads.openWirelessHubMenu(player))
+                : call("读 ME 无线集线器界面状态", reads::openWirelessHubMenu);
     }
 
     public boolean isAssemblerMatrixMenuOpen() {
-        return call("检查组装矩阵界面是否打开", reads::isAssemblerMatrixMenuOpen);
+        Player player = currentPlayer();
+        return player != null
+                ? call("检查组装矩阵界面是否打开", () -> reads.isAssemblerMatrixMenuOpen(player))
+                : call("检查组装矩阵界面是否打开", reads::isAssemblerMatrixMenuOpen);
+    }
+
+    private Player currentPlayer() {
+        PlayerContext ctx = activeContext.get();
+        return ctx == null ? null : ctx.player();
     }
 }

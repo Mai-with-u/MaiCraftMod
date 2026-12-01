@@ -15,7 +15,7 @@ import java.util.UUID;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -159,7 +159,7 @@ class ExtendedAeCrystalAssemblerTest {
         List<String> sides = new ArrayList<>();
         String[] autoExport = {"no"};
         ExtendedAeReads reads = new ExtendedAeReads() {
-            @Override public Optional<CrystalAssemblerView> crystalAssemblerAt(ClientLevel level, BlockPos at) {
+            @Override public Optional<CrystalAssemblerView> crystalAssemblerAt(Level level, BlockPos at) {
                 return Optional.of(new CrystalAssemblerView(true, true, true, Direction.UP));
             }
             @Override public Optional<CrystalAssemblerMenuView> openCrystalAssemblerMenu() {

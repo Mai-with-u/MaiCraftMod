@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -54,7 +54,7 @@ final class ExtendedAeNetworkOps {
             this.menuOpenings = menuOpenings;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Optional<ExtendedAeReads.NetworkDeviceView> net = level == null
                     ? Optional.empty() : compat.networkDeviceAt(level, at);
             Map<String, Object> map = new LinkedHashMap<>();
@@ -168,7 +168,7 @@ final class ExtendedAeNetworkOps {
             this.compat = Objects.requireNonNull(compat, "compat");
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到 ME 扩展驱动器"));
             Optional<ExtendedAeReads.ExDriveView> found = compat.exDriveAt(level, at);
             if (found.isEmpty()) return Optional.empty();
@@ -217,7 +217,7 @@ final class ExtendedAeNetworkOps {
             this.oversize = oversize;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Optional<ExtendedAeReads.NetworkDeviceView> net = level == null
                     ? Optional.empty() : compat.networkDeviceAt(level, at);
             Map<String, Object> map = new LinkedHashMap<>();
@@ -251,7 +251,7 @@ final class ExtendedAeNetworkOps {
             this.menuOpenings = menuOpenings;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Optional<ExtendedAeReads.NetworkDeviceView> net = level == null
                     ? Optional.empty() : compat.exMolecularAssemblerAt(level, at);
             Map<String, Object> map = new LinkedHashMap<>();
@@ -311,7 +311,7 @@ final class ExtendedAeNetworkOps {
             this.menuOpenings = menuOpenings;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Optional<ExtendedAeReads.NetworkDeviceView> net = level == null
                     ? Optional.empty() : compat.networkDeviceAt(level, at);
             Map<String, Object> map = new LinkedHashMap<>();

@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -59,7 +59,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
     }
 
     // 电路切片器除相对正面与背面外的四面可连 ME 网与受电。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Optional<ExtendedAeReads.CircuitCutterView> view = level == null
                 ? Optional.empty() : compat.circuitCutterAt(level, at);
         Direction front = view.map(ExtendedAeReads.CircuitCutterView::front).orElse(Direction.NORTH);
@@ -73,7 +73,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
         return Optional.of(List.copyOf(points));
     }
 
-    @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos at, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到电路切片器"));
         Optional<ExtendedAeReads.CircuitCutterView> found = compat.circuitCutterAt(level, at);
         if (found.isEmpty()) return Optional.empty();

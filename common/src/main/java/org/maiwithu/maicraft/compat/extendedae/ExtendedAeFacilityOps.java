@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,12 +49,12 @@ final class ExtendedAeFacilityOps {
         }
 
         @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at,
-                ClientLevel level) {
+                Level level) {
             return Optional.of(List.of(new ExchangePoint(at, null, ExchangePoint.Medium.ITEM,
                     ExchangePoint.Flow.BOTH, "36 格通用物品与流体缓存方块，可通过界面或管道存取")));
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("total_slots", 36);
             readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
@@ -79,7 +79,7 @@ final class ExtendedAeFacilityOps {
 
         // ME 装罐机仅相对顶面与底面两面可接入 ME 网络与受电。
         @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at,
-                ClientLevel level) {
+                Level level) {
             Optional<ExtendedAeReads.CanerView> view = level == null ? Optional.empty() : compat.canerAt(level, at);
             Direction top = view.map(ExtendedAeReads.CanerView::topFace).orElse(Direction.UP);
             Direction bottom = view.map(ExtendedAeReads.CanerView::bottomFace).orElse(top.getOpposite());
@@ -90,7 +90,7 @@ final class ExtendedAeFacilityOps {
                             "装罐机底面：可连 ME 网与受电")));
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到 ME 装罐机"));
             Optional<ExtendedAeReads.CanerView> found = compat.canerAt(level, at);
             if (found.isEmpty()) return Optional.empty();
@@ -156,7 +156,7 @@ final class ExtendedAeFacilityOps {
             this.menuOpenings = menuOpenings;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Optional<ExtendedAeReads.NetworkDeviceView> net = level == null
                     ? Optional.empty() : compat.networkDeviceAt(level, at);
             Map<String, Object> map = new LinkedHashMap<>();
@@ -259,7 +259,7 @@ final class ExtendedAeFacilityOps {
             this.menuOpenings = menuOpenings;
         }
 
-        @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos at, Level level) {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到组装矩阵"));
             Optional<ExtendedAeReads.MatrixView> found = compat.matrixBlockAt(level, at);
             if (found.isEmpty()) return Optional.empty();

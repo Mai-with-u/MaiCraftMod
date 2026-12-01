@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,14 +46,14 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
     }
 
     // 水晶修复器仅相对背面一面可以连 ME 网与受电。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Direction back = level == null ? Direction.SOUTH : compat.crystalFixerAt(level, at)
                 .map(ExtendedAeReads.CrystalFixerView::back).orElse(Direction.SOUTH);
         return Optional.of(List.of(new ExchangePoint(at, back, null, ME_NETWORK, ExchangePoint.Flow.BOTH,
                 "水晶修复器背面：唯一可连 ME 网与受电的面")));
     }
 
-    @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos at, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到水晶修复器"));
         Optional<ExtendedAeReads.CrystalFixerView> found = compat.crystalFixerAt(level, at);
         if (found.isEmpty()) return Optional.empty();
@@ -148,7 +148,7 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.level() == null || player.localPlayer() == null) {
+            if (player == null || player.gameLevel() == null || player.player() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在世界里，无法喂水晶修复器"));
             }
             return switch (stage) {
@@ -188,9 +188,9 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
 
         private ActionStatus useFixer(TickContext tick, PlayerContext player) {
             if (step == null) {
-                fuelBefore = compat.crystalFixerAt(player.level(), at)
+                fuelBefore = compat.crystalFixerAt(player.gameLevel(), at)
                         .map(ExtendedAeReads.CrystalFixerView::fuelCount).orElse(0);
-                InteractionConfirmation added = ctx -> compat.crystalFixerAt(ctx.level(), at)
+                InteractionConfirmation added = ctx -> compat.crystalFixerAt(ctx.gameLevel(), at)
                         .map(v -> v.fuelCount() > fuelBefore
                                 ? InteractionConfirmation.Verdict.APPLIED
                                 : InteractionConfirmation.Verdict.PENDING)
@@ -201,7 +201,7 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
             if (status instanceof ActionStatus.Running) return status;
             finishStep();
             if (status instanceof ActionStatus.Failed) return status;
-            int fuelAfter = compat.crystalFixerAt(player.level(), at)
+            int fuelAfter = compat.crystalFixerAt(player.gameLevel(), at)
                     .map(ExtendedAeReads.CrystalFixerView::fuelCount).orElse(fuelBefore);
             delivered = Math.max(0, fuelAfter - fuelBefore);
             if (delivered == 0) {

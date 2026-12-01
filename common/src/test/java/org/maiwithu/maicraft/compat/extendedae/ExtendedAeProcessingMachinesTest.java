@@ -16,7 +16,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -265,7 +265,7 @@ class ExtendedAeProcessingMachinesTest {
     @Test
     void crystalFixerBackSideOnlyBuddingHintAndFuelUseWork() {
         ExtendedAeCompat compat = new ExtendedAeCompat(new ExtendedAeReads() {
-            @Override public Optional<CrystalFixerView> crystalFixerAt(ClientLevel level, BlockPos at) {
+            @Override public Optional<CrystalFixerView> crystalFixerAt(Level level, BlockPos at) {
                 return Optional.of(new CrystalFixerView(Direction.EAST, Direction.WEST, true,
                         "ae2:charged_certus_quartz_crystal", 16));
             }

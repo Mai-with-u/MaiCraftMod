@@ -93,7 +93,7 @@ final class ExChargerFullRun implements FullRun {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext player = tick.player();
-        if (player == null || player.level() == null || player.localPlayer() == null) {
+        if (player == null || player.gameLevel() == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在世界里，无法操作扩展充能器"));
         }
         int maxTicks = Math.max(200, request.maxSeconds() > 0 ? request.maxSeconds() * 20 : 120 * 20);
@@ -113,13 +113,13 @@ final class ExChargerFullRun implements FullRun {
 
     // 先检查是否有对应充能配方；没有配方再核对背包或机内是否有带电工具待补电，绝不盲点不接受的物品。
     private ActionStatus inspect(PlayerContext player) {
-        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.level(), at);
+        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.gameLevel(), at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是扩展充能器"));
         }
         ExtendedAeReads.ExChargerView view = found.get();
         Optional<ExtendedAeReads.ChargerRecipeView> recipe = compat.chargerRecipeForOutput(
-                player.level(), request.item());
+                player.gameLevel(), request.item());
         if (recipe.isPresent()) {
             toolRechargeMode = false;
             inputItemId = recipe.get().inputItemId();
@@ -163,7 +163,7 @@ final class ExChargerFullRun implements FullRun {
         if (step == null) {
             step = new StagesToMainhand(services, permissions, inputItemId, stillToInsert, "扩展充能器原料",
                     toolRechargeMode ? "身上没有待补电的 " + inputItemId : null,
-                    context -> context.localPlayer().getInventory());
+                    context -> context.player().getInventory());
         }
         ActionStatus status = step.tick(tick);
         if (status instanceof ActionStatus.Running) return status;
@@ -175,9 +175,9 @@ final class ExChargerFullRun implements FullRun {
 
     private ActionStatus insertOne(TickContext tick, PlayerContext player) {
         if (step == null) {
-            int occupiedBefore = compat.exChargerAt(player.level(), at)
+            int occupiedBefore = compat.exChargerAt(player.gameLevel(), at)
                     .map(ExChargerFullRun::countOccupiedSlots).orElse(0);
-            InteractionConfirmation inserted = ctx -> compat.exChargerAt(ctx.level(), at)
+            InteractionConfirmation inserted = ctx -> compat.exChargerAt(ctx.gameLevel(), at)
                     .map(v -> countOccupiedSlots(v) > occupiedBefore
                             ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING)
@@ -209,7 +209,7 @@ final class ExChargerFullRun implements FullRun {
     }
 
     private ActionStatus waitCharging(PlayerContext player) {
-        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.level(), at);
+        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.gameLevel(), at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "扩展充能器中途消失"));
         }
@@ -228,7 +228,7 @@ final class ExChargerFullRun implements FullRun {
 
     // 空手右键扩展充能器：TileExCharger.activate 会把非空槽物品直接放回玩家背包或掉落，确认非空槽数减少即计 1 件。
     private ActionStatus ejectDone(TickContext tick, PlayerContext player) {
-        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.level(), at);
+        Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(player.gameLevel(), at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "扩展充能器中途消失"));
         }
@@ -248,7 +248,7 @@ final class ExChargerFullRun implements FullRun {
                 return ActionStatus.progressed();
             }
             int doneBefore = countDoneSlots(view);
-            InteractionConfirmation ejected = ctx -> compat.exChargerAt(ctx.level(), at)
+            InteractionConfirmation ejected = ctx -> compat.exChargerAt(ctx.gameLevel(), at)
                     .map(v -> countDoneSlots(v) < doneBefore
                             ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING)
@@ -306,7 +306,7 @@ final class ExChargerFullRun implements FullRun {
         for (ExtendedAeReads.ChargerSlotView slot : view.slots()) {
             if (!slot.empty() && request.item().equals(slot.itemId()) && slot.chargeable()) return true;
         }
-        Inventory inv = player.localPlayer().getInventory();
+        Inventory inv = player.player().getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
             if (stack.isEmpty()) continue;

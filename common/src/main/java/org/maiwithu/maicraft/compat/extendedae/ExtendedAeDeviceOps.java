@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.extendedae;
 import java.util.List;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -25,17 +25,17 @@ interface ExtendedAeDeviceOps {
     NetworkKind ME_NETWORK = new NetworkKind("me", "应用能源2 的 ME 网络");
 
     /** 专属连网与物料交换面；返回空时由主类型按是否接入 ME 网络给默认六面或单机口。 */
-    default Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    default Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         return Optional.empty();
     }
 
     /** 专属运行状态读数；返回空时由主类型回退通用网格态读数。 */
-    default Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    default Optional<MachineState> state(BlockPos at, Level level) {
         return Optional.empty();
     }
 
     /** 站在外面读得到的出口产物。 */
-    default List<MachineState.Shown> output(BlockPos at, ClientLevel level) {
+    default List<MachineState.Shown> output(BlockPos at, Level level) {
         return List.of();
     }
 

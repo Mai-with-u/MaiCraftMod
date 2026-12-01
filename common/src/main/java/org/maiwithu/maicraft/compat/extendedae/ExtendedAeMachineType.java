@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
@@ -66,7 +66,7 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
     @Override public boolean covers(BlockState state) { return blocks.contains(state.getBlock()); }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (ops != null) {
             Optional<List<ExchangePoint>> custom = ops.exchangePoints(state, at, level);
             if (custom.isPresent()) return List.copyOf(custom.get());
@@ -84,7 +84,7 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public MachineState state(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (ops != null) {
             Optional<MachineState> custom = ops.state(at, level);
             if (custom.isPresent()) return custom.get();
@@ -160,8 +160,8 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
         return ops == null ? Optional.empty() : ops.settings(at, services);
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

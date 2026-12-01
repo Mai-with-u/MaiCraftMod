@@ -5,10 +5,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 
@@ -24,8 +25,11 @@ public interface ExtendedAeReads {
     /** 无读写端时的空实现：所有读数给空，所有发包返回假。 */
     ExtendedAeReads NONE = new ExtendedAeReads() {};
 
-    /** 当前角色是否正打开着 AE2 或 ExtendedAE 菜单。 */
+    /** 当前角色是否正打开着 AE2 或 ExtendedAE 菜单（客户端无参兜底）。 */
     default boolean isMenuOpen() { return false; }
+
+    /** 指定角色是否正打开着 AE2 或 ExtendedAE 菜单（双端通用）。 */
+    default boolean isMenuOpen(Player player) { return isMenuOpen(); }
 
     /**
      * 当前打开菜单中属于指定语义且处于启用状态（{@code isSlotEnabled() == true}）的槽位索引列表。
@@ -33,116 +37,188 @@ public interface ExtendedAeReads {
      */
     default List<Integer> enabledSlotsOf(String semanticId) { return List.of(); }
 
+    /** 指定角色当前打开菜单中属于指定语义且启用的槽位索引列表（双端通用）。 */
+    default List<Integer> enabledSlotsOf(Player player, String semanticId) { return enabledSlotsOf(semanticId); }
+
     /**
      * 当前打开菜单中属于指定语义的全部槽位索引（不区分启用态），用于安全排除工具箱、过滤槽与储罐槽。
      */
     default List<Integer> allSlotsOf(String semanticId) { return List.of(); }
 
+    /** 指定角色当前打开菜单中属于指定语义的全部槽位索引（双端通用）。 */
+    default List<Integer> allSlotsOf(Player player, String semanticId) { return allSlotsOf(semanticId); }
+
     /** 发送 AE2 原生配置按钮切换包（{@code ConfigButtonPacket}）。 */
     default boolean sendConfigButton(String settingName, boolean backwards) { return false; }
+
+    /** 为指定角色切换 AE2 原生配置按钮（客户端发包，服务端直调权威包处理）。 */
+    default boolean sendConfigButton(Player player, String settingName, boolean backwards) {
+        return sendConfigButton(settingName, backwards);
+    }
 
     /** 发送 ExtendedAE 通用界面动作包（{@code CEAEGenericPacket}）。 */
     default boolean sendGenericAction(String action, Object... args) { return false; }
 
+    /** 为指定角色派发 ExtendedAE 通用界面动作（客户端发包，服务端直调菜单动作表）。 */
+    default boolean sendGenericAction(Player player, String action, Object... args) {
+        return sendGenericAction(action, args);
+    }
+
     /** 发送 ExtendedAE 分页切换包（{@code CUpdatePage}）。 */
     default boolean sendUpdatePage(int page) { return false; }
+
+    /** 为指定角色切换 ExtendedAE 分页界面页码（客户端发包，服务端直调换页包处理）。 */
+    default boolean sendUpdatePage(Player player, int page) { return sendUpdatePage(page); }
 
     /** 发送 AE2 原生 {@code InventoryActionPacket(EMPTY_ITEM, tankSlotIndex, 0)} 将光标满桶倒入储罐槽。 */
     default boolean sendEmptyItemToTank(int tankSlotIndex) { return false; }
 
+    /** 为指定角色将光标满桶倒入储罐槽（客户端发包，服务端直调权威包处理）。 */
+    default boolean sendEmptyItemToTank(Player player, int tankSlotIndex) {
+        return sendEmptyItemToTank(tankSlotIndex);
+    }
+
     /** 打开指定注册 ID 的 AE2 子界面（例如 {@code ae2:priority}）。 */
     default boolean openSubMenu(String menuTypeId) { return false; }
+
+    /** 为指定角色打开指定注册 ID 的 AE2 子界面（客户端发包，服务端直调权威包处理）。 */
+    default boolean openSubMenu(Player player, String menuTypeId) { return openSubMenu(menuTypeId); }
 
     /** 从当前 AE2 子界面返回上一级主界面。 */
     default boolean returnToParentMenu() { return false; }
 
+    /** 为指定角色从当前 AE2 子界面返回上一级主界面（客户端发包，服务端直调权威包处理）。 */
+    default boolean returnToParentMenu(Player player) { return returnToParentMenu(); }
+
     /** 读取当前打开的优先级子界面里的优先级数值。 */
     default Optional<Integer> openPriorityMenu() { return Optional.empty(); }
+
+    /** 读取指定角色当前打开的优先级子界面里的优先级数值（双端通用）。 */
+    default Optional<Integer> openPriorityMenu(Player player) { return openPriorityMenu(); }
 
     /** 向当前打开的优先级子界面提交新的优先级整数。 */
     default boolean sendSetPriority(int priority) { return false; }
 
-    /** 读取水晶组装器客户端同步状态。 */
-    default Optional<CrystalAssemblerView> crystalAssemblerAt(ClientLevel level, BlockPos at) {
+    /** 为指定角色向当前打开的优先级子界面提交新的优先级整数（双端通用）。 */
+    default boolean sendSetPriority(Player player, int priority) { return sendSetPriority(priority); }
+
+    /** 读取水晶组装器方块实体状态（双端通用）。 */
+    default Optional<CrystalAssemblerView> crystalAssemblerAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取电路切片器客户端同步状态。 */
-    default Optional<CircuitCutterView> circuitCutterAt(ClientLevel level, BlockPos at) {
+    /** 读取电路切片器方块实体状态（双端通用）。 */
+    default Optional<CircuitCutterView> circuitCutterAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取扩展压印器客户端同步状态（含 4 页槽位、工作态与堆叠上限）。 */
-    default Optional<ExInscriberView> exInscriberAt(ClientLevel level, BlockPos at) {
+    /** 读取扩展压印器方块实体状态（含 4 页槽位、工作态与堆叠上限，双端通用）。 */
+    default Optional<ExInscriberView> exInscriberAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取扩展充能器客户端同步状态（含工作态与 4 槽物品/电量）。 */
-    default Optional<ExChargerView> exChargerAt(ClientLevel level, BlockPos at) {
+    /** 读取扩展充能器方块实体状态（含工作态与 4 槽物品/电量，双端通用）。 */
+    default Optional<ExChargerView> exChargerAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 查询产出指定物品的 AE2 充能配方。 */
-    default Optional<ChargerRecipeView> chargerRecipeForOutput(ClientLevel level, String outputItemId) {
+    /** 查询产出指定物品的 AE2 充能配方（双端通用）。 */
+    default Optional<ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) {
         return Optional.empty();
     }
 
     /** 读取一件带电物品的当前与最大 AE 电量；非 AE2 带电物品返回空。 */
     default Optional<ItemPowerView> itemPower(ItemStack stack) { return Optional.empty(); }
 
-    /** 读取水晶修复器客户端同步状态（含朝向与槽 0 燃料）。 */
-    default Optional<CrystalFixerView> crystalFixerAt(ClientLevel level, BlockPos at) {
+    /** 读取水晶修复器方块实体状态（含朝向与槽 0 燃料，双端通用）。 */
+    default Optional<CrystalFixerView> crystalFixerAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取 ME 扩展驱动器客户端同步的 20 槽磁盘与在线状态。 */
-    default Optional<ExDriveView> exDriveAt(ClientLevel level, BlockPos at) {
+    /** 读取 ME 扩展驱动器的 20 槽磁盘与在线状态（双端通用）。 */
+    default Optional<ExDriveView> exDriveAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取扩展分子组装室客户端同步的供电与在线状态。 */
-    default Optional<NetworkDeviceView> exMolecularAssemblerAt(ClientLevel level, BlockPos at) {
+    /** 读取扩展分子组装室的供电与在线状态（双端通用）。 */
+    default Optional<NetworkDeviceView> exMolecularAssemblerAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取 ME 装罐机客户端同步的朝向、电网状态与工作模式。 */
-    default Optional<CanerView> canerAt(ClientLevel level, BlockPos at) {
+    /** 读取 ME 装罐机的朝向、电网状态与工作模式（双端通用）。 */
+    default Optional<CanerView> canerAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取组装矩阵多方块任一构成块的成型、供电与在线状态。 */
-    default Optional<MatrixView> matrixBlockAt(ClientLevel level, BlockPos at) {
+    /** 读取组装矩阵多方块任一构成块的成型、供电与在线状态（双端通用）。 */
+    default Optional<MatrixView> matrixBlockAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
-    /** 读取任意扩展 ME 网络设备的通用供电与在线状态。 */
-    default Optional<NetworkDeviceView> networkDeviceAt(ClientLevel level, BlockPos at) {
+    /** 读取任意扩展 ME 网络设备的通用供电与在线状态（双端通用）。 */
+    default Optional<NetworkDeviceView> networkDeviceAt(Level level, BlockPos at) {
         return Optional.empty();
     }
 
     /** 读取当前打开的水晶组装器菜单实时状态（含储罐内容与输出面）。 */
     default Optional<CrystalAssemblerMenuView> openCrystalAssemblerMenu() { return Optional.empty(); }
 
+    /** 读取指定角色当前打开的水晶组装器菜单实时状态（双端通用）。 */
+    default Optional<CrystalAssemblerMenuView> openCrystalAssemblerMenu(Player player) {
+        return openCrystalAssemblerMenu();
+    }
+
     /** 读取当前打开的电路切片器菜单实时状态。 */
     default Optional<CircuitCutterMenuView> openCircuitCutterMenu() { return Optional.empty(); }
+
+    /** 读取指定角色当前打开的电路切片器菜单实时状态（双端通用）。 */
+    default Optional<CircuitCutterMenuView> openCircuitCutterMenu(Player player) {
+        return openCircuitCutterMenu();
+    }
 
     /** 读取当前打开的扩展压印器菜单实时状态。 */
     default Optional<ExInscriberMenuView> openExInscriberMenu() { return Optional.empty(); }
 
+    /** 读取指定角色当前打开的扩展压印器菜单实时状态（双端通用）。 */
+    default Optional<ExInscriberMenuView> openExInscriberMenu(Player player) {
+        return openExInscriberMenu();
+    }
+
     /** 读取当前打开的扩展样板供应器菜单实时状态。 */
     default Optional<PatternProviderMenuView> openPatternProviderMenu() { return Optional.empty(); }
+
+    /** 读取指定角色当前打开的扩展样板供应器菜单实时状态（双端通用）。 */
+    default Optional<PatternProviderMenuView> openPatternProviderMenu(Player player) {
+        return openPatternProviderMenu();
+    }
 
     /** 读取当前打开的 ME 扩展 IO 传输站菜单实时状态。 */
     default Optional<CellTransferMenuView> openExCellTransferMenu() { return Optional.empty(); }
 
+    /** 读取指定角色当前打开的 ME 扩展 IO 传输站菜单实时状态（双端通用）。 */
+    default Optional<CellTransferMenuView> openExCellTransferMenu(Player player) {
+        return openExCellTransferMenu();
+    }
+
     /** 读取当前打开的 ME 装罐机菜单实时状态。 */
     default Optional<CanerMenuView> openCanerMenu() { return Optional.empty(); }
+
+    /** 读取指定角色当前打开的 ME 装罐机菜单实时状态（双端通用）。 */
+    default Optional<CanerMenuView> openCanerMenu(Player player) { return openCanerMenu(); }
 
     /** 读取当前打开的 ME 无线集线器菜单实时状态。 */
     default Optional<WirelessHubMenuView> openWirelessHubMenu() { return Optional.empty(); }
 
+    /** 读取指定角色当前打开的 ME 无线集线器菜单实时状态（双端通用）。 */
+    default Optional<WirelessHubMenuView> openWirelessHubMenu(Player player) {
+        return openWirelessHubMenu();
+    }
+
     /** 当前是否正打开着组装矩阵界面。 */
     default boolean isAssemblerMatrixMenuOpen() { return false; }
+
+    /** 指定角色当前是否正打开着组装矩阵界面（双端通用）。 */
+    default boolean isAssemblerMatrixMenuOpen(Player player) { return isAssemblerMatrixMenuOpen(); }
 
     /** 水晶组装器客户端视图。 */
     record CrystalAssemblerView(boolean working, boolean powered, boolean active, Direction topFace) {}

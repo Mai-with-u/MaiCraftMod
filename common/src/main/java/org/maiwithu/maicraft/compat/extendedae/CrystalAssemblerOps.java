@@ -13,7 +13,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -88,7 +88,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
     }
 
     // 水晶组装器仅非顶面五面可连 ME 网与受电。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Direction top = level == null ? Direction.UP : compat.crystalAssemblerAt(level, at)
                 .map(ExtendedAeReads.CrystalAssemblerView::topFace).orElse(Direction.UP);
         List<ExchangePoint> points = new ArrayList<>(5);
@@ -100,7 +100,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
         return Optional.of(List.copyOf(points));
     }
 
-    @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos at, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到水晶组装器"));
         Optional<ExtendedAeReads.CrystalAssemblerView> found = compat.crystalAssemblerAt(level, at);
         if (found.isEmpty()) return Optional.empty();

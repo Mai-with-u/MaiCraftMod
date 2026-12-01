@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -37,7 +37,7 @@ final class ExChargerOps implements ExtendedAeDeviceOps {
     }
 
     // 扩展充能器除正面外的五面可连 ME 网、受电与安装木质曲柄。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Direction front = level == null ? Direction.NORTH : compat.exChargerAt(level, at)
                 .map(ExtendedAeReads.ExChargerView::front).orElse(Direction.NORTH);
         List<ExchangePoint> points = new ArrayList<>(5);
@@ -49,7 +49,7 @@ final class ExChargerOps implements ExtendedAeDeviceOps {
         return Optional.of(List.copyOf(points));
     }
 
-    @Override public Optional<MachineState> state(BlockPos at, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos at, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到扩展充能器"));
         Optional<ExtendedAeReads.ExChargerView> found = compat.exChargerAt(level, at);
         if (found.isEmpty()) return Optional.empty();
