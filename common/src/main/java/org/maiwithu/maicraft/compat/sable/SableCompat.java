@@ -29,16 +29,28 @@ public final class SableCompat extends CompatModule implements StructureReads {
     public static final String FORCES_OPERATION = "sable.body";
     private final SableStructures structures;
     private final StructureScans scans;
+    private final SableCameras cameras;
 
     public SableCompat(SableStructures structures) {
-        this(structures, new StructureScans());
+        this(structures, new StructureScans(), SableCameras.NONE);
     }
 
     /** @param scans 逐格读的记事本，和 Simulated 的入口共用一本：在船上施工后作废一次两边都照新结构读 */
     public SableCompat(SableStructures structures, StructureScans scans) {
+        this(structures, scans, SableCameras.NONE);
+    }
+
+    /**
+     * 完整客户端构造入口：额外接入 Sable 载具外视角读写端，供拍照能力在乘骑物理载具时切换子世界视角。
+     *
+     * @param scans   逐格读的记事本，和 Simulated 的入口共用一本
+     * @param cameras Sable 载具镜头读写端；离线或不切视角时传 {@link SableCameras#NONE}
+     */
+    public SableCompat(SableStructures structures, StructureScans scans, SableCameras cameras) {
         super(MOD_ID, "Sable 物理结构");
         this.structures = Objects.requireNonNull(structures, "structures");
         this.scans = Objects.requireNonNull(scans, "scans");
+        this.cameras = cameras == null ? SableCameras.NONE : cameras;
     }
 
     @Override public void contribute(CompatRegistry registry) {
@@ -53,6 +65,10 @@ public final class SableCompat extends CompatModule implements StructureReads {
         registry.structureWorksites(this, services -> new SableWorksites(this, services));
         // 通用方块交互（use 按坐标或标签找坐垫、开关门等）：把物理结构子世界里的方块查找、靠近与第一人称瞄准接进通用交互。
         registry.subWorldBlockAccess(this, services -> new SableSubWorldBlocks(this, services));
+        // 物理载具外视角：乘骑停在子世界上的载具时，拍照能力可以切进 Sable 的载具镜头再还原。
+        if (cameras != SableCameras.NONE) {
+            registry.vehicleCamera(this, new SableVehicleCamera(this));
+        }
     }
 
     /** 和一个区域沾边的物理结构；见 {@link SableStructures#near}。 */
@@ -80,6 +96,16 @@ public final class SableCompat extends CompatModule implements StructureReads {
     private Optional<Direction> liftDirection(BlockState state) {
         Optional<Direction> direction = call("认机翼", () -> structures.liftDirection(state));
         return direction == null ? Optional.empty() : direction;
+    }
+
+    /** 角色此刻是否正骑乘位于 Sable 物理子世界里的座位或坐骑。 */
+    boolean ridingSubLevel(ClientLevel level, Player player) {
+        return Boolean.TRUE.equals(call("判断载具视角可用", () -> cameras.ridingSubLevel(level, player)));
+    }
+
+    /** 切换客户端镜头到 Sable 物理子世界视角。 */
+    boolean switchVehicleCamera(boolean unlocked) {
+        return Boolean.TRUE.equals(call("切换载具视角", () -> cameras.switchCamera(unlocked)));
     }
 
     /** 这个结构下次重读（在船上施工改了方块）。 */

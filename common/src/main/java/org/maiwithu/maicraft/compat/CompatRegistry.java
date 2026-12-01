@@ -35,6 +35,7 @@ import org.maiwithu.maicraft.ability.chat.spi.TalkTo;
 import org.maiwithu.maicraft.ability.follow.spi.RideAlong;
 import org.maiwithu.maicraft.ability.gomoku.spi.GomokuBoards;
 import org.maiwithu.maicraft.ability.maid.spi.MaidSettings;
+import org.maiwithu.maicraft.ability.photograph.spi.VehicleCameras;
 import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.ability.vehicle.spi.TrainScheduler;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleAssembler;
@@ -112,6 +113,7 @@ public final class CompatRegistry {
     private final Slot<FlightStabilizers> flightStabilizers = slot("飞行稳定器", CompatFlightStabilizers::new);
     private final Slot<StructureWorksites> structureWorksites = slot("物理结构上的工地", CompatStructureWorksites::new);
     private final Slot<SubWorldBlockAccess> subWorldBlockAccesses = slot("子世界方块交互", CompatSubWorldBlockAccess::new);
+    private final Slot<VehicleCameras> vehicleCameras = slot("载具镜头", CompatVehicleCameras::new);
     private final List<String> decisions = new ArrayList<>();
     /** 装了却没登记上的联动模组：模组 ID → 为什么（版本不在验证过的范围、创建时出错）。 */
     private final Map<String, String> installedNotRegistered = new LinkedHashMap<>();
@@ -388,6 +390,11 @@ public final class CompatRegistry {
         blockApplications.add(module, applications);
     }
 
+    /** 联动入口交一种物理载具的专属外视角（如 Sable 载具镜头）：包一层后交给拍照能力；模组停用后退回原版第三人称视角。 */
+    public void vehicleCamera(CompatModule module, VehicleCameras cameras) {
+        vehicleCameras.add(module, cameras);
+    }
+
     /**
      * 这局真正登记上、此刻还开着的联动模组 ID，按字母排：没装的、版本不对没登记的、用着用着接口对不上停用了的都不在里面。
      * lookup 列能力时把它放在顶上，宿主据此决定哪些靠模组的技能进目录。
@@ -596,6 +603,11 @@ public final class CompatRegistry {
     /** 联动模组声明的只读操作：启动时登记进客户端的请求路由。 */
     public List<ClientOperation> serverReads() {
         return serverReads.ready();
+    }
+
+    /** 联动模组交来的物理载具外视角，按联动清单的顺序；拍照请求载具视角时按顺序问。 */
+    public List<VehicleCameras> vehicleCameras() {
+        return vehicleCameras.ready();
     }
 
     /** 清单每一行的结论，和日志里写的一样；调试面板与测试看它。 */

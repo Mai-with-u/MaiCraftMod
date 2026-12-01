@@ -45,6 +45,7 @@ import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackMenus
 import org.maiwithu.maicraft.neoforge.compat.create.CreateBeltReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateChainConveyorReads;
 import org.maiwithu.maicraft.neoforge.compat.createjetpack.JetpackReads;
+import org.maiwithu.maicraft.neoforge.compat.sable.SableCameraReads;
 import org.maiwithu.maicraft.neoforge.compat.sable.SableStructureReads;
 import org.maiwithu.maicraft.neoforge.compat.sable.SimulatedPartReads;
 import org.maiwithu.maicraft.neoforge.compat.flightcontrol.FlightControlPartReads;
@@ -127,7 +128,7 @@ public final class ClientCompatCatalog {
                         () -> new CreateJetpackCompat(new JetpackReads())),
                 // Sable（物理结构）：按 2.0.3 编译，实测实例装的就是它；装了 2.1 及以上不登记。
                 new SupportedMod<>(SableCompat.MOD_ID, "Sable 物理结构", new VerifiedVersions("2.0.3", "2.1"),
-                        () -> new SableCompat(new SableStructureReads(), scans)),
+                        () -> new SableCompat(new SableStructureReads(), scans, new SableCameraReads())),
                 // Create: Flight Control（飞行稳定器）：按 0.8.3 编译，实测客户端装的就是它；装了 0.9 及以上不登记。
                 new SupportedMod<>(FlightControlCompat.MOD_ID, "Create: Flight Control", new VerifiedVersions("0.8.3", "0.9"),
                         () -> new FlightControlCompat(new FlightControlPartReads())),
