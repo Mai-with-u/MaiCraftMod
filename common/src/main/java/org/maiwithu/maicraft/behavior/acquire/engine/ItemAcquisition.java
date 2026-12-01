@@ -318,6 +318,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         return priceAsks.ask(request, permissions, includeMaking).looking();
     }
 
+    @Override public boolean quoteBudgetExhausted() {
+        return priceAsks.budgetExhausted();
+    }
+
     @Override public void markOuterDependency() {
         priceAsks.markOuterDependency();
     }

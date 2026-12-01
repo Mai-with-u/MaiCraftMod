@@ -77,4 +77,11 @@ class DestinationFloorTest {
         assertFalse(DestinationFloor.leftDug(anywhereNear,
                 List.of(new DestinationFloor.Step(List.of(new BlockPos(20, 63, 0)), null)), false));
     }
+
+    @Test
+    void 极端地形单次算路移动候选达到上限时在非慢路径模式下提前收口() {
+        assertFalse(AStarPathFinder.movementCapReached(false, AStarPathFinder.MAX_MOVEMENTS_CONSIDERED - 1));
+        assertTrue(AStarPathFinder.movementCapReached(false, AStarPathFinder.MAX_MOVEMENTS_CONSIDERED));
+        assertFalse(AStarPathFinder.movementCapReached(true, AStarPathFinder.MAX_MOVEMENTS_CONSIDERED));
+    }
 }

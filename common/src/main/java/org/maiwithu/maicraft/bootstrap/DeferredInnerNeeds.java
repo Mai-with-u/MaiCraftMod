@@ -99,6 +99,10 @@ final class DeferredInnerNeeds implements ItemNeeds {
         return engine != null && engine.priceStillLooking(request, permissions, includeMaking);
     }
 
+    @Override public boolean quoteBudgetExhausted() {
+        return engine != null && engine.quoteBudgetExhausted();
+    }
+
     @Override public void markOuterDependency() {
         if (engine != null) engine.markOuterDependency();
     }

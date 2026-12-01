@@ -177,9 +177,7 @@ final class StationHandling {
             case FAN -> ProcessingSpots.fanDepot(state, at, depotAt, fanBlocks).isEmpty()
                     ? Optional.of("风向六格内没有未被实心方块挡住的置物台，没地方稳住要加工的料")
                     : Optional.empty();
-            case GRINDER -> idOf(state).equals(CRUSHING_WHEEL) && crushingGap(at, blockAt).isEmpty()
-                    ? Optional.of("旁边没有朝下送料的双轮夹口（需要两只粉碎轮隔一格相对往里转）")
-                    : Optional.empty();
+            case GRINDER -> grinderCannotFeed(idOf(state), state, at, blockAt);
             default -> Optional.empty();
         };
     }
@@ -220,10 +218,31 @@ final class StationHandling {
             case PRESS, MIXER -> ProcessingSpots.workCell(work, state, at).filter(basinAt)
                     .map(cell -> new TossSpot(cell, BASIN_RIM));
             case SAW -> facing(state).filter(face -> face == Direction.UP).map(face -> new TossSpot(at, SAW_TOP));
-            case GRINDER -> idOf(state).equals(CRUSHING_WHEEL) ? crushingGap(at, blockAt)
-                    : Optional.of(new TossSpot(at, MILLSTONE_RIM));
+            case GRINDER -> grinderSpotFor(idOf(state), state, at, blockAt);
             default -> Optional.empty();
         };
+    }
+
+    // 区分单只粉碎轮、粉碎轮夹口与普通石磨的不可投喂原因。
+    static Optional<String> grinderCannotFeed(String id, BlockState state, BlockPos at,
+            Function<BlockPos, BlockState> blockAt) {
+        if (id.equals(CRUSHING_WHEEL) && crushingGap(at, blockAt).isEmpty()) {
+            return Optional.of("旁边没有朝下送料的双轮夹口（需要两只粉碎轮隔一格相对往里转）");
+        }
+        if (id.equals(CRUSHING_GAP) && facing(state).filter(face -> face == Direction.DOWN).isEmpty()) {
+            return Optional.of("粉碎轮夹口不是朝下送料的，不能从上方扔料进去");
+        }
+        return Optional.empty();
+    }
+
+    // 单只粉碎轮转交相邻且朝下送料的夹口；夹口本身只收朝下送料；石磨从顶面外圈台面进料。
+    static Optional<TossSpot> grinderSpotFor(String id, BlockState state, BlockPos at,
+            Function<BlockPos, BlockState> blockAt) {
+        if (id.equals(CRUSHING_WHEEL)) return crushingGap(at, blockAt);
+        if (id.equals(CRUSHING_GAP)) {
+            return facing(state).filter(face -> face == Direction.DOWN).map(face -> new TossSpot(at, 1.0));
+        }
+        return Optional.of(new TossSpot(at, MILLSTONE_RIM));
     }
 
     // 粉碎轮：两只轮子隔一格摆，中间那一格朝下送料时从它顶上扔进去；朝别的方向送料的扔不进去。

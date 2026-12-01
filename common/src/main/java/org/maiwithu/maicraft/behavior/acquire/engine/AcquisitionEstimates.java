@@ -48,6 +48,8 @@ final class AcquisitionEstimates {
      * 面包、熟牛肉、铁镐都估得完，金胡萝卜这类原料链长的估到一半说没估完。
      */
     static final int MAX_QUOTES = 100;
+    /** 单次估算的墙钟耗时上限（纳秒，1.5 秒）：即使还没问满 100 次，大标签或慢来源超时也及时止损，避免长帧掉帧。 */
+    static final long MAX_ESTIMATE_NANOS = 1_500_000_000L;
     /** 估算花的时间超过这么多毫秒就写一行日志：实机卡顿时看得出是哪样东西估得慢、问了多少次价。 */
     private static final long SLOW_ESTIMATE_MILLIS = 50;
     /** 问满了价还没估完的那样原料怎么说。 */
@@ -74,7 +76,7 @@ final class AcquisitionEstimates {
     /** 估一样东西：限定照最外层的写法，原料不带。 */
     GoalEstimate estimate(ItemRequest request, Permissions permissions, ItemAcquisition.Scope scope) {
         long started = System.nanoTime();
-        QuoteBudget budget = new QuoteBudget(MAX_QUOTES);
+        QuoteBudget budget = new QuoteBudget(MAX_QUOTES, System::nanoTime, MAX_ESTIMATE_NANOS);
         Session session = new Session(permissions, budget);
         // 估的时候游戏停着：排做法时问过的原料价记下来，同一样原料别的做法、别的层再问直接用；
         // 排做法时问原料价也从这次估算的额度里扣，一次报价里问上几十遍也收得住。

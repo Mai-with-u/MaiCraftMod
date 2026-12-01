@@ -141,6 +141,9 @@ final class PriceAsks {
         return duringConsult(asked, Long.MIN_VALUE, null, work);
     }
 
+    /** 动手问价单轮的墙钟耗时上限（纳秒，1.5 秒）：避免大标签展开在客户端主线程拖出超长慢帧。 */
+    static final long MAX_CONSULT_NANOS = 1_500_000_000L;
+
     /**
      * 动手拿东西时问一轮价：挂载单轮问价预算保护渲染线程；同一游戏刻且角色位置/背包指纹未变时
      * 轻量复用无环且非扫描中的报价，跨刻或现场变化立即清空，不沿用旧世界的答案。
@@ -159,7 +162,7 @@ final class PriceAsks {
             sameTickActive = false;
         }
         remembered = new HashMap<>();
-        budget = new QuoteBudget(CONSULT_MAX_INGREDIENT_ASKS);
+        budget = new QuoteBudget(CONSULT_MAX_INGREDIENT_ASKS, System::nanoTime, MAX_CONSULT_NANOS);
         tally = new QuoteTally(AcquisitionEstimates.describe(asked), System::nanoTime);
         consultScanProbes = new ArrayList<>();
         try {
@@ -413,6 +416,11 @@ final class PriceAsks {
             activeAsks.remove(request.wanted());
         }
         return nearest;
+    }
+
+    /** 本轮问价的数量额度或墙钟时限是否已经耗尽。 */
+    boolean budgetExhausted() {
+        return budget != null && budget.exhausted();
     }
 
     /** 单层子问题问价的依赖标记：只要碰到外层拦截、递归环、预算截断或重入降级，就不把结果写入无环通用缓存。 */

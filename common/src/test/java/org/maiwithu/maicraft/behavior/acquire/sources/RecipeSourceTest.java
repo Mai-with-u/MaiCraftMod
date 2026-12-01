@@ -1397,4 +1397,39 @@ class RecipeSourceTest {
                 new ItemRequest(WantedItem.ofTag("minecraft:planks"), 2, "做木剑"), CONTEXT));
         assertEquals("minecraft:cherry_planks", offer.hint(), "眼前的树近，不再绕去深箱");
     }
+
+    @Test
+    void 问价预算耗尽后多候选标签立即停止继续展开剩余候选() {
+        WorldMemory memory = memory();
+        memory.rememberWorkstationUsed(TABLE_AT, "minecraft:crafting_table", NOW);
+        List<WorkstationRecipe> candidates = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String out = "minecraft:food_" + i;
+            String ing = "minecraft:raw_" + i;
+            candidates.add(new WorkstationRecipe("recipe_" + i, WorkstationRecipe.Kind.CRAFTING,
+                    WantedItem.ofItem(out), 1,
+                    List.of(new WorkstationRecipe.IngredientStack(WantedItem.ofItem(ing), 1)), true));
+        }
+        int[] asked = {0};
+        boolean[] exhausted = {false};
+        ItemNeeds budgetedNeeds = new ItemNeeds() {
+            @Override public Action actionFor(ItemRequest request, Permissions permissions) {
+                throw new UnsupportedOperationException();
+            }
+            @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
+                    boolean includeMaking) {
+                asked[0]++;
+                if (asked[0] >= 2) exhausted[0] = true;
+                return Optional.of(10.0);
+            }
+            @Override public boolean quoteBudgetExhausted() {
+                return exhausted[0];
+            }
+        };
+        RecipeSource recipeSource = source(memory, wanted -> candidates, budgetedNeeds);
+        SourceQuote quote = recipeSource.quote(
+                new ItemRequest(WantedItem.ofTag("maicraft:foods/edible"), 1, "找吃的"), CONTEXT);
+        assertInstanceOf(SourceQuote.Offer.class, quote, () -> "实际返回: " + quote);
+        assertEquals(2, asked[0], "预算耗尽后不得继续对剩余 4 条候选发起原料问价");
+    }
 }

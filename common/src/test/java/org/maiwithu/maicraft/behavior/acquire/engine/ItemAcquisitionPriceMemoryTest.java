@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -431,6 +432,43 @@ class ItemAcquisitionPriceMemoryTest {
             return null;
         });
         assertEquals(1, craftQuotes[0]);
+    }
+
+    @Test
+    void 墙钟预算超时即使次数未满也立即止损并阻止写入共享缓存() {
+        long[] clockNanos = {1_000_000L};
+        QuoteBudget timedBudget = new QuoteBudget(100, () -> clockNanos[0], 50_000_000L);
+        assertFalse(timedBudget.exhausted());
+        assertTrue(timedBudget.takeQuote());
+
+        PriceAsks[] holder = new PriceAsks[1];
+        ItemSource slowSource = new ItemSource() {
+            @Override public String describe() { return "大标签慢来源"; }
+            @Override public AcquireVia via() { return AcquireVia.CRAFT; }
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                clockNanos[0] += 60_000_000L;
+                return new SourceQuote.Offer(describe(), request.count(), new AcquisitionCost(0, 4), null);
+            }
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+                return Optional.empty();
+            }
+        };
+        PriceAsks asks = new PriceAsks(List.of(slowSource), new FixedSpot(0, 64, 0), List::of);
+        holder[0] = asks;
+        SourceContext ctx = SourceContext.unscoped(new FixedSpot(0, 64, 0).currentPosition(), PERMISSIONS);
+
+        asks.during(timedBudget, () -> {
+            assertFalse(asks.budgetExhausted());
+            QuoteQuestion q = asks.questionOf(slowSource, want(PLANKS, 1), PERMISSIONS, false,
+                    ItemAcquisition.Scope.ALL);
+            asks.quoteRemembered(slowSource, q, want(PLANKS, 1), ctx);
+            assertTrue(timedBudget.exhausted(), "超时后即使剩余次数还剩 99 次也必须耗尽");
+            assertTrue(asks.budgetExhausted());
+            assertEquals(null, asks.cached(q), "超时截断的半截报价绝不写入缓存");
+            assertFalse(timedBudget.takeIngredientAsk());
+            assertTrue(timedBudget.refused() >= 1);
+            return null;
+        });
     }
 
     @Test

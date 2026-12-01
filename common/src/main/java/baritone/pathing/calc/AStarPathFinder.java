@@ -48,6 +48,8 @@ public final class AStarPathFinder extends AbstractNodeCostSearch {
     private static final long FAILING_CAP_FACTOR = 3;
     /** 一直没有像样分段时，总时长下限（毫秒）：慢机器上也给够算一会儿。 */
     private static final long FAILING_CAP_MIN_MS = 6_000;
+    /** 极端复杂地形下单次算路允许考察的最大移动候选数，防止扩展节点永不停滞时自旋数百万次拖卡主逻辑。 */
+    static final int MAX_MOVEMENTS_CONSIDERED = 500_000;
 
     private final Favoring favoring;
     private final CalculationContext calcContext;
@@ -95,7 +97,8 @@ public final class AStarPathFinder extends AbstractNodeCostSearch {
         int timeCheckInterval = 1;
         int pathingMaxChunkBorderFetch = Baritone.settings().pathingMaxChunkBorderFetch.value; // grab all settings beforehand so that changing settings during pathing doesn't cause a crash or unpredictable behavior
         Moves[] allMoves = Moves.values();
-        while (!openSet.isEmpty() && numEmptyChunk < pathingMaxChunkBorderFetch && !cancelRequested) {
+        while (!openSet.isEmpty() && numEmptyChunk < pathingMaxChunkBorderFetch && !cancelRequested
+                && !movementCapReached(slowPath, numMovementsConsidered)) {
             if ((numNodes & (timeCheckInterval - 1)) == 0) { // only call this once every 64 nodes (about half a millisecond)
                 long now = System.currentTimeMillis(); // since nanoTime is slow on windows (takes many microseconds)
                 // 已有可走分段时按原切片交付路线；尚无分段时，只有节点展开停滞才消耗失败预算。
@@ -229,6 +232,11 @@ public final class AStarPathFinder extends AbstractNodeCostSearch {
             logDebug("Took " + (System.currentTimeMillis() - startTime) + "ms, " + numMovementsConsidered + " movements considered");
         }
         return result;
+    }
+
+    /** 非慢路径模式下单次算路考察的移动候选数达到上限时提前收口，交出当前最好分段或重试。 */
+    static boolean movementCapReached(boolean slowPath, int movementsConsidered) {
+        return !slowPath && movementsConsidered >= MAX_MOVEMENTS_CONSIDERED;
     }
 
     /**

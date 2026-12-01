@@ -425,6 +425,8 @@ public final class RecipeSource implements ItemSource {
         pricingIngredients = true;
         try {
             for (WorkstationRecipe candidate : toPrice) {
+                // 额度或耗时预算耗尽时立即停止继续展开剩余候选（例如大食物标签），余下按最贵兜底。
+                if (needs.quoteBudgetExhausted()) break;
                 // 预算耗尽后剩余候选的原料问价会被引擎拒绝并按最贵垫底；这趟报价不完整
                 // 由引擎在帧结束时凭额度耗尽自己认定，来源不必标脏。
                 Availability priced = availabilityOf(candidate, request, context);
@@ -463,6 +465,10 @@ public final class RecipeSource implements ItemSource {
         double worst = 0;
         boolean stillLooking = false;
         for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
+            if (needs.quoteBudgetExhausted()) {
+                worst = Double.MAX_VALUE;
+                break;
+            }
             int needed = ingredient.count() * times;
             int carried = choice.carried(ingredient);
             if (carried >= needed) continue;

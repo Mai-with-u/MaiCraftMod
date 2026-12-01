@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
@@ -79,8 +80,7 @@ final class ProcessingSpots {
                     ExchangePoint.Medium.ITEM, ExchangePoint.Flow.BOTH,
                     "风朝这一面吹（反着转时往回吸）：前方放水是洗、放岩浆或火是烧、放灵魂火是缠魂，风里或风前置物台上的东西被加工")));
             case SAW -> points.add(sawSpot(state, at));
-            case GRINDER -> points.add(new ExchangePoint(at, Direction.UP, ExchangePoint.Medium.ITEM,
-                    ExchangePoint.Flow.INPUT, "从顶上扔东西进去磨碎"));
+            case GRINDER -> points.add(grinderSpot(state, at));
             case DEPOT -> points.add(new ExchangePoint(at, Direction.UP, ExchangePoint.Medium.ITEM,
                     ExchangePoint.Flow.BOTH, "台面：手持东西右键顶面放一整叠（先收回台上原有的），空手右键顶面收回"));
             case BASIN -> points.add(new ExchangePoint(at, Direction.UP, ExchangePoint.Medium.ITEM,
@@ -128,6 +128,24 @@ final class ProcessingSpots {
         }
         return new ExchangePoint(at, Direction.DOWN, ExchangePoint.Medium.ITEM, ExchangePoint.Flow.INPUT,
                 "锯齿朝下：固定放置时不收散料投喂（做锯切配方要锯齿朝上，砍树要水平朝向）");
+    }
+
+    // 石磨从顶面直接进料；粉碎轮必须两只隔一格相对往里转，把原料扔进两轮中间朝下送料的夹口（crushing_wheel_controller），不能直接扔到单只轮面上。
+    static ExchangePoint grinderSpot(BlockState state, BlockPos at) {
+        return grinderSpotById(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), at);
+    }
+
+    static ExchangePoint grinderSpotById(String blockId, BlockPos at) {
+        if ("create:crushing_wheel".equals(blockId)) {
+            return new ExchangePoint(at, null, ExchangePoint.Medium.ITEM, ExchangePoint.Flow.INPUT,
+                    "需两只粉碎轮隔一格相对往里转，把原料从上方扔进两轮中间的夹口（create:crushing_wheel_controller），不要直接扔到单只轮面上");
+        }
+        if ("create:crushing_wheel_controller".equals(blockId)) {
+            return new ExchangePoint(at, Direction.UP, ExchangePoint.Medium.ITEM, ExchangePoint.Flow.INPUT,
+                    "双粉碎轮中间的夹口：仅当朝下送料时从正上方扔进原料，粉碎产物从下方掉出");
+        }
+        return new ExchangePoint(at, Direction.UP, ExchangePoint.Medium.ITEM, ExchangePoint.Flow.INPUT,
+                "从顶上扔东西进去磨碎");
     }
 
     // 机械手、鼓风机、动力锯的朝向在方块状态的 facing 上；读不到就不知道加工处在哪。

@@ -283,4 +283,30 @@ class CreateReadingsTest {
         assertTrue(lowerWall.minY >= at.getY() + 2 / 16.0 - 1e-9);
         assertTrue(lowerWall.maxY < at.getY() + 0.50 - 0.05, "膨胀瞄准内缩量后仍严格低于过滤框下沿 0.50：" + lowerWall);
     }
+
+    @Test
+    void 粉碎轮不报错成顶面投喂_粉碎轮夹口只收朝下送料() {
+        BlockPos at = new BlockPos(0, 64, 0);
+        ExchangePoint wheel = ProcessingSpots.grinderSpotById("create:crushing_wheel", at);
+        assertTrue(wheel.side() == null && wheel.note().contains("create:crushing_wheel_controller"), wheel.note());
+
+        ExchangePoint controller = ProcessingSpots.grinderSpotById("create:crushing_wheel_controller", at);
+        assertEquals(Direction.UP, controller.side());
+        assertTrue(controller.note().contains("夹口"), controller.note());
+
+        ExchangePoint millstone = ProcessingSpots.grinderSpotById("create:millstone", at);
+        assertEquals(Direction.UP, millstone.side());
+
+        var downGap = Blocks.DISPENSER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.DOWN);
+        var upGap = Blocks.DISPENSER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP);
+        var stone = Blocks.STONE.defaultBlockState();
+        assertEquals(Optional.of(new StationHandling.TossSpot(at, 1.0)),
+                StationHandling.grinderSpotFor("create:crushing_wheel_controller", downGap, at, cell -> stone));
+        assertTrue(StationHandling.grinderSpotFor("create:crushing_wheel_controller", upGap, at, cell -> stone)
+                .isEmpty());
+        assertTrue(StationHandling.grinderCannotFeed("create:crushing_wheel_controller", upGap, at, cell -> stone)
+                .orElseThrow().contains("不是朝下送料"));
+        assertTrue(StationHandling.grinderCannotFeed("create:crushing_wheel", stone, at, cell -> stone)
+                .orElseThrow().contains("双轮夹口"));
+    }
 }
