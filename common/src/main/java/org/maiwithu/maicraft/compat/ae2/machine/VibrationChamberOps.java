@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -46,7 +46,7 @@ final class VibrationChamberOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到振动室"));
         Optional<Ae2MachineReads.VibrationView> live = reads.vibrationAt(level, pos);
         if (live.isEmpty()) return Optional.empty();

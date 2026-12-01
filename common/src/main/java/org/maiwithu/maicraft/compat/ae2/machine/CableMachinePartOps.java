@@ -11,7 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Inventory;
@@ -62,7 +62,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
         this.providerOps = Objects.requireNonNull(providerOps, "providerOps");
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         if (level == null) return Map.of();
         Optional<Ae2Grid.GridCell> cell = compat.gridCell(level, pos);
         if (cell.isEmpty() || !cell.get().cableBus()) return Map.of();
@@ -104,8 +104,8 @@ final class CableMachinePartOps implements Ae2DeviceOps {
         return Optional.of(new MachineSettings() {
             @Override public List<MachineSetting> settings(BlockPos at) {
                 PlayerContext ctx = services.context().get();
-                if (ctx == null || ctx.level() == null) return List.of();
-                Optional<Ae2Grid.GridCell> cell = compat.gridCell(ctx.level(), at);
+                if (ctx == null || ctx.gameLevel() == null) return List.of();
+                Optional<Ae2Grid.GridCell> cell = compat.gridCell(ctx.gameLevel(), at);
                 if (cell.isEmpty() || !cell.get().cableBus()) return List.of();
                 List<MachineSetting> prefixed = new ArrayList<>();
                 for (Direction side : Direction.values()) {
@@ -337,14 +337,14 @@ final class CableMachinePartOps implements Ae2DeviceOps {
         }
 
         @Override protected ActionStatus work(TickContext tick) {
-            ClientLevel level = tick.player() == null ? null : tick.player().level();
+            Level level = tick.player() == null ? null : tick.player().gameLevel();
             return switch (step) {
                 case READ -> read(level);
                 case WAIT -> await(level);
             };
         }
 
-        private ActionStatus read(ClientLevel level) {
+        private ActionStatus read(Level level) {
             Optional<MenuContent.Reading> reading = menu().reading();
             if (reading.isEmpty()) {
                 if (!syncWaitElapsed()) return ActionStatus.running();
@@ -369,7 +369,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             return ActionStatus.progressed();
         }
 
-        private ActionStatus await(ClientLevel level) {
+        private ActionStatus await(Level level) {
             Optional<MenuContent.Reading> reading = menu().reading();
             if (reading.isPresent()) {
                 List<String> inside = readOutputs(reading.get().containerSnapshots(), level);
@@ -380,7 +380,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             return closeWith(Problem.of(Problem.Kind.STUCK, "等待线缆版样板供应器样板移动确认超时"));
         }
 
-        private List<String> readOutputs(List<SlotSnapshot> snaps, ClientLevel level) {
+        private List<String> readOutputs(List<SlotSnapshot> snaps, Level level) {
             List<String> list = new ArrayList<>();
             for (SlotSnapshot snap : snaps) {
                 if (!snap.isEmpty()) compat.patternOutput(snap.stack(), level).ifPresent(list::add);
@@ -388,7 +388,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             return List.copyOf(list);
         }
 
-        private int findPlayerPattern(MenuContent.Reading reading, ClientLevel level) {
+        private int findPlayerPattern(MenuContent.Reading reading, Level level) {
             for (int i = 0; i < reading.playerSnapshots().size(); i++) {
                 SlotSnapshot s = reading.playerSnapshots().get(i);
                 if (!s.isEmpty() && compat.patternOutput(s.stack(), level).map(output::equals).orElse(false)) {
@@ -398,7 +398,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             return -1;
         }
 
-        private int findContainerPattern(MenuContent.Reading reading, ClientLevel level) {
+        private int findContainerPattern(MenuContent.Reading reading, Level level) {
             for (int i = 0; i < reading.containerSnapshots().size(); i++) {
                 SlotSnapshot s = reading.containerSnapshots().get(i);
                 if (!s.isEmpty() && compat.patternOutput(s.stack(), level).map(output::equals).orElse(false)) {
@@ -427,8 +427,8 @@ final class CableMachinePartOps implements Ae2DeviceOps {
 
     private String partIdAt(BlockPos host, Direction side, PlayerServices services) {
         PlayerContext ctx = services.context().get();
-        if (ctx == null || ctx.level() == null) return null;
-        return compat.gridCell(ctx.level(), host)
+        if (ctx == null || ctx.gameLevel() == null) return null;
+        return compat.gridCell(ctx.gameLevel(), host)
                 .filter(Ae2Grid.GridCell::cableBus)
                 .map(cell -> cell.parts().get(side))
                 .map(Ae2Grid.PartView::itemId)
@@ -437,12 +437,12 @@ final class CableMachinePartOps implements Ae2DeviceOps {
 
     private Set<String> carriedPatternOutputs(PlayerServices services) {
         PlayerContext ctx = services.context().get();
-        if (ctx == null || ctx.localPlayer() == null || ctx.level() == null) return Set.of();
+        if (ctx == null || ctx.player() == null || ctx.gameLevel() == null) return Set.of();
         Set<String> outputs = new LinkedHashSet<>();
-        Inventory inv = ctx.localPlayer().getInventory();
+        Inventory inv = ctx.player().getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty()) compat.patternOutput(stack, ctx.level()).ifPresent(outputs::add);
+            if (!stack.isEmpty()) compat.patternOutput(stack, ctx.gameLevel()).ifPresent(outputs::add);
         }
         return outputs;
     }

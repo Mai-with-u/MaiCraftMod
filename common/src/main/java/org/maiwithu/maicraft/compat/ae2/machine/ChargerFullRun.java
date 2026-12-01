@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -94,7 +94,7 @@ final class ChargerFullRun implements FullRun {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext player = tick.player();
-        if (player == null || player.level() == null || player.localPlayer() == null) {
+        if (player == null || player.gameLevel() == null || player.player() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在世界里，无法操作充能器"));
         }
         int maxTicks = Math.max(200, request.maxSeconds() > 0 ? request.maxSeconds() * 20 : 120 * 20);
@@ -116,15 +116,15 @@ final class ChargerFullRun implements FullRun {
 
     // 第一步先看充能器现场并确认用途：有转化配方走转化，否则看背包里有没有未满电的带电工具需要补电。
     private ActionStatus inspect(PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.level(), at);
+        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是充能器"));
         }
         Ae2MachineReads.ChargerView view = found.get();
         frontFace = view.front() == null ? Direction.NORTH : view.front();
-        crankPos = findAttachedCrank(player.level()).orElse(null);
+        crankPos = findAttachedCrank(player.gameLevel()).orElse(null);
 
-        Optional<Ae2MachineReads.ChargerRecipeView> recipe = reads.chargerRecipeForOutput(player.level(), request.item());
+        Optional<Ae2MachineReads.ChargerRecipeView> recipe = reads.chargerRecipeForOutput(player.gameLevel(), request.item());
         if (recipe.isPresent()) {
             toolRechargeMode = false;
             inputItemId = recipe.get().inputItemId();
@@ -173,7 +173,7 @@ final class ChargerFullRun implements FullRun {
         if (step == null) {
             step = new StagesToMainhand(services, permissions, inputItemId, 1, "充能器充能原料",
                     toolRechargeMode ? "身上没有待补电的 " + inputItemId : null,
-                    context -> context.localPlayer().getInventory());
+                    context -> context.player().getInventory());
         }
         ActionStatus status = step.tick(tick);
         if (status instanceof ActionStatus.Running) return status;
@@ -186,7 +186,7 @@ final class ChargerFullRun implements FullRun {
 
     private ActionStatus insertItem(TickContext tick, PlayerContext player) {
         if (step == null) {
-            InteractionConfirmation inserted = ctx -> reads.chargerAt(ctx.level(), at)
+            InteractionConfirmation inserted = ctx -> reads.chargerAt(ctx.gameLevel(), at)
                     .map(v -> v.slotEmpty()
                             ? InteractionConfirmation.Verdict.PENDING
                             : InteractionConfirmation.Verdict.APPLIED)
@@ -206,7 +206,7 @@ final class ChargerFullRun implements FullRun {
 
     // 监测充能完成或无外电摇曲柄：每次摇曲柄前必核对尚未满电且曲柄 canTurn 为真，绝不空摇毁曲柄。
     private ActionStatus waitOrCrank(TickContext tick, PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.level(), at);
+        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "充能器中途消失"));
         }
@@ -249,9 +249,9 @@ final class ChargerFullRun implements FullRun {
         }
         if (++idleTicks < IDLE_BEFORE_CRANK_TICKS) return ActionStatus.running();
         // 持续未工作且侧面装有木质曲柄：严格校验曲柄可转且未达连续拒转上限再摇一下。
-        crankPos = findAttachedCrank(player.level()).orElse(null);
+        crankPos = findAttachedCrank(player.gameLevel()).orElse(null);
         if (crankPos == null) return ActionStatus.running();
-        Optional<Ae2MachineReads.CrankView> crank = reads.crankAt(player.level(), crankPos);
+        Optional<Ae2MachineReads.CrankView> crank = reads.crankAt(player.gameLevel(), crankPos);
         if (crank.isEmpty() || !shouldTurnCrank(view, crank.get(), crankCooldown, consecutiveCrankRefusals)) {
             return ActionStatus.running();
         }
@@ -280,11 +280,11 @@ final class ChargerFullRun implements FullRun {
             step = empty.get();
             return ActionStatus.progressed();
         }
-        float rotationBefore = reads.crankAt(player.level(), targetCrank)
+        float rotationBefore = reads.crankAt(player.gameLevel(), targetCrank)
                 .map(Ae2MachineReads.CrankView::visibleRotation).orElse(0f);
         // 确认窗到期曲柄仍未旋转必须按未生效（NOT_APPLIED）收场，让外层计入拒转并及时停摇。
         InteractionConfirmation turned = InteractionConfirmation.expiresAsNotApplied(
-                ctx -> reads.crankAt(ctx.level(), targetCrank)
+                ctx -> reads.crankAt(ctx.gameLevel(), targetCrank)
                         .map(v -> Math.abs(v.visibleRotation() - rotationBefore) > 0.1f || !v.canTurn()
                                 ? InteractionConfirmation.Verdict.APPLIED
                                 : InteractionConfirmation.Verdict.PENDING)
@@ -306,7 +306,7 @@ final class ChargerFullRun implements FullRun {
                 step = empty.get();
                 return ActionStatus.progressed();
             }
-            InteractionConfirmation ejected = ctx -> reads.chargerAt(ctx.level(), at)
+            InteractionConfirmation ejected = ctx -> reads.chargerAt(ctx.gameLevel(), at)
                     .map(v -> v.slotEmpty()
                             ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING)
@@ -368,7 +368,7 @@ final class ChargerFullRun implements FullRun {
         if (!view.slotEmpty() && view.slotItemId().equals(request.item()) && view.chargeable()) {
             return true;
         }
-        Inventory inv = player.localPlayer().getInventory();
+        Inventory inv = player.player().getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
             if (stack.isEmpty()) continue;
@@ -379,7 +379,7 @@ final class ChargerFullRun implements FullRun {
         return false;
     }
 
-    private Optional<BlockPos> findAttachedCrank(ClientLevel level) {
+    private Optional<BlockPos> findAttachedCrank(Level level) {
         for (Direction side : Direction.values()) {
             if (side == frontFace) continue;
             BlockPos candidate = at.relative(side);
@@ -392,19 +392,19 @@ final class ChargerFullRun implements FullRun {
     }
 
     private void recordBaseline(PlayerContext player) {
-        carriedTargetBefore = WholeInventory.count(player.localPlayer().getInventory(), request.item());
+        carriedTargetBefore = WholeInventory.count(player.player().getInventory(), request.item());
         carriedToolEnergyBefore = maxToolEnergy(player, request.item());
     }
 
     private boolean confirmedCollected(PlayerContext player) {
-        int nowCount = WholeInventory.count(player.localPlayer().getInventory(), request.item());
+        int nowCount = WholeInventory.count(player.player().getInventory(), request.item());
         if (nowCount > carriedTargetBefore) return true;
         return toolRechargeMode && maxToolEnergy(player, request.item()) > carriedToolEnergyBefore + 0.01;
     }
 
     private double maxToolEnergy(PlayerContext player, String itemId) {
         double best = -1;
-        Inventory inv = player.localPlayer().getInventory();
+        Inventory inv = player.player().getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
             if (stack.isEmpty()) continue;

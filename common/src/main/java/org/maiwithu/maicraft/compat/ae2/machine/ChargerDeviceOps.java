@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,7 +42,7 @@ final class ChargerDeviceOps implements Ae2DeviceOps {
     }
 
     // 充能器正面开口用于放取物品，其余五面可接 ME 线缆、受电与安装木质曲柄。
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         Direction front = level == null ? null : reads.chargerAt(level, at)
                 .map(Ae2MachineReads.ChargerView::front).orElse(null);
         List<ExchangePoint> points = new ArrayList<>(5);
@@ -54,7 +54,7 @@ final class ChargerDeviceOps implements Ae2DeviceOps {
         return Optional.of(List.copyOf(points));
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到充能器"));
         Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(level, pos);
         if (found.isEmpty()) return Optional.empty();
@@ -110,7 +110,7 @@ final class ChargerDeviceOps implements Ae2DeviceOps {
             this.reads = Objects.requireNonNull(reads, "reads");
         }
 
-        @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos pos, Level level) {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到木质曲柄"));
             Optional<Ae2MachineReads.CrankView> found = reads.crankAt(level, pos);
             if (found.isEmpty()) return Optional.of(MachineState.unknown("这里读不到木质曲柄"));

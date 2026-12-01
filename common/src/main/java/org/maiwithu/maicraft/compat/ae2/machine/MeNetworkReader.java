@@ -10,7 +10,7 @@ import java.util.function.LongSupplier;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.LineMaterials;
@@ -64,7 +64,7 @@ public final class MeNetworkReader implements NetworkReader {
     }
 
     @Override public Optional<String> membership(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         long now = this.now.getAsLong();
         if (now - componentsAt > COMPONENT_MILLIS) {
@@ -110,7 +110,7 @@ public final class MeNetworkReader implements NetworkReader {
 
     // 看得见的事实：这一片里有几块控制器、亮没亮。
     private Map<String, Object> clientFacts(String networkId) {
-        ClientLevel level = level();
+        Level level = level();
         Map<String, Object> facts = new LinkedHashMap<>();
         if (level == null) return facts;
         long controllers = 0;
@@ -132,9 +132,9 @@ public final class MeNetworkReader implements NetworkReader {
         representative.put(networkId, at.immutable());
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     /** 把服务端的回答翻成网络汇总，纯函数。 */

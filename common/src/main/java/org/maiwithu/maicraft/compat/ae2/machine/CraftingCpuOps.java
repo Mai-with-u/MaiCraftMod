@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -44,7 +44,7 @@ final class CraftingCpuOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         Optional<Ae2MachineCache.CpuCache> cached = cache.cpu(pos);
         if (cached.isEmpty()) return Map.of();
         Ae2MachineCache.CpuCache view = cached.get();

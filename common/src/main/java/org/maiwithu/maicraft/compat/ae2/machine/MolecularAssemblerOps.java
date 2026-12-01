@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -49,7 +49,7 @@ final class MolecularAssemblerOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到分子组装室"));
         Optional<Ae2MachineReads.AssemblerView> live = reads.molecularAssemblerAt(level, pos);
         if (live.isEmpty()) return Optional.empty();
@@ -120,8 +120,8 @@ final class MolecularAssemblerOps implements Ae2DeviceOps {
                     return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
                             Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                             compat, "ENCODED_PATTERN", 0,
-                            remove ? null : (snap, ctx) -> ctx != null && ctx.level() != null
-                                    && compat.patternOutput(snap.stack(), ctx.level()).map(value::equals).orElse(false),
+                            remove ? null : (snap, ctx) -> ctx != null && ctx.gameLevel() != null
+                                    && compat.patternOutput(snap.stack(), ctx.gameLevel()).map(value::equals).orElse(false),
                             remove ? "空位" : "产出 " + value + " 的编码样板",
                             () -> reads.openMolecularAssemblerMenu().ifPresent(v -> cache.putAssembler(target, v)),
                             "分子组装室单机样板槽"));

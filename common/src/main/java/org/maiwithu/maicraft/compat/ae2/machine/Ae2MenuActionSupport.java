@@ -48,8 +48,8 @@ final class Ae2MenuActionSupport {
                     services.interactions(), services.context());
         }
         PlayerContext current = services.context().get();
-        AABB box = current == null || current.level() == null ? null
-                : reads.partBox(current.level(), host, side).orElse(null);
+        AABB box = current == null || current.gameLevel() == null ? null
+                : reads.partBox(current.gameLevel(), host, side).orElse(null);
         return new ClientMenuOpening(host, box, permissions, services.menuLayouts(), services.approach(),
                 services.interactions(), services.context());
     }

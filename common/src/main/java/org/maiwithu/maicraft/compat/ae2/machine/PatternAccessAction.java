@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -81,12 +81,12 @@ final class PatternAccessAction extends Ae2MenuWork {
 
     @Override protected ActionStatus work(TickContext tick) {
         return switch (step) {
-            case SEND -> sendQuickMove(tick.player() == null ? null : tick.player().level());
+            case SEND -> sendQuickMove(tick.player() == null ? null : tick.player().gameLevel());
             case WAIT_MOVED -> waitMoved();
         };
     }
 
-    private ActionStatus sendQuickMove(ClientLevel level) {
+    private ActionStatus sendQuickMove(Level level) {
         Optional<Ae2MachineReads.PatternAccessMenuView> view = reads.openPatternAccessMenu();
         Optional<MenuContent.Reading> reading = menu().reading();
         if (view.isEmpty() || reading.isEmpty()) {
@@ -161,7 +161,7 @@ final class PatternAccessAction extends Ae2MenuWork {
         return List.of();
     }
 
-    private int findPatternSlot(MenuContent.Reading reading, ClientLevel level) {
+    private int findPatternSlot(MenuContent.Reading reading, Level level) {
         for (int i = 0; i < reading.playerSnapshots().size(); i++) {
             SlotSnapshot snap = reading.playerSnapshots().get(i);
             if (snap.isEmpty() || snap.count() != 1) continue;

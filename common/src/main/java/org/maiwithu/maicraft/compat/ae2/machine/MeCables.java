@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -63,7 +63,7 @@ final class MeCables {
     }
 
     /** 这一段每格都装着这种线缆才算装成。 */
-    boolean installed(ClientLevel level, Installation installation) {
+    boolean installed(Level level, Installation installation) {
         for (BlockPos cell : installation.cells()) {
             Optional<Ae2Grid.GridCell> here = compat.gridCell(level, cell);
             if (here.isEmpty() || !here.get().cableItem().map(installation.kind()::equals).orElse(false)) return false;
@@ -86,7 +86,7 @@ final class MeCables {
 
     // 接一格：这一格已经有线缆就跳过；点前一格（或挨着的设备）朝这一格的面，这一格出现线缆才算接上。
     private Action layOne(Installation installation, int index, Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         BlockPos cell = installation.cells().get(index);
         if (level == null || compat.gridCell(level, cell).flatMap(Ae2Grid.GridCell::cableItem).isPresent()) {
             return null;
@@ -99,12 +99,12 @@ final class MeCables {
         String cable = installation.kind();
         return services.sneak().sneaking(new HandThenClick(services, "接线缆到 " + cell.toShortString(), from.get(),
                 face, permissions, () -> holding(cable) ? Optional.empty() : services.toMainhand().moveToMainhand(cable),
-                () -> context -> compat.gridCell(context.level(), cell).flatMap(Ae2Grid.GridCell::cableItem).isPresent()
+                () -> context -> compat.gridCell(context.gameLevel(), cell).flatMap(Ae2Grid.GridCell::cableItem).isPresent()
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
     }
 
     // 第一格挨着的、能点的那一格：先找 ME 设备（来源那一头），没有就找任意实心方块。
-    private Optional<BlockPos> supportOf(ClientLevel level, BlockPos cell) {
+    private Optional<BlockPos> supportOf(Level level, BlockPos cell) {
         for (Direction side : Direction.values()) {
             if (compat.gridCell(level, cell.relative(side)).isPresent()) return Optional.of(cell.relative(side));
         }
@@ -123,7 +123,7 @@ final class MeCables {
         if (!hostBlockId.equals(Ae2MachineCatalog.CABLE_BUS)) {
             return Optional.of("AE2 的部件装在线缆上：宿主要是一格 ME 线缆，现在是 " + hostBlockId);
         }
-        ClientLevel level = level();
+        Level level = level();
         if (level != null) {
             Optional<Ae2Grid.PartView> taken = compat.gridCell(level, part.host())
                     .map(cell -> cell.parts().get(part.side()));
@@ -135,7 +135,7 @@ final class MeCables {
     }
 
     /** 这一面现在是不是装着这个部件。 */
-    boolean mounted(ClientLevel level, PartCell part) {
+    boolean mounted(Level level, PartCell part) {
         return compat.gridCell(level, part.host()).map(cell -> cell.parts().get(part.side()))
                 .map(view -> view.itemId().equals(part.itemId())).orElse(false);
     }
@@ -149,15 +149,15 @@ final class MeCables {
                         "装 " + part.itemId(), part.host(), CableGeometry.arm(part.host(), part.side()), permissions,
                         () -> holding(part.itemId()) ? Optional.empty()
                                 : services.toMainhand().moveToMainhand(part.itemId()),
-                        () -> context -> mounted(context.level(), part)
+                        () -> context -> mounted(context.gameLevel(), part)
                                 ? InteractionConfirmation.Verdict.APPLIED
                                 : InteractionConfirmation.Verdict.PENDING)))));
     }
 
     private boolean holding(String itemId) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return false;
-        ItemStack held = current.localPlayer().getMainHandItem();
+        if (current == null || current.player() == null) return false;
+        ItemStack held = current.player().getMainHandItem();
         return !held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(itemId);
     }
 
@@ -167,8 +167,8 @@ final class MeCables {
         return direction == null ? Direction.UP : direction;
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

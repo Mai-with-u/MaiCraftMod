@@ -13,7 +13,7 @@ import java.util.Set;
 
 import java.util.function.BiFunction;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -129,7 +129,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     // 设备委托给出了专属连接口（如充能器非正面五面、水晶催生器前后两面、量子环非四角四面）时优先采用；
     // 否则按通用规则：单机打开界面放料取货，挂在 ME 网上的设备六面都能接线缆（线缆格跳过已装部件的面）。
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (ops != null) {
             Optional<List<ExchangePoint>> custom = ops.exchangePoints(state, at, level);
             if (custom.isPresent()) return List.copyOf(custom.get());
@@ -149,7 +149,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public MachineState state(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (ops != null) {
             Optional<MachineState> custom = ops.state(at, level);
             if (custom.isPresent()) return custom.get();
@@ -167,7 +167,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
         return new MachineState(base.activity(), base.speed(), base.progress(), shown, readings, base.note());
     }
 
-    private MachineState baseState(BlockPos at, ClientLevel level) {
+    private MachineState baseState(BlockPos at, Level level) {
         if (isInscriber()) {
             Optional<Ae2Inscribers.Slots> inscriberSlots = compat.inscriberSlots(level, at);
             if (inscriberSlots.isPresent()) {
@@ -190,7 +190,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 线缆格各面装着的总线、终端：看机器时它们各自单列成设备，线缆本身合进 ME 网；不是线缆格或读不到给空。
     @Override public List<MountedPart> mountedParts(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !isCableBus()) return List.of();
         return compat.gridCell(level, at).map(Ae2Readings::parts).orElse(List.of());
     }
@@ -227,7 +227,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     @Override public boolean installed(Installation installation) {
         Optional<MachineInstallations> custom = customInstallations();
         if (custom.isPresent()) return custom.get().installed(installation);
-        ClientLevel level = level();
+        Level level = level();
         return level != null && isCableBus() && compat.cableItem(installation.kind())
                 && cables.installed(level, installation);
     }
@@ -242,7 +242,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 读现场：线缆格不写成方块，同种线缆连着的写成一段段线缆、各面的部件写进部件；别的 ME 设备照抄方块。
     @Override public Optional<MachineCopy> copy(Map<BlockPos, BlockState> cells) {
-        ClientLevel level = level();
+        Level level = level();
         if (!isCableBus() || level == null) return Optional.empty();
         Map<BlockPos, Ae2Grid.GridCell> read = new LinkedHashMap<>();
         for (BlockPos at : cells.keySet()) {
@@ -258,7 +258,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public boolean mounted(PartCell part) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && isCableBus() && cables.mounted(level, part);
     }
 
@@ -300,12 +300,12 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     // 身上带着的样板各产出什么：背包里每一件编码过的样板都解一下。
     private Set<String> carriedPatterns() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null || current.level() == null) return Set.of();
+        if (current == null || current.player() == null || current.gameLevel() == null) return Set.of();
         Set<String> outputs = new LinkedHashSet<>();
-        Inventory inventory = current.localPlayer().getInventory();
+        Inventory inventory = current.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty()) compat.patternOutput(stack, current.level()).ifPresent(outputs::add);
+            if (!stack.isEmpty()) compat.patternOutput(stack, current.gameLevel()).ifPresent(outputs::add);
         }
         return outputs;
     }
@@ -384,7 +384,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 出口：有设备委托且给出了出口展示物先走委托；压印器的产物格随方块实体同步，站在外面读得到。
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (ops != null) {
             List<MachineState.Shown> custom = ops.output(at, level);
             if (!custom.isEmpty()) return custom;
@@ -439,9 +439,9 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
         return kind.id().equals("ae2:drive");
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     /** 一格设备的读数换成运行状态，纯函数。 */

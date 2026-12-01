@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,7 +55,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         Map<String, Object> readings = new LinkedHashMap<>();
         if (level != null) {
             reads.patternProviderPushDirection(level, pos).ifPresent(dir -> readings.put("push_direction", dir));
@@ -83,8 +83,8 @@ final class PatternProviderOps implements Ae2DeviceOps {
         return Optional.of(new MachineSettings() {
             @Override public List<MachineSetting> settings(BlockPos at) {
                 PlayerContext ctx = services.context().get();
-                String pushDir = ctx == null || ctx.level() == null ? "unknown"
-                        : reads.patternProviderPushDirection(ctx.level(), at).orElse("unknown");
+                String pushDir = ctx == null || ctx.gameLevel() == null ? "unknown"
+                        : reads.patternProviderPushDirection(ctx.gameLevel(), at).orElse("unknown");
                 return providerSettings(cache.provider(at, null), true, pushDir);
             }
 
@@ -249,10 +249,10 @@ final class PatternProviderOps implements Ae2DeviceOps {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.level() == null || player.localPlayer() == null) {
+            if (player == null || player.gameLevel() == null || player.player() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在世界里"));
             }
-            Optional<String> now = reads.patternProviderPushDirection(player.level(), at);
+            Optional<String> now = reads.patternProviderPushDirection(player.gameLevel(), at);
             if (now.isEmpty()) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是方块版样板供应器"));
             }
@@ -265,7 +265,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
                 if (status instanceof ActionStatus.Failed) return status;
                 return ActionStatus.progressed();
             }
-            if (!reads.isWrenchRotateTool(player.localPlayer().getMainHandItem())) {
+            if (!reads.isWrenchRotateTool(player.player().getMainHandItem())) {
                 Optional<String> wrenchId = findWrenchInInventory(player, reads);
                 if (wrenchId.isEmpty()) {
                     return ActionStatus.failed(Problem.of(Problem.Kind.NEED_ITEM,
@@ -291,7 +291,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
                         "石英扳手点击多次后样板供应器推送方向仍为 " + now.get() + "，未变为 " + wanted));
             }
             String before = now.get();
-            InteractionConfirmation changed = ctx -> reads.patternProviderPushDirection(ctx.level(), at)
+            InteractionConfirmation changed = ctx -> reads.patternProviderPushDirection(ctx.gameLevel(), at)
                     .map(cur -> cur.equals(before)
                             ? InteractionConfirmation.Verdict.PENDING
                             : InteractionConfirmation.Verdict.APPLIED)
@@ -302,7 +302,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
         }
 
         private static Optional<String> findWrenchInInventory(PlayerContext player, Ae2MachineReads reads) {
-            Inventory inv = player.localPlayer().getInventory();
+            Inventory inv = player.player().getInventory();
             for (int i = 0; i < inv.getContainerSize(); i++) {
                 ItemStack stack = inv.getItem(i);
                 if (!stack.isEmpty() && reads.isWrenchRotateTool(stack)) {

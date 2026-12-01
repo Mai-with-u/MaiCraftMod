@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,7 +32,7 @@ final class SkyStoneTankOps implements Ae2DeviceOps {
         this.reads = Objects.requireNonNull(reads, "reads");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到陨石储罐"));
         Optional<Ae2MachineReads.TankView> found = reads.skyStoneTankAt(level, pos);
         if (found.isEmpty()) return Optional.of(MachineState.unknown("这里读不到陨石储罐"));
@@ -64,7 +64,7 @@ final class SkyStoneTankOps implements Ae2DeviceOps {
             this.reads = Objects.requireNonNull(reads, "reads");
         }
 
-        @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+        @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
             Optional<Ae2MachineReads.GrowthView> found = level == null ? Optional.empty()
                     : reads.growthAcceleratorAt(level, at);
             if (found.isEmpty()) return Optional.empty();
@@ -85,7 +85,7 @@ final class SkyStoneTankOps implements Ae2DeviceOps {
             return List.copyOf(points);
         }
 
-        @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos pos, Level level) {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到水晶催生器"));
             Optional<Ae2MachineReads.GrowthView> found = reads.growthAcceleratorAt(level, pos);
             if (found.isEmpty()) return Optional.empty();

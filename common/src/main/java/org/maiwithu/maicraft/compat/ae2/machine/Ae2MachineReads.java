@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -108,50 +108,86 @@ public interface Ae2MachineReads {
     /** 附近已加载的合成终端部件定位。 */
     record CraftingTerminalSpot(BlockPos host, Direction side, AABB panelBox, String partId) {}
 
-    default Optional<ChargerView> chargerAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<CrankView> crankAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<ChargerRecipeView> chargerRecipeForOutput(ClientLevel level, String outputItemId) { return Optional.empty(); }
+    default Optional<ChargerView> chargerAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<CrankView> crankAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) { return Optional.empty(); }
     default Optional<ItemPowerView> itemPower(ItemStack stack) { return Optional.empty(); }
-    default Optional<VibrationView> vibrationAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<MeChestView> meChestAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<TankView> skyStoneTankAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<GrowthView> growthAcceleratorAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<AssemblerView> molecularAssemblerAt(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<String> patternProviderPushDirection(ClientLevel level, BlockPos at) { return Optional.empty(); }
-    default Optional<AABB> partBox(ClientLevel level, BlockPos host, Direction side) { return Optional.empty(); }
-    default Set<Direction> crankAttachableFaces(BlockState hostState, ClientLevel level, BlockPos hostPos) { return Set.of(); }
+    default Optional<VibrationView> vibrationAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<MeChestView> meChestAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<TankView> skyStoneTankAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<GrowthView> growthAcceleratorAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<AssemblerView> molecularAssemblerAt(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<String> patternProviderPushDirection(Level level, BlockPos at) { return Optional.empty(); }
+    default Optional<AABB> partBox(Level level, BlockPos host, Direction side) { return Optional.empty(); }
+    default Set<Direction> crankAttachableFaces(BlockState hostState, Level level, BlockPos hostPos) { return Set.of(); }
     default Optional<Direction> crankFacing(BlockState crankState) { return Optional.empty(); }
     default boolean isWrenchRotateTool(ItemStack stack) { return false; }
 
     default Optional<VibrationMenuView> openVibrationMenu() { return Optional.empty(); }
+    default Optional<VibrationMenuView> openVibrationMenu(Player player) { return openVibrationMenu(); }
     default Optional<CondenserMenuView> openCondenserMenu() { return Optional.empty(); }
+    default Optional<CondenserMenuView> openCondenserMenu(Player player) { return openCondenserMenu(); }
     default Optional<PatternProviderMenuView> openPatternProviderMenu() { return Optional.empty(); }
+    default Optional<PatternProviderMenuView> openPatternProviderMenu(Player player) { return openPatternProviderMenu(); }
     default Optional<Integer> openPriorityMenu() { return Optional.empty(); }
+    default Optional<Integer> openPriorityMenu(Player player) { return openPriorityMenu(); }
     default boolean sendSetPriority(int priority) { return false; }
+    default boolean sendSetPriority(Player player, int priority) { return sendSetPriority(priority); }
     default Optional<AssemblerMenuView> openMolecularAssemblerMenu() { return Optional.empty(); }
+    default Optional<AssemblerMenuView> openMolecularAssemblerMenu(Player player) { return openMolecularAssemblerMenu(); }
     default Optional<InscriberMenuView> openInscriberMenu() { return Optional.empty(); }
+    default Optional<InscriberMenuView> openInscriberMenu(Player player) { return openInscriberMenu(); }
     default Optional<CraftingCpuMenuView> openCraftingCpuMenu() { return Optional.empty(); }
+    default Optional<CraftingCpuMenuView> openCraftingCpuMenu(Player player) { return openCraftingCpuMenu(); }
     default boolean sendCpuCancel() { return false; }
+    default boolean sendCpuCancel(Player player) { return sendCpuCancel(); }
     default boolean sendCpuTogglePause() { return false; }
+    default boolean sendCpuTogglePause(Player player) { return sendCpuTogglePause(); }
     default boolean sendCpuSelect(int serial) { return false; }
+    default boolean sendCpuSelect(Player player, int serial) { return sendCpuSelect(serial); }
 
     default Optional<PatternEncodingMenuView> openPatternEncodingMenu() { return Optional.empty(); }
+    default Optional<PatternEncodingMenuView> openPatternEncodingMenu(Player player) { return openPatternEncodingMenu(); }
     default boolean sendEncodeMode(String mode) { return false; }
+    default boolean sendEncodeMode(Player player, String mode) { return sendEncodeMode(mode); }
     default boolean sendEncodeSubstitute(boolean substitute) { return false; }
+    default boolean sendEncodeSubstitute(Player player, boolean substitute) { return sendEncodeSubstitute(substitute); }
     default boolean sendEncodeSubstituteFluids(boolean substituteFluids) { return false; }
+    default boolean sendEncodeSubstituteFluids(Player player, boolean substituteFluids) {
+        return sendEncodeSubstituteFluids(substituteFluids);
+    }
     default boolean sendEncodeStonecuttingRecipe(String recipeId) { return false; }
+    default boolean sendEncodeStonecuttingRecipe(Player player, String recipeId) {
+        return sendEncodeStonecuttingRecipe(recipeId);
+    }
     default boolean sendEncodeClear() { return false; }
+    default boolean sendEncodeClear(Player player) { return sendEncodeClear(); }
     default boolean sendEncodeCommit() { return false; }
+    default boolean sendEncodeCommit(Player player) { return sendEncodeCommit(); }
     default ItemStack wrapGenericStack(String kind, String id, long amount) { return ItemStack.EMPTY; }
 
     default Optional<PatternAccessMenuView> openPatternAccessMenu() { return Optional.empty(); }
+    default Optional<PatternAccessMenuView> openPatternAccessMenu(Player player) { return openPatternAccessMenu(); }
     default boolean sendQuickMovePattern(int containerId, int playerSlotIndex, List<Long> allowedServerIds) { return false; }
+    default boolean sendQuickMovePattern(Player player, int containerId, int playerSlotIndex, List<Long> allowedServerIds) {
+        return sendQuickMovePattern(containerId, playerSlotIndex, allowedServerIds);
+    }
 
     default Optional<CraftingTermMenuView> openCraftingTermMenu() { return Optional.empty(); }
+    default Optional<CraftingTermMenuView> openCraftingTermMenu(Player player) { return openCraftingTermMenu(); }
     default boolean sendFillCraftingGrid(String recipeId, List<ItemStack> templates9) { return false; }
+    default boolean sendFillCraftingGrid(Player player, String recipeId, List<ItemStack> templates9) {
+        return sendFillCraftingGrid(recipeId, templates9);
+    }
     default boolean sendCraftResult(int outputSlotIndex, boolean shift) { return false; }
+    default boolean sendCraftResult(Player player, int outputSlotIndex, boolean shift) {
+        return sendCraftResult(outputSlotIndex, shift);
+    }
     default boolean sendClearCraftingGrid(boolean toPlayerInventory) { return false; }
-    default List<CraftingTerminalSpot> craftingTerminalsNear(ClientLevel level, BlockPos center, int radius) {
+    default boolean sendClearCraftingGrid(Player player, boolean toPlayerInventory) {
+        return sendClearCraftingGrid(toPlayerInventory);
+    }
+    default List<CraftingTerminalSpot> craftingTerminalsNear(Level level, BlockPos center, int radius) {
         return List.of();
     }
     default Optional<String> carriedLinkedWirelessCraftingTerminal(Player player) { return Optional.empty(); }

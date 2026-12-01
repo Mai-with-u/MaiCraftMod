@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -64,7 +64,7 @@ final class CondenserOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         return Optional.of(buildState(cache.condenser(pos)));
     }
 

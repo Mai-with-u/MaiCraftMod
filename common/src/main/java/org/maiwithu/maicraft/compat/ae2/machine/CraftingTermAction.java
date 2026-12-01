@@ -308,9 +308,9 @@ final class CraftingTermAction extends Ae2MenuWork {
     }
 
     private int countInPlayer(PlayerContext player) {
-        if (player != null && player.localPlayer() != null) {
+        if (player != null && player.player() != null) {
             int total = 0;
-            Inventory inv = player.localPlayer().getInventory();
+            Inventory inv = player.player().getInventory();
             for (int i = 0; i < inv.getContainerSize(); i++) {
                 ItemStack stack = inv.getItem(i);
                 if (!stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(wantedItemId)) {

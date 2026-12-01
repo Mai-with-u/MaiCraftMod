@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -38,7 +38,7 @@ final class MeChestOps implements Ae2DeviceOps {
         this.reads = Objects.requireNonNull(reads, "reads");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到 ME 箱子"));
         Optional<Ae2MachineReads.MeChestView> found = reads.meChestAt(level, pos);
         if (found.isEmpty()) return Optional.empty();
@@ -70,8 +70,8 @@ final class MeChestOps implements Ae2DeviceOps {
         return Optional.of(new MachineSettings() {
             @Override public List<MachineSetting> settings(BlockPos at) {
                 PlayerContext ctx = services.context().get();
-                String current = ctx == null || ctx.level() == null ? "unknown"
-                        : reads.meChestAt(ctx.level(), at)
+                String current = ctx == null || ctx.gameLevel() == null ? "unknown"
+                        : reads.meChestAt(ctx.gameLevel(), at)
                                 .map(v -> v.cellItemId() == null || v.cellItemId().isEmpty()
                                         ? "out" : "in:" + v.cellItemId())
                                 .orElse("unknown");
@@ -86,8 +86,8 @@ final class MeChestOps implements Ae2DeviceOps {
                 String wanted = out ? null : (value.startsWith("in:") ? value.substring(3) : value);
                 if (!out && (wanted == null || wanted.isBlank())) return Optional.empty();
                 PlayerContext ctx = services.context().get();
-                Direction top = ctx == null || ctx.level() == null ? Direction.UP
-                        : reads.meChestAt(ctx.level(), at).map(Ae2MachineReads.MeChestView::topFace).orElse(Direction.UP);
+                Direction top = ctx == null || ctx.gameLevel() == null ? Direction.UP
+                        : reads.meChestAt(ctx.gameLevel(), at).map(Ae2MachineReads.MeChestView::topFace).orElse(Direction.UP);
                 List<Direction> sideFaces = FaceMenuOpening.facesExcept(top);
                 FaceMenuOpening opening = new FaceMenuOpening(at, sideFaces, permissions, services, "ME 箱子换盘界面");
                 return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(

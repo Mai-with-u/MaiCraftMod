@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -42,7 +42,7 @@ final class InscriberSettingsOps implements Ae2DeviceOps {
         this.cache = Objects.requireNonNull(cache, "cache");
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         Optional<Ae2MachineReads.InscriberMenuView> cached = cache.inscriber(pos);
         if (cached.isEmpty()) return Map.of();
         Ae2MachineReads.InscriberMenuView view = cached.get();

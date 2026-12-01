@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
@@ -69,8 +69,8 @@ final class PatternChange implements Action {
         return switch (stage) {
             case HAND -> hand(context);
             case OPEN -> open(context);
-            case READ -> read(context.player().level());
-            case WAIT -> await(context.player().level());
+            case READ -> read(context.player().gameLevel());
+            case WAIT -> await(context.player().gameLevel());
             case CLOSE -> close(context);
             case FINISHED -> problem == null ? ActionStatus.done() : ActionStatus.failed(problem);
         };
@@ -110,7 +110,7 @@ final class PatternChange implements Action {
     }
 
     // 读样板格：已经是要的样子就关界面；要放进去就挑背包里产出它的那张，要拿出来就挑样板格里那张，快速移动过去。
-    private ActionStatus read(ClientLevel level) {
+    private ActionStatus read(Level level) {
         Optional<MenuContent.Reading> reading = menu.reading();
         if (reading.isEmpty()) {
             if (++waited <= SYNC_WAIT_TICKS) return ActionStatus.running();
@@ -134,7 +134,7 @@ final class PatternChange implements Action {
     }
 
     // 等样板挪过去：样板格变成要的样子就做成了；等不到如实说，不再移第二下。
-    private ActionStatus await(ClientLevel level) {
+    private ActionStatus await(Level level) {
         Optional<MenuContent.Reading> reading = menu.reading();
         if (reading.isPresent()) {
             List<String> inside = outputs(reading.get().containerSnapshots(), level);
@@ -154,7 +154,7 @@ final class PatternChange implements Action {
         return finish(problem);
     }
 
-    private List<String> outputs(List<SlotSnapshot> slots, ClientLevel level) {
+    private List<String> outputs(List<SlotSnapshot> slots, Level level) {
         List<String> found = new ArrayList<>();
         for (SlotSnapshot slot : slots) {
             if (!slot.isEmpty()) compat.patternOutput(slot.stack(), level).ifPresent(found::add);
@@ -163,7 +163,7 @@ final class PatternChange implements Action {
     }
 
     // 背包里产出那样东西的样板在哪一格（界面格号）；没有为 -1。
-    private int carriedSlot(MenuContent.Reading reading, ClientLevel level) {
+    private int carriedSlot(MenuContent.Reading reading, Level level) {
         for (int i = 0; i < reading.playerSnapshots().size(); i++) {
             SlotSnapshot slot = reading.playerSnapshots().get(i);
             if (!slot.isEmpty() && compat.patternOutput(slot.stack(), level).filter(output::equals).isPresent()) {
@@ -174,7 +174,7 @@ final class PatternChange implements Action {
     }
 
     // 样板格里产出那样东西的样板在哪一格（界面格号）；没有为 -1。
-    private int insideSlot(MenuContent.Reading reading, ClientLevel level) {
+    private int insideSlot(MenuContent.Reading reading, Level level) {
         for (int i = 0; i < reading.containerSnapshots().size(); i++) {
             SlotSnapshot slot = reading.containerSnapshots().get(i);
             if (!slot.isEmpty() && compat.patternOutput(slot.stack(), level).filter(output::equals).isPresent()) {

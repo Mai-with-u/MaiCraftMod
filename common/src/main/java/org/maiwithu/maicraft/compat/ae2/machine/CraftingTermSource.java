@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -69,18 +69,18 @@ final class CraftingTermSource implements ItemSource {
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null || player.localPlayer() == null) {
+        if (player == null || player.gameLevel() == null || player.player() == null) {
             return new SourceQuote.Unavailable(describe(), "角色不在世界里，无法使用合成终端");
         }
-        List<ItemStack> backpack = snapshotBackpack(player.localPlayer().getInventory());
-        Optional<RecipePick> picked = chooseBestRecipe(player.level(), request, backpack);
+        List<ItemStack> backpack = snapshotBackpack(player.player().getInventory());
+        Optional<RecipePick> picked = chooseBestRecipe(player.gameLevel(), request, backpack);
         if (picked.isEmpty()) {
             return new SourceQuote.Unavailable(describe(), "没有产出 " + request.wanted().describe() + " 的 3×3 合成配方");
         }
         RecipePick best = picked.get();
 
         // 优先使用随身已绑定无线合成终端，其次挑附近最近的一台固定合成终端。
-        Optional<String> wireless = reads.carriedLinkedWirelessCraftingTerminal(player.localPlayer());
+        Optional<String> wireless = reads.carriedLinkedWirelessCraftingTerminal(player.player());
         if (wireless.isPresent()) {
             String hint = encodeWirelessHint(wireless.get(), best.recipeId(), best.outputId());
             return buildOffer(describe(), request.count(), 0, WIRELESS_ACTIONS, best.missingSlots(), hint,
@@ -90,7 +90,7 @@ final class CraftingTermSource implements ItemSource {
         BlockPos feet = new BlockPos(here.x(), here.y(), here.z());
         int radius = context.radiusBlocks() == null ? SEARCH_RADIUS_BLOCKS
                 : Math.min(context.radiusBlocks(), SEARCH_RADIUS_BLOCKS);
-        Optional<Ae2MachineReads.CraftingTerminalSpot> nearest = reads.craftingTerminalsNear(player.level(), feet, radius)
+        Optional<Ae2MachineReads.CraftingTerminalSpot> nearest = reads.craftingTerminalsNear(player.gameLevel(), feet, radius)
                 .stream()
                 .min(Comparator.comparingDouble(spot -> spot.host().distSqr(feet)));
         if (nearest.isEmpty()) {
@@ -144,22 +144,22 @@ final class CraftingTermSource implements ItemSource {
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null || player.localPlayer() == null) return Optional.empty();
+        if (player == null || player.gameLevel() == null || player.player() == null) return Optional.empty();
         Optional<ParsedHint> parsed = ParsedHint.parse(offer.hint());
         if (parsed.isEmpty()) return Optional.empty();
         ParsedHint hint = parsed.get();
-        Optional<RecipeHolder<CraftingRecipe>> holder = resolveRecipe(player.level(), hint.recipeId());
+        Optional<RecipeHolder<CraftingRecipe>> holder = resolveRecipe(player.gameLevel(), hint.recipeId());
         if (holder.isEmpty()) return Optional.empty();
         List<ItemStack> templates9 = CraftingTermAction.templatesFor(holder.get());
         MenuOpening opening;
         if (hint.wirelessItem() != null) {
-            Optional<String> carried = reads.carriedLinkedWirelessCraftingTerminal(player.localPlayer());
+            Optional<String> carried = reads.carriedLinkedWirelessCraftingTerminal(player.player());
             if (carried.isEmpty() || !carried.get().equals(hint.wirelessItem())) return Optional.empty();
             opening = new HeldItemMenuOpening(hint.wirelessItem(), services.menuLayouts(),
                     services.toMainhand(), services.interactions(), services.context());
         } else {
             Optional<Ae2MachineReads.CraftingTerminalSpot> spot = reads.craftingTerminalsNear(
-                            player.level(), hint.host(), 2).stream()
+                            player.gameLevel(), hint.host(), 2).stream()
                     .filter(s -> s.host().equals(hint.host()) && s.side() == hint.side())
                     .findFirst();
             if (spot.isEmpty()) return Optional.empty();
@@ -171,7 +171,7 @@ final class CraftingTermSource implements ItemSource {
     }
 
     // 扫描全部匹配目标的配方变体，挑出相对角色背包缺料最少的一条。
-    private Optional<RecipePick> chooseBestRecipe(ClientLevel level, ItemRequest request, List<ItemStack> backpack) {
+    private Optional<RecipePick> chooseBestRecipe(Level level, ItemRequest request, List<ItemStack> backpack) {
         RecipePick best = null;
         for (RecipeHolder<CraftingRecipe> holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
             ItemStack out = holder.value().getResultItem(level.registryAccess());
@@ -196,7 +196,7 @@ final class CraftingTermSource implements ItemSource {
         return list;
     }
 
-    private static Optional<RecipeHolder<CraftingRecipe>> resolveRecipe(ClientLevel level, String recipeId) {
+    private static Optional<RecipeHolder<CraftingRecipe>> resolveRecipe(Level level, String recipeId) {
         ResourceLocation key = ResourceLocation.tryParse(recipeId);
         if (key == null) return Optional.empty();
         return level.getRecipeManager().byKey(key)

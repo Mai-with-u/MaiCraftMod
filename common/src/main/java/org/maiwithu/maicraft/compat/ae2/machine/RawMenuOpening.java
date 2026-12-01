@@ -103,8 +103,8 @@ final class RawMenuOpening implements Action {
     private ActionStatus clickBlock(TickContext tick) {
         if (step == null) {
             PlayerContext player = tick.player();
-            int before = player != null && player.localPlayer() != null
-                    ? player.localPlayer().containerMenu.containerId : 0;
+            int before = player != null && player.player() != null
+                    ? player.player().containerMenu.containerId : 0;
             InteractionConfirmation confirm = InteractionConfirmation.expiresAsNotApplied(
                     InteractionConfirmation.menuChanged(before));
             step = services.interactions().useBlock(at, confirm);
