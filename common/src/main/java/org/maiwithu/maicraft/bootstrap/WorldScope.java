@@ -5,6 +5,7 @@ import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.machine.MachineAbilities;
 import org.maiwithu.maicraft.ability.machine.api.ArchivedMachines;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
@@ -31,8 +32,8 @@ import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.UseKeyProjection;
-import org.maiwithu.maicraft.behavior.navigation.baritone.BaritoneInternals;
 import org.maiwithu.maicraft.behavior.navigation.baritone.ClearanceWhitelist;
+import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.ClientVillagers;
 import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationObstacles;
@@ -319,7 +320,7 @@ public final class WorldScope {
                 senses,
                 new Hands(interactions, interactionEntries.useKeyProjection(), diggings::get,
                         new InputDriver(playerControl), digTools),
-                new Travel(walks.walksOnFoot(), walks.walkInternals(), new ClientTravelWorldView(now),
+                new Travel(walks.walksOnFoot(), walks.placedBlocks(), new ClientTravelWorldView(now),
                         travelProgress, walks.unreachable()),
                 new Guards(protection, creatures, trusted, othersNotice, rareLootNotice),
                 channels(minecraft, now, events, eventFeeds.timers(), session, eventFeeds.chatEvents()),
@@ -499,9 +500,14 @@ public final class WorldScope {
         return othersNotice;
     }
 
-    /** 世界记忆：宿主查询与能力共用的那份。 */
+    /** 吃过亏须绕开的方块记账。 */
     public PainfulBlocks pains() {
         return pains;
+    }
+
+    /** 当前世界吃过亏须绕开的实时注册表方块集合，供自研纯世界寻路采集快照时读取。 */
+    Set<Block> painfulBlockSet() {
+        return ServerWalkDriver.resolvePainfulBlocks(pains);
     }
 
     public WorldMemory memory() {

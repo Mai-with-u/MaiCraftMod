@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 import java.util.List;
 import java.util.function.Function;
@@ -46,7 +47,6 @@ import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.landing.FallRescues;
-import org.maiwithu.maicraft.behavior.navigation.baritone.BaritoneInternals;
 import org.maiwithu.maicraft.behavior.navigation.DismountsBeforeWalks;
 import org.maiwithu.maicraft.behavior.interaction.LiveHoldsSneak;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
@@ -186,10 +186,9 @@ public final class Bootstrap {
         private final ItemsToKeep kept = reserved.plus(itemsInUse);
         // 挑工具一份：挖楼梯、清障、采掘、换气挖顶、走路挖路都照它换手；预留的工具不挑，掉落敏感按原版对照认。
         private final LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
-        private final BaritoneInternals walks = new BaritoneInternals(kept, digTools);
-        // 先下车再走的走到：走路类目标起步时角色坐在载具上，先按住潜行下来再交内嵌寻路；各路走路请求都用这一份。
-        private final WalkTo walksOnFoot = new DismountsBeforeWalks(walks,
-                new LiveHoldsSneak(new InputDriver(playerControl), () -> playerControl.activeContext().orElse(null)));
+        // 客户端寻路实现（支持 -Dmaicraft.nav=native|baritone 切换）与先下车再走的入口，在共享服务初始化时建成。
+        private ClientWalkChoice walks;
+        private WalkTo walksOnFoot;
         // 掉落物与装备耐久的事实确认：网络包经 Mixin 喂进来，捡掉落物、战斗拾荒、提醒都按它认事实。
         private final DropConfirmations dropConfirmations = new DropConfirmations();
         private EquipmentConfirmations equipmentConfirmations;
@@ -469,6 +468,11 @@ public final class Bootstrap {
             // 交互动作入口与按住使用键投影：生存需求的落地放水、能力清单在进世界时都用它们。
             interactions = new Interactions(useKeyProjection);
             Supplier<PlayerContext> now = () -> playerControl.activeContext().orElse(null);
+            // 交互与换手就绪后按启动开关创建客户端寻路实现，再包一层先下车再走的入口，供生存需求与出行共用。
+            walks = ClientWalkChoice.create(ClientNavigationMode.current(), now, interactions, hands, digTools, protection,
+                    () -> goals == null || goals.mainGoal().isEmpty() ? Set.of() : goals.mainGoal().orElseThrow().goal().permissions().protectedLandmarks(),
+                    kept, () -> compat.obstacleSources(), () -> worldScope[0] == null ? Set.of() : worldScope[0].painfulBlockSet());
+            walksOnFoot = new DismountsBeforeWalks(walks, new LiveHoldsSneak(new InputDriver(playerControl), now));
             Supplier<BlockBreaking> diggings = () -> new NativeBlockBreaking(interactionSender, menuActions, digTools);
             // 被拍了回头看：看肢体动作的那一份在伤害包接好时才建，用的时候再取。
             lookBack = new LookBackNeed(PokesFelt.later(() -> nonverbal));
@@ -486,7 +490,7 @@ public final class Bootstrap {
                                     : goals.mainGoal().orElseThrow().goal().permissions().changeBlocks()),
                     foodMoves,
                     // 意外往下掉：先问联动的刹车（穿着有气的喷气背包开悬停）刹不住再就地接住；身上没带货时从随身无线终端现取一件（AE2）。
-                    FallRescues.withBrakes(() -> compat.fallBrakes()), () -> compat.landingMaterials(), kept, survivalWiring, followLighting, lookBack);
+                    FallRescues.withBrakes(() -> compat.fallBrakes()), () -> compat.landingMaterials(), kept, survivalWiring, followLighting, lookBack, walks::handlesFall);
         }
 
         /**
@@ -764,6 +768,7 @@ public final class Bootstrap {
             playerControl.shutdown();
             blockScans.dropAll();
             leaveWorld();
+            if (walks != null) walks.close();
             if (mcp != null) mcp.stop();
             LOG.info("{} 客户端即将退出", ModIdentity.NAME);
         }

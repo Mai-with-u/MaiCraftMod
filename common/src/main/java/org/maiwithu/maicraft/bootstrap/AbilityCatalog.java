@@ -418,7 +418,7 @@ public final class AbilityCatalog {
                 deps.character().context(),
                 deps.travel().walks(), shared.innerNeeds(), shared.toMainhand(),
                 new LiveBlockUses(deps.hands().interactions()), construction,
-                deps.world().memory(), deps.travel().walkInternals(), deps.travel().travelProgress(),
+                deps.world().memory(), deps.travel().placedBlocks(), deps.travel().travelProgress(),
                 new LiveEntityUses(deps.hands().interactions()),
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()));
     }
@@ -593,7 +593,7 @@ public final class AbilityCatalog {
                 deps.travel().walks(), shared.drops(), shared.space(),
                 new ClientFishingHookFacts(deps.character().context()), deps.itemsInUse()::noteGained));
 
-        // 出行：目的地解析用当刻的世界、记住的地点与场景里的观察编号；走到由内嵌 Baritone 执行，
+        // 出行：目的地解析用当刻的世界、记住的地点与场景里的观察编号；走到由当前选中的寻路实现执行，
         // 路上垫的方块从走到实现方读回。跨维度的现场部件一次拼好：找门、进门、建门与末地门房间共用。
         // 联动登记的出行方式（电梯、喷气背包、火车）进世界时建好交给出行：远处或走不通时比它们的报价。
         // 回露天往上挖楼梯和往下挖楼梯读同一份现场、挖一格用同一套原生挖掘；钻洞进过的洞口从世界记忆里读，
@@ -601,7 +601,7 @@ public final class AbilityCatalog {
         registry.register(new TravelAbility(deps.travel().walks(),
                 new DestinationResolver(deps.travel().travelWorld(), deps.world().memory(),
                         new SceneSeenTargets(deps.world()::scene)),
-                deps.travel().walkInternals(), deps.travel().travelProgress(), portals,
+                deps.travel().placedBlocks(), deps.travel().travelProgress(), portals,
                 deps.travel().travelWorld(), VehicleWiring.travelModes(deps, services, portals),
                 new ClientStairsUp(new LiveStairsSite(deps.travel().walks(), deps.world().generatedTerrain()),
                         shared.digging(), permission),

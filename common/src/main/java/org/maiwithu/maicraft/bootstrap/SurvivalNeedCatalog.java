@@ -2,7 +2,9 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -12,7 +14,6 @@ import org.maiwithu.maicraft.behavior.landing.CatchesFall;
 import org.maiwithu.maicraft.behavior.landing.spi.LandingMaterials;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LiveTorchMoves;
-import org.maiwithu.maicraft.behavior.navigation.baritone.BaritoneInternals;
 import org.maiwithu.maicraft.behavior.survival.SurvivalSituation;
 import org.maiwithu.maicraft.behavior.survival.breath.BreathNeed;
 import org.maiwithu.maicraft.behavior.survival.breath.LiveAirRoutes;
@@ -66,7 +67,8 @@ final class SurvivalNeedCatalog {
             Function<PlayerContext, CatchesFall> fallRescues,
             Supplier<List<LandingMaterials>> landingMaterials,
             ItemsToKeep keeps, SurvivalWiring survivalWiring, FollowLighting followLighting,
-            LookBackNeed lookBack) {
+            LookBackNeed lookBack, BooleanSupplier walkHandlesFall) {
+        Objects.requireNonNull(walkHandlesFall, "walkHandlesFall");
         // 角色死亡这类循环自身的处境变化也从同一条事件流出去；死亡决策从挂载口交给目标运行表。
         ControlLoop loop = new ControlLoop(List.of(
                 // 被埋挖开头顶：和换气挖顶、挖格同一份原生挖掘，工具照挑工具换。
@@ -76,10 +78,9 @@ final class SurvivalNeedCatalog {
                 // 走路里的落地救援、喷气背包飞的那一段、寻路"飞上去"那一步自己管着上下时，落地防护让开。
                 // 喷气背包飞的那一段只有还在隔三差五说"我管着"才算在管：被打断、出岔子没收尾时让落地防护兜底。
                 new FallNeed(new SurvivalSituation.FromPlayer(), fallRescues, landingMaterials,
-                        () -> BaritoneInternals.landingInProgress()
+                        () -> walkHandlesFall.getAsBoolean()
                                 || JetpackFlightFreshness.stillControlling(
-                                        ClientHooks.flightControlledAt(), System.nanoTime())
-                                || BaritoneInternals.flyingUp()),
+                                        ClientHooks.flightControlledAt(), System.nanoTime())),
                 // 岩浆、火排在被攻击前面：岩浆比怪烧得快，两项都立刻时先出岩浆。
                 new BurningNeed(new LiveBurningView(),
                         new LiveBurningMoves(hands.interactions(), hands.hands(), keeps, reads.mainBlockChanges()), events),

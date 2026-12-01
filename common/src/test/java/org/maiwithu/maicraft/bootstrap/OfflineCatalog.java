@@ -238,7 +238,7 @@ final class OfflineCatalog {
                         new ClientMovesToMainhand(nobody), NO_HOLD, kept),
                 FallRescues.withBrakes(List::of), List::of,
                 kept, new SurvivalWiring(), new FollowLighting(),
-                // 被拍了回头看：离线没有人拍，读端按没人拍过回答。
-                new LookBackNeed(PokesFelt.later(() -> null)));
+                // 被拍了回头看：离线没有人拍，读端按没人拍过回答；离线没有正在进行的寻路落地救援。
+                new LookBackNeed(PokesFelt.later(() -> null)), () -> false);
     }
 }
