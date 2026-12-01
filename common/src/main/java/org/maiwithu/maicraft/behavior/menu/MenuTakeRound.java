@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -269,11 +270,14 @@ public final class MenuTakeRound {
         }
     }
 
-    // 按量搬：手上有笔先跑完；空手时按要货单盘下一笔；读数暂时为空但界面已跟上换页仍在等同步时继续等，真关掉才照界面没了收场。
+    // 按量搬：手上有笔先跑完；空手时按要货单盘下一笔；读数暂时为空时，界面真关了照界面没了收场，
+    // 已经能断定认不出布局就立刻撤退关窗，只有证明支持的页面还在等同步时继续等。
     private ActionStatus move(TickContext tick, Optional<MenuContent.Reading> reading) {
         if (stroke != null) return stroke.tick(tick, this::onSettled);
         if (reading.isEmpty()) {
-            return menu.pageOpen() ? ActionStatus.running() : menuGone();
+            if (!menu.pageOpen()) return menuGone();
+            if (menu.unrecognizedLayout()) return menuUnrecognized();
+            return ActionStatus.running();
         }
         MenuContent.Reading open = reading.get();
         if (!started) {
@@ -360,11 +364,14 @@ public final class MenuTakeRound {
         return ActionStatus.progressed();
     }
 
-    // 关界面前的一步（放好光标之类）：来源说还没做完就再等一刻；换页同步中继续等，界面真没了照界面没了收场。
+    // 关界面前的一步（放好光标之类）：来源说还没做完就再等一刻；认不出布局立刻撤退关窗，
+    // 支持的页面仍在等换页同步时继续等，界面真没了照界面没了收场。
     private ActionStatus preClose(TickContext tick) {
         Optional<MenuContent.Reading> reading = menu.reading();
         if (reading.isEmpty()) {
-            return menu.pageOpen() ? ActionStatus.running() : menuGone();
+            if (!menu.pageOpen()) return menuGone();
+            if (menu.unrecognizedLayout()) return menuUnrecognized();
+            return ActionStatus.running();
         }
         ActionStatus status = endings.beforeClose(tick, reading.get());
         if (status instanceof ActionStatus.Running) return status;
@@ -377,6 +384,17 @@ public final class MenuTakeRound {
         endings.rememberBeforeClose(Optional.empty());
         stage = Stage.DONE;
         ending = endings.finishAfterMenuGone(tookAnything);
+        return ending;
+    }
+
+    // 界面仍然开着却已经能断定认不出布局：放弃继续等待，立刻请游戏关掉残窗并按不支持失败收场。
+    private ActionStatus menuUnrecognized() {
+        endings.rememberBeforeClose(Optional.empty());
+        menu.abandon();
+        stage = Stage.DONE;
+        ending = ActionStatus.failed(Problem.of(Problem.Kind.UNSUPPORTED,
+                "开出来的界面目前认不出布局，一格都不碰",
+                null));
         return ending;
     }
 

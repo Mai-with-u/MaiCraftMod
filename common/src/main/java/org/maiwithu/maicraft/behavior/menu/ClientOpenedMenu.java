@@ -94,6 +94,12 @@ public final class ClientOpenedMenu implements OpenedMenu {
         return channel.stillOpen();
     }
 
+    // 当前开着的这一页已经能断定认不出布局：区别于仍在等服务端同步，上层据此立刻撤退并关掉残窗。
+    @Override public boolean unrecognizedLayout() {
+        followSwap();
+        return channel.stillOpen() && content.unrecognizedLayout();
+    }
+
     @Override public boolean busy() {
         PlayerContext context = contexts.get();
         return context == null || context.menuActions().hasPendingTransaction();

@@ -30,6 +30,13 @@ public final class CompatMenuLayoutProof implements MenuLayoutProof {
         return menuTypes;
     }
 
+    // 把“是否允许没有玩家背包槽”的声明经兼容隔离层转给模组证明；接口不匹配或模组停用时保守答否，避免无端放行或误拒。
+    @Override public boolean allowsSlotlessPlayerSide(String menuTypeId) {
+        return DegradedAnswer.ask(module,
+                () -> module.call("判断是否允许无玩家槽", () -> proof.allowsSlotlessPlayerSide(menuTypeId)),
+                why -> false);
+    }
+
     @Override public MenuLayout.Layout classify(MenuSlots slots, List<Integer> playerSlots, List<Integer> otherSlots) {
         return DegradedAnswer.ask(module, () -> module.call("判定界面两侧", () -> proof.classify(slots, playerSlots, otherSlots)),
                 why -> new MenuLayout.Unsupported(why + "，这个界面一格都不点"));

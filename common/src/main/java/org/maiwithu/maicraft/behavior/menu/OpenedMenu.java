@@ -27,6 +27,14 @@ public interface OpenedMenu {
         return reading().isPresent();
     }
 
+    /**
+     * 当前开着的这份界面是否已可断定不在布局证明支持范围内（不是换页内容还在同步，而是布局本身不被支持）。
+     * 为真时调用方应立即收手关窗，不在认不出的界面上干等总期限。
+     */
+    default boolean unrecognizedLayout() {
+        return false;
+    }
+
     /** 上一下点击还在等游戏确认。 */
     boolean busy();
 

@@ -33,6 +33,9 @@ import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.PageSwaps;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
+import org.maiwithu.maicraft.compat.CompatMenuLayoutProof;
+import org.maiwithu.maicraft.compat.CompatModule;
+import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.menu.PendingMenuAction;
 import org.maiwithu.maicraft.game.menu.TestPendingMenuActions;
@@ -59,7 +62,7 @@ class Ae2CraftPageSwapFlowTest {
 
     @Test
     void 终端布局证明覆盖全部五种终端与两页无玩家槽下单菜单_未证明界面仍被拒() {
-        MenuLayouts layouts = new MenuLayouts(List.of(new Ae2TerminalLayout()));
+        MenuLayouts layouts = wrappedAe2Layouts();
         for (String id : List.of("ae2:item_terminal", "ae2:craftingterm", "ae2:patternterm",
                 "ae2:wirelessterm", "ae2:wirelesscraftingterm")) {
             MenuLayout.Layout classified = layouts.classify(terminalSlotsOf(id));
@@ -337,13 +340,20 @@ class Ae2CraftPageSwapFlowTest {
         }
     }
 
+    private static MenuLayouts wrappedAe2Layouts() {
+        CompatModule module = new CompatModule("ae2", "应用能源2") {
+            @Override public void contribute(CompatRegistry registry) {}
+        };
+        return new MenuLayouts(List.of(new CompatMenuLayoutProof(module, new Ae2TerminalLayout())));
+    }
+
     /**
-     * 模拟真实 ClientOpenedMenu 换页同步空窗与真实 MenuLayouts 布局分类的界面替身：
-     * 换页后前 2 刻 reading() 为空但 pageOpen() 为真；同步完成后严格经 Ae2TerminalLayout 分类
+     * 模拟真实 ClientOpenedMenu 换页同步空窗与真实 MenuLayouts（经 CompatMenuLayoutProof 包装）布局分类的界面替身：
+     * 换页后前 2 刻 reading() 为空但 pageOpen() 为真；同步完成后严格经 CompatMenuLayoutProof -> Ae2TerminalLayout 分类
      * 真实槽位形状（craftamount 1 非玩家槽/0 玩家槽，craftconfirm 0 槽/0 玩家槽）。
      */
     private static final class SwappingMenu implements OpenedMenu {
-        private static final MenuLayouts LAYOUTS = new MenuLayouts(List.of(new Ae2TerminalLayout()));
+        private static final MenuLayouts LAYOUTS = wrappedAe2Layouts();
         private final ScriptedPages pages;
         private AbstractContainerMenu bound;
         private PageSwaps swaps = PageSwaps.NONE;

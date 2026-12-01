@@ -282,4 +282,38 @@ class CompatRegistryTest {
         assertInstanceOf(MenuLayout.Supported.class, registry.menuLayouts().classify(slots("minecraft:generic_9x3")),
                 "撤掉的证明不留在登记表里，原版界面照旧");
     }
+
+    @Test
+    void 登记的无玩家槽界面布局证明穿过隔离层仍生效_停用后保守拒接() {
+        MenuLayoutProof slotlessProof = new MenuLayoutProof() {
+            @Override public Set<String> menuTypes() { return Set.of("ae2:craftamount"); }
+            @Override public boolean allowsSlotlessPlayerSide(String menuTypeId) {
+                return "ae2:craftamount".equals(menuTypeId);
+            }
+            @Override public MenuLayout.Layout classify(MenuSlots slots, List<Integer> playerSlots,
+                    List<Integer> otherSlots) {
+                return new MenuLayout.Supported(List.of(), List.of(), Set.of());
+            }
+        };
+        MenuSlots amountSlots = new MenuSlots() {
+            @Override public String menuTypeId() { return "ae2:craftamount"; }
+            @Override public int slotCount() { return 1; }
+            @Override public boolean playerBacked(int slot) { return false; }
+            @Override public int playerInventoryIndex(int slot) { return -1; }
+        };
+        Contributing module = new Contributing("ae") {
+            @Override public void contribute(CompatRegistry registry) {
+                registry.menuLayout(this, slotlessProof);
+            }
+        };
+        CompatRegistry registry = loadOne("ae", module);
+        assertInstanceOf(MenuLayout.Supported.class, registry.menuLayouts().classify(amountSlots),
+                "CompatMenuLayoutProof 必须把 allowsSlotlessPlayerSide 转发给底层证明，否则无玩家槽子页会在实机被拒绝");
+
+        assertThrows(ModApiMismatch.class, () -> module.call("下单页读取", () -> {
+            throw new NoSuchMethodError("CraftAmountMenu");
+        }));
+        assertInstanceOf(MenuLayout.Unsupported.class, registry.menuLayouts().classify(amountSlots),
+                "模组停用后无玩家槽允许标记必须保守返回否，退回 Unsupported");
+    }
 }

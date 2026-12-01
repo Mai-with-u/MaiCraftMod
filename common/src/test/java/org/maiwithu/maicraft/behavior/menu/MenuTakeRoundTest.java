@@ -18,9 +18,10 @@ import net.minecraft.world.item.Items;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
-import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
@@ -43,14 +44,23 @@ class MenuTakeRoundTest {
         /** 点得出去但东西原地不动的那种：真实游戏里背包塞满、服务端收下点击却搬不动就是这样。 */
         int jamMoves;
         boolean closed;
+        boolean unrecognizedLayout;
 
         FakeBox() {
             for (int i = 0; i < 27; i++) box.add(ItemStack.EMPTY);
             for (int i = 0; i < 36; i++) player.add(ItemStack.EMPTY);
         }
 
+        @Override public boolean pageOpen() {
+            return !closed;
+        }
+
+        @Override public boolean unrecognizedLayout() {
+            return unrecognizedLayout;
+        }
+
         @Override public Optional<MenuContent.Reading> reading() {
-            if (closed) return Optional.empty();
+            if (closed || unrecognizedLayout) return Optional.empty();
             List<Integer> boxIds = new ArrayList<>();
             List<SlotSnapshot> boxSnapshots = new ArrayList<>();
             for (int i = 0; i < box.size(); i++) {
@@ -398,5 +408,37 @@ class MenuTakeRoundTest {
         assertEquals(1, facts.size());
         assertTrue(facts.get(0).contains("收尾时"), facts.get(0));
         assertTrue(box.closed, "界面被请游戏关上");
+    }
+
+    @Test
+    void 读数为空但布局不被证明时立刻关窗并按不支持失败_不干等同步() {
+        FakeBox box = new FakeBox();
+        box.unrecognizedLayout = true;
+        Round round = roundOf(box, List.of(new TestWant("从箱子拿铁锭", Items.IRON_INGOT, 1)));
+
+        // 只推 1 刻即可断定不支持并收场，绝不滞留在 Running 空等总期限超时。
+        ActionStatus status = round.round().tick(round.ticks(), box.reading());
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
+        assertEquals(Problem.Kind.UNSUPPORTED, failed.problem().kind());
+        assertTrue(box.closed, "认不出布局时必须立即请求关闭残窗");
+        assertTrue(round.round().done());
+        assertTrue(round.endings().remembered.isEmpty());
+    }
+
+    @Test
+    void 关界面前切入认不出的布局也立刻关窗失败_不卡在预关闭() {
+        FakeBox box = new FakeBox();
+        Round round = roundOf(box, List.of(new TestWant("从箱子拿铁锭", Items.IRON_INGOT, 1)));
+        // 第一刻空箱直接进入 PRECLOSE；随后界面切到认不出布局的页面。
+        ActionStatus first = round.round().tick(round.ticks(), box.reading());
+        assertInstanceOf(ActionStatus.Running.class, first);
+        round.ticks().advance();
+        box.unrecognizedLayout = true;
+
+        ActionStatus second = round.round().tick(round.ticks(), box.reading());
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, second);
+        assertEquals(Problem.Kind.UNSUPPORTED, failed.problem().kind());
+        assertTrue(box.closed, "预关闭阶段遇到认不出的布局同样立即关窗");
+        assertTrue(round.round().done());
     }
 }
