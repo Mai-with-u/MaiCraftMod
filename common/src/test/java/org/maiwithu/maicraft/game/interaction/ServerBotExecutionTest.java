@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.menu.MenuActions;
+import org.maiwithu.maicraft.game.menu.ServerBotMenuActions;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.game.player.StandingFacing;
@@ -113,6 +116,52 @@ class ServerBotExecutionTest {
         tick.set(210L);
         assertFalse(ServerBotInteractionSender.sameTargetAttackAwaiting(attack, context, 77),
                 "超过截止游戏刻后不再视为同目标等待中");
+    }
+
+    @Test
+    void 服务端交互按结果与持用状态决定第三人称挥手广播() {
+        // 方块放置、开箱、去皮、钓鱼甩竿在服务端均返回 sidedSuccess(false)=CONSUME 且未进入持续持用，必须挥手。
+        assertTrue(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.SUCCESS, false));
+        assertTrue(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.SUCCESS_NO_ITEM_USED, false));
+        assertTrue(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.CONSUME, false));
+        assertTrue(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.CONSUME_PARTIAL, false));
+
+        // 进食、喝药、举盾、刷子进入持续持用且返回 CONSUME 时不挥手，保留原版抬手持用动画。
+        assertFalse(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.CONSUME, true));
+        assertFalse(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.CONSUME_PARTIAL, true));
+        assertTrue(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.SUCCESS, true));
+
+        // 未消费动作与空结果一律不挥手。
+        assertFalse(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.PASS, false));
+        assertFalse(ServerBotInteractionSender.shouldSwingOnServer(InteractionResult.FAIL, false));
+        assertFalse(ServerBotInteractionSender.shouldSwingOnServer(null, false));
+    }
+
+    @Test
+    void 同刻先查询为等待后变为生效时服务端交互立即当刻终结无竞态() {
+        AtomicLong tick = new AtomicLong(300L);
+        MinimalServerContext context = new MinimalServerContext(tick);
+        AtomicReference<InteractionConfirmation.Verdict> verdict =
+                new AtomicReference<>(InteractionConfirmation.Verdict.PENDING);
+        ServerBotInteractionSender sender = new ServerBotInteractionSender(new ServerBotMenuActions());
+
+        PendingInteraction pending = new PendingInteraction(
+                PendingInteraction.Kind.USE_BLOCK,
+                context,
+                10,
+                1,
+                ctx -> verdict.get(),
+                null,
+                null);
+
+        // 第 300 刻首次 poll 观察到 PENDING（会记录当前刻为重置刻号），随后同刻服务端结算完成变为 APPLIED。
+        sender.poll(context, pending);
+        assertFalse(pending.terminal());
+
+        verdict.set(InteractionConfirmation.Verdict.APPLIED);
+        sender.poll(context, pending);
+        assertTrue(pending.terminal(), "服务端权威确认成立时必须在当刻直接终结，不受同刻前序 poll 阻塞");
+        assertEquals(PendingInteraction.Status.CONFIRMED_APPLIED, pending.status());
     }
 
     /** 仅实现服务端公共接口的最小玩家上下文替身，不引用任何客户端类。 */

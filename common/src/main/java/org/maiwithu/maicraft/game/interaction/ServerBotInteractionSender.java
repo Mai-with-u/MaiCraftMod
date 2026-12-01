@@ -58,6 +58,15 @@ public final class ServerBotInteractionSender implements InteractionSender {
         this.menuActions = Objects.requireNonNull(menuActions, "menuActions");
     }
 
+    /**
+     * 服务端判定本次原版交互是否应向周围广播第三人称挥手动画：
+     * 原版 {@code InteractionResult.sidedSuccess(false)} 在服务端返回 {@code CONSUME}（{@code shouldSwing()} 为假），
+     * 正常玩家由客户端补发挥手包；纯服务端角色无客户端，因此凡消费了动作且未进入持续持用（进食、拉弓、举盾、刷子）时主动挥手。
+     */
+    static boolean shouldSwingOnServer(InteractionResult result, boolean currentlyUsingItem) {
+        return result != null && (result.shouldSwing() || (result.consumesAction() && !currentlyUsingItem));
+    }
+
     /** 根据累计破坏进度换算原版 0~9 破坏裂纹阶段；未起进度返回 -1（无裂纹）。 */
     static int destroyStage(float progress) {
         if (!Float.isFinite(progress) || progress <= 0.0F) return -1;
@@ -125,15 +134,15 @@ public final class ServerBotInteractionSender implements InteractionSender {
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.USE_ITEM, context, confirmation, timeoutTicks, null, null);
         try {
-            // 调原版服务端 useItem 启动进食/饮用/穿甲/拉弓/举盾，后续每刻由 ServerBotPlayer.doTick 自然推进。
+            // 调原版服务端 useItem 启动进食/饮用/穿甲/拉弓/举盾/甩竿收竿，后续每刻由 ServerBotPlayer.doTick 自然推进。
             player.resetLastActionTime();
             ItemStack stack = player.getItemInHand(hand);
             InteractionResult result = player.gameMode.useItem(player, level, stack, hand);
             activeItemUseWasHeld = player.isUsingItem();
-            if (result.shouldSwing()) {
+            if (shouldSwingOnServer(result, activeItemUseWasHeld)) {
                 player.swing(hand, true);
             }
-            player.inventoryMenu.broadcastChanges();
+            broadcastMenus(player);
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色使用手持物品失败（hand={}）", hand, failure);
             pending.finish(PendingInteraction.Status.UNCERTAIN, "使用手上的东西时服务端出错，没能确认这一下生效没有");
@@ -281,6 +290,8 @@ public final class ServerBotInteractionSender implements InteractionSender {
         PendingInteraction pending = createPending(
                 PendingInteraction.Kind.INTERACT_ENTITY, context, confirmation, timeoutTicks, null, null);
         try {
+            // 记录右键实体的双端手势现场（潜行、距离、乘客、泡水时长），交互未生效时提供完整诊断。
+            pending.noteEntityUseScene(EntityUseScene.of(player, target));
             // 参照原版右键实体顺序：先试带局部命中点的 interactAt，不消费再走标准 interactOn。
             Vec3 localHit = target.getBoundingBox().getCenter().subtract(target.position());
             InteractionResult result = target.interactAt(player, localHit, hand);
@@ -288,10 +299,10 @@ public final class ServerBotInteractionSender implements InteractionSender {
                 result = player.interactOn(target, hand);
             }
             pending.noteNativeAnswer(result.consumesAction());
-            if (result.shouldSwing()) {
+            if (shouldSwingOnServer(result, player.isUsingItem())) {
                 player.swing(hand, true);
             }
-            player.inventoryMenu.broadcastChanges();
+            broadcastMenus(player);
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色右键实体失败（target={}）", target.getId(), failure);
             pending.finish(PendingInteraction.Status.UNCERTAIN, "右键实体时服务端出错，没能确认这一下生效没有");
@@ -316,10 +327,10 @@ public final class ServerBotInteractionSender implements InteractionSender {
             InteractionResult result = player.gameMode.useItemOn(player, level, stack, hand, hit);
             pending.noteNativeAnswer(result.consumesAction());
             activeItemUseWasHeld = player.isUsingItem();
-            if (result.shouldSwing()) {
+            if (shouldSwingOnServer(result, activeItemUseWasHeld)) {
                 player.swing(hand, true);
             }
-            player.inventoryMenu.broadcastChanges();
+            broadcastMenus(player);
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色右键方块失败（pos={}）", hit.getBlockPos(), failure);
             pending.finish(PendingInteraction.Status.UNCERTAIN, "右键方块时服务端出错，没能确认这一下生效没有");
@@ -491,20 +502,6 @@ public final class ServerBotInteractionSender implements InteractionSender {
         if (!broken && level.getBlockState(pos).equals(before)) {
             pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "服务端拒绝破坏该方块，方块仍在原位");
             clearIfActive(pending);
-            return;
-        }
-        // 服务端破块已在当刻权威落定：直接按确认条件当刻终结，避免同刻前序 poll 置位 lastStableTickRevision
-        // 把终结推迟到下一刻 advance()，导致 BlockDigger 在方块消失后错过终态。
-        InteractionConfirmation confirmation = pending.confirmation();
-        InteractionConfirmation.Verdict verdict = confirmation == null
-                ? InteractionConfirmation.Verdict.APPLIED
-                : confirmation.observe(context);
-        if (verdict == InteractionConfirmation.Verdict.APPLIED) {
-            pending.finish(PendingInteraction.Status.CONFIRMED_APPLIED, "服务端已确认方块破坏完成");
-            clearIfActive(pending);
-        } else if (verdict == InteractionConfirmation.Verdict.DIVERGED) {
-            pending.finish(PendingInteraction.Status.DIVERGED, "服务端破坏后方块状态与预期不一致");
-            clearIfActive(pending);
         }
     }
 
@@ -656,9 +653,9 @@ public final class ServerBotInteractionSender implements InteractionSender {
                                InteractionConfirmation.Verdict verdict) {
         switch (verdict) {
             case APPLIED -> {
-                if (pending.countStable(context.gameTick())) {
-                    pending.finish(PendingInteraction.Status.CONFIRMED_APPLIED, "服务端已确认操作生效");
-                }
+                // 服务端本身为权威结算端，确认条件成立即可当刻直接终结，避免同刻前序 poll 置位稳定刻号引发竞态。
+                pending.finish(PendingInteraction.Status.CONFIRMED_APPLIED, "服务端已确认操作生效");
+                clearIfActive(pending);
             }
             case NOT_APPLIED -> {
                 pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "服务端确认该操作未生效");
@@ -768,6 +765,14 @@ public final class ServerBotInteractionSender implements InteractionSender {
         if (pending == active && pending.kind() != PendingInteraction.Kind.USE_ITEM
                 && pending.kind() != PendingInteraction.Kind.USE_BLOCK) {
             active = null;
+        }
+    }
+
+    // 同步随身背包与刚打开的外部容器/工作站/交易菜单变化，避免上层读到未刷新的旧槽位。
+    private static void broadcastMenus(ServerPlayer player) {
+        player.inventoryMenu.broadcastChanges();
+        if (player.containerMenu != player.inventoryMenu) {
+            player.containerMenu.broadcastChanges();
         }
     }
 

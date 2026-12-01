@@ -8,6 +8,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
@@ -83,13 +84,11 @@ public final class ServerBotMenuActions implements MenuActions {
         try {
             // 调用原版服务端容器点击方法并广播变化，兼容背包护甲/副手/主包/快捷栏与外部容器。
             menu.clicked(slot, button, clickType, player);
-            menu.broadcastChanges();
-            if (menu != player.inventoryMenu) {
-                player.inventoryMenu.broadcastChanges();
-            }
+            broadcastMenuAndInventory(player, menu);
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色点击菜单槽位失败（slot={}，type={}）", slot, clickType, failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "点界面格子时服务端出错，没能确认点没点上");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -125,6 +124,7 @@ public final class ServerBotMenuActions implements MenuActions {
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色交换背包格与快捷栏失败（{} <-> {}）", sourceInventorySlot, hotbarSlot, failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "把东西换到快捷栏时服务端出错，没能确认换没换过去");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -156,6 +156,7 @@ public final class ServerBotMenuActions implements MenuActions {
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色交换背包格与副手失败（slot={}）", inventorySlot, failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "把东西换到副手时服务端出错，没能确认换没换过去");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -171,13 +172,15 @@ public final class ServerBotMenuActions implements MenuActions {
         PendingMenuAction pending = create(PendingMenuAction.Kind.BUTTON, context, menu, button, timeoutTicks,
                 false, confirmation);
         try {
-            if (!menu.clickMenuButton(player, button)) {
+            if (!executeMenuButton(player, menu, button)) {
                 pending.finish(PendingMenuAction.Status.CONFIRMED_NOT_APPLIED, "界面当场不接受这个按钮");
+                clearIfActive(pending);
                 return pending;
             }
-            menu.broadcastChanges();
         } catch (RuntimeException failure) {
+            LOG.warn("服务端角色按界面按钮失败（button={}）", button, failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "按界面按钮时服务端出错");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -195,13 +198,18 @@ public final class ServerBotMenuActions implements MenuActions {
         try {
             if (!(menu instanceof MerchantMenu merchant)) {
                 pending.finish(PendingMenuAction.Status.CONFIRMED_NOT_APPLIED, "当前打开的不是交易界面");
+                clearIfActive(pending);
                 return pending;
             }
-            merchant.setSelectionHint(offerIndex);
-            merchant.tryMoveItems(offerIndex);
-            merchant.broadcastChanges();
+            if (!executeTradeSelection(player, merchant, offerIndex, pending.beforeStateId())) {
+                pending.finish(PendingMenuAction.Status.CONFIRMED_NOT_APPLIED, "交易报价序号超出当前报价表范围");
+                clearIfActive(pending);
+                return pending;
+            }
         } catch (RuntimeException failure) {
+            LOG.warn("服务端角色选择村民交易报价失败（offerIndex={}）", offerIndex, failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "选择交易报价时服务端出错");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -229,10 +237,11 @@ public final class ServerBotMenuActions implements MenuActions {
                 allowContainerChange, confirmation);
         try {
             send.run();
-            player.containerMenu.broadcastChanges();
+            broadcastMenuAndInventory(player, player.containerMenu);
         } catch (RuntimeException failure) {
             pending.finish(PendingMenuAction.Status.UNCERTAIN,
                     (what == null || what.isBlank() ? "界面操作" : what) + "时服务端出错");
+            clearIfActive(pending);
         }
         return poll(context, pending);
     }
@@ -247,8 +256,56 @@ public final class ServerBotMenuActions implements MenuActions {
         AbstractContainerMenu menu = player.containerMenu;
         PendingMenuAction pending = create(PendingMenuAction.Kind.PLACE_RECIPE, context, menu, -1, timeoutTicks,
                 false, confirmation);
-        pending.finish(PendingMenuAction.Status.CONFIRMED_NOT_APPLIED, "纯服务端暂不支持配方簿摆料");
-        return pending;
+        try {
+            if (!executeRecipePlacement(player, menu, recipe, shift)) {
+                pending.finish(PendingMenuAction.Status.CONFIRMED_NOT_APPLIED, "当前界面不支持配方簿摆料");
+                clearIfActive(pending);
+                return pending;
+            }
+        } catch (RuntimeException failure) {
+            LOG.warn("服务端角色配方簿摆料失败（recipe={}）", recipe == null ? "null" : recipe.id(), failure);
+            pending.finish(PendingMenuAction.Status.UNCERTAIN, "按配方摆料时服务端出错，没能确认摆没摆上");
+            clearIfActive(pending);
+            return pending;
+        }
+        return poll(context, pending);
+    }
+
+    /** 服务端执行配方簿摆料：仅当菜单为 RecipeBookMenu 且配方非空时调用原版 handlePlacement 并双边广播。 */
+    static boolean executeRecipePlacement(ServerPlayer player, AbstractContainerMenu menu,
+                                          RecipeHolder<?> recipe, boolean shift) {
+        if (recipe == null || !(menu instanceof RecipeBookMenu<?, ?> recipeMenu)) {
+            return false;
+        }
+        // 随身 2×2 合成（InventoryMenu）与工作台 3×3 合成（CraftingMenu）均为 RecipeBookMenu：
+        // 在服务端直接调用原版 handlePlacement 真实从背包取料摆入合成格并刷新产出槽，再立即广播同步。
+        recipeMenu.handlePlacement(shift, recipe, player);
+        broadcastMenuAndInventory(player, menu);
+        return true;
+    }
+
+    /** 服务端执行菜单按钮点击：原版接受后立即广播当前菜单与随身背包变更。 */
+    static boolean executeMenuButton(ServerPlayer player, AbstractContainerMenu menu, int button) {
+        if (menu == null || !menu.clickMenuButton(player, button)) {
+            return false;
+        }
+        broadcastMenuAndInventory(player, menu);
+        return true;
+    }
+
+    /** 服务端执行村民交易报价选择：校验索引后设置提示、搬运材料并确保状态版本号推进。 */
+    static boolean executeTradeSelection(ServerPlayer player, MerchantMenu merchant,
+                                         int offerIndex, int beforeStateId) {
+        if (merchant == null || offerIndex < 0 || offerIndex >= merchant.getOffers().size()) {
+            return false;
+        }
+        merchant.setSelectionHint(offerIndex);
+        merchant.tryMoveItems(offerIndex);
+        broadcastMenuAndInventory(player, merchant);
+        if (merchant.getStateId() == beforeStateId) {
+            merchant.incrementStateId();
+        }
+        return true;
     }
 
     @Override
@@ -260,6 +317,7 @@ public final class ServerBotMenuActions implements MenuActions {
         PendingMenuAction pending = create(PendingMenuAction.Kind.CLOSE, context, menu, -1, timeoutTicks,
                 true, MenuConfirmation.closedToInventory());
         try {
+            // 关闭外部容器时走原版 closeContainer，触发真实合箱动画、音效并退回外部菜单光标与合成格残料。
             if (menu != player.inventoryMenu) {
                 player.closeContainer();
             }
@@ -268,6 +326,8 @@ public final class ServerBotMenuActions implements MenuActions {
         } catch (RuntimeException failure) {
             LOG.warn("服务端角色关闭菜单失败", failure);
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "关界面时服务端出错，没能确认关没关上");
+        } finally {
+            clearIfActive(pending);
         }
         return pending;
     }
@@ -354,6 +414,16 @@ public final class ServerBotMenuActions implements MenuActions {
                     reason == null || reason.isBlank() ? "会话边界已回收旧菜单操作" : reason);
         }
         active = null;
+    }
+
+    // 广播当前打开菜单与随身背包的槽位变更，保证外部容器、工作站与角色背包当刻同步。
+    private static void broadcastMenuAndInventory(ServerPlayer player, AbstractContainerMenu menu) {
+        if (menu != null) {
+            menu.broadcastChanges();
+        }
+        if (player != null && menu != player.inventoryMenu) {
+            player.inventoryMenu.broadcastChanges();
+        }
     }
 
     // 归还光标上的物品与随身 2×2 合成格残料，防止关闭后物品悬空丢失。
