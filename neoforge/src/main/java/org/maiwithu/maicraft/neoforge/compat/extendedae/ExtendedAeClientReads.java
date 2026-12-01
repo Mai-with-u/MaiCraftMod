@@ -28,13 +28,14 @@ import com.glodblock.github.extendedae.common.tileentities.TileExDrive;
 import com.glodblock.github.extendedae.common.tileentities.TileExInscriber;
 import com.glodblock.github.extendedae.common.tileentities.TileExMolecularAssembler;
 import com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixBase;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -53,7 +54,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
 
     private final ExtendedAeMenuActions menuActions = new ExtendedAeMenuActions();
 
-    @Override public Optional<CrystalAssemblerView> crystalAssemblerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<CrystalAssemblerView> crystalAssemblerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileCrystalAssembler tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -65,7 +66,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new CrystalAssemblerView(working, powered, active, top));
     }
 
-    @Override public Optional<CircuitCutterView> circuitCutterAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<CircuitCutterView> circuitCutterAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileCircuitCutter tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -81,7 +82,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
                 toShown(input), toShown(renderOut)));
     }
 
-    @Override public Optional<ExInscriberView> exInscriberAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<ExInscriberView> exInscriberAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileExInscriber tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -100,7 +101,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new ExInscriberView(front, powered, active, tile.isSmash(), tile.getInvStackSize(), pages));
     }
 
-    @Override public Optional<ExChargerView> exChargerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<ExChargerView> exChargerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileExCharger tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -128,7 +129,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new ExChargerView(front, tile.isWorking(), readPowered(tile, state), slots));
     }
 
-    @Override public Optional<ChargerRecipeView> chargerRecipeForOutput(ClientLevel level, String outputItemId) {
+    @Override public Optional<ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) {
         if (level == null || outputItemId == null || outputItemId.isBlank()) return Optional.empty();
         for (RecipeHolder<ChargerRecipe> holder : ChargerRecipes.getRecipes(level)) {
             ChargerRecipe recipe = holder.value();
@@ -151,7 +152,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new ItemPowerView(storage.getAECurrentPower(stack), storage.getAEMaxPower(stack)));
     }
 
-    @Override public Optional<CrystalFixerView> crystalFixerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<CrystalFixerView> crystalFixerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileCrystalFixer tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -163,7 +164,7 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
                 readPowered(tile, state), fuelId, fuel.getCount()));
     }
 
-    @Override public Optional<ExDriveView> exDriveAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<ExDriveView> exDriveAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileExDrive drive)) return Optional.empty();
         int count = drive.getCellCount();
@@ -178,13 +179,13 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new ExDriveView(drive.isPowered(), slots));
     }
 
-    @Override public Optional<NetworkDeviceView> exMolecularAssemblerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<NetworkDeviceView> exMolecularAssemblerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileExMolecularAssembler tile)) return Optional.empty();
         return Optional.of(new NetworkDeviceView(tile.isPowered(), tile.isActive()));
     }
 
-    @Override public Optional<CanerView> canerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<CanerView> canerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileCaner tile)) return Optional.empty();
         BlockState state = level.getBlockState(at);
@@ -197,13 +198,13 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
                 powered, readActive(tile, powered), modeName));
     }
 
-    @Override public Optional<MatrixView> matrixBlockAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<MatrixView> matrixBlockAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof TileAssemblerMatrixBase tile)) return Optional.empty();
         return Optional.of(new MatrixView(tile.isFormed(), tile.isPowered(), tile.isActive()));
     }
 
-    @Override public Optional<NetworkDeviceView> networkDeviceAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<NetworkDeviceView> networkDeviceAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (entity == null) return Optional.empty();
@@ -213,42 +214,89 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
     }
 
     @Override public boolean isMenuOpen() { return menuActions.isMenuOpen(); }
+    @Override public boolean isMenuOpen(Player player) { return menuActions.isMenuOpen(player); }
     @Override public List<Integer> enabledSlotsOf(String semanticId) { return menuActions.enabledSlotsOf(semanticId); }
+    @Override public List<Integer> enabledSlotsOf(Player player, String semanticId) {
+        return menuActions.enabledSlotsOf(player, semanticId);
+    }
     @Override public List<Integer> allSlotsOf(String semanticId) { return menuActions.allSlotsOf(semanticId); }
+    @Override public List<Integer> allSlotsOf(Player player, String semanticId) {
+        return menuActions.allSlotsOf(player, semanticId);
+    }
     @Override public boolean sendConfigButton(String settingName, boolean backwards) {
         return menuActions.sendConfigButton(settingName, backwards);
+    }
+    @Override public boolean sendConfigButton(Player player, String settingName, boolean backwards) {
+        return menuActions.sendConfigButton(player, settingName, backwards);
     }
     @Override public boolean sendGenericAction(String action, Object... args) {
         return menuActions.sendGenericAction(action, args);
     }
+    @Override public boolean sendGenericAction(Player player, String action, Object... args) {
+        return menuActions.sendGenericAction(player, action, args);
+    }
     @Override public boolean sendUpdatePage(int page) { return menuActions.sendUpdatePage(page); }
+    @Override public boolean sendUpdatePage(Player player, int page) { return menuActions.sendUpdatePage(player, page); }
     @Override public boolean sendEmptyItemToTank(int tankSlotIndex) {
         return menuActions.sendEmptyItemToTank(tankSlotIndex);
     }
+    @Override public boolean sendEmptyItemToTank(Player player, int tankSlotIndex) {
+        return menuActions.sendEmptyItemToTank(player, tankSlotIndex);
+    }
     @Override public boolean openSubMenu(String menuTypeId) { return menuActions.openSubMenu(menuTypeId); }
+    @Override public boolean openSubMenu(Player player, String menuTypeId) {
+        return menuActions.openSubMenu(player, menuTypeId);
+    }
     @Override public boolean returnToParentMenu() { return menuActions.returnToParentMenu(); }
+    @Override public boolean returnToParentMenu(Player player) { return menuActions.returnToParentMenu(player); }
     @Override public Optional<Integer> openPriorityMenu() { return menuActions.openPriorityMenu(); }
+    @Override public Optional<Integer> openPriorityMenu(Player player) { return menuActions.openPriorityMenu(player); }
     @Override public boolean sendSetPriority(int priority) { return menuActions.sendSetPriority(priority); }
+    @Override public boolean sendSetPriority(Player player, int priority) {
+        return menuActions.sendSetPriority(player, priority);
+    }
     @Override public Optional<CrystalAssemblerMenuView> openCrystalAssemblerMenu() {
         return menuActions.openCrystalAssemblerMenu();
+    }
+    @Override public Optional<CrystalAssemblerMenuView> openCrystalAssemblerMenu(Player player) {
+        return menuActions.openCrystalAssemblerMenu(player);
     }
     @Override public Optional<CircuitCutterMenuView> openCircuitCutterMenu() {
         return menuActions.openCircuitCutterMenu();
     }
+    @Override public Optional<CircuitCutterMenuView> openCircuitCutterMenu(Player player) {
+        return menuActions.openCircuitCutterMenu(player);
+    }
     @Override public Optional<ExInscriberMenuView> openExInscriberMenu() {
         return menuActions.openExInscriberMenu();
+    }
+    @Override public Optional<ExInscriberMenuView> openExInscriberMenu(Player player) {
+        return menuActions.openExInscriberMenu(player);
     }
     @Override public Optional<PatternProviderMenuView> openPatternProviderMenu() {
         return menuActions.openPatternProviderMenu();
     }
+    @Override public Optional<PatternProviderMenuView> openPatternProviderMenu(Player player) {
+        return menuActions.openPatternProviderMenu(player);
+    }
     @Override public Optional<CellTransferMenuView> openExCellTransferMenu() {
         return menuActions.openExCellTransferMenu();
     }
+    @Override public Optional<CellTransferMenuView> openExCellTransferMenu(Player player) {
+        return menuActions.openExCellTransferMenu(player);
+    }
     @Override public Optional<CanerMenuView> openCanerMenu() { return menuActions.openCanerMenu(); }
+    @Override public Optional<CanerMenuView> openCanerMenu(Player player) { return menuActions.openCanerMenu(player); }
     @Override public Optional<WirelessHubMenuView> openWirelessHubMenu() {
         return menuActions.openWirelessHubMenu();
     }
+    @Override public Optional<WirelessHubMenuView> openWirelessHubMenu(Player player) {
+        return menuActions.openWirelessHubMenu(player);
+    }
     @Override public boolean isAssemblerMatrixMenuOpen() { return menuActions.isAssemblerMatrixMenuOpen(); }
+    @Override public boolean isAssemblerMatrixMenuOpen(Player player) {
+        return menuActions.isAssemblerMatrixMenuOpen(player);
+    }
 
     private static MachineState.Shown toShown(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;

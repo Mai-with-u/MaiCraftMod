@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import appeng.api.config.FullnessMode;
 import appeng.api.config.LockCraftingMode;
@@ -14,6 +15,7 @@ import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.GenericStack;
+import appeng.core.network.ServerboundPacket;
 import appeng.core.network.serverbound.ConfigButtonPacket;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.core.network.serverbound.SwitchGuisPacket;
@@ -37,44 +39,54 @@ import com.glodblock.github.extendedae.container.ContainerWirelessHub;
 import com.glodblock.github.extendedae.network.EAENetworkHandler;
 import com.glodblock.github.extendedae.network.packet.CEAEGenericPacket;
 import com.glodblock.github.extendedae.network.packet.CUpdatePage;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
+import com.glodblock.github.glodium.network.packet.sync.IActionHolder;
+import com.glodblock.github.glodium.network.packet.sync.Paras;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import org.maiwithu.maicraft.compat.extendedae.ExtendedAeReads;
 
 /**
- * ExtendedAE 菜单槽位语义查询、界面同步字段读取与原生网络包发送的 NeoForge 实现：
+ * ExtendedAE 菜单槽位语义查询、界面同步字段读取与双端动作派发的 NeoForge 实现：
  * 全部通过公开方法、公开同步字段与公开网络包交互，绝不使用反射。
+ * 纯服务端角色传入 {@link ServerPlayer} 时直接调用模组公开的服务端包处理或动作表入口，客户端维持原网络发包逻辑不变。
  */
 public final class ExtendedAeMenuActions {
 
     private static final long CRYSTAL_ASSEMBLER_TANK_CAP = 16000L;
 
-    public boolean isMenuOpen() {
-        return openAeMenu() != null;
+    public boolean isMenuOpen() { return isMenuOpen(null); }
+
+    public boolean isMenuOpen(Player player) {
+        return openAeMenu(player) != null;
     }
 
     // 仅返回 AppEngSlot.isSlotEnabled() 为真的槽位编号，使分页界面只暴露当前启用页的槽位。
-    public List<Integer> enabledSlotsOf(String semanticId) {
-        return slotsOf(semanticId, true);
+    public List<Integer> enabledSlotsOf(String semanticId) { return enabledSlotsOf(null, semanticId); }
+
+    public List<Integer> enabledSlotsOf(Player player, String semanticId) {
+        return slotsOf(player, semanticId, true);
     }
 
-    public List<Integer> allSlotsOf(String semanticId) {
-        return slotsOf(semanticId, false);
+    public List<Integer> allSlotsOf(String semanticId) { return allSlotsOf(null, semanticId); }
+
+    public List<Integer> allSlotsOf(Player player, String semanticId) {
+        return slotsOf(player, semanticId, false);
     }
 
-    private List<Integer> slotsOf(String semanticId, boolean enabledOnly) {
+    private List<Integer> slotsOf(Player player, String semanticId, boolean enabledOnly) {
         if (semanticId == null || semanticId.isEmpty()) return List.of();
-        AEBaseMenu menu = openAeMenu();
+        AEBaseMenu menu = openAeMenu(player);
         if (menu == null) return List.of();
         SlotSemantic semantic = SlotSemantics.get(semanticId);
         if (semantic == null) return List.of();
@@ -89,71 +101,121 @@ public final class ExtendedAeMenuActions {
     }
 
     public boolean sendConfigButton(String settingName, boolean backwards) {
-        if (settingName == null || settingName.isEmpty() || openAeMenu() == null) return false;
+        return sendConfigButton(null, settingName, backwards);
+    }
+
+    public boolean sendConfigButton(Player player, String settingName, boolean backwards) {
+        Player target = resolvePlayer(player);
+        if (target == null || settingName == null || settingName.isEmpty() || openAeMenu(target) == null) return false;
         Setting<?> setting;
         try {
             setting = Settings.getOrThrow(settingName);
         } catch (IllegalArgumentException unknown) {
             return false;
         }
-        PacketDistributor.sendToServer(new ConfigButtonPacket(setting, backwards));
-        return true;
+        return dispatchAe2Packet(target, new ConfigButtonPacket(setting, backwards));
     }
 
     public boolean sendGenericAction(String action, Object... args) {
-        if (action == null || action.isEmpty() || openAeMenu() == null) return false;
-        Object[] safeArgs = args == null ? new Object[0] : args;
-        EAENetworkHandler.INSTANCE.sendToServer(new CEAEGenericPacket(action, safeArgs));
-        return true;
+        return sendGenericAction(null, action, args);
     }
 
-    public boolean sendUpdatePage(int page) {
-        if (openAeMenu() == null) return false;
-        EAENetworkHandler.INSTANCE.sendToServer(new CUpdatePage(page));
-        return true;
+    public boolean sendGenericAction(Player player, String action, Object... args) {
+        Player target = resolvePlayer(player);
+        if (target == null || action == null || action.isEmpty() || openAeMenu(target) == null) return false;
+        Object[] safeArgs = args == null ? new Object[0] : args;
+        // 服务端直接查菜单公开的 IActionHolder 动作表并执行，与 CEAEGenericPacket 服务端处理逻辑一致。
+        if (target instanceof ServerPlayer) {
+            if (!(target.containerMenu instanceof IActionHolder holder)) return false;
+            Consumer<Paras> handler = holder.getActionMap().get(action);
+            if (handler == null) return false;
+            handler.accept(new Paras(safeArgs));
+            return true;
+        }
+        if (target.level().isClientSide) {
+            EAENetworkHandler.INSTANCE.sendToServer(new CEAEGenericPacket(action, safeArgs));
+            return true;
+        }
+        return false;
+    }
+
+    public boolean sendUpdatePage(int page) { return sendUpdatePage(null, page); }
+
+    public boolean sendUpdatePage(Player player, int page) {
+        Player target = resolvePlayer(player);
+        if (target == null || openAeMenu(target) == null) return false;
+        // 服务端直调 CUpdatePage.onMessage 并同步切换扩展压印器当前启用页的槽位。
+        if (target instanceof ServerPlayer serverPlayer) {
+            new CUpdatePage(page).onMessage(serverPlayer);
+            if (serverPlayer.containerMenu instanceof ContainerExInscriber inscriber) {
+                inscriber.showPage();
+            }
+            return true;
+        }
+        if (target.level().isClientSide) {
+            EAENetworkHandler.INSTANCE.sendToServer(new CUpdatePage(page));
+            return true;
+        }
+        return false;
     }
 
     // 水晶组装器储罐倒桶走 AE2 原生 InventoryActionPacket(EMPTY_ITEM, tankSlotIndex, 0)。
-    public boolean sendEmptyItemToTank(int tankSlotIndex) {
-        AEBaseMenu menu = openAeMenu();
-        if (menu == null || tankSlotIndex < 0 || tankSlotIndex >= menu.slots.size()) return false;
-        PacketDistributor.sendToServer(new InventoryActionPacket(InventoryAction.EMPTY_ITEM, tankSlotIndex, 0));
-        return true;
+    public boolean sendEmptyItemToTank(int tankSlotIndex) { return sendEmptyItemToTank(null, tankSlotIndex); }
+
+    public boolean sendEmptyItemToTank(Player player, int tankSlotIndex) {
+        Player target = resolvePlayer(player);
+        AEBaseMenu menu = openAeMenu(target);
+        if (target == null || menu == null || tankSlotIndex < 0 || tankSlotIndex >= menu.slots.size()) return false;
+        return dispatchAe2Packet(target, new InventoryActionPacket(InventoryAction.EMPTY_ITEM, tankSlotIndex, 0));
     }
 
-    public boolean openSubMenu(String menuTypeId) {
-        if (menuTypeId == null || menuTypeId.isEmpty() || openAeMenu() == null) return false;
+    public boolean openSubMenu(String menuTypeId) { return openSubMenu(null, menuTypeId); }
+
+    public boolean openSubMenu(Player player, String menuTypeId) {
+        Player target = resolvePlayer(player);
+        if (target == null || menuTypeId == null || menuTypeId.isEmpty() || openAeMenu(target) == null) return false;
         ResourceLocation key = ResourceLocation.tryParse(menuTypeId);
         if (key == null) return false;
         Optional<MenuType<?>> found = BuiltInRegistries.MENU.getOptional(key);
         if (found.isEmpty()) return false;
         @SuppressWarnings("unchecked")
         MenuType<? extends ISubMenu> sub = (MenuType<? extends ISubMenu>) found.get();
-        PacketDistributor.sendToServer(SwitchGuisPacket.openSubMenu(sub));
-        return true;
+        return dispatchAe2Packet(target, SwitchGuisPacket.openSubMenu(sub));
     }
 
-    public boolean returnToParentMenu() {
-        AEBaseMenu menu = openAeMenu();
-        if (!(menu instanceof ISubMenu)) return false;
-        PacketDistributor.sendToServer(SwitchGuisPacket.returnToParentMenu());
-        return true;
+    public boolean returnToParentMenu() { return returnToParentMenu(null); }
+
+    public boolean returnToParentMenu(Player player) {
+        Player target = resolvePlayer(player);
+        AEBaseMenu menu = openAeMenu(target);
+        if (target == null || !(menu instanceof ISubMenu)) return false;
+        return dispatchAe2Packet(target, SwitchGuisPacket.returnToParentMenu());
     }
 
-    public Optional<Integer> openPriorityMenu() {
-        if (!(openRawMenu() instanceof PriorityMenu menu)) return Optional.empty();
+    public Optional<Integer> openPriorityMenu() { return openPriorityMenu(null); }
+
+    public Optional<Integer> openPriorityMenu(Player player) {
+        if (!(openRawMenu(player) instanceof PriorityMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         return Optional.of(menu.getPriorityValue());
     }
 
-    public boolean sendSetPriority(int priority) {
-        if (!(openRawMenu() instanceof PriorityMenu menu)) return false;
+    public boolean sendSetPriority(int priority) { return sendSetPriority(null, priority); }
+
+    public boolean sendSetPriority(Player player, int priority) {
+        if (!(openRawMenu(player) instanceof PriorityMenu menu)) return false;
         menu.setPriority(priority);
         return true;
     }
 
     public Optional<ExtendedAeReads.CrystalAssemblerMenuView> openCrystalAssemblerMenu() {
-        if (!(openRawMenu() instanceof ContainerCrystalAssembler menu)) return Optional.empty();
-        // processingTime 构造初始为 -1，服务端首个同步包到达后才会变为非负；未同步前先返回空继续等待。
+        return openCrystalAssemblerMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.CrystalAssemblerMenuView> openCrystalAssemblerMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerCrystalAssembler menu)) return Optional.empty();
+        syncIfServer(player, menu);
+        // 客户端 processingTime 构造初始为 -1，服务端首个同步包到达后才会变为非负；服务端经 broadcastChanges 已立刻就绪。
         if (menu.getCurrentProgress() < 0) return Optional.empty();
         int tankSlotIndex = -1;
         String tankFluidId = "";
@@ -176,8 +238,12 @@ public final class ExtendedAeMenuActions {
     }
 
     public Optional<ExtendedAeReads.CircuitCutterMenuView> openCircuitCutterMenu() {
-        if (!(openRawMenu() instanceof ContainerCircuitCutter menu)) return Optional.empty();
-        // processingTime 构造初始为 -1，等待首个服务端同步包到达后再读配置与输出面。
+        return openCircuitCutterMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.CircuitCutterMenuView> openCircuitCutterMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerCircuitCutter menu)) return Optional.empty();
+        syncIfServer(player, menu);
         if (menu.getCurrentProgress() < 0) return Optional.empty();
         return Optional.of(new ExtendedAeReads.CircuitCutterMenuView(
                 menu.getCurrentProgress(), menu.getMaxProgress(), yesNoName(menu.getAutoExport()),
@@ -185,8 +251,12 @@ public final class ExtendedAeMenuActions {
     }
 
     public Optional<ExtendedAeReads.ExInscriberMenuView> openExInscriberMenu() {
-        if (!(openRawMenu() instanceof ContainerExInscriber menu)) return Optional.empty();
-        // maxProcessingTime 构造初始为 -1，未收到首个服务端同步包前先等待，避免默认 NO/0 误判。
+        return openExInscriberMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.ExInscriberMenuView> openExInscriberMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerExInscriber menu)) return Optional.empty();
+        syncIfServer(player, menu);
         if (menu.getMaxProgress() < 0) return Optional.empty();
         int page = menu.getPage();
         boolean enabled = areInscriberPageSlotsEnabled(menu, page);
@@ -197,7 +267,12 @@ public final class ExtendedAeMenuActions {
     }
 
     public Optional<ExtendedAeReads.PatternProviderMenuView> openPatternProviderMenu() {
-        if (!(openRawMenu() instanceof PatternProviderMenu menu)) return Optional.empty();
+        return openPatternProviderMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.PatternProviderMenuView> openPatternProviderMenu(Player player) {
+        if (!(openRawMenu(player) instanceof PatternProviderMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         return Optional.of(new ExtendedAeReads.PatternProviderMenuView(
                 yesNoName(menu.getBlockingMode()),
                 lockModeName(menu.getLockCraftingMode()),
@@ -205,20 +280,33 @@ public final class ExtendedAeMenuActions {
     }
 
     public Optional<ExtendedAeReads.CellTransferMenuView> openExCellTransferMenu() {
-        if (!(openRawMenu() instanceof ContainerExIOPort menu)) return Optional.empty();
+        return openExCellTransferMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.CellTransferMenuView> openExCellTransferMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerExIOPort menu)) return Optional.empty();
+        syncIfServer(player, menu);
         return Optional.of(new ExtendedAeReads.CellTransferMenuView(
                 fullnessName(menu.getFullMode()), operationName(menu.getOperationMode()), upgradeIds(menu)));
     }
 
-    public Optional<ExtendedAeReads.CanerMenuView> openCanerMenu() {
-        if (!(openRawMenu() instanceof ContainerCaner menu)) return Optional.empty();
+    public Optional<ExtendedAeReads.CanerMenuView> openCanerMenu() { return openCanerMenu(null); }
+
+    public Optional<ExtendedAeReads.CanerMenuView> openCanerMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerCaner menu)) return Optional.empty();
+        syncIfServer(player, menu);
         CanerMode mode = menu.getMode();
         String name = mode == null ? "fill" : mode.name().toLowerCase(Locale.ROOT);
         return Optional.of(new ExtendedAeReads.CanerMenuView(name));
     }
 
     public Optional<ExtendedAeReads.WirelessHubMenuView> openWirelessHubMenu() {
-        if (!(openRawMenu() instanceof ContainerWirelessHub menu)) return Optional.empty();
+        return openWirelessHubMenu(null);
+    }
+
+    public Optional<ExtendedAeReads.WirelessHubMenuView> openWirelessHubMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerWirelessHub menu)) return Optional.empty();
+        syncIfServer(player, menu);
         List<ExtendedAeReads.HubLinkView> links = new ArrayList<>(ExtendedAeReads.WIRELESS_HUB_SLOTS);
         for (int i = 0; i < ExtendedAeReads.WIRELESS_HUB_SLOTS; i++) {
             WirelessStatus status = menu.getStatus(i);
@@ -231,8 +319,31 @@ public final class ExtendedAeMenuActions {
                 menu.powerUse, menu.usedChannel, menu.maxChannel, links));
     }
 
-    public boolean isAssemblerMatrixMenuOpen() {
-        return openRawMenu() instanceof ContainerAssemblerMatrix;
+    public boolean isAssemblerMatrixMenuOpen() { return isAssemblerMatrixMenuOpen(null); }
+
+    public boolean isAssemblerMatrixMenuOpen(Player player) {
+        return openRawMenu(player) instanceof ContainerAssemblerMatrix;
+    }
+
+    // 统一双端 AE2 上行包派发：服务端角色直调公开服务端处理入口，客户端维持原发包路径。
+    private static boolean dispatchAe2Packet(Player player, ServerboundPacket packet) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            packet.handleOnServer(serverPlayer);
+            return true;
+        }
+        if (player.level().isClientSide) {
+            PacketDistributor.sendToServer(packet);
+            return true;
+        }
+        return false;
+    }
+
+    // 服务端读取刚打开的菜单前先刷新 @GuiSync 同步字段，避免初始值 -1 阻挡读取。
+    private static void syncIfServer(Player player, AbstractContainerMenu menu) {
+        Player target = resolvePlayer(player);
+        if (target instanceof ServerPlayer) {
+            menu.broadcastChanges();
+        }
     }
 
     private static boolean areInscriberPageSlotsEnabled(ContainerExInscriber menu, int page) {
@@ -253,14 +364,19 @@ public final class ExtendedAeMenuActions {
         return true;
     }
 
-    private static AEBaseMenu openAeMenu() {
-        AbstractContainerMenu raw = openRawMenu();
+    private static AEBaseMenu openAeMenu(Player player) {
+        AbstractContainerMenu raw = openRawMenu(player);
         return raw instanceof AEBaseMenu menu ? menu : null;
     }
 
-    private static AbstractContainerMenu openRawMenu() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        return player == null ? null : player.containerMenu;
+    private static AbstractContainerMenu openRawMenu(Player player) {
+        Player target = resolvePlayer(player);
+        return target == null ? null : target.containerMenu;
+    }
+
+    private static Player resolvePlayer(Player explicit) {
+        if (explicit != null) return explicit;
+        return FMLEnvironment.dist.isClient() ? ExtendedAeClientOnly.currentPlayer() : null;
     }
 
     private static List<String> upgradeIds(AEBaseMenu menu) {
@@ -282,9 +398,7 @@ public final class ExtendedAeMenuActions {
         return List.copyOf(names);
     }
 
-    private static String yesNoName(YesNo v) {
-        return v == YesNo.YES ? "yes" : "no";
-    }
+    private static String yesNoName(YesNo v) { return v == YesNo.YES ? "yes" : "no"; }
 
     private static String lockModeName(LockCraftingMode mode) {
         if (mode == null) return "none";
