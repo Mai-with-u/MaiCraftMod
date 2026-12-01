@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.domain.Dependency;
@@ -16,8 +16,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,43 +28,58 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.ability.chat.ReadsChatEcho;
 import org.maiwithu.maicraft.ability.chat.SendsChatMessage;
-import org.maiwithu.maicraft.ability.quest.QuestModule;
+import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
+import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.timer.Timers;
+import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
+import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
 import org.maiwithu.maicraft.behavior.acquire.mining.VanillaBlockDrops;
-import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
-import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
-import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.approach.UnreachableFromHere;
 import org.maiwithu.maicraft.behavior.combat.CombatMemory;
 import org.maiwithu.maicraft.behavior.combat.LiveCombatSenses;
 import org.maiwithu.maicraft.behavior.combat.ModRangedWeapons;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
+import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.NativeBlockBreaking;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
+import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
+import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
+import org.maiwithu.maicraft.behavior.lighting.LiveLightingWorld;
+import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
+import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.ReceivedChat;
 import org.maiwithu.maicraft.game.interaction.ServerBotInteractionSender;
 import org.maiwithu.maicraft.game.menu.ServerBotMenuActions;
+import org.maiwithu.maicraft.game.player.InputDriver;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.ClientLightLevels;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.ReadsBlockTags;
+import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
+import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
+import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
+import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
+import org.maiwithu.maicraft.kernel.ability.Listing;
 import org.maiwithu.maicraft.kernel.ability.RuntimeSide;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
@@ -76,21 +91,64 @@ import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.event.WorldMemoryChangedFacts;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.StepContext;
+import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
-import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.param.ParamSpecs;
+import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
-import org.maiwithu.maicraft.kernel.task.Action;
-import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 import org.maiwithu.maicraft.server.bot.ServerBotMoveInput;
 
 /**
- * 纯服务端能力创建与登记、侧别过滤、零客户端与零 Baritone 字节码检查、安全生存需求、
+ * 纯服务端全能力登记、按模组与侧别过滤、零客户端与零 Baritone 字节码检查、安全生存需求、
  * 事件日志增量镜像与输入安全退化的离线单测。
  */
 class ServerBotAbilitiesTest {
 
     private static final String WORLD_KEY = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+
+    private static final Set<String> VANILLA_ABILITIES = Set.of(
+            "maicraft:use",
+            "maicraft:eat",
+            "maicraft:equip",
+            "maicraft:drop",
+            "maicraft:suicide",
+            "maicraft:obtain",
+            "maicraft:deposit",
+            "maicraft:loot",
+            "maicraft:fill_pit",
+            "maicraft:enchant",
+            "maicraft:sleep",
+            "maicraft:gather",
+            "maicraft:design",
+            "maicraft:build",
+            "maicraft:machine_inspect",
+            "maicraft:machine_review",
+            "maicraft:machine_configure",
+            "maicraft:machine_run",
+            "maicraft:machine_build",
+            "maicraft:machine_connect",
+            "maicraft:light",
+            "maicraft:fight",
+            "maicraft:follow",
+            "maicraft:body_language",
+            "maicraft:timer",
+            "maicraft:fish",
+            "maicraft:travel",
+            "maicraft:find",
+            "maicraft:explore",
+            "maicraft:chat",
+            "maicraft:reserve",
+            "maicraft:remember",
+            "maicraft:sequence");
+
+    private static final Set<String> MOD_ABILITIES = Set.of(
+            "maicraft:maid_configure",
+            "maicraft:gomoku_play",
+            "maicraft:quest",
+            "maicraft:vehicle_assemble",
+            "maicraft:vehicle_drive");
 
     @TempDir
     Path tempDir;
@@ -102,82 +160,50 @@ class ServerBotAbilitiesTest {
         Bootstrap.bootStrap();
     }
 
+    private record TestFixture(ServerBotAbilities.Parts parts, ServerBotNavigation navigation) implements AutoCloseable {
+        @Override public void close() {
+            navigation.close();
+        }
+    }
+
     @Test
-    void 服务端能力注册表登记全部十五项可执行能力并屏蔽未开放与纯客户端能力() {
+    void 服务端能力注册表按模组安装状态登记全部原版与联动能力并拦截纯客户端能力() {
         DocumentStore documents = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
-        WorldMemory memory = new WorldMemory(documents, WORLD_KEY);
-        ReadsBlockTags emptyTags = new ReadsBlockTags() {
-            @Override public Set<String> tagsOf(String blockType) { return Set.of(); }
-            @Override public Set<String> blocksIn(String tag) { return Set.of(); }
-            @Override public Set<String> allBlockTypes() { return Set.of(); }
-        };
-        Scene scene = new Scene(memory, new FacilityKinds(emptyTags));
-        TaskEventLog taskEvents = new TaskEventLog();
-        ChatEventLog chatEvents = new ChatEventLog();
-        ReservedItems reserved = new ReservedItems(LiveCarryReads.itemTags(), () -> null);
-        ItemsToKeep kept = reserved.plus(id -> 0);
-        Timers timers = new Timers(taskEvents);
-        SendsChatMessage noOpSender = message -> true;
-        ReadsChatEcho noOpEcho = new ReadsChatEcho() {
-            @Override public boolean appearsInChat(String message) { return true; }
-            @Override public long mark() { return 0L; }
-            @Override public List<String> shownSince(long mark) { return List.of(); }
-        };
-        Interactions interactions = new Interactions(ServerBotAbilities.serverUseKeyProjection());
-        ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(() -> null);
-        LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
-        ServerBotMenuActions menuActions = new ServerBotMenuActions();
-        ServerBotInteractionSender interactionSender = new ServerBotInteractionSender(menuActions);
-        Protection protection = new Protection(
-                (dim, x, y, z) -> Optional.empty(), List::of, memory, "server-bot-test");
-        TrustedPlayers trusted = new TrustedPlayers(List.of(), name -> Optional.empty());
-        ClientCreatureSituations creatures = new ClientCreatureSituations(() -> null, trusted);
-        LiveCombatSenses combatSenses = new LiveCombatSenses(
-                new CombatMemory(), PlayerViews.foods(() -> null), ModRangedWeapons.none(), () -> protection);
         SurvivalWiring survivalWiring = new SurvivalWiring();
 
-        // 即使假装安装了 ftbquests，服务端注册表也必须按 RuntimeSide.CLIENT_ONLY 自动跳过 QuestModule。
-        AbilityRegistry serverRegistry = AbilityRegistry.forServer(new TaskFactories(), mod -> true);
-        try (ServerBotNavigation navigation = new ServerBotNavigation(
-                () -> null, interactions, toMainhand, digTools, protection, Set::of, () -> kept, documents)) {
-            ServerBotAbilities.Parts parts = new ServerBotAbilities.Parts(
-                    () -> null, scene, memory, new BlockScanService(), reserved, kept,
-                    noOpSender, noOpEcho, timers, taskEvents, false, new DropConfirmations(),
-                    interactions, toMainhand,
-                    () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
-                    digTools, navigation.walks(), navigation.placedBlocks(), navigation.sneaks(),
-                    ServerBotTravelWiring.latestTravelProgress(), UnreachableFromHere.none(),
-                    protection, trusted, creatures, OthersThingsNotice.NONE,
-                    new ClientGameRefusals(() -> null, List::of, () -> 0L, chatEvents),
-                    combatSenses, new SparPartner(), KeepInventoryRule.forServer(() -> false), survivalWiring);
-            ServerBotAbilities.registerAll(serverRegistry, parts);
-            serverRegistry.register(new QuestModule(List.of()));
+        // 1. 未安装联动模组时，33 项原版能力全部就绪，5 项联动能力记入缺模组清单。
+        AbilityRegistry vanillaOnly = AbilityRegistry.forServer(new TaskFactories(), mod -> false);
+        try (TestFixture fixture = buildTestFixture(documents, survivalWiring)) {
+            ModFeatures.WorldAbilities worldAbilities = ServerBotAbilities.registerAll(vanillaOnly, fixture.parts());
+            assertNotNull(worldAbilities);
+            assertTrue(survivalWiring.food().isPresent(), "登记 obtain 后必须自动接通饥饿寻粮引擎");
 
-            // 与 observe、lookup 合计构成 17 项可用能力。
-            Set<String> registeredIds = serverRegistry.all().stream()
+            Set<String> vanillaIds = vanillaOnly.all().stream()
                     .map(module -> module.spec().id())
                     .collect(Collectors.toSet());
-            assertEquals(Set.of(
-                    "maicraft:chat",
-                    "maicraft:body_language",
-                    "maicraft:eat",
-                    "maicraft:equip",
-                    "maicraft:drop",
-                    "maicraft:remember",
-                    "maicraft:reserve",
-                    "maicraft:timer",
-                    "maicraft:sequence",
-                    "maicraft:travel",
-                    "maicraft:follow",
-                    "maicraft:explore",
-                    "maicraft:find",
-                    "maicraft:sleep",
-                    "maicraft:fight"), registeredIds);
-            assertFalse(serverRegistry.find("maicraft:quest").isPresent());
-            assertFalse(serverRegistry.find("maicraft:obtain").isPresent());
-            assertFalse(serverRegistry.find("maicraft:build").isPresent());
-            assertFalse(serverRegistry.find("maicraft:gather").isPresent());
-            assertEquals(Optional.of(RuntimeSide.CLIENT_ONLY), serverRegistry.unsupportedSideFor("maicraft:quest"));
+            assertEquals(VANILLA_ABILITIES, vanillaIds);
+            for (String modAbility : MOD_ABILITIES) {
+                assertFalse(vanillaOnly.find(modAbility).isPresent(), "未装模组时不应登记 " + modAbility);
+                assertFalse(vanillaOnly.missingModsFor(modAbility).isEmpty(), "应记录缺模组原因：" + modAbility);
+            }
+        }
+
+        // 2. 安装全部联动模组时，33 项原版 + 5 项联动（含 quest）共 38 项全部就绪，且独立 CLIENT_ONLY 能力桩被拦截。
+        DocumentStore modDocs = new DocumentStore(tempDir.resolve("mods-" + DocumentStore.FILE_NAME));
+        AbilityRegistry allMods = AbilityRegistry.forServer(new TaskFactories(), mod -> true);
+        try (TestFixture fixture = buildTestFixture(modDocs, new SurvivalWiring())) {
+            ServerBotAbilities.registerAll(allMods, fixture.parts());
+            allMods.register(clientOnlyStubAbility());
+
+            Set<String> expectedAll = new HashSet<>(VANILLA_ABILITIES);
+            expectedAll.addAll(MOD_ABILITIES);
+            Set<String> actualAll = allMods.all().stream()
+                    .map(module -> module.spec().id())
+                    .collect(Collectors.toSet());
+            assertEquals(expectedAll, actualAll);
+            assertFalse(allMods.find("maicraft:client_only_probe").isPresent());
+            assertEquals(Optional.of(RuntimeSide.CLIENT_ONLY),
+                    allMods.unsupportedSideFor("maicraft:client_only_probe"));
 
             // 占位寻路方法必须已彻底退役。
             for (Method method : ServerBotAbilities.class.getDeclaredMethods()) {
@@ -187,13 +213,19 @@ class ServerBotAbilitiesTest {
     }
 
     @Test
-    void 纯服务端接线类字节码零客户端与零Baritone依赖() {
+    void 纯服务端接线类与放置预测字节码零客户端与零Baritone依赖() {
         JavaClasses imported = new ClassFileImporter().importClasses(
                 ServerBotAbilities.class,
+                ServerBotAcquisitionWiring.class,
+                ServerBotWorkWiring.class,
                 ServerBotWorldScope.class,
                 ServerBotNavigation.class,
                 ServerBotTravelWiring.class,
-                ServerBotSurvival.class);
+                ServerBotSurvival.class,
+                ServerBotOpenScreenReads.class,
+                ServerBotChat.class,
+                ServerBotPlayerInput.class,
+                PlacementPrediction.class);
         List<String> violations = new ArrayList<>();
         for (JavaClass type : imported) {
             for (Dependency dependency : type.getDirectDependenciesFromSelf()) {
@@ -201,8 +233,7 @@ class ServerBotAbilitiesTest {
                 if (target.startsWith("net.minecraft.client.")
                         || target.startsWith("baritone.")
                         || target.startsWith("org.maiwithu.maicraft.behavior.navigation.baritone.")
-                        || target.equals("org.maiwithu.maicraft.behavior.navigation.PainfulBlocks")
-                        || target.equals("org.maiwithu.maicraft.behavior.construction.PlacementPrediction")) {
+                        || target.equals("org.maiwithu.maicraft.behavior.navigation.PainfulBlocks")) {
                     violations.add(type.getSimpleName() + " -> " + target);
                 }
             }
@@ -211,15 +242,7 @@ class ServerBotAbilitiesTest {
     }
 
     @Test
-    void 服务端安全内需缺料返回NEED_ITEM且安全生存需求清单不含坠落与换气通道() {
-        ItemNeeds fallback = ServerBotTravelWiring.deferredNeedItemFallback();
-        Action action = fallback.actionFor(
-                new ItemRequest(WantedItem.ofTag("minecraft:beds"), 1, "测试备床"),
-                Permissions.DEFAULT);
-        ActionStatus status = action.tick(null);
-        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
-        assertEquals(Problem.Kind.NEED_ITEM, failed.problem().kind());
-
+    void 纯服务端安全生存需求清单包含随行补光并跳过坠落与换气通道() {
         DocumentStore documents = new DocumentStore(tempDir.resolve("survival-" + DocumentStore.FILE_NAME));
         WorldMemory memory = new WorldMemory(documents, WORLD_KEY);
         ReservedItems reserved = new ReservedItems(LiveCarryReads.itemTags(), () -> null);
@@ -239,14 +262,15 @@ class ServerBotAbilitiesTest {
             ControlLoop loop = ServerBotSurvival.controlLoop(new ServerBotSurvival.Parts(
                     new TaskEventLog(), interactions,
                     () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
-                    toMainhand, navigation.walks(), senses,
+                    toMainhand, navigation.walks(), senses, ModRangedWeapons.none(),
                     new ClientDropPickup(() -> null, navigation.walks(), new DropConfirmations()),
                     memory, uuid -> false, PlayerViews.foods(() -> null), PlayerViews.backpack(() -> null),
-                    kept, SuicideWayOut.NONE, new SurvivalWiring(), () -> Permissions.DEFAULT.changeBlocks()));
-            // 7 项安全生存需求 + 末尾 1 项插一下排队 = 8 项。
+                    kept, SuicideWayOut.NONE, new SurvivalWiring(), new ClientLightLevels(() -> null),
+                    protection, new FollowLighting(), () -> Permissions.DEFAULT.changeBlocks()));
+            // 8 项安全生存需求 + 末尾 1 项插一下排队 = 9 项。
             List<String> needNames = loop.needs().stream().map(need -> need.name()).toList();
-            assertEquals(8, needNames.size());
-            assertTrue(needNames.containsAll(List.of("刨出", "着火", "自卫", "饥饿", "夜晚", "贴边", "回去捡东西")));
+            assertEquals(9, needNames.size());
+            assertTrue(needNames.containsAll(List.of("刨出", "着火", "自卫", "饥饿", "太暗", "夜晚", "贴边", "回去捡东西")));
             assertFalse(needNames.contains("换气"));
             assertFalse(needNames.contains("落地防护"));
             // 重复关闭寻路驱动应安全幂等。
@@ -323,5 +347,85 @@ class ServerBotAbilitiesTest {
 
         ServerBotOpenScreenReads screenReads = new ServerBotOpenScreenReads(() -> null);
         assertTrue(screenReads.current().isEmpty());
+    }
+
+    private TestFixture buildTestFixture(DocumentStore documents, SurvivalWiring survivalWiring) {
+        WorldMemory memory = new WorldMemory(documents, WORLD_KEY);
+        ReadsBlockTags emptyTags = new ReadsBlockTags() {
+            @Override public Set<String> tagsOf(String blockType) { return Set.of(); }
+            @Override public Set<String> blocksIn(String tag) { return Set.of(); }
+            @Override public Set<String> allBlockTypes() { return Set.of(); }
+        };
+        FacilityKinds kinds = new FacilityKinds(emptyTags);
+        Scene scene = new Scene(memory, kinds);
+        TaskEventLog taskEvents = new TaskEventLog();
+        ChatEventLog chatEvents = new ChatEventLog();
+        ReservedItems reserved = new ReservedItems(LiveCarryReads.itemTags(), () -> null);
+        ItemsInUse itemsInUse = new ItemsInUse(LiveCarryReads.itemTags());
+        ItemsToKeep kept = reserved.plus(itemsInUse);
+        Timers timers = new Timers(taskEvents);
+        SendsChatMessage noOpSender = message -> true;
+        ReadsChatEcho noOpEcho = new ReadsChatEcho() {
+            @Override public boolean appearsInChat(String message) { return true; }
+            @Override public long mark() { return 0L; }
+            @Override public List<String> shownSince(long mark) { return List.of(); }
+        };
+        Interactions interactions = new Interactions(ServerBotAbilities.serverUseKeyProjection());
+        ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(() -> null);
+        LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
+        ServerBotMenuActions menuActions = new ServerBotMenuActions();
+        ServerBotInteractionSender interactionSender = new ServerBotInteractionSender(menuActions);
+        Protection protection = new Protection(
+                (dim, x, y, z) -> Optional.empty(), List::of, memory, "server-bot-test");
+        TrustedPlayers trusted = new TrustedPlayers(List.of(), name -> Optional.empty());
+        ClientCreatureSituations creatures = new ClientCreatureSituations(() -> null, trusted);
+        LiveCombatSenses combatSenses = new LiveCombatSenses(
+                new CombatMemory(), PlayerViews.foods(() -> null), ModRangedWeapons.none(), () -> protection);
+        ServerBotNavigation navigation = new ServerBotNavigation(
+                () -> null, interactions, toMainhand, digTools, protection, Set::of, () -> kept, documents);
+        ClientCampPitSight campPitSight = new ClientCampPitSight(
+                Campground.of(new PermissionCheck(protection, creatures), memory), pos -> false);
+        ServerBotPlayerInput botInput = new ServerBotPlayerInput(() -> null, () -> 0L);
+        ServerBotAbilities.Parts parts = new ServerBotAbilities.Parts(
+                () -> null, scene, memory, documents, WORLD_KEY, tempDir,
+                tempDir.resolve(DesignStore.FILE_NAME), new BuildingArchives(documents, WORLD_KEY),
+                kinds, campPitSight, new BlockScanService(), GeneratedTerrain.NONE, stack -> 0,
+                new ClientLightLevels(() -> null), new LiveLightingWorld(() -> null), new FollowLighting(),
+                reserved, itemsInUse, kept, noOpSender, noOpEcho, timers, taskEvents, InstanceConfig.defaults(),
+                new DropConfirmations(), interactions, toMainhand, new InputDriver(Optional::empty, botInput),
+                () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
+                digTools, navigation.walks(), navigation.placedBlocks(), navigation.sneaks(),
+                ServerBotTravelWiring.latestTravelProgress(), UnreachableFromHere.none(),
+                protection, trusted, creatures, OthersThingsNotice.NONE, RareLootNotice.NONE,
+                new ClientGameRefusals(() -> null, List::of, () -> 0L, chatEvents),
+                combatSenses, ModRangedWeapons.none(), new SparPartner(),
+                KeepInventoryRule.forServer(() -> false), survivalWiring, CompatRegistry.empty(),
+                ServerBotAbilities.directServerReads(() -> null, null, () -> 0L));
+        return new TestFixture(parts, navigation);
+    }
+
+    /** 独立纯客户端能力桩：用于验证服务端注册表严格拦截 CLIENT_ONLY 能力并记录原因。 */
+    private static AbilityModule clientOnlyStubAbility() {
+        return new AbilityModule() {
+            @Override public AbilitySpec spec() {
+                return new AbilitySpec(
+                        "maicraft:client_only_probe",
+                        "仅客户端能力探针",
+                        AbilityDoc.forAbility("remember"),
+                        ParamSpecs.EMPTY,
+                        Set.of(),
+                        ExecutionMode.READ_ONLY,
+                        Set.of(),
+                        List.of(),
+                        Listing.HIDDEN,
+                        RuntimeSide.CLIENT_ONLY);
+            }
+
+            @Override public StepDecision decide(StepContext step) {
+                return new StepDecision.Finish(TaskResult.done("测试"));
+            }
+
+            @Override public void registerTasks(TaskFactories factories) {}
+        };
     }
 }

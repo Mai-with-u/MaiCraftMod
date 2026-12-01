@@ -42,7 +42,6 @@ import org.maiwithu.maicraft.game.player.InputDriver;
 import org.maiwithu.maicraft.behavior.reminder.PlayerReminders;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.game.player.EquipmentConfirmations;
-import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
@@ -144,25 +143,16 @@ public final class Bootstrap {
     /** 本刻的控制循环上下文：游戏刻号来自所在世界，角色来自控制权边界发出的当刻上下文。 */
     private record ClientTickContext(long gameTick, PlayerContext player) implements TickContext {}
 
-    /**
-     * 通用部分：在两端都执行；只创建服务端一侧的东西，不引用任何仅客户端的类。
-     *
-     * @param compatCatalog 这个加载器服务端一侧的联动清单；没有联动的加载器传空列表
-     */
+    /** 通用部分：两端都执行，只创建服务端一侧与纯服务端角色，不引用客户端类。 */
     public static ServerLifecycle startOnBothSides(LoaderEnvironment loader, ServerConfirmations.Push push,
-                                              List<SupportedMod<ServerCompatModule>> compatCatalog) {
+                                                   List<SupportedMod<ServerCompatModule>> compatCatalog) {
         return startOnBothSides(loader, push, compatCatalog, ignored -> List.of());
     }
 
-    /**
-     * 通用部分扩展入口：额外接收纯服务端角色专用的安全联动清单工厂，供加载器按当前在线服务端角色注入联动读端。
-     *
-     * @param compatCatalog    这个加载器服务端一侧的联动清单；没有联动的加载器传空列表
-     * @param botCompatFactory 按在线服务端角色供给者生成安全联动清单的工厂；没有联动时传空列表工厂
-     */
+    /** 通用部分扩展入口：额外接收纯服务端角色专用的安全联动清单工厂。 */
     public static ServerLifecycle startOnBothSides(LoaderEnvironment loader, ServerConfirmations.Push push,
-                                              List<SupportedMod<ServerCompatModule>> compatCatalog,
-                                              Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
+                                                   List<SupportedMod<ServerCompatModule>> compatCatalog,
+                                                   Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         return ServerStartup.start(loader, push, compatCatalog, botCompatFactory);
     }
 
@@ -435,13 +425,8 @@ public final class Bootstrap {
             // 死亡恢复的原生动作：重生与观战都走角色本体自己的重生请求（死亡界面按钮发的那个包），
             // 成不成由游戏结算；上下文不在或发包出错就如实说发不出去，目标运行表会把问题重新挂上。
             DeathRecoveryActions deathActions = new DeathRecoveryActions() {
-                @Override public boolean requestRespawn() {
-                    return sendNativeRespawn();
-                }
-
-                @Override public boolean requestSpectate() {
-                    return sendNativeRespawn();
-                }
+                @Override public boolean requestRespawn() { return sendNativeRespawn(); }
+                @Override public boolean requestSpectate() { return sendNativeRespawn(); }
             };
             return new GoalRunTable(abilities, goalRuns, places, controlLoop, handover,
                     new DeathRecovery(taskEvents), deathActions);
@@ -453,14 +438,8 @@ public final class Bootstrap {
                 @Override public void characterDied(DeathFacts facts, boolean connectionAlive) {
                     if (goals != null) goals.characterDied(facts, connectionAlive);
                 }
-
-                @Override public void characterAliveAgain() {
-                    if (goals != null) goals.characterAliveAgain();
-                }
-
-                @Override public void stillDead(long gameTick) {
-                    if (goals != null) goals.stillDead(gameTick);
-                }
+                @Override public void characterAliveAgain() { if (goals != null) goals.characterAliveAgain(); }
+                @Override public void stillDead(long gameTick) { if (goals != null) goals.stillDead(gameTick); }
             };
         }
 
