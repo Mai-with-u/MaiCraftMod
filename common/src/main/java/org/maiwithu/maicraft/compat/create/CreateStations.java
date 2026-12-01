@@ -5,64 +5,64 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * 读机械动力"看得见的东西"的模组读写接缝：置物台台面上放着什么、工作盆里装着什么、传送带上在送什么、
- * 库存请求器上次读到的现货、机械手手里拿着什么与是"使用"还是"击打"。这些都是 Create 画在世界里、或同步给客户端显示的，玩家看得见，不算透视。
+ * 库存请求器上次读到的现货、机械手手里拿着什么与是"使用"还是"击打"。这些都是 Create 呈现给玩家可见的现场，不算透视。
  * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateStations {
 
     /** 置物台（含弹射置物台）上的东西：台面那一叠，加上加工多出来的产物；不是置物台、没加载给空。 */
-    Optional<List<ItemStack>> depotItems(ClientLevel level, BlockPos at);
+    Optional<List<ItemStack>> depotItems(Level level, BlockPos at);
 
     /** 工作盆里的物品：待加工的与做好的都算；不是工作盆、没加载给空。 */
-    Optional<List<ItemStack>> basinItems(ClientLevel level, BlockPos at);
+    Optional<List<ItemStack>> basinItems(Level level, BlockPos at);
 
     /** 分液池上正在倒的（或倒空了还留着的）那一件；不是分液池、没加载给空。 */
-    Optional<List<ItemStack>> drainItems(ClientLevel level, BlockPos at);
+    Optional<List<ItemStack>> drainItems(Level level, BlockPos at);
 
     /**
-     * 石磨产物格里磨好的东西：石磨没有界面，产物留在肚子里，Create 把它同步给了客户端，
+     * 石磨产物格里磨好的东西：石磨没有界面，产物留在肚子里，
      * 玩家走到跟前空手右键就能全拿出来；读它当作走到跟前看一眼。不是石磨、没加载给空。
      */
-    default Optional<List<ItemStack>> millstoneOutput(ClientLevel level, BlockPos at) {
+    default Optional<List<ItemStack>> millstoneOutput(Level level, BlockPos at) {
         return Optional.empty();
     }
 
     /** 这一格所在的整条传送带上正在送的东西；不是传送带、没加载给空。 */
-    Optional<List<ItemStack>> beltItems(ClientLevel level, BlockPos at);
+    Optional<List<ItemStack>> beltItems(Level level, BlockPos at);
 
-    /** 库存请求器上次读到的网络现货；不是库存请求器、没加载给空；还没读过时是空表加上"多少刻前"。 */
-    Optional<StockSnapshot> stock(ClientLevel level, BlockPos at);
+    /** 库存请求器读到的网络现货；不是库存请求器、没加载给空；还没读过时是空表加上"多少刻前"。 */
+    Optional<StockSnapshot> stock(Level level, BlockPos at);
 
     /** 这一格里装着的流体：流体储罐（整座罐）、注液器、分液池、工作盆的流体格；没有流体格给空表。 */
-    List<FluidReading> fluids(ClientLevel level, BlockPos at);
+    List<FluidReading> fluids(Level level, BlockPos at);
 
     /** 显示面上的字：辉光管、翻牌显示板的每一行，告示框里放的东西；不是显示面给空。 */
-    Optional<String> shownText(ClientLevel level, BlockPos at);
+    Optional<String> shownText(Level level, BlockPos at);
 
     /** 无线红石信号终端：两个频率格放的东西、能点在哪、是收还是发、通不通电；不是它给空。 */
-    Optional<LinkReading> link(ClientLevel level, BlockPos at);
+    Optional<LinkReading> link(Level level, BlockPos at);
 
     /** 装置在不在动：机械与时钟轴承、机械活塞、绳索滑轮、电梯滑轮；不是这几种给空。 */
-    Optional<Boolean> moving(ClientLevel level, BlockPos at);
+    Optional<Boolean> moving(Level level, BlockPos at);
 
     /** 机械合成器：格里放着什么、箭头朝哪、朝向；不是机械合成器给空。 */
-    Optional<CrafterReading> crafter(ClientLevel level, BlockPos at);
+    Optional<CrafterReading> crafter(Level level, BlockPos at);
 
     /** 两台机械合成器的入口连在一起没有（Create 自己的判断：两台归同一组入口）。 */
-    boolean craftersConnected(ClientLevel level, BlockPos first, BlockPos second);
+    boolean craftersConnected(Level level, BlockPos first, BlockPos second);
 
     /**
      * 拿扳手连这台机械合成器与 toward 那一边的邻居时，能点它的哪几面：那一面外面不能贴着实心面，
      * 而且 Create 认这一面上朝 toward 的那条边；不是机械合成器给空表。
      */
-    List<Direction> crafterLinkFaces(ClientLevel level, BlockPos at, Direction toward);
+    List<Direction> crafterLinkFaces(Level level, BlockPos at, Direction toward);
 
     /**
      * 机械合成器的读数。
@@ -80,7 +80,7 @@ public interface CreateStations {
     }
 
     /** 放好的机械臂记着的取放点：每一点的位置与取还是放；不是机械臂给空表。 */
-    List<ArmPoint> armPoints(ClientLevel level, BlockPos at);
+    List<ArmPoint> armPoints(Level level, BlockPos at);
 
     /** 机械臂的取放点离它最远多远（服务器配置）；读不到给 0。 */
     int armRange();
@@ -116,7 +116,7 @@ public interface CreateStations {
     }
 
     /** 机械手手里拿着的东西（画在它手上）与模式；不是机械手、没加载给空，手里那件读不到时给空物品。 */
-    Optional<DeployerReading> deployer(ClientLevel level, BlockPos at);
+    Optional<DeployerReading> deployer(Level level, BlockPos at);
 
     /**
      * 机械手的读数。

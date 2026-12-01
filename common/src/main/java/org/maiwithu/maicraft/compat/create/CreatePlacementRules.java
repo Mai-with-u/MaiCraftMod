@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -93,11 +92,11 @@ final class CreatePlacementRules implements PlacementRules {
     // 竖直齿轮箱放下以后：数四个水平方向哪几个有轴伸过来，只有一个轴向时取和它垂直的，不然按面朝方向转九十度。
     @Override public BlockState afterPlacing(Item item, BlockState placed, Level level, BlockPos at, Direction playerFacing) {
         if (!idOf(item).equals(VERTICAL_GEARBOX) || !idOf(placed.getBlock()).equals(GEARBOX)) return placed;
-        if (!(level instanceof ClientLevel clientLevel)) return placed;
+        if (level == null) return placed;
         Set<Direction.Axis> incoming = EnumSet.noneOf(Direction.Axis.class);
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos neighbor = at.relative(side);
-            if (compat.shaftFaces(clientLevel, neighbor, clientLevel.getBlockState(neighbor)).contains(side.getOpposite())) {
+            if (compat.shaftFaces(level, neighbor, level.getBlockState(neighbor)).contains(side.getOpposite())) {
                 incoming.add(side.getAxis());
             }
         }

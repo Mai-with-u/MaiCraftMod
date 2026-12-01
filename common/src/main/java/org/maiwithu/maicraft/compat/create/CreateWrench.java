@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -45,7 +45,7 @@ final class CreateWrench implements DismantleTool {
 
     @Override public Optional<Action> dismantle(BlockPos cell) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null || !carried()) return Optional.empty();
         BlockState before = level.getBlockState(cell);
         // 扳手换到主手 → 潜行着右键那一格；那一格变空（或只剩原来泡着的水）才算拆下。
@@ -59,8 +59,8 @@ final class CreateWrench implements DismantleTool {
 
     private boolean carried() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return false;
-        var inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return false;
+        var inventory = current.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (isWrench(inventory.getItem(slot))) return true;
         }
@@ -69,7 +69,7 @@ final class CreateWrench implements DismantleTool {
 
     private boolean holding() {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null && isWrench(current.localPlayer().getMainHandItem());
+        return current != null && current.player() != null && isWrench(current.player().getMainHandItem());
     }
 
     private static boolean isWrench(ItemStack stack) {

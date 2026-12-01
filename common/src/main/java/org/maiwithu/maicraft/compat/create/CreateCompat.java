@@ -6,9 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -19,8 +18,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
  * 机械动力（Create）的联动入口。角色看机器、用机器、按蓝图装传送带与链条、接动力，要经这里碰模组：
@@ -50,6 +51,7 @@ public final class CreateCompat extends CompatModule {
     private final CreateContraptions contraptions;
     private final CreateElevators elevators;
     private final CreateRailways railways;
+    private volatile Supplier<PlayerContext> activeContext = () -> null;
 
     public CreateCompat(CreateKinetics kinetics, CreateBelts belts, CreateChainConveyors chains,
             CreateStations stations, CreateTools tools, CreateValues values, CreateSchematics schematics,
@@ -70,20 +72,33 @@ public final class CreateCompat extends CompatModule {
         this.railways = Objects.requireNonNull(railways, "railways");
     }
 
+    // 进世界创建各类联动服务时记住当前会话上下文，让仅按坐标或动作调用的方法也能自动透传当前角色。
+    PlayerServices remember(PlayerServices services) {
+        if (services != null && services.context() != null) {
+            activeContext = services.context();
+        }
+        return services;
+    }
+
+    private Player currentPlayer() {
+        PlayerContext context = activeContext.get();
+        return context == null ? null : context.player();
+    }
+
     @Override public void contribute(CompatRegistry registry) {
         CreateMachines.contribute(this, registry);
         // 扳手拆机器方块、砂纸打磨与手工涂抹当拿东西的途径：都要走过去、换手、点，进世界时带着玩家行为建。
-        registry.dismantleTool(this, services -> new CreateWrench(this, services));
-        registry.itemSource(this, services -> new SandpaperSource(this, services));
+        registry.dismantleTool(this, services -> new CreateWrench(this, remember(services)));
+        registry.itemSource(this, services -> new SandpaperSource(this, remember(services)));
         registry.blockApplications(this, new CreateBlockApplications(this));
         // 附近的工具箱：不用走过去，照轮盘那样把一格挂到快捷栏上。
-        registry.itemSource(this, services -> new ToolboxSource(this, services));
+        registry.itemSource(this, services -> new ToolboxSource(this, remember(services)));
         // 土豆加农炮当远程武器：只交事实，挑、换手、瞄、出手由战斗做。
         registry.rangedWeapon(this, new CreatePotatoCannon(this));
         // 过滤器、属性过滤器写规则：machine_configure 对手上物品设置。
-        registry.itemSettings(this, services -> new CreateFilterSettings(this, services));
+        registry.itemSettings(this, services -> new CreateFilterSettings(this, remember(services)));
         // 库存请求器下单取包裹：拿东西的一条途径，取货口的界面要先证明两侧怎么分。
-        registry.itemSource(this, services -> new StockTickerSource(this, services));
+        registry.itemSource(this, services -> new StockTickerSource(this, remember(services)));
         registry.menuLayout(this, new CreatePickupLayout());
         // 放方块的讲究：带漏斗拿漏斗放、等下面的带子，横着的齿轮箱拿竖直齿轮箱放，动力辊别被抬高一格。
         registry.placementRules(this, new CreatePlacementRules(this));
@@ -95,34 +110,39 @@ public final class CreateCompat extends CompatModule {
         registry.obstacleSource(this, (level, viewer, region, sink) ->
                 movingContraptions(level, viewer, region).forEach(sink::add));
         // 坐电梯当一种出行方式（via=elevator）：呼梯、进轿厢选层、到了出来，要走过去、按按钮。
-        registry.travelMode(this, services -> new CreateElevatorMode(this, services));
+        registry.travelMode(this, services -> new CreateElevatorMode(this, remember(services)));
         // 坐火车当一种出行方式（via=train）：时刻表只在服务端，经只读操作 create.trains 问。
         registry.serverRead(this, TRAINS_OPERATION, 1);
-        registry.travelMode(this, services -> new TrainMode(this, services));
+        registry.travelMode(this, services -> new TrainMode(this, remember(services)));
         // 车站组车、拆车当组装载具的一种办法；给列车写时刻表交给列车长。
-        registry.vehicleAssembler(this, services -> new StationAssembly(this, services));
-        registry.trainScheduler(this, services -> new TrainTimetable(this, services));
+        registry.vehicleAssembler(this, services -> new StationAssembly(this, remember(services)));
+        registry.trainScheduler(this, services -> new TrainTimetable(this, remember(services)));
         // 跟着的人坐上列车：他那节车厢有空座位就走过去坐上（跟随的同乘）。
-        registry.rideAlong(this, services -> new TrainRideAlong(this, services));
+        registry.rideAlong(this, services -> new TrainRideAlong(this, remember(services)));
         // 遥控器按键当 vehicle_drive 试按的一种控制件：拿在手里按住几刻再松开，遥控的是什么都行（载具、门、闸）。
-        registry.vehicleDriver(this, services -> new RemoteButtons(this, services));
+        registry.vehicleDriver(this, services -> new RemoteButtons(this, remember(services)));
         // 观察里列出电梯（当前层、楼层表）、车站（站名、有没有车在站）、列车（车名、动没动、空座）。
         registry.modSight(this, new CreateModSight(this));
     }
 
     /** 这个维度轨道图上的车站；见 {@link CreateRailways#stations}。 */
-    public List<CreateRailways.Station> stations(ClientLevel level) {
+    public List<CreateRailways.Station> stations(Level level) {
         return call("读车站", () -> railways.stations(level));
     }
 
     /** 和一个区域沾边的列车车厢；见 {@link CreateRailways#cars}。 */
-    public List<CreateRailways.Car> trainCars(ClientLevel level, Player viewer, AABB region) {
+    public List<CreateRailways.Car> trainCars(Level level, Player viewer, AABB region) {
         return call("读列车车厢", () -> railways.cars(level, viewer, region));
     }
 
     /** 坐到车厢的座位上；见 {@link CreateRailways#sit}。 */
     public void sitOnTrain(int entityId, BlockPos seat) {
-        run("坐列车座位", () -> railways.sit(entityId, seat));
+        sitOnTrain(currentPlayer(), entityId, seat);
+    }
+
+    /** 带明确目标角色坐到车厢座位上；见 {@link CreateRailways#sit(Player, int, BlockPos)}。 */
+    public void sitOnTrain(Player player, int entityId, BlockPos seat) {
+        run("坐列车座位", () -> railways.sit(player, entityId, seat));
     }
 
     /** 遥控器每个键绑的频率；见 {@link CreateTools#remoteFrequencies}。 */
@@ -137,62 +157,97 @@ public final class CreateCompat extends CompatModule {
 
     /** 按下或松开遥控器的按键；见 {@link CreateTools#remoteButtons}。 */
     void remoteButtons(List<Integer> buttons, boolean press) {
-        run(press ? "按下遥控器的键" : "松开遥控器的键", () -> tools.remoteButtons(buttons, press));
+        remoteButtons(currentPlayer(), buttons, press);
+    }
+
+    /** 带明确目标角色按下或松开遥控器按键；见 {@link CreateTools#remoteButtons(Player, List, boolean)}。 */
+    void remoteButtons(Player player, List<Integer> buttons, boolean press) {
+        run(press ? "按下遥控器的键" : "松开遥控器的键", () -> tools.remoteButtons(player, buttons, press));
     }
 
     /** 车站的组车状态；见 {@link CreateRailways#station}。 */
-    CreateRailways.StationState station(ClientLevel level, BlockPos pos) {
+    CreateRailways.StationState station(Level level, BlockPos pos) {
         return call("读车站的组车状态", () -> railways.station(level, pos));
     }
 
     /** 切车站的组车模式；见 {@link CreateRailways#assemblyMode}。 */
     void assemblyMode(BlockPos pos, boolean on) {
-        run("切车站的组车模式", () -> railways.assemblyMode(pos, on));
+        assemblyMode(currentPlayer(), pos, on);
+    }
+
+    /** 带明确目标角色切车站组车模式；见 {@link CreateRailways#assemblyMode(Player, BlockPos, boolean)}。 */
+    void assemblyMode(Player player, BlockPos pos, boolean on) {
+        run("切车站的组车模式", () -> railways.assemblyMode(player, pos, on));
     }
 
     /** 按组车；见 {@link CreateRailways#assembleTrain}。 */
     void assembleTrain(BlockPos pos) {
-        run("车站组车", () -> railways.assembleTrain(pos));
+        assembleTrain(currentPlayer(), pos);
+    }
+
+    /** 带明确目标角色按组车；见 {@link CreateRailways#assembleTrain(Player, BlockPos)}。 */
+    void assembleTrain(Player player, BlockPos pos) {
+        run("车站组车", () -> railways.assembleTrain(player, pos));
     }
 
     /** 按拆车；见 {@link CreateRailways#disassembleTrain}。 */
     void disassembleTrain(BlockPos pos) {
-        run("车站拆车", () -> railways.disassembleTrain(pos));
+        disassembleTrain(currentPlayer(), pos);
+    }
+
+    /** 带明确目标角色按拆车；见 {@link CreateRailways#disassembleTrain(Player, BlockPos)}。 */
+    void disassembleTrain(Player player, BlockPos pos) {
+        run("车站拆车", () -> railways.disassembleTrain(player, pos));
     }
 
     /** 操纵台座位上的生物；见 {@link CreateRailways#conductors}。 */
-    List<Integer> conductors(ClientLevel level, int carEntityId) {
+    List<Integer> conductors(Level level, int carEntityId) {
         return call("读列车长", () -> railways.conductors(level, carEntityId));
     }
 
     /** 主手那张时刻表；见 {@link CreateRailways#heldTimetable}。 */
-    CreateRailways.Timetable heldTimetable(LocalPlayer player) {
+    CreateRailways.Timetable heldTimetable(Player player) {
         return call("读手里的时刻表", () -> railways.heldTimetable(player));
     }
 
     /** 写主手那张时刻表；见 {@link CreateRailways#writeTimetable}。 */
     void writeTimetable(CreateRailways.Timetable timetable) {
-        run("写时刻表", () -> railways.writeTimetable(timetable));
+        writeTimetable(currentPlayer(), timetable);
+    }
+
+    /** 带明确目标角色写主手时刻表；见 {@link CreateRailways#writeTimetable(Player, CreateRailways.Timetable)}。 */
+    void writeTimetable(Player player, CreateRailways.Timetable timetable) {
+        run("写时刻表", () -> railways.writeTimetable(player, timetable));
     }
 
     /** 和一个区域沾边的电梯；见 {@link CreateElevators#elevators}。 */
-    public List<CreateElevators.Elevator> elevators(ClientLevel level, Player viewer, AABB region) {
+    public List<CreateElevators.Elevator> elevators(Level level, Player viewer, AABB region) {
         return call("读电梯", () -> elevators.elevators(level, viewer, region));
     }
 
     /** 按轿厢实体编号读一台电梯；见 {@link CreateElevators#elevator}。 */
-    public Optional<CreateElevators.Elevator> elevator(ClientLevel level, Player viewer, int entityId) {
+    public Optional<CreateElevators.Elevator> elevator(Level level, Player viewer, int entityId) {
         return call("读电梯", () -> elevators.elevator(level, viewer, entityId));
     }
 
     /** 要一次楼层表；见 {@link CreateElevators#requestFloors}。 */
     public void requestElevatorFloors(int entityId) {
-        run("要电梯楼层表", () -> elevators.requestFloors(entityId));
+        requestElevatorFloors(currentPlayer(), entityId);
+    }
+
+    /** 带明确目标角色要一次楼层表；见 {@link CreateElevators#requestFloors(Player, int)}。 */
+    public void requestElevatorFloors(Player player, int entityId) {
+        run("要电梯楼层表", () -> elevators.requestFloors(player, entityId));
     }
 
     /** 在控制器上选层；见 {@link CreateElevators#selectFloor}。 */
     public void selectElevatorFloor(int entityId, int contactY) {
-        run("给电梯选层", () -> elevators.selectFloor(entityId, contactY));
+        selectElevatorFloor(currentPlayer(), entityId, contactY);
+    }
+
+    /** 带明确目标角色选层；见 {@link CreateElevators#selectFloor(Player, int, int)}。 */
+    public void selectElevatorFloor(Player player, int entityId, int contactY) {
+        run("给电梯选层", () -> elevators.selectFloor(player, entityId, contactY));
     }
 
     /** 和一个区域沾边的移动装置；见 {@link CreateContraptions#near}。 */
@@ -201,7 +256,7 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 一格动力方块的读数；见 {@link CreateKinetics#reading}。 */
-    public Optional<CreateKinetics.Reading> kineticReading(ClientLevel level, BlockPos at) {
+    public Optional<CreateKinetics.Reading> kineticReading(Level level, BlockPos at) {
         return call("读动力读数", () -> kinetics.reading(level, at));
     }
 
@@ -216,7 +271,7 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 哪几面伸着轴；见 {@link CreateKinetics#shaftFaces}。 */
-    public Set<Direction> shaftFaces(ClientLevel level, BlockPos at, BlockState state) {
+    public Set<Direction> shaftFaces(Level level, BlockPos at, BlockState state) {
         return call("读方块哪几面接轴", () -> kinetics.shaftFaces(level, at, state));
     }
 
@@ -241,7 +296,7 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 一格传送带的读数；见 {@link CreateBelts#segment}。 */
-    public Optional<CreateBelts.Segment> beltSegment(ClientLevel level, BlockPos at) {
+    public Optional<CreateBelts.Segment> beltSegment(Level level, BlockPos at) {
         return call("读传送带", () -> belts.segment(level, at));
     }
 
@@ -251,7 +306,7 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 两根轴之间能不能连传送带；见 {@link CreateBelts#canConnect}。 */
-    public boolean beltCanConnect(ClientLevel level, BlockPos first, BlockPos second) {
+    public boolean beltCanConnect(Level level, BlockPos first, BlockPos second) {
         return call("核对两根轴能不能连传送带", () -> belts.canConnect(level, first, second));
     }
 
@@ -261,12 +316,12 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 这一格是不是 Create 的轴；见 {@link CreateBelts#shaft}。 */
-    public boolean shaftAt(ClientLevel level, BlockPos at) {
+    public boolean shaftAt(Level level, BlockPos at) {
         return call("认轴", () -> belts.shaft(level, at));
     }
 
     /** 链条输送机连着哪几台；见 {@link CreateChainConveyors#connections}。 */
-    public Optional<Set<BlockPos>> chainConnections(ClientLevel level, BlockPos at) {
+    public Optional<Set<BlockPos>> chainConnections(Level level, BlockPos at) {
         return call("读链条输送机的连接", () -> chains.connections(level, at));
     }
 
@@ -291,17 +346,17 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 置物台上的东西；见 {@link CreateStations#depotItems}。 */
-    public Optional<List<ItemStack>> depotItems(ClientLevel level, BlockPos at) {
+    public Optional<List<ItemStack>> depotItems(Level level, BlockPos at) {
         return call("读置物台上的东西", () -> stations.depotItems(level, at));
     }
 
     /** 工作盆里的东西；见 {@link CreateStations#basinItems}。 */
-    public Optional<List<ItemStack>> basinItems(ClientLevel level, BlockPos at) {
+    public Optional<List<ItemStack>> basinItems(Level level, BlockPos at) {
         return call("读工作盆里的东西", () -> stations.basinItems(level, at));
     }
 
     /** 传送带上在送的东西；见 {@link CreateStations#beltItems}。 */
-    public Optional<List<ItemStack>> beltItems(ClientLevel level, BlockPos at) {
+    public Optional<List<ItemStack>> beltItems(Level level, BlockPos at) {
         return call("读传送带上的东西", () -> stations.beltItems(level, at));
     }
 
@@ -316,22 +371,27 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 砂纸打磨的配方；见 {@link CreateTools#polishing}。 */
-    public List<CreateTools.Polishing> polishing(ClientLevel level) {
+    public List<CreateTools.Polishing> polishing(Level level) {
         return call("读砂纸打磨的配方", () -> tools.polishing(level));
     }
 
     /** 手工涂抹的配方；见 {@link CreateTools#itemApplications}。 */
-    public List<CreateTools.ItemApplication> itemApplications(ClientLevel level) {
+    public List<CreateTools.ItemApplication> itemApplications(Level level) {
         return call("读手工涂抹的配方", () -> tools.itemApplications(level));
     }
 
     /** 用强力胶粘一片；见 {@link CreateTools#glue}。 */
     public void glue(BlockPos from, BlockPos to) {
-        run("用强力胶粘一片", () -> tools.glue(from, to));
+        glue(currentPlayer(), from, to);
+    }
+
+    /** 带明确目标角色用强力胶粘一片；见 {@link CreateTools#glue(Player, BlockPos, BlockPos)}。 */
+    public void glue(Player player, BlockPos from, BlockPos to) {
+        run("用强力胶粘一片", () -> tools.glue(player, from, to));
     }
 
     /** 那一片粘上没有；见 {@link CreateTools#glued}。 */
-    public boolean glued(ClientLevel level, BlockPos from, BlockPos to) {
+    public boolean glued(Level level, BlockPos from, BlockPos to) {
         return call("读强力胶", () -> tools.glued(level, from, to));
     }
 
@@ -341,17 +401,17 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 这片范围附近的强力胶各框住哪；见 {@link CreateTools#glueBoxes}。 */
-    public List<AABB> glueBoxes(ClientLevel level, AABB area) {
+    public List<AABB> glueBoxes(Level level, AABB area) {
         return call("读强力胶", () -> tools.glueBoxes(level, area));
     }
 
     /** 附近的库存请求器；见 {@link CreateLogistics#tickers}。 */
-    public List<CreateLogistics.Ticker> tickers(ClientLevel level, BlockPos center, int radius) {
+    public List<CreateLogistics.Ticker> tickers(Level level, BlockPos center, int radius) {
         return call("读库存请求器", () -> logistics.tickers(level, center, radius));
     }
 
     /** 附近的包裹端口；见 {@link CreateLogistics#pickups}。 */
-    public List<CreateLogistics.Pickup> pickups(ClientLevel level, BlockPos center, int radius) {
+    public List<CreateLogistics.Pickup> pickups(Level level, BlockPos center, int radius) {
         return call("读包裹端口", () -> logistics.pickups(level, center, radius));
     }
 
@@ -361,13 +421,18 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 开着的是不是请求界面；见 {@link CreateLogistics#requestMenuOpen}。 */
-    public boolean requestMenuOpen(LocalPlayer player) {
+    public boolean requestMenuOpen(Player player) {
         return call("看请求界面", () -> logistics.requestMenuOpen(player));
     }
 
     /** 在请求界面里下单；见 {@link CreateLogistics#order}。 */
     public void order(BlockPos ticker, Map<String, Integer> items, String address) {
-        run("下单", () -> logistics.order(ticker, items, address));
+        order(currentPlayer(), ticker, items, address);
+    }
+
+    /** 带明确目标角色在请求界面里下单；见 {@link CreateLogistics#order(Player, BlockPos, Map, String)}。 */
+    public void order(Player player, BlockPos ticker, Map<String, Integer> items, String address) {
+        run("下单", () -> logistics.order(player, ticker, items, address));
     }
 
     /** 列表过滤器的规则；见 {@link CreateFilters#filter}。 */
@@ -381,28 +446,48 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 开着的是不是过滤器界面；见 {@link CreateFilters#filterMenuOpen}。 */
-    public boolean filterMenuOpen(LocalPlayer player) {
+    public boolean filterMenuOpen(Player player) {
         return call("看过滤器界面", () -> filters.filterMenuOpen(player));
     }
 
     /** 过滤器的一格设成什么；见 {@link CreateFilters#setFilterSlot}。 */
     public void setFilterSlot(int slot, String itemId) {
-        run("设过滤器的格", () -> filters.setFilterSlot(slot, itemId));
+        setFilterSlot(currentPlayer(), slot, itemId);
+    }
+
+    /** 带明确目标角色设置过滤器的一格；见 {@link CreateFilters#setFilterSlot(Player, int, String)}。 */
+    public void setFilterSlot(Player player, int slot, String itemId) {
+        run("设过滤器的格", () -> filters.setFilterSlot(player, slot, itemId));
     }
 
     /** 按过滤器界面的按钮；见 {@link CreateFilters#pressFilterButton}。 */
     public void pressFilterButton(String button) {
-        run("按过滤器的按钮", () -> filters.pressFilterButton(button));
+        pressFilterButton(currentPlayer(), button);
+    }
+
+    /** 带明确目标角色按过滤器界面的按钮；见 {@link CreateFilters#pressFilterButton(Player, String)}。 */
+    public void pressFilterButton(Player player, String button) {
+        run("按过滤器的按钮", () -> filters.pressFilterButton(player, button));
     }
 
     /** 给属性过滤器加一条；见 {@link CreateFilters#addAttribute}。 */
     public Optional<List<String>> addAttribute(String sampleItem, String fragment, boolean inverted) {
-        return call("加属性", () -> filters.addAttribute(sampleItem, fragment, inverted));
+        return addAttribute(currentPlayer(), sampleItem, fragment, inverted);
+    }
+
+    /** 带明确目标角色给属性过滤器加一条；见 {@link CreateFilters#addAttribute(Player, String, String, boolean)}。 */
+    public Optional<List<String>> addAttribute(Player player, String sampleItem, String fragment, boolean inverted) {
+        return call("加属性", () -> filters.addAttribute(player, sampleItem, fragment, inverted));
     }
 
     /** 清空过滤器；见 {@link CreateFilters#clearFilter}。 */
     public void clearFilter() {
-        run("清空过滤器", filters::clearFilter);
+        clearFilter(currentPlayer());
+    }
+
+    /** 带明确目标角色清空过滤器；见 {@link CreateFilters#clearFilter(Player)}。 */
+    public void clearFilter(Player player) {
+        run("清空过滤器", () -> filters.clearFilter(player));
     }
 
     /** 蓝图文件能不能传；见 {@link CreateSchematics#uploadProblem}。 */
@@ -412,7 +497,12 @@ public final class CreateCompat extends CompatModule {
 
     /** 照蓝图桌的上传按钮开传；见 {@link CreateSchematics#startUpload}。 */
     public void startUpload(String file) {
-        run("上传蓝图", () -> schematics.startUpload(file));
+        startUpload(currentPlayer(), file);
+    }
+
+    /** 带明确目标角色开传蓝图；见 {@link CreateSchematics#startUpload(Player, String)}。 */
+    public void startUpload(Player player, String file) {
+        run("上传蓝图", () -> schematics.startUpload(player, file));
     }
 
     /** 这件蓝图写的是哪份文件；见 {@link CreateSchematics#schematicFile}。 */
@@ -427,26 +517,36 @@ public final class CreateCompat extends CompatModule {
 
     /** 把背包里的蓝图摆到一处；见 {@link CreateSchematics#deploy}。 */
     public void deploy(int slot, BlockPos anchor, int rotation) {
-        run("摆蓝图", () -> schematics.deploy(slot, anchor, rotation));
+        deploy(currentPlayer(), slot, anchor, rotation);
+    }
+
+    /** 带明确目标角色把背包里的蓝图摆到一处；见 {@link CreateSchematics#deploy(Player, int, BlockPos, int)}。 */
+    public void deploy(Player player, int slot, BlockPos anchor, int rotation) {
+        run("摆蓝图", () -> schematics.deploy(player, slot, anchor, rotation));
     }
 
     /** 蓝图加农炮的读数；见 {@link CreateSchematics#cannon}。 */
-    public Optional<CreateSchematics.CannonReading> cannon(ClientLevel level, BlockPos at) {
+    public Optional<CreateSchematics.CannonReading> cannon(Level level, BlockPos at) {
         return call("读蓝图加农炮", () -> schematics.cannon(level, at));
     }
 
     /** 按加农炮界面上的按钮；见 {@link CreateSchematics#pressCannon}。 */
     public void pressCannon(String button) {
-        run("按加农炮的按钮", () -> schematics.pressCannon(button));
+        pressCannon(currentPlayer(), button);
+    }
+
+    /** 带明确目标角色按加农炮界面上的按钮；见 {@link CreateSchematics#pressCannon(Player, String)}。 */
+    public void pressCannon(Player player, String button) {
+        run("按加农炮的按钮", () -> schematics.pressCannon(player, button));
     }
 
     /** 蓝图桌在传时传了多少；见 {@link CreateSchematics#uploading}。 */
-    public Optional<Float> uploading(ClientLevel level, BlockPos at) {
+    public Optional<Float> uploading(Level level, BlockPos at) {
         return call("读蓝图桌", () -> schematics.uploading(level, at));
     }
 
     /** 够得着的工具箱；见 {@link CreateTools#toolboxes}。 */
-    public List<CreateTools.Toolbox> toolboxes(ClientLevel level, Player player) {
+    public List<CreateTools.Toolbox> toolboxes(Level level, Player player) {
         return call("读附近的工具箱", () -> tools.toolboxes(level, player));
     }
 
@@ -457,7 +557,12 @@ public final class CreateCompat extends CompatModule {
 
     /** 把工具箱一格挂到快捷栏；见 {@link CreateTools#equipFromToolbox}。 */
     public void equipFromToolbox(BlockPos box, int compartment, int hotbarSlot) {
-        run("从工具箱挂到快捷栏", () -> tools.equipFromToolbox(box, compartment, hotbarSlot));
+        equipFromToolbox(currentPlayer(), box, compartment, hotbarSlot);
+    }
+
+    /** 带明确目标角色把工具箱一格挂到快捷栏；见 {@link CreateTools#equipFromToolbox(Player, BlockPos, int, int)}。 */
+    public void equipFromToolbox(Player player, BlockPos box, int compartment, int hotbarSlot) {
+        run("从工具箱挂到快捷栏", () -> tools.equipFromToolbox(player, box, compartment, hotbarSlot));
     }
 
     /** 土豆加农炮能不能打这件；见 {@link CreateTools#potatoAmmo}。 */
@@ -476,42 +581,52 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 两格轨道之间铺上没有；见 {@link CreateTools#trackConnected}。 */
-    public boolean trackConnected(ClientLevel level, BlockPos from, BlockPos to) {
+    public boolean trackConnected(Level level, BlockPos from, BlockPos to) {
         return call("读铺轨", () -> tools.trackConnected(level, from, to));
     }
 
-    /** 库存请求器上次读到的现货；见 {@link CreateStations#stock}。 */
-    public Optional<CreateStations.StockSnapshot> stock(ClientLevel level, BlockPos at) {
+    /** 库存请求器读到的现货；见 {@link CreateStations#stock}。 */
+    public Optional<CreateStations.StockSnapshot> stock(Level level, BlockPos at) {
         return call("读库存请求器的现货", () -> stations.stock(level, at));
     }
 
     /** 这一格方块上的设置框；见 {@link CreateValues#boxes}。 */
-    public CreateValues.Boxes valueBoxes(ClientLevel level, BlockPos at) {
-        return call("读设置框", () -> values.boxes(level, at));
+    public CreateValues.Boxes valueBoxes(Level level, BlockPos at) {
+        return valueBoxes(level, currentPlayer(), at);
+    }
+
+    /** 带明确目标角色读取方块上的设置框；见 {@link CreateValues#boxes(Level, Player, BlockPos)}。 */
+    public CreateValues.Boxes valueBoxes(Level level, Player player, BlockPos at) {
+        return call("读设置框", () -> values.boxes(level, player, at));
     }
 
     /** 改一个数值或选项；见 {@link CreateValues#sendValue}。 */
     public void sendValue(BlockPos at, int netId, Direction side, int row, int value) {
-        run("改设置框的值", () -> values.sendValue(at, netId, side, row, value));
+        sendValue(currentPlayer(), at, netId, side, row, value);
+    }
+
+    /** 带明确目标角色改一个数值或选项；见 {@link CreateValues#sendValue(Player, BlockPos, int, Direction, int, int)}。 */
+    public void sendValue(Player player, BlockPos at, int netId, Direction side, int row, int value) {
+        run("改设置框的值", () -> values.sendValue(player, at, netId, side, row, value));
     }
 
     /** 机械合成器的读数；见 {@link CreateStations#crafter}。 */
-    public Optional<CreateStations.CrafterReading> crafter(ClientLevel level, BlockPos at) {
+    public Optional<CreateStations.CrafterReading> crafter(Level level, BlockPos at) {
         return call("读机械合成器", () -> stations.crafter(level, at));
     }
 
     /** 两台机械合成器的入口连没连；见 {@link CreateStations#craftersConnected}。 */
-    public boolean craftersConnected(ClientLevel level, BlockPos first, BlockPos second) {
+    public boolean craftersConnected(Level level, BlockPos first, BlockPos second) {
         return call("读机械合成器的入口", () -> stations.craftersConnected(level, first, second));
     }
 
     /** 连两台机械合成器能点哪几面；见 {@link CreateStations#crafterLinkFaces}。 */
-    public List<Direction> crafterLinkFaces(ClientLevel level, BlockPos at, Direction toward) {
+    public List<Direction> crafterLinkFaces(Level level, BlockPos at, Direction toward) {
         return call("找机械合成器能连的面", () -> stations.crafterLinkFaces(level, at, toward));
     }
 
     /** 机械臂记着的取放点；见 {@link CreateStations#armPoints}。 */
-    public List<CreateStations.ArmPoint> armPoints(ClientLevel level, BlockPos at) {
+    public List<CreateStations.ArmPoint> armPoints(Level level, BlockPos at) {
         return call("读机械臂的取放点", () -> stations.armPoints(level, at));
     }
 
@@ -521,37 +636,37 @@ public final class CreateCompat extends CompatModule {
     }
 
     /** 这一格里装着的流体；见 {@link CreateStations#fluids}。 */
-    public List<CreateStations.FluidReading> fluids(ClientLevel level, BlockPos at) {
+    public List<CreateStations.FluidReading> fluids(Level level, BlockPos at) {
         return call("读流体", () -> stations.fluids(level, at));
     }
 
     /** 显示面上的字；见 {@link CreateStations#shownText}。 */
-    public Optional<String> shownText(ClientLevel level, BlockPos at) {
+    public Optional<String> shownText(Level level, BlockPos at) {
         return call("读显示面", () -> stations.shownText(level, at));
     }
 
     /** 无线红石信号终端的读数；见 {@link CreateStations#link}。 */
-    public Optional<CreateStations.LinkReading> link(ClientLevel level, BlockPos at) {
+    public Optional<CreateStations.LinkReading> link(Level level, BlockPos at) {
         return call("读无线红石", () -> stations.link(level, at));
     }
 
     /** 装置在不在动；见 {@link CreateStations#moving}。 */
-    public Optional<Boolean> moving(ClientLevel level, BlockPos at) {
+    public Optional<Boolean> moving(Level level, BlockPos at) {
         return call("读装置", () -> stations.moving(level, at));
     }
 
     /** 石磨产物格里磨好的东西；见 {@link CreateStations#millstoneOutput}。 */
-    public Optional<List<ItemStack>> millstoneOutput(ClientLevel level, BlockPos at) {
+    public Optional<List<ItemStack>> millstoneOutput(Level level, BlockPos at) {
         return call("读石磨的产物格", () -> stations.millstoneOutput(level, at));
     }
 
     /** 分液池上的那一件；见 {@link CreateStations#drainItems}。 */
-    public Optional<List<ItemStack>> drainItems(ClientLevel level, BlockPos at) {
+    public Optional<List<ItemStack>> drainItems(Level level, BlockPos at) {
         return call("读分液池", () -> stations.drainItems(level, at));
     }
 
     /** 机械手手里拿着什么与模式；见 {@link CreateStations#deployer}。 */
-    public Optional<CreateStations.DeployerReading> deployer(ClientLevel level, BlockPos at) {
+    public Optional<CreateStations.DeployerReading> deployer(Level level, BlockPos at) {
         return call("读机械手", () -> stations.deployer(level, at));
     }
 }

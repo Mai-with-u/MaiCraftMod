@@ -4,9 +4,9 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -14,13 +14,13 @@ import net.minecraft.world.level.block.state.BlockState;
  * 读机械动力（Create）动力方块的模组读写接缝：一格动力方块此刻转多快、在哪张应力网上、过载没有，
  * 这张网的应力容量与当前应力，以及方块哪几面接轴、每转吃多少应力。
  *
- * <p>Create 把一张应力网的容量、当前应力与成员数同步到每个成员的方块实体上，所以全在客户端读。
+ * <p>Create 在双端方块实体上都维护应力网的容量、当前应力与成员数。
  * 只用 Minecraft 与 Java 的类型描述；直接看 Create 方块实体的读写端在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateKinetics {
 
-    /** 这一格的动力读数：不是动力方块、格子没加载给空。只读客户端已经同步过来的方块实体。 */
-    Optional<Reading> reading(ClientLevel level, BlockPos at);
+    /** 这一格的动力读数：不是动力方块、格子没加载给空。 */
+    Optional<Reading> reading(Level level, BlockPos at);
 
     /** 这种方块是不是动力方块（会转、会把转动传给邻居）：Create 自己与它的附属模组的都算。 */
     boolean kinetic(BlockState state);
@@ -32,7 +32,7 @@ public interface CreateKinetics {
      * 这一格朝哪几面伸着轴，能和那一面的邻居接上转动：轴沿轴向两头、齿轮箱四个侧面、压机朝上那一面……
      * 齿轮咬合不算"轴"，靠齿轮相邻传动的另算。读的是方块自己的说法，所以 level 只用来给方块问现场。
      */
-    Set<Direction> shaftFaces(ClientLevel level, BlockPos at, BlockState state);
+    Set<Direction> shaftFaces(Level level, BlockPos at, BlockState state);
 
     /** 这种方块每转吃多少应力（Create 的应力影响，乘上转速才是实际应力）；不吃应力的为 0。 */
     double stressImpact(Block block);

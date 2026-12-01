@@ -4,7 +4,6 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
@@ -34,8 +33,8 @@ final class CreateBlockApplications implements BlockApplications {
 
     @Override
     public List<BlockApplication> recipes(Level level) {
-        if (!(level instanceof ClientLevel clientLevel)) return List.of();
-        return compat.itemApplications(clientLevel).stream()
+        if (level == null) return List.of();
+        return compat.itemApplications(level).stream()
                 .filter(item -> !item.baseItems().isEmpty() && !item.heldItems().isEmpty() && item.resultCount() > 0)
                 .map(item -> new BlockApplication(
                         item.id(),

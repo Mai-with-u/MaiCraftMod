@@ -36,15 +36,21 @@ final class CreateMachines {
     /** 把机器类型与网络读取器的建法交给登记表；目录在前、兜底的在后，同一格先被目录认领。 */
     static void contribute(CreateCompat compat, CompatRegistry registry) {
         for (CreateMachineCatalog.Kind kind : CreateMachineCatalog.kinds()) {
-            registry.machineType(compat, services -> listed(kind, compat, services));
+            registry.machineType(compat, services -> listed(kind, compat, compat.remember(services)));
         }
-        registry.machineType(compat, services -> new CreateMachineType(OTHER_SOURCE, compat, services,
-                state -> compat.kinetic(state) && compat.generator(state), new StationHandling(compat, services),
-                Optional.empty()));
-        registry.machineType(compat, services -> new CreateMachineType(OTHER_KINETIC, compat, services,
-                state -> compat.kinetic(state) && !compat.generator(state), new StationHandling(compat, services),
-                Optional.empty()));
-        registry.networkReader(compat, services -> new KineticNetworkReader(compat, services));
+        registry.machineType(compat, services -> {
+            PlayerServices bound = compat.remember(services);
+            return new CreateMachineType(OTHER_SOURCE, compat, bound,
+                    state -> compat.kinetic(state) && compat.generator(state), new StationHandling(compat, bound),
+                    Optional.empty());
+        });
+        registry.machineType(compat, services -> {
+            PlayerServices bound = compat.remember(services);
+            return new CreateMachineType(OTHER_KINETIC, compat, bound,
+                    state -> compat.kinetic(state) && !compat.generator(state), new StationHandling(compat, bound),
+                    Optional.empty());
+        });
+        registry.networkReader(compat, services -> new KineticNetworkReader(compat, compat.remember(services)));
     }
 
     // 目录里的一种：按注册 ID 找方块（装的版本里没有的跳过），传送带与链条输送机带上各自的安装段。

@@ -7,10 +7,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * 机械动力物流网络（6.0）的模组读写接缝：附近的库存请求器（旁边坐没坐着库存管理员、上次用过的地址、
@@ -20,19 +20,24 @@ import net.minecraft.world.item.ItemStack;
 public interface CreateLogistics {
 
     /** center 附近 radius 格内已加载的库存请求器。 */
-    List<Ticker> tickers(ClientLevel level, BlockPos center, int radius);
+    List<Ticker> tickers(Level level, BlockPos center, int radius);
 
     /** center 附近 radius 格内已加载的包裹端口。 */
-    List<Pickup> pickups(ClientLevel level, BlockPos center, int radius);
+    List<Pickup> pickups(Level level, BlockPos center, int radius);
 
     /** 这件是不是包裹：寄往哪、里面装着什么（物品 ID → 件数）；不是为空。 */
     Optional<Parcel> parcel(ItemStack stack);
 
     /** 现在开着的是不是库存请求器的请求界面。 */
-    boolean requestMenuOpen(LocalPlayer player);
+    boolean requestMenuOpen(Player player);
 
     /** 请求界面开着时照"发送"那样下单：清单（物品 ID → 件数）寄往 address。 */
     void order(BlockPos ticker, Map<String, Integer> items, String address);
+
+    /** 带明确目标角色下单：服务端直调下单包处理并真实扣减库存打包，客户端照常发包。 */
+    default void order(Player player, BlockPos ticker, Map<String, Integer> items, String address) {
+        order(ticker, items, address);
+    }
 
     /**
      * 一台库存请求器。

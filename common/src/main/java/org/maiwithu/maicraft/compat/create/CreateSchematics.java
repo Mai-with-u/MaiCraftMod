@@ -4,9 +4,10 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * 机械动力蓝图桌与蓝图加农炮的模组读写接缝：蓝图文件能不能传、照蓝图桌的上传按钮开传、
@@ -21,6 +22,11 @@ public interface CreateSchematics {
     /** 开传：蓝图桌界面开着、输入格有空白蓝图时，照界面上的上传按钮那样开始，之后客户端每半秒传一段。 */
     void startUpload(String file);
 
+    /** 带明确目标角色开传蓝图：客户端按原上传通道发送，专用服务端安全降级不触发客户端类。 */
+    default void startUpload(Player player, String file) {
+        startUpload(file);
+    }
+
     /** 这件是不是写好的蓝图，写的是哪份文件；不是为空。 */
     Optional<String> schematicFile(ItemStack stack);
 
@@ -30,14 +36,24 @@ public interface CreateSchematics {
     /** 把背包第 slot 格（0~35）的蓝图摆到 anchor、转 rotation 度：蓝图工具摆好时发给服务器的那一包。 */
     void deploy(int slot, BlockPos anchor, int rotation);
 
+    /** 带明确目标角色摆蓝图：服务端直调蓝图同步包处理，客户端照常发包。 */
+    default void deploy(Player player, int slot, BlockPos anchor, int rotation) {
+        deploy(slot, anchor, rotation);
+    }
+
     /** 蓝图加农炮的读数；不是加农炮为空。 */
-    Optional<CannonReading> cannon(ClientLevel level, BlockPos at);
+    Optional<CannonReading> cannon(Level level, BlockPos at);
 
     /** 按加农炮界面上的一个按钮：play 开动、pause 暂停、stop 停止。界面要开着。 */
     void pressCannon(String button);
 
+    /** 带明确目标角色按蓝图加农炮按钮：服务端直调加农炮配置包处理，客户端照常发包。 */
+    default void pressCannon(Player player, String button) {
+        pressCannon(button);
+    }
+
     /** 蓝图桌正在上传时传了多少（0~1）；没在上传或不是蓝图桌为空。 */
-    Optional<Float> uploading(ClientLevel level, BlockPos at);
+    Optional<Float> uploading(Level level, BlockPos at);
 
     /** 蓝图摆在哪：原点与转角（0、90、180、270）。 */
     record Placement(BlockPos anchor, int rotation) {

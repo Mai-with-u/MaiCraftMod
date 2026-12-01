@@ -4,9 +4,9 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * 读机械动力传送带的模组读写接缝：一格传送带属于哪一条（控制格）、这条有多长、它在第几格，
@@ -18,19 +18,19 @@ import net.minecraft.world.item.ItemStack;
 public interface CreateBelts {
 
     /** 这一格的传送带读数；不是传送带、没加载给空。 */
-    Optional<Segment> segment(ClientLevel level, BlockPos at);
+    Optional<Segment> segment(Level level, BlockPos at);
 
     /** 手里这件传送带物品记着的第一根轴；还没点过第一下、或不是传送带物品给空。 */
     Optional<BlockPos> firstShaft(ItemStack held);
 
     /** 两根轴之间按 Create 的规则现在能不能连：都加载、同轴向、直线或四十五度斜、中间是空的或同轴向的轴、不超长。 */
-    boolean canConnect(ClientLevel level, BlockPos first, BlockPos second);
+    boolean canConnect(Level level, BlockPos first, BlockPos second);
 
     /** 服务器配置里一条传送带最长几格（两根轴之间的距离必须小于它）。 */
     int maxLength();
 
     /** 这一格方块是不是 Create 的轴（传送带两端要的那种）。 */
-    boolean shaft(ClientLevel level, BlockPos at);
+    boolean shaft(Level level, BlockPos at);
 
     /**
      * 一格传送带。

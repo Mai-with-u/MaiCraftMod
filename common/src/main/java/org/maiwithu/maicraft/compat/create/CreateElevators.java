@@ -4,9 +4,9 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.List;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -58,14 +58,24 @@ public interface CreateElevators {
     }
 
     /** 和这个区域沾边的电梯。 */
-    List<Elevator> elevators(ClientLevel level, Player viewer, AABB region);
+    List<Elevator> elevators(Level level, Player viewer, AABB region);
 
     /** 按轿厢实体编号读一台；不在了（走远、被拆）为空。 */
-    Optional<Elevator> elevator(ClientLevel level, Player viewer, int entityId);
+    Optional<Elevator> elevator(Level level, Player viewer, int entityId);
 
     /** 向服务端要一次这台电梯的楼层表（轿厢刚进视野时楼层表是空的，要了才同步过来）。 */
     void requestFloors(int entityId);
 
+    /** 带明确目标角色刷新楼层表：服务端直接从电梯井列同步楼层名表，客户端照常发包。 */
+    default void requestFloors(Player player, int entityId) {
+        requestFloors(entityId);
+    }
+
     /** 在装置控制器上选层：和玩家在控制器上滚到那一层、右键确认时发的一样。 */
     void selectFloor(int entityId, int contactY);
+
+    /** 带明确目标角色选层：服务端直调 Create 选层处理并保留距离与楼层校验，客户端照常发包。 */
+    default void selectFloor(Player player, int entityId, int contactY) {
+        selectFloor(entityId, contactY);
+    }
 }

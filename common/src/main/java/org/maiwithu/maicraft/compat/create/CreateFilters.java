@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -22,13 +22,23 @@ public interface CreateFilters {
     Optional<AttributeRules> attributeFilter(ItemStack stack);
 
     /** 现在开着的是不是过滤器或属性过滤器的界面。 */
-    boolean filterMenuOpen(LocalPlayer player);
+    boolean filterMenuOpen(Player player);
 
     /** 过滤器界面开着时：第 slot 格（0~17）设成 itemId，空串清空（界面上的幽灵格，和查看器拖进去一样）。 */
     void setFilterSlot(int slot, String itemId);
 
+    /** 带明确目标角色设置过滤格：服务端直调过滤包处理并同步菜单，客户端照常发包。 */
+    default void setFilterSlot(Player player, int slot, String itemId) {
+        setFilterSlot(slot, itemId);
+    }
+
     /** 过滤器界面开着时按一个按钮：allow、deny、match_components、ignore_components；属性过滤器的 any、all、deny。 */
     void pressFilterButton(String button);
+
+    /** 带明确目标角色点击过滤器按钮：服务端直调过滤包处理，客户端照常发包。 */
+    default void pressFilterButton(Player player, String button) {
+        pressFilterButton(button);
+    }
 
     /**
      * 属性过滤器界面开着时：在 sample 这件物品的属性里找文字包含 fragment 的第一条加进去（inverted 取反）。
@@ -36,8 +46,18 @@ public interface CreateFilters {
      */
     Optional<List<String>> addAttribute(String sampleItem, String fragment, boolean inverted);
 
+    /** 带明确目标角色向属性过滤器追加一条属性：使用角色所在世界的注册表并双端派发。 */
+    default Optional<List<String>> addAttribute(Player player, String sampleItem, String fragment, boolean inverted) {
+        return addAttribute(sampleItem, fragment, inverted);
+    }
+
     /** 过滤器界面开着时按垃圾桶：清掉全部规则。 */
     void clearFilter();
+
+    /** 带明确目标角色清空过滤器：服务端直接清空并同步菜单，客户端走原清空发包。 */
+    default void clearFilter(Player player) {
+        clearFilter();
+    }
 
     /**
      * 列表过滤器的规则。

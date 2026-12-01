@@ -4,24 +4,35 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * 读、改机械动力方块上设置框的模组读写接缝：过滤格（放了什么、限多少件）与滚轮数值、选项（转速、阈值、
- * 计时、工作方式）。这些都是 Create 同步给客户端画在方块上的。改数值与选项发的是 Create 设置界面关上时发的那一包；
+ * 计时、工作方式）。改数值与选项发的是 Create 设置界面关上时发的那一包；
  * 过滤格没有这一包，要角色手持东西真去点那一格。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
  */
 public interface CreateValues {
 
     /** 这一格方块上的全部设置框；不是带设置框的机械动力方块、没加载给空表。 */
-    Boxes boxes(ClientLevel level, BlockPos at);
+    Boxes boxes(Level level, BlockPos at);
+
+    /** 带明确目标角色读取设置框：服务端和客户端均通过传入角色构建数值面板，不依赖全局客户端单例。 */
+    default Boxes boxes(Level level, Player player, BlockPos at) {
+        return boxes(level, at);
+    }
 
     /** 按 Create 设置界面关上时那样改一个数值或选项：哪一个框（网络编号）、第几行、多少。 */
     void sendValue(BlockPos at, int netId, Direction side, int row, int value);
+
+    /** 带明确目标角色修改数值或选项：服务端直调数值设置包处理，客户端照常发包。 */
+    default void sendValue(Player player, BlockPos at, int netId, Direction side, int row, int value) {
+        sendValue(at, netId, side, row, value);
+    }
 
     /** 一格方块上的设置框：过滤格与数值、选项。 */
     record Boxes(List<FilterBox> filters, List<ValueBox> values) {
