@@ -76,4 +76,30 @@ class NavWorldSnapshotTest {
         assertEquals(1.5, snapshot.standingSurfaceY(1, 2, 1), 1.0e-6);
         assertEquals(1.5625, snapshot.standingSurfaceY(2, 2, 1), 1.0e-6);
     }
+
+    @Test
+    void 树叶与耕地格编码保留独立类别顶高与站立挖掘标志() {
+        NavWorldSnapshot snapshot = NavWorldSnapshot.builder(0, 0, 0, 4, 4, 4)
+                .fillAir()
+                .setLeaves(1, 1, 1)
+                .setFarmland(2, 1, 1)
+                .build();
+
+        int leaves = snapshot.cell(1, 1, 1);
+        assertEquals(NavCell.LEAVES, NavCell.kind(leaves));
+        assertTrue(NavCell.isLeaves(leaves));
+        assertFalse(NavCell.isFarmland(leaves));
+        assertTrue(NavCell.canWalkOn(leaves));
+        assertTrue(NavCell.hasFlag(leaves, NavCell.FLAG_BREAKABLE));
+        assertTrue(NavCell.hasFlag(leaves, NavCell.FLAG_NATURAL_BREAK));
+        assertEquals(NavCell.FULL_TOP_SIXTEENTHS, NavCell.topSixteenths(leaves));
+
+        int farmland = snapshot.cell(2, 1, 1);
+        assertEquals(NavCell.FARMLAND, NavCell.kind(farmland));
+        assertTrue(NavCell.isFarmland(farmland));
+        assertFalse(NavCell.isLeaves(farmland));
+        assertTrue(NavCell.canWalkOn(farmland));
+        assertEquals(15, NavCell.topSixteenths(farmland));
+        assertEquals(1.9375, snapshot.standingSurfaceY(2, 2, 1), 1.0e-6);
+    }
 }

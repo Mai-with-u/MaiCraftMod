@@ -33,7 +33,7 @@ public record NavMove(
         List<BlockPos> interactTargets,
         boolean inWater) {
 
-    /** 第一批支持的寻路动作原语类别。 */
+    /** 支持的寻路动作原语类别。 */
     public enum Kind {
         /** 平走（四向正交或防切角四向斜走）。 */
         WALK,
@@ -53,8 +53,16 @@ public record NavMove(
         SWIM,
         /** 许可范围内挖开挡路格后通行。 */
         DIG_AND_MOVE,
-        /** 许可范围内垫临时方块过沟或原地垫高脱困。 */
-        PLACE_AND_MOVE
+        /** 许可范围内向前垫临时方块搭桥过沟。 */
+        PLACE_AND_MOVE,
+        /** 许可范围内原地起跳并在脚下垫临时方块柱跳上高（含先挖盖顶再垫高）。 */
+        PILLAR_UP,
+        /** 许可范围内垂直挖开脚下方块并安全下落一格。 */
+        DIG_DOWN,
+        /** 超出安全摔落高度的下落，依靠空中刹车或落地救援道具保命。 */
+        RESCUE_FALL,
+        /** 借助联动喷气背包垂直飞升并横向落上高台。 */
+        FLY_UP
     }
 
     public NavMove {
@@ -80,7 +88,7 @@ public record NavMove(
         return new NavMove(kind, from, to, cost, fallDistance, List.of(), List.of(), List.of(), inWater);
     }
 
-    /** 本步是否在终点脚下放置了新的临时垫块（供连续搭路与连续垫高判断脚下虚拟支撑）。 */
+    /** 本步是否在终点脚下放置了新的临时垫块（覆盖向前搭桥 PLACE_AND_MOVE 与原地柱跳 PILLAR_UP）。 */
     public boolean placedSupportUnderDestination() {
         if (placeTargets.isEmpty()) return false;
         BlockPos supportPos = to.below();

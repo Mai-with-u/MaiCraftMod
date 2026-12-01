@@ -26,9 +26,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.CauldronBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -294,8 +296,16 @@ public final class NavSnapshotCollector {
         if (!walkableTop) {
             return NavCell.pack(NavCell.BLOCKED, top, flags, breakTier);
         }
-        boolean lowStep = state.getBlock() instanceof SlabBlock
-                || state.getBlock() instanceof StairBlock
+        Block block = state.getBlock();
+        // 树叶与耕地保留可站立与挖掘标志位，单独编为专属类别供飞升避树冠与下落避踩耕地识别。
+        if (block instanceof LeavesBlock) {
+            return NavCell.pack(NavCell.LEAVES, top, flags, breakTier);
+        }
+        if (block instanceof FarmBlock) {
+            return NavCell.pack(NavCell.FARMLAND, top, flags, breakTier);
+        }
+        boolean lowStep = block instanceof SlabBlock
+                || block instanceof StairBlock
                 || !Double.isNaN(BlockPassability.halfHighTop(level, pos, state));
         int kind = lowStep ? NavCell.LOW_STEP : NavCell.SOLID;
         return NavCell.pack(kind, top, flags, breakTier);

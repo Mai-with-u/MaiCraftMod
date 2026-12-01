@@ -8,7 +8,7 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
  * <p>位布局：
  * <ul>
  *   <li>0..3 位：主通行类别（0=未加载，1=空气，2=整格实心，3=矮平顶/台阶，4=可开门/栅栏门，5=活板门，
- *       6=可攀爬，7=静水，8=流动水，9=危险格，10=非完整阻挡）。</li>
+ *       6=可攀爬，7=静水，8=流动水，9=危险格，10=非完整阻挡，11=树叶，12=耕地）。</li>
  *   <li>4..8 位：碰撞顶高（单位 1/16 格，范围 0..31，如半砖 8、整格 16、栅栏 24）。</li>
  *   <li>9..11 位：门与活板门姿态（开启标志、X 轴朝向、栅栏门或上半活板门标记）。</li>
  *   <li>12..27 位：站立、挖掘、保护、流体、落沙、替换与减伤落点等布尔标志。</li>
@@ -29,6 +29,10 @@ public final class NavCell {
     public static final int WATER_FLOW = 8;
     public static final int HAZARD = 9;
     public static final int BLOCKED = 10;
+    /** 树叶格：可常规站立与天然挖掘，但喷气背包飞升禁止落在树冠上。 */
+    public static final int LEAVES = 11;
+    /** 耕地格：可平走站立（顶高 15/16），但下落与安全下挖禁止踩塌耕地。 */
+    public static final int FARMLAND = 12;
 
     private static final int TOP_SHIFT = 4;
     private static final int TOP_MASK = 0x1F;
@@ -156,6 +160,16 @@ public final class NavCell {
 
     public static boolean isClimbable(int cell) {
         return kind(cell) == CLIMBABLE;
+    }
+
+    /** 是否为树叶格（用于喷气背包飞升拒绝落上树冠）。 */
+    public static boolean isLeaves(int cell) {
+        return kind(cell) == LEAVES;
+    }
+
+    /** 是否为耕地格（用于下落与安全下挖禁止踩塌农田）。 */
+    public static boolean isFarmland(int cell) {
+        return kind(cell) == FARMLAND;
     }
 
     public static boolean canWalkOn(int cell) {

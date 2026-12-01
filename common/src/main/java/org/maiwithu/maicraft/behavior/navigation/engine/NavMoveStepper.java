@@ -90,7 +90,8 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
         if (currentMove.kind() == NavMove.Kind.PARKOUR && parkourJumped && !player.onGround()) {
             return true;
         }
-        if (currentMove.kind() == NavMove.Kind.PLACE_AND_MOVE && blockWork.isPillarJumpArmed() && !player.onGround()) {
+        if ((currentMove.kind() == NavMove.Kind.PLACE_AND_MOVE || currentMove.kind() == NavMove.Kind.PILLAR_UP)
+                && blockWork.isPillarJumpArmed() && !player.onGround()) {
             return true;
         }
         return !player.onGround() && !player.isInWater() && !player.onClimbable();
@@ -132,9 +133,10 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
             return NavWalkSeams.StepResult.COMPLETED;
         }
         return switch (currentMove.kind()) {
-            case WALK, OPEN_PASSAGE, DIG_AND_MOVE, PLACE_AND_MOVE -> driveGroundMove(context, player, level, sprintAllowed);
-            case STEP_UP -> driveStepUp(context, player, level);
-            case DESCEND -> driveDescend(context, player);
+            case WALK, OPEN_PASSAGE, DIG_AND_MOVE, PLACE_AND_MOVE, PILLAR_UP, DIG_DOWN ->
+                    driveGroundMove(context, player, level, sprintAllowed);
+            case STEP_UP, FLY_UP -> driveStepUp(context, player, level);
+            case DESCEND, RESCUE_FALL -> driveDescend(context, player);
             case PARKOUR -> driveParkour(context, player);
             case CLIMB_UP -> driveClimbUp(context, player, level);
             case CLIMB_DOWN -> driveClimbDown(context, player, level);

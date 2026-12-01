@@ -10,9 +10,10 @@ import org.maiwithu.maicraft.behavior.navigation.calc.HeuristicCosts;
 import org.maiwithu.maicraft.game.player.FallDamage;
 
 /**
- * 第一批寻路动作原语展开器：在只读 {@link NavWorldSnapshot} 上从当前脚位生成所有合法单步动作，
- * 涵盖八向平走与防切角斜走、一格上坡（含楼梯、半砖与矮平顶）、安全下落、一至三格跨沟跳、
- * 门与栅栏门及活板门通行、梯子藤蔓攀爬、水中游泳上浮与上岸、许可内挖挡路格与垫临时方块脱困。
+ * 寻路动作原语展开器：在只读 {@link NavWorldSnapshot} 上从当前脚位生成所有合法单步动作，
+ * 涵盖八向平走与防切角斜走、一格上坡（含楼梯、半砖与矮平顶）、安全下落与高空救援下落、
+ * 一至三格跨沟跳、门与栅栏门及活板门通行、梯子藤蔓攀爬、水中游泳上浮与上岸、
+ * 许可内挖挡路格、安全垂直下挖、向前搭桥、原地柱跳上高以及喷气背包飞升。
  */
 final class NavMoveGenerator {
 
@@ -29,6 +30,10 @@ final class NavMoveGenerator {
     private static final double SWIM_EXIT_COST = 9.5;
     private static final double PLACE_STEP_COST = 22.0;
     private static final double PILLAR_UP_COST = 26.0;
+    private static final double DIG_DOWN_BASE_COST = HeuristicCosts.DESCEND_ONE_BLOCK + 2.0;
+    private static final double RESCUE_BRAKE_EXTRA = 12.0;
+    private static final double RESCUE_AID_EXTRA = 48.0;
+    private static final double FLY_UP_OVERHEAD = 30.0;
     private static final double FALL_DAMAGE_WEIGHT = 15.0;
 
     private static final int[][] CARDINAL = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -48,11 +53,11 @@ final class NavMoveGenerator {
     private NavMoveGenerator() {}
 
     /**
-     * 从指定脚位展开所有合法的第一批动作原语。
+     * 从指定脚位展开所有合法的寻路动作原语。
      *
      * @param snapshot       只读地形快照
      * @param from           当前脚位
-     * @param request        本次算路请求（许可、垫块标志、摔落与氧气参数）
+     * @param request        本次算路请求（许可、垫块标志、摔落、氧气、飞升与落地救援参数）
      * @param protectedFloor 终点脚下禁止挖塌的地板坐标（可为 null）
      * @param arrival        到达本节点前最近步骤产生的虚拟支撑与已挖空格
      * @param sink           动作接收口
@@ -81,8 +86,12 @@ final class NavMoveGenerator {
                 expandParkourJumps(snapshot, from, sink);
             }
             expandTrapdoorDrop(snapshot, from, request, sink);
-            if (onGround) {
-                expandPillarEscape(snapshot, from, request, protectedFloor, arrival, sink);
+            if (onGround && !inWater) {
+                expandPillarUp(snapshot, from, request, protectedFloor, arrival, sink);
+                expandDigDown(snapshot, from, request, protectedFloor, arrival, sink);
+                if (request.flyUp().available()) {
+                    expandFlyUp(snapshot, from, request, sink);
+                }
             }
         }
     }
@@ -227,15 +236,18 @@ final class NavMoveGenerator {
         }
     }
 
-    // 安全下落：先保证迈出格净空，再向下探明落点并复用 FallDamage 校验伤害与血线。
+    // 安全下落与高空救援下落：先保证迈出格净空，再向下探明落点并校验摔落伤害与耕地保护；
+    // 若超出安全下落高度但具备空中刹车或受许可的落地救援道具，则放宽探测上限并展开 RESCUE_FALL。
     private static void tryDescend(NavWorldSnapshot snapshot, BlockPos from,
                                    int nx, int y, int nz, NavPlanRequest request, ExpansionSink sink) {
         if (!NavTerrainRules.isClearDry(snapshot, nx, y, nz)
                 || !NavTerrainRules.isClearDry(snapshot, nx, y + 1, nz)) {
             return;
         }
+        boolean rescueEnabled = request.landing().available(request.permit().mayUseLandingAids());
+        int maxDropScan = rescueEnabled ? NavTerrainRules.MAX_RESCUE_DROP_SCAN : NavTerrainRules.MAX_DROP_SCAN;
         double fromY = snapshot.standingSurfaceY(from.getX(), y, from.getZ());
-        for (int drop = 1; drop <= NavTerrainRules.MAX_DROP_SCAN; drop++) {
+        for (int drop = 1; drop <= maxDropScan; drop++) {
             int probeY = y - drop;
             int probe = snapshot.cell(nx, probeY, nz);
             if (!NavCell.isLoaded(probe)) {
@@ -262,22 +274,50 @@ final class NavMoveGenerator {
                 int landY = probeY + 1;
                 int fallBlocks = y - landY;
                 if (fallBlocks <= 0) return;
+                // 禁止直接跳落踩塌耕地（无论安全下落还是高空救援下落）。
+                if (NavCell.isFarmland(probe)) return;
                 double toY = snapshot.standingSurfaceY(nx, landY, nz);
                 double netDrop = Math.max(0.0, fromY - toY);
-                if (!NavTerrainRules.isSafeFall(request.fallDamage(), request.maxHealth(), netDrop, probe)) {
+                if (NavTerrainRules.isSafeFall(request.fallDamage(), request.maxHealth(), netDrop, probe)) {
+                    FallDamage.Landing landing = NavTerrainRules.landingKindOf(probe);
+                    float dmg = request.fallDamage().damage(netDrop, landing, false);
+                    double cost = WALK_COST + fallBlocks * HeuristicCosts.DESCEND_ONE_BLOCK + dmg * FALL_DAMAGE_WEIGHT;
+                    sink.accept(NavMove.simple(NavMove.Kind.DESCEND, from, new BlockPos(nx, landY, nz),
+                            cost, fallBlocks, false));
                     return;
                 }
-                FallDamage.Landing landing = NavTerrainRules.landingKindOf(probe);
-                float dmg = request.fallDamage().damage(netDrop, landing, false);
-                double cost = WALK_COST + fallBlocks * HeuristicCosts.DESCEND_ONE_BLOCK + dmg * FALL_DAMAGE_WEIGHT;
-                sink.accept(NavMove.simple(NavMove.Kind.DESCEND, from, new BlockPos(nx, landY, nz),
-                        cost, fallBlocks, false));
+                if (rescueEnabled) {
+                    tryRescueFall(snapshot, from, nx, landY, nz, fallBlocks, probe, request, sink);
+                }
                 return;
             }
             if (!NavCell.isFreelyPassableDry(probe)) {
                 return;
             }
         }
+    }
+
+    // 超出安全摔落高度时的救援下落：优先使用不改方块的空中刹车；否则在许可放行且落点可安全放置救援道具时展开。
+    private static void tryRescueFall(NavWorldSnapshot snapshot, BlockPos from, int nx, int landY, int nz,
+                                      int fallBlocks, int supportCell, NavPlanRequest request, ExpansionSink sink) {
+        if (NavCell.isFarmland(supportCell) || NavCell.isHazard(supportCell)) return;
+        if (!NavTerrainRules.isClearDry(snapshot, nx, landY, nz)
+                || !NavTerrainRules.isClearDry(snapshot, nx, landY + 1, nz)) {
+            return;
+        }
+        NavPlanRequest.LandingCapability landing = request.landing();
+        BlockPos dest = new BlockPos(nx, landY, nz);
+        if (landing.hasFallBrake()) {
+            // 穿戴充气喷气背包可在落地前空中刹车，无需放置方块或水，不受保护区和落地改方块许可限制。
+            double cost = WALK_COST + fallBlocks * HeuristicCosts.DESCEND_ONE_BLOCK + RESCUE_BRAKE_EXTRA;
+            sink.accept(NavMove.simple(NavMove.Kind.RESCUE_FALL, from, dest, cost, fallBlocks, false));
+            return;
+        }
+        if (!request.permit().mayUseLandingAids() || !landing.hasAnyAid()) return;
+        if (!NavTerrainRules.canPlaceLandingAidAt(snapshot, nx, landY, nz, request.target().sacred())) return;
+        // 附带较高落地与收回代价，确保有安全楼梯或近路时优先走安全路，无安全路或绕远过高时才救援跳落。
+        double cost = WALK_COST + fallBlocks * HeuristicCosts.DESCEND_ONE_BLOCK + RESCUE_AID_EXTRA;
+        sink.accept(NavMove.simple(NavMove.Kind.RESCUE_FALL, from, dest, cost, fallBlocks, false));
     }
 
     // 一至三格跨沟跑酷跳：仅当 permit.mayParkour() 为真且起跳头顶及跨越净空满足时生成。
@@ -334,9 +374,11 @@ final class NavMoveGenerator {
     }
 
     private static boolean isSafeParkourStand(NavWorldSnapshot snapshot, int x, int y, int z) {
+        int support = snapshot.cell(x, y - 1, z);
         return NavTerrainRules.isClearDry(snapshot, x, y, z)
                 && NavTerrainRules.isClearDry(snapshot, x, y + 1, z)
-                && NavCell.canWalkOn(snapshot.cell(x, y - 1, z));
+                && NavCell.canWalkOn(support)
+                && !NavCell.isFarmland(support);
     }
 
     // 脚下是可开关活板门时，允许交互打开活板门向下进入下方梯子或安全空间。
@@ -477,13 +519,17 @@ final class NavMoveGenerator {
                 WALK_COST + PLACE_STEP_COST, 0, List.of(), List.of(placePos), List.of(), false));
     }
 
-    // 原地垫临时方块向上脱困（卡坑时支持先挖开盖顶再垫高一格，并兼容前序步刚挖空的脚格/头格）。
-    private static void expandPillarEscape(NavWorldSnapshot snapshot, BlockPos from, NavPlanRequest request,
-                                           BlockPos protectedFloor, ArrivalChanges arrival, ExpansionSink sink) {
+    // 原地柱跳上高：仅在全高实心支撑或前序虚拟支撑上展开（排除半砖、耕地、梯子与水中起跳），
+    // 支持连续多层柱跳及先挖开封顶再垫高一格，统一产出 PILLAR_UP 原语。
+    private static void expandPillarUp(NavWorldSnapshot snapshot, BlockPos from, NavPlanRequest request,
+                                       BlockPos protectedFloor, ArrivalChanges arrival, ExpansionSink sink) {
         if (!request.hasScaffoldBlocks() || !request.permit().mayChangeTerrain()) return;
         int x = from.getX();
         int y = from.getY();
         int z = from.getZ();
+        if (!NavTerrainRules.canPillarFrom(snapshot, x, y, z, arrival.virtualSupport())) {
+            return;
+        }
         BlockPos virtualSupportPos = arrival.virtualSupport() ? from.below() : null;
         if (!NavTerrainRules.canPlaceScaffoldAt(snapshot, x, y, z, request.permit(), true,
                 request.target().sacred(), virtualSupportPos, arrival.feetCleared())) {
@@ -508,8 +554,91 @@ final class NavMoveGenerator {
             breaks = List.of(new BlockPos(x, y + 2, z));
             cost += NavTerrainRules.breakCostOf(snapshot, x, y + 2, z);
         }
-        sink.accept(new NavMove(NavMove.Kind.PLACE_AND_MOVE, from, new BlockPos(x, y + 1, z),
+        sink.accept(new NavMove(NavMove.Kind.PILLAR_UP, from, new BlockPos(x, y + 1, z),
                 cost, 0, breaks, List.of(from), List.of(), false));
+    }
+
+    // 安全垂直下挖：挖开脚下一格并直落 1 格，严禁直挖掉入深渊、岩浆、耕地或暴露侧方危险格。
+    private static void expandDigDown(NavWorldSnapshot snapshot, BlockPos from, NavPlanRequest request,
+                                      BlockPos protectedFloor, ArrivalChanges arrival, ExpansionSink sink) {
+        if (!request.permit().changes().digsBeyondOwn() || arrival.virtualSupport()) return;
+        int x = from.getX();
+        int y = from.getY();
+        int z = from.getZ();
+        if (NavTerrainRules.isInWater(snapshot, x, y, z)) return;
+        int below = snapshot.cell(x, y - 1, z);
+        if (!NavCell.isLoaded(below)) {
+            sink.markUnloadedBoundary();
+            return;
+        }
+        // 梯子、藤蔓、活板门与门应由攀爬或开关通行处理，不允许垂直下挖拆掉。
+        if (NavCell.isClimbable(below) || NavCell.isTrapdoor(below) || NavCell.isDoor(below)) return;
+        // 先确认脚下方块确实允许挖开，再探测更深一层地板与四周，避免在快照底边界的不可挖地板上误报未加载。
+        if (!NavTerrainRules.canBreakCell(snapshot, x, y - 1, z, request.permit(),
+                request.target().sacred(), protectedFloor, request.start())) {
+            return;
+        }
+        int belowTwo = snapshot.cell(x, y - 2, z);
+        if (!NavCell.isLoaded(belowTwo)) {
+            sink.markUnloadedBoundary();
+            return;
+        }
+        if (!NavTerrainRules.isSafeDigDownFloor(belowTwo)) return;
+        if (!NavTerrainRules.areCardinalNeighborsLoaded(snapshot, x, y - 1, z)) {
+            sink.markUnloadedBoundary();
+            return;
+        }
+        if (NavTerrainRules.hasHazardCardinalNeighbor(snapshot, x, y - 1, z)) return;
+
+        BlockPos to = new BlockPos(x, y - 1, z);
+        double cost = DIG_DOWN_BASE_COST + NavTerrainRules.breakCostOf(snapshot, x, y - 1, z);
+        sink.accept(new NavMove(NavMove.Kind.DIG_DOWN, from, to, cost, 1, List.of(to), List.of(), List.of(), false));
+    }
+
+    // 联动喷气背包飞升：沿当前垂直列向上扫描头顶净空，在四个正交方向找首个非树冠合法高台落脚。
+    private static void expandFlyUp(NavWorldSnapshot snapshot, BlockPos from,
+                                    NavPlanRequest request, ExpansionSink sink) {
+        int maxBlocks = request.flyUp().maxBlocks();
+        double ticksPerBlock = request.flyUp().ticksPerBlock();
+        for (int[] dir : CARDINAL) {
+            tryFlyUpDirection(snapshot, from, dir[0], dir[1], maxBlocks, ticksPerBlock, sink);
+        }
+    }
+
+    private static void tryFlyUpDirection(NavWorldSnapshot snapshot, BlockPos from, int dx, int dz,
+                                          int maxBlocks, double ticksPerBlock, ExpansionSink sink) {
+        int x = from.getX();
+        int y = from.getY();
+        int z = from.getZ();
+        for (int up = 1; up <= maxBlocks; up++) {
+            int colFeet = snapshot.cell(x, y + up, z);
+            int colHead = snapshot.cell(x, y + up + 1, z);
+            if (!NavCell.isLoaded(colFeet) || !NavCell.isLoaded(colHead)) {
+                sink.markUnloadedBoundary();
+                return;
+            }
+            // 上升通道每一层头顶必须干燥净空，脚位不得为危险格或动态障碍。
+            if (!NavCell.isFreelyPassableDry(colHead)
+                    || NavCell.isHazard(colFeet)
+                    || NavCell.hasFlag(colFeet, NavCell.FLAG_DYNAMIC_OBSTACLE)) {
+                return;
+            }
+            if (up < 2) continue;
+            int tx = x + dx;
+            int ty = y + up;
+            int tz = z + dz;
+            if (!NavCell.isLoaded(snapshot.cell(tx, ty - 1, tz))
+                    || !NavCell.isLoaded(snapshot.cell(tx, ty, tz))
+                    || !NavCell.isLoaded(snapshot.cell(tx, ty + 1, tz))) {
+                sink.markUnloadedBoundary();
+                return;
+            }
+            if (NavTerrainRules.isSafeFlyUpLanding(snapshot, tx, ty, tz)) {
+                double cost = FLY_UP_OVERHEAD + up * ticksPerBlock;
+                sink.accept(NavMove.simple(NavMove.Kind.FLY_UP, from, new BlockPos(tx, ty, tz), cost, 0, false));
+                return;
+            }
+        }
     }
 
     // 许可范围内挖开挡路格：覆盖平走破障、挖阶梯上坡一格与挖阶梯下坡一格。

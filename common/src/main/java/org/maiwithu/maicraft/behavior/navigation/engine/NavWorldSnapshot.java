@@ -200,6 +200,24 @@ public final class NavWorldSnapshot {
                     NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_PLACE_SUPPORT, 15));
         }
 
+        /** 设置一格树叶（可常规站立与天然挖掘，顶高 16/16，供飞升避树冠测试使用）。 */
+        public Builder setLeaves(int x, int y, int z) {
+            int flags = NavCell.FLAG_CAN_WALK_ON
+                    | NavCell.FLAG_BREAKABLE
+                    | NavCell.FLAG_NATURAL_BREAK
+                    | NavCell.FLAG_CAN_HARVEST
+                    | NavCell.FLAG_PLACE_SUPPORT;
+            return setCell(x, y, z, NavCell.pack(NavCell.LEAVES, NavCell.FULL_TOP_SIXTEENTHS, flags, 1));
+        }
+
+        /** 设置一格耕地（可平走站立，顶高 15/16，供下落与安全下挖禁踩耕地测试使用）。 */
+        public Builder setFarmland(int x, int y, int z) {
+            int flags = NavCell.FLAG_CAN_WALK_ON
+                    | NavCell.FLAG_BREAKABLE
+                    | NavCell.FLAG_CAN_HARVEST;
+            return setCell(x, y, z, NavCell.pack(NavCell.FARMLAND, 15, flags, 1));
+        }
+
         /** 设置一格半砖、楼梯或矮平顶（顶高单位 1/16 格，例如半砖 8、床 9、楼梯 16）。 */
         public Builder setLowStep(int x, int y, int z, int topSixteenths) {
             int flags = NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_BREAKABLE | NavCell.FLAG_CAN_HARVEST;

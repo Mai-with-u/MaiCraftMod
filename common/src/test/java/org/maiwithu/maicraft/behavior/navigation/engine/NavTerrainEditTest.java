@@ -133,12 +133,13 @@ class NavTerrainEditTest {
         GoalCompiler.Compiled out = GoalCompiler.standOn(new BlockPos(4, 3, 2));
         BlockPos start = new BlockPos(2, 1, 2);
 
-        // 只垫不挖 + 有垫块：原地连续垫两格脱困上地面。
+        // 只垫不挖 + 有垫块：原地连续垫两格脱困上地面（柱跳原语为 PILLAR_UP）。
         NavPlan pillarOut = planner.plan(pit, NavPlanRequest.of(out, start, TerrainPermit.TEMPORARY)
                 .withScaffoldBlocks(true));
         assertEquals(NavPlan.Status.COMPLETE, pillarOut.status());
-        assertTrue(pillarOut.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE
-                && m.to().equals(new BlockPos(2, 2, 2))));
+        assertTrue(pillarOut.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.PILLAR_UP
+                && m.to().equals(new BlockPos(2, 2, 2))
+                && m.placedSupportUnderDestination()));
 
         // 坑顶 (2,3,2) 被一块天然石盖住：NATURAL + 有垫块时先挖盖顶再原地垫起。
         NavWorldSnapshot cappedPit = NavWorldSnapshot.builder(0, 0, 0, 6, 7, 6)
@@ -158,6 +159,7 @@ class NavTerrainEditTest {
                 .withScaffoldBlocks(false));
         assertEquals(NavPlan.Status.COMPLETE, digOut.status());
         assertTrue(digOut.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.DIG_AND_MOVE));
+        assertTrue(digOut.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.PILLAR_UP));
         assertTrue(digOut.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE));
     }
 
@@ -180,10 +182,10 @@ class NavTerrainEditTest {
                 .withScaffoldBlocks(true));
         assertEquals(NavPlan.Status.COMPLETE, deepEscape.status());
         assertTrue(deepEscape.moves().stream().anyMatch(m -> m.breakTargets().contains(new BlockPos(2, 3, 2))));
-        long pillarSteps = deepEscape.moves().stream().filter(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE).count();
-        assertTrue(pillarSteps >= 3L, "4 格深井应连续垫高至少 3 次脱困");
+        long pillarSteps = deepEscape.moves().stream().filter(m -> m.kind() == NavMove.Kind.PILLAR_UP).count();
+        assertTrue(pillarSteps >= 3L, "4 格深井应连续柱跳垫高至少 3 次脱困");
 
-        // 场景 B：水平挖开 (2,1,1) 与 (2,2,1) 进入井底，再从刚挖空的 (2,1,1) 直接原地垫高踏上 (3,2,1)。
+        // 场景 B：水平挖开 (2,1,1) 与 (2,2,1) 进入井底，再从刚挖空的 (2,1,1) 直接原地柱跳垫高踏上 (3,2,1)。
         NavWorldSnapshot digThenPillar = NavWorldSnapshot.builder(0, 0, 0, 6, 6, 3)
                 .fillBox(0, 0, 0, 5, 5, 2, bedrock)
                 .setAir(1, 1, 1).setAir(1, 2, 1)
@@ -197,7 +199,7 @@ class NavTerrainEditTest {
         assertEquals(NavPlan.Status.COMPLETE, dugAndPillared.status());
         assertTrue(dugAndPillared.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.DIG_AND_MOVE
                 && m.to().equals(new BlockPos(2, 1, 1))));
-        assertTrue(dugAndPillared.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.PLACE_AND_MOVE
+        assertTrue(dugAndPillared.moves().stream().anyMatch(m -> m.kind() == NavMove.Kind.PILLAR_UP
                 && m.from().equals(new BlockPos(2, 1, 1)) && m.to().equals(new BlockPos(2, 2, 1))));
     }
 

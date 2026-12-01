@@ -19,8 +19,10 @@ final class NavTerrainRules {
     static final double MAX_STEP_UP_HEIGHT = 0.6;
     /** 玩家单次跳跃能踩上的最大高度差（格，拦截 1.5 格栅栏与石墙）。 */
     static final double MAX_JUMP_UP_HEIGHT = 1.25;
-    /** 向下扫描落点的最大探测格数。 */
+    /** 普通安全下落向下扫描落点的最大探测格数。 */
     static final int MAX_DROP_SCAN = 24;
+    /** 启用空中刹车或落地救援时向下扫描落点的最大探测格数。 */
+    static final int MAX_RESCUE_DROP_SCAN = 48;
     /** 水下向上探测透气水面的最大探测格数。 */
     static final int MAX_SURFACE_SCAN = 32;
 
@@ -223,6 +225,67 @@ final class NavTerrainRules {
         if (NavCell.hasFlag(cell, NavCell.FLAG_SACRED) || NavCell.hasFlag(cell, NavCell.FLAG_PROTECTED)) return false;
         if (sacred != null && sacred.contains(BlockPos.asLong(x, y, z))) return false;
         return hasPlaceSupportNeighbor(snapshot, x, y, z, virtualSupportPos);
+    }
+
+    /**
+     * 判断站在 (x, y, z) 时是否具备适合原地柱跳的全高实心支撑或前序步虚拟支撑：
+     * 排除水中起跳、梯子、活板门以及矮半砖、床、耕地等非全高支撑面，避免原地对非整格支撑放块错位。
+     */
+    static boolean canPillarFrom(NavWorldSnapshot snapshot, int x, int y, int z, boolean virtualSupport) {
+        if (isInWater(snapshot, x, y, z)) return false;
+        if (NavCell.isClimbable(snapshot.cell(x, y, z))) return false;
+        if (virtualSupport) return true;
+        int support = snapshot.cell(x, y - 1, z);
+        if (!NavCell.canWalkOn(support) || NavCell.isClimbable(support) || NavCell.isTrapdoor(support)) {
+            return false;
+        }
+        return NavCell.topSixteenths(support) >= NavCell.FULL_TOP_SIXTEENTHS;
+    }
+
+    /** 判断安全下挖落点下方的地板是否可靠（已加载、可站立、非耕地且非危险格）。 */
+    static boolean isSafeDigDownFloor(int belowTwoCell) {
+        return NavCell.isLoaded(belowTwoCell)
+                && NavCell.canWalkOn(belowTwoCell)
+                && !NavCell.isFarmland(belowTwoCell)
+                && !NavCell.isHazard(belowTwoCell);
+    }
+
+    /** 判断指定格子的水平四个正交邻格是否已全部加载。 */
+    static boolean areCardinalNeighborsLoaded(NavWorldSnapshot snapshot, int x, int y, int z) {
+        return NavCell.isLoaded(snapshot.cell(x + 1, y, z))
+                && NavCell.isLoaded(snapshot.cell(x - 1, y, z))
+                && NavCell.isLoaded(snapshot.cell(x, y, z + 1))
+                && NavCell.isLoaded(snapshot.cell(x, y, z - 1));
+    }
+
+    /** 判断指定格子的水平四个正交邻格是否存在危险格（防止垂直下挖暴露岩浆、火焰或仙人掌）。 */
+    static boolean hasHazardCardinalNeighbor(NavWorldSnapshot snapshot, int x, int y, int z) {
+        return NavCell.isHazard(snapshot.cell(x + 1, y, z))
+                || NavCell.isHazard(snapshot.cell(x - 1, y, z))
+                || NavCell.isHazard(snapshot.cell(x, y, z + 1))
+                || NavCell.isHazard(snapshot.cell(x, y, z - 1));
+    }
+
+    /**
+     * 判断高空救援落点格是否允许放置落地救援道具（水桶、缓冲块或船）：
+     * 必须已加载、可替换、非危险且非动态障碍，且不在保护区与目标神圣保护格范围内。
+     */
+    static boolean canPlaceLandingAidAt(NavWorldSnapshot snapshot, int x, int y, int z, LongSet sacred) {
+        int cell = snapshot.cell(x, y, z);
+        if (!NavCell.isLoaded(cell) || !NavCell.hasFlag(cell, NavCell.FLAG_REPLACEABLE)) return false;
+        if (NavCell.isHazard(cell) || NavCell.hasFlag(cell, NavCell.FLAG_DYNAMIC_OBSTACLE)) return false;
+        if (NavCell.hasFlag(cell, NavCell.FLAG_PROTECTED) || NavCell.hasFlag(cell, NavCell.FLAG_SACRED)) return false;
+        return sacred == null || !sacred.contains(BlockPos.asLong(x, y, z));
+    }
+
+    /**
+     * 判断指定落点是否允许喷气背包飞升落脚：支撑面必须可站立且不得为树叶（避免飞上树冠），
+     * 落点脚格与头格均需干燥净空。
+     */
+    static boolean isSafeFlyUpLanding(NavWorldSnapshot snapshot, int tx, int ty, int tz) {
+        int support = snapshot.cell(tx, ty - 1, tz);
+        if (!NavCell.canWalkOn(support) || NavCell.isLeaves(support)) return false;
+        return isClearDry(snapshot, tx, ty, tz) && isClearDry(snapshot, tx, ty + 1, tz);
     }
 
     private static boolean hasPlaceSupportNeighbor(NavWorldSnapshot snapshot, int x, int y, int z,
