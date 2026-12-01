@@ -67,23 +67,40 @@ final class ServerBotNavigation implements AutoCloseable {
                         Supplier<Set<String>> protectedLandmarks,
                         Supplier<ItemsToKeep> itemsToKeep,
                         @Nullable DocumentStore documents) {
+        this(now, interactions, toMainhand, digTools, protection,
+                protectedLandmarks, itemsToKeep, fixedPainfulBlocks(documents));
+    }
+
+    ServerBotNavigation(Supplier<PlayerContext> now,
+                        Interactions interactions,
+                        ClientMovesToMainhand toMainhand,
+                        LiveDigToolRule digTools,
+                        Protection protection,
+                        Supplier<Set<String>> protectedLandmarks,
+                        Supplier<ItemsToKeep> itemsToKeep,
+                        Supplier<Set<Block>> painfulBlocks) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(interactions, "interactions");
         Objects.requireNonNull(toMainhand, "toMainhand");
         Objects.requireNonNull(digTools, "digTools");
         Objects.requireNonNull(protectedLandmarks, "protectedLandmarks");
         Objects.requireNonNull(itemsToKeep, "itemsToKeep");
+        Objects.requireNonNull(painfulBlocks, "painfulBlocks");
 
-        // 从世界文档库只读加载曾伤过角色的方块名单，不触碰 Baritone 全局静态桥。
-        Set<Block> painful = readPainfulBlocks(documents);
+        // 动态读取最新重载的吃过亏方块集合，保证交接唤醒后寻路立刻避开新学到的危险方块，不触碰 Baritone 静态桥。
         List<ObstacleSource> obstacles = List.of(new ServerSolidEntityObstacles());
         ServerWalkDriver.Dependencies deps = ServerWalkDriver.Dependencies.of(
                 interactions, toMainhand, digTools, protection,
-                protectedLandmarks, itemsToKeep, obstacles, () -> painful);
+                protectedLandmarks, itemsToKeep, obstacles, painfulBlocks);
         this.driver = new ServerWalkDriver(now, deps);
         this.sneaks = new ServerSneakHold(now);
         // 所有步行入口起步前先检查是否坐在载具上，若仍在乘客位则先潜行下车再交给寻路。
         this.walks = new DismountsBeforeWalks(driver, sneaks);
+    }
+
+    private static Supplier<Set<Block>> fixedPainfulBlocks(@Nullable DocumentStore documents) {
+        Set<Block> painful = readPainfulBlocks(documents);
+        return () -> painful;
     }
 
     /** 返回已包装先下车保护的纯服务端走到入口。 */

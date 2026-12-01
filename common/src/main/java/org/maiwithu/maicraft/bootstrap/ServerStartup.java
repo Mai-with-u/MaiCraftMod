@@ -3,16 +3,27 @@ package org.maiwithu.maicraft.bootstrap;
 
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.CommandDispatcher;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.LevelResource;
+import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.ability.design.DesignLimits;
+import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.network.CharacterReachTolerance;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
 import org.maiwithu.maicraft.server.CharacterAccountCommand;
@@ -26,6 +37,8 @@ import org.maiwithu.maicraft.server.ServerLinkNetwork;
 import org.maiwithu.maicraft.server.ServerLinkServices;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.WorldIdFile;
+import org.maiwithu.maicraft.server.WorldStateAuthority;
+import org.maiwithu.maicraft.server.WorldStateSyncOps;
 import org.maiwithu.maicraft.server.compat.ServerCompatModule;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
 import org.slf4j.Logger;
@@ -72,6 +85,11 @@ final class ServerStartup {
         // 向准入的角色客户端声明本服务端带有角色距离容差钩子，供客户端到达复查与直发包对齐放行口径。
         operations.register(CharacterReachTolerance.OPERATION, CharacterReachTolerance.VERSION, false,
                 (player, body) -> new JsonObject());
+        // 世界状态权威增量同步：只读拉取（分页/分片不截断）与写入推送（原子落盘并递增权威版本）。
+        operations.register(WorldStateSyncOps.SYNC_OPERATION, WorldStateSyncOps.VERSION, false,
+                WorldStateSyncOps.syncOperation());
+        operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
+                WorldStateSyncOps.pushOperation());
         // 服务端一侧的联动清单逐行检查并写日志：通过的联动入口把客户端读不到的模组读数登记成只读操作，握手时协商。
         ServerCompatLoading.load(compatCatalog, loader, new ServerCompatRegistry(operations));
         // 方块归属存盘：主线程只拍快照，压缩写盘在后台，存盘时不卡服。
@@ -88,13 +106,46 @@ final class ServerStartup {
     private static void attachServerServices(MinecraftServer server, LoaderEnvironment loader,
                                              ServerConfirmations.Push push, CharacterAccounts accounts,
                                              ServerLinkNetwork network, ServerBotHosts botHosts) {
+        String[] resolvedWorldId = new String[1];
         ServerLinkServices.attachIfAbsent(server,
                 () -> OwnershipFile.of(server).load(),
                 () -> new ServerConfirmations(push, network::hasSession),
-                () -> WorldIdFile.of(server).loadOrCreate(),
+                () -> {
+                    resolvedWorldId[0] = WorldIdFile.of(server).loadOrCreate();
+                    return resolvedWorldId[0];
+                },
                 () -> generatedTerrain(server),
-                () -> accounts);
+                () -> accounts,
+                () -> createAuthority(server.getWorldPath(LevelResource.ROOT),
+                        resolvedWorldId[0] != null && !resolvedWorldId[0].isBlank()
+                                ? resolvedWorldId[0]
+                                : ServerBotHost.fallbackWorldKey(server.getWorldPath(LevelResource.ROOT))));
         botHosts.attachIfAbsent(server, loader, () -> ServerLinkServices.worldId(server));
+    }
+
+    /** 基于世界存档目录创建共享的权威世界状态中枢（权威 state.sqlite 与 designs.sqlite 统一收口）。 */
+    static WorldStateAuthority createAuthority(Path worldRoot, String worldId) {
+        Path stateFile = WorldStateAuthority.defaultStateFile(worldRoot);
+        Path designsFile = WorldStateAuthority.defaultDesignsFile(worldRoot);
+        DocumentStore stateStore = new DocumentStore(stateFile);
+        DocumentStore designStore = new DocumentStore(designsFile);
+        return new WorldStateAuthority(stateFile, designsFile, worldId,
+                new AuthorityStorage(stateStore, designStore));
+    }
+
+    /** 取出当前服务端挂接的权威状态文档库实例，供服务端角色与客户端同步共用同一份库。 */
+    static @Nullable DocumentStore authorityStateStore(MinecraftServer server) {
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        if (authority != null && authority.storage() instanceof AuthorityStorage storage) {
+            return storage.stateStore();
+        }
+        return null;
+    }
+
+    /** 取出当前服务端挂接的权威设计库路径，未挂接时返回 null。 */
+    static @Nullable Path authorityDesignsFile(MinecraftServer server) {
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        return authority == null ? null : authority.designsFile();
     }
 
     private static ServerLifecycle buildLifecycle(CharacterAccounts accounts, ServerLinkNetwork network,
@@ -129,6 +180,8 @@ final class ServerStartup {
             }
 
             @Override public void clientDisconnected(ServerPlayer player) {
+                WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(player.serverLevel().getServer());
+                if (authority != null) authority.clearStagedFor(player.getUUID());
                 network.disconnected(player);
                 botHosts.playerDisconnected(player);
             }
@@ -153,5 +206,116 @@ final class ServerStartup {
                         player -> network.admissionChanged(player, push), botHosts.commandProxy());
             }
         };
+    }
+
+    /**
+     * 服务端权威状态库与设计库的统一存储适配器：
+     * 持有同一份 {@link DocumentStore} 实例供服务端角色复用，并将独立设计库的变更游标编入统一全局同步版本号。
+     */
+    private static final class AuthorityStorage implements WorldStateAuthority.Storage {
+        private static final String DESIGN_CURSOR = "designs";
+
+        private final DocumentStore stateStore;
+        private final DocumentStore designStore;
+
+        AuthorityStorage(DocumentStore stateStore, DocumentStore designStore) {
+            this.stateStore = Objects.requireNonNull(stateStore, "stateStore");
+            this.designStore = Objects.requireNonNull(designStore, "designStore");
+        }
+
+        DocumentStore stateStore() {
+            return stateStore;
+        }
+
+        @Override
+        public synchronized long reconcile() throws IOException {
+            long designRevision = designStore.currentRevision();
+            if (designRevision > 0L) {
+                long syncedCursor = stateStore.syncCursor(DESIGN_CURSOR);
+                if (designRevision > syncedCursor) {
+                    List<DocumentStore.SyncEntry> changed = designStore.changesSince(
+                            syncedCursor, List.of(DesignStore.INSTANCE), List.of(DesignStore.SCOPE),
+                            DesignLimits.MAX_DRAWING_BYTES);
+                    List<DocumentStore.ExternalRevision> externals = changed.stream()
+                            .map(entry -> new DocumentStore.ExternalRevision(
+                                    DesignStore.SCOPE, DesignStore.INSTANCE, entry.key(), entry.deleted()))
+                            .toList();
+                    if (!externals.isEmpty()) {
+                        stateStore.recordExternalRevisions(DESIGN_CURSOR, designRevision, externals);
+                    }
+                }
+            }
+            return stateStore.currentRevision();
+        }
+
+        @Override
+        public synchronized WorldStateAuthority.SyncSnapshot readSince(
+                long sinceRevision, String worldId, Set<String> scopes) throws IOException {
+            long latest = reconcile();
+            Set<String> identities = new LinkedHashSet<>();
+            identities.add(worldId);
+            if (scopes.contains(WorldStateAuthority.SCOPE_PAINFUL_BLOCKS)) {
+                identities.add(WorldStateAuthority.PAINFUL_BLOCKS_IDENTITY);
+            }
+            if (scopes.contains(WorldStateAuthority.SCOPE_DESIGN)) {
+                identities.add(DesignStore.INSTANCE);
+            }
+            List<DocumentStore.SyncEntry> rawEntries = stateStore.changesSince(
+                    sinceRevision, identities, scopes, WorldStateAuthority.MAX_DOCUMENT_CHARS);
+            List<WorldStateAuthority.Entry> filtered = new ArrayList<>(rawEntries.size());
+            for (DocumentStore.SyncEntry entry : rawEntries) {
+                String expectedIdentity = identityForScope(entry.scope(), worldId);
+                if (!expectedIdentity.equals(entry.identity())) {
+                    continue;
+                }
+                String payload = entry.payload();
+                if (WorldStateAuthority.SCOPE_DESIGN.equals(entry.scope()) && !entry.deleted() && payload == null) {
+                    // 设计图纸正文存在独立的 designs.sqlite 中，此处按统一索引键补读原文。
+                    payload = designStore.read(DesignStore.SCOPE, DesignStore.INSTANCE,
+                            entry.key(), DesignLimits.MAX_DRAWING_BYTES);
+                    if (payload == null) {
+                        continue;
+                    }
+                }
+                filtered.add(new WorldStateAuthority.Entry(
+                        entry.scope(), entry.key(), entry.revision(), entry.deleted(), payload));
+            }
+            return new WorldStateAuthority.SyncSnapshot(latest, filtered);
+        }
+
+        @Override
+        public synchronized long applyMutations(
+                String worldId, List<WorldStateAuthority.Mutation> mutations) throws IOException {
+            List<DocumentStore.SyncMutation> stateMutations = new ArrayList<>();
+            List<DocumentStore.SyncMutation> designMutations = new ArrayList<>();
+            for (WorldStateAuthority.Mutation mutation : mutations) {
+                String scope = mutation.scope();
+                String identity = identityForScope(scope, worldId);
+                DocumentStore.SyncMutation target = new DocumentStore.SyncMutation(
+                        scope, identity, mutation.key(), mutation.deleted(), mutation.payload());
+                if (WorldStateAuthority.SCOPE_DESIGN.equals(scope)) {
+                    designMutations.add(target);
+                } else {
+                    stateMutations.add(target);
+                }
+            }
+            if (!stateMutations.isEmpty()) {
+                stateStore.applyMutations(stateMutations, WorldStateAuthority.MAX_DOCUMENT_CHARS);
+            }
+            if (!designMutations.isEmpty()) {
+                designStore.applyMutations(designMutations, DesignLimits.MAX_DRAWING_BYTES);
+            }
+            return reconcile();
+        }
+
+        private static String identityForScope(String scope, String worldId) {
+            if (WorldStateAuthority.SCOPE_PAINFUL_BLOCKS.equals(scope)) {
+                return WorldStateAuthority.PAINFUL_BLOCKS_IDENTITY;
+            }
+            if (WorldStateAuthority.SCOPE_DESIGN.equals(scope)) {
+                return DesignStore.INSTANCE;
+            }
+            return worldId;
+        }
     }
 }

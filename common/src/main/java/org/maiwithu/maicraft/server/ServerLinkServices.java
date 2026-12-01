@@ -16,10 +16,12 @@ import net.minecraft.server.MinecraftServer;
 public final class ServerLinkServices {
     /**
      * 一台服务器的服务：方块归属记录、交互确认通道、这个存档的世界编号（写不进编号文件时为 null）、
-     * 世界生成往地上铺的实心方块（读不出来时为 null），以及角色账号名单（未挂入时为 null）。
+     * 世界生成往地上铺的实心方块（读不出来时为 null）、角色账号名单（未挂入时为 null），
+     * 以及本服共享的权威世界状态中枢（未挂入时为 null）。
      */
     private record Services(BlockOwnershipRecord ownership, ServerConfirmations confirmations, String worldId,
-                            List<String> generatedTerrain, CharacterAccounts accounts) {}
+                            List<String> generatedTerrain, CharacterAccounts accounts,
+                            WorldStateAuthority worldStateAuthority) {}
 
     private static final Map<MinecraftServer, Services> ATTACHED =
             Collections.synchronizedMap(new IdentityHashMap<>());
@@ -32,7 +34,17 @@ public final class ServerLinkServices {
                                       Supplier<ServerConfirmations> confirmations,
                                       Supplier<String> worldId,
                                       Supplier<List<String>> generatedTerrain) {
-        attachIfAbsent(server, ownership, confirmations, worldId, generatedTerrain, () -> null);
+        attachIfAbsent(server, ownership, confirmations, worldId, generatedTerrain, () -> null, () -> null);
+    }
+
+    /** 尚未登记时用给定的工厂创建并登记（不挂世界状态权威中枢的兼容重载）；同一服务器重复调用不重建。 */
+    public static void attachIfAbsent(MinecraftServer server,
+                                      Supplier<BlockOwnershipRecord> ownership,
+                                      Supplier<ServerConfirmations> confirmations,
+                                      Supplier<String> worldId,
+                                      Supplier<List<String>> generatedTerrain,
+                                      Supplier<CharacterAccounts> accounts) {
+        attachIfAbsent(server, ownership, confirmations, worldId, generatedTerrain, accounts, () -> null);
     }
 
     /** 尚未登记时用给定的工厂创建并登记；同一服务器重复调用不重建。 */
@@ -41,13 +53,17 @@ public final class ServerLinkServices {
                                       Supplier<ServerConfirmations> confirmations,
                                       Supplier<String> worldId,
                                       Supplier<List<String>> generatedTerrain,
-                                      Supplier<CharacterAccounts> accounts) {
+                                      Supplier<CharacterAccounts> accounts,
+                                      Supplier<WorldStateAuthority> worldStateAuthority) {
         ATTACHED.computeIfAbsent(server, ignored -> new Services(ownership.get(), confirmations.get(), worldId.get(),
-                generatedTerrain.get(), accounts.get()));
+                generatedTerrain.get(), accounts.get(), worldStateAuthority.get()));
     }
 
     public static void detach(MinecraftServer server) {
-        ATTACHED.remove(server);
+        Services removed = ATTACHED.remove(server);
+        if (removed != null && removed.worldStateAuthority() != null) {
+            removed.worldStateAuthority().clearAllStaged();
+        }
     }
 
     /** 该服务器的方块归属记录；尚未登记（第一个刻之前）返回 null，钩子直接放过。 */
@@ -78,5 +94,11 @@ public final class ServerLinkServices {
     public static CharacterAccounts characterAccounts(MinecraftServer server) {
         var services = ATTACHED.get(server);
         return services == null ? null : services.accounts();
+    }
+
+    /** 该服务器共享的世界状态权威中枢：同步操作与纯服务端角色共用同一份权威库；尚未登记时返回 null。 */
+    public static WorldStateAuthority worldStateAuthority(MinecraftServer server) {
+        var services = ATTACHED.get(server);
+        return services == null ? null : services.worldStateAuthority();
     }
 }

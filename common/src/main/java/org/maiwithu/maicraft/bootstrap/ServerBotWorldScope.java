@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
@@ -19,9 +20,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
+import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.machine.MachineAbilities;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
@@ -118,6 +121,7 @@ import org.maiwithu.maicraft.mcp.view.SelfBrief;
 import org.maiwithu.maicraft.mcp.view.SelfView;
 import org.maiwithu.maicraft.server.BlockOwnershipRecord;
 import org.maiwithu.maicraft.server.ServerLinkServices;
+import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
@@ -140,8 +144,11 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final ServerBotRoster roster;
     private final ServerBotHost host;
     private final SaveIdentity saveIdentity;
+    private final DocumentStore store;
+    private final Path designsFile;
     private final BlockScanService blockScans = new BlockScanService();
     private final WorldMemory memory;
+    private volatile Set<Block> painfulBlocks;
     private final RegionsSnapshot regions;
     private final OwnHomeSnapshot ownHome;
     private final StructureProtectionSnapshot structureProtection;
@@ -190,6 +197,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private long mainHandHeldSince;
     private long lastInteractionTick = Long.MIN_VALUE;
     private long respawns;
+    private long snapshotClockBoostMillis;
     private boolean enteredWorld;
     private boolean closed;
 
@@ -202,30 +210,28 @@ final class ServerBotWorldScope implements AutoCloseable {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(configDirectory, "configDirectory");
         Objects.requireNonNull(clock, "clock");
-
         Path stateDir = server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("maicraft");
-        DocumentStore store = documents != null ? documents
-                : new DocumentStore(stateDir.resolve(DocumentStore.FILE_NAME));
+        // 直接复用服务端挂接的权威文档库与设计图纸路径，确保服务端角色与真人客户端读写同一份权威存储。
+        this.store = resolveAuthorityStore(server, documents, stateDir);
+        this.designsFile = resolveAuthorityDesignsFile(server, stateDir);
         String worldKey = host.worldKey();
         this.saveIdentity = new SaveIdentity(worldKey, SaveIdentity.Source.WORLD_ID_FILE,
                 readLevelName(server), worldKey, stateDir, server.usesAuthentication());
-
         InstanceConfig instanceConfig = readInstanceConfigSafely(configDirectory);
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
         this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
         this.memory = new WorldMemory(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
+        this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
         this.regions = new RegionsSnapshot(memory);
         this.regions.refresh();
-        this.trusted = new TrustedPlayers(instanceConfig.trustedPlayers(),
-                name -> OnlinePlayers.idByName(server, name));
+        this.trusted = new TrustedPlayers(instanceConfig.trustedPlayers(), name -> OnlinePlayers.idByName(server, name));
         BuildingArchives buildingArchives = new BuildingArchives(store, worldKey);
         long nowMillis = System.currentTimeMillis();
         this.ownHome = new OwnHomeSnapshot(memory, buildingArchives, nowMillis);
         this.structureProtection = new StructureProtectionSnapshot(
                 buildingArchives, MachineAbilities.archivedMachines(store, worldKey), nowMillis);
-
         Supplier<PlayerContext> now = this::currentContext;
         this.protection = buildProtection(now);
         this.othersNotice = new OthersThingsNotice(protection, kinds::isNaturalLootContainer,
@@ -234,31 +240,23 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.campPitSight = buildCampPitSight(creatures);
         this.scene = new Scene(memory, kinds);
         this.facilitySight = new ClientNearbyBlocksSight(blockScans, this::observingContext, kinds, () -> false);
-        this.rareSightings = new ClientRareSightingWatch(blockScans, scene.seen(),
-                serverBlockOwnership(), memory, taskEvents);
+        this.rareSightings = new ClientRareSightingWatch(blockScans, scene.seen(), serverBlockOwnership(), memory, taskEvents);
         this.sceneRefresh = buildSceneRefresher(now);
-        this.keepInventory = KeepInventoryRule.forServer(
-                () -> server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
-
+        this.keepInventory = KeepInventoryRule.forServer(() -> server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
         this.reserved = buildReserved(store, worldKey);
         ItemsToKeep kept = reserved.plus(new ItemsInUse(LiveCarryReads.itemTags()));
         Interactions interactions = new Interactions(ServerBotAbilities.serverUseKeyProjection());
         ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(now);
         LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
-        Supplier<BlockBreaking> diggings = () -> new NativeBlockBreaking(
-                interactionSender, menuActions, digTools, othersNotice);
+        Supplier<BlockBreaking> diggings = () -> new NativeBlockBreaking(interactionSender, menuActions, digTools, othersNotice);
         ReadsFoodValues foods = PlayerViews.foods(now);
-        LiveCombatSenses combatSenses = new LiveCombatSenses(
-                combatMemory, foods, ModRangedWeapons.none(), () -> protection);
-
-        // 构造纯服务端真实寻路驱动（含下车保护），后续关闭作用域时必须同步释放其算路线程池。
+        LiveCombatSenses combatSenses = new LiveCombatSenses(combatMemory, foods, ModRangedWeapons.none(), () -> protection);
+        // 构造纯服务端真实寻路驱动（含下车保护与动态吃亏方块读端），后续关闭作用域时必须同步释放其算路线程池。
         this.navigation = new ServerBotNavigation(now, interactions, toMainhand, digTools, protection,
-                this::activeProtectedLandmarks, () -> kept, store);
+                this::activeProtectedLandmarks, () -> kept, this::painfulBlocks);
         ClientDropPickup dropPickup = new ClientDropPickup(now, navigation.walks(), dropConfirmations);
         this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
-        registerAbilities(now, kept, instanceConfig, interactions, toMainhand, diggings, digTools,
-                creatures, combatSenses);
-
+        registerAbilities(now, kept, instanceConfig, interactions, toMainhand, diggings, digTools, creatures, combatSenses);
         this.controlLoop = ServerBotSurvival.controlLoop(new ServerBotSurvival.Parts(
                 taskEvents, interactions, diggings, toMainhand, navigation.walks(), combatSenses,
                 dropPickup, memory, uuid -> trusted.includes(uuid.toString()), foods,
@@ -267,13 +265,22 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.publishingGoalRuns = buildGoalRunStore(store, worldKey, now);
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
         this.gameThread = new ServerBotGameThread();
-        this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal,
-                openChatJournalSafely(store, worldKey, clock));
+        this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, openChatJournalSafely(store, worldKey, clock));
         this.dispatcher = buildDispatcher(now);
-
         this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
         this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
         attachHostAndRosterHooks();
+    }
+
+    private static DocumentStore resolveAuthorityStore(MinecraftServer server, @Nullable DocumentStore provided, Path stateDir) {
+        if (provided != null) return provided;
+        DocumentStore shared = ServerStartup.authorityStateStore(server);
+        return shared != null ? shared : new DocumentStore(stateDir.resolve(DocumentStore.FILE_NAME));
+    }
+
+    private static Path resolveAuthorityDesignsFile(MinecraftServer server, Path stateDir) {
+        Path shared = ServerStartup.authorityDesignsFile(server);
+        return shared != null ? shared : stateDir.resolve(DesignStore.FILE_NAME);
     }
 
     private void registerAbilities(Supplier<PlayerContext> now,
@@ -367,24 +374,28 @@ final class ServerBotWorldScope implements AutoCloseable {
     }
 
     /** 返回供 {@link ServerBotToolRelay} 挂接的完整五工具分发器。 */
-    ToolDispatcher dispatcher() {
-        return dispatcher;
-    }
+    ToolDispatcher dispatcher() { return dispatcher; }
 
     /** 返回本服务端世界作用域已登记的能力注册表（供单测核对）。 */
-    AbilityRegistry abilities() {
-        return abilities;
-    }
+    AbilityRegistry abilities() { return abilities; }
 
     /** 返回本服务端世界作用域共享的游戏拒绝读端（动作栏提示与服务端系统消息）。 */
-    ClientGameRefusals refusals() {
-        return refusals;
-    }
+    ClientGameRefusals refusals() { return refusals; }
 
     /** 返回本服务端世界作用域共享的掉落物生成与拾取确认读端。 */
-    DropConfirmations dropConfirmations() {
-        return dropConfirmations;
-    }
+    DropConfirmations dropConfirmations() { return dropConfirmations; }
+
+    /** 返回本服务端世界作用域复用的权威设计图纸库路径。 */
+    Path designsFile() { return designsFile; }
+
+    /** 返回本服务端世界作用域共享的世界记忆实例（供交接与同步测试核对）。 */
+    WorldMemory memory() { return memory; }
+
+    /** 返回本服务端世界作用域共享的预留清单（供交接与同步测试核对）。 */
+    ReservedItems reserved() { return reserved; }
+
+    /** 返回本服务端世界作用域共享的吃过亏方块集合（零 Baritone 依赖，供交接与同步测试核对）。 */
+    Set<Block> painfulBlocks() { return painfulBlocks; }
 
     /** 每服务端刻结束调用：维护当刻角色上下文、刷新感知、排空 MCP 主线程请求、推进任务与镜像事件日志。 */
     void tickEnd(MinecraftServer currentServer) {
@@ -404,7 +415,7 @@ final class ServerBotWorldScope implements AutoCloseable {
             interactionSender.advance(ctx);
             menuActions.advance(ctx);
             blockScans.tick(bot.serverLevel());
-            long nowMillis = System.currentTimeMillis();
+            long nowMillis = System.currentTimeMillis() + snapshotClockBoostMillis;
             ownHome.refresh(nowMillis);
             structureProtection.refresh(nowMillis);
             regions.refresh();
@@ -464,6 +475,8 @@ final class ServerBotWorldScope implements AutoCloseable {
             interactionSender.revokeForBoundary("服务端角色重新上线");
             menuActions.revokeForBoundary("服务端角色重新上线");
             if (!enteredWorld) {
+                // 服务端角色唤醒上线前先重载权威库到内存缓存，使真人在线期间写入的新地标、档案、预留与吃亏方块立刻生效。
+                reloadSharedWorldState();
                 goals.enterWorld(memory, publishingGoalRuns);
                 enteredWorld = true;
             }
@@ -475,19 +488,21 @@ final class ServerBotWorldScope implements AutoCloseable {
         }
     }
 
+    /** 重载权威库中的世界记忆、预留、吃亏方块与保护快照，保证双端交接零失忆。 */
+    void reloadSharedWorldState() {
+        memory.reload();
+        reserved.reload();
+        painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
+        regions.refresh();
+        snapshotClockBoostMillis += OwnHomeSnapshot.REFRESH_MILLIS;
+        long boostedNow = System.currentTimeMillis() + snapshotClockBoostMillis;
+        ownHome.refresh(boostedNow);
+        structureProtection.refresh(boostedNow);
+    }
+
     private ServerBotPlayerContext createTickContext(ServerBotPlayer bot, long tick) {
-        return new ServerBotPlayerContext(
-                bot,
-                bot.serverLevel(),
-                sessionToken,
-                input,
-                interactionSender,
-                menuActions,
-                standingFacing,
-                mainHandHeldSince,
-                tick,
-                lastInteractionTick,
-                respawns,
+        return new ServerBotPlayerContext(bot, bot.serverLevel(), sessionToken, input, interactionSender,
+                menuActions, standingFacing, mainHandHeldSince, tick, lastInteractionTick, respawns,
                 claimedTick -> lastInteractionTick = claimedTick);
     }
 
@@ -511,10 +526,22 @@ final class ServerBotWorldScope implements AutoCloseable {
         menuActions.revokeForBoundary(reason);
         expireActiveContext();
         currentBot = null;
+        // 交接或休眠时先将世界记忆落盘并核对权威同步版本号，确保随后登录的真人客户端立刻拉到最新状态。
         memory.flush();
+        reconcileAuthoritySafely();
         journalSync.syncNow();
         taskEvents.wakeReaders();
         chatEvents.wakeReaders();
+    }
+
+    private void reconcileAuthoritySafely() {
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        if (authority == null) return;
+        try {
+            authority.currentRevision();
+        } catch (IOException failure) {
+            LOG.warn("交接落盘后核对权威世界状态版本号失败", failure);
+        }
     }
 
     private void expireActiveContext() {
@@ -565,26 +592,12 @@ final class ServerBotWorldScope implements AutoCloseable {
                 gameThread, false, server.getServerVersion(), LooksAfterReading.NONE);
         MenuView.Reads menuReads = new MenuView.Reads(
                 new ServerBotOpenScreenReads(now), ServerBotOpenScreenReads.noTradeMenu());
-        ObserveTool observe = new ObserveTool(
-                () -> scene,
-                () -> memory,
-                goals,
-                gameThread,
-                List::of,
-                () -> menuReads,
+        ObserveTool observe = new ObserveTool(() -> scene, () -> memory, goals, gameThread, List::of, () -> menuReads,
                 () -> reserved.list().stream()
                         .map(entry -> new SelfView.Reserved(entry.item(), entry.atLeast(), reserved.carriedFor(entry)))
                         .toList(),
-                LooksAfterReading.NONE,
-                this::selfIdentity,
-                this::afterDeath,
-                ObserveTool.Pictures.NONE,
-                () -> protection,
-                List::of,
-                List::of,
-                () -> null,
-                List::of,
-                localizedNames);
+                LooksAfterReading.NONE, this::selfIdentity, this::afterDeath, ObserveTool.Pictures.NONE,
+                () -> protection, List::of, List::of, () -> null, List::of, localizedNames);
         ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, LooksAfterReading.NONE, localizedNames);
         GoalTool goal = new GoalTool(goals, gameThread);
         EventsTool events = new EventsTool(taskEvents, chatEvents, goals, gameThread, () -> saveIdentity);

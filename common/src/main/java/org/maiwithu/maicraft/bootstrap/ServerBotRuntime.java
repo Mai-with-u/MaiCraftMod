@@ -80,7 +80,8 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
         String worldKey = resolveWorldKey(worldRoot, worldId);
-        DocumentStore documents = openDocumentsSafely(worldRoot);
+        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，与真人客户端同步读写同一权威库。
+        DocumentStore documents = resolveAuthorityDocuments(server, worldRoot);
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         ServerBotWorldScope scope = createWorldScopeSafely(
@@ -107,7 +108,8 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
         String worldKey = resolveWorldKey(worldRoot, worldId);
-        DocumentStore documents = openDocumentsSafely(worldRoot);
+        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，与真人客户端同步读写同一权威库。
+        DocumentStore documents = resolveAuthorityDocuments(server, worldRoot);
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         EmbeddedMcpService httpService = config.enabled()
@@ -225,6 +227,11 @@ public final class ServerBotRuntime implements AutoCloseable {
             LOG.error("读取服务端角色配置失败，跳过启动服务端角色 HTTP 服务（目录：{}）", configDirectory, failure);
             return ServerBotConfig.defaults();
         }
+    }
+
+    private static @Nullable DocumentStore resolveAuthorityDocuments(MinecraftServer server, Path worldRoot) {
+        DocumentStore shared = ServerStartup.authorityStateStore(server);
+        return shared != null ? shared : openDocumentsSafely(worldRoot);
     }
 
     private static @Nullable DocumentStore openDocumentsSafely(Path worldRoot) {
