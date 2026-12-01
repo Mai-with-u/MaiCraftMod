@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -20,10 +20,10 @@ import net.minecraft.core.Direction;
 public interface Ae2Grid {
 
     /** 这一格的设备读数；不是 AE2 的网格设备、没加载给空。 */
-    Optional<GridCell> cell(ClientLevel level, BlockPos at);
+    Optional<GridCell> cell(Level level, BlockPos at);
 
     /** 一格 ME 驱动器客户端同步到的十槽存储元件与指示灯状态；不是驱动器或没加载给空。 */
-    default Optional<DriveSlots> driveSlots(ClientLevel level, BlockPos at) {
+    default Optional<DriveSlots> driveSlots(Level level, BlockPos at) {
         return Optional.empty();
     }
 

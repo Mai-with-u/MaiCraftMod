@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.ae2;
 import java.util.List;
 import java.util.Objects;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -21,10 +21,10 @@ public interface Ae2Terminals {
      * 以 center 为中心、边长 2×radius+1 的方块范围里，已加载区块中装着 ME 终端的那些面。
      * 只读客户端已经有的方块实体，不加载新区块；ME 终端、合成终端、样板编码终端都算。
      */
-    List<Terminal> near(ClientLevel level, BlockPos center, int radius);
+    List<Terminal> near(Level level, BlockPos center, int radius);
 
     /** 这一格的这一面现在还装着 ME 终端没有；格子没加载算没有。到了跟前、点开之前用它核对记忆有没有过时。 */
-    boolean stillThere(ClientLevel level, BlockPos block, Direction side);
+    boolean stillThere(Level level, BlockPos block, Direction side);
 
     /**
      * 这件物品是不是无线终端（无线终端、无线合成终端，以及模组里照它做的同类），而且已经绑在一台无线访问点上。
@@ -43,7 +43,7 @@ public interface Ae2Terminals {
      * 以 center 为中心、边长 2×radius+1 的方块范围里，已加载区块中的无线访问点。
      * 只读客户端已经有的方块实体，不加载新区块；访问点是普通方块，不是线缆上的部件。
      */
-    default List<AccessPoint> accessPointsNear(ClientLevel level, BlockPos center, int radius) {
+    default List<AccessPoint> accessPointsNear(Level level, BlockPos center, int radius) {
         return List.of();
     }
 

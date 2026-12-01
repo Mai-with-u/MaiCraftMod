@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -47,30 +47,30 @@ final class NearbyTerminals {
     /** 身上（主背包、快捷栏、副手）第一件绑过访问点的无线终端的物品 ID；角色不在世界里或没带给空。 */
     Optional<String> carriedWireless() {
         PlayerContext player = services.context().get();
-        if (player == null || player.localPlayer() == null) return Optional.empty();
-        return compat.carriedWirelessTerminal(player.localPlayer());
+        if (player == null || player.player() == null) return Optional.empty();
+        return compat.carriedWirelessTerminal(player.player());
     }
 
     /** 身上第一件还没绑定访问点的无线终端的物品 ID：绑定动作的原料；角色不在世界里或都绑过了给空。 */
     Optional<String> carriedUnboundWireless() {
         PlayerContext player = services.context().get();
-        if (player == null || player.localPlayer() == null) return Optional.empty();
-        return compat.carriedUnboundWirelessTerminal(player.localPlayer());
+        if (player == null || player.player() == null) return Optional.empty();
+        return compat.carriedUnboundWirelessTerminal(player.player());
     }
 
     /** center 周围 radius 格里离 center 最近的一台无线访问点；已加载区块里没有给空。 */
     Optional<Ae2Terminals.AccessPoint> accessPointNear(BlockPos center, int radius) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
-        return compat.accessPointsNear(player.level(), center, radius).stream()
+        if (player == null || player.gameLevel() == null) return Optional.empty();
+        return compat.accessPointsNear(player.gameLevel(), center, radius).stream()
                 .min(Comparator.comparingDouble(point -> distance(center, point.block())));
     }
 
     /** 这一格现在还是不是一台无线访问点：绑定动作动手前核对，防着报价之后被拆。 */
     Optional<Ae2Terminals.AccessPoint> accessPointAt(BlockPos block) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
-        return compat.accessPointsNear(player.level(), block, 0).stream()
+        if (player == null || player.gameLevel() == null) return Optional.empty();
+        return compat.accessPointsNear(player.gameLevel(), block, 0).stream()
                 .filter(point -> point.block().equals(block))
                 .findFirst();
     }
@@ -81,8 +81,8 @@ final class NearbyTerminals {
      */
     List<TerminalChooser.Candidate> around(BlockPos center, int radius, Permissions permissions) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return List.of();
-        ClientLevel level = player.level();
+        if (player == null || player.gameLevel() == null) return List.of();
+        Level level = player.gameLevel();
         String dimension = dimensionOf(level);
         Instant now = clock.get();
         List<TerminalChooser.Candidate> candidates = new ArrayList<>();
@@ -99,8 +99,8 @@ final class NearbyTerminals {
      */
     Optional<Ae2Terminals.Terminal> stillUsable(BlockPos block, Direction side, Permissions permissions) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
-        ClientLevel level = player.level();
+        if (player == null || player.gameLevel() == null) return Optional.empty();
+        Level level = player.gameLevel();
         String dimension = dimensionOf(level);
         Optional<Ae2Terminals.Terminal> terminal = compat.terminalsNear(level, block, 0).stream()
                 .filter(found -> found.side() == side)
@@ -115,14 +115,14 @@ final class NearbyTerminals {
     /** 角色脚下那一格：存东西、腾地方在身边找装着的终端时从这里量远近；不在世界里为空。 */
     Optional<BlockPos> feet() {
         PlayerContext player = services.context().get();
-        return player == null || player.localPlayer() == null ? Optional.empty()
-                : Optional.of(player.localPlayer().blockPosition());
+        return player == null || player.player() == null ? Optional.empty()
+                : Optional.of(player.player().blockPosition());
     }
 
     /** 角色此刻所在的维度；不在世界里为空。 */
     Optional<String> dimension() {
         PlayerContext player = services.context().get();
-        return player == null || player.level() == null ? Optional.empty() : Optional.of(dimensionOf(player.level()));
+        return player == null || player.gameLevel() == null ? Optional.empty() : Optional.of(dimensionOf(player.gameLevel()));
     }
 
     /** 走到这台装着的终端前点开；走过去能动多少地形按这次任务的许可来。 */
@@ -136,7 +136,7 @@ final class NearbyTerminals {
     }
 
     // 能不能用：问保护判断里"存储能不能取用"那一条，自己或自家人放的才行，归属没问清的不用。
-    private boolean usable(ClientLevel level, String dimension, Ae2Terminals.Terminal terminal,
+    private boolean usable(Level level, String dimension, Ae2Terminals.Terminal terminal,
             Permissions permissions) {
         BlockPos block = terminal.block();
         String blockType = BuiltInRegistries.BLOCK.getKey(level.getBlockState(block).getBlock()).toString();
@@ -162,7 +162,7 @@ final class NearbyTerminals {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    private static String dimensionOf(ClientLevel level) {
+    private static String dimensionOf(Level level) {
         return level.dimension().location().toString();
     }
 
@@ -184,7 +184,7 @@ final class NearbyTerminals {
                     services.menuLayouts(), services.approach(), services.interactions(), services.context());
         }
 
-        @Override public boolean belongs(AbstractContainerMenu raw, ClientLevel level) {
+        @Override public boolean belongs(AbstractContainerMenu raw, Level level) {
             return compat.menuBelongsTo(raw, level, terminal.block(), terminal.side());
         }
 
@@ -210,7 +210,7 @@ final class NearbyTerminals {
                     services.interactions(), services.context());
         }
 
-        @Override public boolean belongs(AbstractContainerMenu raw, ClientLevel level) {
+        @Override public boolean belongs(AbstractContainerMenu raw, Level level) {
             return compat.wirelessMenu(raw);
         }
 

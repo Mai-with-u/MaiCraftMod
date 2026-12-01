@@ -52,7 +52,7 @@ class TerminalSession {
     // 此刻游戏里开着的原界面：读网络存货、下单换页的确认都对着它；角色不在世界里时为 null。
     // 离线测试换掉这里，对着替身的页核对。
     AbstractContainerMenu rawPage(PlayerContext player) {
-        return player == null || player.localPlayer() == null ? null : player.localPlayer().containerMenu;
+        return player == null || player.player() == null ? null : player.player().containerMenu;
     }
 
     // 点开并认下刚打开的界面；取货在它上面再加换页跟随与搬运执行。

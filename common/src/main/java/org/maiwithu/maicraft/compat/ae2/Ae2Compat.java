@@ -9,7 +9,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -141,9 +140,12 @@ public final class Ae2Compat extends CompatModule {
         this.transforms = Objects.requireNonNull(transforms, "transforms");
         this.inscribers = Objects.requireNonNull(inscribers, "inscribers");
         this.menuSlots = Objects.requireNonNull(menuSlots, "menuSlots");
-        this.machineReads = Objects.requireNonNull(machineReads, "machineReads");
-        this.partControl = Objects.requireNonNull(partControl, "partControl");
-        this.toolReads = Objects.requireNonNull(toolReads, "toolReads");
+        this.machineReads = Ae2ContextBindings.bindMachineReads(
+                Objects.requireNonNull(machineReads, "machineReads"), this::playerContext);
+        this.partControl = Ae2ContextBindings.bindPartControl(
+                Objects.requireNonNull(partControl, "partControl"), this::playerContext);
+        this.toolReads = Ae2ContextBindings.bindToolReads(
+                Objects.requireNonNull(toolReads, "toolReads"), this::playerContext);
         this.advancedReads = Objects.requireNonNull(advancedReads, "advancedReads");
         this.externalKeys = Objects.requireNonNull(externalKeys, "externalKeys");
         this.router = new Ae2DeviceOpsRouter(this, this.machineReads, this.partControl, this.advancedReads);
@@ -271,32 +273,32 @@ public final class Ae2Compat extends CompatModule {
     }
 
     /** 一格 ME 设备的读数；见 {@link Ae2Grid#cell}。 */
-    public Optional<Ae2Grid.GridCell> gridCell(ClientLevel level, BlockPos at) {
+    public Optional<Ae2Grid.GridCell> gridCell(Level level, BlockPos at) {
         return call("读 ME 设备", () -> grid.cell(level, at));
     }
 
     /** 一格 ME 驱动器客户端同步到的十槽元件与指示灯状态；见 {@link Ae2Grid#driveSlots}。 */
-    public Optional<Ae2Grid.DriveSlots> driveSlots(ClientLevel level, BlockPos at) {
+    public Optional<Ae2Grid.DriveSlots> driveSlots(Level level, BlockPos at) {
         return call("读 ME 驱动器的十个槽位", () -> grid.driveSlots(level, at));
     }
 
     /** 一格压印器的输出槽；见 {@link Ae2Inscribers#output}。 */
-    public Optional<List<MachineState.Shown>> inscriberOutput(ClientLevel level, BlockPos at) {
+    public Optional<List<MachineState.Shown>> inscriberOutput(Level level, BlockPos at) {
         return call("读压印器的输出槽", () -> inscribers.output(level, at));
     }
 
     /** 一格压印器的前三个投入工作格（顶模板、底模板、中间输入）；见 {@link Ae2Inscribers#inputs}。 */
-    public Optional<Ae2Inscribers.Inputs> inscriberInputs(ClientLevel level, BlockPos at) {
+    public Optional<Ae2Inscribers.Inputs> inscriberInputs(Level level, BlockPos at) {
         return call("读压印器的投入格", () -> inscribers.inputs(level, at));
     }
 
     /** 一格压印器客户端同步到的全部四个工作格（顶、底、中间、输出）物品与数量；见 {@link Ae2Inscribers#slots}。 */
-    public Optional<Ae2Inscribers.Slots> inscriberSlots(ClientLevel level, BlockPos at) {
+    public Optional<Ae2Inscribers.Slots> inscriberSlots(Level level, BlockPos at) {
         return call("读压印器的四个工作格", () -> inscribers.slots(level, at));
     }
 
     /** 读写端直接提供的附近压印器位置（供测试替身注入）；见 {@link Ae2Inscribers#near}。 */
-    public List<BlockPos> inscribersNear(ClientLevel level, BlockPos center, int radius) {
+    public List<BlockPos> inscribersNear(Level level, BlockPos center, int radius) {
         return call("找附近的压印器", () -> inscribers.near(level, center, radius));
     }
 
@@ -311,12 +313,12 @@ public final class Ae2Compat extends CompatModule {
     }
 
     /** 角色周围已加载区块里装着 ME 终端的面；见 {@link Ae2Terminals#near}。 */
-    public List<Ae2Terminals.Terminal> terminalsNear(ClientLevel level, BlockPos center, int radius) {
+    public List<Ae2Terminals.Terminal> terminalsNear(Level level, BlockPos center, int radius) {
         return call("找附近的 ME 终端", () -> terminals.near(level, center, radius));
     }
 
     /** 这一格这一面还装着 ME 终端没有；见 {@link Ae2Terminals#stillThere}。 */
-    public boolean terminalStillThere(ClientLevel level, BlockPos block, Direction side) {
+    public boolean terminalStillThere(Level level, BlockPos block, Direction side) {
         return call("核对 ME 终端还在不在", () -> terminals.stillThere(level, block, side));
     }
 
@@ -331,7 +333,7 @@ public final class Ae2Compat extends CompatModule {
     }
 
     /** 角色周围已加载区块里的无线访问点；见 {@link Ae2Terminals#accessPointsNear}。 */
-    public List<Ae2Terminals.AccessPoint> accessPointsNear(ClientLevel level, BlockPos center, int radius) {
+    public List<Ae2Terminals.AccessPoint> accessPointsNear(Level level, BlockPos center, int radius) {
         return call("找附近的无线访问点", () -> terminals.accessPointsNear(level, center, radius));
     }
 
@@ -391,7 +393,7 @@ public final class Ae2Compat extends CompatModule {
     }
 
     /** 点开的界面是不是这台终端的；见 {@link Ae2TerminalMenu#belongsTo}。 */
-    public boolean menuBelongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+    public boolean menuBelongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
         return call("核对点开的是不是这台 ME 终端", () -> menus.belongsTo(menu, level, block, side));
     }
 
@@ -450,73 +452,117 @@ public final class Ae2Compat extends CompatModule {
         run("把光标上的东西放回 ME 网络", () -> menus.putBack(menu));
     }
 
-    /** 打开着的样板供应器界面里放样板的格号；见 {@link Ae2Patterns#openPatternSlots}。 */
+    /** 打开着的样板供应器界面里放样板的格号；优先透传当前角色上下文。 */
     public Set<Integer> openPatternSlots() {
-        return call("认样板供应器的样板格", patterns::openPatternSlots);
+        Player player = currentPlayer();
+        return player != null
+                ? call("认样板供应器的样板格", () -> patterns.openPatternSlots(player))
+                : call("认样板供应器的样板格", patterns::openPatternSlots);
     }
 
     /** 一件样板主要产出的物品；见 {@link Ae2Patterns#patternOutput}。 */
-    public Optional<String> patternOutput(ItemStack stack, ClientLevel level) {
+    public Optional<String> patternOutput(ItemStack stack, Level level) {
         return call("解样板", () -> patterns.patternOutput(stack, level));
     }
 
-    /** 当前角色打开的界面是不是 AE2 菜单；见 {@link Ae2MenuSlots#isAe2MenuOpen}。 */
+    /** 当前角色打开的界面是不是 AE2 菜单；优先透传当前角色上下文。 */
     public boolean ae2MenuOpen() {
-        return call("检查 AE2 界面有没有打开", menuSlots::isAe2MenuOpen);
+        Player player = currentPlayer();
+        return player != null
+                ? call("检查 AE2 界面有没有打开", () -> menuSlots.isAe2MenuOpen(player))
+                : call("检查 AE2 界面有没有打开", menuSlots::isAe2MenuOpen);
     }
 
-    /** 当前打开的 AE2 菜单里某种槽位语义对应的槽位编号；见 {@link Ae2MenuSlots#slotsOf}。 */
+    /** 当前打开的 AE2 菜单里某种槽位语义对应的槽位编号；优先透传当前角色上下文。 */
     public List<Integer> menuSlotsOf(String semanticId) {
-        return call("按语义查 AE2 界面槽位", () -> menuSlots.slotsOf(semanticId));
+        Player player = currentPlayer();
+        return player != null
+                ? call("按语义查 AE2 界面槽位", () -> menuSlots.slotsOf(player, semanticId))
+                : call("按语义查 AE2 界面槽位", () -> menuSlots.slotsOf(semanticId));
     }
 
-    /** 发送 AE2 配置按钮包；见 {@link Ae2MenuSlots#sendConfigButton}。 */
+    /** 发送 AE2 配置按钮包；优先透传当前角色上下文（服务端直调权威包处理）。 */
     public boolean sendConfigButton(String settingName, boolean backwards) {
-        return call("切换 AE2 界面配置", () -> menuSlots.sendConfigButton(settingName, backwards));
+        Player player = currentPlayer();
+        return player != null
+                ? call("切换 AE2 界面配置", () -> menuSlots.sendConfigButton(player, settingName, backwards))
+                : call("切换 AE2 界面配置", () -> menuSlots.sendConfigButton(settingName, backwards));
     }
 
-    /** 给 AE2 幽灵过滤槽设过滤物品；见 {@link Ae2MenuSlots#sendSetFilter}。 */
+    /** 给 AE2 幽灵过滤槽设过滤物品；优先透传当前角色上下文。 */
     public boolean sendSetFilter(int slotIndex, ItemStack stack) {
-        return call("设置 AE2 过滤槽", () -> menuSlots.sendSetFilter(slotIndex, stack));
+        Player player = currentPlayer();
+        return player != null
+                ? call("设置 AE2 过滤槽", () -> menuSlots.sendSetFilter(player, slotIndex, stack))
+                : call("设置 AE2 过滤槽", () -> menuSlots.sendSetFilter(slotIndex, stack));
     }
 
-    /** 向当前打开的 AE2 菜单发送无参界面动作；见 {@link Ae2MenuSlots#sendNoArgAction}。 */
+    /** 向当前打开的 AE2 菜单发送无参界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuAction(String actionName) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendNoArgAction(actionName));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendNoArgAction(player, actionName))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendNoArgAction(actionName));
     }
 
-    /** 向当前打开的 AE2 菜单发送整数参数的界面动作；见 {@link Ae2MenuSlots#sendIntAction}。 */
+    /** 向当前打开的 AE2 菜单发送整数参数的界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuIntAction(String actionName, int value) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendIntAction(actionName, value));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendIntAction(player, actionName, value))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendIntAction(actionName, value));
     }
 
-    /** 向当前打开的 AE2 菜单发送长整型参数的界面动作；见 {@link Ae2MenuSlots#sendLongAction}。 */
+    /** 向当前打开的 AE2 菜单发送长整型参数的界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuLongAction(String actionName, long value) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendLongAction(actionName, value));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendLongAction(player, actionName, value))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendLongAction(actionName, value));
     }
 
-    /** 向当前打开的 AE2 菜单发送布尔参数的界面动作；见 {@link Ae2MenuSlots#sendBooleanAction}。 */
+    /** 向当前打开的 AE2 菜单发送布尔参数的界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuBooleanAction(String actionName, boolean value) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendBooleanAction(actionName, value));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendBooleanAction(player, actionName, value))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendBooleanAction(actionName, value));
     }
 
-    /** 向当前打开的 AE2 菜单发送字符串参数的界面动作；见 {@link Ae2MenuSlots#sendStringAction}。 */
+    /** 向当前打开的 AE2 菜单发送字符串参数的界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuStringAction(String actionName, String value) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendStringAction(actionName, value));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendStringAction(player, actionName, value))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendStringAction(actionName, value));
     }
 
-    /** 向当前打开的 AE2 菜单发送 JSON 载荷的界面动作；见 {@link Ae2MenuSlots#sendRawJsonAction}。 */
+    /** 向当前打开的 AE2 菜单发送 JSON 载荷的界面动作；优先透传当前角色上下文。 */
     public boolean sendMenuJsonAction(String actionName, String jsonPayload) {
-        return call("发送 AE2 界面动作", () -> menuSlots.sendRawJsonAction(actionName, jsonPayload));
+        Player player = currentPlayer();
+        return player != null
+                ? call("发送 AE2 界面动作", () -> menuSlots.sendRawJsonAction(player, actionName, jsonPayload))
+                : call("发送 AE2 界面动作", () -> menuSlots.sendRawJsonAction(actionName, jsonPayload));
     }
 
-    /** 切换到指定注册 ID 的 AE2 子界面；见 {@link Ae2MenuSlots#openSubMenu}。 */
+    /** 切换到指定注册 ID 的 AE2 子界面；优先透传当前角色上下文。 */
     public boolean openSubMenu(String menuTypeId) {
-        return call("打开 AE2 子界面", () -> menuSlots.openSubMenu(menuTypeId));
+        Player player = currentPlayer();
+        return player != null
+                ? call("打开 AE2 子界面", () -> menuSlots.openSubMenu(player, menuTypeId))
+                : call("打开 AE2 子界面", () -> menuSlots.openSubMenu(menuTypeId));
     }
 
-    /** 从当前 AE2 子界面返回上一级主界面；见 {@link Ae2MenuSlots#returnToParentMenu}。 */
+    /** 从当前 AE2 子界面返回上一级主界面；优先透传当前角色上下文。 */
     public boolean returnToParentMenu() {
-        return call("返回 AE2 上一级界面", menuSlots::returnToParentMenu);
+        Player player = currentPlayer();
+        return player != null
+                ? call("返回 AE2 上一级界面", () -> menuSlots.returnToParentMenu(player))
+                : call("返回 AE2 上一级界面", menuSlots::returnToParentMenu);
+    }
+
+    private Player currentPlayer() {
+        PlayerContext ctx = playerContext();
+        return ctx == null ? null : ctx.player();
     }
 }

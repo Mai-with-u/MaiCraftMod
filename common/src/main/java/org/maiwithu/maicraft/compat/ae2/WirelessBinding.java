@@ -119,7 +119,7 @@ public final class WirelessBinding implements Action {
         if (!(status instanceof ActionStatus.Done)) return status;
         menu = opening.opened().orElseThrow();
         PlayerContext player = services.context().get();
-        if (player == null || !compat.accessPointMenu(player.localPlayer().containerMenu)) {
+        if (player == null || !compat.accessPointMenu(player.player().containerMenu)) {
             return stopNow(Problem.of(Problem.Kind.TARGET_GONE,
                     "点开的不是 " + point.describe() + " 的界面", null));
         }
@@ -133,7 +133,7 @@ public final class WirelessBinding implements Action {
         if (player == null || menu.reading().isEmpty()) {
             return stopNow(Problem.of(Problem.Kind.TARGET_GONE, "访问点的界面刚打开就被关上了", null));
         }
-        AbstractContainerMenu raw = player.localPlayer().containerMenu;
+        AbstractContainerMenu raw = player.player().containerMenu;
         // 终端此刻在不在背包外：光标上拿着、或在绑定格与产出格里。这段时间报停不得，一关界面它就掉在脚边。
         terminalInMenu = !raw.getCarried().isEmpty() || slotsHoldItems(raw);
         // 正在等上一下点击的现场变化：先看生效没有，再看是不是一直没动静。
@@ -252,7 +252,7 @@ public final class WirelessBinding implements Action {
             stage = Stage.CLOSE;
             return ActionStatus.progressed();
         }
-        AbstractContainerMenu raw = player.localPlayer().containerMenu;
+        AbstractContainerMenu raw = player.player().containerMenu;
         Optional<Integer> held = recoverSlot(compat.bindingOutputSlot(raw), slotSnapshot(raw, compat.bindingOutputSlot(raw)),
                 compat.bindingInputSlot(raw), slotSnapshot(raw, compat.bindingInputSlot(raw)));
         if (held.isEmpty() || ++recoverWaited > RECOVER_TICKS) {
@@ -280,7 +280,7 @@ public final class WirelessBinding implements Action {
     private ActionStatus closeMenu(TickContext tick) {
         if (closing == null) {
             PlayerContext player = services.context().get();
-            if (player != null && menu.reading().isPresent() && slotsHoldItems(player.localPlayer().containerMenu)) {
+            if (player != null && menu.reading().isPresent() && slotsHoldItems(player.player().containerMenu)) {
                 droppedAtFeet = true;
             }
             terminalInMenu = false;
@@ -297,7 +297,7 @@ public final class WirelessBinding implements Action {
         doing = "按身上的物品核对绑定落上没有";
         PlayerContext player = services.context().get();
         if (player == null) return stopNow(Problem.of(Problem.Kind.STUCK, "角色不在世界里，核对不了绑定", null));
-        if (compat.carriedWirelessTerminal(player.localPlayer()).filter(terminalItemId::equals).isEmpty()) {
+        if (compat.carriedWirelessTerminal(player.player()).filter(terminalItemId::equals).isEmpty()) {
             return stopNow(Problem.of(Problem.Kind.STUCK, "绑定做完了，身上却没有绑好访问点的"
                     + terminalItemId + "，核对不上", null));
         }
@@ -337,7 +337,7 @@ public final class WirelessBinding implements Action {
         opening.pause();
         if (menu != null) {
             PlayerContext player = services.context().get();
-            if (player != null && menu.reading().isPresent() && slotsHoldItems(player.localPlayer().containerMenu)) {
+            if (player != null && menu.reading().isPresent() && slotsHoldItems(player.player().containerMenu)) {
                 droppedAtFeet = true;
             }
             menu.abandon();

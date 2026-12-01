@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,7 +30,7 @@ public interface Ae2DeviceOps {
      * 这种设备的连接口与换物面覆盖（如充能器非正面五面、水晶催生器前后两面、量子环非四角四面）；
      * 返回空时走通用六面联网或单机默认规则。
      */
-    default Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    default Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         return Optional.empty();
     }
 
@@ -38,17 +38,17 @@ public interface Ae2DeviceOps {
      * 这一格设备的完整客户端状态覆盖；返回空时由通用 ME 网格读数组装基础状态，再并入
      * {@link #extraReadings} 与 {@link #extraShown}。
      */
-    default Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    default Optional<MachineState> state(BlockPos pos, Level level) {
         return Optional.empty();
     }
 
     /** 在通用 ME 网格读数之外补充的键值对读数（值只用 Long、Double、Boolean、String）。 */
-    default Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    default Map<String, Object> extraReadings(BlockPos pos, Level level) {
         return Map.of();
     }
 
     /** 在通用读数之外补充展示的槽内或表面物品；没有时为空列表。 */
-    default List<MachineState.Shown> extraShown(BlockPos pos, ClientLevel level) {
+    default List<MachineState.Shown> extraShown(BlockPos pos, Level level) {
         return List.of();
     }
 
@@ -73,7 +73,7 @@ public interface Ae2DeviceOps {
     }
 
     /** 这种设备站在外面能看到的出口展示物；没有时为空列表。 */
-    default List<MachineState.Shown> output(BlockPos pos, ClientLevel level) {
+    default List<MachineState.Shown> output(BlockPos pos, Level level) {
         return List.of();
     }
 }

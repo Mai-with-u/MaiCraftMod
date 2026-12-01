@@ -75,7 +75,7 @@ public final class Ae2TerminalSource implements ItemSource {
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) {
+        if (player == null || player.gameLevel() == null) {
             return new SourceQuote.Unavailable(describe(), "角色不在世界里，找不了终端");
         }
         int radius = context.radiusBlocks() == null ? SEARCH_RADIUS_BLOCKS : context.radiusBlocks();
@@ -174,7 +174,7 @@ public final class Ae2TerminalSource implements ItemSource {
     // 身上的无线终端这五分钟没开过、或上次存货没看全：打开看一眼，好让几种做法分出先后。
     @Override public Optional<Action> look(ItemRequest request, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
+        if (player == null || player.gameLevel() == null) return Optional.empty();
         Optional<String> wireless = terminals.carriedWireless();
         if (wireless.isEmpty()) return Optional.empty();
         Optional<SeenNetworkStock.Sighting> lastTime = seen.lastSeenWireless(clock.get());
@@ -184,7 +184,7 @@ public final class Ae2TerminalSource implements ItemSource {
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
+        if (player == null || player.gameLevel() == null) return Optional.empty();
         // 报的是身上的无线终端：动手前再看一眼它还在身上，就拿出来打开。
         if (offer.hint().startsWith(WIRELESS_HINT)) {
             String itemId = offer.hint().substring(WIRELESS_HINT.length());
@@ -199,7 +199,7 @@ public final class Ae2TerminalSource implements ItemSource {
                             .flatMap(point -> takes.pairAndTake(point, id, request,
                                     context.permissions(), context.records())));
         }
-        String dimension = player.level().dimension().location().toString();
+        String dimension = player.gameLevel().dimension().location().toString();
         TerminalAt at = TerminalAt.parse(offer.hint());
         // 到了动手时终端可能已经被拆、换了部件（忘掉它的记录），或刚问清是别人放的：交回空让引擎换路。
         return terminals.stillUsable(at.block(), at.side(), context.permissions())

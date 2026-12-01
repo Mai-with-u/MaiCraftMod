@@ -87,7 +87,7 @@ class TakeSession extends TerminalSession {
     private boolean craftPage(AbstractContainerMenu from, AbstractContainerMenu to) {
         PlayerContext player = services.context().get();
         return compat().craftAmountMenu(to) || compat().craftPlanPage(to).isPresent()
-                || (player != null && access().belongs(to, player.level()));
+                || (player != null && access().belongs(to, player.gameLevel()));
     }
 
     // 在此刻那一页上发模组的包：经已打开的界面发（它跟着下单那几页换绑），和取货同一条就绪规矩——

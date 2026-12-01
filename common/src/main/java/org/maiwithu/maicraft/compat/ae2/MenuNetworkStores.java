@@ -9,8 +9,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -75,8 +75,8 @@ public final class MenuNetworkStores implements NetworkStorage {
 
     private TerminalPresence checkInLoadedLevel(String dimension, BlockPos block, Direction side) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return TerminalPresence.UNCHECKED;
-        ClientLevel level = player.level();
+        if (player == null || player.gameLevel() == null) return TerminalPresence.UNCHECKED;
+        Level level = player.gameLevel();
         if (!level.dimension().location().toString().equals(dimension) || !level.isLoaded(block)) {
             return TerminalPresence.UNCHECKED;
         }
@@ -131,11 +131,11 @@ public final class MenuNetworkStores implements NetworkStorage {
     @Override public Optional<AABB> terminalPanelAt(BlockPos cell, Direction preferredSide) {
         if (cell == null) return Optional.empty();
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null || !player.level().isLoaded(cell)) {
+        if (player == null || player.gameLevel() == null || !player.gameLevel().isLoaded(cell)) {
             return Optional.empty();
         }
-        Vec3 eyePos = player.localPlayer() == null ? null : player.localPlayer().getEyePosition();
-        return choosePanelTerminal(compat.terminalsNear(player.level(), cell, 0), cell, preferredSide, eyePos)
+        Vec3 eyePos = player.player() == null ? null : player.player().getEyePosition();
+        return choosePanelTerminal(compat.terminalsNear(player.gameLevel(), cell, 0), cell, preferredSide, eyePos)
                 .map(Ae2Terminals.Terminal::panel);
     }
 
@@ -161,10 +161,10 @@ public final class MenuNetworkStores implements NetworkStorage {
 
     @Override public Optional<TerminalLook> openTerminalLook(BlockPos clickedCell, Direction clickedFace) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        LocalPlayer player = current.localPlayer();
+        Player player = current.player();
         AbstractContainerMenu opened = player.containerMenu;
         if (opened == null || opened == player.inventoryMenu) {
             return Optional.empty();
@@ -176,7 +176,7 @@ public final class MenuNetworkStores implements NetworkStorage {
                     channel, () -> currentRawMenu(), compat,
                     (linked, stock, complete) -> seen.sawWireless(wirelessId, linked, stock, clock.get(), complete)));
         }
-        ClientLevel level = current.level();
+        Level level = current.gameLevel();
         if (clickedCell == null || !level.isLoaded(clickedCell)) {
             return Optional.empty();
         }
@@ -192,7 +192,7 @@ public final class MenuNetworkStores implements NetworkStorage {
                 (linked, stock, complete) -> seen.saw(dimension, terminal, linked, stock, clock.get(), complete)));
     }
 
-    private Optional<Ae2Terminals.Terminal> matchingPlacedTerminal(ClientLevel level, AbstractContainerMenu raw,
+    private Optional<Ae2Terminals.Terminal> matchingPlacedTerminal(Level level, AbstractContainerMenu raw,
             BlockPos clickedCell, Direction clickedFace) {
         List<Ae2Terminals.Terminal> belonging = compat.terminalsNear(level, clickedCell, 0).stream()
                 .filter(terminal -> terminal.block().equals(clickedCell))
@@ -208,7 +208,7 @@ public final class MenuNetworkStores implements NetworkStorage {
         return Optional.of(belonging.getFirst());
     }
 
-    private String resolveWirelessItemId(LocalPlayer player) {
+    private String resolveWirelessItemId(Player player) {
         ItemStack mainHand = player.getMainHandItem();
         if (!mainHand.isEmpty() && compat.wirelessTerminal(mainHand)) {
             return BuiltInRegistries.ITEM.getKey(mainHand.getItem()).toString();
@@ -218,7 +218,7 @@ public final class MenuNetworkStores implements NetworkStorage {
 
     private AbstractContainerMenu currentRawMenu() {
         PlayerContext current = services.context().get();
-        return current == null || current.localPlayer() == null ? null : current.localPlayer().containerMenu;
+        return current == null || current.player() == null ? null : current.player().containerMenu;
     }
 
     /** 挑终端的结果：挑到了 access 不为空；挑不到 reason 写明身上和附近各是什么情况。 */

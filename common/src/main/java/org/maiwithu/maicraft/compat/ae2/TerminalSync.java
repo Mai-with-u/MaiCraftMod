@@ -69,7 +69,7 @@ final class TerminalSync {
         if (session.reading().isEmpty()) {
             return new TerminalTurn.FinishNow(Problem.of(Problem.Kind.TARGET_GONE, "终端界面刚打开就被关上了", null));
         }
-        if (!session.access().belongs(raw, player.level())) {
+        if (!session.access().belongs(raw, player.gameLevel())) {
             return new TerminalTurn.WrapUp(Problem.of(Problem.Kind.TARGET_GONE,
                     "点开的不是 " + session.access().describe() + " 的界面", null), false);
         }

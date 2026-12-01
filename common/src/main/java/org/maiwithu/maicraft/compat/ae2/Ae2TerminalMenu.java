@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 public interface Ae2TerminalMenu {
 
     /** 这份界面是不是装在这一格这一面的那台 ME 终端打开的；点开之后先核对，免得在别的界面上点。 */
-    boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side);
+    boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side);
 
     /**
      * 这份界面是不是身上的无线终端打开的（背后是拿在手里的那件物品，不是装在线缆上的面板）。

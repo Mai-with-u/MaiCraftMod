@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -58,7 +58,7 @@ public final class Ae2LandingMaterials implements LandingMaterials {
 
     // 身上第一件绑过访问点的无线终端：和取货、存东西问同一处。
     private String carriedTerminal(PlayerContext context) {
-        LocalPlayer player = context.localPlayer();
+        Player player = context.player();
         return player == null ? null : compat.carriedWirelessTerminal(player).orElse(null);
     }
 }

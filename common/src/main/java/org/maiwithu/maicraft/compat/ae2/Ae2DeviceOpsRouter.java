@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -129,29 +129,29 @@ final class Ae2DeviceOpsRouter {
         }
 
         @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at,
-                ClientLevel level) {
+                Level level) {
             Optional<List<ExchangePoint>> first = primary.exchangePoints(state, at, level);
             return first.isPresent() ? first : secondary.exchangePoints(state, at, level);
         }
 
-        @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+        @Override public Optional<MachineState> state(BlockPos pos, Level level) {
             Optional<MachineState> first = primary.state(pos, level);
             return first.isPresent() ? first : secondary.state(pos, level);
         }
 
-        @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+        @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
             Map<String, Object> merged = new LinkedHashMap<>(primary.extraReadings(pos, level));
             merged.putAll(secondary.extraReadings(pos, level));
             return Map.copyOf(merged);
         }
 
-        @Override public List<MachineState.Shown> extraShown(BlockPos pos, ClientLevel level) {
+        @Override public List<MachineState.Shown> extraShown(BlockPos pos, Level level) {
             List<MachineState.Shown> merged = new ArrayList<>(primary.extraShown(pos, level));
             merged.addAll(secondary.extraShown(pos, level));
             return List.copyOf(merged);
         }
 
-        @Override public List<MachineState.Shown> output(BlockPos pos, ClientLevel level) {
+        @Override public List<MachineState.Shown> output(BlockPos pos, Level level) {
             List<MachineState.Shown> merged = new ArrayList<>(primary.output(pos, level));
             merged.addAll(secondary.output(pos, level));
             return List.copyOf(merged);
