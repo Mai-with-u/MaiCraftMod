@@ -59,9 +59,9 @@ public final class LiveDarkView implements DarknessNeed.ReadsDarkness {
                 : skyEye.isEmpty() ? skyFeet
                 : OptionalInt.of(Math.max(skyFeet.getAsInt(), skyEye.getAsInt()));
         // 林下：不算树叶的地表落在脚下或脚这一层，头顶就只有树叶（或什么都没有），不是洞里也不是屋里。
-        // 客户端只同步了含树叶的高度图，"忽略树叶"那张一直是空的（整列读成世界最底层）；从同步的那张往下补读。
-        boolean onlyLeaves = player.level() != null
-                && ClientSurfaceHeight.motionBlockingNoLeaves(player.level(), feet.getX(), feet.getZ()) <= feet.getY();
+        // 客户端只同步了含树叶的高度图，从同步的那张往下补读；经双端通用世界入口读取，服务端角色同样可用。
+        boolean onlyLeaves = player.gameLevel() != null
+                && ClientSurfaceHeight.motionBlockingNoLeaves(player.gameLevel(), feet.getX(), feet.getZ()) <= feet.getY();
         ItemStack offhand = player.player().getOffhandItem();
         int offhandTorches = offhand.is(Items.TORCH) ? offhand.getCount() : 0;
         return new DarknessNeed.DarknessFacts(OptionalInt.of(darkest),

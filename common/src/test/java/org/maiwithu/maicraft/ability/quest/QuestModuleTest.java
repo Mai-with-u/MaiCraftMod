@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
+import org.maiwithu.maicraft.kernel.ability.RuntimeSide;
 import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
@@ -400,6 +401,7 @@ class QuestModuleTest {
     @Test
     void specNeedsFtbQuestsAndNoTarget() {
         assertEquals("maicraft:quest", ability.spec().id());
+        assertEquals(RuntimeSide.BOTH, ability.spec().runtimeSide(), "任务书已接入服务端直读与执行，双端均可登记");
         assertTrue(ability.spec().targets().isEmpty(), "任务书不在世界里，不接受目标对象");
         assertTrue(ability.spec().requiredMods().stream().anyMatch(mod -> mod.modId().equals("ftbquests")));
         assertTrue(ability.spec().doc().load().contains("lookup"), ability.spec().doc().load());

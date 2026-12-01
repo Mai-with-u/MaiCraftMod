@@ -26,8 +26,13 @@ public final class LiveClicks implements ConstructionSeams.Clicks {
     private final HoldsSneak sneak;
 
     public LiveClicks(Interactions interactions, InputDriver inputs, Supplier<PlayerContext> context) {
+        this(interactions, inputs == null ? null : new LiveHoldsSneak(inputs, Objects.requireNonNull(context, "context")));
+    }
+
+    /** 双端构造：直接接收按住潜行接缝，纯服务端模式无需经客户端输入驱动即可在施工点击时潜行。 */
+    public LiveClicks(Interactions interactions, HoldsSneak sneak) {
         this.interactions = Objects.requireNonNull(interactions, "interactions");
-        this.sneak = inputs == null ? null : new LiveHoldsSneak(inputs, Objects.requireNonNull(context, "context"));
+        this.sneak = sneak;
     }
 
     @Override public Click place(PlannedCell cell, PlacementPrediction.Placement placement, boolean sneak, PlacementConfirmation confirmation) {

@@ -45,6 +45,13 @@ public final class ServerOperationRegistry {
         return operations.containsKey(operation) && policy.test(player, operation);
     }
 
+    /** 判断指定操作是否已登记、为只读（非修改型）且对当前玩家开放；进程内直通读端调用前先按此核验。 */
+    public boolean readOnlyAllowed(ServerPlayer player, String operationId) {
+        if (player == null || operationId == null || operationId.isBlank()) return false;
+        Operation operation = operations.get(operationId);
+        return operation != null && !operation.feature().mutating() && policy.test(player, operationId);
+    }
+
     List<ServerFeature> features(ServerPlayer player) {
         return operations.values().stream().map(operation -> {
             var feature = operation.feature();
@@ -53,7 +60,8 @@ public final class ServerOperationRegistry {
         }).toList();
     }
 
-    JsonObject execute(ServerPlayer player, String operationId, JsonObject body) {
+    /** 在服务端主线程上同步执行指定操作：核对已登记与策略后调用对应处理器并返回结果。 */
+    public JsonObject execute(ServerPlayer player, String operationId, JsonObject body) {
         if (!player.serverLevel().getServer().isSameThread())
             throw new IllegalStateException("Server operation requires the game thread");
         Operation operation = operations.get(operationId);

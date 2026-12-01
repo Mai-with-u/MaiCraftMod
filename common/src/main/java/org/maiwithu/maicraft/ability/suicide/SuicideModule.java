@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongFunction;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
@@ -87,11 +90,24 @@ public final class SuicideModule implements AbilityModule {
     public static SuicideModule live(Supplier<PlayerContext> context, WalkTo walks, Interactions interactions,
             ClientMovesToMainhand toMainhand, GearChanges gear, ReadsEffects effects, Protection protection,
             PermissionCheck permission, ChatChannel chat, KeepInventoryRule keepInventory) {
+        Objects.requireNonNull(chat, "chat");
+        return live(context, walks, interactions, toMainhand, gear, effects, protection, permission,
+                chat::send, chat::mark, chat::shownSince, keepInventory);
+    }
+
+    /**
+     * 双端生产入口：命令树读双端 {@link ClientCommandTree}，发命令与读反馈由调用方注入，
+     * 供客户端聊天通道与纯服务端聊天收发共用，保持纯服务端零客户端通道依赖。
+     */
+    public static SuicideModule live(Supplier<PlayerContext> context, WalkTo walks, Interactions interactions,
+            ClientMovesToMainhand toMainhand, GearChanges gear, ReadsEffects effects, Protection protection,
+            PermissionCheck permission, Predicate<String> sendCommand, LongSupplier chatMark,
+            LongFunction<List<String>> shownSince, KeepInventoryRule keepInventory) {
         LiveSuicidePlayer player = new LiveSuicidePlayer(context, keepInventory, effects);
         return new SuicideModule(player,
                 permissions -> new LiveSuicideWorld(context, protection, permission, permissions),
                 new LiveSuicideMoves(context, walks, interactions, toMainhand), gear,
-                new LiveDeathCommands(context, new ClientCommandTree(), chat));
+                new LiveDeathCommands(context, new ClientCommandTree(), sendCommand, chatMark, shownSince));
     }
 
     @Override public AbilitySpec spec() {

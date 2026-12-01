@@ -69,8 +69,8 @@ public final class QuestModule implements AbilityModule {
                 Set.of(RequiredMod.of(REQUIRED_MOD)),
                 List.of(),
                 Listing.LISTED,
-                // FTB 任务书依赖客户端任务书同步数据与客户端侧操作，纯服务端模式自动跳过登记。
-                RuntimeSide.CLIENT_ONLY);
+                // 客户端走客户端同步任务书与发包，纯服务端直读服务端权威任务书与队伍进度，双端均可运行。
+                RuntimeSide.BOTH);
     }
 
     @Override

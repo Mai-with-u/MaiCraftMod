@@ -34,11 +34,11 @@ final class VehicleWiring {
     /** 组装载具与驾驶载具：联动登记的组装、驾驶、读载具办法，观察编号 s# 从场景的编号表换成结构身份。 */
     static void registerVehicles(AbilityRegistry registry, AbilityCatalog.Deps deps, PlayerServices services) {
         Supplier<BlockPos> feet = () -> deps.character().context().get() == null
-                || deps.character().context().get().localPlayer() == null
-                ? BlockPos.ZERO : deps.character().context().get().localPlayer().blockPosition();
+                || deps.character().context().get().player() == null
+                ? BlockPos.ZERO : deps.character().context().get().player().blockPosition();
         Supplier<String> dimension = () -> deps.character().context().get() == null
-                || deps.character().context().get().level() == null
-                ? "" : deps.character().context().get().level().dimension().location().toString();
+                || deps.character().context().get().gameLevel() == null
+                ? "" : deps.character().context().get().gameLevel().dimension().location().toString();
         // 组装载具：物理组装器拉一次杆组装或拆回。
         // 档案跟着走：拆回记到世界里组装器那一格（按维度分），再组装跟到新结构，新结构的 s# 从同一张编号表反查。
         // 组装器落在某份机器档案里时拉杆前先补胶：档案从机器能力的同一个库里读，还缺哪几框、谁来粘问联动的机器类型。

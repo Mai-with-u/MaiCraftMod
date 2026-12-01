@@ -285,7 +285,7 @@ final class AcquisitionWiring {
         for (BlockApplications applications : deps.compat().blockApplications()) {
             built.add(new BlockApplicationSource(applications, () -> {
                 var current = deps.character().context().get();
-                return current == null ? null : current.level();
+                return current == null ? null : current.gameLevel();
             }, deps.character().backpack(), deps.character().offhand(), deps.items().itemTags(), innerNeeds,
                     permission, blockTransforms));
         }

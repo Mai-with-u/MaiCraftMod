@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.player;
 
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -9,19 +13,32 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 给寻路等移动算法用的简短按键入口：朝前走、跳一下、看向一个点。
  *
- * <p>它把同一游戏刻的几个要求合成一组输入再交给 {@link PlayerInput}；每次都从
- * {@link PlayerControlBoundary} 重新取当前上下文，避免换维度后还操作旧对象。
+ * <p>它把同一游戏刻的几个要求合成一组输入再交给 {@link PlayerInput}；每次都从当前上下文供给者
+ * 重新取当刻角色上下文，避免换维度后还操作旧对象。双端通用：客户端经控制权边界接入，
+ * 纯服务端直接传入活动上下文与兜底输入，且仅客户端兜底分支惰性隔离，专用服不会加载客户端单例。
  * 真正的控制权检查和输入写入在 {@link PlayerInput}；挖掘与右键动作不由此类管理。
  */
 public final class InputDriver {
-    private final PlayerControlBoundary boundary;
+    private final Supplier<Optional<PlayerContext>> activeContexts;
+    private final PlayerInput fallbackInput;
+    private final boolean checkClientLocalPlayer;
     // 同一刻的多次要求叠加成一组按键；进入新的一刻先从全松键开始。
     private long commandTick = Long.MIN_VALUE;
     private TickCommand accumulating;
 
     /** 从边界取上下文，而不是自己保存：玩家对象与控制权每刻都可能换。 */
     public InputDriver(PlayerControlBoundary boundary) {
-        this.boundary = boundary;
+        Objects.requireNonNull(boundary, "boundary");
+        this.activeContexts = boundary::activeContext;
+        this.fallbackInput = boundary.input();
+        this.checkClientLocalPlayer = true;
+    }
+
+    /** 双端构造：由调用方供给当刻角色上下文与刻间兜底输入，专用服务端安全使用且不触碰客户端单例。 */
+    public InputDriver(Supplier<Optional<PlayerContext>> activeContexts, PlayerInput fallbackInput) {
+        this.activeContexts = Objects.requireNonNull(activeContexts, "activeContexts");
+        this.fallbackInput = fallbackInput;
+        this.checkClientLocalPlayer = false;
     }
 
     // 朝目标的水平方向转头并按前进；这里不寻路，也不检查前面能否通过。
@@ -84,9 +101,10 @@ public final class InputDriver {
     public void halt(Player player) {
         // 取消请求可能到达于两个角色刻之间。松开已有的输入不需要本刻的交互机会；
         // 若强制要求完整上下文，普通取消会抛错并误报移动效果不确定。
-        if (boundary.activeContext().isEmpty()) {
-            if (Minecraft.getInstance().player == player && boundary.input().automationOwnsControls()) {
-                boundary.input().releaseAll();
+        if (activeContexts.get().isEmpty()) {
+            if (fallbackInput != null && fallbackInput.automationOwnsControls()
+                    && (!checkClientLocalPlayer || ClientOnly.isLocalPlayer(player))) {
+                fallbackInput.releaseAll();
             }
             return;
         }
@@ -140,7 +158,7 @@ public final class InputDriver {
 
     private PlayerContext context(Player player) {
         // 经双端角色入口核对是否为本刻控制中的同一具角色，避免旧玩家对象写入当刻输入。
-        return boundary.activeContext()
+        return activeContexts.get()
                 .filter(context -> context.player() == player)
                 .filter(context -> context.input().automationOwnsControls())
                 .orElse(null);
@@ -183,6 +201,15 @@ public final class InputDriver {
             } else {
                 context.input().applyMovement(movement, context.gameTick());
             }
+        }
+    }
+
+    /** 仅客户端侧的本地玩家兜底校验：惰性隔离 Minecraft 单例，防止专用服务端加载客户端类。 */
+    private static final class ClientOnly {
+        private ClientOnly() {}
+
+        private static boolean isLocalPlayer(Player player) {
+            return Minecraft.getInstance().player == player;
         }
     }
 }
