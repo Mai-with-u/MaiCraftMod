@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.bootstrap;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,6 +57,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
+import org.maiwithu.maicraft.behavior.acquire.trade.ClientTradeMenuReads;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.construction.AnchorResolver;
@@ -78,11 +80,13 @@ import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
+import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientGearChanges;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
+import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
@@ -92,6 +96,8 @@ import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.SeenCreatures;
+import org.maiwithu.maicraft.behavior.perception.looking.LooksAfterReading;
+import org.maiwithu.maicraft.behavior.perception.looking.LooksForPicture;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
@@ -108,15 +114,30 @@ import org.maiwithu.maicraft.game.player.ClientFishingHookFacts;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ClientCommandTree;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
+import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
+import org.maiwithu.maicraft.kernel.event.ChatEventLog;
+import org.maiwithu.maicraft.kernel.event.TaskEventLog;
+import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.mcp.tool.EventsTool;
+import org.maiwithu.maicraft.mcp.tool.ExecuteTool;
+import org.maiwithu.maicraft.mcp.tool.GameThread;
+import org.maiwithu.maicraft.mcp.tool.GoalTool;
+import org.maiwithu.maicraft.mcp.tool.LookupTool;
+import org.maiwithu.maicraft.mcp.tool.ObserveTool;
+import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
+import org.maiwithu.maicraft.mcp.view.MenuView;
+import org.maiwithu.maicraft.mcp.view.SelfView;
 
 /**
  * 纯服务端建造、采集、整理、附魔、钓鱼、用东西、照明、寻死、机器、载具、对话联动与任务书能力的接线：
@@ -379,6 +400,53 @@ final class ServerBotWorkWiring {
                 deps.compat().vehicleReaders(deps.playerServices()), controls,
                 new SceneSeenTargets(deps::scene), id -> deps.scene().seen().structureOf(id),
                 deps.memory(), feet, deps.compat().flightStabilizers(deps.playerServices())));
+    }
+
+    /** 组装纯服务端五工具 MCP 分发器：对齐观察视图（随身背包、网络快照、菜单布局、交易报价与建筑档案）与查资料。 */
+    static ToolDispatcher buildDispatcher(
+            Supplier<PlayerContext> now, AbilityRegistry abilities, CompatRegistry compat,
+            Scene scene, WorldMemory memory, BuildingArchives buildingArchives, FacilityKinds kinds,
+            Protection protection, ReservedItems reserved, ModFeatures.WorldAbilities worldAbilities,
+            GoalRunTable goals, GameThread gameThread, TaskEventLog taskEvents, ChatEventLog chatEvents,
+            SaveIdentity saveIdentity, String serverVersion,
+            Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath) {
+        ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
+        LookupTool lookup = LookupSources.lookupTool(abilities, compat, now,
+                gameThread, false, serverVersion, LooksAfterReading.NONE);
+        MenuView.Reads menuReads = new MenuView.Reads(
+                new ServerBotOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now));
+        ObserveTool.Pictures pictures = new ObserveTool.Pictures(
+                null, () -> LooksForPicture.NONE, () -> buildingArchives);
+        ObserveTool observe = new ObserveTool(() -> scene, () -> memory, goals, gameThread, List::of, () -> menuReads,
+                () -> reserved.list().stream()
+                        .map(entry -> new SelfView.Reserved(entry.item(), entry.atLeast(), reserved.carriedFor(entry)))
+                        .toList(),
+                LooksAfterReading.NONE, selfIdentity, afterDeath, pictures, () -> protection,
+                () -> carriedBackpacksOf(worldAbilities),
+                () -> ModFeatures.activeInWorld(compat, worldAbilities.breakAccelerators(), kinds.hasLootrContainers()),
+                () -> worldAbilities.chainMining().lastSummary().orElse(null),
+                () -> rememberedNetworksOf(worldAbilities),
+                localizedNames);
+        ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, LooksAfterReading.NONE, localizedNames);
+        GoalTool goal = new GoalTool(goals, gameThread);
+        EventsTool events = new EventsTool(taskEvents, chatEvents, goals, gameThread, () -> saveIdentity);
+        return new ToolDispatcher(List.of(observe, lookup, execute, goal, events));
+    }
+
+    private static List<CarriedBackpack.CarriedPack> carriedBackpacksOf(ModFeatures.WorldAbilities worldAbilities) {
+        List<CarriedBackpack.CarriedPack> packs = new ArrayList<>();
+        for (CarriedBackpack backpack : worldAbilities.carriedBackpacks()) {
+            packs.addAll(backpack.carried());
+        }
+        return List.copyOf(packs);
+    }
+
+    private static List<NetworkStorage.RememberedNetwork> rememberedNetworksOf(ModFeatures.WorldAbilities worldAbilities) {
+        List<NetworkStorage.RememberedNetwork> remembered = new ArrayList<>();
+        for (NetworkStorage network : worldAbilities.networks()) {
+            remembered.addAll(network.rememberedNetworks());
+        }
+        return List.copyOf(remembered);
     }
 
     private static AnchorResolver anchors(Deps deps) {

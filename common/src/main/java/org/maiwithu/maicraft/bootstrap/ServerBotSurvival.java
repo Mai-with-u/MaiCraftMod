@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.bootstrap;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -15,7 +15,12 @@ import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
+import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
+import org.maiwithu.maicraft.behavior.lighting.LiveTorchMoves;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.survival.DarknessNeed;
+import org.maiwithu.maicraft.behavior.survival.LiveDarkView;
 import org.maiwithu.maicraft.behavior.survival.LiveNightAndEdgeMoves;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.behavior.survival.SurvivalSituation;
@@ -36,14 +41,15 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.menu.LeftoverScreens;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.ReadsFoodValues;
+import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.interrupt.SurvivalNeed;
 
 /**
- * 纯服务端安全生存需求清单：按急迫优先级组合零客户端、零 Baritone 依赖的七项生存需求
- * （被埋刨出、着火脱险、遇敌自卫、饥饿进食、天黑自动找床、悬崖退避与死亡跑回捡掉落物），
+ * 纯服务端安全生存需求清单：按急迫优先级组合零客户端、零 Baritone 依赖的八项生存需求
+ * （被埋刨出、着火脱险、遇敌自卫、饥饿进食与自动寻粮、太暗随行补光、天黑自动找床、悬崖退避与死亡跑回捡掉落物），
  * 并在切换任务时经服务端安全关闭残留界面。
  */
 final class ServerBotSurvival {
@@ -58,6 +64,7 @@ final class ServerBotSurvival {
             ClientMovesToMainhand toMainhand,
             WalkTo walks,
             CombatSenses combatSenses,
+            ModRangedWeapons rangedWeapons,
             PicksUpDrops dropPickup,
             WorldMemory memory,
             Predicate<UUID> trusted,
@@ -66,6 +73,9 @@ final class ServerBotSurvival {
             ItemsToKeep kept,
             SuicideWayOut suicideWayOut,
             SurvivalWiring survivalWiring,
+            ReadsLightLevels lightLevels,
+            Protection protection,
+            FollowLighting followLighting,
             Supplier<Permissions.BlockChanges> mainBlockChanges) {
 
         Parts {
@@ -75,6 +85,7 @@ final class ServerBotSurvival {
             Objects.requireNonNull(toMainhand, "toMainhand");
             Objects.requireNonNull(walks, "walks");
             Objects.requireNonNull(combatSenses, "combatSenses");
+            Objects.requireNonNull(rangedWeapons, "rangedWeapons");
             Objects.requireNonNull(dropPickup, "dropPickup");
             Objects.requireNonNull(memory, "memory");
             Objects.requireNonNull(trusted, "trusted");
@@ -83,6 +94,9 @@ final class ServerBotSurvival {
             Objects.requireNonNull(kept, "kept");
             Objects.requireNonNull(suicideWayOut, "suicideWayOut");
             Objects.requireNonNull(survivalWiring, "survivalWiring");
+            Objects.requireNonNull(lightLevels, "lightLevels");
+            Objects.requireNonNull(protection, "protection");
+            Objects.requireNonNull(followLighting, "followLighting");
             Objects.requireNonNull(mainBlockChanges, "mainBlockChanges");
         }
     }
@@ -90,14 +104,14 @@ final class ServerBotSurvival {
     /** 按急迫程度创建纯服务端控制循环；跳过依赖 Baritone 静态状态的坠落与换气通道需求。 */
     static ControlLoop controlLoop(Parts parts) {
         Objects.requireNonNull(parts, "parts");
-        // 饿了优先吃随身食物；纯服务端尚未接入自动寻粮引擎时传 Optional::empty，缺粮如实回报而不崩溃。
+        // 饿了优先吃随身食物；身上没有现成口粮时经已挂接的备料引擎自动寻粮。
         EatsCarriedFood foodMoves = new EatsCarriedFood(
                 parts.backpack(), parts.foods(), parts.toMainhand(),
                 parts.interactions().heldProjection(), parts.kept(),
-                Optional::empty, parts.suicideWayOut());
+                parts.survivalWiring()::food, parts.suicideWayOut());
         LiveBattleMoves defenseMoves = new LiveBattleMoves(
                 parts.walks(), parts.interactions().heldProjection(),
-                ModRangedWeapons.none(), parts.kept());
+                parts.rangedWeapons(), parts.kept());
         List<SurvivalNeed> needs = List.of(
                 // 被埋在实心方块里窒息时最先刨开头顶脱困。
                 new DigOutNeed(new SurvivalSituation.FromPlayer(), parts.diggings()),
@@ -110,8 +124,12 @@ final class ServerBotSurvival {
                 new SelfDefenseNeed(parts.combatSenses(), defenseMoves, parts.taskEvents(), parts.trusted())
                         .pickingUp(parts.dropPickup())
                         .knowingHome(parts::memory),
-                // 饿了在干活间隙吃随身食物，血量见底或饿到不能疾跑时更快介入。
+                // 饿了在干活间隙吃随身食物或自动寻粮，血量见底或饿到不能疾跑时更快介入。
                 new HungerNeed(new LiveHungerView(parts.foods(), parts.kept()), foodMoves, parts.taskEvents()),
+                // 地下或屋内走到暗处且身上带火把时顺手插一支补光，受 light 能力的随行补光开关控制。
+                new DarknessNeed(new LiveDarkView(parts.lightLevels(), parts.kept()),
+                        new LiveTorchMoves(parts.interactions(), parts.toMainhand(), parts::protection, Set.of()),
+                        parts.followLighting()),
                 // 天黑自动找床去睡，受睡觉能力的 auto_off / auto_on 开关统一控制。
                 new NightfallNeed(new LiveNightView(parts.combatSenses()),
                         parts.survivalWiring(), parts.survivalWiring(), parts.survivalWiring(),

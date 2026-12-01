@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import com.google.gson.JsonObject;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,11 +18,9 @@ import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.bodylanguage.LiveNonverbalMoves;
 import org.maiwithu.maicraft.ability.bodylanguage.NonverbalKeys;
 import org.maiwithu.maicraft.ability.bodylanguage.NonverbalModule;
-import org.maiwithu.maicraft.ability.chat.ChatAbility;
-import org.maiwithu.maicraft.ability.chat.FindsListener;
-import org.maiwithu.maicraft.ability.chat.KnowsAdminCommands;
 import org.maiwithu.maicraft.ability.chat.ReadsChatEcho;
 import org.maiwithu.maicraft.ability.chat.SendsChatMessage;
+import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
 import org.maiwithu.maicraft.ability.drop.DropModule;
 import org.maiwithu.maicraft.ability.eat.EatModule;
 import org.maiwithu.maicraft.ability.equip.EquipModule;
@@ -30,18 +29,24 @@ import org.maiwithu.maicraft.ability.reserve.ReserveAbility;
 import org.maiwithu.maicraft.ability.sequence.SequenceModule;
 import org.maiwithu.maicraft.ability.timer.TimerAbility;
 import org.maiwithu.maicraft.ability.timer.Timers;
+import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
+import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
+import org.maiwithu.maicraft.behavior.acquire.mining.ToolFirstDigging;
+import org.maiwithu.maicraft.behavior.acquire.sources.ContainerSource;
 import org.maiwithu.maicraft.behavior.approach.LiveApproachWorld;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.approach.UnreachableFromHere;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
+import org.maiwithu.maicraft.behavior.combat.ModRangedWeapons;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.interaction.BlockBreaking;
@@ -50,10 +55,17 @@ import org.maiwithu.maicraft.behavior.interaction.FirstPersonScene;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.UseKeyProjection;
+import org.maiwithu.maicraft.behavior.interaction.spi.BreakAccelerator;
+import org.maiwithu.maicraft.behavior.inventory.CombinedCarriedBackpacks;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
+import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
+import org.maiwithu.maicraft.behavior.inventory.containers.RememberedContainers;
+import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
+import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
+import org.maiwithu.maicraft.behavior.inventory.drops.ClientStepsAside;
 import org.maiwithu.maicraft.behavior.inventory.drops.DropAvoidance;
 import org.maiwithu.maicraft.behavior.inventory.drops.DropsItems;
 import org.maiwithu.maicraft.behavior.inventory.drops.ItemsTossedNotice;
@@ -63,8 +75,15 @@ import org.maiwithu.maicraft.behavior.inventory.hands.ClientGearChanges;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientStackMerger;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
+import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
+import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
+import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
+import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
+import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.ClientEntitySight;
+import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
@@ -72,51 +91,74 @@ import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
+import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.survival.LiveSuicideWayOut;
 import org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelServices;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.player.InputDriver;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
+import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.FurnaceFuels;
+import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
+import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 
 /**
- * 纯服务端模式全部 15 项可执行能力登记（搭配 {@code observe} 与 {@code lookup} 共 17 项可用能力）：
- * {@code chat}、{@code body_language}、{@code eat}、{@code equip}、{@code drop}、{@code remember}、
- * {@code reserve}、{@code timer}、{@code sequence}、{@code travel}、{@code follow}、{@code explore}、
- * {@code find}、{@code sleep}、{@code fight}，全链路零客户端类与零 Baritone 依赖。
+ * 纯服务端模式全能力总装接线：覆盖全部 33 项原版能力与全部 5 项服务端可用联动能力
+ * （含 {@code obtain}、{@code gather}、{@code design}/{@code build}、六项机器能力、{@code deposit}/{@code loot}/
+ * {@code fill_pit}、{@code enchant}、{@code fish}、{@code use}、{@code light}、{@code suicide}、
+ * {@code vehicle_assemble}/{@code vehicle_drive}、{@code maid_configure}/{@code gomoku_play} 与 {@code quest}），
+ * 并交回随身背包、挖掘加速、连锁统计与物流网络清单供观察视图直接读取；全链路零客户端类与零 Baritone 依赖。
  */
 final class ServerBotAbilities {
 
     private ServerBotAbilities() {}
 
-    /** 纯服务端登记全部 15 项可执行能力所需的全部现场部件。 */
+    /** 纯服务端登记全部能力所需的完整现场部件。 */
     record Parts(
             Supplier<PlayerContext> now,
             Scene scene,
             WorldMemory memory,
+            DocumentStore worldDocuments,
+            String worldKey,
+            Path configDirectory,
+            Path designsFile,
+            BuildingArchives buildingArchives,
+            FacilityKinds facilities,
+            ClientCampPitSight campPitSight,
             BlockScanService blockScans,
+            GeneratedTerrain generatedTerrain,
+            FurnaceFuels furnaceFuels,
+            ReadsLightLevels lightLevels,
+            LightingWorld lightingWorld,
+            FollowLighting followLighting,
             ReservedItems reserved,
+            ItemsInUse itemsInUse,
             ItemsToKeep kept,
             SendsChatMessage chatSender,
             ReadsChatEcho chatEcho,
             Timers timers,
             TaskEventSink taskEvents,
-            boolean allowGameCommands,
+            InstanceConfig instanceConfig,
             DropConfirmations dropConfirmations,
             Interactions interactions,
             ClientMovesToMainhand toMainhand,
+            InputDriver inputDriver,
             Supplier<BlockBreaking> diggings,
             LiveDigToolRule digTools,
             WalkTo walks,
@@ -128,26 +170,45 @@ final class ServerBotAbilities {
             TrustedPlayers trusted,
             ClientCreatureSituations creatures,
             OthersThingsNotice othersNotice,
+            RareLootNotice rareLootNotice,
             ClientGameRefusals refusals,
             CombatSenses combatSenses,
+            ModRangedWeapons rangedWeapons,
             SparPartner sparPartner,
             KeepInventoryRule keepInventory,
-            SurvivalWiring survivalWiring) {
+            SurvivalWiring survivalWiring,
+            CompatRegistry compat,
+            ServerReads serverReads) {
 
         Parts {
             Objects.requireNonNull(now, "now");
             Objects.requireNonNull(scene, "scene");
             Objects.requireNonNull(memory, "memory");
+            Objects.requireNonNull(worldDocuments, "worldDocuments");
+            Objects.requireNonNull(worldKey, "worldKey");
+            Objects.requireNonNull(configDirectory, "configDirectory");
+            Objects.requireNonNull(designsFile, "designsFile");
+            Objects.requireNonNull(buildingArchives, "buildingArchives");
+            Objects.requireNonNull(facilities, "facilities");
+            Objects.requireNonNull(campPitSight, "campPitSight");
             Objects.requireNonNull(blockScans, "blockScans");
+            Objects.requireNonNull(generatedTerrain, "generatedTerrain");
+            Objects.requireNonNull(furnaceFuels, "furnaceFuels");
+            Objects.requireNonNull(lightLevels, "lightLevels");
+            Objects.requireNonNull(lightingWorld, "lightingWorld");
+            Objects.requireNonNull(followLighting, "followLighting");
             Objects.requireNonNull(reserved, "reserved");
+            Objects.requireNonNull(itemsInUse, "itemsInUse");
             Objects.requireNonNull(kept, "kept");
             Objects.requireNonNull(chatSender, "chatSender");
             Objects.requireNonNull(chatEcho, "chatEcho");
             Objects.requireNonNull(timers, "timers");
             Objects.requireNonNull(taskEvents, "taskEvents");
+            Objects.requireNonNull(instanceConfig, "instanceConfig");
             Objects.requireNonNull(dropConfirmations, "dropConfirmations");
             Objects.requireNonNull(interactions, "interactions");
             Objects.requireNonNull(toMainhand, "toMainhand");
+            Objects.requireNonNull(inputDriver, "inputDriver");
             Objects.requireNonNull(diggings, "diggings");
             Objects.requireNonNull(digTools, "digTools");
             Objects.requireNonNull(walks, "walks");
@@ -159,11 +220,15 @@ final class ServerBotAbilities {
             Objects.requireNonNull(trusted, "trusted");
             Objects.requireNonNull(creatures, "creatures");
             Objects.requireNonNull(othersNotice, "othersNotice");
+            Objects.requireNonNull(rareLootNotice, "rareLootNotice");
             Objects.requireNonNull(refusals, "refusals");
             Objects.requireNonNull(combatSenses, "combatSenses");
+            Objects.requireNonNull(rangedWeapons, "rangedWeapons");
             Objects.requireNonNull(sparPartner, "sparPartner");
             Objects.requireNonNull(keepInventory, "keepInventory");
             Objects.requireNonNull(survivalWiring, "survivalWiring");
+            Objects.requireNonNull(compat, "compat");
+            Objects.requireNonNull(serverReads, "serverReads");
         }
 
         OffhandContents offhand() {
@@ -171,119 +236,166 @@ final class ServerBotAbilities {
         }
     }
 
-    /** 在服务端能力注册表中登记全部 15 项可执行能力（配合 observe/lookup 组成 17 项可用能力）。 */
-    static void registerAll(AbilityRegistry registry, Parts parts) {
+    private record Shared(
+            BackpackView backpack,
+            OffhandContents offhand,
+            ReadsItemTags itemTags,
+            ReadsItemRegistry itemRegistry,
+            ReadsCharacterPosition position,
+            ClientGearChanges gearChanges,
+            PermissionCheck permission,
+            LiveApproaches bringsClose,
+            DeferredInnerNeeds innerNeeds,
+            PlayerServices playerServices,
+            ChainMiningLedger chainMining,
+            List<BreakAccelerator> breakAccelerators,
+            DigsBlocks digging,
+            ClientDropPickup drops,
+            ClientCollectsBlocks collects,
+            DropsItems.Parts dropping,
+            StoresInContainer.Parts storing,
+            List<NetworkStorage> networks,
+            List<CarriedBackpack> carriedBackpacks,
+            InventorySpace space) {}
+
+    /** 在服务端能力注册表中登记全部原版与联动能力，并返回观察视图共用的模组能力实例。 */
+    static ModFeatures.WorldAbilities registerAll(AbilityRegistry registry, Parts parts) {
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(parts, "parts");
         registry.clearRegistered();
 
+        Shared shared = sharedOf(parts);
+        ServerBotAcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
+        ContainerSource containerSource = ServerBotAcquisitionWiring.containerSource(acquireDeps);
+        registry.register(ServerBotAcquisitionWiring.obtainModule(acquireDeps, containerSource));
+
+        ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared);
+        Function<Permissions, ConstructionServices> construction = ServerBotWorkWiring.constructionServices(workDeps);
+        ItemAcquisition containerOnly = ServerBotAcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps);
+
+        registerCoreAbilities(registry, parts, shared);
+        ServerBotWorkWiring.registerConstructionAndMachines(registry, workDeps, construction);
+        ServerBotWorkWiring.registerWorkAbilities(registry, workDeps, containerOnly, construction);
+        registerMobilityAndCombat(registry, parts, shared, construction);
+        ServerBotWorkWiring.registerSocialAndModAbilities(registry, workDeps);
+        return new ModFeatures.WorldAbilities(shared.carriedBackpacks(), shared.breakAccelerators(),
+                shared.chainMining(), shared.networks());
+    }
+
+    private static Shared sharedOf(Parts parts) {
         Supplier<PlayerContext> now = parts.now();
         BackpackView backpack = PlayerViews.backpack(now);
         OffhandContents offhand = parts.offhand();
         ReadsItemTags itemTags = LiveCarryReads.itemTags();
+        ReadsItemRegistry itemRegistry = LiveCarryReads.itemRegistry();
         ReadsCharacterPosition position = LiveCarryReads.characterPosition(now);
         ClientMovesToMainhand toMainhand = parts.toMainhand();
         ClientGearChanges gearChanges = new ClientGearChanges(now, toMainhand);
         PermissionCheck permission = new PermissionCheck(parts.protection(), parts.creatures());
         LiveApproaches bringsClose = new LiveApproaches(now, new LiveApproachWorld(now), parts.walks(),
                 permission, parts.digTools(), parts.unreachable(), parts.othersNotice());
-        ClientDropPickup dropPickup = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
-        DigsBlocks digging = new LiveBlockDigging(parts.diggings(), List.of(),
-                parts.othersNotice(), new ChainMiningLedger());
-        ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, dropPickup);
-
-        // 暂未接入自动获取物品引擎前，将 DeferredInnerNeeds 挂到 NEED_ITEM 安全兜底上避免抛异常。
         DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
-        innerNeeds.attach(ServerBotTravelWiring.deferredNeedItemFallback());
-
-        registerCoreNine(registry, parts, backpack, offhand, itemTags, position,
-                toMainhand, gearChanges, bringsClose, dropPickup);
-        registerMobilityAndCombat(registry, parts, permission, bringsClose, digging,
-                collects, dropPickup, innerNeeds);
+        PlayerServices playerServices = new PlayerServices(now, bringsClose, parts.interactions(), toMainhand,
+                gearChanges, parts.sneaks(), innerNeeds, parts.protection(), itemTags,
+                parts.compat().menuLayouts(), parts.blockScans(), parts.serverReads(),
+                backpack, parts.digTools(), parts.refusals());
+        ChainMiningLedger chainMining = new ChainMiningLedger();
+        List<BreakAccelerator> breakAccelerators = parts.compat().breakAccelerators(playerServices);
+        DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),
+                breakAccelerators, parts.othersNotice(), chainMining), parts.digTools(),
+                innerNeeds, parts.kept(), itemTags);
+        ClientDropPickup drops = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
+        ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
+        DropAvoidance dropAvoidance = new DropAvoidance();
+        ClientStepsAside stepsAside = new ClientStepsAside(parts.inputDriver(), dropAvoidance);
+        DropsItems.Parts dropping = new DropsItems.Parts(FirstPersonScene::of, position,
+                Optional.of(toMainhand), Optional.of(stepsAside), dropAvoidance);
+        StoresInContainer.Parts storing = new StoresInContainer.Parts(
+                (at, permissions) -> new ClientMenuOpening(at, permissions, parts.compat().menuLayouts(),
+                        bringsClose, parts.interactions(), now),
+                parts.memory(), parts.othersNotice());
+        List<NetworkStorage> networks = parts.compat().networkStorages(playerServices);
+        List<CarriedBackpack> carriedBackpacks = parts.compat().carriedBackpacks(playerServices);
+        StandingContainers standingContainers = new StandingContainers(parts.memory(),
+                StandingContainers.ReadsCells.fromPlayer(now), parts.facilities()::isContainer);
+        InventorySpace space = new InventorySpace(parts.kept(), backpack,
+                Optional.of(new ClientStackMerger(now)), CombinedCarriedBackpacks.of(carriedBackpacks),
+                Optional.of(new RememberedContainers(standingContainers, position, parts.protection())),
+                Optional.of(storing), () -> networks.stream().findFirst());
+        return new Shared(backpack, offhand, itemTags, itemRegistry, position, gearChanges, permission,
+                bringsClose, innerNeeds, playerServices, chainMining, breakAccelerators, digging, drops,
+                collects, dropping, storing, networks, carriedBackpacks, space);
     }
 
-    private static void registerCoreNine(AbilityRegistry registry,
-                                         Parts parts,
-                                         BackpackView backpack,
-                                         OffhandContents offhand,
-                                         ReadsItemTags itemTags,
-                                         ReadsCharacterPosition position,
-                                         ClientMovesToMainhand toMainhand,
-                                         ClientGearChanges gearChanges,
-                                         LiveApproaches bringsClose,
-                                         ClientDropPickup dropPickup) {
+    private static ServerBotAcquisitionWiring.Deps acquisitionDeps(Parts parts, Shared shared) {
+        return new ServerBotAcquisitionWiring.Deps(
+                parts.now(), shared.backpack(), shared.offhand(), shared.itemTags(), shared.itemRegistry(),
+                shared.position(), parts.furnaceFuels(), parts.memory(), parts.blockScans(), parts.facilities(),
+                parts.generatedTerrain(), parts.timers(), parts.interactions(), parts.walks(), parts.protection(),
+                parts.creatures(), parts.othersNotice(), parts.rareLootNotice(), parts.itemsInUse(), parts.kept(),
+                parts.survivalWiring(), parts.compat(), shared.playerServices(), shared.bringsClose(),
+                parts.toMainhand(), shared.permission(), shared.innerNeeds(), shared.collects(), shared.digging(),
+                shared.chainMining(), shared.space(), shared.drops(), shared.dropping().stepsAside());
+    }
+
+    private static ServerBotWorkWiring.Deps workDeps(Parts parts, Shared shared) {
+        return new ServerBotWorkWiring.Deps(
+                parts.now(), parts.scene(), parts.memory(), parts.worldDocuments(), parts.worldKey(),
+                parts.configDirectory(), parts.designsFile(), parts.buildingArchives(), parts.facilities(),
+                parts.campPitSight(), parts.blockScans(), parts.generatedTerrain(), parts.lightLevels(),
+                parts.lightingWorld(), parts.followLighting(), parts.instanceConfig(), shared.backpack(),
+                shared.offhand(), shared.itemTags(), shared.itemRegistry(), shared.position(), parts.itemsInUse(),
+                parts.kept(), parts.chatSender(), parts.chatEcho(), parts.dropConfirmations(), parts.interactions(),
+                parts.toMainhand(), shared.gearChanges(), parts.diggings(), parts.walks(), parts.sneaks(),
+                parts.protection(), parts.creatures(), parts.othersNotice(), parts.rareLootNotice(),
+                parts.refusals(), parts.keepInventory(), parts.compat(), shared.playerServices(),
+                shared.bringsClose(), shared.permission(), shared.innerNeeds(), shared.digging(), shared.drops(),
+                shared.collects(), shared.chainMining(), shared.storing(), shared.space(), shared.networks());
+    }
+
+    private static void registerCoreAbilities(AbilityRegistry registry, Parts parts, Shared shared) {
         Supplier<PlayerContext> now = parts.now();
-        InventorySpace space = new InventorySpace(parts.kept(), backpack,
-                Optional.of(new ClientStackMerger(now)),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional::empty);
-        DropsItems.Parts dropping = new DropsItems.Parts(FirstPersonScene::of, position,
-                Optional.of(toMainhand), Optional.empty(), new DropAvoidance());
-
-        // 聊天：纯服务端直发并确认回显或命令反馈行，关闭客户端逐字草稿动画。
-        registry.register(new ChatAbility(parts.chatSender(), parts.chatEcho(), ServerBotChat.noDraftScreen(),
-                parts.allowGameCommands(), false, KnowsAdminCommands.NONE, FindsListener.NONE));
-
-        // 肢体动作：走近、投掷与拾取均已接入真实纯服务端寻路与掉落物确认。
         registry.register(NonverbalModule.live(
-                new LiveNonverbalMoves(parts.scene().seen(), NonverbalExchange.NONE, toMainhand,
-                        parts.walks(), dropPickup, serverNonverbalKeys(now)),
+                new LiveNonverbalMoves(parts.scene().seen(), NonverbalExchange.NONE, parts.toMainhand(),
+                        parts.walks(), shared.drops(), serverNonverbalKeys(now)),
                 new ItemsTossedNotice(parts.taskEvents())));
-
-        // 进食：原版服务端 useItem 启动，由服务端角色每刻物理自然结算到吃完扣数加饱食。
-        registry.register(new EatModule(backpack, offhand, PlayerViews.hunger(now), PlayerViews.foods(now),
-                PlayerViews.equipment(now), PlayerViews.effects(now), itemTags,
-                parts.interactions().heldProjection(), Optional.of(toMainhand), parts.kept()));
-
-        // 装备：穿卸经服务端背包与快捷栏权威操作并广播，第三人称立即可见。
-        registry.register(new EquipModule(backpack, offhand, PlayerViews.equipment(now), PlayerViews.gearFit(now),
-                Optional.of(space), Optional.of(gearChanges), itemTags));
-
-        // 丢弃：原地丢出或走近朝指定格抛投均走真实靠近、换手与原生丢弃。
-        registry.register(new DropModule(backpack, offhand, itemTags, dropping,
+        registry.register(new EatModule(shared.backpack(), shared.offhand(), PlayerViews.hunger(now),
+                PlayerViews.foods(now), PlayerViews.equipment(now), PlayerViews.effects(now), shared.itemTags(),
+                parts.interactions().heldProjection(), Optional.of(parts.toMainhand()), parts.kept()));
+        registry.register(new EquipModule(shared.backpack(), shared.offhand(), PlayerViews.equipment(now),
+                PlayerViews.gearFit(now), Optional.of(shared.space()), Optional.of(shared.gearChanges()),
+                shared.itemTags()));
+        registry.register(new DropModule(shared.backpack(), shared.offhand(), shared.itemTags(), shared.dropping(),
                 (itemId, count, cell, permissions) -> new TossesOnto(itemId, count, cell,
-                        TossArc.catchHeightOf(now.get(), cell), permissions, bringsClose,
-                        toMainhand, FirstPersonScene::of)));
-
-        // 记地点、预留、计时与按顺序做事。
-        registry.register(new RememberAbility(parts.memory(), position, new SceneSeenTargets(parts::scene)));
-        registry.register(new ReserveAbility(parts.reserved(), LiveCarryReads.itemRegistry()));
+                        TossArc.catchHeightOf(now.get(), cell), permissions, shared.bringsClose(),
+                        parts.toMainhand(), FirstPersonScene::of)));
+        registry.register(new RememberAbility(parts.memory(), shared.position(), new SceneSeenTargets(parts::scene)));
+        registry.register(new ReserveAbility(parts.reserved(), shared.itemRegistry()));
         registry.register(new TimerAbility(parts.timers()));
         registry.register(new SequenceModule());
     }
 
-    private static void registerMobilityAndCombat(AbilityRegistry registry,
-                                                  Parts parts,
-                                                  PermissionCheck permission,
-                                                  LiveApproaches bringsClose,
-                                                  DigsBlocks digging,
-                                                  ClientCollectsBlocks collects,
-                                                  ClientDropPickup dropPickup,
-                                                  DeferredInnerNeeds innerNeeds) {
-        Function<Permissions, ConstructionServices> construction = ServerBotTravelWiring.safeConstruction(
-                parts.now(), bringsClose, parts.interactions(), parts.sneaks(), digging, innerNeeds,
-                parts.toMainhand(), permission, parts.memory(), parts.walks());
+    private static void registerMobilityAndCombat(AbilityRegistry registry, Parts parts, Shared shared,
+                                                  Function<Permissions, ConstructionServices> construction) {
         DimensionTravelServices portals = ServerBotTravelWiring.dimensionServices(
-                parts.now(), parts.blockScans(), parts.walks(), innerNeeds, parts.toMainhand(),
+                parts.now(), parts.blockScans(), parts.walks(), shared.innerNeeds(), parts.toMainhand(),
                 parts.interactions(), construction, parts.memory(), parts.placedBlocks(),
                 parts.travelProgress(), parts.sneaks());
-
-        // 出行、跟随、探索、寻找、睡觉与战斗六项核心移动与感知战斗能力。
         registry.register(ServerBotTravelWiring.travelAbility(
-                parts.now(), parts.scene(), parts.memory(), parts.blockScans(), parts.walks(),
-                parts.placedBlocks(), parts.travelProgress(), portals, parts.interactions(),
-                parts.toMainhand(), parts.kept(), digging, dropPickup, permission));
+                parts, shared.playerServices(), portals, shared.digging(), shared.drops(), shared.permission()));
         registry.register(ServerBotTravelWiring.followModule(
-                parts.walks(), parts.scene(), parts.interactions(), portals,
-                parts.combatSenses(), parts.kept(), parts.sneaks(), parts.taskEvents()));
+                parts.walks(), parts.scene(), parts.interactions(),
+                parts.compat().rideAlongs(shared.playerServices()), portals,
+                parts.combatSenses(), parts.rangedWeapons(), parts.kept(), parts.sneaks(), parts.taskEvents()));
         registry.register(ServerBotTravelWiring.exploreAbility(
-                parts.now(), parts.blockScans(), parts.walks(), parts.memory(),
-                parts.taskEvents(), parts.scene()));
+                parts.now(), parts.blockScans(), parts.walks(), parts.memory(), parts.taskEvents(), parts.scene()));
         registry.register(ServerBotTravelWiring.findModule(
                 parts.now(), parts.blockScans(), new ClientEntitySight(parts.now(), parts.trusted()),
-                parts, parts.toMainhand(), dropPickup));
-        registry.register(ServerBotTravelWiring.sleepModule(parts, bringsClose, collects, innerNeeds));
+                parts, parts.toMainhand(), shared.drops()));
+        registry.register(ServerBotTravelWiring.sleepModule(
+                parts, shared.bringsClose(), shared.collects(), shared.innerNeeds()));
         registry.register(ServerBotTravelWiring.fightModule(
-                parts, dropPickup, permission, new LiveSuicideWayOut(parts.now(), parts.keepInventory())));
+                parts, shared.drops(), shared.permission(), new LiveSuicideWayOut(parts.now(), parts.keepInventory())));
     }
 
     /**
