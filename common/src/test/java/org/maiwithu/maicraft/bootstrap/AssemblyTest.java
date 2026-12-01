@@ -78,7 +78,7 @@ class AssemblyTest {
                 "machine_inspect", "machine_review", "machine_configure", "machine_run",
                 "machine_build", "machine_connect", "light",
                 "fight", "follow", "timer", "travel", "find", "explore", "chat", "maid_configure", "gomoku_play", "reserve",
-                "remember", "sequence", "quest", "vehicle_assemble",
+                "remember", "sequence", "quest", "photograph", "vehicle_assemble",
                 "vehicle_drive", "fish", "enchant", "body_language", "loot", "fill_pit"), registered,
                 "清单里的能力要一个不少地登记上");
     }

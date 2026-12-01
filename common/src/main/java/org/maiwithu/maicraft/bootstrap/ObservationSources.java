@@ -5,18 +5,21 @@ import java.util.Objects;
 
 import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
 import org.maiwithu.maicraft.game.SubtitleFeed;
+import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 
 /**
- * 看世界与量光的读端原料：方块扫描、字幕流、亮度读取与照明现场——
+ * 看世界与量光的读端原料：方块扫描、字幕流、亮度读取、照明现场与取画面观察口——
  * 感知场景整理、观察读端与世界读端都从这里拿。新加一路进世界要读的游戏事实，加在这里并传入所在组即可。
  */
 record ObservationSources(
         BlockScanService blockScans,
         SubtitleFeed subtitles,
         ReadsLightLevels lightLevels,
-        LightingWorld lightingWorld) {
+        LightingWorld lightingWorld,
+        /** 取画面观察口：拍照能力与 observe(picture) 共用；离线测试无画面时为 null。 */
+        CameraPictures cameraPictures) {
 
     ObservationSources {
         Objects.requireNonNull(blockScans, "blockScans");

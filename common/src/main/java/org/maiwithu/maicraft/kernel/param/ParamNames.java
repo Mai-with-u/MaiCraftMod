@@ -84,7 +84,12 @@ public final class ParamNames {
             Map.entry("output", "箱式加工站的取货容器位置（写法与 input 相同，可与 input 为同一容器）"),
             Map.entry("exclude", "排除的物品 ID 或 # 标签列表：箱式加工站不处理命中的产物或原料"),
             Map.entry("save_archive", "read_site 时是否顺便保存为永久建筑或机器档案：默认 false（纯只读勘查），true 时需给档案名"),
-            Map.entry("sections", "要 world_memory 里的哪几节：places（记住的地点）、regions（圈的地盘）、stations（标注的箱式加工站）、records（容器与见过的资源）、network_stock（最近点开终端看到的 ME 网络存货）的列表；不给就五节都给"));
+            Map.entry("sections", "要 world_memory 里的哪几节：places（记住的地点）、regions（圈的地盘）、stations（标注的箱式加工站）、records（容器与见过的资源）、network_stock（最近点开终端看到的 ME 网络存货）的列表；不给就五节都给"),
+            Map.entry("with_menu", "拍照时是否连同开着的游戏界面一起拍（默认 false）：指向容器方块或储物生物且为 true 时会先走近打开其界面再拍，拍完后关闭"),
+            Map.entry("camera", "拍照镜头视角：auto（默认，乘坐物理载具且不拍界面时优先载具视角，其余第一人称）/ first_person / third_person_back / third_person_front / vehicle"),
+            Map.entry("framing", "拍照构图走位：auto（默认，建筑档案或物理结构自动退步拍全，其余原地）/ stay 原地不动 / whole 退步尽量装全（最多 12 格）/ close 走近特写"),
+            Map.entry("elevation", "拍照语义俯仰角：level 平视 / slightly_down 略俯拍 / high_angle 高角俯拍 / slightly_up 略仰拍 / low_angle 低角仰拍"),
+            Map.entry("side", "拍照语义机位方位：front / back / left / right / front_left / front_right / back_left / back_right"));
 
     private ParamNames() {}
 

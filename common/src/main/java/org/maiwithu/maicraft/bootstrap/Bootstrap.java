@@ -607,7 +607,7 @@ public final class Bootstrap {
                 UseKeyProjection useKeyProjection = new UseKeyHoldProjection(useKeyHold);
                 WorldScope scope = new WorldScope(minecraft, save.get(), playerControl, session, abilities,
                         // 看世界与量光的读端原料：现场与登记物品读端都从这里拿。
-                        new ObservationSources(blockScans, subtitles, lightLevels, lightingWorld),
+                        new ObservationSources(blockScans, subtitles, lightLevels, lightingWorld, cameraPictures),
                         // 出手的入口与挑工具：Hands 与生存需求共用的挖掘都从这里造。
                         new InteractionEntries(interactions, useKeyProjection, interactionSender, menuActions, digTools),
                         // 走到与寻路：靠近记得的"从这里到不了"共用同一份。

@@ -315,7 +315,7 @@ public final class WorldScope {
                 characterReads(now, suicideWayOut),
                 new ItemReads(LiveCarryReads.itemTags(), LiveCarryReads.itemRegistry(), new RegistryToolRequirements(), furnaceFuels),
                 new WorldReads(scene, memory, blockScans, kinds, observation.lightLevels(), observation.lightingWorld(),
-                        keepInventory, nonverbal, generatedTerrain, campPitSight),
+                        keepInventory, nonverbal, generatedTerrain, campPitSight, observation.cameraPictures()),
                 senses,
                 new Hands(interactions, interactionEntries.useKeyProjection(), diggings::get,
                         new InputDriver(playerControl), digTools),

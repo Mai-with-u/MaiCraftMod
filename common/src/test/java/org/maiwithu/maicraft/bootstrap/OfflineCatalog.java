@@ -166,8 +166,8 @@ final class OfflineCatalog {
                 new WorldReads(new Scene(memory, facilities), memory, new BlockScanService(), facilities,
                         NO_LIGHT,
                         new UnloadedWorld(), new KeepInventoryRule(), NonverbalExchange.NONE, GeneratedTerrain.NONE,
-                        // 营地地面坑的扫描读端离线给"哪都没有营地"的空壳：填坑能力照常登记。
-                        new ClientCampPitSight(Campground.NOWHERE, pos -> false)),
+                        // 营地地面坑的扫描读端离线给"哪都没有营地"的空壳：填坑能力照常登记；离线没有客户端取帧口传 null。
+                        new ClientCampPitSight(Campground.NOWHERE, pos -> false), null),
                 new LiveCombatSenses(new CombatMemory(), itemId -> Optional.empty()),
                 new Hands(new Interactions(null), NO_HOLD, () -> null, new InputDriver(new PlayerControlBoundary()),
                         new LiveDigToolRule(ItemsToKeep.NOTHING, blockId -> true)),

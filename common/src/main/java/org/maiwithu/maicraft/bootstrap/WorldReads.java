@@ -9,6 +9,7 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
@@ -34,7 +35,9 @@ record WorldReads(
         /** 这个世界的世界生成铺的地形方块：采掘、挖楼梯、设计读现场认天然地形时在标签之外也认它。 */
         GeneratedTerrain generatedTerrain,
         /** 营地地面坑的客户端扫描读端：场景刷新与填坑能力共用同一份。 */
-        ClientCampPitSight campPits) {
+        ClientCampPitSight campPits,
+        /** 取画面观察口：拍照能力用来向渲染线程要一帧干净画面；离线清单为 null。 */
+        CameraPictures cameraPictures) {
 
     WorldReads {
         Objects.requireNonNull(scene, "scene");

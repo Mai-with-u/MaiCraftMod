@@ -629,6 +629,8 @@ public final class AbilityCatalog {
 
         // 任务书：提交、勾选、领奖经登记表交来的任务书操作做；FTB 任务没装时能力不登记。
         registry.register(new QuestModule(deps.compat().questBooks(services)));
+        // 拍照：仅客户端有渲染画面，支持构图退步、打开容器界面、快切还原 F5 与物理载具视角并落盘干净 JPEG。
+        registry.register(PhotographWiring.photographModule(deps, shared));
         VehicleWiring.registerVehicles(registry, deps, services);
     }
 
