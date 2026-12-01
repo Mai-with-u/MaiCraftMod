@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -48,7 +49,7 @@ final class NavWalkSeams {
             Interactions interactions,
             MovesToMainhand movesToMainhand,
             DigToolRule digTools,
-            Protection protection,
+            Supplier<Protection> protectionSupplier,
             Supplier<Set<String>> protectedLandmarks,
             Supplier<ItemsToKeep> itemsToKeep) {
 
@@ -57,7 +58,20 @@ final class NavWalkSeams {
             Objects.requireNonNull(movesToMainhand, "movesToMainhand");
             Objects.requireNonNull(digTools, "digTools");
             Objects.requireNonNull(itemsToKeep, "itemsToKeep");
+            protectionSupplier = protectionSupplier == null ? () -> null : protectionSupplier;
             protectedLandmarks = protectedLandmarks == null ? Set::of : protectedLandmarks;
+        }
+
+        /** 固定保护规则实例的便捷构造器，兼容纯服务端与离线测试构造方式。 */
+        StepTools(Interactions interactions, MovesToMainhand movesToMainhand, DigToolRule digTools,
+                  Protection protection, Supplier<Set<String>> protectedLandmarks,
+                  Supplier<ItemsToKeep> itemsToKeep) {
+            this(interactions, movesToMainhand, digTools, () -> protection, protectedLandmarks, itemsToKeep);
+        }
+
+        /** 读取当前生效的保护区与结构保护规则，未配置时返回 null。 */
+        Protection protection() {
+            return protectionSupplier.get();
         }
     }
 
@@ -72,6 +86,16 @@ final class NavWalkSeams {
         boolean hasScaffoldBlocks(PlayerContext context, ItemsToKeep keep);
         FallDamage fallDamage(PlayerContext context);
         float maxHealth(PlayerContext context);
+
+        /** 探测当前穿戴的垂直飞升装备能力；默认不可用，保持既有单测替身源码兼容。 */
+        default NavPlanRequest.FlyUpCapability flyUpCapability(PlayerContext context) {
+            return NavPlanRequest.FlyUpCapability.NONE;
+        }
+
+        /** 探测当前可用的空中刹车与落地救援道具能力；默认不可用，保持既有单测替身源码兼容。 */
+        default NavPlanRequest.LandingCapability landingCapability(PlayerContext context, boolean mayUseLandingAids) {
+            return NavPlanRequest.LandingCapability.NONE;
+        }
     }
 
     /** 快照采集口：生产委托 {@link NavSnapshotCollector#capture}，离线测试可注入固定地形快照。 */
@@ -82,10 +106,29 @@ final class NavWalkSeams {
     /** 单步原语执行口：生产使用 {@link NavMoveStepper}，离线测试可注入受控步进替身。 */
     interface MoveStepDriver {
         void beginMove(NavMove move, NavMove lookAhead, boolean isFinalStep);
+
+        /** 带完整路点序列与下一步索引的切步重载，供平滑前瞻镜头沿路线预看。 */
+        default void beginMove(NavMove move, NavMove lookAhead, boolean isFinalStep,
+                               List<BlockPos> waypoints, int nextWaypointIndex) {
+            beginMove(move, lookAhead, isFinalStep);
+        }
+
+        /** 挂接本趟运行的落地救援协调件与飞升装备就绪判断，供救援下落与飞升步读取实时状态。 */
+        default void attachCoordinators(NavLandingCoordinator landing, Predicate<PlayerContext> flyUpReady) {}
+
         StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred,
                         boolean sprintAllowed, boolean urgentBreathAscent,
                         List<BlockPos> placedSink, List<String> brokenSink);
         boolean isMidAirUnsafe(PlayerContext context);
+
+        /** 当前是否正占用背包或换槽界面把垫料挪到主手，防止装备协调件误关界面。 */
+        default boolean isBusyWithHandSwap() {
+            return false;
+        }
+
+        /** 重置平滑前瞻镜头航向，在换路、停走或交回控制权后重新对正路线方向。 */
+        default void resetCourse() {}
+
         BlockPos suspectedBlockedCell();
         Problem lastProblem();
         void stopSubActions();

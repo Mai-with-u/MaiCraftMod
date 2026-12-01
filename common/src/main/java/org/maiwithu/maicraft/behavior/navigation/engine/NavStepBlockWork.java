@@ -47,6 +47,8 @@ final class NavStepBlockWork {
 
     private static final double PILLAR_CENTER_TOLERANCE = 0.22;
     private static final double PILLAR_JUMP_PLACE_HEIGHT = 0.96;
+    /** 垂直安全下挖前要求角色水平居中到此容差（格）以内，确保挖通后垂直落入目标格而不挂在格沿。 */
+    static final double DIG_DOWN_CENTER_TOLERANCE = 0.24;
     /** 原地柱跳单次允许尝试的最大刻数：头顶受阻或无法对中时超时转重算，防止无限原地起跳。 */
     static final int PILLAR_MAX_TICKS = 40;
     private static final Direction[] HORIZONTAL = {
@@ -110,8 +112,29 @@ final class NavStepBlockWork {
         return pillarJumpArmed;
     }
 
+    /** 当前是否正占用背包或换槽界面将垫料移到主手，供装备协调件避让不误关界面。 */
+    boolean isBusyWithHandSwap() {
+        return activeHandSwap != null;
+    }
+
     Problem lastProblem() {
         return lastProblem;
+    }
+
+    /** 判断安全下挖脚下方块前是否需要先将角色轻柔居中到出发格中心。 */
+    static boolean needsDigDownCentering(NavMove move, BlockPos cell, double playerX, double playerZ, boolean onGround) {
+        if (move == null || cell == null || !onGround) return false;
+        if (move.kind() != NavMove.Kind.DIG_DOWN || !cell.equals(move.from().below())) return false;
+        double dx = (move.from().getX() + 0.5) - playerX;
+        double dz = (move.from().getZ() + 0.5) - playerZ;
+        return Math.hypot(dx, dz) > DIG_DOWN_CENTER_TOLERANCE;
+    }
+
+    /** 判断本次放置是否属于原地柱跳脚下垫块。 */
+    static boolean isPillarPlacement(NavMove move, BlockPos placePos) {
+        if (move == null || placePos == null) return false;
+        return move.kind() == NavMove.Kind.PILLAR_UP
+                || (placePos.equals(move.from()) && move.to().equals(move.from().above()));
     }
 
     /** 当前正在等待处理的前置阻挡格；全部前置作业已完成时返回 null。 */
@@ -158,6 +181,12 @@ final class NavStepBlockWork {
         if (!permit.changes().digsBeyondOwn() || isProtectedOrForbiddenBreak(level, cell, sacred)) {
             stopAll();
             return NavWalkSeams.StepResult.NEEDS_REPLAN;
+        }
+        // 安全下挖脚下方块前先轻柔对中到出发格中心，确保挖穿瞬间垂直落进下方目标格而非卡在边缘。
+        if (needsDigDownCentering(move, cell, player.getX(), player.getZ(), player.onGround())) {
+            steer.steerToward(context, player,
+                    new Vec3(move.from().getX() + 0.5, move.from().getY(), move.from().getZ() + 0.5));
+            return NavWalkSeams.StepResult.WORKING;
         }
         if (player.getEyePosition().distanceToSqr(Vec3.atCenterOf(cell)) > 16.0) {
             steer.steerToward(context, player, Vec3.atCenterOf(cell));
@@ -261,7 +290,7 @@ final class NavStepBlockWork {
         if (handStep != null) {
             return handStep;
         }
-        boolean pillarSelf = placePos.equals(move.from()) && move.to().equals(move.from().above());
+        boolean pillarSelf = isPillarPlacement(move, placePos);
         return pillarSelf
                 ? stepPillarPlacement(context, player, level, placePos, placedSink)
                 : stepForwardPlacement(tick, level, placePos, placedSink);
