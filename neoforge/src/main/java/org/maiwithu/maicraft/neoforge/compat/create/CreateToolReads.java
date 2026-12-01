@@ -3,7 +3,6 @@ package org.maiwithu.maicraft.neoforge.compat.create;
 
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.BlockPos;
-import net.createmod.catnip.platform.CatnipServices;
 import com.simibubi.create.content.redstone.link.controller.LinkedControllerInputPacket;
 import com.simibubi.create.content.contraptions.glue.SuperGlueSelectionPacket;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
@@ -33,7 +32,6 @@ import com.simibubi.create.content.trains.track.TrackBlock;
 import com.simibubi.create.content.trains.track.TrackBlockEntity;
 import com.simibubi.create.content.trains.track.TrackPlacement;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.BlockItem;
@@ -41,6 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
@@ -48,9 +47,9 @@ import org.maiwithu.maicraft.compat.create.CreateTools;
 
 /**
  * 读机械动力手持工具的读写端：能不能用扳手拆看方块是不是 Create 的可调方块；
- * 砂纸配方从客户端的配方表里按 Create 的砂纸打磨类型取，原料取配方唯一那一格能放的全部物品；
- * 铺轨读轨道物品记着的起点与两头轨道方块实体里的连接；工具箱读 Create 自己记着的附近工具箱，挂格发 ToolboxEquipPacket。
- * 只翻译，不判断。
+ * 砂纸配方从当前世界的配方管理器里按 Create 的砂纸打磨类型取，原料取配方唯一那一格能放的全部物品；
+ * 铺轨读轨道物品记着的起点与两头轨道方块实体里的连接；工具箱读 Create 自己记着的附近工具箱，
+ * 强力胶、工具箱挂格与遥控器按键均经双端派发器执行。只翻译，不判断。
  */
 public final class CreateToolReads implements CreateTools {
 
@@ -64,7 +63,7 @@ public final class CreateToolReads implements CreateTools {
                 ? Optional.of(wrenchable.getRotatedBlockState(state, face)) : Optional.empty();
     }
 
-    @Override public List<Polishing> polishing(ClientLevel level) {
+    @Override public List<Polishing> polishing(Level level) {
         List<Polishing> recipes = new ArrayList<>();
         for (RecipeHolder<? extends Recipe<?>> holder
                 : level.getRecipeManager().getAllRecipesFor(AllRecipeTypes.SANDPAPER_POLISHING.getType())) {
@@ -83,9 +82,9 @@ public final class CreateToolReads implements CreateTools {
         return recipes;
     }
 
-    // 手工涂抹配方：从客户端配方管理器读 create:item_application，第 0 格筛能放成方块的基底物品，第 1 格取手持涂抹物；
+    // 手工涂抹配方：从当前世界配方管理器读 create:item_application，第 0 格筛能放成方块的基底物品，第 1 格取手持涂抹物；
     // 主产物是方块时原地替换成 1 格该方块，不是方块时原格变空气并掉出主产物。
-    @Override public List<ItemApplication> itemApplications(ClientLevel level) {
+    @Override public List<ItemApplication> itemApplications(Level level) {
         List<ItemApplication> recipes = new ArrayList<>();
         for (RecipeHolder<? extends Recipe<?>> holder
                 : level.getRecipeManager().getAllRecipesFor(AllRecipeTypes.ITEM_APPLICATION.getType())) {
@@ -116,11 +115,15 @@ public final class CreateToolReads implements CreateTools {
     }
 
     @Override public void glue(BlockPos from, BlockPos to) {
-        CatnipServices.NETWORK.sendToServer(new SuperGlueSelectionPacket(from, to));
+        glue(null, from, to);
+    }
+
+    @Override public void glue(Player player, BlockPos from, BlockPos to) {
+        CreatePackets.dispatch(player, new SuperGlueSelectionPacket(from, to));
     }
 
     // 那一片有没有胶：附近的胶里有一块的范围正好是这一片（Create 用 span 算两角盖住的方块）。
-    @Override public boolean glued(ClientLevel level, BlockPos from, BlockPos to) {
+    @Override public boolean glued(Level level, BlockPos from, BlockPos to) {
         AABB span = SuperGlueEntity.span(from, to);
         return level.getEntitiesOfClass(SuperGlueEntity.class, span.inflate(1)).stream()
                 .anyMatch(glue -> glue.getBoundingBox().equals(span));
@@ -132,8 +135,8 @@ public final class CreateToolReads implements CreateTools {
                 : Optional.empty();
     }
 
-    // 附近每一块胶的框：胶是实体，客户端看得到它们，框就是 Create 按两角算的那个包围盒。
-    @Override public List<AABB> glueBoxes(ClientLevel level, AABB area) {
+    // 附近每一块胶的框：胶是实体，双端均按包围盒查询。
+    @Override public List<AABB> glueBoxes(Level level, AABB area) {
         return level.getEntitiesOfClass(SuperGlueEntity.class, area).stream().map(SuperGlueEntity::getBoundingBox).toList();
     }
 
@@ -148,14 +151,14 @@ public final class CreateToolReads implements CreateTools {
     }
 
     // 铺成的一段两头各记一份：两格轨道的方块实体都以对方的位置为键记着这一段。
-    @Override public boolean trackConnected(ClientLevel level, BlockPos from, BlockPos to) {
+    @Override public boolean trackConnected(Level level, BlockPos from, BlockPos to) {
         return level.getBlockEntity(from) instanceof TrackBlockEntity start && start.getConnections().containsKey(to)
                 && level.getBlockEntity(to) instanceof TrackBlockEntity end && end.getConnections().containsKey(from);
     }
 
     // 够得着的工具箱：Create 自己记着每个已加载的工具箱，按范围与远近挑（最多八个）；工具箱的库存经物品能力读，
     // 一格四叠装的都是同一种东西，按装着的数件数（空着的格拿不出东西，不列）。
-    @Override public List<Toolbox> toolboxes(ClientLevel level, Player player) {
+    @Override public List<Toolbox> toolboxes(Level level, Player player) {
         List<Toolbox> boxes = new ArrayList<>();
         for (ToolboxBlockEntity box : ToolboxHandler.getNearest(level, player, 8)) {
             IItemHandler inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, box.getBlockPos(), null);
@@ -190,10 +193,14 @@ public final class CreateToolReads implements CreateTools {
     }
 
     @Override public void equipFromToolbox(BlockPos box, int compartment, int hotbarSlot) {
-        CatnipServices.NETWORK.sendToServer(new ToolboxEquipPacket(box, compartment, hotbarSlot));
+        equipFromToolbox(null, box, compartment, hotbarSlot);
     }
 
-    // 弹药类型是数据包注册表、带网络编码，客户端的注册表里也有。
+    @Override public void equipFromToolbox(Player player, BlockPos box, int compartment, int hotbarSlot) {
+        CreatePackets.dispatch(player, new ToolboxEquipPacket(box, compartment, hotbarSlot));
+    }
+
+    // 弹药类型是数据包注册表、带网络编码，双端注册表里都有。
     @Override public Optional<PotatoAmmo> potatoAmmo(Player player, ItemStack ammo) {
         if (ammo.isEmpty()) return Optional.empty();
         return PotatoCannonProjectileType.getTypeForItem(player.level().registryAccess(), ammo.getItem())
@@ -205,7 +212,11 @@ public final class CreateToolReads implements CreateTools {
     }
 
     @Override public void remoteButtons(List<Integer> buttons, boolean press) {
-        CatnipServices.NETWORK.sendToServer(new LinkedControllerInputPacket(buttons, press));
+        remoteButtons(null, buttons, press);
+    }
+
+    @Override public void remoteButtons(Player player, List<Integer> buttons, boolean press) {
+        CreatePackets.dispatch(player, new LinkedControllerInputPacket(buttons, press));
     }
 
     // 遥控器的十二个频率格：第 i 个键是第 2i、2i+1 格，和机械动力按键时算频率的同一份。

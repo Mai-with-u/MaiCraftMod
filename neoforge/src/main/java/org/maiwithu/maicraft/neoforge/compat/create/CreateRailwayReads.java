@@ -30,9 +30,6 @@ import com.simibubi.create.content.trains.station.GlobalStation;
 import com.simibubi.create.content.trains.station.StationBlock;
 import com.simibubi.create.content.trains.station.StationBlockEntity;
 import com.simibubi.create.content.trains.station.StationEditPacket;
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -40,6 +37,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -47,18 +45,16 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.compat.create.CreateRailways;
 
 /**
- * 读机械动力铁路的读写端（客户端）：客户端自己那份铁路管理器里的轨道图与车站（站名、车站方块位置与维度）；
+ * 读机械动力铁路的读写端：按世界所在端取铁路管理器里的轨道图与车站（站名、车站方块位置与维度）；
  * 近处的车厢装置实体：属于哪趟车、这一刻挪没挪、座位表里哪些座位没人坐、角色是不是坐在上面；
- * 坐座位发 Create 自己的装置交互包（和玩家对着座位右键时发的一样）；车站的组车模式、组车、拆车发车站界面的编辑包；
- * 车站组车没成的原因从车站同步过来的数据里读；操纵台座位上的生物按车厢装置的座位表与列车长座认；
- * 时刻表读主手那张的数据、写的时候发时刻表界面关上时的那个包。只翻译，不判断。
+ * 坐座位、车站组车拆车与时刻表编辑经双端派发器在服务端直调 Create 包处理，客户端沿原网络通道发送。只翻译，不判断。
  */
 public final class CreateRailwayReads implements CreateRailways {
 
     /** 每刻挪不到这么远（格）当它停着。 */
     private static final double STILL = 1e-3;
 
-    @Override public List<Station> stations(ClientLevel level) {
+    @Override public List<Station> stations(Level level) {
         List<Station> found = new ArrayList<>();
         String here = level.dimension().location().toString();
         for (TrackGraph graph : Create.RAILWAYS.sided(level).trackNetworks.values()) {
@@ -71,7 +67,7 @@ public final class CreateRailwayReads implements CreateRailways {
         return found;
     }
 
-    @Override public List<Car> cars(ClientLevel level, Player viewer, AABB region) {
+    @Override public List<Car> cars(Level level, Player viewer, AABB region) {
         List<Car> found = new ArrayList<>();
         for (CarriageContraptionEntity car : level.getEntitiesOfClass(CarriageContraptionEntity.class, region,
                 Entity::isAlive)) {
@@ -97,33 +93,49 @@ public final class CreateRailwayReads implements CreateRailways {
     }
 
     @Override public void sit(int entityId, BlockPos seat) {
-        CatnipServices.NETWORK.sendToServer(new ContraptionInteractionPacket(InteractionHand.MAIN_HAND, entityId, seat,
+        sit(null, entityId, seat);
+    }
+
+    @Override public void sit(Player player, int entityId, BlockPos seat) {
+        CreatePackets.dispatch(player, new ContraptionInteractionPacket(InteractionHand.MAIN_HAND, entityId, seat,
                 Direction.UP));
     }
 
-    @Override public StationState station(ClientLevel level, BlockPos pos) {
+    @Override public StationState station(Level level, BlockPos pos) {
         if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof StationBlockEntity station)) return null;
         BlockState state = level.getBlockState(pos);
         boolean assembling = state.hasProperty(StationBlock.ASSEMBLING) && state.getValue(StationBlock.ASSEMBLING);
-        // 组车没成的原因存在车站自己的数据里（组车界面就显示它），从同步过来的那份数据里读。
+        // 组车没成的原因存在车站自己的数据里（组车界面就显示它），双端均可从方块实体标签读取。
         AssemblyException failure = AssemblyException.read(station.saveWithoutMetadata(level.registryAccess()),
                 level.registryAccess());
         return new StationState(assembling, failure == null ? "" : failure.component.getString());
     }
 
     @Override public void assemblyMode(BlockPos pos, boolean on) {
-        CatnipServices.NETWORK.sendToServer(StationEditPacket.configure(pos, on, null, null));
+        assemblyMode(null, pos, on);
+    }
+
+    @Override public void assemblyMode(Player player, BlockPos pos, boolean on) {
+        CreatePackets.dispatch(player, StationEditPacket.configure(pos, on, null, null));
     }
 
     @Override public void assembleTrain(BlockPos pos) {
-        CatnipServices.NETWORK.sendToServer(StationEditPacket.tryAssemble(pos));
+        assembleTrain(null, pos);
+    }
+
+    @Override public void assembleTrain(Player player, BlockPos pos) {
+        CreatePackets.dispatch(player, StationEditPacket.tryAssemble(pos));
     }
 
     @Override public void disassembleTrain(BlockPos pos) {
-        CatnipServices.NETWORK.sendToServer(StationEditPacket.tryDisassemble(pos));
+        disassembleTrain(null, pos);
     }
 
-    @Override public List<Integer> conductors(ClientLevel level, int carEntityId) {
+    @Override public void disassembleTrain(Player player, BlockPos pos) {
+        CreatePackets.dispatch(player, StationEditPacket.tryDisassemble(pos));
+    }
+
+    @Override public List<Integer> conductors(Level level, int carEntityId) {
         List<Integer> found = new ArrayList<>();
         if (!(level.getEntity(carEntityId) instanceof CarriageContraptionEntity car)) return found;
         if (!(car.getContraption() instanceof CarriageContraption contraption)) return found;
@@ -137,7 +149,8 @@ public final class CreateRailwayReads implements CreateRailways {
         return found;
     }
 
-    @Override public Timetable heldTimetable(LocalPlayer player) {
+    @Override public Timetable heldTimetable(Player player) {
+        if (player == null) return null;
         ItemStack held = player.getMainHandItem();
         if (!(held.getItem() instanceof ScheduleItem)) return null;
         Schedule schedule = ScheduleItem.getSchedule(player.registryAccess(), held);
@@ -156,6 +169,10 @@ public final class CreateRailwayReads implements CreateRailways {
     }
 
     @Override public void writeTimetable(Timetable timetable) {
+        writeTimetable(null, timetable);
+    }
+
+    @Override public void writeTimetable(Player player, Timetable timetable) {
         List<ScheduleEntry> entries = new ArrayList<>();
         for (Stop stop : timetable.stops()) {
             DestinationInstruction destination = new DestinationInstruction();
@@ -169,7 +186,7 @@ public final class CreateRailwayReads implements CreateRailways {
             conditions.add(all);
             entries.add(new ScheduleEntry(destination, conditions));
         }
-        CatnipServices.NETWORK.sendToServer(new ScheduleEditPacket(new Schedule(entries, timetable.cyclic(), 0)));
+        CreatePackets.dispatch(player, new ScheduleEditPacket(new Schedule(entries, timetable.cyclic(), 0)));
     }
 
     // 一句等候条件换成 Create 的条件：delay、idle 按秒；powered、unloaded 不带数。

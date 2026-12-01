@@ -11,19 +11,20 @@ import java.util.WeakHashMap;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.ContraptionWorld;
 import com.simibubi.create.content.contraptions.actors.contraptionControls.ContraptionControlsBlock;
+import com.simibubi.create.content.contraptions.elevator.ElevatorColumn;
 import com.simibubi.create.content.contraptions.elevator.ElevatorColumn.ColumnCoords;
 import com.simibubi.create.content.contraptions.elevator.ElevatorContraption;
 import com.simibubi.create.content.contraptions.elevator.ElevatorFloorListPacket;
 import com.simibubi.create.content.contraptions.elevator.ElevatorTargetFloorPacket;
 import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.data.IntAttached;
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -32,9 +33,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.maiwithu.maicraft.compat.create.CreateElevators;
 
 /**
- * 读机械动力电梯的读写端：轿厢实体上的电梯装置（楼层名表、到站、客户端看到的目标层、触点那一列、触点偏移），
+ * 读机械动力电梯的读写端：轿厢实体上的电梯装置（楼层名表、到站、目标层、触点那一列、触点偏移），
  * 轿厢里哪几格有地板能站、装置控制器在哪（按装置的本地→世界换算），角色是不是在轿厢里；
- * 要楼层表、选层发 Create 自己的网络包（和玩家在控制器上操作时发的一样）。只翻译，不判断。
+ * 要楼层表、选层在客户端发 Create 原生包，在服务端直调 Create 服务端处理逻辑。只翻译，不判断。
  */
 public final class CreateElevatorReads implements CreateElevators {
 
@@ -44,32 +45,55 @@ public final class CreateElevatorReads implements CreateElevators {
     private record ElevatorLayout(int blockCount, int feetY, List<BlockPos> localStandCells,
             List<BlockPos> localControls) {}
 
-    @Override public List<Elevator> elevators(ClientLevel level, Player viewer, AABB region) {
+    @Override public List<Elevator> elevators(Level level, Player viewer, AABB region) {
         List<Elevator> found = new ArrayList<>();
         for (AbstractContraptionEntity entity : level.getEntitiesOfClass(AbstractContraptionEntity.class, region,
                 Entity::isAlive)) {
-            if (entity.getContraption() instanceof ElevatorContraption elevator) found.add(read(entity, elevator, viewer));
+            if (entity.getContraption() instanceof ElevatorContraption elevator) {
+                found.add(read(level, entity, elevator, viewer));
+            }
         }
         return found;
     }
 
-    @Override public Optional<Elevator> elevator(ClientLevel level, Player viewer, int entityId) {
+    @Override public Optional<Elevator> elevator(Level level, Player viewer, int entityId) {
         if (level.getEntity(entityId) instanceof AbstractContraptionEntity entity && entity.isAlive()
                 && entity.getContraption() instanceof ElevatorContraption elevator) {
-            return Optional.of(read(entity, elevator, viewer));
+            return Optional.of(read(level, entity, elevator, viewer));
         }
         return Optional.empty();
     }
 
     @Override public void requestFloors(int entityId) {
-        CatnipServices.NETWORK.sendToServer(new ElevatorFloorListPacket.RequestFloorList(entityId));
+        requestFloors(null, entityId);
+    }
+
+    // 服务端直接从电梯井列刷新楼层表，不向可能没有网络连接的假人发送客户端包；客户端照原协议发包请求同步。
+    @Override public void requestFloors(Player player, int entityId) {
+        Player resolved = CreatePackets.resolvePlayer(player);
+        if (resolved instanceof ServerPlayer serverPlayer) {
+            Entity entity = serverPlayer.serverLevel().getEntity(entityId);
+            if (entity instanceof AbstractContraptionEntity ace
+                    && ace.getContraption() instanceof ElevatorContraption elevator) {
+                ElevatorColumn column = ElevatorColumn.get(serverPlayer.serverLevel(), elevator.getGlobalColumn());
+                if (column != null) {
+                    elevator.namesList = column.compileNamesList();
+                }
+            }
+            return;
+        }
+        CreatePackets.dispatch(player, new ElevatorFloorListPacket.RequestFloorList(entityId));
     }
 
     @Override public void selectFloor(int entityId, int contactY) {
-        CatnipServices.NETWORK.sendToServer(new ElevatorTargetFloorPacket(entityId, contactY));
+        selectFloor(null, entityId, contactY);
     }
 
-    private Elevator read(AbstractContraptionEntity entity, ElevatorContraption elevator, Player viewer) {
+    @Override public void selectFloor(Player player, int entityId, int contactY) {
+        CreatePackets.dispatch(player, new ElevatorTargetFloorPacket(entityId, contactY));
+    }
+
+    private Elevator read(Level level, AbstractContraptionEntity entity, ElevatorContraption elevator, Player viewer) {
         ElevatorLayout layout = layoutOf(elevator);
         List<BlockPos> controls = new ArrayList<>(layout.localControls().size());
         for (BlockPos local : layout.localControls()) controls.add(world(entity, local));
@@ -78,17 +102,26 @@ public final class CreateElevatorReads implements CreateElevators {
             standCells.add(BlockPos.containing(entity.toGlobalVector(Vec3.atBottomCenterOf(cell).add(0, 0.01, 0), 1)));
         }
         int offset = elevator.getContactYOffset();
+        ColumnCoords column = elevator.getGlobalColumn();
+        List<IntAttached<Couple<String>>> rawNames = elevator.namesList;
+        // 服务端上刚生成的轿厢尚未经历 10 刻同步周期时，直接向电梯井列取实时楼层表。
+        if (!level.isClientSide && rawNames.isEmpty()) {
+            ElevatorColumn liveColumn = ElevatorColumn.get(level, column);
+            if (liveColumn != null) rawNames = liveColumn.compileNamesList();
+        }
         List<Floor> floors = new ArrayList<>();
-        for (IntAttached<Couple<String>> named : elevator.namesList) {
+        for (IntAttached<Couple<String>> named : rawNames) {
             int contactY = named.getFirst();
             Couple<String> names = named.getSecond();
             floors.add(new Floor(contactY, contactY - offset + layout.feetY(), text(names.getFirst()), text(names.getSecond())));
         }
         floors.sort(Comparator.comparingInt(Floor::contactY));
-        ColumnCoords column = elevator.getGlobalColumn();
+        int currentY = Mth.floor(0.5 + entity.getY()) + offset;
+        int targetY = level.isClientSide ? elevator.clientYTarget
+                : Optional.ofNullable(elevator.getCurrentTargetY(level)).orElse(currentY);
         boolean carries = viewer != null && (entity.hasPassenger(viewer) || entity.collidingEntities.containsKey(viewer));
         return new Elevator(entity.getId(), "create:" + entity.getStringUUID(), floors,
-                Mth.floor(0.5 + entity.getY()) + offset, elevator.clientYTarget, elevator.arrived,
+                currentY, targetY, elevator.arrived,
                 entity.getBoundingBox(), List.copyOf(standCells), List.copyOf(controls), column.x(), column.z(), carries);
     }
 

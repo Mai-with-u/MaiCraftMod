@@ -8,9 +8,9 @@ import com.simibubi.create.content.kinetics.belt.BeltBlock;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
 import com.simibubi.create.content.kinetics.belt.item.BeltConnectorItem;
 import com.simibubi.create.content.kinetics.simpleRelays.ShaftBlock;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.compat.create.CreateBelts;
@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.compat.create.CreateBelts;
  */
 public final class CreateBeltReads implements CreateBelts {
 
-    @Override public Optional<Segment> segment(ClientLevel level, BlockPos at) {
+    @Override public Optional<Segment> segment(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof BeltBlockEntity belt)) {
             return Optional.empty();
         }
@@ -38,7 +38,7 @@ public final class CreateBeltReads implements CreateBelts {
         return Optional.ofNullable(held.get(AllDataComponents.BELT_FIRST_SHAFT));
     }
 
-    @Override public boolean canConnect(ClientLevel level, BlockPos first, BlockPos second) {
+    @Override public boolean canConnect(Level level, BlockPos first, BlockPos second) {
         return BeltConnectorItem.canConnect(level, first, second);
     }
 
@@ -46,7 +46,7 @@ public final class CreateBeltReads implements CreateBelts {
         return BeltConnectorItem.maxLength();
     }
 
-    @Override public boolean shaft(ClientLevel level, BlockPos at) {
+    @Override public boolean shaft(Level level, BlockPos at) {
         return level.isLoaded(at) && ShaftBlock.isShaft(level.getBlockState(at));
     }
 }

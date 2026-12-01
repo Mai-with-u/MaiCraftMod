@@ -1,47 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.neoforge.compat.create;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
 import com.simibubi.create.AllDataComponents;
-import com.simibubi.create.CreateClient;
 import com.simibubi.create.content.schematics.cannon.ConfigureSchematicannonPacket;
 import com.simibubi.create.content.schematics.cannon.SchematicannonBlockEntity;
-import com.simibubi.create.content.schematics.client.ClientSchematicLoader;
 import com.simibubi.create.content.schematics.packet.SchematicSyncPacket;
 import com.simibubi.create.content.schematics.table.SchematicTableBlockEntity;
 import com.simibubi.create.foundation.utility.CreatePaths;
 import com.simibubi.create.infrastructure.config.AllConfigs;
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 import org.maiwithu.maicraft.compat.create.CreateSchematics;
 
 /**
- * 读写机械动力蓝图桌与蓝图加农炮的读写端：文件检查照 ClientSchematicLoader 的规矩（schematics 目录下、gzip、
- * 不超过服务器的 maxTotalSchematicSize），开传调它的 startNewUpload，摆蓝图发 SchematicSyncPacket，
- * 加农炮按钮发 ConfigureSchematicannonPacket，读数读方块实体同步过来的公开字段。只翻译，不判断。
+ * 读写机械动力蓝图桌与蓝图加农炮的读写端：文件检查照蓝图桌规矩（schematics 目录下、gzip 魔数、
+ * 不超过服务器的 maxTotalSchematicSize），开传仅在客户端经隔离类调上传器，摆蓝图与加农炮按钮经双端派发器处理，
+ * 读数读方块实体的公开字段。只翻译，不判断。
  */
 public final class CreateSchematicReads implements CreateSchematics {
+
+    private static final int GZIP_HEADER_FIRST = 0x1F;
+    private static final int GZIP_HEADER_SECOND = 0x8B;
 
     @Override public Optional<String> uploadProblem(String file) {
         Path base = CreatePaths.SCHEMATICS_DIR.normalize();
         Path path = base.resolve(file).normalize();
         if (!path.startsWith(base) || !file.endsWith(".nbt")) return Optional.of("蓝图文件要写 schematics 目录下的 .nbt 文件名");
         if (!Files.isRegularFile(path)) return Optional.of("schematics 目录下没有 " + file);
-        if (!ClientSchematicLoader.isGZIPEncoded(path.toFile())) {
+        if (!isGzipEncoded(path)) {
             return Optional.of(file + " 不是压缩过的结构文件：蓝图桌只收 gzip 压缩的 .nbt");
         }
-        // 单人世界不限大小；连服务器时照 Create 的上限（KB）。
-        if (!Minecraft.getInstance().hasSingleplayerServer()) {
+        // 单人世界不限大小；连服务器或专用服务端照 Create 的上限（KB）。
+        boolean singleplayer = FMLEnvironment.dist.isClient() && CreateClientOnly.hasSingleplayerServer();
+        if (!singleplayer) {
             try {
                 long limit = AllConfigs.server().schematics.maxTotalSchematicSize.get() * 1000L;
                 if (Files.size(path) > limit) return Optional.of(file + " 超过服务器允许的蓝图大小 " + limit / 1000 + " KB");
@@ -53,7 +57,14 @@ public final class CreateSchematicReads implements CreateSchematics {
     }
 
     @Override public void startUpload(String file) {
-        CreateClient.SCHEMATIC_SENDER.startNewUpload(file);
+        startUpload(null, file);
+    }
+
+    // 蓝图上传器属于纯客户端分片发送组件：仅物理客户端且当前处于客户端侧时触发，专用服务端安全跳过。
+    @Override public void startUpload(Player player, String file) {
+        if (!FMLEnvironment.dist.isClient()) return;
+        if (player != null && !player.level().isClientSide) return;
+        CreateClientOnly.startNewUpload(file);
     }
 
     @Override public Optional<String> schematicFile(ItemStack stack) {
@@ -71,10 +82,15 @@ public final class CreateSchematicReads implements CreateSchematics {
     }
 
     @Override public void deploy(int slot, BlockPos anchor, int rotation) {
-        CatnipServices.NETWORK.sendToServer(new SchematicSyncPacket(slot, true, anchor, rotationOf(rotation), Mirror.NONE));
+        deploy(null, slot, anchor, rotation);
     }
 
-    @Override public Optional<CannonReading> cannon(ClientLevel level, BlockPos at) {
+    @Override public void deploy(Player player, int slot, BlockPos anchor, int rotation) {
+        CreatePackets.dispatch(player,
+                new SchematicSyncPacket(slot, true, anchor, rotationOf(rotation), Mirror.NONE));
+    }
+
+    @Override public Optional<CannonReading> cannon(Level level, BlockPos at) {
         if (!(level.getBlockEntity(at) instanceof SchematicannonBlockEntity cannon)) return Optional.empty();
         Optional<String> missing = cannon.missingItem == null || cannon.missingItem.isEmpty() ? Optional.empty()
                 : Optional.of(BuiltInRegistries.ITEM.getKey(cannon.missingItem.getItem()).toString());
@@ -85,17 +101,30 @@ public final class CreateSchematicReads implements CreateSchematics {
     }
 
     @Override public void pressCannon(String button) {
+        pressCannon(null, button);
+    }
+
+    @Override public void pressCannon(Player player, String button) {
         ConfigureSchematicannonPacket.Option option = switch (button) {
             case "play" -> ConfigureSchematicannonPacket.Option.PLAY;
             case "pause" -> ConfigureSchematicannonPacket.Option.PAUSE;
             default -> ConfigureSchematicannonPacket.Option.STOP;
         };
-        CatnipServices.NETWORK.sendToServer(new ConfigureSchematicannonPacket(option, true));
+        CreatePackets.dispatch(player, new ConfigureSchematicannonPacket(option, true));
     }
 
-    @Override public Optional<Float> uploading(ClientLevel level, BlockPos at) {
+    @Override public Optional<Float> uploading(Level level, BlockPos at) {
         if (!(level.getBlockEntity(at) instanceof SchematicTableBlockEntity table)) return Optional.empty();
         return table.isUploading ? Optional.of(table.uploadingProgress) : Optional.empty();
+    }
+
+    // 直接检查文件前两字节的 gzip 魔数（0x1F 0x8B），避免在服务端依赖客户端蓝图加载器。
+    private static boolean isGzipEncoded(Path path) {
+        try (InputStream input = Files.newInputStream(path)) {
+            return input.read() == GZIP_HEADER_FIRST && input.read() == GZIP_HEADER_SECOND;
+        } catch (IOException unreadable) {
+            return false;
+        }
     }
 
     // 写好的蓝图按注册 ID 认（Create 的物品表在 Registrate 里，读写端不碰它）。

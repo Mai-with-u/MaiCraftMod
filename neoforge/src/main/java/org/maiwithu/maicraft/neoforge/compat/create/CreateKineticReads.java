@@ -8,10 +8,10 @@ import java.util.Set;
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -19,12 +19,12 @@ import org.maiwithu.maicraft.compat.create.CreateKinetics;
 
 /**
  * 读机械动力动力方块的读写端：方块实体给转速、网络编号与过载，应力网的容量、当前应力与成员数
- * 从方块实体同步给客户端的那份数据里读（Create 没有公开这三项的取值方法，但它们就写在同步包里）；
+ * 从方块实体同步数据里读（Create 没有公开这三项的取值方法，但它们就写在同步标签里）；
  * 方块自己回答哪几面接轴、要多快才干活，应力表回答每转吃多少、给多少。只翻译，不判断。
  */
 public final class CreateKineticReads implements CreateKinetics {
 
-    @Override public Optional<Reading> reading(ClientLevel level, BlockPos at) {
+    @Override public Optional<Reading> reading(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof KineticBlockEntity kinetic)) {
             return Optional.empty();
         }
@@ -45,7 +45,7 @@ public final class CreateKineticReads implements CreateKinetics {
         return state.getBlock() instanceof IRotate && BlockStressValues.getCapacity(state.getBlock()) > 0;
     }
 
-    @Override public Set<Direction> shaftFaces(ClientLevel level, BlockPos at, BlockState state) {
+    @Override public Set<Direction> shaftFaces(Level level, BlockPos at, BlockState state) {
         if (!(state.getBlock() instanceof IRotate rotating)) return Set.of();
         Set<Direction> faces = EnumSet.noneOf(Direction.class);
         for (Direction side : Direction.values()) {

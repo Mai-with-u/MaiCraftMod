@@ -37,7 +37,6 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.edgeInteraction.EdgeInteractionBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.edgeInteraction.EdgeInteractionHandler;
 import com.simibubi.create.foundation.blockEntity.behaviour.fluid.SmartFluidTankBehaviour;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,11 +45,13 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -78,7 +79,7 @@ public final class CreateStationReads implements CreateStations {
     /** 置物台加工多出来的产物最多放几格：和 Create 置物台行为里的产物栏一样大。 */
     private static final int DEPOT_OUTPUT_SLOTS = 8;
 
-    @Override public Optional<List<ItemStack>> depotItems(ClientLevel level, BlockPos at) {
+    @Override public Optional<List<ItemStack>> depotItems(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         DepotBehaviour depot = BlockEntityBehaviour.get(level, at, DepotBehaviour.TYPE);
         if (depot == null) return Optional.empty();
@@ -86,7 +87,7 @@ public final class CreateStationReads implements CreateStations {
         items.add(depot.getHeldItemStack().copy());
         BlockEntity entity = level.getBlockEntity(at);
         if (entity != null) {
-            // 加工多出来的产物不在公开取值里，但同步给客户端的数据里有一份，和服务端那一份一致。
+            // 加工多出来的产物不在公开取值里，但同步包数据里有一份，双端一致。
             CompoundTag synced = entity.getUpdateTag(level.registryAccess());
             ItemStackHandler outputs = new ItemStackHandler(DEPOT_OUTPUT_SLOTS);
             outputs.deserializeNBT(level.registryAccess(), synced.getCompound("OutputBuffer"));
@@ -95,8 +96,8 @@ public final class CreateStationReads implements CreateStations {
         return Optional.of(items);
     }
 
-    // 流体：储罐读整座罐的控制格，注液器、分液池读它的流体格，工作盆读进、出两组流体格。
-    @Override public List<FluidReading> fluids(ClientLevel level, BlockPos at) {
+    // 流体：储罐读整座罐的控制格，注液器、分液池读它的流体格，工作盆读进、出两组流体格；服务端直读实时流体能力。
+    @Override public List<FluidReading> fluids(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return List.of();
         List<FluidReading> found = new ArrayList<>();
         if (level.getBlockEntity(at) instanceof FluidTankBlockEntity tank) {
@@ -114,8 +115,15 @@ public final class CreateStationReads implements CreateStations {
         for (var type : List.of(SmartFluidTankBehaviour.INPUT, SmartFluidTankBehaviour.OUTPUT)) {
             SmartFluidTankBehaviour tanks = BlockEntityBehaviour.get(level, at, type);
             if (tanks == null) continue;
-            for (SmartFluidTankBehaviour.TankSegment segment : tanks.getTanks()) {
-                addFluid(found, segment.getRenderedFluid(), 0);
+            if (!level.isClientSide) {
+                IFluidHandler capability = tanks.getCapability();
+                for (int i = 0; i < capability.getTanks(); i++) {
+                    addFluid(found, capability.getFluidInTank(i), capability.getTankCapacity(i));
+                }
+            } else {
+                for (SmartFluidTankBehaviour.TankSegment segment : tanks.getTanks()) {
+                    addFluid(found, segment.getRenderedFluid(), 0);
+                }
             }
         }
         return found;
@@ -127,7 +135,7 @@ public final class CreateStationReads implements CreateStations {
     }
 
     // 显示面：辉光管的两行字、翻牌显示板每一行的各段字连起来、告示框里放着的东西。
-    @Override public Optional<String> shownText(ClientLevel level, BlockPos at) {
+    @Override public Optional<String> shownText(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (entity instanceof NixieTubeBlockEntity nixie) return Optional.of(nixie.getFullText().getString());
@@ -150,7 +158,7 @@ public final class CreateStationReads implements CreateStations {
     }
 
     // 无线红石：两个频率格放的东西、能点在哪（和 Create 判点中用的同一个框），收发看方块状态。
-    @Override public Optional<LinkReading> link(ClientLevel level, BlockPos at) {
+    @Override public Optional<LinkReading> link(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         LinkBehaviour link = BlockEntityBehaviour.get(level, at, LinkBehaviour.TYPE);
         if (link == null) return Optional.empty();
@@ -172,7 +180,7 @@ public final class CreateStationReads implements CreateStations {
     }
 
     // 机械合成器：格里的东西画在正面上，箭头与朝向在方块状态里。
-    @Override public Optional<CrafterReading> crafter(ClientLevel level, BlockPos at) {
+    @Override public Optional<CrafterReading> crafter(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         MechanicalCrafterBlockEntity crafter = CrafterHelper.getCrafter(level, at);
         if (crafter == null) return Optional.empty();
@@ -182,12 +190,12 @@ public final class CreateStationReads implements CreateStations {
                 state.getValue(MechanicalCrafterBlock.HORIZONTAL_FACING)));
     }
 
-    @Override public boolean craftersConnected(ClientLevel level, BlockPos first, BlockPos second) {
+    @Override public boolean craftersConnected(Level level, BlockPos first, BlockPos second) {
         return level.isLoaded(first) && level.isLoaded(second) && CrafterHelper.areCraftersConnected(level, first, second);
     }
 
     // 扳手点哪几面能连 toward 那一边：Create 自己算这一面能连的边，含 toward 的面才算。
-    @Override public List<Direction> crafterLinkFaces(ClientLevel level, BlockPos at, Direction toward) {
+    @Override public List<Direction> crafterLinkFaces(Level level, BlockPos at, Direction toward) {
         if (!level.isLoaded(at)) return List.of();
         EdgeInteractionBehaviour edges = BlockEntityBehaviour.get(level, at, EdgeInteractionBehaviour.TYPE);
         if (edges == null) return List.of();
@@ -199,8 +207,8 @@ public final class CreateStationReads implements CreateStations {
         return faces;
     }
 
-    // 机械臂：取放点写在同步给客户端的数据 InteractionPoints 里，位置相对机械臂，模式是 TAKE / DEPOSIT。
-    @Override public List<ArmPoint> armPoints(ClientLevel level, BlockPos at) {
+    // 机械臂：取放点写在同步数据 InteractionPoints 里，位置相对机械臂，模式是 TAKE / DEPOSIT。
+    @Override public List<ArmPoint> armPoints(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof ArmBlockEntity arm)) return List.of();
         List<ArmPoint> points = new ArrayList<>();
         ListTag list = arm.getUpdateTag(level.registryAccess()).getList("InteractionPoints", Tag.TAG_COMPOUND);
@@ -221,7 +229,7 @@ public final class CreateStationReads implements CreateStations {
     }
 
     // 装置在不在动：轴承问它自己，活塞与滑轮看公开字段 running。
-    @Override public Optional<Boolean> moving(ClientLevel level, BlockPos at) {
+    @Override public Optional<Boolean> moving(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (entity instanceof MechanicalBearingBlockEntity bearing) return Optional.of(bearing.isRunning());
@@ -230,14 +238,16 @@ public final class CreateStationReads implements CreateStations {
         return Optional.empty();
     }
 
-    // 机械手：模式在同步给客户端的数据里（Mode），手里那件反射读非公开字段；读不到就当空手报，不猜。
-    @Override public Optional<DeployerReading> deployer(ClientLevel level, BlockPos at) {
+    // 机械手：模式在同步数据里（Mode）；服务端直接读假玩家主手，客户端保留字段兜底。
+    @Override public Optional<DeployerReading> deployer(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof DeployerBlockEntity deployer)) {
             return Optional.empty();
         }
         String mode = deployer.getUpdateTag(level.registryAccess()).getString("Mode").toLowerCase(Locale.ROOT);
         ItemStack held = ItemStack.EMPTY;
-        if (deployerHeld != null) {
+        if (!level.isClientSide && deployer.getPlayer() != null) {
+            held = deployer.getPlayer().getMainHandItem().copy();
+        } else if (deployerHeld != null) {
             try {
                 if (deployerHeld.get(deployer) instanceof ItemStack stack) held = stack.copy();
             } catch (IllegalAccessException | RuntimeException failure) {
@@ -262,7 +272,7 @@ public final class CreateStationReads implements CreateStations {
         }
     }
 
-    @Override public Optional<List<ItemStack>> basinItems(ClientLevel level, BlockPos at) {
+    @Override public Optional<List<ItemStack>> basinItems(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof BasinBlockEntity basin)) {
             return Optional.empty();
         }
@@ -272,7 +282,7 @@ public final class CreateStationReads implements CreateStations {
     }
 
     // 分液池上的那一件：公开取值，倒着的与倒空了还留着的都是它。
-    @Override public Optional<List<ItemStack>> drainItems(ClientLevel level, BlockPos at) {
+    @Override public Optional<List<ItemStack>> drainItems(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof ItemDrainBlockEntity drain)) {
             return Optional.empty();
         }
@@ -280,15 +290,15 @@ public final class CreateStationReads implements CreateStations {
         return Optional.of(held.isEmpty() ? List.of() : List.of(held.copy()));
     }
 
-    // 石磨产物格：公开字段 outputInv（九格），随方块实体同步到客户端。
-    @Override public Optional<List<ItemStack>> millstoneOutput(ClientLevel level, BlockPos at) {
+    // 石磨产物格：公开字段 outputInv（九格），双端直接可读。
+    @Override public Optional<List<ItemStack>> millstoneOutput(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof MillstoneBlockEntity millstone)) {
             return Optional.empty();
         }
         return Optional.of(stacksOf(millstone.outputInv));
     }
 
-    @Override public Optional<List<ItemStack>> beltItems(ClientLevel level, BlockPos at) {
+    @Override public Optional<List<ItemStack>> beltItems(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof BeltBlockEntity belt)) {
             return Optional.empty();
         }
@@ -301,17 +311,21 @@ public final class CreateStationReads implements CreateStations {
         return Optional.of(items);
     }
 
-    @Override public Optional<StockSnapshot> stock(ClientLevel level, BlockPos at) {
+    // 库存请求器现货：客户端读同步快照；服务端直接调权威汇总 getAccurateSummary，避免读到空客户端缓存。
+    @Override public Optional<StockSnapshot> stock(Level level, BlockPos at) {
         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof StockTickerBlockEntity ticker)) {
             return Optional.empty();
         }
         List<StockEntry> entries = new ArrayList<>();
-        for (BigItemStack stack : ticker.getLastClientsideStockSnapshotAsSummary().getStacks()) {
+        var summary = level.isClientSide ? ticker.getLastClientsideStockSnapshotAsSummary()
+                : ticker.getAccurateSummary();
+        for (BigItemStack stack : summary.getStacks()) {
             // 界面里"能合成多少"的预览条目不是现货。
             if (stack instanceof CraftableBigItemStack || stack.stack.isEmpty()) continue;
             entries.add(new StockEntry(BuiltInRegistries.ITEM.getKey(stack.stack.getItem()).toString(), stack.count));
         }
-        return Optional.of(new StockSnapshot(entries, ticker.getTicksSinceLastUpdate()));
+        int ticksSinceUpdate = level.isClientSide ? ticker.getTicksSinceLastUpdate() : 0;
+        return Optional.of(new StockSnapshot(entries, ticksSinceUpdate));
     }
 
     private static List<ItemStack> stacksOf(IItemHandler handler) {

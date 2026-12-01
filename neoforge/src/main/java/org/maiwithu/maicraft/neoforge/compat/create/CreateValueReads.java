@@ -16,12 +16,10 @@ import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringB
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.SidedFilteringBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -31,13 +29,17 @@ import org.maiwithu.maicraft.compat.create.CreateValues;
 /**
  * 机械动力设置框的读写端：方块实体上每个带设置框的行为——过滤格（含黄铜隧道每一面的）、滚轮数值与选项——
  * 读出现值、名字、上限，过滤格再算出能点的位置（Create 画框的那一处，点在框的半径以内才算点中）。
- * 改数值与选项发 Create 设置界面关上时发的那一包。只翻译，不判断。
+ * 改数值与选项经双端派发器走 ValueSettingsPacket。只翻译，不判断。
  */
 public final class CreateValueReads implements CreateValues {
 
-    @Override public Boxes boxes(ClientLevel level, BlockPos at) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !level.isLoaded(at) || !(level.getBlockEntity(at) instanceof SmartBlockEntity smart)) {
+    @Override public Boxes boxes(Level level, BlockPos at) {
+        return boxes(level, CreatePackets.resolvePlayer(null), at);
+    }
+
+    @Override public Boxes boxes(Level level, Player player, BlockPos at) {
+        Player resolved = CreatePackets.resolvePlayer(player);
+        if (resolved == null || !level.isLoaded(at) || !(level.getBlockEntity(at) instanceof SmartBlockEntity smart)) {
             return Boxes.none();
         }
         BlockState state = level.getBlockState(at);
@@ -57,19 +59,23 @@ public final class CreateValueReads implements CreateValues {
                 FilterBox box = filter(filtering, filtering, null, level, at, state, List.of(Direction.values()));
                 if (!box.spots().isEmpty()) filters.add(box);
             } else if (behaviour instanceof ScrollValueBehaviour scroll && scroll.isActive()) {
-                values.add(value(scroll, at, player));
+                values.add(value(scroll, at, resolved));
             }
         }
         return new Boxes(filters, values);
     }
 
     @Override public void sendValue(BlockPos at, int netId, Direction side, int row, int value) {
-        CatnipServices.NETWORK.sendToServer(new ValueSettingsPacket(at, row, value, null, null, side, false, netId));
+        sendValue(null, at, netId, side, row, value);
+    }
+
+    @Override public void sendValue(Player player, BlockPos at, int netId, Direction side, int row, int value) {
+        CreatePackets.dispatch(player, new ValueSettingsPacket(at, row, value, null, null, side, false, netId));
     }
 
     // 一个过滤格：放着什么、限多少，再挨个面试 Create 画框的位置，框画在那一面上才算能点；
     // 不分侧面的单槽（如朝上动力锯顶面过滤槽）按槽位相对方块中心的方位定它落在哪一面。
-    private static FilterBox filter(FilteringBehaviour owner, FilteringBehaviour face, Direction side, ClientLevel level,
+    private static FilterBox filter(FilteringBehaviour owner, FilteringBehaviour face, Direction side, Level level,
             BlockPos at, BlockState state, List<Direction> faces) {
         List<Spot> spots = new ArrayList<>();
         ValueBoxTransform slot = owner.getSlotPositioning();
@@ -89,7 +95,7 @@ public final class CreateValueReads implements CreateValues {
     }
 
     // 一个数值或选项框：转速分正反、计时按刻、选项按枚举名，别的是普通数。
-    private static ValueBox value(ScrollValueBehaviour scroll, BlockPos at, LocalPlayer player) {
+    private static ValueBox value(ScrollValueBehaviour scroll, BlockPos at, Player player) {
         ValueSettingsBoard board = scroll.createBoard(player, centerHit(at));
         String label = board.title().getString();
         if (scroll instanceof ScrollOptionBehaviour<?> options) {

@@ -11,23 +11,24 @@ import com.simibubi.create.content.logistics.filter.AbstractFilterMenu;
 import com.simibubi.create.content.logistics.filter.AttributeFilterWhitelistMode;
 import com.simibubi.create.content.logistics.filter.FilterScreenPacket;
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttribute;
+import com.simibubi.create.foundation.gui.menu.ClearMenuPacket;
 import com.simibubi.create.foundation.gui.menu.IClearableMenu;
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.compat.create.CreateFilters;
 
 /**
  * 读写机械动力过滤器的读写端：规则读物品数据组件（FILTER_ITEMS、FILTER_ITEMS_BLACKLIST、FILTER_ITEMS_RESPECT_NBT、
- * ATTRIBUTE_FILTER_WHITELIST_MODE、ATTRIBUTE_FILTER_MATCHED_ATTRIBUTES）；改的时候发界面自己的 FilterScreenPacket，
- * 清空调界面的 sendClearPacket。只翻译，不判断。
+ * ATTRIBUTE_FILTER_WHITELIST_MODE、ATTRIBUTE_FILTER_MATCHED_ATTRIBUTES）；改的时候经双端派发器走 FilterScreenPacket，
+ * 清空在服务端直调 ClearMenuPacket 并同步菜单，客户端保持原清空逻辑。只翻译，不判断。
  */
 public final class CreateFilterReads implements CreateFilters {
 
@@ -60,21 +61,30 @@ public final class CreateFilterReads implements CreateFilters {
         return Optional.of(new AttributeRules(name, attributes));
     }
 
-    @Override public boolean filterMenuOpen(LocalPlayer player) {
-        return player.containerMenu instanceof AbstractFilterMenu;
+    @Override public boolean filterMenuOpen(Player player) {
+        return player != null && player.containerMenu instanceof AbstractFilterMenu;
     }
 
     @Override public void setFilterSlot(int slot, String itemId) {
-        Minecraft minecraft = Minecraft.getInstance();
+        setFilterSlot(null, slot, itemId);
+    }
+
+    @Override public void setFilterSlot(Player player, int slot, String itemId) {
+        Level level = CreatePackets.resolveLevel(player);
+        if (level == null) return;
         ItemStack item = itemId.isEmpty() ? ItemStack.EMPTY
                 : BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(itemId)).map(ItemStack::new).orElse(ItemStack.EMPTY);
         CompoundTag tag = new CompoundTag();
         tag.putInt("Slot", slot);
-        tag.put("Item", item.saveOptional(minecraft.level.registryAccess()));
-        CatnipServices.NETWORK.sendToServer(new FilterScreenPacket(FilterScreenPacket.Option.UPDATE_FILTER_ITEM, tag));
+        tag.put("Item", item.saveOptional(level.registryAccess()));
+        CreatePackets.dispatch(player, new FilterScreenPacket(FilterScreenPacket.Option.UPDATE_FILTER_ITEM, tag));
     }
 
     @Override public void pressFilterButton(String button) {
+        pressFilterButton(null, button);
+    }
+
+    @Override public void pressFilterButton(Player player, String button) {
         FilterScreenPacket.Option option = switch (button) {
             case "deny" -> FilterScreenPacket.Option.BLACKLIST;
             case "match_components" -> FilterScreenPacket.Option.RESPECT_DATA;
@@ -82,23 +92,29 @@ public final class CreateFilterReads implements CreateFilters {
             case "all" -> FilterScreenPacket.Option.WHITELIST2;
             default -> FilterScreenPacket.Option.WHITELIST;
         };
-        CatnipServices.NETWORK.sendToServer(new FilterScreenPacket(option));
+        CreatePackets.dispatch(player, new FilterScreenPacket(option));
+    }
+
+    @Override public Optional<List<String>> addAttribute(String sampleItem, String fragment, boolean inverted) {
+        return addAttribute(null, sampleItem, fragment, inverted);
     }
 
     // 照界面那样：样本物品的全部属性里挑文字包含片段的第一条，发 ADD_TAG / ADD_INVERTED_TAG。
-    @Override public Optional<List<String>> addAttribute(String sampleItem, String fragment, boolean inverted) {
-        Minecraft minecraft = Minecraft.getInstance();
+    @Override public Optional<List<String>> addAttribute(Player player, String sampleItem, String fragment,
+            boolean inverted) {
+        Level level = CreatePackets.resolveLevel(player);
+        if (level == null) return Optional.of(List.of());
         ItemStack sample = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(sampleItem))
                 .map(ItemStack::new).orElse(ItemStack.EMPTY);
         List<String> options = new ArrayList<>();
         if (sample.isEmpty()) return Optional.of(options);
         String wanted = fragment.toLowerCase(Locale.ROOT);
-        for (ItemAttribute attribute : ItemAttribute.getAllAttributes(sample, minecraft.level)) {
+        for (ItemAttribute attribute : ItemAttribute.getAllAttributes(sample, level)) {
             String text = attribute.format(false).getString();
             options.add(text);
             if (!text.toLowerCase(Locale.ROOT).contains(wanted)) continue;
-            CompoundTag tag = ItemAttribute.saveStatic(attribute, minecraft.level.registryAccess());
-            CatnipServices.NETWORK.sendToServer(new FilterScreenPacket(inverted
+            CompoundTag tag = ItemAttribute.saveStatic(attribute, level.registryAccess());
+            CreatePackets.dispatch(player, new FilterScreenPacket(inverted
                     ? FilterScreenPacket.Option.ADD_INVERTED_TAG : FilterScreenPacket.Option.ADD_TAG, tag));
             return Optional.empty();
         }
@@ -106,11 +122,20 @@ public final class CreateFilterReads implements CreateFilters {
     }
 
     @Override public void clearFilter() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null && player.containerMenu instanceof IClearableMenu clearable) {
-            clearable.clearContents();
-            clearable.sendClearPacket();
+        clearFilter(null);
+    }
+
+    // 清空过滤器：服务端直调 ClearMenuPacket 并同步菜单，客户端保持原清空与发包逻辑。
+    @Override public void clearFilter(Player player) {
+        Player resolved = CreatePackets.resolvePlayer(player);
+        if (resolved == null || !(resolved.containerMenu instanceof IClearableMenu clearable)) return;
+        if (resolved instanceof ServerPlayer serverPlayer) {
+            ClearMenuPacket.INSTANCE.handle(serverPlayer);
+            serverPlayer.containerMenu.broadcastChanges();
+            return;
         }
+        clearable.clearContents();
+        clearable.sendClearPacket();
     }
 
     private static boolean is(ItemStack stack, String id) {
