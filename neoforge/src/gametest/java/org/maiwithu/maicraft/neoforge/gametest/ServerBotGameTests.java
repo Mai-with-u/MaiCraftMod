@@ -103,10 +103,15 @@ public final class ServerBotGameTests {
         ServerBotStageTwoAbilitiesGameChecks.serverBotFightAndSelfDefenseAgainstHostile(helper);
     }
 
-    // 阶段三端到端验收涉及权威库读写与多步施工，分批独立运行避免并发干扰。
+    // 阶段三三项端到端验收涉及权威库读写、同 UUID 交接与多步施工，分批独立运行避免并发干扰。
     @GameTest(template = "empty15x9x15", batch = "server_bot_stage3_core", timeoutTicks = 1200)
     public static void serverBotStageThreeCoreEndToEndLoop(GameTestHelper helper) {
         ServerBotStageThreeGameChecks.serverBotStageThreeCoreEndToEndLoop(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", batch = "server_bot_stage3_sync", timeoutTicks = 800)
+    public static void serverBotStageThreeWorldStateSyncAndHandover(GameTestHelper helper) {
+        ServerBotStageThreeGameChecks.serverBotStageThreeWorldStateSyncAndHandover(helper);
     }
 
     @GameTest(template = "empty15x9x15", batch = "server_bot_stage3_ext", timeoutTicks = 1000)

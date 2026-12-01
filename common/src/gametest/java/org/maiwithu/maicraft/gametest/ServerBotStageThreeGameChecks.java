@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.gametest;
 
+import static org.maiwithu.maicraft.gametest.ServerBotMcpTestSession.deleteRecursively;
 import static org.maiwithu.maicraft.gametest.ServerBotMcpTestSession.errorCode;
 import static org.maiwithu.maicraft.gametest.ServerBotMcpTestSession.isOk;
 import static org.maiwithu.maicraft.gametest.ServerBotMcpTestSession.json;
 import static org.maiwithu.maicraft.gametest.ServerBotMcpTestSession.str;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -30,13 +40,21 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchive;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
+import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
+import org.maiwithu.maicraft.behavior.inventory.StoredReservations;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.server.CharacterAccounts;
 import org.maiwithu.maicraft.server.ServerLinkServices;
+import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
+import org.maiwithu.maicraft.server.WorldStateSyncOps;
+import org.maiwithu.maicraft.server.bot.ServerBotConnection;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
+import org.maiwithu.maicraft.server.bot.ServerBotRoster;
+import org.maiwithu.maicraft.server.bot.ServerBotState;
 
 /**
  * 纯服务端全能力与权威世界状态端到端游戏内验收：
@@ -284,6 +302,220 @@ public final class ServerBotStageThreeGameChecks {
     }
 
     /**
+     * 世界状态双向增量同步与真人同 UUID 交接零失忆验收：
+     * 服务端角色写入地标、预留与图纸 → world_state.sync 增量拉取与版本号递增 → 同 UUID 真人登录原子交接并继承位置背包
+     * → 直播客户端 world_state.push 推送新地标与预留 → 真人退服后重新 wake 唤醒，核对自动重载后双向零失忆。
+     */
+    public static void serverBotStageThreeWorldStateSyncAndHandover(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        if (authority == null) {
+            helper.fail("服务端世界状态权威中枢尚未初始化");
+            return;
+        }
+        fillFloor(helper, 15, 1, Blocks.STONE);
+        UUID sharedUuid = UUID.randomUUID();
+        String botName = "SyncHandoverBot";
+        String worldId = authority.worldId();
+        CharacterAccounts accounts = ServerLinkServices.characterAccounts(server);
+        if (accounts != null) {
+            accounts.add(sharedUuid.toString());
+        }
+        BlockPos standPos = helper.absolutePos(new BlockPos(4, 2, 7));
+        BlockPos botLandmarkPos = helper.absolutePos(new BlockPos(6, 2, 6));
+        BlockPos clientLandmarkPos = helper.absolutePos(new BlockPos(10, 2, 10));
+
+        // 构造与 ServerStartup 一致的操作注册表，登记 world_state.sync 与 world_state.push。
+        ServerOperationRegistry operations = new ServerOperationRegistry();
+        operations.register(WorldStateSyncOps.SYNC_OPERATION, WorldStateSyncOps.VERSION, false,
+                WorldStateSyncOps.syncOperation());
+        operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
+                WorldStateSyncOps.pushOperation());
+        operations.setPolicy((player, op) -> player instanceof ServerBotPlayer
+                || accounts == null || accounts.admits(player));
+
+        long revBefore;
+        try {
+            revBefore = authority.currentRevision();
+        } catch (IOException failure) {
+            if (accounts != null) accounts.remove(botName, sharedUuid);
+            helper.fail("读取初始权威版本号失败：" + failure.getMessage());
+            return;
+        }
+
+        ServerBotMcpTestSession.start(helper, botName, sharedUuid, worldId, standPos, () -> {
+            if (accounts != null) {
+                accounts.remove(botName, sharedUuid);
+            }
+        }, session -> {
+            ServerBotPlayer bot = session.requireBot();
+            if (bot == null) return;
+            bot.getInventory().clearContent();
+            bot.getInventory().setItem(0, new ItemStack(Items.EMERALD, 7));
+
+            String runTag = UUID.randomUUID().toString().substring(0, 8);
+            String botLandmark = "服务端权威营地-" + runTag;
+            String clientLandmark = "客户端新增港湾-" + runTag;
+            String drawingJson = "{\"name\":\"权威同步图纸-" + runTag + "\",\"coordinate_system\":\"minecraft_y_up\","
+                    + "\"materials\":{\"Stone\":{\"block_id\":\"minecraft:stone\"}},"
+                    + "\"objects\":[{\"name\":\"Cube\",\"type\":\"MESH\",\"primitive\":\"cube\","
+                    + "\"location\":[0.5,0.5,0.5],\"dimensions\":[1,1,1],\"material\":\"Stone\"}]}";
+
+            session.executeAndAwait("sync.remember",
+                    json("{\"goal\":{\"ability\":\"maicraft:remember\",\"purpose\":\"写入服务端地标\","
+                            + "\"target\":" + positionTarget(botLandmarkPos) + ","
+                            + "\"parameters\":{\"operation\":\"remember\",\"name\":\"" + botLandmark + "\"}}}"),
+                    Set.of("done"), r1 ->
+                            session.executeAndAwait("sync.reserve",
+                                    json("{\"goal\":{\"ability\":\"maicraft:reserve\",\"purpose\":\"写入火把预留\","
+                                            + "\"parameters\":{\"operation\":\"set\","
+                                            + "\"items\":[{\"item\":\"minecraft:torch\",\"at_least\":16}]}}}"),
+                                    Set.of("done"), r2 ->
+                                            session.executeAndAwait("sync.design",
+                                                    json("{\"goal\":{\"ability\":\"maicraft:design\",\"purpose\":\"创建同步测试图纸\","
+                                                            + "\"parameters\":{\"operation\":\"create\",\"drawing\":" + drawingJson + "}}}"),
+                                                    Set.of("done"), designReply -> {
+                                                        String designId = readDesignId(designReply);
+                                                        if (designId.isBlank()) {
+                                                            session.fail("同步测试创建图纸未返回 design_id：" + designReply);
+                                                            return;
+                                                        }
+                                                        verifySyncHandoverPushAndRewake(
+                                                                helper, session, authority, operations,
+                                                                sharedUuid, botName, worldId, clientLandmarkPos,
+                                                                botLandmark, clientLandmark, designId, revBefore);
+                                                    })));
+        });
+    }
+
+    private static void verifySyncHandoverPushAndRewake(GameTestHelper helper, ServerBotMcpTestSession session,
+                                                        WorldStateAuthority authority,
+                                                        ServerOperationRegistry operations,
+                                                        UUID sharedUuid, String botName, String worldId,
+                                                        BlockPos clientLandmarkPos, String botLandmark,
+                                                        String clientLandmark, String designId, long revBefore) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        ServerBotPlayer oldBot = session.requireBot();
+        if (oldBot == null) return;
+        double expectedX = oldBot.getX();
+        double expectedZ = oldBot.getZ();
+
+        // 先通过 world_state.sync 拉取增量，核对版本号严格递增且包含地标、预留与设计图纸。
+        SyncBatch firstSync = pullAllSince(operations, oldBot, revBefore);
+        if (firstSync.revision <= revBefore) {
+            session.fail("world_state.sync 版本号未递增：before=" + revBefore + " after=" + firstSync.revision);
+            return;
+        }
+        String firstText = firstSync.entries.toString();
+        if (!firstText.contains(botLandmark) || !firstText.contains("minecraft:torch") || !firstText.contains(designId)) {
+            session.fail("world_state.sync 增量拉取缺少预期文档：" + firstText);
+            return;
+        }
+
+        // 用同 UUID 真人客户端登录触发原子交接（HANDING_OVER -> CLIENT_ONLINE），验证位置与背包无损继承。
+        GameProfile sharedProfile = new GameProfile(sharedUuid, botName);
+        ServerPlayer realPlayer = new ServerPlayer(server, level, sharedProfile, ClientInformation.createDefault());
+        ServerBotConnection realConnection = new ServerBotConnection();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(sharedProfile, false);
+        server.getPlayerList().placeNewPlayer(realConnection, realPlayer, cookie);
+
+        ServerBotRoster roster = session.runtime().roster();
+        try {
+            if (!oldBot.isRemoved() || roster.stateOf(sharedUuid) != ServerBotState.CLIENT_ONLINE) {
+                session.fail("同 UUID 真人登录未完成原子交接：removed=" + oldBot.isRemoved()
+                        + " state=" + roster.stateOf(sharedUuid));
+                return;
+            }
+            ItemStack inherited = realPlayer.getInventory().getItem(0);
+            if (!inherited.is(Items.EMERALD) || inherited.getCount() != 7
+                    || Math.abs(realPlayer.getX() - expectedX) > 0.5
+                    || Math.abs(realPlayer.getZ() - expectedZ) > 0.5) {
+                session.fail("真人上线未完整继承交接前背包或位置：slot0=" + inherited
+                        + " pos=(" + realPlayer.getX() + "," + realPlayer.getZ() + ")");
+                return;
+            }
+
+            // 模拟直播客户端基于当前权威文档追加新地标与新预留，并经 world_state.push 写回服务端权威库。
+            JsonObject pushBody = buildClientPushPayload(authority, worldId, clientLandmark, clientLandmarkPos);
+            JsonObject pushReply = operations.execute(realPlayer, WorldStateSyncOps.PUSH_OPERATION, pushBody);
+            long revAfterPush = pushReply.get("revision").getAsLong();
+            int applied = pushReply.get("applied").getAsInt();
+            if (applied != 2 || revAfterPush <= firstSync.revision) {
+                session.fail("world_state.push 未按预期生效或推进版本：" + pushReply
+                        + " prevRev=" + firstSync.revision);
+                return;
+            }
+            SyncBatch incremental = pullAllSince(operations, realPlayer, firstSync.revision);
+            String incText = incremental.entries.toString();
+            if (!incText.contains(clientLandmark) || !incText.contains("minecraft:diamond_pickaxe")) {
+                session.fail("world_state.push 后增量拉取缺少客户端推送内容：" + incText);
+                return;
+            }
+        } catch (IOException | RuntimeException failure) {
+            session.fail("模拟客户端推送与交接核对出错：" + failure.getMessage());
+            return;
+        } finally {
+            server.getPlayerList().remove(realPlayer);
+            session.runtime().onPlayerDisconnected(realPlayer);
+            realConnection.disconnect(Component.literal("stage3_sync_cleanup"));
+        }
+
+        if (roster.stateOf(sharedUuid) != ServerBotState.OFFLINE) {
+            session.fail("真人退服后状态未回到 OFFLINE：" + roster.stateOf(sharedUuid));
+            return;
+        }
+
+        // 重新经 /control/wake 唤醒服务端角色，等待两刻自动重载权威库后经 MCP observe 核对双向零失忆。
+        session.sendRaw(session.controlPost("/control/wake", "{\"reason\":\"交接后重新唤醒核对零失忆\"}"), response -> {
+            if (response.statusCode() != 200) {
+                session.fail("真人退服后重新唤醒服务端角色失败：" + response.statusCode() + " " + response.body());
+                return;
+            }
+            helper.runAfterDelay(2, () -> verifyRewokenBotZeroAmnesia(
+                    session, expectedX, expectedZ, botLandmark, clientLandmark));
+        });
+    }
+
+    private static void verifyRewokenBotZeroAmnesia(ServerBotMcpTestSession session, double expectedX,
+                                                    double expectedZ, String botLandmark, String clientLandmark) {
+        ServerBotPlayer bot = session.requireBot();
+        if (bot == null) return;
+        ItemStack slotZero = bot.getInventory().getItem(0);
+        if (!slotZero.is(Items.EMERALD) || slotZero.getCount() != 7
+                || Math.abs(bot.getX() - expectedX) > 0.5
+                || Math.abs(bot.getZ() - expectedZ) > 0.5) {
+            session.fail("重新唤醒后服务端角色背包或位置未保持一致：slot0=" + slotZero
+                    + " pos=(" + bot.getX() + "," + bot.getZ() + ")");
+            return;
+        }
+        session.callTool("observe", json("{\"what\":\"world_memory\"}"), memReply -> {
+            String memText = memReply.toString();
+            if (!isOk(memReply) || !memText.contains(botLandmark) || !memText.contains(clientLandmark)) {
+                session.fail("重新唤醒后 observe(world_memory) 未同时看到双端地标：" + memReply);
+                return;
+            }
+            session.callTool("observe", json("{\"what\":\"self\"}"), selfReply -> {
+                String selfText = selfReply.toString();
+                if (!isOk(selfReply)
+                        || !selfText.contains("minecraft:torch")
+                        || !selfText.contains("minecraft:diamond_pickaxe")) {
+                    session.fail("重新唤醒后 observe(self) 未反映客户端推送的新预留：" + selfReply);
+                    return;
+                }
+                session.callTool("events", json("{\"topic\":\"self\",\"after_cursor\":0,\"wait_ms\":0}"), evReply -> {
+                    if (!isOk(evReply) || !evReply.toString().contains("session_handover")) {
+                        session.fail("交接并重唤醒后 events(topic=self) 缺少 session_handover：" + evReply);
+                        return;
+                    }
+                    session.succeed();
+                });
+            });
+        });
+    }
+
+    /**
      * 扩展原版能力与快捷执行专项验收：
      * 核对 lookup 列出全部 33 项原版能力与 observe(picture) 返回 unavailable，
      * 并依次实跑服务端告示牌四行写字、填平两格深地面坑、区域补光插火把与附魔台真实扣级扣青金石附魔。
@@ -457,6 +689,83 @@ public final class ServerBotStageThreeGameChecks {
                     }
                     session.succeed();
                 });
+    }
+
+    private static JsonObject buildClientPushPayload(WorldStateAuthority authority, String worldId,
+                                                     String clientLandmark, BlockPos clientPos) throws IOException {
+        Path tempDir = Files.createTempDirectory("maicraft-stage3-client-push-");
+        try {
+            DocumentStore clientStore = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+            DocumentStore authorityState = new DocumentStore(authority.stateFile());
+            String existingMemory = authorityState.read(WorldMemory.SCOPE, worldId, "memory",
+                    WorldStateAuthority.MAX_DOCUMENT_CHARS);
+            if (existingMemory != null) {
+                clientStore.write(WorldMemory.SCOPE, worldId, "memory", existingMemory, false);
+            }
+            String existingReserved = authorityState.read(StoredReservations.SCOPE, worldId, "reservations", 64 * 1024);
+            if (existingReserved != null) {
+                clientStore.write(StoredReservations.SCOPE, worldId, "reservations", existingReserved, false);
+            }
+            WorldMemory localMemory = new WorldMemory(clientStore, worldId);
+            localMemory.remember(clientLandmark, new WorldPosition(
+                    clientPos.getX(), clientPos.getY(), clientPos.getZ(), "minecraft:overworld"));
+            localMemory.flush();
+
+            ReservedItems localReserved = new ReservedItems(id -> Set.of(), Map::of);
+            localReserved.attach(new StoredReservations(clientStore, worldId));
+            localReserved.set(List.of(
+                    new ReservedItems.Reservation("minecraft:torch", 16),
+                    new ReservedItems.Reservation("minecraft:diamond_pickaxe", 1)));
+
+            String updatedMemory = clientStore.read(WorldMemory.SCOPE, worldId, "memory",
+                    WorldStateAuthority.MAX_DOCUMENT_CHARS);
+            String updatedReserved = clientStore.read(StoredReservations.SCOPE, worldId, "reservations", 64 * 1024);
+
+            JsonArray entries = new JsonArray();
+            JsonObject memEntry = new JsonObject();
+            memEntry.addProperty("scope", WorldStateAuthority.SCOPE_WORLD_MEMORY);
+            memEntry.addProperty("key", "memory");
+            memEntry.addProperty("payload", updatedMemory);
+            entries.add(memEntry);
+
+            JsonObject resEntry = new JsonObject();
+            resEntry.addProperty("scope", WorldStateAuthority.SCOPE_RESERVED_ITEMS);
+            resEntry.addProperty("key", "reservations");
+            resEntry.addProperty("payload", updatedReserved);
+            entries.add(resEntry);
+
+            JsonObject body = new JsonObject();
+            body.add("entries", entries);
+            return body;
+        } finally {
+            deleteRecursively(tempDir);
+        }
+    }
+
+    private record SyncBatch(long revision, JsonArray entries) {}
+
+    private static SyncBatch pullAllSince(ServerOperationRegistry operations, ServerPlayer player, long sinceRevision) {
+        JsonArray all = new JsonArray();
+        int cursor = 0;
+        int chunkOffset = 0;
+        long revision = sinceRevision;
+        for (int page = 0; page < 32; page++) {
+            JsonObject req = new JsonObject();
+            req.addProperty("since_revision", sinceRevision);
+            if (cursor > 0) req.addProperty("cursor", cursor);
+            if (chunkOffset > 0) req.addProperty("chunk_offset", chunkOffset);
+            JsonObject reply = operations.execute(player, WorldStateSyncOps.SYNC_OPERATION, req);
+            revision = reply.get("revision").getAsLong();
+            for (JsonElement element : reply.getAsJsonArray("entries")) {
+                all.add(element);
+            }
+            if (!reply.get("more").getAsBoolean()) {
+                break;
+            }
+            cursor = reply.has("next_cursor") ? reply.get("next_cursor").getAsInt() : cursor + 1;
+            chunkOffset = reply.has("next_chunk_offset") ? reply.get("next_chunk_offset").getAsInt() : 0;
+        }
+        return new SyncBatch(revision, all);
     }
 
     private static boolean verifyBuiltTowerBlocks(ServerLevel level, BlockPos anchor) {
