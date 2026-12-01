@@ -83,9 +83,9 @@ final class MaidTalk implements TalkTo {
     /** 这只女仆是不是角色的：车万女仆只对主人开对话框。 */
     private boolean mine(Entity maid) {
         PlayerContext player = services.context().get();
-        if (player == null || player.localPlayer() == null || !(maid instanceof TamableAnimal tamed)) return false;
+        if (player == null || player.player() == null || !(maid instanceof TamableAnimal tamed)) return false;
         UUID owner = tamed.getOwnerUUID();
-        return owner != null && owner.equals(player.localPlayer().getUUID());
+        return owner != null && owner.equals(player.player().getUUID());
     }
 
     /** 一只女仆的听法。 */
@@ -105,11 +105,15 @@ final class MaidTalk implements TalkTo {
             return MAX_LENGTH;
         }
 
-        // 不是自己的女仆、本机关了 AI 对话：真人对着她按聊天键什么都不会发生，如实说做不到。
+        // 不是自己的女仆、纯服务端没有客户端对话框界面、或本机关了 AI 对话：如实说做不到。
         @Override public Optional<Problem> refusal() {
             if (!mine(maid)) {
                 return Optional.of(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
                         name() + "不是你的女仆：车万女仆只对主人开对话框，对着她按聊天键什么都不会发生", null));
+            }
+            if (!compat.supportsDialog()) {
+                return Optional.of(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                        "纯服务端模式没有客户端对话框界面，无法直接打开车万女仆的 AI 对话框", null));
             }
             if (!compat.aiChatEnabled()) {
                 return Optional.of(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
@@ -218,8 +222,10 @@ final class MaidTalk implements TalkTo {
         // 看着她发开对话框的包：等对话框真的弹出来；对不准就换个站位再来一次；没弹出来如实说没打开。
         private ActionStatus open(TickContext context) {
             if (current == null) {
+                PlayerContext currentContext = services.context().get();
                 current = aim.toward(maid, "打开" + compat.state(maid).name() + "的对话框",
-                        () -> compat.openDialog(entityId), dialogOpened(), DIALOG_WAIT_TICKS);
+                        () -> compat.openDialog(currentContext == null ? null : currentContext.player(), entityId),
+                        dialogOpened(), DIALOG_WAIT_TICKS);
             }
             ActionStatus status = current.tick(context);
             if (status instanceof ActionStatus.Done) {
@@ -363,7 +369,7 @@ final class MaidTalk implements TalkTo {
         private ReplyClaim.Claimed claim(MaidState now) {
             List<String> messages = chatMark < 0 ? List.of() : services.refusals().systemMessagesSince(chatMark);
             PlayerContext player = services.context().get();
-            String self = player == null || player.localPlayer() == null ? "" : player.localPlayer().getName().getString();
+            String self = player == null || player.player() == null ? "" : player.player().getName().getString();
             return ReplyClaim.claim(messages, names(now), self, othersThinking.isEmpty(), !sameNameThinking.isEmpty(),
                     compat.personaGeneratedText());
         }
@@ -371,9 +377,9 @@ final class MaidTalk implements TalkTo {
         // 回车后身边自己的别的女仆在不在想：只有她一只在想时名字对不上的回话也认；同名的也在想就分不清。
         private void watchOthers() {
             PlayerContext player = services.context().get();
-            if (player == null || player.level() == null) return;
+            if (player == null || player.gameLevel() == null) return;
             Set<String> hers = names(compat.state(maid));
-            for (Entity other : player.level().getEntities(maid, maid.getBoundingBox().inflate(NEARBY),
+            for (Entity other : player.gameLevel().getEntities(maid, maid.getBoundingBox().inflate(NEARBY),
                     found -> compat.isMaid(found) && mine(found))) {
                 MaidState state = compat.state(other);
                 if (!state.thinking()) continue;

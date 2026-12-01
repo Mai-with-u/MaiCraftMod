@@ -74,6 +74,7 @@ final class MaidFakes {
         Integer dialogFor;
         StringBuilder dialog = new StringBuilder();
         boolean aiChat = true;
+        boolean supportsDialog = true;
         final List<Work> works = new ArrayList<>(List.of(
                 new Work("touhou_little_maid:idle", "空闲", true, List.of()),
                 new Work("touhou_little_maid:farm", "种田", true, List.of("主手需要锄：不满足"))));
@@ -101,6 +102,10 @@ final class MaidFakes {
 
         @Override public boolean aiChatEnabled() {
             return aiChat;
+        }
+
+        @Override public boolean supportsDialog() {
+            return supportsDialog;
         }
 
         @Override public boolean dialogOpenFor(int entityId) {

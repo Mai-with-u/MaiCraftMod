@@ -34,6 +34,11 @@ public interface MaidReads {
     /** 本机开着车万女仆的 AI 对话：关着时对着她按聊天键，车万女仆根本不发开对话框的包。 */
     boolean aiChatEnabled();
 
+    /** 当前运行端是否具备打开车万女仆 AI 对话框界面的能力；纯服务端模式无客户端界面时返回 false。 */
+    default boolean supportsDialog() {
+        return true;
+    }
+
     /** 眼前开着的是不是这只女仆的对话框。 */
     boolean dialogOpenFor(int entityId);
 

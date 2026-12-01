@@ -258,4 +258,13 @@ class MaidTalkTest {
         MaidTalk talkTo = new MaidTalk(compat, MaidFakes.services(chat), MaidTalkTest::aim);
         assertTrue(talkTo.listener(null, pig).isEmpty());
     }
+
+    @Test
+    void 纯服务端不支持AI对话框时安全降级不崩溃() {
+        reads.supportsDialog = false;
+        assertFalse(compat.supportsDialog());
+        MaidTalk talkTo = new MaidTalk(compat, MaidFakes.services(chat), MaidTalkTest::aim);
+        TalkTo.Listener listener = talkTo.listener(null, maid).orElseThrow();
+        assertEquals(Problem.Kind.NOT_POSSIBLE_HERE, listener.refusal().orElseThrow().kind());
+    }
 }

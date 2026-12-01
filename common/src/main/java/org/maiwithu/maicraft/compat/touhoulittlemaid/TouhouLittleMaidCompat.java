@@ -9,6 +9,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
@@ -69,6 +70,10 @@ public final class TouhouLittleMaidCompat extends CompatModule {
         return call("读 AI 对话开关", reads::aiChatEnabled);
     }
 
+    boolean supportsDialog() {
+        return call("核对 AI 对话框支持", reads::supportsDialog);
+    }
+
     boolean dialogOpenFor(int entityId) {
         return call("认女仆的对话框", () -> reads.dialogOpenFor(entityId));
     }
@@ -83,6 +88,10 @@ public final class TouhouLittleMaidCompat extends CompatModule {
 
     void openDialog(int entityId) {
         run("发打开对话框的包", () -> actions.openDialog(entityId));
+    }
+
+    void openDialog(Player player, int entityId) {
+        run("发打开对话框的包", () -> actions.openDialog(player, entityId));
     }
 
     void typeIntoDialog(String text) {
@@ -109,12 +118,25 @@ public final class TouhouLittleMaidCompat extends CompatModule {
         run("发换皮肤的包", () -> actions.setSkin(entityId, skinId));
     }
 
+    void setSkin(Player player, int entityId, String skinId) {
+        run("发换皮肤的包", () -> actions.setSkin(player, entityId, skinId));
+    }
+
     void setWork(int entityId, String workId) {
         run("发换工作的包", () -> actions.setWork(entityId, workId));
     }
 
+    void setWork(Player player, int entityId, String workId) {
+        run("发换工作的包", () -> actions.setWork(player, entityId, workId));
+    }
+
     void setConfig(int entityId, boolean stayInArea, boolean pickup, boolean rideable, MaidState.Shift shift) {
         run("发女仆设置包", () -> actions.setConfig(entityId, stayInArea, pickup, rideable, shift));
+    }
+
+    void setConfig(Player player, int entityId, boolean stayInArea, boolean pickup, boolean rideable,
+            MaidState.Shift shift) {
+        run("发女仆设置包", () -> actions.setConfig(player, entityId, stayInArea, pickup, rideable, shift));
     }
 
     void closeSchedulePosScreen() {

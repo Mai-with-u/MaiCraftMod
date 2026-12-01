@@ -53,7 +53,7 @@ final class MaidGomoku implements GomokuBoards {
     }
 
     @Override public Optional<Board> board(PlayerContext context, BlockPos at) {
-        Level level = context == null ? null : context.level();
+        Level level = context == null ? null : context.gameLevel();
         return compat.gomoku(level, at).map(state -> new LiveBoard(level, state.center()));
     }
 
@@ -359,7 +359,7 @@ final class MaidGomoku implements GomokuBoards {
         // 角色此刻的位置：两个棋盒挑近的那个；不在世界里时不挑。
         private Vec3 playerPosition() {
             PlayerContext player = services.context().get();
-            return player == null || player.localPlayer() == null ? null : player.localPlayer().position();
+            return player == null || player.player() == null ? null : player.player().position();
         }
 
         @Override public String describe() {
@@ -384,7 +384,7 @@ final class MaidGomoku implements GomokuBoards {
 
         private boolean handEmpty() {
             PlayerContext player = services.context().get();
-            return player != null && player.localPlayer() != null && player.localPlayer().getMainHandItem().isEmpty();
+            return player != null && player.player() != null && player.player().getMainHandItem().isEmpty();
         }
     }
 }

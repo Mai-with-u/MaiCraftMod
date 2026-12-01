@@ -9,8 +9,6 @@ import java.util.function.Predicate;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -39,19 +37,18 @@ final class MaidSight implements ModSight {
     }
 
     @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
-        if (!(level instanceof ClientLevel clientLevel)) return;
-        String dimension = clientLevel.dimension().location().toString();
-        LocalPlayer local = viewer instanceof LocalPlayer client ? client : null;
-        for (GomokuState board : compat.gomokuBoards(clientLevel, region)) {
+        if (level == null) return;
+        String dimension = level.dimension().location().toString();
+        for (GomokuState board : compat.gomokuBoards(level, region)) {
             BlockPos center = board.center();
-            // 棋盘与女仆感知统一过世界可见尺，隔墙不再透视报进场景。
-            if (local != null && !ObservationVisibility.block(local, center)) continue;
+            // 棋盘与女仆感知双端统一过世界可见尺，隔墙不再透视报进场景。
+            if (viewer != null && !ObservationVisibility.block(viewer, center)) continue;
             sink.accept(new ModThing("gomoku_board", ModThing.Identity.BLOCK, "",
                     new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension), gomoku(board),
                     gomokuDetail(board)));
         }
-        collectEntities(clientLevel.getEntities((Entity) null, region, found -> !found.isRemoved()),
-                dimension, entity -> local == null || ObservationVisibility.entity(local, entity), sink);
+        collectEntities(level.getEntities((Entity) null, region, found -> !found.isRemoved()),
+                dimension, entity -> viewer == null || ObservationVisibility.entity(viewer, entity), sink);
     }
 
     // 先筛选女仆与女仆墓碑再做视线遮挡检查：机器密集区存在大量强力胶、掉落物与附着实体，先查身份可避免无谓的视线射线开销。

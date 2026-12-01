@@ -24,6 +24,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.chatbubble.ChatBubbleRegi
 import com.github.tartaricacid.touhoulittlemaid.entity.chatbubble.IChatBubbleData;
 import com.github.tartaricacid.touhoulittlemaid.entity.chatbubble.implement.TextChatBubbleData;
 import com.github.tartaricacid.touhoulittlemaid.entity.chatbubble.implement.WaitingChatBubbleData;
+import com.github.tartaricacid.touhoulittlemaid.entity.info.ServerCustomPackLoader;
 import com.github.tartaricacid.touhoulittlemaid.entity.item.EntityTombstone;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
@@ -53,9 +54,8 @@ import org.maiwithu.maicraft.compat.touhoulittlemaid.MaidReads;
 import org.maiwithu.maicraft.compat.touhoulittlemaid.MaidState;
 
 /**
- * 车万女仆的读端：读女仆同步给周围玩家的实体数据（皮肤、工作、班次、跟随或驻守、好感、气泡）、本机模型表、
- * 眼前的对话框、五子棋盘同步下来的方块实体（棋子、轮到谁、这一局的状态、座位上坐的是谁）。
- * 文字气泡的正文没有读法，用车万女仆登记的那份序列化器写进临时缓冲区再按同样的格式读回来，不用反射。只翻译，不判断。
+ * 车万女仆的双端读端：读女仆实体状态（皮肤、工作、班次、跟随或驻守、好感、气泡）、模型表、五子棋盘状态；
+ * 客户端模式下经惰性内部类读本机模型表与当前屏幕对话框，纯服务端模式下读服务端模型表并安全降级客户端屏幕查询。
  */
 public final class TouhouLittleMaidReads implements MaidReads {
 
@@ -64,6 +64,7 @@ public final class TouhouLittleMaidReads implements MaidReads {
     /** 周围区块五子棋盘位置缓存的重扫周期（刻）：日常大多没有棋盘，避免每刻全量遍历 81 区块的方块实体表。 */
     private static final int GOMOKU_RESCAN_TICKS = 20;
 
+    private final boolean serverSide;
     private Level cachedBoardLevel;
     private int cachedMinChunkX;
     private int cachedMaxChunkX;
@@ -72,6 +73,21 @@ public final class TouhouLittleMaidReads implements MaidReads {
     private long lastBoardScanTick = Long.MIN_VALUE;
     private final List<BlockPos> cachedBoardCenters = new ArrayList<>();
 
+    /** 客户端默认构造：沿用客户端模型表与屏幕对话框读取，零破坏兼容既有调用方。 */
+    public TouhouLittleMaidReads() {
+        this(false);
+    }
+
+    /** 按运行端构造读端：纯服务端模式绝不加载任何客户端屏幕与客户端资源包类。 */
+    public TouhouLittleMaidReads(boolean serverSide) {
+        this.serverSide = serverSide;
+    }
+
+    /** 构造纯服务端模式专用的车万女仆读端。 */
+    public static TouhouLittleMaidReads forServer() {
+        return new TouhouLittleMaidReads(true);
+    }
+
     @Override public boolean isMaid(Entity entity) {
         return entity instanceof EntityMaid;
     }
@@ -79,14 +95,18 @@ public final class TouhouLittleMaidReads implements MaidReads {
     @Override public MaidState state(Entity entity) {
         EntityMaid maid = (EntityMaid) entity;
         String skinId = maid.getModelId();
-        String skinName = CustomPackLoader.MAID_MODELS.getInfo(skinId)
-                .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(null);
+        String skinName = serverSide ? serverSkinName(skinId) : ClientOnly.skinName(skinId);
         return new MaidState(maid.getId(), maid.getName().getString(), skinId, skinName,
                 maid.getTask().getUid().toString(), maid.getTask().getName().getString(),
                 shift(maid.getSchedule()), shiftNow(maid.getScheduleDetail()), maid.isHomeModeEnable(),
                 maid.getRestrictCenter(), maid.getRestrictRadius(), maid.isPickup(), maid.isRideable(),
                 maid.getFavorability(), maid.getExperience(), maid.isBegging(), maid.getIsInvulnerable(),
                 maid.getMaidBackpackType().getId().toString(), bubbles(maid));
+    }
+
+    private static String serverSkinName(String skinId) {
+        return ServerCustomPackLoader.SERVER_MAID_MODELS.getInfo(skinId)
+                .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(null);
     }
 
     private static MaidState.Shift shift(MaidSchedule schedule) {
@@ -141,30 +161,33 @@ public final class TouhouLittleMaidReads implements MaidReads {
     }
 
     @Override public Map<String, String> skins() {
-        Map<String, String> skins = new TreeMap<>();
-        for (String id : CustomPackLoader.MAID_MODELS.getModelIdSet()) {
-            String name = CustomPackLoader.MAID_MODELS.getInfo(id)
-                    .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(id);
-            skins.put(id, name);
+        if (serverSide) {
+            Map<String, String> skins = new TreeMap<>();
+            for (String id : ServerCustomPackLoader.SERVER_MAID_MODELS.getModelIdSet()) {
+                String name = ServerCustomPackLoader.SERVER_MAID_MODELS.getInfo(id)
+                        .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(id);
+                skins.put(id, name);
+            }
+            return skins;
         }
-        return skins;
+        return ClientOnly.skins();
     }
 
     @Override public boolean aiChatEnabled() {
         return AIConfig.LLM_ENABLED.get();
     }
 
-    @Override public boolean dialogOpenFor(int entityId) {
-        return Minecraft.getInstance().screen instanceof AIChatScreen screen && screen.getMaid().getId() == entityId;
+    @Override public boolean supportsDialog() {
+        // 车万女仆 AI 对话窗口强依赖客户端界面，纯服务端模式显式声明不支持。
+        return !serverSide;
     }
 
-    // 输入框是对话框里唯一的文字框：从它的子控件里找出来读字。
+    @Override public boolean dialogOpenFor(int entityId) {
+        return !serverSide && ClientOnly.dialogOpenFor(entityId);
+    }
+
     @Override public String dialogText() {
-        if (!(Minecraft.getInstance().screen instanceof AIChatScreen screen)) return null;
-        for (GuiEventListener child : screen.children()) {
-            if (child instanceof EditBox box) return box.getValue();
-        }
-        return null;
+        return serverSide ? null : ClientOnly.dialogText();
     }
 
     @Override public String personaGeneratedText() {
@@ -206,7 +229,7 @@ public final class TouhouLittleMaidReads implements MaidReads {
     }
 
     @Override public boolean schedulePosScreenOpen() {
-        return Minecraft.getInstance().screen instanceof CheckSchedulePosGui;
+        return !serverSide && ClientOnly.schedulePosScreenOpen();
     }
 
     // 棋盘上任一格都认：按方块状态里的部件位置退回中心那一格，读中心的方块实体。
@@ -220,7 +243,7 @@ public final class TouhouLittleMaidReads implements MaidReads {
         return Optional.of(read(level, board));
     }
 
-    // 按区块翻方块实体表：只看客户端已经有的区块，没加载的不去加载；中心位置每秒重扫一次，中间刻只按已知位置直读状态。
+    // 按区块翻方块实体表：只看已经加载的区块，没加载的不去加载；中心位置每秒重扫一次，中间刻只按已知位置直读状态。
     @Override public List<GomokuState> gomokuBoards(Level level, AABB region) {
         List<GomokuState> found = new ArrayList<>();
         if (level == null || region == null) return found;
@@ -291,5 +314,40 @@ public final class TouhouLittleMaidReads implements MaidReads {
                         && entity.getFirstPassenger() instanceof EntityMaid).isEmpty();
         return new GomokuState(center, level.getBlockState(center).getValue(BlockGomoku.FACING), stones,
                 board.isPlayerTurn(), ending, board.getChessCounter(), last.x, last.y, last.type, seated);
+    }
+
+    /** 隔离客户端屏幕与客户端资源包读写的惰性内部类：纯服务端环境永不加载本类。 */
+    private static final class ClientOnly {
+        private static String skinName(String skinId) {
+            return CustomPackLoader.MAID_MODELS.getInfo(skinId)
+                    .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(null);
+        }
+
+        private static Map<String, String> skins() {
+            Map<String, String> skins = new TreeMap<>();
+            for (String id : CustomPackLoader.MAID_MODELS.getModelIdSet()) {
+                String name = CustomPackLoader.MAID_MODELS.getInfo(id)
+                        .map(info -> ParseI18n.parse(info.getName()).getString()).orElse(id);
+                skins.put(id, name);
+            }
+            return skins;
+        }
+
+        private static boolean dialogOpenFor(int entityId) {
+            return Minecraft.getInstance().screen instanceof AIChatScreen screen
+                    && screen.getMaid().getId() == entityId;
+        }
+
+        private static String dialogText() {
+            if (!(Minecraft.getInstance().screen instanceof AIChatScreen screen)) return null;
+            for (GuiEventListener child : screen.children()) {
+                if (child instanceof EditBox box) return box.getValue();
+            }
+            return null;
+        }
+
+        private static boolean schedulePosScreenOpen() {
+            return Minecraft.getInstance().screen instanceof CheckSchedulePosGui;
+        }
     }
 }

@@ -13,6 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.maid.spi.MaidSettings;
@@ -259,13 +260,13 @@ final class MaidConfigure implements MaidSettings {
             return status;
         }
 
-        // 开始改一项：设置项发车万女仆的包，装备项点格子；工作按钮是灰的就不点，如实交回界面写的条件。
+        // 开始改一项：设置项发车万女仆的包（服务端角色直接调服务端 API），装备项点格子；工作按钮是灰的就不点，如实交回界面写的条件。
         private Optional<Problem> start(Setting setting) {
             MaidState state = compat.state(maid);
             int id = maid.getId();
             String value = setting.value();
             switch (setting.key()) {
-                case "skin" -> current = steps.submit(menu, "换皮肤", () -> compat.setSkin(id, value),
+                case "skin" -> current = steps.submit(menu, "换皮肤", () -> compat.setSkin(currentPlayer(), id, value),
                         () -> compat.state(maid).skinId().equals(value), CONFIRM_TICKS);
                 case "work" -> {
                     String workId = workId(value);
@@ -278,29 +279,35 @@ final class MaidConfigure implements MaidSettings {
                                 "她界面里「" + work.name() + "」的按钮是灰的，点不了：" + String.join("；", work.conditions()),
                                 null));
                     }
-                    current = steps.submit(menu, "换工作", () -> compat.setWork(id, workId),
+                    current = steps.submit(menu, "换工作", () -> compat.setWork(currentPlayer(), id, workId),
                             () -> compat.state(maid).workId().equals(workId), CONFIRM_TICKS);
                 }
                 case "work_shift" -> {
                     MaidState.Shift shift = shift(value);
-                    current = steps.submit(menu, "改班次", () -> compat.setConfig(id, state.stayInArea(), state.pickup(),
-                            state.rideable(), shift), () -> compat.state(maid).shift() == shift, CONFIRM_TICKS);
+                    current = steps.submit(menu, "改班次", () -> compat.setConfig(currentPlayer(), id,
+                            state.stayInArea(), state.pickup(), state.rideable(), shift),
+                            () -> compat.state(maid).shift() == shift, CONFIRM_TICKS);
                 }
                 case "stay" -> {
                     boolean inArea = value.equals("in_area");
-                    current = steps.submit(menu, "改跟随或驻守", () -> compat.setConfig(id, inArea, state.pickup(),
-                            state.rideable(), state.shift()),
+                    current = steps.submit(menu, "改跟随或驻守", () -> compat.setConfig(currentPlayer(), id,
+                            inArea, state.pickup(), state.rideable(), state.shift()),
                             () -> compat.state(maid).stayInArea() == inArea, CONFIRM_TICKS);
                 }
                 case "pickup" -> {
                     boolean pickup = Boolean.parseBoolean(value);
-                    current = steps.submit(menu, "改拾取", () -> compat.setConfig(id, state.stayInArea(), pickup,
-                            state.rideable(), state.shift()),
+                    current = steps.submit(menu, "改拾取", () -> compat.setConfig(currentPlayer(), id,
+                            state.stayInArea(), pickup, state.rideable(), state.shift()),
                             () -> compat.state(maid).pickup() == pickup, CONFIRM_TICKS);
                 }
                 default -> current = new Equipping(GEAR.get(setting.key()), value);
             }
             return Optional.empty();
+        }
+
+        private Player currentPlayer() {
+            PlayerContext context = services.context().get();
+            return context == null ? null : context.player();
         }
 
         // 关上她的界面；停在某一项的，关好之后按那个原因失败。
