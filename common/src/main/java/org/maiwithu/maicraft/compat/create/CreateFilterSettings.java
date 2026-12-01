@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -191,9 +191,9 @@ final class CreateFilterSettings implements ItemSettings {
 
         @Override public ActionStatus tick(TickContext context) {
             PlayerContext player = context.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             return switch (stage) {
-                case HAND -> run(context, () -> toHand(player.localPlayer()), Stage.OPEN, "没能把过滤器拿到主手");
+                case HAND -> run(context, () -> toHand(player.player()), Stage.OPEN, "没能把过滤器拿到主手");
                 case OPEN -> open(player);
                 case EDIT -> edit(player);
                 case CLOSE -> close(player);
@@ -202,7 +202,7 @@ final class CreateFilterSettings implements ItemSettings {
         }
 
         // 那件拿到主手：已经在主手不动；在主背包换到选中的快捷栏格；别处按物品找。
-        private Action toHand(LocalPlayer self) {
+        private Action toHand(Player self) {
             int selected = self.getInventory().selected;
             if (inventorySlot == selected) return null;
             if (inventorySlot >= 9 && inventorySlot <= 35) {
@@ -234,7 +234,7 @@ final class CreateFilterSettings implements ItemSettings {
         private ActionStatus open(PlayerContext player) {
             if (opening == null) {
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                        c -> compat.filterMenuOpen(c.localPlayer()) ? InteractionConfirmation.Verdict.APPLIED
+                        c -> compat.filterMenuOpen(c.player()) ? InteractionConfirmation.Verdict.APPLIED
                                 : InteractionConfirmation.Verdict.PENDING, OPEN_TIMEOUT_TICKS);
                 // 提交入口这一刻不收：下一刻原样再点，过滤器还在手上。
                 if (submitted == null) return ActionStatus.running();
@@ -243,7 +243,7 @@ final class CreateFilterSettings implements ItemSettings {
             }
             if (!opening.terminal()) opening = player.interactionSender().poll(player, opening);
             if (!opening.terminal()) return ActionStatus.running();
-            if (opening.status() != PendingInteraction.Status.CONFIRMED_APPLIED && !compat.filterMenuOpen(player.localPlayer())) {
+            if (opening.status() != PendingInteraction.Status.CONFIRMED_APPLIED && !compat.filterMenuOpen(player.player())) {
                 return finish(player, Problem.of(Problem.Kind.STUCK, "过滤器的界面没打开：" + opening.detail()));
             }
             stage = Stage.EDIT;
@@ -252,7 +252,7 @@ final class CreateFilterSettings implements ItemSettings {
 
         // 一刻一下；界面被关掉了就不再发，如实说。
         private ActionStatus edit(PlayerContext player) {
-            if (!compat.filterMenuOpen(player.localPlayer())) return finish(player, Problem.of(Problem.Kind.STUCK, "过滤器的界面中途关了"));
+            if (!compat.filterMenuOpen(player.player())) return finish(player, Problem.of(Problem.Kind.STUCK, "过滤器的界面中途关了"));
             Step next = steps.poll();
             if (next == null) {
                 stage = Stage.CLOSE;
@@ -282,7 +282,7 @@ final class CreateFilterSettings implements ItemSettings {
         // 做不下去了：界面还开着就先关上再收场（关的时候 Create 照样把已改的写进物品），不把界面留给后面的事。
         private ActionStatus finish(PlayerContext player, Problem reason) {
             problem = reason;
-            if (player != null && compat.filterMenuOpen(player.localPlayer())) {
+            if (player != null && compat.filterMenuOpen(player.player())) {
                 stage = Stage.CLOSE;
                 return ActionStatus.progressed();
             }
@@ -294,8 +294,8 @@ final class CreateFilterSettings implements ItemSettings {
             if (current != null) current.close();
             // 中途被收掉（换活、被打断收尾）：过滤器界面还开着就交给原版关上，不留给后面的事。
             PlayerContext player = services.context().get();
-            if (stage == Stage.FINISHED || closing != null || player == null || player.localPlayer() == null
-                    || !compat.filterMenuOpen(player.localPlayer())) {
+            if (stage == Stage.FINISHED || closing != null || player == null || player.player() == null
+                    || !compat.filterMenuOpen(player.player())) {
                 return;
             }
             try {

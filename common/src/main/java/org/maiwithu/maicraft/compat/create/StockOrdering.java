@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -78,7 +78,7 @@ final class StockOrdering implements Action {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (player == null || player.localPlayer() == null || player.level() == null) return ActionStatus.running();
+        if (player == null || player.player() == null || player.gameLevel() == null) return ActionStatus.running();
         return switch (stage) {
             case APPROACH -> step(context, () -> keeper(player).map(keeper -> services.approach().toward(
                     ApproachTarget.ofEntity(keeper.getBoundingBox()), permissions)).orElse(null),
@@ -118,7 +118,7 @@ final class StockOrdering implements Action {
             Optional<Entity> keeper = keeper(player);
             if (keeper.isEmpty()) return finish(Problem.of(Problem.Kind.TARGET_GONE, "请求器旁边没有坐着的库存管理员"));
             current = services.interactions().useEntity(keeper.get(),
-                    InteractionConfirmation.menuChanged(player.localPlayer().containerMenu.containerId));
+                    InteractionConfirmation.menuChanged(player.player().containerMenu.containerId));
         }
         ActionStatus status = current.tick(context);
         if (status instanceof ActionStatus.Running) return status;
@@ -129,7 +129,7 @@ final class StockOrdering implements Action {
                     + broken.problem().message()));
         }
         request = ClientMenuChannel.claimCurrent(services.context());
-        if (request == null || !compat.requestMenuOpen(player.localPlayer())) {
+        if (request == null || !compat.requestMenuOpen(player.player())) {
             return finish(Problem.of(Problem.Kind.REFUSED_BY_GAME, "打开的不是库存请求器的请求界面"));
         }
         waited = 0;
@@ -236,7 +236,7 @@ final class StockOrdering implements Action {
             if (status instanceof ActionStatus.Failed broken) return finish(broken.problem());
             return ActionStatus.progressed();
         }
-        LocalPlayer self = player.localPlayer();
+        Player self = player.player();
         int slot = parcelSlot(self);
         if (slot < 0) return finish(arrived() >= ordered ? null : Problem.of(Problem.Kind.STUCK, "下了 " + ordered + " 件 "
                 + orderedItem + "，到了 " + arrived() + " 件，其余还在路上，没有重下单"));
@@ -255,7 +255,7 @@ final class StockOrdering implements Action {
         }
         ItemStack before = self.getMainHandItem().copy();
         current = services.interactions().useHeldItem(InteractionHand.MAIN_HAND,
-                c -> !ItemStack.matches(c.localPlayer().getMainHandItem(), before)
+                c -> !ItemStack.matches(c.player().getMainHandItem(), before)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING, UNPACK_HOLD_TICKS);
         return ActionStatus.progressed();
     }
@@ -284,7 +284,7 @@ final class StockOrdering implements Action {
                 && contentsOf(stack) > 0;
     }
 
-    private int parcelSlot(LocalPlayer self) {
+    private int parcelSlot(Player self) {
         var items = self.getInventory().items;
         if (ours(items.get(self.getInventory().selected))) return self.getInventory().selected;
         for (int slot = 0; slot < items.size(); slot++) if (ours(items.get(slot))) return slot;
@@ -293,15 +293,15 @@ final class StockOrdering implements Action {
 
     private Optional<Entity> keeper(PlayerContext player) {
         return tickerNow(player).flatMap(now -> now.keeper().isPresent()
-                ? Optional.ofNullable(player.level().getEntity(now.keeper().getAsInt())) : Optional.empty());
+                ? Optional.ofNullable(player.gameLevel().getEntity(now.keeper().getAsInt())) : Optional.empty());
     }
 
     private Optional<CreateLogistics.Ticker> tickerNow(PlayerContext player) {
-        return compat.tickers(player.level(), ticker.pos(), 0).stream().findFirst();
+        return compat.tickers(player.gameLevel(), ticker.pos(), 0).stream().findFirst();
     }
 
     private Optional<CreateLogistics.Pickup> pickupNow(PlayerContext player) {
-        return compat.pickups(player.level(), pickup.pos(), 0).stream().findFirst();
+        return compat.pickups(player.gameLevel(), pickup.pos(), 0).stream().findFirst();
     }
 
     private ActionStatus closeWith(Problem reason) {

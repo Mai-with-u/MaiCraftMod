@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -115,12 +115,12 @@ final class ArmInstallation implements CreateInstallation {
         return List.of(installation.cells().getFirst());
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         return matches(compat.armPoints(level, installation.cells().getFirst()), installation);
     }
 
     // 读现场：选过取放点的机械臂写成一段"机械臂加取放点"，没选过点的照抄成方块。
-    @Override public Optional<MachineCopy> copy(ClientLevel level, Map<BlockPos, BlockState> cells) {
+    @Override public Optional<MachineCopy> copy(Level level, Map<BlockPos, BlockState> cells) {
         return Optional.of(CreateCopies.arms(cells, at -> compat.armPoints(level, at)));
     }
 
@@ -145,12 +145,12 @@ final class ArmInstallation implements CreateInstallation {
     // 放下机械臂：下面一格有东西就点它的顶面（立在地上），不然点上面一格的底面（倒挂）；那一格变成机械臂才算放下。
     private Action placeArm(BlockPos arm, Permissions permissions) {
         PlayerContext current = services.context().get();
-        boolean floor = current == null || current.level() == null || !current.level().getBlockState(arm.below()).isAir();
+        boolean floor = current == null || current.gameLevel() == null || !current.gameLevel().getBlockState(arm.below()).isAir();
         BlockPos support = floor ? arm.below() : arm.above();
         AABB face = faceOf(support, floor ? Direction.UP : Direction.DOWN);
         return new HandThenClick(services, "放下机械臂 " + arm.toShortString(), support, face, permissions,
                 () -> holdingArm() ? Optional.empty() : Optional.of(failing(Problem.Kind.STUCK, "手里的机械臂不见了，选的点作废")),
-                () -> context -> blockId(context.level().getBlockState(arm).getBlock()).equals(ARM_ITEM)
+                () -> context -> blockId(context.gameLevel().getBlockState(arm).getBlock()).equals(ARM_ITEM)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
@@ -161,8 +161,8 @@ final class ArmInstallation implements CreateInstallation {
 
     private boolean holdingArm() {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null && !current.localPlayer().getMainHandItem().isEmpty()
-                && itemId(current.localPlayer().getMainHandItem().getItem()).equals(ARM_ITEM);
+        return current != null && current.player() != null && !current.player().getMainHandItem().isEmpty()
+                && itemId(current.player().getMainHandItem().getItem()).equals(ARM_ITEM);
     }
 
     private static String blockId(Block block) {
@@ -197,7 +197,7 @@ final class ArmInstallation implements CreateInstallation {
         }
 
         @Override public ActionStatus tick(TickContext context) {
-            if (matches(compat.armPoints(context.player().level(), arm), installation) || ++waited >= SYNC_WAIT_TICKS) {
+            if (matches(compat.armPoints(context.player().gameLevel(), arm), installation) || ++waited >= SYNC_WAIT_TICKS) {
                 return ActionStatus.done();
             }
             return ActionStatus.running();

@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -75,7 +75,7 @@ final class GlueInstallation implements CreateInstallation {
 
     // 一片方块要一起动还缺哪几框胶：此刻真有方块的格才算车身，附近现有的胶框都算数，
     // 新框照服务器的规矩挑、不夹车身以外的实心方块（见 GluePlan）；没加载的格当外物，不往里框。
-    @Override public Optional<List<Installation>> stickTogether(ClientLevel level, Set<BlockPos> cells) {
+    @Override public Optional<List<Installation>> stickTogether(Level level, Set<BlockPos> cells) {
         Set<BlockPos> body = new HashSet<>();
         for (BlockPos cell : cells) {
             if (level.isLoaded(cell) && solid(level.getBlockState(cell))) body.add(cell.immutable());
@@ -136,7 +136,7 @@ final class GlueInstallation implements CreateInstallation {
                 new StepsInOrder.Step("粘上", () -> new Glues(from, to))));
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         return installation.cells().size() == 2 && compat.glued(level, installation.cells().get(0), installation.cells().get(1));
     }
 
@@ -154,11 +154,11 @@ final class GlueInstallation implements CreateInstallation {
 
         @Override public ActionStatus tick(TickContext context) {
             if (!sent) {
-                compat.glue(from, to);
+                compat.glue(context.player().player(), from, to);
                 sent = true;
                 return ActionStatus.progressed();
             }
-            if (compat.glued(context.player().level(), from, to)) return ActionStatus.done();
+            if (compat.glued(context.player().gameLevel(), from, to)) return ActionStatus.done();
             if (++waited <= SYNC_WAIT_TICKS) return ActionStatus.running();
             return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME,
                     "发了强力胶的选区，胶没出现：两角之间的方块要连着，身上要有强力胶，人要站在第二角跟前"));

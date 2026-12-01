@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -64,7 +64,7 @@ final class SandpaperSource implements ItemSource {
     }
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return new SourceQuote.Unavailable(describe(), "角色不在世界里");
         Optional<CreateTools.Polishing> recipe = recipeFor(request.wanted(), compat.polishing(level));
         if (recipe.isEmpty()) {
@@ -101,7 +101,7 @@ final class SandpaperSource implements ItemSource {
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         Optional<CreateTools.Polishing> recipe = recipeFor(request.wanted(), compat.polishing(level));
         if (recipe.isEmpty()) return Optional.empty();
@@ -134,7 +134,7 @@ final class SandpaperSource implements ItemSource {
 
     private Action toOffhand(String input) {
         PlayerContext current = services.context().get();
-        if (current != null && current.localPlayer() != null && idOf(current.localPlayer().getOffhandItem()).equals(input)) {
+        if (current != null && current.player() != null && idOf(current.player().getOffhandItem()).equals(input)) {
             return null;
         }
         return services.gear().wear(input, GearSlotName.OFFHAND).orElse(null);
@@ -142,9 +142,9 @@ final class SandpaperSource implements ItemSource {
 
     private Action sandpaperToHand() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return null;
-        if (isSandpaper(current.localPlayer().getMainHandItem())) return null;
-        Inventory inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return null;
+        if (isSandpaper(current.player().getMainHandItem())) return null;
+        Inventory inventory = current.player().getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (isSandpaper(stack)) return services.toMainhand().moveToMainhand(idOf(stack)).orElse(null);
@@ -163,8 +163,8 @@ final class SandpaperSource implements ItemSource {
     // 身上有几张砂纸（按砂纸标签认，用过几次的也算一张）。
     private int carriedSandpaper() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return 0;
-        Inventory inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return 0;
+        Inventory inventory = current.player().getInventory();
         int count = 0;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (isSandpaper(inventory.getItem(slot))) count += inventory.getItem(slot).getCount();
@@ -175,8 +175,8 @@ final class SandpaperSource implements ItemSource {
     // 身上这种东西有几件：背包的全部格子都数，含副手（原料就是要放副手的）。
     private int carried(String itemId) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return 0;
-        Inventory inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return 0;
+        Inventory inventory = current.player().getInventory();
         int count = 0;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
@@ -202,8 +202,8 @@ final class SandpaperSource implements ItemSource {
         return stack.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

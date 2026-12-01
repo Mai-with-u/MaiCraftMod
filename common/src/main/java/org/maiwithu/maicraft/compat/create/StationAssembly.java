@@ -7,8 +7,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
@@ -48,8 +48,8 @@ final class StationAssembly implements VehicleAssembler {
     // 指的地方附近 8 格内最近的车站；没有就不是这种办法管的。组车时站里已经停着车、拆车时站里没车，都是已经是要的样子。
     @Override public Optional<Run> start(Request request) {
         PlayerContext context = services.context().get();
-        ClientLevel level = context == null ? null : context.level();
-        LocalPlayer player = context == null ? null : context.localPlayer();
+        Level level = context == null ? null : context.gameLevel();
+        Player player = context == null ? null : context.player();
         if (level == null || player == null) return Optional.empty();
         Optional<CreateRailways.Station> station = compat.stations(level).stream()
                 .filter(candidate -> candidate.pos().distSqr(request.near()) <= (double) SEARCH * SEARCH)
@@ -66,7 +66,7 @@ final class StationAssembly implements VehicleAssembler {
     }
 
     // 停在这座车站前的车（按车厢归到车次）。
-    private Set<String> trainsAt(ClientLevel level, LocalPlayer player, BlockPos station) {
+    private Set<String> trainsAt(Level level, Player player, BlockPos station) {
         return compat.trainCars(level, player, new AABB(station).inflate(STATION_REACH)).stream()
                 .map(CreateRailways.Car::trainId).filter(id -> !id.isEmpty()).collect(Collectors.toSet());
     }
@@ -103,8 +103,8 @@ final class StationAssembly implements VehicleAssembler {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext context = services.context().get();
-            ClientLevel level = context == null ? null : context.level();
-            LocalPlayer player = context == null ? null : context.localPlayer();
+            Level level = context == null ? null : context.gameLevel();
+            Player player = context == null ? null : context.player();
             if (level == null || player == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，按不了车站的按钮"));
             }
@@ -154,7 +154,7 @@ final class StationAssembly implements VehicleAssembler {
         }
 
         // 看结果：组车出现新的车次就成了，没成照组车界面上那句原因说；拆车看车没了。三秒没见变化照实说。
-        private ActionStatus confirm(ClientLevel level, LocalPlayer player, CreateRailways.StationState state, long now) {
+        private ActionStatus confirm(Level level, Player player, CreateRailways.StationState state, long now) {
             Set<String> trains = trainsAt(level, player, station.pos());
             if (request.assemble()) {
                 Optional<String> fresh = trains.stream().filter(train -> !before.contains(train)).findFirst();

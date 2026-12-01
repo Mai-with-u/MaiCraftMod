@@ -8,8 +8,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
@@ -62,12 +62,12 @@ final class ToolboxSource implements ItemSource {
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null || current.localPlayer() == null) {
+        if (current == null || current.gameLevel() == null || current.player() == null) {
             return new SourceQuote.Unavailable(describe(), "角色不在世界里");
         }
-        List<Link> links = plan(request, current.level(), current.localPlayer());
+        List<Link> links = plan(request, current.gameLevel(), current.player());
         if (links.isEmpty()) {
-            return new SourceQuote.Unavailable(describe(), freeHotbar(current.localPlayer()).isEmpty()
+            return new SourceQuote.Unavailable(describe(), freeHotbar(current.player()).isEmpty()
                     ? "快捷栏没有空格，挂不上" : "附近 " + compat.toolboxRange() + " 格内的工具箱里没有 " + request.wanted().specifier());
         }
         int total = links.stream().mapToInt(Link::count).sum();
@@ -77,8 +77,8 @@ final class ToolboxSource implements ItemSource {
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null || current.localPlayer() == null) return Optional.empty();
-        List<Link> links = plan(request, current.level(), current.localPlayer());
+        if (current == null || current.gameLevel() == null || current.player() == null) return Optional.empty();
+        List<Link> links = plan(request, current.gameLevel(), current.player());
         if (links.isEmpty()) return Optional.empty();
         // 一格一格挂：发一包，等那一格出现东西再挂下一格。
         List<StepsInOrder.Step> steps = new ArrayList<>();
@@ -90,7 +90,7 @@ final class ToolboxSource implements ItemSource {
     }
 
     // 挑哪几格挂：东西多的那一格先挂，一格给半组，挂到够要的件数或快捷栏空格用完为止。
-    private List<Link> plan(ItemRequest request, ClientLevel level, LocalPlayer player) {
+    private List<Link> plan(ItemRequest request, Level level, Player player) {
         List<Integer> free = freeHotbar(player);
         List<Link> links = new ArrayList<>();
         List<Candidate> candidates = new ArrayList<>();
@@ -126,7 +126,7 @@ final class ToolboxSource implements ItemSource {
         return wanted.matches(itemId, wanted.isTag() ? services.itemTags().tagsOf(itemId) : Set.of());
     }
 
-    private static List<Integer> freeHotbar(LocalPlayer player) {
+    private static List<Integer> freeHotbar(Player player) {
         List<Integer> free = new ArrayList<>();
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < HOTBAR; slot++) {
@@ -154,7 +154,7 @@ final class ToolboxSource implements ItemSource {
         }
 
         @Override public ActionStatus tick(TickContext context) {
-            ItemStack now = context.player().localPlayer().getInventory().getItem(link.hotbar());
+            ItemStack now = context.player().player().getInventory().getItem(link.hotbar());
             if (sent && !now.isEmpty() && BuiltInRegistries.ITEM.getKey(now.getItem()).toString().equals(link.itemId())) {
                 return ActionStatus.done();
             }

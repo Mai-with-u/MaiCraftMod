@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -46,7 +46,7 @@ final class TrainTimetable implements TrainScheduler {
 
     @Override public Optional<Run> schedule(Request request) {
         PlayerContext context = services.context().get();
-        ClientLevel level = context == null ? null : context.level();
+        Level level = context == null ? null : context.gameLevel();
         if (level == null) return Optional.empty();
         Entity car = level.getEntity(request.carEntityId());
         if (car == null) return Optional.empty();
@@ -82,8 +82,8 @@ final class TrainTimetable implements TrainScheduler {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext context = services.context().get();
-            ClientLevel level = context == null ? null : context.level();
-            LocalPlayer player = context == null ? null : context.localPlayer();
+            Level level = context == null ? null : context.gameLevel();
+            Player player = context == null ? null : context.player();
             if (level == null || player == null) return stop(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，定不了时刻表"));
             long now = level.getGameTime();
             if (stepStart == Long.MIN_VALUE) stepStart = now;
@@ -106,7 +106,7 @@ final class TrainTimetable implements TrainScheduler {
         }
 
         // 列车长：坐在这节车厢操纵台座位上的生物（玩家不算）。没有就开不了这趟车的时刻表。
-        private ActionStatus find(ClientLevel level, long now) {
+        private ActionStatus find(Level level, long now) {
             List<Integer> found = compat.conductors(level, request.carEntityId());
             Entity first = found.isEmpty() ? null : level.getEntity(found.getFirst());
             if (first == null) {
@@ -123,7 +123,7 @@ final class TrainTimetable implements TrainScheduler {
         }
 
         // 时刻表拿到主手：主手就是就不动，身上有就换上来，都没有就去拿一张。
-        private ActionStatus item(LocalPlayer player, long now) {
+        private ActionStatus item(Player player, long now) {
             if (isSchedule(player.getMainHandItem())) return go(Step.WRITE, now);
             Optional<Action> move = services.toMainhand().moveToMainhand(SCHEDULE);
             current = move.orElseGet(() -> services.needs().actionFor(
@@ -132,7 +132,7 @@ final class TrainTimetable implements TrainScheduler {
         }
 
         // 写进去：发一次，读回和要的一样才算写好；两秒还不一样照实说。
-        private ActionStatus write(LocalPlayer player, long now) {
+        private ActionStatus write(Player player, long now) {
             if (!sent) {
                 compat.writeTimetable(wanted);
                 sent = true;
@@ -150,16 +150,16 @@ final class TrainTimetable implements TrainScheduler {
         }
 
         // 拿着它右键列车长：手里那张被收走就是交上了；不收（多半是原来有表）就先空手取下旧的，只取一次。
-        private ActionStatus hand(LocalPlayer player) {
+        private ActionStatus hand(Player player) {
             int before = count(player);
             current = services.interactions().useEntity(conductor,
-                    context -> context.localPlayer() != null && count(context.localPlayer()) < before
+                    context -> context.player() != null && count(context.player()) < before
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
             return ActionStatus.progressed();
         }
 
         // 取旧表要空手：主手腾空。
-        private ActionStatus empty(LocalPlayer player, long now) {
+        private ActionStatus empty(Player player, long now) {
             if (player.getMainHandItem().isEmpty()) return go(Step.TAKE, now);
             Optional<Action> empty = services.toMainhand().emptyMainhand();
             if (empty.isEmpty()) return stop(Problem.of(Problem.Kind.INVENTORY_FULL, "腾不出空手取下旧时刻表"));
@@ -168,10 +168,10 @@ final class TrainTimetable implements TrainScheduler {
         }
 
         // 空手右键列车长取下旧表：背包里多一张时刻表就是取下来了。
-        private ActionStatus take(LocalPlayer player) {
+        private ActionStatus take(Player player) {
             int before = count(player);
             current = services.interactions().useEntity(conductor,
-                    context -> context.localPlayer() != null && count(context.localPlayer()) > before
+                    context -> context.player() != null && count(context.player()) > before
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
             return ActionStatus.progressed();
         }
@@ -290,7 +290,7 @@ final class TrainTimetable implements TrainScheduler {
     }
 
     // 身上（背包加副手）有几张时刻表。
-    private static int count(LocalPlayer player) {
+    private static int count(Player player) {
         int total = 0;
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);

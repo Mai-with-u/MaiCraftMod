@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -94,7 +94,7 @@ final class ElevatorCalls {
     }
 
     /** 这一层能怎么把电梯叫过来；{@code floorName} 只用来写说明。 */
-    static Found find(CreateCompat compat, ClientLevel level, LocalPlayer player, BlockPos contact, String floorName) {
+    static Found find(CreateCompat compat, Level level, Player player, BlockPos contact, String floorName) {
         BlockPos feet = player.blockPosition();
         Links links = links(compat, level);
         List<Call> buttons = new ArrayList<>();
@@ -222,7 +222,7 @@ final class ElevatorCalls {
     }
 
     // 身上的遥控器：主手、副手、背包里的都算，主手的在前。
-    private static List<ItemStack> remotes(LocalPlayer player) {
+    private static List<ItemStack> remotes(Player player) {
         List<ItemStack> found = new ArrayList<>();
         List<ItemStack> all = new ArrayList<>();
         all.add(player.getMainHandItem());
@@ -239,7 +239,7 @@ final class ElevatorCalls {
     }
 
     // 世界里的无线红石端：方块是无线红石终端才去读频率与收发。
-    private static Links links(CreateCompat compat, ClientLevel level) {
+    private static Links links(CreateCompat compat, Level level) {
         return pos -> {
             BlockState state = level.getBlockState(pos);
             if (!LINK.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString())) return Optional.empty();
@@ -254,7 +254,7 @@ final class ElevatorCalls {
     private record Scan(List<Link> links, boolean truncated) {}
 
     // 从角色所在区块一圈圈往外看已加载的区块，32 格内的无线红石端都读出来；方块实体最多看 4096 个。
-    private static Scan linksNear(ClientLevel level, BlockPos center, Links links) {
+    private static Scan linksNear(Level level, BlockPos center, Links links) {
         List<Link> found = new ArrayList<>();
         int visited = 0;
         boolean truncated = false;

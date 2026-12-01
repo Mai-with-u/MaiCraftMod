@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
@@ -164,7 +164,7 @@ final class ChainConveyorInstallation implements CreateInstallation {
         };
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         if (installation.cells().size() != 2) return false;
         BlockPos from = installation.cells().get(0);
         BlockPos to = installation.cells().get(1);
@@ -172,7 +172,7 @@ final class ChainConveyorInstallation implements CreateInstallation {
     }
 
     // 读现场：链条输送机照抄方块，两头都在这台机器里的链写成一段；连到外面的只进说明。
-    @Override public Optional<MachineCopy> copy(ClientLevel level, Map<BlockPos, BlockState> cells) {
+    @Override public Optional<MachineCopy> copy(Level level, Map<BlockPos, BlockState> cells) {
         return Optional.of(CreateCopies.chains(cells, at -> compat.chainConnections(level, at)));
     }
 
@@ -194,15 +194,15 @@ final class ChainConveyorInstallation implements CreateInstallation {
         BlockPos to = installation.cells().get(1);
         return new HandThenClick(services, "用锁链点第二台链条输送机", to, new AABB(to), permissions,
                 this::chainToHand,
-                () -> context -> installed(context.level(), installation)
+                () -> context -> installed(context.gameLevel(), installation)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
     // 一台链条输送机此刻记着的连接（相对位置）；读不到当作没有。
     private Set<BlockPos> linksOf(BlockPos conveyor) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null) return Set.of();
-        return compat.chainConnections(current.level(), conveyor).orElse(Set.of());
+        if (current == null || current.gameLevel() == null) return Set.of();
+        return compat.chainConnections(current.gameLevel(), conveyor).orElse(Set.of());
     }
 
     /** 第一下之后多出来的连接，纯函数：相对位置换回那一台的格子。 */
@@ -246,8 +246,8 @@ final class ChainConveyorInstallation implements CreateInstallation {
 
     private boolean holdingChain() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return false;
-        ItemStack held = current.localPlayer().getMainHandItem();
+        if (current == null || current.player() == null) return false;
+        ItemStack held = current.player().getMainHandItem();
         return !held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(CHAIN);
     }
 }

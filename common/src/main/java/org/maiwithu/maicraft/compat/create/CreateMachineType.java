@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -82,7 +82,7 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         // 哪几面伸着轴要问方块自己；不在世界里（审阅一份没落地的蓝图时）只给加工处，不猜轴向。
         return ProcessingSpots.of(kind.work(), state, at,
                 level == null || !compat.kinetic(state) ? Set.of() : compat.shaftFaces(level, at, state),
@@ -90,7 +90,7 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     @Override public MachineState state(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到机器");
         if (!level.isLoaded(at)) return MachineState.unknown("这一格没加载，读不到机器");
         BlockState here = level.getBlockState(at);
@@ -117,7 +117,7 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     // 看得见的附加读数：装着的流体、显示面上的字、无线红石的频率与收发、装置在不在动。
-    private MachineState withReadouts(MachineState state, ClientLevel level, BlockPos at) {
+    private MachineState withReadouts(MachineState state, Level level, BlockPos at) {
         return CreateReadouts.with(state, compat.fluids(level, at), compat.shownText(level, at), compat.link(level, at),
                 compat.moving(level, at));
     }
@@ -151,14 +151,14 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     @Override public boolean installed(Installation wanted) {
-        ClientLevel level = level();
+        Level level = level();
         return level != null && installation.isPresent() && installation.get().kind().equals(wanted.kind())
                 && installation.get().installed(level, wanted);
     }
 
     // 要一起动的一片还缺哪几框胶：会粘强力胶的装置类机器都答得上，答法是同一份；不会粘的给空。
     @Override public Optional<List<Installation>> stickTogether(Set<BlockPos> cells) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || installation.isEmpty()) return Optional.empty();
         return installation.get().stickTogether(level, cells);
     }
@@ -170,14 +170,14 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
 
     // 读现场：会装安装段的机器（传送带、链条输送机、机械臂）按安装段的写法抄，其余照抄方块；不在世界里读不到就照抄。
     @Override public Optional<MachineCopy> copy(Map<BlockPos, BlockState> cells) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || installation.isEmpty()) return Optional.empty();
         return installation.get().copy(level, cells);
     }
 
     // 能改的设置：方块上的设置框（过滤格、件数、数值、选项），机械手再加手里拿什么与模式。
     @Override public List<MachineSetting> settings(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(at)) return List.of();
         List<MachineSetting> settings = new ArrayList<>(CreateValueSettings.of(compat.valueBoxes(level, at)));
         if (kind.work() == CreateMachineCatalog.Work.DEPLOYER) settings.addAll(DeployerSettings.of(compat.deployer(level, at)));
@@ -187,7 +187,7 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     @Override public Optional<Action> change(BlockPos at, String key, String value, Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (kind.work() == CreateMachineCatalog.Work.DEPLOYER && key.startsWith("deployer.")) {
             return stations.changeDeployer(level.getBlockState(at), at, key, value, permissions);
@@ -198,7 +198,7 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
     }
 
     @Override public Optional<Action> feed(BlockPos at, FeedPlan.Entry item, Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         return stations.feed(kind.work(), level, level.getBlockState(at), at, item.item(), item.count(),
                 permissions);
@@ -206,26 +206,26 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
 
     // 锯齿没朝上、加工处漏放了置物台或工作盆这类现场摆法原因交给机器运行说明白，不误报成机器不收这种料。
     @Override public Optional<String> whyCannotFeed(BlockPos at, String itemId) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         return stations.whyCannotFeed(kind.work(), level, level.getBlockState(at), at);
     }
 
     // 锯与粉碎轮做好的东西掉在地上：给出落在哪一块，machine_run 数那一块地上新多出来的、走过去捡。
     @Override public Optional<AABB> dropArea(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         return StationHandling.dropAreaFor(kind.work(), level.getBlockState(at), at, level::getBlockState);
     }
 
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null || !level.isLoaded(at)) return List.of();
         return CreateReadings.shown(stations.outputAt(kind.work(), level, level.getBlockState(at), at));
     }
 
     @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         return stations.take(kind.work(), level, level.getBlockState(at), at, permissions);
     }
@@ -258,8 +258,8 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
 
     @Override public Optional<MachineInstallations> installations() { return Optional.of(this); }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

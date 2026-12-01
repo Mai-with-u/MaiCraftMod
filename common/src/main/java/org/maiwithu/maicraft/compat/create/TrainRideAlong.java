@@ -5,8 +5,8 @@ import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 
@@ -39,13 +39,13 @@ final class TrainRideAlong implements RideAlong {
 
     @Override
     public Optional<Action> board(PlayerContext context, Entity vehicle, Permissions permissions) {
-        Optional<CreateRailways.Car> car = carOf(compat, context.level(), context.localPlayer(), vehicle);
+        Optional<CreateRailways.Car> car = carOf(compat, context.gameLevel(), context.player(), vehicle);
         if (car.isEmpty() || car.get().freeSeats().isEmpty()) return Optional.empty();
         return Optional.of(new SitInCar(vehicle, permissions));
     }
 
     // 他坐的那节车厢：按实体编号在它周围读到的车厢里找；不是列车车厢为空。
-    private static Optional<CreateRailways.Car> carOf(CreateCompat compat, ClientLevel level, LocalPlayer viewer,
+    private static Optional<CreateRailways.Car> carOf(CreateCompat compat, Level level, Player viewer,
                                                        Entity vehicle) {
         return compat.trainCars(level, viewer, vehicle.getBoundingBox().inflate(2)).stream()
                 .filter(car -> car.entityId() == vehicle.getId()).findFirst();
@@ -75,11 +75,11 @@ final class TrainRideAlong implements RideAlong {
         @Override
         public ActionStatus tick(TickContext tick) {
             PlayerContext context = services.context().get();
-            LocalPlayer player = context == null ? null : context.localPlayer();
+            Player player = context == null ? null : context.player();
             if (player == null || context.input() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，坐不了列车"));
             }
-            Optional<CreateRailways.Car> found = carOf(compat, context.level(), player, vehicle);
+            Optional<CreateRailways.Car> found = carOf(compat, context.gameLevel(), player, vehicle);
             if (found.isEmpty()) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "他坐的那节车厢不见了"));
             }
@@ -98,7 +98,7 @@ final class TrainRideAlong implements RideAlong {
                             "走不到「" + car.trainName() + "」的座位旁：" + failed.problem().message()));
                 }
             }
-            long now = context.level().getGameTime();
+            long now = context.gameLevel().getGameTime();
             if (now - sitAt < SIT_WAIT_TICKS) return ActionStatus.running();
             if (seatsTried >= MAX_SEATS) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME,

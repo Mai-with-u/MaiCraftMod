@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -58,7 +58,7 @@ final class TrainMode implements TravelMode {
     // 问报价：时刻表还没问到先问服务端（下一刻再答）；有了就挑起点、终点附近的车站，找直达或一次换乘。
     @Override public void offer(TravelRequest request, OfferSink sink) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null) return;
         if (request.to() == null) {
             sink.decline(Problem.Kind.INVALID_PARAMETER, "坐火车要给 target 说去哪");
@@ -97,7 +97,7 @@ final class TrainMode implements TravelMode {
     @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
         String[] hint = offer.hint().split("\\|", 3);
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         List<CreateRailways.Station> stations = level == null ? List.of() : compat.stations(level);
         CreateRailways.Station board = byName(stations, hint[1]);
         CreateRailways.Station alight = byName(stations, hint[2]);

@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.create;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
@@ -48,7 +48,7 @@ abstract class CreateMenuWork implements Action {
     /**
      * 界面开着时的一刻：读数没同步过来时 reading 为空。做完了调 {@link #closeWith}；要等就给 running。
      */
-    protected abstract ActionStatus work(ClientLevel level, OpenedMenu menu, Optional<MenuContent.Reading> reading);
+    protected abstract ActionStatus work(Level level, OpenedMenu menu, Optional<MenuContent.Reading> reading);
 
     /** 界面里正在做什么，给描述用。 */
     protected abstract String doing();
@@ -57,7 +57,7 @@ abstract class CreateMenuWork implements Action {
         return switch (stage) {
             case HAND -> hand(context);
             case OPEN -> open(context);
-            case WORK -> menu.busy() ? ActionStatus.running() : work(context.player().level(), menu, menu.reading());
+            case WORK -> menu.busy() ? ActionStatus.running() : work(context.player().gameLevel(), menu, menu.reading());
             case CLOSE -> close(context);
             case FINISHED -> problem == null ? ActionStatus.done() : ActionStatus.failed(problem);
         };

@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.LineMaterials;
@@ -45,7 +45,7 @@ final class KineticNetworkReader implements NetworkReader {
     }
 
     @Override public Optional<String> membership(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         Optional<String> id = compat.kineticReading(level, at).flatMap(CreateKinetics.Reading::networkId)
                 .map(network -> PREFIX + network);
@@ -59,7 +59,7 @@ final class KineticNetworkReader implements NetworkReader {
     }
 
     @Override public NetworkSummary summary(String networkId) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return NetworkSummary.unreadable(networkId, "角色现在不在世界里，读不到应力网");
         BlockPos member = lastMember.get(networkId);
         if (member == null) return NetworkSummary.unreadable(networkId, "还没看到过这张网上的方块，先看一眼机器");
@@ -83,8 +83,8 @@ final class KineticNetworkReader implements NetworkReader {
         return new NetworkSummary(networkId, true, readings, note);
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }

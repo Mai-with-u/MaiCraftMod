@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -50,7 +50,7 @@ final class RemotePress implements Action {
     // 拿遥控器 → 核对这个键的频率 → 按下 → 按住 10 刻（每 5 刻续一下）→ 松开。
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext context = services.context().get();
-        LocalPlayer player = context == null ? null : context.localPlayer();
+        Player player = context == null ? null : context.player();
         if (player == null) return stop(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，按不了遥控器"));
         if (current != null) {
             ActionStatus status = current.tick(tick);
@@ -93,7 +93,7 @@ final class RemotePress implements Action {
     }
 
     // 服务端认手里的遥控器：主手是遥控器用主手，不是看副手。
-    private static ItemStack held(LocalPlayer player) {
+    private static ItemStack held(Player player) {
         if (ElevatorCalls.isRemote(player.getMainHandItem())) return player.getMainHandItem();
         if (ElevatorCalls.isRemote(player.getOffhandItem())) return player.getOffhandItem();
         return ItemStack.EMPTY;

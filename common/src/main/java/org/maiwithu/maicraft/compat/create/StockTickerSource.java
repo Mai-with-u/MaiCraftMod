@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -61,8 +61,8 @@ final class StockTickerSource implements ItemSource {
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return new SourceQuote.Unavailable(describe(), "角色不在世界里");
-        ClientLevel level = player.level();
+        if (player == null || player.gameLevel() == null) return new SourceQuote.Unavailable(describe(), "角色不在世界里");
+        Level level = player.gameLevel();
         WorldPosition here = context.characterAt();
         BlockPos at = new BlockPos(here.x(), here.y(), here.z());
         int radius = context.radiusBlocks() == null ? SEARCH_RADIUS : context.radiusBlocks();
@@ -94,11 +94,11 @@ final class StockTickerSource implements ItemSource {
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null) return Optional.empty();
+        if (player == null || player.gameLevel() == null) return Optional.empty();
         WorldPosition here = context.characterAt();
         Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
         // 问价与动手之间现场可能变了：重新挑一遍，挑不出交回空，引擎换别的路。
-        Choice choice = choose(player.level(), new BlockPos(here.x(), here.y(), here.z()),
+        Choice choice = choose(player.gameLevel(), new BlockPos(here.x(), here.y(), here.z()),
                 context.radiusBlocks() == null ? SEARCH_RADIUS : context.radiusBlocks(), wanted, context.permissions());
         if (!(choice instanceof Choice.Found found)) return Optional.empty();
         return Optional.of(new StockOrdering(compat, services, found.ticker(), found.pickup(), wanted, request.count(),
@@ -106,7 +106,7 @@ final class StockTickerSource implements ItemSource {
     }
 
     // 挑请求器：要有管理员、自家的；它附近要有取货口；按离角色远近挑第一台齐全的。
-    private Choice choose(ClientLevel level, BlockPos at, int radius, Predicate<String> wanted, Permissions permissions) {
+    private Choice choose(Level level, BlockPos at, int radius, Predicate<String> wanted, Permissions permissions) {
         String dimension = level.dimension().location().toString();
         List<CreateLogistics.Ticker> tickers = compat.tickers(level, at, radius).stream()
                 .sorted(Comparator.comparingDouble(ticker -> ticker.pos().distSqr(at))).toList();
@@ -147,7 +147,7 @@ final class StockTickerSource implements ItemSource {
     }
 
     // 能不能用：问保护判断里"存储能不能取用"那一条，自己或自家人放的才行。
-    private boolean usable(ClientLevel level, String dimension, BlockPos pos, Permissions permissions) {
+    private boolean usable(Level level, String dimension, BlockPos pos, Permissions permissions) {
         String blockType = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
         return services.protection().mayUseStorage(new WorldPosition(pos.getX(), pos.getY(), pos.getZ(), dimension),
                 blockType, permissions.protectedLandmarks());

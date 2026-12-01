@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -82,8 +82,8 @@ final class TrainRide implements TravelLeg {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext context = services.context().get();
-        ClientLevel level = context == null ? null : context.level();
-        LocalPlayer player = context == null ? null : context.localPlayer();
+        Level level = context == null ? null : context.gameLevel();
+        Player player = context == null ? null : context.player();
         if (level == null || player == null || context.input() == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，坐不了火车"));
         }
@@ -108,7 +108,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 走到上车站：站台就在车站方块旁边。
-    private ActionStatus walk(ClientLevel level) {
+    private ActionStatus walk(Level level) {
         if (board.pos().equals(BlockPos.ZERO) && board.dimension().isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "车站「" + board.name() + "」不在轨道图上了"));
         }
@@ -117,7 +117,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 等车：那趟车有车厢停在这站附近、停稳了就去上车；等满两分钟没来如实说。
-    private ActionStatus waitFor(ClientLevel level, LocalPlayer player, long now) {
+    private ActionStatus waitFor(Level level, Player player, long now) {
         input().halt(player);
         if (stoppedAt(level, player, board, now)) return go(Step.BOARD, now);
         if (now - stepStart >= MAX_WAIT_TICKS) {
@@ -129,7 +129,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 上车：挑那趟车停着的车厢里离自己最近的空座位，走到它旁边。
-    private ActionStatus boardTrain(ClientLevel level, LocalPlayer player, long now) {
+    private ActionStatus boardTrain(Level level, Player player, long now) {
         Optional<Choice> seat = nearestSeat(level, player);
         if (seat.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "「" + trainName + "」车上没有空座位"));
@@ -141,7 +141,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 坐下：看着座位右键坐上去，等坐上；没坐上换一个座位，换满三个如实说。
-    private ActionStatus sitDown(ClientLevel level, LocalPlayer player, long now) {
+    private ActionStatus sitDown(Level level, Player player, long now) {
         if (riding(level, player)) {
             lastGain = now;
             return go(Step.RIDE, now);
@@ -164,7 +164,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 坐着：别动；车停在下车站就下；一直不近下车站，就在它停靠的下一站下车。
-    private ActionStatus ride(PlayerContext context, ClientLevel level, LocalPlayer player, long now) {
+    private ActionStatus ride(PlayerContext context, Level level, Player player, long now) {
         input().halt(player);
         if (!riding(level, player)) {
             return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "坐在车上时被弄下了车，停在 "
@@ -184,7 +184,7 @@ final class TrainRide implements TravelLeg {
     }
 
     // 下车：交给共有的那份"下车"——按住潜行直到真的离开座位；到站下车是完成，中途弃乘下车如实说停在哪。
-    private ActionStatus alightHere(TickContext tick, PlayerContext context, LocalPlayer player, long now) {
+    private ActionStatus alightHere(TickContext tick, PlayerContext context, Player player, long now) {
         if (!player.isPassenger()) {
             input().halt(player);
             if (gaveUp) {
@@ -205,21 +205,21 @@ final class TrainRide implements TravelLeg {
     /** 一个空座位：在哪节车厢、哪个座位。 */
     private record Choice(CreateRailways.Car car, CreateRailways.Seat seat) {}
 
-    private Optional<Choice> nearestSeat(ClientLevel level, LocalPlayer player) {
+    private Optional<Choice> nearestSeat(Level level, Player player) {
         return trainCars(level, player, board.pos()).stream().filter(CreateRailways.Car::still)
                 .flatMap(car -> car.freeSeats().stream().map(seat -> new Choice(car, seat)))
                 .min(Comparator.comparingDouble(choice -> choice.seat().world().distanceToSqr(player.getEyePosition())));
     }
 
     // 那趟车有车厢停在这一站附近、停稳了一会儿。
-    private boolean stoppedAt(ClientLevel level, LocalPlayer player, CreateRailways.Station station, long now) {
+    private boolean stoppedAt(Level level, Player player, CreateRailways.Station station, long now) {
         boolean stopped = trainCars(level, player, station.pos()).stream()
                 .anyMatch(car -> car.still() && car.box().getCenter().distanceTo(Vec3.atCenterOf(station.pos())) <= AT_STATION);
         return held(stopped, now);
     }
 
     // 车停在哪都行（中途下车时用）：坐的那节车厢停稳了一会儿。
-    private boolean stoppedAnywhere(ClientLevel level, LocalPlayer player, long now) {
+    private boolean stoppedAnywhere(Level level, Player player, long now) {
         return held(trainCars(level, player, player.blockPosition()).stream()
                 .anyMatch(car -> car.carriesPlayer() && car.still()), now);
     }
@@ -233,11 +233,11 @@ final class TrainRide implements TravelLeg {
         return now - stillSince >= STOPPED_TICKS;
     }
 
-    private boolean riding(ClientLevel level, LocalPlayer player) {
+    private boolean riding(Level level, Player player) {
         return trainCars(level, player, player.blockPosition()).stream().anyMatch(CreateRailways.Car::carriesPlayer);
     }
 
-    private List<CreateRailways.Car> trainCars(ClientLevel level, LocalPlayer player, BlockPos around) {
+    private List<CreateRailways.Car> trainCars(Level level, Player player, BlockPos around) {
         List<CreateRailways.Car> cars = compat.trainCars(level, player, new AABB(around).inflate(AT_STATION * 2))
                 .stream().filter(car -> car.trainId().equals(trainId)).toList();
         if (!cars.isEmpty() && trainName.isEmpty()) trainName = cars.getFirst().trainName();
@@ -266,7 +266,7 @@ final class TrainRide implements TravelLeg {
         // 下车途中被让路：先松开潜行，回来重新按住接着下。
         if (dismount != null) dismount.pause();
         PlayerContext context = services.context().get();
-        if (context != null && context.input() != null && context.localPlayer() != null) context.input().halt(context.localPlayer());
+        if (context != null && context.input() != null && context.player() != null) context.input().halt(context.player());
     }
 
     @Override public void close() {
@@ -279,7 +279,7 @@ final class TrainRide implements TravelLeg {
             dismount = null;
         }
         PlayerContext context = services.context().get();
-        if (context != null && context.input() != null && context.localPlayer() != null) context.input().halt(context.localPlayer());
+        if (context != null && context.input() != null && context.player() != null) context.input().halt(context.player());
     }
 
     @Override public Interruptibility interruptibility() {

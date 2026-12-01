@@ -10,7 +10,7 @@ import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -65,7 +65,7 @@ final class StationHandling {
     }
 
     /** 这一格画出来的东西：台面上的、盆里的、带上的；加工机器看它加工处的那一格。 */
-    List<ItemStack> shownAt(CreateMachineCatalog.Work work, ClientLevel level, BlockState state, BlockPos at) {
+    List<ItemStack> shownAt(CreateMachineCatalog.Work work, Level level, BlockState state, BlockPos at) {
         return switch (work) {
             case DEPOT -> compat.depotItems(level, at).orElse(List.of());
             case BASIN -> compat.basinItems(level, at).orElse(List.of());
@@ -82,7 +82,7 @@ final class StationHandling {
      * 出口现在有什么：置物台与工作盆就是自己，加工机器是加工处的置物台、工作盆或传送带；
      * 石磨没有画出来的台面，产物留在肚子里的产物格，读同步过来的那一份。
      */
-    List<ItemStack> outputAt(CreateMachineCatalog.Work work, ClientLevel level, BlockState state, BlockPos at) {
+    List<ItemStack> outputAt(CreateMachineCatalog.Work work, Level level, BlockState state, BlockPos at) {
         if (work == CreateMachineCatalog.Work.GRINDER && idOf(state).equals(MILLSTONE)) {
             return compat.millstoneOutput(level, at).orElse(List.of());
         }
@@ -118,7 +118,7 @@ final class StationHandling {
      * 往这台机器投料的动作：置物台放在自己顶面，压机、机械手、鼓风机放在加工处的置物台上；
      * 工作盆、石磨、朝上的锯、粉碎轮扔上去，压机、搅拌器下面是工作盆时扔进盆里；别的给不出。
      */
-    Optional<Action> feed(CreateMachineCatalog.Work work, ClientLevel level, BlockState state, BlockPos at,
+    Optional<Action> feed(CreateMachineCatalog.Work work, Level level, BlockState state, BlockPos at,
             String itemId, int count, Permissions permissions) {
         Optional<BlockPos> depot = depotFor(work, level, state, at);
         if (depot.isPresent()) return Optional.of(putOnDepot(level, depot.get(), itemId, count, permissions));
@@ -127,7 +127,7 @@ final class StationHandling {
     }
 
     /** 这台机器现场接不了投料的原因：锯齿没朝上、加工处缺置物台或工作盆、粉碎轮没摆出双轮夹口。 */
-    Optional<String> whyCannotFeed(CreateMachineCatalog.Work work, ClientLevel level, BlockState state, BlockPos at) {
+    Optional<String> whyCannotFeed(CreateMachineCatalog.Work work, Level level, BlockState state, BlockPos at) {
         return whyCannotFeed(work, state, at,
                 cell -> compat.depotItems(level, cell).isPresent(),
                 cell -> compat.basinItems(level, cell).isPresent(),
@@ -202,7 +202,7 @@ final class StationHandling {
     private static final String MILLSTONE = "create:millstone";
 
     // 这台机器的扔料落点；工作盆读不读得到、方块长什么样从现场问。
-    private Optional<TossSpot> tossSpot(CreateMachineCatalog.Work work, ClientLevel level, BlockState state,
+    private Optional<TossSpot> tossSpot(CreateMachineCatalog.Work work, Level level, BlockState state,
             BlockPos at) {
         return spotFor(work, state, at, cell -> compat.basinItems(level, cell).isPresent(), level::getBlockState);
     }
@@ -249,7 +249,7 @@ final class StationHandling {
     }
 
     /** 从出口取东西的动作：置物台空手右键顶面；工作盆（搅拌器下方那个也算）、石磨空手右键；别的给不出。 */
-    Optional<Action> take(CreateMachineCatalog.Work work, ClientLevel level, BlockState state, BlockPos at,
+    Optional<Action> take(CreateMachineCatalog.Work work, Level level, BlockState state, BlockPos at,
             Permissions permissions) {
         Optional<BlockPos> depot = depotFor(work, level, state, at);
         if (depot.isPresent()) {
@@ -274,7 +274,7 @@ final class StationHandling {
     }
 
     /** 库存请求器的状态：上次读到的现货摘要与多久以前读的；现货是放在网络里的东西，制作预览不算。 */
-    MachineState stockState(ClientLevel level, BlockPos at) {
+    MachineState stockState(Level level, BlockPos at) {
         Optional<CreateStations.StockSnapshot> snapshot = compat.stock(level, at);
         if (snapshot.isEmpty()) return MachineState.unknown("这一格读不到库存请求器");
         List<MachineState.Shown> shown = snapshot.get().entries().stream()
@@ -300,7 +300,7 @@ final class StationHandling {
                     () -> empty ? (mainhandEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand())
                             : holding(value) ? Optional.empty()
                             : services.toMainhand().moveToMainhand(value).or(() -> Optional.of(needItem(value))),
-                    () -> context -> compat.deployer(context.level(), at)
+                    () -> context -> compat.deployer(context.gameLevel(), at)
                             .filter(reading -> DeployerSettings.heldValue(reading.held()).equals(value)).isPresent()
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
         }
@@ -309,7 +309,7 @@ final class StationHandling {
                     () -> holding(DeployerSettings.WRENCH) ? Optional.empty()
                             : services.toMainhand().moveToMainhand(DeployerSettings.WRENCH)
                                     .or(() -> Optional.of(needItem(DeployerSettings.WRENCH))),
-                    () -> context -> compat.deployer(context.level(), at)
+                    () -> context -> compat.deployer(context.gameLevel(), at)
                             .filter(reading -> reading.mode().equals(value)).isPresent()
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
         }
@@ -320,7 +320,7 @@ final class StationHandling {
      * 改机械合成器一项设置的动作：格里放什么是手持料（或空着手）右键正面，格里已有别的先空着手取出再放；
      * 箭头是拿扳手右键正面，一下转一格，读回与再转由 machine_configure 做。键不认给空。
      */
-    Optional<Action> changeCrafter(ClientLevel level, BlockPos at, String key, String value, Permissions permissions) {
+    Optional<Action> changeCrafter(Level level, BlockPos at, String key, String value, Permissions permissions) {
         Optional<CreateStations.CrafterReading> reading = compat.crafter(level, at);
         if (reading.isEmpty()) return Optional.empty();
         AABB front = CrafterSettings.front(at, reading.get().facing());
@@ -331,7 +331,7 @@ final class StationHandling {
                                     .or(() -> Optional.of(needItem(DeployerSettings.WRENCH))),
                     () -> {
                         String before = compat.crafter(level, at).map(CreateStations.CrafterReading::pointing).orElse("");
-                        return context -> compat.crafter(context.level(), at)
+                        return context -> compat.crafter(context.gameLevel(), at)
                                 .filter(now -> !now.pointing().equals(before)).isPresent()
                                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
                     }));
@@ -343,7 +343,7 @@ final class StationHandling {
             steps.add(new StepsInOrder.Step("空着手取出格里的东西", () -> new HandThenClick(services,
                     "从机械合成器取出东西", at, front, permissions,
                     () -> mainhandEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand(),
-                    () -> context -> compat.crafter(context.level(), at).filter(now -> now.slot().isEmpty()).isPresent()
+                    () -> context -> compat.crafter(context.gameLevel(), at).filter(now -> now.slot().isEmpty()).isPresent()
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING)));
         }
         if (!value.equals(CrafterSettings.EMPTY)) {
@@ -351,7 +351,7 @@ final class StationHandling {
                     "把 " + value + " 放进机械合成器", at, front, permissions,
                     () -> holding(value) ? Optional.empty()
                             : services.toMainhand().moveToMainhand(value).or(() -> Optional.of(needItem(value))),
-                    () -> context -> compat.crafter(context.level(), at)
+                    () -> context -> compat.crafter(context.gameLevel(), at)
                             .filter(now -> CrafterSettings.slotValue(now.slot()).equals(value)).isPresent()
                             ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING)));
         }
@@ -372,7 +372,7 @@ final class StationHandling {
     }
 
     // 加工处的那一格放着置物台时它就是投料口与出口；置物台自己就是自己。
-    private Optional<BlockPos> depotFor(CreateMachineCatalog.Work work, ClientLevel level, BlockState state,
+    private Optional<BlockPos> depotFor(CreateMachineCatalog.Work work, Level level, BlockState state,
             BlockPos at) {
         Optional<BlockPos> cell = switch (work) {
             case DEPOT -> Optional.of(at);
@@ -384,7 +384,7 @@ final class StationHandling {
     }
 
     // 鼓风机的置物台在风里：前方第一格多半放着水、岩浆或火，沿风向往前找第一台置物台，挡风的实心方块为止。
-    private Optional<BlockPos> fanDepot(ClientLevel level, BlockState state, BlockPos at) {
+    private Optional<BlockPos> fanDepot(Level level, BlockState state, BlockPos at) {
         return ProcessingSpots.fanDepot(state, at, cell -> compat.depotItems(level, cell).isPresent(),
                 cell -> level.isLoaded(cell) && level.getBlockState(cell).isCollisionShapeFullBlock(level, cell));
     }
@@ -398,7 +398,7 @@ final class StationHandling {
     }
 
     // 一格里看得见的东西：置物台、工作盆、传送带按这个顺序认。
-    private List<ItemStack> itemsAt(ClientLevel level, BlockPos cell) {
+    private List<ItemStack> itemsAt(Level level, BlockPos cell) {
         return compat.depotItems(level, cell)
                 .or(() -> compat.basinItems(level, cell))
                 .or(() -> compat.beltItems(level, cell))
@@ -408,7 +408,7 @@ final class StationHandling {
     // 放上置物台：先把这样东西换到主手、主手只留要投的件数（多放的会被压机、机械手一起加工掉），
     // 走到看得见顶面的地方，对准顶面右键；台上出现了这样东西、手上那叠不在了才算放上去
     // （原生会先把台上原有的收回背包，再放手上这一整叠）。做完按台上实际的件数记。
-    private Action putOnDepot(ClientLevel level, BlockPos depot, String itemId, int count, Permissions permissions) {
+    private Action putOnDepot(Level level, BlockPos depot, String itemId, int count, Permissions permissions) {
         Action place = new HandThenClick(services, "把 " + itemId + " ×" + count + " 放上置物台", depot,
                 topFace(level, depot), permissions,
                 () -> Optional.of(new StepsInOrder("备好 " + count + " 件 " + itemId, List.of(
@@ -416,9 +416,9 @@ final class StationHandling {
                                 : services.toMainhand().moveToMainhand(itemId).orElse(null)),
                         new StepsInOrder.Step("主手只留 " + count + " 件", () -> new SplitsToHand(count))))),
                 () -> context -> {
-                    boolean onDepot = compat.depotItems(context.level(), depot).orElse(List.of()).stream()
+                    boolean onDepot = compat.depotItems(context.gameLevel(), depot).orElse(List.of()).stream()
                             .anyMatch(stack -> idOf(stack).equals(itemId));
-                    boolean leftHand = !idOf(context.localPlayer().getMainHandItem()).equals(itemId);
+                    boolean leftHand = !idOf(context.player().getMainHandItem()).equals(itemId);
                     return onDepot && leftHand ? InteractionConfirmation.Verdict.APPLIED
                             : InteractionConfirmation.Verdict.PENDING;
                 });
@@ -475,7 +475,7 @@ final class StationHandling {
     }
 
     // 空手取：先腾空手（手里拿着东西右键就成了放），走过去对准顶面右键；那一格的东西少了才算取到。
-    private Action emptyHandTake(ClientLevel level, BlockPos cell, String what,
+    private Action emptyHandTake(Level level, BlockPos cell, String what,
             Supplier<List<ItemStack>> contents, Permissions permissions) {
         return emptyHandTakeAt(cell, topFace(level, cell), what, contents, permissions);
     }
@@ -496,7 +496,7 @@ final class StationHandling {
      * 一格方块顶面的点击框（世界坐标）：贴着方块形状最高处，四边往里收一点。
      * 置物台、分液池都比一整格矮，点在整格顶上会打空。
      */
-    static AABB topFace(ClientLevel level, BlockPos at) {
+    static AABB topFace(Level level, BlockPos at) {
         VoxelShape shape = level.getBlockState(at).getShape(level, at);
         double top = shape.isEmpty() ? 1.0 : shape.max(Direction.Axis.Y);
         return new AABB(at.getX() + FACE_INSET, at.getY() + top - FACE_DEPTH, at.getZ() + FACE_INSET,
@@ -514,13 +514,13 @@ final class StationHandling {
 
     private boolean holding(String itemId) {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null
-                && idOf(current.localPlayer().getMainHandItem()).equals(itemId);
+        return current != null && current.player() != null
+                && idOf(current.player().getMainHandItem()).equals(itemId);
     }
 
     private boolean mainhandEmpty() {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null && current.localPlayer().getMainHandItem().isEmpty();
+        return current != null && current.player() != null && current.player().getMainHandItem().isEmpty();
     }
 
     private static int total(List<ItemStack> stacks) {

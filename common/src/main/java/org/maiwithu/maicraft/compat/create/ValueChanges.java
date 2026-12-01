@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
@@ -48,7 +48,7 @@ final class ValueChanges {
     }
 
     /** 改一项设置的动作；键不认、值写得不对时给一个按原因失败的动作，不认的键给空。 */
-    Optional<Action> change(ClientLevel level, BlockPos at, String key, String value, Permissions permissions) {
+    Optional<Action> change(Level level, BlockPos at, String key, String value, Permissions permissions) {
         CreateValues.Boxes boxes = compat.valueBoxes(level, at);
         Optional<CreateValueSettings.Target> target = CreateValueSettings.target(boxes, key);
         if (target.isEmpty()) return Optional.empty();
@@ -76,7 +76,7 @@ final class ValueChanges {
      * 改无线红石信号终端的动作：频率格是手持那样东西（或空着手）点那一格；收发是空着手潜行右键终端，
      * 潜行时 Create 不当成点频率格。键不认、值不合给空。
      */
-    Optional<Action> changeLink(ClientLevel level, BlockPos at, String key, String value, Permissions permissions) {
+    Optional<Action> changeLink(Level level, BlockPos at, String key, String value, Permissions permissions) {
         Optional<CreateStations.LinkReading> reading = compat.link(level, at);
         if (reading.isEmpty()) return Optional.empty();
         Optional<Integer> index = LinkSettings.frequencyIndex(key);
@@ -96,7 +96,7 @@ final class ValueChanges {
         boolean receiver = value.equals(LinkSettings.RECEIVE);
         Action toggle = new HandThenClick(services, "把无线红石换成" + (receiver ? "收信号" : "发信号"), at, new AABB(at),
                 permissions, () -> mainhand().isEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand(),
-                () -> context -> compat.link(context.level(), at).filter(link -> link.receiver() == receiver).isPresent()
+                () -> context -> compat.link(context.gameLevel(), at).filter(link -> link.receiver() == receiver).isPresent()
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
         // 先照常走到跟前，到了再按住潜行点：一路潜行着走太慢，也不是人会做的。
         return Optional.of(new StepsInOrder("把无线红石换成" + (receiver ? "收信号" : "发信号"), List.of(
@@ -117,11 +117,11 @@ final class ValueChanges {
 
     private CreateValues.Spot pickSpot(BlockPos at, List<CreateValues.Spot> spots) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null || current.level() == null) {
+        if (current == null || current.player() == null || current.gameLevel() == null) {
             return spots.getFirst();
         }
-        ClientLevel level = current.level();
-        return pickSpot(spots, current.localPlayer().getEyePosition(), side -> {
+        Level level = current.gameLevel();
+        return pickSpot(spots, current.player().getEyePosition(), side -> {
             BlockPos neighbor = at.relative(side);
             return level.isLoaded(neighbor) && level.getBlockState(neighbor).isCollisionShapeFullBlock(level, neighbor);
         });
@@ -141,7 +141,7 @@ final class ValueChanges {
     // 手持那样东西（empty 是空着手）点方块上的一处小框：框取 Create 判点中半径的六成，点在框里一定算点中；
     // 身上没有那样东西就按缺东西失败，不拿着别的去点。读回对上才算做成。
     private Action clickWithHeld(BlockPos at, CreateValues.Spot spot, String what, String value, Permissions permissions,
-            Predicate<ClientLevel> done) {
+            Predicate<Level> done) {
         double half = spot.radius() * SPOT_SHARE;
         AABB box = new AABB(spot.center().subtract(half, half, half), spot.center().add(half, half, half))
                 .intersect(new AABB(at));
@@ -151,7 +151,7 @@ final class ValueChanges {
                         : mainhand().equals(value) ? Optional.empty()
                         : services.toMainhand().moveToMainhand(value)
                                 .or(() -> Optional.of(failing(Problem.Kind.NEED_ITEM, "身上没有 " + value))),
-                () -> context -> done.test(context.level())
+                () -> context -> done.test(context.gameLevel())
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
@@ -164,8 +164,8 @@ final class ValueChanges {
 
     private String mainhand() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return "";
-        var held = current.localPlayer().getMainHandItem();
+        if (current == null || current.player() == null) return "";
+        var held = current.player().getMainHandItem();
         return held.isEmpty() ? "" : CreateValueSettings.filterValue(held);
     }
 
@@ -214,11 +214,13 @@ final class ValueChanges {
                 if (walking instanceof ActionStatus.Failed failed) return failed;
                 if (!(walking instanceof ActionStatus.Done)) return walking;
                 // 包里的那一面不能空；数值框不分面，按顶面发。
-                compat.sendValue(at, netId, Direction.UP, encoded.row(), encoded.value());
+                compat.sendValue(context.player().player(), at, netId, Direction.UP, encoded.row(), encoded.value());
                 sent = true;
                 return ActionStatus.progressed();
             }
-            if (done.test(compat.valueBoxes(context.player().level(), at))) return ActionStatus.done();
+            if (done.test(compat.valueBoxes(context.player().gameLevel(), context.player().player(), at))) {
+                return ActionStatus.done();
+            }
             if (++waited <= SYNC_WAIT_TICKS) return ActionStatus.running();
             return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, what + "：发了改值的包，同步回来的值一直没对上"));
         }

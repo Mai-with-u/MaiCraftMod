@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
@@ -68,8 +68,8 @@ final class CreateElevatorMode implements TravelMode {
     // 问报价：附近每台电梯各看一遍，能送的都报上；楼层表没同步的先要一次，下一刻再答。
     @Override public void offer(TravelRequest request, OfferSink sink) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Level level = current == null ? null : current.gameLevel();
+        Player player = current == null ? null : current.player();
         if (level == null || player == null) return;
         BlockPos from = request.from();
         AABB region = new AABB(from).inflate(SEARCH);

@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
@@ -102,7 +102,7 @@ final class SchematicannonRun implements FullRun {
 
     // 加农炮里没剩火药、身上也没有时备一件；料格里有没有火药开了界面才看得到，到时候再放。
     private Action gunpowder(Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         boolean fueled = level != null && compat.cannon(level, at).map(reading -> reading.fuel() > 0).orElse(false);
         if (fueled || carriedSlot(stack -> idOf(stack).equals(GUNPOWDER)) >= 0) return null;
         return services.needs().actionFor(new ItemRequest(WantedItem.ofItem(GUNPOWDER), 1, "蓝图加农炮的火药"), permissions);
@@ -111,8 +111,8 @@ final class SchematicannonRun implements FullRun {
     /** 背包里（0~35 格）第一件合条件的东西在哪一格；没有为 -1。 */
     private int carriedSlot(Predicate<ItemStack> wanted) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return -1;
-        Inventory inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return -1;
+        Inventory inventory = current.player().getInventory();
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (!stack.isEmpty() && wanted.test(stack)) return slot;
@@ -124,9 +124,9 @@ final class SchematicannonRun implements FullRun {
         return compat.schematicFile(stack).filter(file::equals).isPresent();
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     private static String idOf(ItemStack stack) {
@@ -160,7 +160,7 @@ final class SchematicannonRun implements FullRun {
                 return ActionStatus.failed(Problem.of(Problem.Kind.NEED_ITEM, "身上没有写着 " + file + " 的蓝图",
                         "先对蓝图桌 machine_run(item=create:schematic, file=" + file + ") 写一张"));
             }
-            ItemStack stack = context.player().localPlayer().getInventory().getItem(slot);
+            ItemStack stack = context.player().player().getInventory().getItem(slot);
             Optional<CreateSchematics.Placement> placed = compat.placement(stack);
             if (anchor == null) {
                 return placed.isPresent() ? ActionStatus.done() : ActionStatus.failed(Problem.of(
@@ -197,7 +197,7 @@ final class SchematicannonRun implements FullRun {
             super(SchematicannonRun.this.services, SchematicannonRun.this.at, permissions, "蓝图加农炮");
         }
 
-        @Override protected ActionStatus work(ClientLevel level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
+        @Override protected ActionStatus work(Level level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
             if (reading.isEmpty()) return waitOr("蓝图加农炮的界面开了，格子一直没同步过来");
             MenuContent.Reading now = reading.get();
             return switch (step) {
@@ -229,7 +229,7 @@ final class SchematicannonRun implements FullRun {
         }
 
         // 火药：加农炮里没剩、火药格空着、身上有，就整叠放进去；放进去几件写进说明。
-        private ActionStatus fuel(ClientLevel level, OpenedMenu menu, MenuContent.Reading reading) {
+        private ActionStatus fuel(Level level, OpenedMenu menu, MenuContent.Reading reading) {
             boolean fueled = compat.cannon(level, at).map(now -> now.fuel() > 0).orElse(false);
             if (fueled || !inside(reading, 4).isEmpty()) return next(Step.PLAY);
             if (moved) return waitOr("火药放不进加农炮的火药格");
@@ -246,7 +246,7 @@ final class SchematicannonRun implements FullRun {
         // 按开动：加农炮读数变成开着才算按上。
         private ActionStatus play(OpenedMenu menu) {
             if (pending == null) {
-                MenuConfirmation running = (context, sent) -> compat.cannon(context.level(), at)
+                MenuConfirmation running = (context, sent) -> compat.cannon(context.gameLevel(), at)
                         .filter(CreateSchematics.CannonReading::running).isPresent()
                         ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
                 Optional<PendingMenuAction> sent = menu.submitModAction("开动蓝图加农炮", () -> compat.pressCannon("play"),
@@ -303,7 +303,7 @@ final class SchematicannonRun implements FullRun {
                 lastGrowth = now;
             }
             if ((now - started) % POLL_TICKS != 0) return ActionStatus.running();
-            Optional<CreateSchematics.CannonReading> reading = compat.cannon(context.player().level(), at);
+            Optional<CreateSchematics.CannonReading> reading = compat.cannon(context.player().gameLevel(), at);
             if (reading.isEmpty()) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "加农炮不见了"));
             }

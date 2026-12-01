@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 
@@ -93,9 +93,9 @@ final class RemoteButtons implements VehicleDriver {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext context = services.context().get();
-            LocalPlayer player = context == null ? null : context.localPlayer();
-            if (player == null || context.level() == null) return stop(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，按不了遥控器"));
-            long now = context.level().getGameTime();
+            Player player = context == null ? null : context.player();
+            if (player == null || context.gameLevel() == null) return stop(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，按不了遥控器"));
+            long now = context.gameLevel().getGameTime();
             if (current != null) {
                 ActionStatus status = current.tick(tick);
                 if (status instanceof ActionStatus.Running) return status;
@@ -113,7 +113,7 @@ final class RemoteButtons implements VehicleDriver {
         }
 
         // 遥控器拿到主手：主手就是不动，身上有就换上来，没有照实说。
-        private ActionStatus hand(LocalPlayer player) {
+        private ActionStatus hand(Player player) {
             if (isRemote(player.getMainHandItem()) || isRemote(player.getOffhandItem())) {
                 step = Step.PRESS;
                 return ActionStatus.progressed();
@@ -127,7 +127,7 @@ final class RemoteButtons implements VehicleDriver {
         }
 
         // 下一条：认不出的键跳过写明；认得的按下去。
-        private ActionStatus press(LocalPlayer player, long now) {
+        private ActionStatus press(Player player, long now) {
             if (index >= request.inputs().size()) return finish("按完了");
             Press input = request.inputs().get(index);
             int button = button(input.control());
@@ -145,7 +145,7 @@ final class RemoteButtons implements VehicleDriver {
         }
 
         // 按住：每 5 刻再发一次还按着；到了松开，接着下一条。
-        private ActionStatus hold(LocalPlayer player, long now) {
+        private ActionStatus hold(Player player, long now) {
             Press input = request.inputs().get(index);
             if (!isRemote(player.getMainHandItem()) && !isRemote(player.getOffhandItem())) {
                 return stop(Problem.of(Problem.Kind.STUCK, "按着的时候遥控器不在手里了"));

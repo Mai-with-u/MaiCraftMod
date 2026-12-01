@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -110,12 +110,12 @@ final class BeltInstallation implements CreateInstallation {
                 new StepsInOrder.Step("点第二根轴", () -> clickSecond(installation, permissions))));
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         return builtAlong(installation.cells(), at -> compat.beltSegment(level, at));
     }
 
     // 读现场：每格读它属于哪条带、第几格，带头带尾与带轮按带子的轴向写回轴，整条带写成一段。
-    @Override public Optional<MachineCopy> copy(ClientLevel level, Map<BlockPos, BlockState> cells) {
+    @Override public Optional<MachineCopy> copy(Level level, Map<BlockPos, BlockState> cells) {
         return Optional.of(CreateCopies.belts(cells.keySet(), at -> compat.beltSegment(level, at)
                 .flatMap(segment -> CreateCopies.beltAxis(cells.get(at)).map(axis -> new CreateCopies.BeltCell(
                         segment, axis, CreateCopies.beltEncased(cells.get(at))))), BeltInstallation::shaftAlong));
@@ -151,7 +151,7 @@ final class BeltInstallation implements CreateInstallation {
     // 两端各要一根轴：传送带物品只认点在轴上，点别的方块 Create 直接不认。这是游戏事实，不是预判。
     private Action endsReady(BlockPos first, BlockPos last) {
         return (Check) context -> {
-            ClientLevel level = context.player() == null ? null : context.player().level();
+            Level level = context.player() == null ? null : context.player().gameLevel();
             if (level == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "角色不在世界里，装不了传送带"));
             }
@@ -190,7 +190,7 @@ final class BeltInstallation implements CreateInstallation {
         BlockPos last = installation.cells().getLast();
         return new HandThenClick(services, "用传送带点第二根轴", last, new AABB(last), permissions,
                 this::connectorToHand,
-                () -> context -> installed(context.level(), installation)
+                () -> context -> installed(context.gameLevel(), installation)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
@@ -200,8 +200,8 @@ final class BeltInstallation implements CreateInstallation {
 
     private Optional<ItemStack> heldConnector() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return Optional.empty();
-        ItemStack held = current.localPlayer().getMainHandItem();
+        if (current == null || current.player() == null) return Optional.empty();
+        ItemStack held = current.player().getMainHandItem();
         return !held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(CONNECTOR)
                 ? Optional.of(held) : Optional.empty();
     }

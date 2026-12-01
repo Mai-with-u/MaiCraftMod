@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -126,7 +126,7 @@ final class SchematicTableRun implements FullRun {
             super(services, at, permissions, "蓝图桌");
         }
 
-        @Override protected ActionStatus work(ClientLevel level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
+        @Override protected ActionStatus work(Level level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
             if (reading.isEmpty()) return waitOr("蓝图桌的界面开了，格子一直没同步过来");
             MenuContent.Reading now = reading.get();
             return switch (step) {
@@ -161,9 +161,9 @@ final class SchematicTableRun implements FullRun {
         }
 
         // 照界面上的上传按钮开传：蓝图桌说"在传了"或输出格已经出现这份蓝图就算开传了。
-        private ActionStatus upload(ClientLevel level, OpenedMenu menu) {
+        private ActionStatus upload(Level level, OpenedMenu menu) {
             if (pending == null) {
-                MenuConfirmation started = (context, sent) -> compat.uploading(context.level(), at).isPresent()
+                MenuConfirmation started = (context, sent) -> compat.uploading(context.gameLevel(), at).isPresent()
                         ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
                 Optional<PendingMenuAction> sent = menu.submitModAction("上传蓝图 " + file, () -> compat.startUpload(file),
                         started, START_TIMEOUT_TICKS);

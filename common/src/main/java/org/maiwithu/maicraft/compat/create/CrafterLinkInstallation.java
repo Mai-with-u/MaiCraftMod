@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -61,8 +61,8 @@ final class CrafterLinkInstallation implements CreateInstallation {
         Direction toward = Direction.fromDelta(second.getX() - first.getX(), second.getY() - first.getY(),
                 second.getZ() - first.getZ());
         PlayerContext current = services.context().get();
-        List<Direction> faces = current == null || current.level() == null || toward == null ? List.of()
-                : compat.crafterLinkFaces(current.level(), first, toward);
+        List<Direction> faces = current == null || current.gameLevel() == null || toward == null ? List.of()
+                : compat.crafterLinkFaces(current.gameLevel(), first, toward);
         if (faces.isEmpty()) {
             return failing("两台机械合成器之间没有能点的边：点的那一面外面要空着（一般点背面）");
         }
@@ -70,19 +70,19 @@ final class CrafterLinkInstallation implements CreateInstallation {
         return new HandThenClick(services, "用扳手连两台机械合成器的入口", first, edge, permissions,
                 () -> holdingWrench() ? Optional.empty()
                         : services.toMainhand().moveToMainhand(WRENCH).or(() -> Optional.of(failing("身上没有扳手"))),
-                () -> context -> compat.craftersConnected(context.level(), first, second)
+                () -> context -> compat.craftersConnected(context.gameLevel(), first, second)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         return installation.cells().size() == 2
                 && compat.craftersConnected(level, installation.cells().get(0), installation.cells().get(1));
     }
 
     private boolean holdingWrench() {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null && !current.localPlayer().getMainHandItem().isEmpty()
-                && BuiltInRegistries.ITEM.getKey(current.localPlayer().getMainHandItem().getItem()).toString().equals(WRENCH);
+        return current != null && current.player() != null && !current.player().getMainHandItem().isEmpty()
+                && BuiltInRegistries.ITEM.getKey(current.player().getMainHandItem().getItem()).toString().equals(WRENCH);
     }
 
     private static Action failing(String reason) {

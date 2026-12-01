@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -98,8 +98,8 @@ final class ElevatorRide implements TravelLeg {
 
     @Override public ActionStatus tick(TickContext tick) {
         PlayerContext context = services.context().get();
-        ClientLevel level = context == null ? null : context.level();
-        LocalPlayer player = context == null ? null : context.localPlayer();
+        Level level = context == null ? null : context.gameLevel();
+        Player player = context == null ? null : context.player();
         if (level == null || player == null) {
             return ActionStatus.failed(Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，坐不了电梯"));
         }
@@ -135,7 +135,7 @@ final class ElevatorRide implements TravelLeg {
 
     // 呼梯：已经在轿厢里就直接选层；轿厢停在这层就进去；已经叫过、正往这层来就等，不重复按；
     // 否则挑一个呼梯办法——走到按钮跟前按一下，或拿遥控器按那个键。
-    private ActionStatus call(PlayerContext context, ClientLevel level, LocalPlayer player,
+    private ActionStatus call(PlayerContext context, Level level, Player player,
             CreateElevators.Elevator elevator, long now) {
         if (elevator.carriesPlayer()) return go(Step.SELECT);
         Optional<CreateElevators.Floor> here = ElevatorFloors.floorOf(elevator, player.blockPosition());
@@ -179,7 +179,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 等轿厢：停稳在这层就进去；轿厢一直不动 10 秒，或停在别的层又不往这层来，就回去再按一次。
-    private ActionStatus waitFor(PlayerContext context, ClientLevel level, LocalPlayer player,
+    private ActionStatus waitFor(PlayerContext context, Level level, Player player,
             CreateElevators.Elevator elevator, long now) {
         Optional<CreateElevators.Floor> here = ElevatorFloors.floorOf(elevator, player.blockPosition());
         if (here.isPresent() && elevator.arrived() && elevator.currentContactY() == here.get().contactY()) {
@@ -195,7 +195,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 进轿厢：坐着的这段轿厢与电梯井不当障碍；挑轿厢里有地板、离门远一点的那格，直着走进去。
-    private ActionStatus board(PlayerContext context, LocalPlayer player, CreateElevators.Elevator elevator) {
+    private ActionStatus board(PlayerContext context, Player player, CreateElevators.Elevator elevator) {
         ignoreCabin(elevator.id());
         if (elevator.carriesPlayer() && current == null && inside(player, elevator)) return go(Step.SELECT);
         Optional<BlockPos> spot = innerSpot(elevator, player.position());
@@ -207,7 +207,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 选层：看着装置控制器选目标层；已经在去那层的路上就不用选；选了没反应再选一次。
-    private ActionStatus select(PlayerContext context, LocalPlayer player, CreateElevators.Elevator elevator, long now) {
+    private ActionStatus select(PlayerContext context, Player player, CreateElevators.Elevator elevator, long now) {
         if (elevator.arrived() && elevator.currentContactY() == targetContactY) return go(Step.EXIT);
         if (selects > 0 && (elevator.targetContactY() == targetContactY || !elevator.arrived())) {
             lastMoveTick = now;
@@ -234,7 +234,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 坐着：站着别动、跟着轿厢走；到了那层停稳就出去；10 秒一点没动就停在轿厢里如实结束。
-    private ActionStatus ride(PlayerContext context, LocalPlayer player, CreateElevators.Elevator elevator, long now) {
+    private ActionStatus ride(PlayerContext context, Player player, CreateElevators.Elevator elevator, long now) {
         context.input().halt(player);
         if (elevator.arrived() && (elevator.currentContactY() == targetContactY || stopRequested)) return go(Step.EXIT);
         if (now - lastMoveTick >= NO_MOVE_TICKS) {
@@ -245,7 +245,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 出轿厢：到的那层轿厢外面能站的固定格从近到远挨个试，直着走出去；都走不出去如实说。
-    private ActionStatus exit(PlayerContext context, ClientLevel level, LocalPlayer player, CreateElevators.Elevator elevator) {
+    private ActionStatus exit(PlayerContext context, Level level, Player player, CreateElevators.Elevator elevator) {
         if (exits == null) {
             exits = landings(level, elevator.cabin(), player.blockPosition());
             exitIndex = 0;
@@ -260,7 +260,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 站稳：不在轿厢里、踩在地上连着 3 刻才算到，免得把还在轿厢边上当成出来了。
-    private ActionStatus settle(PlayerContext context, LocalPlayer player, CreateElevators.Elevator elevator) {
+    private ActionStatus settle(PlayerContext context, Player player, CreateElevators.Elevator elevator) {
         boolean out = elevator == null || !elevator.carriesPlayer();
         settled = out && player.onGround() ? settled + 1 : 0;
         if (settled < SETTLE_TICKS) return ActionStatus.running();
@@ -268,7 +268,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 一步做完：呼梯按完去等，进了轿厢去选层，走出来了去站稳。
-    private ActionStatus afterStep(PlayerContext context, ClientLevel level, LocalPlayer player,
+    private ActionStatus afterStep(PlayerContext context, Level level, Player player,
             CreateElevators.Elevator elevator, long now) {
         return switch (step) {
             case CALL -> {
@@ -286,7 +286,7 @@ final class ElevatorRide implements TravelLeg {
     }
 
     // 一步失败：出口被挡换下一个出口；这种呼梯办法没用成（按钮走不到、遥控器拿错）记下换下一种；别的照它的问题结束。
-    private ActionStatus afterFailedStep(PlayerContext context, ClientLevel level, Problem problem) {
+    private ActionStatus afterFailedStep(PlayerContext context, Level level, Problem problem) {
         if (step == Step.EXIT) {
             exitIndex++;
             return ActionStatus.running();
@@ -356,7 +356,7 @@ final class ElevatorRide implements TravelLeg {
                 Comparator.comparingDouble(cell -> cell.distSqr(feet)));
     }
 
-    private static boolean inside(LocalPlayer player, CreateElevators.Elevator elevator) {
+    private static boolean inside(Player player, CreateElevators.Elevator elevator) {
         return elevator.cabin().inflate(0.1).contains(player.position());
     }
 
@@ -389,8 +389,8 @@ final class ElevatorRide implements TravelLeg {
             current.close();
             current = null;
         }
-        if (context != null && context.input() != null && context.localPlayer() != null) {
-            context.input().halt(context.localPlayer());
+        if (context != null && context.input() != null && context.player() != null) {
+            context.input().halt(context.player());
         }
         restoreCabin();
     }
@@ -416,8 +416,8 @@ final class ElevatorRide implements TravelLeg {
     @Override public void pause() {
         if (current != null) current.pause();
         PlayerContext context = services.context().get();
-        if (context != null && context.input() != null && context.localPlayer() != null) {
-            context.input().halt(context.localPlayer());
+        if (context != null && context.input() != null && context.player() != null) {
+            context.input().halt(context.player());
         }
     }
 

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
@@ -79,7 +79,7 @@ final class TrackInstallation implements CreateInstallation {
                 new StepsInOrder.Step("点终点", () -> clickSecond(from, to, permissions))));
     }
 
-    @Override public boolean installed(ClientLevel level, Installation installation) {
+    @Override public boolean installed(Level level, Installation installation) {
         return installation.cells().size() == 2
                 && compat.trackConnected(level, installation.cells().get(0), installation.cells().get(1));
     }
@@ -92,7 +92,7 @@ final class TrackInstallation implements CreateInstallation {
     // 两端各要一格轨道：轨道物品只从轨道上起铺。这是游戏事实，不是预判。
     private Action endsReady(BlockPos from, BlockPos to) {
         return (Check) context -> {
-            ClientLevel level = context.player() == null ? null : context.player().level();
+            Level level = context.player() == null ? null : context.player().gameLevel();
             if (level == null) return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "角色不在世界里，铺不了轨"));
             for (BlockPos end : List.of(from, to)) {
                 if (!compat.track(level.getBlockState(end))) {
@@ -124,7 +124,7 @@ final class TrackInstallation implements CreateInstallation {
     // 第二下：两头的轨道互相记着对方才算铺上；服务器判不过时没有变化，等不到确认如实交回。
     private Action clickSecond(BlockPos from, BlockPos to, Permissions permissions) {
         return new HandThenClick(services, "用轨道点终点", to, top(to), permissions, () -> trackToHand(from),
-                () -> context -> compat.trackConnected(context.level(), from, to)
+                () -> context -> compat.trackConnected(context.gameLevel(), from, to)
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
     }
 
@@ -135,8 +135,8 @@ final class TrackInstallation implements CreateInstallation {
     // 主手拿着的是不是起点那种轨道。
     private Optional<ItemStack> heldTrack(BlockPos from) {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return Optional.empty();
-        ItemStack held = current.localPlayer().getMainHandItem();
+        if (current == null || current.player() == null) return Optional.empty();
+        ItemStack held = current.player().getMainHandItem();
         return !held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(trackItem(from))
                 ? Optional.of(held) : Optional.empty();
     }
@@ -144,8 +144,8 @@ final class TrackInstallation implements CreateInstallation {
     // 铺哪种轨道：起点那格轨道自己的物品（安山轨道是 create:track，别的材质各有各的）。
     private String trackItem(BlockPos from) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null) return CreateMachineCatalog.MOD_ID + ":track";
-        return BuiltInRegistries.ITEM.getKey(current.level().getBlockState(from).getBlock().asItem()).toString();
+        if (current == null || current.gameLevel() == null) return CreateMachineCatalog.MOD_ID + ":track";
+        return BuiltInRegistries.ITEM.getKey(current.gameLevel().getBlockState(from).getBlock().asItem()).toString();
     }
 
     private static AABB top(BlockPos at) {
