@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
+import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.machine.MachineAbilities;
 import org.maiwithu.maicraft.ability.machine.api.ArchivedMachines;
 import net.minecraft.world.level.block.state.BlockState;
@@ -189,6 +190,10 @@ public final class WorldScope {
     private final CompatRegistry compat;
     /** 当前世界的随身背包、挖掘加速与连锁统计账本，供自身观察直接读取。 */
     private final ModFeatures.WorldAbilities worldAbilities;
+    /** 多人服权威世界状态双向增量同步器；单人世界或连接旧服务端时自动静默降级为纯本地存储。 */
+    private final WorldStateClientSync worldStateSync;
+    /** 同步合入远端权威档案后用于立刻击穿快照节流的单调时钟偏移。 */
+    private long snapshotClockBoostMillis;
 
     /** 保留最近一刻出行进展的收件口：宿主查任务面板时读它，不攒历史。 */
     private static final class LatestTravelProgress implements TravelProgressListener {
@@ -320,6 +325,29 @@ public final class WorldScope {
                 channels(minecraft, now, events, eventFeeds.timers(), session, eventFeeds.chatEvents()),
                 new Stores(documents, identity.key(), configDirectory),
                 compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, instanceConfig, sparPartner), abilities);
+        // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；单人世界（集成服务端）静默退回本地存储。
+        this.worldStateSync = createWorldStateSync(minecraft, session, documents, configDirectory, identity.key(), reserved);
+    }
+
+    private WorldStateClientSync createWorldStateSync(Minecraft minecraft, ServerLinkSession session,
+                                                      DocumentStore documents, Path configDirectory,
+                                                      String worldKey, ReservedItems reserved) {
+        boolean remoteMultiplayer = minecraft.getSingleplayerServer() == null;
+        DocumentStore designDocuments = new DocumentStore(DesignStore.fileIn(configDirectory));
+        return new WorldStateClientSync(remoteMultiplayer, session.router(),
+                documents, designDocuments, worldKey, () -> refreshModelsAfterSync(reserved));
+    }
+
+    // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案、预留与吃亏方块当刻生效。
+    private void refreshModelsAfterSync(ReservedItems reserved) {
+        memory.reload();
+        reserved.reload();
+        pains.reload();
+        regions.refresh();
+        snapshotClockBoostMillis += OwnHomeSnapshot.REFRESH_MILLIS;
+        long boostedNow = System.currentTimeMillis() + snapshotClockBoostMillis;
+        ownHome.refresh(boostedNow);
+        structureProtection.refresh(boostedNow);
     }
 
     private ClientCampPitSight assembleCampPitSight(ClientCreatureSituations creatures) {
@@ -443,8 +471,10 @@ public final class WorldScope {
         // 保护判断要的现场先刷新：维度、记住的区域、自己的家、结构保护区快照、角色周围的方块归属。
         // 这些快照是启动侧自己建的，刷新归建它的一方；维度是 volatile，寻路在后台线程上问保护时按它定位置。
         dimension = current.level().dimension().location().toString();
+        long wallNow = System.currentTimeMillis();
+        worldStateSync.tick(wallNow);
         regions.refresh();
-        long nowMillis = System.currentTimeMillis();
+        long nowMillis = wallNow + snapshotClockBoostMillis;
         ownHome.refresh(nowMillis);
         structureProtection.refresh(nowMillis);
         ownership.tick(dimension, player.blockPosition());
@@ -454,8 +484,10 @@ public final class WorldScope {
         othersNotice.flushDue(gameTick);
     }
 
-    /** 离开这个世界：先冲刷还没发完的连拆账，再卸下寻路保护与障碍来源，记下的归属作废。 */
+    /** 离开这个世界：先冲刷世界记忆并尽力推送权威同步，再冲刷连拆账、卸下寻路保护与障碍来源，记下的归属作废。 */
     public void leave() {
+        memory.flush();
+        worldStateSync.flushBeforeLeave();
         othersNotice.flushNow();
         NavigationProtection.installWorldRule(NavigationProtection.CellRule.NONE);
         NavigationObstacles.install(List.of());

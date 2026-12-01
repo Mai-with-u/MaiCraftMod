@@ -15,6 +15,13 @@ import org.maiwithu.maicraft.network.ProtocolJson;
  * 当前连接完成服务端确认之前不开放游戏能力；换服务器后旧确认不算数，必须重新握手。
  */
 public final class ServerLinkSession {
+    /** 世界状态只读增量同步操作编号，与服务端注册口径一致。 */
+    public static final String WORLD_STATE_SYNC_OPERATION = "world_state.sync";
+    /** 世界状态写入推送操作编号，与服务端注册口径一致。 */
+    public static final String WORLD_STATE_PUSH_OPERATION = "world_state.push";
+    /** 世界状态同步协议版本。 */
+    public static final int WORLD_STATE_SYNC_VERSION = 1;
+
     private final RequestRouter router;
     private final ReceivedConfirmations confirmations = new ReceivedConfirmations();
     private final ConcurrentLinkedQueue<Runnable> callbacks = new ConcurrentLinkedQueue<>();
@@ -31,6 +38,11 @@ public final class ServerLinkSession {
         // 角色距离容差随每次入服握手自动协商：新服务端在欢迎包里开启，旧服务端未报时自动退回原版余量。
         this.router.register(new ClientOperation(
                 CharacterReachTolerance.OPERATION, CharacterReachTolerance.VERSION, false));
+        // 世界状态双端增量同步：多人服握手确认并支持该操作时自动拉取与推送，旧服务端未报时静默退回本地库。
+        this.router.register(new ClientOperation(
+                WORLD_STATE_SYNC_OPERATION, WORLD_STATE_SYNC_VERSION, false));
+        this.router.register(new ClientOperation(
+                WORLD_STATE_PUSH_OPERATION, WORLD_STATE_SYNC_VERSION, true));
     }
 
     /** 本次连接握手确认的服务端交互距离余量（格）：新服务端返回 2.0 格，未握手或旧服务端返回原版 1.0 格。 */
