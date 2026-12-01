@@ -14,8 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -182,10 +181,10 @@ class CreateCompatTest {
     /** 读写端的替身：哪一格都不是动力方块，什么都读不到；这里只看联动入口交了什么、怎么认方块。 */
     private static CreateCompat compat() {
         CreateKinetics kinetics = new CreateKinetics() {
-            @Override public Optional<Reading> reading(ClientLevel level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<Reading> reading(Level level, BlockPos at) { return Optional.empty(); }
             @Override public boolean kinetic(BlockState state) { return false; }
             @Override public boolean generator(BlockState state) { return false; }
-            @Override public Set<Direction> shaftFaces(ClientLevel level, BlockPos at, BlockState state) {
+            @Override public Set<Direction> shaftFaces(Level level, BlockPos at, BlockState state) {
                 return Set.of();
             }
             @Override public double stressImpact(Block block) { return 0; }
@@ -194,14 +193,14 @@ class CreateCompatTest {
             @Override public Optional<Double> minimumSpeed(BlockState state) { return Optional.empty(); }
         };
         CreateBelts belts = new CreateBelts() {
-            @Override public Optional<Segment> segment(ClientLevel level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<Segment> segment(Level level, BlockPos at) { return Optional.empty(); }
             @Override public Optional<BlockPos> firstShaft(ItemStack held) { return Optional.empty(); }
-            @Override public boolean canConnect(ClientLevel level, BlockPos first, BlockPos second) { return false; }
+            @Override public boolean canConnect(Level level, BlockPos first, BlockPos second) { return false; }
             @Override public int maxLength() { return 20; }
-            @Override public boolean shaft(ClientLevel level, BlockPos at) { return false; }
+            @Override public boolean shaft(Level level, BlockPos at) { return false; }
         };
         CreateChainConveyors chains = new CreateChainConveyors() {
-            @Override public Optional<Set<BlockPos>> connections(ClientLevel level, BlockPos at) {
+            @Override public Optional<Set<BlockPos>> connections(Level level, BlockPos at) {
                 return Optional.empty();
             }
             @Override public int chainCost(BlockPos delta) { return 1; }
@@ -209,43 +208,43 @@ class CreateCompatTest {
             @Override public int maxConnections() { return 4; }
         };
         CreateStations stations = new CreateStations() {
-            @Override public Optional<List<ItemStack>> depotItems(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<ItemStack>> depotItems(Level level, BlockPos at) {
                 return Optional.empty();
             }
-            @Override public Optional<List<ItemStack>> basinItems(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<ItemStack>> basinItems(Level level, BlockPos at) {
                 return Optional.empty();
             }
-            @Override public Optional<List<ItemStack>> drainItems(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<ItemStack>> drainItems(Level level, BlockPos at) {
                 return Optional.empty();
             }
-            @Override public Optional<List<ItemStack>> beltItems(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<ItemStack>> beltItems(Level level, BlockPos at) {
                 return Optional.empty();
             }
-            @Override public Optional<StockSnapshot> stock(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public Optional<DeployerReading> deployer(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public List<FluidReading> fluids(ClientLevel level, BlockPos at) { return List.of(); }
-            @Override public Optional<String> shownText(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public Optional<LinkReading> link(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public Optional<Boolean> moving(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public Optional<CrafterReading> crafter(ClientLevel level, BlockPos at) { return Optional.empty(); }
-            @Override public List<ArmPoint> armPoints(ClientLevel level, BlockPos at) { return List.of(); }
+            @Override public Optional<StockSnapshot> stock(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<DeployerReading> deployer(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public List<FluidReading> fluids(Level level, BlockPos at) { return List.of(); }
+            @Override public Optional<String> shownText(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<LinkReading> link(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<Boolean> moving(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<CrafterReading> crafter(Level level, BlockPos at) { return Optional.empty(); }
+            @Override public List<ArmPoint> armPoints(Level level, BlockPos at) { return List.of(); }
             @Override public int armRange() { return 5; }
-            @Override public boolean craftersConnected(ClientLevel level, BlockPos first, BlockPos second) { return false; }
-            @Override public List<Direction> crafterLinkFaces(ClientLevel level, BlockPos at, Direction toward) {
+            @Override public boolean craftersConnected(Level level, BlockPos first, BlockPos second) { return false; }
+            @Override public List<Direction> crafterLinkFaces(Level level, BlockPos at, Direction toward) {
                 return List.of();
             }
         };
         CreateTools tools = new CreateTools() {
             @Override public boolean wrenchable(BlockState state) { return false; }
-            @Override public List<Polishing> polishing(ClientLevel level) { return List.of(); }
+            @Override public List<Polishing> polishing(Level level) { return List.of(); }
             @Override public void glue(BlockPos from, BlockPos to) { }
-            @Override public boolean glued(ClientLevel level, BlockPos from, BlockPos to) { return false; }
-            @Override public List<AABB> glueBoxes(ClientLevel level, AABB area) { return List.of(); }
+            @Override public boolean glued(Level level, BlockPos from, BlockPos to) { return false; }
+            @Override public List<AABB> glueBoxes(Level level, AABB area) { return List.of(); }
             @Override public Optional<Direction> bearingFacing(BlockState state) { return Optional.empty(); }
             @Override public boolean track(BlockState state) { return false; }
             @Override public Optional<BlockPos> trackStart(ItemStack held) { return Optional.empty(); }
-            @Override public boolean trackConnected(ClientLevel level, BlockPos from, BlockPos to) { return false; }
-            @Override public List<Toolbox> toolboxes(ClientLevel level, Player player) { return List.of(); }
+            @Override public boolean trackConnected(Level level, BlockPos from, BlockPos to) { return false; }
+            @Override public List<Toolbox> toolboxes(Level level, Player player) { return List.of(); }
             @Override public int toolboxRange() { return 10; }
             @Override public void equipFromToolbox(BlockPos box, int compartment, int hotbarSlot) { }
             @Override public Optional<PotatoAmmo> potatoAmmo(Player player, ItemStack ammo) { return Optional.empty(); }
@@ -254,7 +253,7 @@ class CreateCompatTest {
             @Override public int linkRange() { return 256; }
         };
         CreateValues values = new CreateValues() {
-            @Override public Boxes boxes(ClientLevel level, BlockPos at) { return new Boxes(List.of(), List.of()); }
+            @Override public Boxes boxes(Level level, BlockPos at) { return new Boxes(List.of(), List.of()); }
             @Override public void sendValue(BlockPos at, int netId, Direction side, int row, int value) { }
         };
         CreateSchematics schematics = new CreateSchematics() {
@@ -263,14 +262,14 @@ class CreateCompatTest {
             @Override public Optional<String> schematicFile(ItemStack stack) { return Optional.empty(); }
             @Override public Optional<Placement> placement(ItemStack stack) { return Optional.empty(); }
             @Override public void deploy(int slot, BlockPos anchor, int rotation) { }
-            @Override public Optional<CannonReading> cannon(ClientLevel level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<CannonReading> cannon(Level level, BlockPos at) { return Optional.empty(); }
             @Override public void pressCannon(String button) { }
-            @Override public Optional<Float> uploading(ClientLevel level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<Float> uploading(Level level, BlockPos at) { return Optional.empty(); }
         };
         CreateFilters filters = new CreateFilters() {
             @Override public Optional<FilterRules> filter(ItemStack stack) { return Optional.empty(); }
             @Override public Optional<AttributeRules> attributeFilter(ItemStack stack) { return Optional.empty(); }
-            @Override public boolean filterMenuOpen(LocalPlayer player) { return false; }
+            @Override public boolean filterMenuOpen(Player player) { return false; }
             @Override public void setFilterSlot(int slot, String itemId) { }
             @Override public void pressFilterButton(String button) { }
             @Override public Optional<List<String>> addAttribute(String sampleItem, String fragment, boolean inverted) {
@@ -279,29 +278,29 @@ class CreateCompatTest {
             @Override public void clearFilter() { }
         };
         CreateLogistics logistics = new CreateLogistics() {
-            @Override public List<Ticker> tickers(ClientLevel level, BlockPos center, int radius) { return List.of(); }
-            @Override public List<Pickup> pickups(ClientLevel level, BlockPos center, int radius) { return List.of(); }
+            @Override public List<Ticker> tickers(Level level, BlockPos center, int radius) { return List.of(); }
+            @Override public List<Pickup> pickups(Level level, BlockPos center, int radius) { return List.of(); }
             @Override public Optional<Parcel> parcel(ItemStack stack) { return Optional.empty(); }
-            @Override public boolean requestMenuOpen(LocalPlayer player) { return false; }
+            @Override public boolean requestMenuOpen(Player player) { return false; }
             @Override public void order(BlockPos ticker, Map<String, Integer> items, String address) { }
         };
         CreateElevators elevators = new CreateElevators() {
-            @Override public List<Elevator> elevators(ClientLevel level, Player viewer, AABB region) { return List.of(); }
-            @Override public Optional<Elevator> elevator(ClientLevel level, Player viewer, int entityId) { return Optional.empty(); }
+            @Override public List<Elevator> elevators(Level level, Player viewer, AABB region) { return List.of(); }
+            @Override public Optional<Elevator> elevator(Level level, Player viewer, int entityId) { return Optional.empty(); }
             @Override public void requestFloors(int entityId) { }
             @Override public void selectFloor(int entityId, int contactY) { }
         };
         return new CreateCompat(kinetics, belts, chains, stations, tools, values, schematics, filters, logistics,
                 (level, viewer, region) -> List.of(), elevators, new CreateRailways() {
-                    @Override public List<Station> stations(ClientLevel level) { return List.of(); }
-                    @Override public List<Car> cars(ClientLevel level, Player viewer, AABB region) { return List.of(); }
+                    @Override public List<Station> stations(Level level) { return List.of(); }
+                    @Override public List<Car> cars(Level level, Player viewer, AABB region) { return List.of(); }
                     @Override public void sit(int entityId, BlockPos seat) { }
-                    @Override public StationState station(ClientLevel level, BlockPos pos) { return null; }
+                    @Override public StationState station(Level level, BlockPos pos) { return null; }
                     @Override public void assemblyMode(BlockPos pos, boolean on) { }
                     @Override public void assembleTrain(BlockPos pos) { }
                     @Override public void disassembleTrain(BlockPos pos) { }
-                    @Override public List<Integer> conductors(ClientLevel level, int carEntityId) { return List.of(); }
-                    @Override public Timetable heldTimetable(LocalPlayer player) { return null; }
+                    @Override public List<Integer> conductors(Level level, int carEntityId) { return List.of(); }
+                    @Override public Timetable heldTimetable(Player player) { return null; }
                     @Override public void writeTimetable(Timetable timetable) { }
                 });
     }
