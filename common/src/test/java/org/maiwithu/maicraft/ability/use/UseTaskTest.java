@@ -741,6 +741,35 @@ class UseTaskTest {
     }
 
     @Test
+    void 手持物品点开不在支持布局里的界面_关窗并按不支持失败_不静默报完成() {
+        Rig rig = new Rig();
+        rig.world.held = new UseSeams.ReadsWorld.Held("sophisticatedbackpacks:diamond_backpack", 1);
+        rig.interactions.outcome(InteractionResult.applied("打开了随身界面"), () -> { });
+        FakeLook unknownLook = new FakeLook(null);
+        unknownLook.unrecognized = true;
+        rig.menus.look = unknownLook;
+
+        TaskResult result = rig.run(rig.input(null, "sophisticatedbackpacks:diamond_backpack", null, null, 2));
+        assertEquals(TaskResult.Status.FAILED, result.status(), result.summary());
+        assertProblem(result, Problem.Kind.UNSUPPORTED);
+        assertTrue(result.problem().message().contains("不在支持布局里的界面"), result.problem().message());
+        assertTrue(unknownLook.closed, "不在支持布局里的界面同样必须关上");
+    }
+
+    @Test
+    void 点开界面但内容一直没同步完_如实附注未能列出内容() {
+        Rig rig = new Rig();
+        rig.world.blocks.put(LEVER, "minecraft:chest");
+        rig.interactions.applied("打开了箱子");
+        rig.menus.look = new FakeLook(null);
+
+        TaskResult result = rig.run(rig.input(position(LEVER), null, null, null, 1));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("内容未同步完") && result.summary().contains("未能列出里面有什么"),
+                result.summary());
+    }
+
+    @Test
     void 写告示牌_字写上去才算做成一次() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:oak_sign");

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.menu;
 
+import java.util.Optional;
+
+import net.minecraft.world.inventory.AbstractContainerMenu;
+
 /** 界面布局判定的只读输入：菜单类型、槽位总数、每个槽是不是角色背包；实现接在打开的菜单对象上。 */
 public interface MenuSlots {
 
@@ -18,4 +22,12 @@ public interface MenuSlots {
      * 与界面加槽的顺序无关（模组菜单不保证主背包的槽排在前）。只对 playerBacked 的槽位有意义。
      */
     int playerInventoryIndex(int slot);
+
+    /**
+     * 原生容器菜单对象；仅用于已登记的联动布局证明按模组原生接口区分储物槽与升级槽，
+     * 离线测试或非原生读数默认为空。
+     */
+    default Optional<AbstractContainerMenu> rawMenu() {
+        return Optional.empty();
+    }
 }

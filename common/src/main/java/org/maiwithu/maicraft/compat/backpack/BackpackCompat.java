@@ -50,6 +50,8 @@ public final class BackpackCompat extends CompatModule {
                 new SophisticatedBackpackSource(this, services, stockFor(services), clock));
         registry.carriedBackpack(this, services ->
                 new SophisticatedCarriedBackpack(this, services, stockFor(services), clock));
+        // 向通用界面识别系统证明精妙背包菜单的主存储与升级槽边界，让 use 查看背包等流程能读出真实存货。
+        registry.menuLayout(this, new BackpackMenuLayout(menus));
     }
 
     /** 同一份玩家行为（同一趟进世界）共用同一本开包存货记录，换世界新建玩家行为时换新账本。 */

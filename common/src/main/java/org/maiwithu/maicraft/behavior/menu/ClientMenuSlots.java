@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.menu;
 
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -56,6 +57,11 @@ public final class ClientMenuSlots implements MenuSlots {
         if (menu == null || slot < 0 || slot >= menu.slots.size()) return -1;
         // 背包格号取槽位背后物品格自己的格号：快捷栏 0-8、主背包 9-35，不依赖界面把哪些槽排在前。
         return menu.slots.get(slot).getContainerSlot();
+    }
+
+    @Override
+    public Optional<AbstractContainerMenu> rawMenu() {
+        return Optional.ofNullable(currentMenu());
     }
 
     private AbstractContainerMenu currentMenu() {

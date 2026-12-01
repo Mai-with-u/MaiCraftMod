@@ -22,9 +22,7 @@ import org.maiwithu.maicraft.behavior.interaction.SelfIgnitingBlocks;
 import org.maiwithu.maicraft.behavior.interaction.SignEditor;
 import org.maiwithu.maicraft.behavior.interaction.WriteSign;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
-import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
-import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
-import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
+import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -99,6 +97,10 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     /** 本次交互有没有把手中物品放进不认识的加工容器，或点开了不认识的方块界面。 */
     private boolean placedIntoUnrecognizedProcessor;
     private boolean openedUnrecognizedBlockMenu;
+    /** 手持物品或实体点开了不在支持布局里的界面时记下失败原因，收场不再报成完成。 */
+    private Problem unrecognizedMenuProblem;
+    /** 点开了界面但内容一直没同步完（非认不出布局）：收场如实附上一句未能列出里面有什么。 */
+    private boolean menuUnreadable;
     private boolean consumedHeldInUse;
     /** 追踪原版营火放食物状态变化，区分食物上火与拿方块贴着营火落块。 */
     private final UseChanges.CampfirePlacement campfirePlacement = new UseChanges.CampfirePlacement();
@@ -587,6 +589,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
                 openedMenu = terminalSummary.get();
                 recordProgress("看清了点开的终端网络存货");
             } else {
+                menuUnreadable = true;
                 recordAttempt("列出点开的界面", "终端界面开了，网络存货一直没同步过来");
             }
             if (status instanceof ActionStatus.Failed failed) {
@@ -597,40 +600,29 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         Optional<Map<String, Integer>> contents = looking.contents();
         if (contents.isPresent()) {
             openedMenu = UseSummary.formatMenuContents(contents.get());
-            if (target != null && !target.isEntity()) {
-                // 先在把这次开箱写进世界记忆之前记下"此前有没有开过"，回答协议要求的"这一次点开之前开没开过"。
-                WorldPosition spot = new WorldPosition(target.cell().getX(), target.cell().getY(), target.cell().getZ(),
-                        services.world().dimension());
-                boolean openedBefore = services.memory() != null
-                        && services.memory().recordAt(MemoryKind.CONTAINER, spot).map(MemoryRecord::openedBefore).orElse(false);
-                boolean naturalLoot = services.facilities() != null
-                        && services.facilities().isNaturalLootContainer(target.typeId());
-                ContainerWhose origin = services.others() == null
-                        ? new ContainerWhose(naturalLoot ? ContainerWhose.Kind.NATURAL_LOOT : ContainerWhose.Kind.UNKNOWN,
-                                null, openedBefore)
-                        : services.others().containerWhose(target, naturalLoot, openedBefore);
-                containerWhose = origin.wire();
-                lastModifiedBy = origin.lastModifiedBy();
-                containerOpenedBefore = origin.openedBySelf();
-                if (services.others() != null) {
-                    // 先在把这次开箱写进世界记忆前通报新发现的稀罕战利品，按上回记忆去重。
-                    services.others().reportRareLoot(target, origin, spot, looking.preciousItems());
-                }
+            UseSummary.ContainerMeta meta = UseSummary.recordContainerOpen(
+                    services, target, List.copyOf(contents.get().keySet()), looking.preciousItems());
+            if (meta != null) {
+                containerWhose = meta.whose();
+                lastModifiedBy = meta.lastModifiedBy();
+                containerOpenedBefore = meta.openedBefore();
             }
-            rememberContainer(List.copyOf(contents.get().keySet()));
             menuInsertion = looking.insertion();
             if (menuInsertion == UseSeams.MenuLook.Insertion.INSERTED && menuInsertItem != null) {
                 recordChange(new Change(Change.Kind.ITEM_STORED, menuInsertItem, 1,
                         "放进了 " + describeTarget()));
             }
             recordProgress("看清了点开的界面");
+        } else if (looking.unrecognizedLayout() && (target == null || target.isEntity())) {
+            // 手持物品（如随身背包或模组手持器）或实体点开了未证明布局的界面：不在静默报完成里带过，改为明确失败收场。
+            recordAttempt("列出点开的界面", "这个界面不在已支持布局里，看不出里面有什么，已关上界面");
+            unrecognizedMenuProblem = UseSummary.unrecognizedMenuProblem(describeTarget());
+        } else if (looking.unrecognizedLayout()) {
+            openedUnrecognizedBlockMenu = true;
+            recordAttempt("列出点开的界面", "这个方块的界面不在已支持的布局里，看不出里面有什么、也不确认怎么加工，已关上界面");
         } else {
-            if (looking.unrecognizedLayout() && target != null && !target.isEntity()) {
-                openedUnrecognizedBlockMenu = true;
-                recordAttempt("列出点开的界面", "这个方块的界面不在已支持的布局里，看不出里面有什么、也不确认怎么加工，已关上界面");
-            } else {
-                recordAttempt("列出点开的界面", "界面认不出或内容一直没同步完，列不出里面有什么");
-            }
+            menuUnreadable = true;
+            recordAttempt("列出点开的界面", "界面认不出或内容一直没同步完，列不出里面有什么");
         }
         if (status instanceof ActionStatus.Failed failed) {
             recordAttempt("关上界面", failed.problem().message());
@@ -648,16 +640,6 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
             services.memory().rememberWorkstationUsed(new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
                     services.world().dimension()), placed.blockType(), Instant.now());
         });
-    }
-
-    // 世界记忆按物品记"里面有什么"（取东西时按它找箱子），件数以到场再开为准；
-    // 压印器、样板供应器等机器虽能打开界面看槽位，但不是通用储物箱，不写进容器表以免存取东西误把它当箱子。
-    private void rememberContainer(List<String> itemIds) {
-        if (services.memory() == null || target == null || target.isEntity()) return;
-        if (services.facilities() != null && !services.facilities().isContainer(target.typeId())) return;
-        BlockPos cell = target.cell();
-        services.memory().rememberContainerOpened(new WorldPosition(cell.getX(), cell.getY(), cell.getZ(),
-                services.world().dimension()), target.typeId(), itemIds, Instant.now());
     }
 
     // 生效后按出手前后真实世界变化记账：识别拆解转化、营火上食、邻格落块或未知加工容器，避免误报。
@@ -729,6 +711,13 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
             if (appliedTimes > 0) appliedTimes--;
             return stop(UseDecider.placedBesideProblem(message));
         }
+        // 手持物品或实体点开了不在支持布局里的界面：扣回预加计数并按不支持失败（或部分完成）停下，绝不报成 done。
+        if (unrecognizedMenuProblem != null) {
+            Problem problem = unrecognizedMenuProblem;
+            unrecognizedMenuProblem = null;
+            if (appliedTimes > 0) appliedTimes--;
+            return stop(problem);
+        }
         if (appliedTimes < input.count()) {
             keepTryingPosition.reset();
             recordProgress("第 " + appliedTimes + " 次做完了，做下一次");
@@ -738,7 +727,8 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         String campfireSummary = campfirePlacement.summary(services.world(), target, disassembledSummary != null);
         return Next.done(UseSummary.finish(new UseSummary.Facts(describeTarget(), input.item(), appliedTimes, tail,
                 placedIntoUnrecognizedProcessor, openedUnrecognizedBlockMenu,
-                consumedHeldInUse, openedMenu, disassembledSummary, menuInsertion, menuInsertItem, campfireSummary)));
+                consumedHeldInUse, openedMenu, menuUnreadable, disassembledSummary,
+                menuInsertion, menuInsertItem, campfireSummary)));
     }
 
     // 开关门、活板门、栅栏门：收场时按现场写明门现在开着还是关着，点两下回到原样也看得出来；别的方块不加。
