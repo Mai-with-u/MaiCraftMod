@@ -100,9 +100,10 @@ public final class ServerBotCompatCatalog {
                 // 通用机械：传入当前服务端角色供给者，服务端分支直接调用公开服务端 API，不触碰客户端单例。
                 new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械", new VerifiedVersions("10.7.19", "10.8"),
                         () -> new MekanismCompat(new MekanismClientReads(() -> onlineBot.get()))),
-                // 车万女仆：覆盖女仆对话、设置与五子棋棋盘交互。
+                // 车万女仆：纯服务端读取模型表、女仆状态并直接调用服务端接口配置女仆与五子棋交互，不触碰客户端 AI 对话窗。
                 new SupportedMod<>(TouhouLittleMaidCompat.MOD_ID, "车万女仆", new VerifiedVersions("1.5.3", "1.5.4"),
-                        () -> new TouhouLittleMaidCompat(new TouhouLittleMaidReads(), new TouhouLittleMaidActions())),
+                        () -> new TouhouLittleMaidCompat(TouhouLittleMaidReads.forServer(),
+                                new TouhouLittleMaidActions(() -> onlineBot.get()))),
                 // 农夫乐事：覆盖厨锅菜单识别与烹饪机器支持。
                 new SupportedMod<>(FarmersDelightCompat.MOD_ID, "农夫乐事", new VerifiedVersions("1.3.2", "1.4"),
                         () -> new FarmersDelightCompat(new FarmersDelightClientReads())),

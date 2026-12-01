@@ -171,7 +171,7 @@ class ServerBotAbilitiesTest {
         DocumentStore documents = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
         SurvivalWiring survivalWiring = new SurvivalWiring();
 
-        // 1. 未安装联动模组时，33 项原版能力全部就绪，5 项联动能力记入缺模组清单。
+        // 未安装联动模组时，33 项原版能力全部就绪，5 项联动能力记入缺模组清单。
         AbilityRegistry vanillaOnly = AbilityRegistry.forServer(new TaskFactories(), mod -> false);
         try (TestFixture fixture = buildTestFixture(documents, survivalWiring)) {
             ModFeatures.WorldAbilities worldAbilities = ServerBotAbilities.registerAll(vanillaOnly, fixture.parts());
@@ -188,7 +188,7 @@ class ServerBotAbilitiesTest {
             }
         }
 
-        // 2. 安装全部联动模组时，33 项原版 + 5 项联动（含 quest）共 38 项全部就绪，且独立 CLIENT_ONLY 能力桩被拦截。
+        // 安装全部联动模组时，33 项原版与 5 项联动（含 quest）共 38 项全部就绪，且独立 CLIENT_ONLY 能力桩被拦截。
         DocumentStore modDocs = new DocumentStore(tempDir.resolve("mods-" + DocumentStore.FILE_NAME));
         AbilityRegistry allMods = AbilityRegistry.forServer(new TaskFactories(), mod -> true);
         try (TestFixture fixture = buildTestFixture(modDocs, new SurvivalWiring())) {

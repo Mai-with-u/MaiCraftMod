@@ -84,6 +84,14 @@ class ServerBotCompatAndDirectReadsTest {
                 "FTB 任务写端必须使用零客户端依赖的 FtbQuestsServerSends");
         assertTrue(source.contains("new MekanismClientReads(() -> onlineBot.get())"),
                 "通用机械读端必须通过在线服务端角色供给者构造");
+        assertTrue(source.contains("TouhouLittleMaidReads.forServer()"),
+                "车万女仆读端必须使用纯服务端构造，避免独立服加载客户端模型表与对话框");
+        assertTrue(source.contains("new TouhouLittleMaidActions(() -> onlineBot.get())"),
+                "车万女仆写端必须传入在线服务端角色供给者");
+        assertFalse(source.contains("new TouhouLittleMaidReads()"),
+                "纯服务端联动清单不得调用客户端默认的车万女仆无参读端构造");
+        assertFalse(source.contains("new TouhouLittleMaidActions()"),
+                "纯服务端联动清单不得调用客户端默认的车万女仆无参写端构造");
     }
 
     @Test
