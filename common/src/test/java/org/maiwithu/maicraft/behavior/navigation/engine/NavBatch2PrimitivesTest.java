@@ -4,8 +4,17 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
 import java.util.List;
 import java.util.function.Consumer;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 
@@ -23,6 +32,13 @@ class NavBatch2PrimitivesTest {
             NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_PLACE_SUPPORT, 15);
 
     private final NavPlanner planner = new NavPlanner();
+
+    @BeforeAll
+    static void bootMinecraft() {
+        // 岩浆脱困策略测试需读取原版岩浆方块流体状态，引导一次原版注册表。
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     @Test
     void 柱跳上高拒绝矮半砖耕地活板门与水中起跳仅在全高实心支撑展开() {
@@ -115,6 +131,39 @@ class NavBatch2PrimitivesTest {
         assertEquals(NavPlan.Status.UNREACHABLE, planner.plan(sideLava,
                 NavPlanRequest.of(GoalCompiler.standOn(new BlockPos(2, 2, 2)),
                         new BlockPos(2, 3, 2), TerrainPermit.ANY)).status());
+    }
+
+    @Test
+    void 激活岩浆脱困策略时安全下挖仍拒绝直挖释放流体的脚下方块() {
+        BlockPos start = new BlockPos(2, 3, 2);
+        BlockPos lavaAt = new BlockPos(2, 4, 3);
+        BlockGetter lavaView = new BlockGetter() {
+            @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
+            @Override public BlockState getBlockState(BlockPos pos) {
+                return pos.equals(lavaAt) ? Blocks.LAVA.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            }
+            @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
+            @Override public int getHeight() { return 16; }
+            @Override public int getMinBuildHeight() { return 0; }
+        };
+        HazardEscapePolicy activeEscape = HazardEscapePolicy.detect(lavaView, start);
+        assertTrue(activeEscape.active(), "起点邻近岩浆时应激活脱困策略");
+        assertTrue(activeEscape.permitsBreakingBesideLava(start, 2, 2, 2),
+                "脚下 (2,2,2) 严格比起点离岩浆更远，验证脱困策略本身已对该格放行");
+
+        // 封闭基岩竖井：脚下 (2,2,2) 标记为释液格（FLAG_BREAK_FLUID），底部 (2,1,2) 为基岩地板；
+        // 即使岩浆脱困策略激活且许可为 ANY，DIG_DOWN 也必须明确拒绝向下直挖释液格。
+        NavWorldSnapshot fluidBelow = NavWorldSnapshot.builder(0, 0, 0, 5, 6, 5)
+                .fillBox(0, 0, 0, 4, 5, 4, BEDROCK)
+                .setAir(2, 3, 2).setAir(2, 4, 2)
+                .setSolid(2, 2, 2)
+                .addFlags(2, 2, 2, NavCell.FLAG_BREAK_FLUID)
+                .hazardEscape(activeEscape)
+                .build();
+        NavPlan plan = planner.plan(fluidBelow,
+                NavPlanRequest.of(GoalCompiler.standOn(new BlockPos(2, 2, 2)), start, TerrainPermit.ANY));
+        assertEquals(NavPlan.Status.UNREACHABLE, plan.status());
+        assertTrue(plan.moves().stream().noneMatch(m -> m.kind() == NavMove.Kind.DIG_DOWN));
     }
 
     @Test

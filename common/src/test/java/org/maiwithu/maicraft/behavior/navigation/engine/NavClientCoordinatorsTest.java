@@ -589,6 +589,26 @@ class NavClientCoordinatorsTest {
         assertFalse(NavLandingCoordinator.standsAt(world, new Vec3(6.5, 65.0, 0.5), new BlockPos(7, 65, 0)));
     }
 
+    @Test
+    void 船落兜底救援拦截神圣格保护区与禁止落地办法许可() {
+        BlockPos landing = new BlockPos(10, 64, 12);
+        BlockPos other = new BlockPos(11, 64, 12);
+        LongSet sacredLanding = LongSets.singleton(landing.asLong());
+        LongSet sacredOther = LongSets.singleton(other.asLong());
+
+        // 许可允许且落点既不受保护也不在神圣格内时放行放船。
+        assertTrue(NavLandingCoordinator.mayPlaceBoatAt(true, landing, cell -> false, LongSets.emptySet()));
+        assertTrue(NavLandingCoordinator.mayPlaceBoatAt(true, landing, cell -> false, sacredOther));
+        assertTrue(NavLandingCoordinator.mayPlaceBoatAt(true, landing, null, null));
+
+        // 落点位于目标神圣格（noEntryCells）时必须拦截船落回退。
+        assertFalse(NavLandingCoordinator.mayPlaceBoatAt(true, landing, cell -> false, sacredLanding));
+        // 落点位于保护区、关闭落地办法许可或目标格为空时同样拦截。
+        assertFalse(NavLandingCoordinator.mayPlaceBoatAt(true, landing, landing::equals, LongSets.emptySet()));
+        assertFalse(NavLandingCoordinator.mayPlaceBoatAt(false, landing, cell -> false, LongSets.emptySet()));
+        assertFalse(NavLandingCoordinator.mayPlaceBoatAt(true, null, cell -> false, LongSets.emptySet()));
+    }
+
     private static final class ScriptedAction implements Action {
         private final String description;
         private final List<ActionStatus> steps;

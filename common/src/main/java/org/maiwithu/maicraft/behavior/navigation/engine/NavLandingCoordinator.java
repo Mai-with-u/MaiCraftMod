@@ -317,6 +317,16 @@ final class NavLandingCoordinator {
         clear();
     }
 
+    /**
+     * 校验能否在指定落点执行放船兜底救援：须允许使用落地办法，且落点不得位于保护区或目标神圣格内。
+     */
+    static boolean mayPlaceBoatAt(boolean mayUseLandingAids, BlockPos cell,
+                                  Predicate<BlockPos> protectedCell, LongSet noEntryCells) {
+        if (!mayUseLandingAids || cell == null) return false;
+        if (protectedCell != null && protectedCell.test(cell)) return false;
+        return noEntryCells == null || !noEntryCells.contains(cell.asLong());
+    }
+
     private void clear() {
         rescue = null;
         activePlannedFrom = null;
@@ -362,7 +372,7 @@ final class NavLandingCoordinator {
             if (!usable.isEmpty()) {
                 return Optional.of(LandingRescue.planned(usable, protectedCell, noEntryCells));
             }
-            if (!mayUseLandingAids || protectedCell.test(to)) return Optional.empty();
+            if (!mayPlaceBoatAt(mayUseLandingAids, to, protectedCell, noEntryCells)) return Optional.empty();
             BoatOptions boatOptions = BoatOptions.capture(player);
             BoatPlan fromEdge = boatOptions.fromEdge(level, from, to, level::isLoaded);
             if (fromEdge != null) return Optional.of(BoatRescue.planned(fromEdge));

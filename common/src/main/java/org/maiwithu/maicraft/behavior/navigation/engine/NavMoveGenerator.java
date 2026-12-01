@@ -573,6 +573,8 @@ final class NavMoveGenerator {
         }
         // 梯子、藤蔓、活板门与门应由攀爬或开关通行处理，不允许垂直下挖拆掉。
         if (NavCell.isClimbable(below) || NavCell.isTrapdoor(below) || NavCell.isDoor(below)) return;
+        // 即使岩浆脱困策略已激活，也不允许向下直挖会释放流体的脚下方块，避免直落入流体或淹没竖井。
+        if (NavCell.hasFlag(below, NavCell.FLAG_BREAK_FLUID)) return;
         // 先确认脚下方块确实允许挖开，再探测更深一层地板与四周，避免在快照底边界的不可挖地板上误报未加载。
         if (!NavTerrainRules.canBreakCell(snapshot, x, y - 1, z, request.permit(),
                 request.target().sacred(), protectedFloor, request.start())) {
