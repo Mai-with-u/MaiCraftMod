@@ -2,10 +2,8 @@
 package org.maiwithu.maicraft.neoforge.compat.ae2;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -20,8 +18,6 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
-import appeng.client.gui.me.patternaccess.PatternContainerRecord;
-import appeng.client.gui.me.patternaccess.PatternSlot;
 import appeng.core.network.serverbound.FillCraftingGridFromRecipePacket;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.core.network.serverbound.QuickMovePatternPacket;
@@ -41,11 +37,11 @@ import appeng.menu.me.crafting.CraftingStatusMenu;
 import appeng.menu.me.items.CraftingTermMenu;
 import appeng.menu.me.items.PatternEncodingTermMenu;
 import appeng.parts.encoding.EncodingMode;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -58,15 +54,15 @@ import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.ae2.machine.Ae2MachineReads;
 
 /**
- * AE2 工作方块与自动合成菜单的客户端读写端：
- * 全部通过 AE2 公开菜单 getter、@GuiSync 公开字段、公开 clientAction 方法与公开网络包交互，
- * 绝不使用反射访问任何 Screen 私有字段（包括 PatternAccessTermScreen 与 CraftingCPUScreen）。
+ * AE2 工作方块与自动合成菜单的双端读写端：
+ * 全部通过 AE2 公开菜单 getter、@GuiSync 公开字段、公开双端菜单方法与 {@link AppliedEnergisticsPackets} 派发交互，
+ * 仅客户端可见的 {@code PatternSlot} 读取经 {@link AppliedEnergisticsClientOnly} 惰性隔离，零反射且专用服类加载安全。
  */
 final class AppliedEnergisticsMachinesMenus {
 
@@ -82,8 +78,9 @@ final class AppliedEnergisticsMachinesMenus {
         this.externalKeys = Objects.requireNonNull(externalKeys, "externalKeys");
     }
 
-    Optional<Ae2MachineReads.VibrationMenuView> openVibrationMenu() {
-        if (!(openMenu() instanceof VibrationChamberMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.VibrationMenuView> openVibrationMenu(Player player) {
+        if (!(openMenu(player) instanceof VibrationChamberMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         ItemStack fuel = firstSlotStack(menu, SlotSemantics.MACHINE_INPUT);
         String fuelId = fuel.isEmpty() ? "" : itemId(fuel);
         return Optional.of(new Ae2MachineReads.VibrationMenuView(
@@ -91,8 +88,9 @@ final class AppliedEnergisticsMachinesMenus {
                 fuelId, fuel.getCount(), upgradeIds(menu)));
     }
 
-    Optional<Ae2MachineReads.CondenserMenuView> openCondenserMenu() {
-        if (!(openMenu() instanceof CondenserMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.CondenserMenuView> openCondenserMenu(Player player) {
+        if (!(openMenu(player) instanceof CondenserMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         ItemStack comp = firstSlotStack(menu, SlotSemantics.STORAGE_CELL);
         ItemStack out = firstSlotStack(menu, SlotSemantics.MACHINE_OUTPUT);
         return Optional.of(new Ae2MachineReads.CondenserMenuView(
@@ -103,8 +101,9 @@ final class AppliedEnergisticsMachinesMenus {
                 out.getCount()));
     }
 
-    Optional<Ae2MachineReads.PatternProviderMenuView> openPatternProviderMenu() {
-        if (!(openMenu() instanceof PatternProviderMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.PatternProviderMenuView> openPatternProviderMenu(Player player) {
+        if (!(openMenu(player) instanceof PatternProviderMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         GenericStack unlock = menu.getUnlockStack();
         String unlockText = unlock == null ? "" : unlock.what().getId() + " ×" + unlock.amount();
         return Optional.of(new Ae2MachineReads.PatternProviderMenuView(
@@ -115,24 +114,26 @@ final class AppliedEnergisticsMachinesMenus {
                 unlockText));
     }
 
-    Optional<Integer> openPriorityMenu() {
-        if (!(openMenu() instanceof PriorityMenu menu)) return Optional.empty();
+    Optional<Integer> openPriorityMenu(Player player) {
+        if (!(openMenu(player) instanceof PriorityMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         return Optional.of(menu.getPriorityValue());
     }
 
-    boolean sendSetPriority(int priority) {
-        if (!(openMenu() instanceof PriorityMenu menu)) return false;
+    boolean sendSetPriority(Player player, int priority) {
+        if (!(openMenu(player) instanceof PriorityMenu menu)) return false;
         menu.setPriority(priority);
         return true;
     }
 
-    Optional<Ae2MachineReads.AssemblerMenuView> openMolecularAssemblerMenu() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !(player.containerMenu instanceof MolecularAssemblerMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.AssemblerMenuView> openMolecularAssemblerMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof MolecularAssemblerMenu menu)) return Optional.empty();
+        syncIfServer(target, menu);
         ItemStack pat = firstSlotStack(menu, SlotSemantics.ENCODED_PATTERN);
         String outId = "";
         if (!pat.isEmpty() && PatternDetailsHelper.isEncodedPattern(pat)) {
-            IPatternDetails decoded = PatternDetailsHelper.decodePattern(pat, player.level());
+            IPatternDetails decoded = PatternDetailsHelper.decodePattern(pat, target.level());
             if (decoded != null && decoded.getPrimaryOutput() != null) {
                 outId = decoded.getPrimaryOutput().what().getId().toString();
             }
@@ -141,8 +142,9 @@ final class AppliedEnergisticsMachinesMenus {
                 menu.getCurrentProgress(), !pat.isEmpty(), outId, upgradeIds(menu)));
     }
 
-    Optional<Ae2MachineReads.InscriberMenuView> openInscriberMenu() {
-        if (!(openMenu() instanceof InscriberMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.InscriberMenuView> openInscriberMenu(Player player) {
+        if (!(openMenu(player) instanceof InscriberMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         InscriberInputCapacity cap = menu.getBufferSize();
         String capText = cap == null ? "64" : Integer.toString(cap.capacity);
         return Optional.of(new Ae2MachineReads.InscriberMenuView(
@@ -153,9 +155,10 @@ final class AppliedEnergisticsMachinesMenus {
                 upgradeIds(menu)));
     }
 
-    Optional<Ae2MachineReads.CraftingCpuMenuView> openCraftingCpuMenu() {
-        AbstractContainerMenu raw = openMenu();
+    Optional<Ae2MachineReads.CraftingCpuMenuView> openCraftingCpuMenu(Player player) {
+        AbstractContainerMenu raw = openMenu(player);
         if (!(raw instanceof CraftingCPUMenu cpuMenu)) return Optional.empty();
+        syncIfServer(player, cpuMenu);
         boolean isStatus = raw instanceof CraftingStatusMenu;
         int selected = -1;
         List<Ae2MachineReads.CpuEntryView> list = List.of();
@@ -178,33 +181,34 @@ final class AppliedEnergisticsMachinesMenus {
                 cpuMenu.isCantStoreItems(), isStatus, selected, list));
     }
 
-    boolean sendCpuCancel() {
-        if (!(openMenu() instanceof CraftingCPUMenu menu)) return false;
+    boolean sendCpuCancel(Player player) {
+        if (!(openMenu(player) instanceof CraftingCPUMenu menu)) return false;
         menu.cancelCrafting();
         return true;
     }
 
-    boolean sendCpuTogglePause() {
-        if (!(openMenu() instanceof CraftingCPUMenu menu)) return false;
+    boolean sendCpuTogglePause(Player player) {
+        if (!(openMenu(player) instanceof CraftingCPUMenu menu)) return false;
         menu.toggleScheduling();
         return true;
     }
 
-    boolean sendCpuSelect(int serial) {
-        if (!(openMenu() instanceof CraftingStatusMenu menu)) return false;
+    boolean sendCpuSelect(Player player, int serial) {
+        if (!(openMenu(player) instanceof CraftingStatusMenu menu)) return false;
         menu.selectCpu(serial);
         return true;
     }
 
-    Optional<Ae2MachineReads.PatternEncodingMenuView> openPatternEncodingMenu() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !(player.containerMenu instanceof PatternEncodingTermMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.PatternEncodingMenuView> openPatternEncodingMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof PatternEncodingTermMenu menu)) return Optional.empty();
+        syncIfServer(target, menu);
         ItemStack craftResult = firstSlotStack(menu, SlotSemantics.CRAFTING_RESULT);
         ItemStack blank = firstSlotStack(menu, SlotSemantics.BLANK_PATTERN);
         ItemStack encoded = firstSlotStack(menu, SlotSemantics.ENCODED_PATTERN);
         String encodedOut = "";
         if (!encoded.isEmpty() && PatternDetailsHelper.isEncodedPattern(encoded)) {
-            IPatternDetails decoded = PatternDetailsHelper.decodePattern(encoded, player.level());
+            IPatternDetails decoded = PatternDetailsHelper.decodePattern(encoded, target.level());
             if (decoded != null && decoded.getPrimaryOutput() != null) {
                 encodedOut = decoded.getPrimaryOutput().what().getId().toString();
             }
@@ -216,7 +220,7 @@ final class AppliedEnergisticsMachinesMenus {
         boolean procIn = menu.getSlots(SlotSemantics.PROCESSING_INPUTS).stream().anyMatch(s -> !s.getItem().isEmpty());
         List<Slot> procOutSlots = menu.getSlots(SlotSemantics.PROCESSING_OUTPUTS);
         boolean procPrimaryOut = !procOutSlots.isEmpty() && !procOutSlots.getFirst().getItem().isEmpty();
-        boolean smithingValid = isSmithingValid(menu, player.level());
+        boolean smithingValid = isSmithingValid(menu, target.level());
         return Optional.of(new Ae2MachineReads.PatternEncodingMenuView(
                 encodingModeName(menu.getMode()),
                 menu.isSubstitute(), menu.isSubstituteFluids(),
@@ -237,43 +241,43 @@ final class AppliedEnergisticsMachinesMenus {
         return level.getRecipeManager().getRecipeFor(RecipeType.SMITHING, input, level).isPresent();
     }
 
-    boolean sendEncodeMode(String mode) {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    boolean sendEncodeMode(Player player, String mode) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         EncodingMode parsed = parseEncodingMode(mode);
         if (parsed == null) return false;
         menu.setMode(parsed);
         return true;
     }
 
-    boolean sendEncodeSubstitute(boolean substitute) {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    boolean sendEncodeSubstitute(Player player, boolean substitute) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         menu.setSubstitute(substitute);
         return true;
     }
 
-    boolean sendEncodeSubstituteFluids(boolean substituteFluids) {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    boolean sendEncodeSubstituteFluids(Player player, boolean substituteFluids) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         menu.setSubstituteFluids(substituteFluids);
         return true;
     }
 
-    // 经 AE2 公开 menu.setStonecuttingRecipeId(ResourceLocation) 发包，走 AE2 原生 Gson 对象序列化绝不发字符串。
-    boolean sendEncodeStonecuttingRecipe(String recipeId) {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    // 经 AE2 公开 menu.setStonecuttingRecipeId(ResourceLocation) 调用，双端原生支持。
+    boolean sendEncodeStonecuttingRecipe(Player player, String recipeId) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         ResourceLocation rl = ResourceLocation.tryParse(recipeId);
         if (rl == null) return false;
         menu.setStonecuttingRecipeId(rl);
         return true;
     }
 
-    boolean sendEncodeClear() {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    boolean sendEncodeClear(Player player) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         menu.clear();
         return true;
     }
 
-    boolean sendEncodeCommit() {
-        if (!(openMenu() instanceof PatternEncodingTermMenu menu)) return false;
+    boolean sendEncodeCommit(Player player) {
+        if (!(openMenu(player) instanceof PatternEncodingTermMenu menu)) return false;
         menu.encode();
         return true;
     }
@@ -296,38 +300,31 @@ final class AppliedEnergisticsMachinesMenus {
         return GenericStack.wrapInItemStack(new GenericStack(AEItemKey.of(item), amount));
     }
 
-    // 仅从菜单当前可见的公开 PatternSlot 读取 PatternContainerRecord，绝不反射 PatternAccessTermScreen。
-    Optional<Ae2MachineReads.PatternAccessMenuView> openPatternAccessMenu() {
-        if (!(openMenu() instanceof PatternAccessTermMenu menu)) return Optional.empty();
-        Map<Long, Ae2MachineReads.VisiblePatternContainer> seen = new LinkedHashMap<>();
-        for (Slot slot : menu.slots) {
-            if (!(slot instanceof PatternSlot patternSlot)) continue;
-            PatternContainerRecord rec = patternSlot.getMachineInv();
-            if (rec == null || seen.containsKey(rec.getServerId())) continue;
-            int total = rec.getInventory().size();
-            int occupied = 0;
-            for (int i = 0; i < total; i++) {
-                if (!rec.getInventory().getStackInSlot(i).isEmpty()) occupied++;
-            }
-            String groupName = rec.getGroup() == null || rec.getGroup().name() == null
-                    ? "" : rec.getGroup().name().getString();
-            seen.put(rec.getServerId(), new Ae2MachineReads.VisiblePatternContainer(
-                    rec.getServerId(), groupName, total, occupied));
-        }
+    // 客户端经惰性隔离类读公开 PatternSlot；服务端直接读连接态与筛选设置，容器列表安全降级为空且不触碰客户端类。
+    Optional<Ae2MachineReads.PatternAccessMenuView> openPatternAccessMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof PatternAccessTermMenu menu)) return Optional.empty();
+        syncIfServer(target, menu);
+        List<Ae2MachineReads.VisiblePatternContainer> visible = target.level().isClientSide
+                && FMLEnvironment.dist.isClient()
+                ? AppliedEnergisticsClientOnly.readPatternAccessContainers(menu)
+                : List.of();
         return Optional.of(new Ae2MachineReads.PatternAccessMenuView(
                 menu.containerId, showProvidersName(menu.getShownProviders()),
-                menu.getLinkStatus().connected(), List.copyOf(seen.values())));
+                menu.getLinkStatus().connected(), visible));
     }
 
-    boolean sendQuickMovePattern(int containerId, int playerSlotIndex, List<Long> allowedServerIds) {
-        if (!(openMenu() instanceof PatternAccessTermMenu menu)) return false;
+    boolean sendQuickMovePattern(Player player, int containerId, int playerSlotIndex, List<Long> allowedServerIds) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof PatternAccessTermMenu menu)) return false;
         if (menu.containerId != containerId || allowedServerIds == null || allowedServerIds.isEmpty()) return false;
-        PacketDistributor.sendToServer(new QuickMovePatternPacket(containerId, playerSlotIndex, allowedServerIds));
-        return true;
+        return AppliedEnergisticsPackets.dispatch(target,
+                new QuickMovePatternPacket(containerId, playerSlotIndex, allowedServerIds));
     }
 
-    Optional<Ae2MachineReads.CraftingTermMenuView> openCraftingTermMenu() {
-        if (!(openMenu() instanceof CraftingTermMenu menu)) return Optional.empty();
+    Optional<Ae2MachineReads.CraftingTermMenuView> openCraftingTermMenu(Player player) {
+        if (!(openMenu(player) instanceof CraftingTermMenu menu)) return Optional.empty();
+        syncIfServer(player, menu);
         ItemStack result = firstSlotStack(menu, SlotSemantics.CRAFTING_RESULT);
         boolean gridOccupied = menu.getSlots(SlotSemantics.CRAFTING_GRID).stream().anyMatch(s -> !s.getItem().isEmpty());
         return Optional.of(new Ae2MachineReads.CraftingTermMenuView(
@@ -337,8 +334,9 @@ final class AppliedEnergisticsMachinesMenus {
     }
 
     // 严格传 craftMissing = false，防止缺料时服务端强行切页到 CraftConfirmMenu 触发意外自动合成下单。
-    boolean sendFillCraftingGrid(String recipeId, List<ItemStack> templates9) {
-        if (!(openMenu() instanceof CraftingTermMenu)) return false;
+    boolean sendFillCraftingGrid(Player player, String recipeId, List<ItemStack> templates9) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof CraftingTermMenu)) return false;
         NonNullList<ItemStack> list = NonNullList.withSize(9, ItemStack.EMPTY);
         if (templates9 != null) {
             for (int i = 0; i < Math.min(9, templates9.size()); i++) {
@@ -347,29 +345,33 @@ final class AppliedEnergisticsMachinesMenus {
             }
         }
         ResourceLocation rl = recipeId == null || recipeId.isBlank() ? null : ResourceLocation.tryParse(recipeId);
-        PacketDistributor.sendToServer(new FillCraftingGridFromRecipePacket(rl, list, false));
-        return true;
+        return AppliedEnergisticsPackets.dispatch(target, new FillCraftingGridFromRecipePacket(rl, list, false));
     }
 
     // CraftingTermSlot.mayPickup 恒为 false，必须经 InventoryActionPacket(CRAFT_SHIFT/CRAFT_ITEM) 取产物。
-    boolean sendCraftResult(int outputSlotIndex, boolean shift) {
-        if (!(openMenu() instanceof CraftingTermMenu menu)) return false;
+    boolean sendCraftResult(Player player, int outputSlotIndex, boolean shift) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target == null || !(target.containerMenu instanceof CraftingTermMenu menu)) return false;
         if (outputSlotIndex < 0 || outputSlotIndex >= menu.slots.size()) return false;
         InventoryAction action = shift ? InventoryAction.CRAFT_SHIFT : InventoryAction.CRAFT_ITEM;
-        PacketDistributor.sendToServer(new InventoryActionPacket(action, outputSlotIndex, 0));
-        return true;
+        return AppliedEnergisticsPackets.dispatch(target, new InventoryActionPacket(action, outputSlotIndex, 0));
     }
 
-    boolean sendClearCraftingGrid(boolean toPlayerInventory) {
-        if (!(openMenu() instanceof CraftingTermMenu menu)) return false;
+    boolean sendClearCraftingGrid(Player player, boolean toPlayerInventory) {
+        if (!(openMenu(player) instanceof CraftingTermMenu menu)) return false;
         if (toPlayerInventory) menu.clearToPlayerInventory();
         else menu.clearCraftingGrid();
         return true;
     }
 
-    private static AbstractContainerMenu openMenu() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        return player == null ? null : player.containerMenu;
+    private static AbstractContainerMenu openMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        return target == null ? null : target.containerMenu;
+    }
+
+    private static void syncIfServer(Player player, AbstractContainerMenu menu) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        if (target instanceof ServerPlayer) menu.broadcastChanges();
     }
 
     private static ItemStack firstSlotStack(AEBaseMenu menu, SlotSemantic semantic) {
@@ -391,9 +393,7 @@ final class AppliedEnergisticsMachinesMenus {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
-    private static String yesNoName(YesNo v) {
-        return v == YesNo.YES ? "yes" : "no";
-    }
+    private static String yesNoName(YesNo v) { return v == YesNo.YES ? "yes" : "no"; }
 
     private static String condenserModeName(CondenserOutput output) {
         if (output == null) return "trash";
@@ -416,13 +416,11 @@ final class AppliedEnergisticsMachinesMenus {
     }
 
     private static String cpuModeName(CpuSelectionMode mode) {
-        if (mode == null) return "any";
-        return mode.name().toLowerCase(Locale.ROOT);
+        return mode == null ? "any" : mode.name().toLowerCase(Locale.ROOT);
     }
 
     private static String showProvidersName(ShowPatternProviders shown) {
-        if (shown == null) return "visible";
-        return shown.name().toLowerCase(Locale.ROOT);
+        return shown == null ? "visible" : shown.name().toLowerCase(Locale.ROOT);
     }
 
     private static String encodingModeName(EncodingMode mode) {

@@ -46,20 +46,20 @@ import appeng.menu.slot.AppEngSlot;
 import appeng.parts.BusCollisionHelper;
 import appeng.parts.p2p.P2PTunnelPart;
 import appeng.parts.reporting.AbstractMonitorPart;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
@@ -91,7 +91,7 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
     }
 
     // 按部件自身报告的碰撞形状拼出世界坐标下的交互包围盒，避免右键误点中心线缆或邻面部件。
-    @Override public Optional<AABB> partBox(ClientLevel level, BlockPos host, Direction side) {
+    @Override public Optional<AABB> partBox(Level level, BlockPos host, Direction side) {
         if (level == null || host == null || side == null || !level.isLoaded(host)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(host);
         if (!(entity instanceof IPartHost partHost)) return Optional.empty();
@@ -107,8 +107,8 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
         return Optional.of(union.move(host));
     }
 
-    // 读取客户端方块流已同步的部件信息：监视器（全状态）与 P2P 通道（仅频率）。
-    @Override public Optional<ClientPartReading> readClientPart(ClientLevel level, BlockPos host, Direction side) {
+    // 读取部件实时状态：监视器（全状态）与 P2P 通道（仅频率）。
+    @Override public Optional<ClientPartReading> readClientPart(Level level, BlockPos host, Direction side) {
         if (level == null || host == null || side == null || !level.isLoaded(host)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(host);
         if (!(entity instanceof IPartHost partHost)) return Optional.empty();
@@ -127,8 +127,15 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
 
     // 汇总当前打开的 AE2 菜单里全部同步设置、子菜单数值与各语义槽位，彻底避免硬编码槽位索引。
     @Override public Optional<OpenMenuSnapshot> readOpenMenu() {
-        AEBaseMenu menu = openMenu();
+        return readOpenMenu(null);
+    }
+
+    @Override public Optional<OpenMenuSnapshot> readOpenMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        AEBaseMenu menu = openMenu(target);
         if (menu == null) return Optional.empty();
+        // 服务端读取菜单前先刷新同步字段，保证 @GuiSync 数值与设置实时可见。
+        if (target instanceof ServerPlayer) menu.broadcastChanges();
         String typeId = menuTypeIdOf(menu);
         Map<String, String> settings = new LinkedHashMap<>();
         Map<String, Boolean> keyTypes = new LinkedHashMap<>();
@@ -199,7 +206,11 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
 
     // 输入总线切换导入物品/流体/化学品类型：经 AE2 公开接口与 AEKeyTypes 查注册通道，未装附属时安全返回 false。
     @Override public boolean selectKeyType(String keyType, boolean enabled) {
-        if (!(openMenu() instanceof IOBusMenu menu)) return false;
+        return selectKeyType(null, keyType, enabled);
+    }
+
+    @Override public boolean selectKeyType(Player player, String keyType, boolean enabled) {
+        if (!(openMenu(player) instanceof IOBusMenu menu)) return false;
         AEKeyType resolved = resolveKeyType(keyType);
         if (resolved == null) return false;
         menu.selectKeyType(resolved, enabled);
@@ -225,9 +236,13 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
         return null;
     }
 
-    // 元件工作台模糊模式存在元件组件上，必须走 CellWorkbenchMenu.setCellFuzzyMode（GuiActionPacket）。
+    // 元件工作台模糊模式存在元件组件上，必须走 CellWorkbenchMenu.setCellFuzzyMode（双端原生支持）。
     @Override public boolean setCellWorkbenchFuzzy(String fuzzyMode) {
-        if (!(openMenu() instanceof CellWorkbenchMenu menu) || fuzzyMode == null) return false;
+        return setCellWorkbenchFuzzy(null, fuzzyMode);
+    }
+
+    @Override public boolean setCellWorkbenchFuzzy(Player player, String fuzzyMode) {
+        if (!(openMenu(player) instanceof CellWorkbenchMenu menu) || fuzzyMode == null) return false;
         FuzzyMode parsed;
         try {
             parsed = FuzzyMode.valueOf(fuzzyMode.toUpperCase(Locale.ROOT));
@@ -401,8 +416,8 @@ public final class AppliedEnergisticsParts implements Ae2PartControl {
         }
     }
 
-    private static AEBaseMenu openMenu() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        return player != null && player.containerMenu instanceof AEBaseMenu menu ? menu : null;
+    private static AEBaseMenu openMenu(Player player) {
+        Player target = AppliedEnergisticsPackets.resolvePlayer(player);
+        return target != null && target.containerMenu instanceof AEBaseMenu menu ? menu : null;
     }
 }

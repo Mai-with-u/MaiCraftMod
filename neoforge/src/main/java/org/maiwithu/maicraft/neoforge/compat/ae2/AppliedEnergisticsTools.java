@@ -34,7 +34,6 @@ import appeng.block.storage.SkyChestBlock;
 import appeng.core.definitions.AEItems;
 import appeng.core.network.serverbound.ColorApplicatorSelectColorPacket;
 import appeng.datagen.providers.tags.ConventionTags;
-import appeng.hooks.CompassManager;
 import appeng.items.contents.PortableCellMenuHost;
 import appeng.items.misc.PaintBallItem;
 import appeng.items.tools.MemoryCardItem;
@@ -50,15 +49,17 @@ import appeng.menu.slot.RestrictedInputSlot;
 import appeng.parts.BusCollisionHelper;
 import appeng.recipes.AERecipeTypes;
 import appeng.recipes.mattercannon.MatterCannonAmmo;
+import appeng.server.services.compass.ServerCompassService;
 import appeng.util.InteractionUtil;
 import appeng.util.Platform;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Item;
@@ -71,7 +72,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 import org.maiwithu.maicraft.compat.ae2.tool.Ae2ToolReads;
 
@@ -127,7 +128,7 @@ public final class AppliedEnergisticsTools implements Ae2ToolReads {
     }
 
     // 枚举线缆格上的 6 面部件、中心线缆与 6 面伪装板，按 BusCollisionHelper 计算各自世界坐标选中盒。
-    @Override public List<CableTarget> cableDisassembleTargets(ClientLevel level, BlockPos cell) {
+    @Override public List<CableTarget> cableDisassembleTargets(Level level, BlockPos cell) {
         if (level == null || cell == null || !level.isLoaded(cell)) return List.of();
         if (!(level.getBlockEntity(cell) instanceof IPartHost host)) return List.of();
         List<CableTarget> targets = new ArrayList<>();
@@ -151,7 +152,7 @@ public final class AppliedEnergisticsTools implements Ae2ToolReads {
         return List.copyOf(targets);
     }
 
-    @Override public boolean cableTargetPresent(ClientLevel level, BlockPos cell, TargetKind kind, Direction side) {
+    @Override public boolean cableTargetPresent(Level level, BlockPos cell, TargetKind kind, Direction side) {
         if (level == null || cell == null || !level.isLoaded(cell)) return false;
         if (!(level.getBlockEntity(cell) instanceof IPartHost host)) return false;
         return switch (kind) {
@@ -235,10 +236,19 @@ public final class AppliedEnergisticsTools implements Ae2ToolReads {
         return name == null ? Optional.empty() : Optional.of(name.getString());
     }
 
-    // 仅由已核实玩家真实携带陨石罗盘的调用方触发，按 AE2 原生方式带预取查询最近陨石。
+    // 仅由已核实玩家真实携带陨石罗盘的调用方触发：客户端经罗盘缓存，服务端经 ServerCompassService 查询。
     @Override public Optional<BlockPos> closestMeteorite(BlockPos playerPos) {
+        return closestMeteorite(null, playerPos);
+    }
+
+    @Override public Optional<BlockPos> closestMeteorite(Level level, BlockPos playerPos) {
         if (playerPos == null) return Optional.empty();
-        return Optional.ofNullable(CompassManager.INSTANCE.getClosestMeteorite(new ChunkPos(playerPos), true));
+        if (level instanceof ServerLevel serverLevel) {
+            return ServerCompassService.getClosestMeteorite(serverLevel, new ChunkPos(playerPos));
+        }
+        return FMLEnvironment.dist.isClient()
+                ? AppliedEnergisticsClientOnly.closestMeteorite(playerPos)
+                : Optional.empty();
     }
 
     // 客户端直接读取全部 12 项网络同步的 AEComponents，不依赖开窗或服务端查询。
@@ -371,10 +381,13 @@ public final class AppliedEnergisticsTools implements Ae2ToolReads {
     }
 
     @Override public boolean selectApplicatorColor(String colorName) {
+        return selectApplicatorColor(null, colorName);
+    }
+
+    @Override public boolean selectApplicatorColor(Player player, String colorName) {
         AEColor color = parseAeColor(colorName);
         if (color == null) return false;
-        PacketDistributor.sendToServer(new ColorApplicatorSelectColorPacket(color));
-        return true;
+        return AppliedEnergisticsPackets.dispatch(player, new ColorApplicatorSelectColorPacket(color));
     }
 
     @Override public List<String> listGuidePages() {

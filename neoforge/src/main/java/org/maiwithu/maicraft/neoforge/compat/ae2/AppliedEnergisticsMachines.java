@@ -37,7 +37,7 @@ import appeng.parts.reporting.CraftingTerminalPart;
 import appeng.recipes.handlers.ChargerRecipe;
 import appeng.util.InteractionUtil;
 import appeng.util.Platform;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -76,7 +76,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         this.menus = new AppliedEnergisticsMachinesMenus(Objects.requireNonNull(externalKeys, "externalKeys"));
     }
 
-    @Override public Optional<ChargerView> chargerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<ChargerView> chargerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof ChargerBlockEntity charger)) return Optional.empty();
         ItemStack slot = charger.getInternalInventory().getStackInSlot(0);
@@ -97,7 +97,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
     }
 
     // 读取木质曲柄客户端同步视角：除 ICrankable.canTurn() 外，若附着充能器内工具已满电也立刻报告不可摇，防止空摇销毁。
-    @Override public Optional<CrankView> crankAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<CrankView> crankAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         BlockState state = level.getBlockState(at);
         if (!(state.getBlock() instanceof CrankBlock crankBlock)) return Optional.empty();
@@ -116,7 +116,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.of(new CrankView(facing, attachedTo, crank.getVisibleRotation(), canTurn));
     }
 
-    @Override public Optional<ChargerRecipeView> chargerRecipeForOutput(ClientLevel level, String outputItemId) {
+    @Override public Optional<ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) {
         if (level == null || outputItemId == null || outputItemId.isBlank()) return Optional.empty();
         for (RecipeHolder<ChargerRecipe> holder : ChargerRecipes.getRecipes(level)) {
             ChargerRecipe recipe = holder.value();
@@ -139,13 +139,13 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.of(new ItemPowerView(storage.getAECurrentPower(stack), storage.getAEMaxPower(stack)));
     }
 
-    @Override public Optional<VibrationView> vibrationAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<VibrationView> vibrationAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof VibrationChamberBlockEntity vibration)) return Optional.empty();
         return Optional.of(new VibrationView(vibration.isOn));
     }
 
-    @Override public Optional<MeChestView> meChestAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<MeChestView> meChestAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof MEChestBlockEntity chest)) return Optional.empty();
         Item cellItem = chest.getCellItem(0);
@@ -158,7 +158,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.of(new MeChestView(chest.isPowered(), cellId, statusName, colorName, chest.getTop()));
     }
 
-    @Override public Optional<TankView> skyStoneTankAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<TankView> skyStoneTankAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof SkyStoneTankBlockEntity tankEntity)) return Optional.empty();
         IFluidTank tank = tankEntity.getTank();
@@ -167,7 +167,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.of(new TankView(fluidId, fluid.getAmount(), tank.getCapacity()));
     }
 
-    @Override public Optional<GrowthView> growthAcceleratorAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<GrowthView> growthAcceleratorAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof GrowthAcceleratorBlockEntity growth)) return Optional.empty();
         BlockOrientation orientation = growth.getOrientation();
@@ -176,13 +176,13 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.of(new GrowthView(growth.isPowered(), front, back));
     }
 
-    @Override public Optional<AssemblerView> molecularAssemblerAt(ClientLevel level, BlockPos at) {
+    @Override public Optional<AssemblerView> molecularAssemblerAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         if (!(level.getBlockEntity(at) instanceof MolecularAssemblerBlockEntity assembler)) return Optional.empty();
         return Optional.of(new AssemblerView(assembler.isPowered()));
     }
 
-    @Override public Optional<String> patternProviderPushDirection(ClientLevel level, BlockPos at) {
+    @Override public Optional<String> patternProviderPushDirection(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         BlockState state = level.getBlockState(at);
         if (!(state.getBlock() instanceof PatternProviderBlock)) return Optional.empty();
@@ -190,7 +190,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
     }
 
     // 算出线缆格某面部件在世界坐标中的精确包围盒，供打开部件界面时瞄准部件盒而不是线缆芯。
-    @Override public Optional<AABB> partBox(ClientLevel level, BlockPos hostPos, Direction side) {
+    @Override public Optional<AABB> partBox(Level level, BlockPos hostPos, Direction side) {
         if (level == null || hostPos == null || side == null || !level.isLoaded(hostPos)) return Optional.empty();
         if (!(level.getBlockEntity(hostPos) instanceof IPartHost host)) return Optional.empty();
         IPart part = host.getPart(side);
@@ -204,7 +204,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
     }
 
     // 全仓支持 ICrankable 的三类主机：充能器非正面 5 面、压印器非正面 5 面、水晶催生器前后 2 面。
-    @Override public Set<Direction> crankAttachableFaces(BlockState hostState, ClientLevel level, BlockPos hostPos) {
+    @Override public Set<Direction> crankAttachableFaces(BlockState hostState, Level level, BlockPos hostPos) {
         if (hostState == null) return Set.of();
         Block block = hostState.getBlock();
         if (block instanceof ChargerBlock charger) {
@@ -231,7 +231,7 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return stack != null && !stack.isEmpty() && InteractionUtil.canWrenchRotate(stack);
     }
 
-    @Override public List<CraftingTerminalSpot> craftingTerminalsNear(ClientLevel level, BlockPos center, int radius) {
+    @Override public List<CraftingTerminalSpot> craftingTerminalsNear(Level level, BlockPos center, int radius) {
         if (level == null || center == null || radius < 0) return List.of();
         List<CraftingTerminalSpot> found = new ArrayList<>();
         int minX = center.getX() - radius;
@@ -284,37 +284,69 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
         return Optional.empty();
     }
 
-    @Override public Optional<VibrationMenuView> openVibrationMenu() { return menus.openVibrationMenu(); }
-    @Override public Optional<CondenserMenuView> openCondenserMenu() { return menus.openCondenserMenu(); }
-    @Override public Optional<PatternProviderMenuView> openPatternProviderMenu() { return menus.openPatternProviderMenu(); }
-    @Override public Optional<Integer> openPriorityMenu() { return menus.openPriorityMenu(); }
-    @Override public boolean sendSetPriority(int priority) { return menus.sendSetPriority(priority); }
-    @Override public Optional<AssemblerMenuView> openMolecularAssemblerMenu() { return menus.openMolecularAssemblerMenu(); }
-    @Override public Optional<InscriberMenuView> openInscriberMenu() { return menus.openInscriberMenu(); }
-    @Override public Optional<CraftingCpuMenuView> openCraftingCpuMenu() { return menus.openCraftingCpuMenu(); }
-    @Override public boolean sendCpuCancel() { return menus.sendCpuCancel(); }
-    @Override public boolean sendCpuTogglePause() { return menus.sendCpuTogglePause(); }
-    @Override public boolean sendCpuSelect(int serial) { return menus.sendCpuSelect(serial); }
-    @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu() { return menus.openPatternEncodingMenu(); }
-    @Override public boolean sendEncodeMode(String mode) { return menus.sendEncodeMode(mode); }
-    @Override public boolean sendEncodeSubstitute(boolean substitute) { return menus.sendEncodeSubstitute(substitute); }
-    @Override public boolean sendEncodeSubstituteFluids(boolean substituteFluids) { return menus.sendEncodeSubstituteFluids(substituteFluids); }
-    @Override public boolean sendEncodeStonecuttingRecipe(String recipeId) { return menus.sendEncodeStonecuttingRecipe(recipeId); }
-    @Override public boolean sendEncodeClear() { return menus.sendEncodeClear(); }
-    @Override public boolean sendEncodeCommit() { return menus.sendEncodeCommit(); }
+    @Override public Optional<VibrationMenuView> openVibrationMenu() { return menus.openVibrationMenu(null); }
+    @Override public Optional<VibrationMenuView> openVibrationMenu(Player player) { return menus.openVibrationMenu(player); }
+    @Override public Optional<CondenserMenuView> openCondenserMenu() { return menus.openCondenserMenu(null); }
+    @Override public Optional<CondenserMenuView> openCondenserMenu(Player player) { return menus.openCondenserMenu(player); }
+    @Override public Optional<PatternProviderMenuView> openPatternProviderMenu() { return menus.openPatternProviderMenu(null); }
+    @Override public Optional<PatternProviderMenuView> openPatternProviderMenu(Player player) { return menus.openPatternProviderMenu(player); }
+    @Override public Optional<Integer> openPriorityMenu() { return menus.openPriorityMenu(null); }
+    @Override public Optional<Integer> openPriorityMenu(Player player) { return menus.openPriorityMenu(player); }
+    @Override public boolean sendSetPriority(int priority) { return menus.sendSetPriority(null, priority); }
+    @Override public boolean sendSetPriority(Player player, int priority) { return menus.sendSetPriority(player, priority); }
+    @Override public Optional<AssemblerMenuView> openMolecularAssemblerMenu() { return menus.openMolecularAssemblerMenu(null); }
+    @Override public Optional<AssemblerMenuView> openMolecularAssemblerMenu(Player player) { return menus.openMolecularAssemblerMenu(player); }
+    @Override public Optional<InscriberMenuView> openInscriberMenu() { return menus.openInscriberMenu(null); }
+    @Override public Optional<InscriberMenuView> openInscriberMenu(Player player) { return menus.openInscriberMenu(player); }
+    @Override public Optional<CraftingCpuMenuView> openCraftingCpuMenu() { return menus.openCraftingCpuMenu(null); }
+    @Override public Optional<CraftingCpuMenuView> openCraftingCpuMenu(Player player) { return menus.openCraftingCpuMenu(player); }
+    @Override public boolean sendCpuCancel() { return menus.sendCpuCancel(null); }
+    @Override public boolean sendCpuCancel(Player player) { return menus.sendCpuCancel(player); }
+    @Override public boolean sendCpuTogglePause() { return menus.sendCpuTogglePause(null); }
+    @Override public boolean sendCpuTogglePause(Player player) { return menus.sendCpuTogglePause(player); }
+    @Override public boolean sendCpuSelect(int serial) { return menus.sendCpuSelect(null, serial); }
+    @Override public boolean sendCpuSelect(Player player, int serial) { return menus.sendCpuSelect(player, serial); }
+    @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu() { return menus.openPatternEncodingMenu(null); }
+    @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu(Player player) { return menus.openPatternEncodingMenu(player); }
+    @Override public boolean sendEncodeMode(String mode) { return menus.sendEncodeMode(null, mode); }
+    @Override public boolean sendEncodeMode(Player player, String mode) { return menus.sendEncodeMode(player, mode); }
+    @Override public boolean sendEncodeSubstitute(boolean substitute) { return menus.sendEncodeSubstitute(null, substitute); }
+    @Override public boolean sendEncodeSubstitute(Player player, boolean substitute) { return menus.sendEncodeSubstitute(player, substitute); }
+    @Override public boolean sendEncodeSubstituteFluids(boolean substituteFluids) { return menus.sendEncodeSubstituteFluids(null, substituteFluids); }
+    @Override public boolean sendEncodeSubstituteFluids(Player player, boolean substituteFluids) { return menus.sendEncodeSubstituteFluids(player, substituteFluids); }
+    @Override public boolean sendEncodeStonecuttingRecipe(String recipeId) { return menus.sendEncodeStonecuttingRecipe(null, recipeId); }
+    @Override public boolean sendEncodeStonecuttingRecipe(Player player, String recipeId) { return menus.sendEncodeStonecuttingRecipe(player, recipeId); }
+    @Override public boolean sendEncodeClear() { return menus.sendEncodeClear(null); }
+    @Override public boolean sendEncodeClear(Player player) { return menus.sendEncodeClear(player); }
+    @Override public boolean sendEncodeCommit() { return menus.sendEncodeCommit(null); }
+    @Override public boolean sendEncodeCommit(Player player) { return menus.sendEncodeCommit(player); }
     @Override public ItemStack wrapGenericStack(String kind, String id, long amount) { return menus.wrapGenericStack(kind, id, amount); }
-    @Override public Optional<PatternAccessMenuView> openPatternAccessMenu() { return menus.openPatternAccessMenu(); }
+    @Override public Optional<PatternAccessMenuView> openPatternAccessMenu() { return menus.openPatternAccessMenu(null); }
+    @Override public Optional<PatternAccessMenuView> openPatternAccessMenu(Player player) { return menus.openPatternAccessMenu(player); }
     @Override public boolean sendQuickMovePattern(int containerId, int playerSlotIndex, List<Long> allowedServerIds) {
-        return menus.sendQuickMovePattern(containerId, playerSlotIndex, allowedServerIds);
+        return menus.sendQuickMovePattern(null, containerId, playerSlotIndex, allowedServerIds);
     }
-    @Override public Optional<CraftingTermMenuView> openCraftingTermMenu() { return menus.openCraftingTermMenu(); }
+    @Override public boolean sendQuickMovePattern(Player player, int containerId, int playerSlotIndex, List<Long> allowedServerIds) {
+        return menus.sendQuickMovePattern(player, containerId, playerSlotIndex, allowedServerIds);
+    }
+    @Override public Optional<CraftingTermMenuView> openCraftingTermMenu() { return menus.openCraftingTermMenu(null); }
+    @Override public Optional<CraftingTermMenuView> openCraftingTermMenu(Player player) { return menus.openCraftingTermMenu(player); }
     @Override public boolean sendFillCraftingGrid(String recipeId, List<ItemStack> templates9) {
-        return menus.sendFillCraftingGrid(recipeId, templates9);
+        return menus.sendFillCraftingGrid(null, recipeId, templates9);
+    }
+    @Override public boolean sendFillCraftingGrid(Player player, String recipeId, List<ItemStack> templates9) {
+        return menus.sendFillCraftingGrid(player, recipeId, templates9);
     }
     @Override public boolean sendCraftResult(int outputSlotIndex, boolean shift) {
-        return menus.sendCraftResult(outputSlotIndex, shift);
+        return menus.sendCraftResult(null, outputSlotIndex, shift);
+    }
+    @Override public boolean sendCraftResult(Player player, int outputSlotIndex, boolean shift) {
+        return menus.sendCraftResult(player, outputSlotIndex, shift);
     }
     @Override public boolean sendClearCraftingGrid(boolean toPlayerInventory) {
-        return menus.sendClearCraftingGrid(toPlayerInventory);
+        return menus.sendClearCraftingGrid(null, toPlayerInventory);
+    }
+    @Override public boolean sendClearCraftingGrid(Player player, boolean toPlayerInventory) {
+        return menus.sendClearCraftingGrid(player, toPlayerInventory);
     }
 }
