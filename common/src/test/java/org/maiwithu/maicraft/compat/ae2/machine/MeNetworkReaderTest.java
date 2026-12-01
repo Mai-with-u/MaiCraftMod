@@ -11,7 +11,7 @@ import java.util.UUID;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -204,15 +204,15 @@ class MeNetworkReaderTest {
     /** 空的联动读写端：读数链路碰不到终端界面。 */
     private static Ae2Compat compat() {
         return new Ae2Compat(new Ae2Terminals() {
-            @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
                 return List.of();
             }
 
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
                 return false;
             }
         }, new Ae2TerminalMenu() {
-            @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block,
+            @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block,
                     Direction side) {
                 return false;
             }

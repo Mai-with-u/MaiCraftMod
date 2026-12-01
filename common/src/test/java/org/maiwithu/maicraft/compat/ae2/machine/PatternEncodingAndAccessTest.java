@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -228,7 +228,7 @@ class PatternEncodingAndAccessTest {
         List<Long> sentIds = new ArrayList<>();
         Ae2Patterns patterns = new Ae2Patterns() {
             @Override public Set<Integer> openPatternSlots() { return Set.of(); }
-            @Override public Optional<String> patternOutput(ItemStack stack, ClientLevel level) {
+            @Override public Optional<String> patternOutput(ItemStack stack, Level level) {
                 return stack.is(Items.PAPER) ? Optional.of("minecraft:iron_ingot") : Optional.empty();
             }
         };

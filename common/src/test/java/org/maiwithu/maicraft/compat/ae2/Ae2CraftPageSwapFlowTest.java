@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -291,7 +291,7 @@ class Ae2CraftPageSwapFlowTest {
             };
         }
 
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
             return menu == terminal;
         }
 

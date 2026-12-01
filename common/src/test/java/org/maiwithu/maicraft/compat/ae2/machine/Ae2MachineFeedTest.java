@@ -17,7 +17,7 @@ import java.util.Set;
 import com.google.gson.JsonParser;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -92,18 +92,18 @@ class Ae2MachineFeedTest {
 
     /** 终端查找的空替身：压印器的测试用不到终端。 */
     private static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();
         }
 
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
             return false;
         }
     };
 
     /** 终端菜单的空替身：压印器的测试用不到终端界面。 */
     private static final Ae2TerminalMenu NO_MENU = new Ae2TerminalMenu() {
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block,
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block,
                 Direction side) {
             return false;
         }
@@ -128,7 +128,7 @@ class Ae2MachineFeedTest {
 
     /** 压印器读写端替身：固定一格报输出槽里有两件印刷硅。 */
     private static final Ae2Inscribers STUB_INSCRIBERS = new Ae2Inscribers() {
-        @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+        @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
             return at.equals(AT) ? Optional.of(List.of(new MachineState.Shown("ae2:printed_silicon", 2)))
                     : Optional.empty();
         }
@@ -196,10 +196,10 @@ class Ae2MachineFeedTest {
 
     private static Ae2MachineType inscriberWithInputs(Map<BlockPos, Ae2Inscribers.Inputs> slotsByPos) {
         Ae2Inscribers stub = new Ae2Inscribers() {
-            @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
                 return Optional.of(List.of());
             }
-            @Override public Optional<Inputs> inputs(ClientLevel level, BlockPos at) {
+            @Override public Optional<Inputs> inputs(Level level, BlockPos at) {
                 return Optional.ofNullable(slotsByPos.get(at));
             }
         };
@@ -351,10 +351,10 @@ class Ae2MachineFeedTest {
                 new MachineState.Shown("ae2:silicon", 4),
                 new MachineState.Shown("ae2:printed_silicon", 2));
         Ae2Inscribers stub = new Ae2Inscribers() {
-            @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
                 return Optional.of(List.of(new MachineState.Shown("ae2:printed_silicon", 2)));
             }
-            @Override public Optional<Slots> slots(ClientLevel level, BlockPos at) {
+            @Override public Optional<Slots> slots(Level level, BlockPos at) {
                 return at.equals(AT) ? Optional.of(synced) : Optional.empty();
             }
         };
@@ -399,10 +399,10 @@ class Ae2MachineFeedTest {
         menu.container.set(4, new ItemStack(Items.DIAMOND, 4));
 
         Ae2Inscribers stub = new Ae2Inscribers() {
-            @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
                 return Optional.of(List.of());
             }
-            @Override public Optional<Slots> slots(ClientLevel level, BlockPos at) {
+            @Override public Optional<Slots> slots(Level level, BlockPos at) {
                 return Optional.of(new Slots(
                         new MachineState.Shown("minecraft:copper_ingot", 1),
                         new MachineState.Shown("minecraft:iron_ingot", 1),
@@ -440,15 +440,15 @@ class Ae2MachineFeedTest {
         menu.container.set(0, new ItemStack(Items.IRON_INGOT, 1));
         menu.container.set(4, new ItemStack(Items.DIAMOND, 4));
         Ae2Inscribers stub = new Ae2Inscribers() {
-            @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
                 return Optional.of(List.of());
             }
-            @Override public Optional<Slots> slots(ClientLevel level, BlockPos at) {
+            @Override public Optional<Slots> slots(Level level, BlockPos at) {
                 return at.equals(AT)
                         ? Optional.of(new Slots(new MachineState.Shown("minecraft:iron_ingot", 1), null, null, null))
                         : Optional.empty();
             }
-            @Override public List<BlockPos> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<BlockPos> near(Level level, BlockPos center, int radius) {
                 return List.of(AT);
             }
         };

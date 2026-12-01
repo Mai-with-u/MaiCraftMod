@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -66,18 +66,18 @@ class Ae2PatternsTest {
 
     /** 附近没有终端。 */
     private static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();
         }
 
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
             return false;
         }
     };
 
     /** 终端界面：什么都读不到，什么都不发。 */
     private static final class NoTerminalMenu implements Ae2TerminalMenu {
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
             return false;
         }
 
@@ -93,6 +93,6 @@ class Ae2PatternsTest {
         Set<Integer> slots = Set.of();
 
         @Override public Set<Integer> openPatternSlots() { return slots; }
-        @Override public Optional<String> patternOutput(ItemStack stack, ClientLevel level) { return Optional.empty(); }
+        @Override public Optional<String> patternOutput(ItemStack stack, Level level) { return Optional.empty(); }
     }
 }

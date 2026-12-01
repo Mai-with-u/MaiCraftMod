@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -53,11 +53,11 @@ final class MachineTestFakes {
 
     static Ae2Compat compatWith(Ae2MenuSlots menuSlots, Ae2Patterns patterns, Ae2Grid grid) {
         Ae2Terminals noTerminals = new Ae2Terminals() {
-            @Override public List<Terminal> near(ClientLevel level, BlockPos center, int radius) { return List.of(); }
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) { return false; }
+            @Override public List<Terminal> near(Level level, BlockPos center, int radius) { return List.of(); }
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) { return false; }
         };
         Ae2TerminalMenu noMenu = new Ae2TerminalMenu() {
-            @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
                 return false;
             }
             @Override public Optional<Boolean> linked(AbstractContainerMenu menu) { return Optional.empty(); }
@@ -71,7 +71,7 @@ final class MachineTestFakes {
 
     static Ae2Grid emptyGrid() {
         return new Ae2Grid() {
-            @Override public Optional<GridCell> cell(ClientLevel level, BlockPos at) { return Optional.empty(); }
+            @Override public Optional<GridCell> cell(Level level, BlockPos at) { return Optional.empty(); }
             @Override public boolean partItem(String itemId) { return false; }
             @Override public boolean cableItem(String itemId) { return false; }
         };

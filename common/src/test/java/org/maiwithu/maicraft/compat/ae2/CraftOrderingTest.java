@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -36,11 +36,11 @@ class CraftOrderingTest {
 
     /** 附近没有终端的读写端：下单只用到终端界面这一头。 */
     static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();
         }
 
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
             return false;
         }
     };

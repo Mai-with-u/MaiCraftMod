@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 import com.google.gson.JsonObject;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -156,7 +156,7 @@ class Ae2FullWiringTest {
     @Test
     void 线缆格组合部件委托同时路由两路部件读数设置与改配置() {
         Ae2DeviceOps partSideOps = new Ae2DeviceOps() {
-            @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+            @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
                 return Map.of("north.priority", 5);
             }
 
@@ -182,7 +182,7 @@ class Ae2FullWiringTest {
             }
         };
         Ae2DeviceOps machineSideOps = new Ae2DeviceOps() {
-            @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+            @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
                 return Map.of("east.encode_mode", "crafting");
             }
 
@@ -309,14 +309,14 @@ class Ae2FullWiringTest {
     }
 
     private static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();
         }
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) { return false; }
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) { return false; }
     };
 
     private static final Ae2TerminalMenu NO_MENU = new Ae2TerminalMenu() {
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
             return false;
         }
         @Override public Optional<Boolean> linked(AbstractContainerMenu menu) { return Optional.empty(); }

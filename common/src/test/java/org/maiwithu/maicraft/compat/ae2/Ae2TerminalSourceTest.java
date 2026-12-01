@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -86,15 +86,15 @@ class Ae2TerminalSourceTest {
     /** 读写端的替身：附近没有终端，界面什么都读不到；这里只看联动入口交了什么。 */
     private static Ae2Compat compat() {
         return new Ae2Compat(new Ae2Terminals() {
-            @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
                 return List.of();
             }
 
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
                 return false;
             }
         }, new Ae2TerminalMenu() {
-            @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block,
+            @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block,
                     Direction side) {
                 return false;
             }
@@ -151,13 +151,13 @@ class Ae2TerminalSourceTest {
     void 附近压印器工作格占着半成品或模板时_单取来源可按容器途径报价() {
         BlockPos inscriberPos = new BlockPos(2, 64, 1);
         Ae2Inscribers inscribers = new Ae2Inscribers() {
-            @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+            @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
                 return Optional.empty();
             }
-            @Override public List<BlockPos> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<BlockPos> near(Level level, BlockPos center, int radius) {
                 return List.of(inscriberPos);
             }
-            @Override public Optional<Slots> slots(ClientLevel level, BlockPos at) {
+            @Override public Optional<Slots> slots(Level level, BlockPos at) {
                 if (!inscriberPos.equals(at)) return Optional.empty();
                 return Optional.of(new Slots(
                         new MachineState.Shown("ae2:silicon_press", 1),
@@ -167,12 +167,12 @@ class Ae2TerminalSourceTest {
             }
         };
         Ae2Compat compatWithInscriber = new Ae2Compat(new Ae2Terminals() {
-            @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
                 return List.of();
             }
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) { return false; }
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) { return false; }
         }, new Ae2TerminalMenu() {
-            @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block,
+            @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block,
                     Direction side) { return false; }
             @Override public Optional<Boolean> linked(AbstractContainerMenu menu) { return Optional.empty(); }
             @Override public Optional<List<StockEntry>> stock(AbstractContainerMenu menu) { return Optional.empty(); }

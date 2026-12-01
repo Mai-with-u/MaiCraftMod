@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -176,11 +176,11 @@ class Ae2SemanticsLayoutTest {
         List<String> sent = new ArrayList<>();
         Ae2MenuSlots slots = fakeSlots(Map.of("UPGRADE", List.of(9, 10)), sent);
         Ae2Terminals noTerminals = new Ae2Terminals() {
-            @Override public List<Terminal> near(ClientLevel level, BlockPos center, int radius) { return List.of(); }
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) { return false; }
+            @Override public List<Terminal> near(Level level, BlockPos center, int radius) { return List.of(); }
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) { return false; }
         };
         Ae2TerminalMenu noMenu = new Ae2TerminalMenu() {
-            @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
                 return false;
             }
             @Override public Optional<Boolean> linked(AbstractContainerMenu menu) { return Optional.empty(); }

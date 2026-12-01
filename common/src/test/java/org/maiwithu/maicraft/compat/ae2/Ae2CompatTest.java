@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -40,11 +40,11 @@ class Ae2CompatTest {
 
     /** 找终端的替身：总是报同一台贴墙终端。 */
     private static final Ae2Terminals ONE_TERMINAL = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of(WALL_TERMINAL);
         }
 
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
             return block.equals(WALL_TERMINAL.block()) && side == WALL_TERMINAL.side();
         }
     };
@@ -53,7 +53,7 @@ class Ae2CompatTest {
     private static final class RecordingMenu implements Ae2TerminalMenu {
         final List<String> sent = new ArrayList<>();
 
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
             return true;
         }
 
@@ -95,11 +95,11 @@ class Ae2CompatTest {
     @Test
     void 读写端的类对不上时停用并抛模组接口对不上() {
         Ae2Terminals broken = new Ae2Terminals() {
-            @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
                 throw new NoSuchMethodError("IPartHost.getPart");
             }
 
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
                 return false;
             }
         };

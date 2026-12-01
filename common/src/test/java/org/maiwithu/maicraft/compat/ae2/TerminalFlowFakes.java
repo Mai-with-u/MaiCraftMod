@@ -9,9 +9,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -295,7 +293,7 @@ final class TerminalFlowFakes {
 
         private AbstractContainerMenu pageMenu;
 
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block,
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block,
                 Direction side) {
             return menu == page() && recognized;
         }
@@ -341,7 +339,7 @@ final class TerminalFlowFakes {
             };
         }
 
-        @Override public boolean belongs(AbstractContainerMenu raw, ClientLevel level) {
+        @Override public boolean belongs(AbstractContainerMenu raw, Level level) {
             return recognized;
         }
 
@@ -362,9 +360,6 @@ final class TerminalFlowFakes {
             tick++;
         }
 
-        @Override public LocalPlayer localPlayer() { return null; }
-        @Override public ClientLevel level() { return null; }
-        @Override public ClientPacketListener connection() { return null; }
         @Override public PlayerInput input() { return null; }
         @Override public InteractionSender interactionSender() { return null; }
         @Override public MenuActions menuActions() { return null; }

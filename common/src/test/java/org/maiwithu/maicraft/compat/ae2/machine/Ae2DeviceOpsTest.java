@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -69,14 +69,14 @@ class Ae2DeviceOpsTest {
     }
 
     private static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
-        @Override public List<Ae2Terminals.Terminal> near(ClientLevel level, BlockPos center, int radius) {
+        @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();
         }
-        @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) { return false; }
+        @Override public boolean stillThere(Level level, BlockPos block, Direction side) { return false; }
     };
 
     private static final Ae2TerminalMenu NO_MENU = new Ae2TerminalMenu() {
-        @Override public boolean belongsTo(AbstractContainerMenu menu, ClientLevel level, BlockPos block, Direction side) {
+        @Override public boolean belongsTo(AbstractContainerMenu menu, Level level, BlockPos block, Direction side) {
             return false;
         }
         @Override public Optional<Boolean> linked(AbstractContainerMenu menu) { return Optional.empty(); }
@@ -120,7 +120,7 @@ class Ae2DeviceOpsTest {
     @Test
     void 设备委托接管读数投料设置与按面部件配置() {
         Ae2DeviceOps vibrationOps = new Ae2DeviceOps() {
-            @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+            @Override public Optional<MachineState> state(BlockPos pos, Level level) {
                 return Optional.of(new MachineState(MachineState.Activity.RUNNING, null, 0.5,
                         List.of(new MachineState.Shown("minecraft:coal", 4)), Map.of("power_per_tick", 20.0), ""));
             }
@@ -139,7 +139,7 @@ class Ae2DeviceOpsTest {
                 });
             }
 
-            @Override public List<MachineState.Shown> output(BlockPos pos, ClientLevel level) {
+            @Override public List<MachineState.Shown> output(BlockPos pos, Level level) {
                 return List.of(new MachineState.Shown("minecraft:bucket", 1));
             }
         };
@@ -196,10 +196,10 @@ class Ae2DeviceOpsTest {
     @Test
     void 额外读数与展示物可并入通用状态且目录保持十八种并支持增补() {
         Ae2DeviceOps extraOnly = new Ae2DeviceOps() {
-            @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+            @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
                 return Map.of("stored_item", "ae2:charged_certus_quartz_crystal");
             }
-            @Override public List<MachineState.Shown> extraShown(BlockPos pos, ClientLevel level) {
+            @Override public List<MachineState.Shown> extraShown(BlockPos pos, Level level) {
                 return List.of(new MachineState.Shown("ae2:charged_certus_quartz_crystal", 1));
             }
         };
@@ -223,7 +223,7 @@ class Ae2DeviceOpsTest {
                 new ExchangePoint(AT, Direction.NORTH, null, MeNetworkReader.KIND, ExchangePoint.Flow.BOTH, "前侧连网"),
                 new ExchangePoint(AT, Direction.SOUTH, null, MeNetworkReader.KIND, ExchangePoint.Flow.BOTH, "后侧连网"));
         Ae2DeviceOps onlyFrontBack = new Ae2DeviceOps() {
-            @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+            @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
                 return Optional.of(customPoints);
             }
         };

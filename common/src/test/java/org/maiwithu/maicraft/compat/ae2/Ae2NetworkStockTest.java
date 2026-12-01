@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.compat.ae2;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -114,7 +114,7 @@ class Ae2NetworkStockTest {
                 };
             }
 
-            @Override public boolean belongs(AbstractContainerMenu raw, ClientLevel level) {
+            @Override public boolean belongs(AbstractContainerMenu raw, Level level) {
                 return raw == menu.raw;
             }
 
@@ -262,11 +262,11 @@ class Ae2NetworkStockTest {
 
     private static Ae2Terminals emptyTerminals() {
         return new Ae2Terminals() {
-            @Override public List<Terminal> near(ClientLevel level, BlockPos center, int radius) {
+            @Override public List<Terminal> near(Level level, BlockPos center, int radius) {
                 return List.of();
             }
 
-            @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+            @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
                 return false;
             }
         };
