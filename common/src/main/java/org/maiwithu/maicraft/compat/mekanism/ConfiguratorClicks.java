@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -69,7 +69,7 @@ final class ConfiguratorClicks {
 
     private Optional<String> current(BlockPos at, SideSettings.Key key) {
         PlayerContext player = services.context().get();
-        ClientLevel level = player == null ? null : player.level();
+        Level level = player == null ? null : player.gameLevel();
         if (level == null) return Optional.empty();
         return compat.sideConfig(level, at).map(config -> config.sides().get(key.medium()))
                 .map(sides -> sides.get(key.side()));
@@ -77,8 +77,8 @@ final class ConfiguratorClicks {
 
     private boolean holding() {
         PlayerContext player = services.context().get();
-        if (player == null || player.localPlayer() == null) return false;
-        ItemStack held = player.localPlayer().getMainHandItem();
+        if (player == null || player.player() == null) return false;
+        ItemStack held = player.player().getMainHandItem();
         return !held.isEmpty() && BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(CONFIGURATOR);
     }
 
@@ -95,10 +95,10 @@ final class ConfiguratorClicks {
 
         @Override public ActionStatus tick(TickContext context) {
             PlayerContext player = context.player();
-            if (player == null || player.localPlayer() == null) {
+            if (player == null || player.player() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，调不了配置器"));
             }
-            Optional<String> mode = compat.configuratorMode(player.localPlayer().getMainHandItem());
+            Optional<String> mode = compat.configuratorMode(player.player().getMainHandItem());
             if (mode.isEmpty()) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "主手拿的不是配置器"));
             }
@@ -109,7 +109,7 @@ final class ConfiguratorClicks {
                 return ActionStatus.failed(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
                         "配置器拨了一圈也没调到 " + wanted + " 模式"));
             }
-            compat.nextConfiguratorMode();
+            compat.nextConfiguratorMode(player.player());
             presses++;
             waited = 0;
             lastSeen = mode.get();

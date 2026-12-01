@@ -16,11 +16,11 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -69,10 +69,10 @@ class MekanismCompatTest {
         Set<Integer> machineSlots = Set.of();
         final Map<String, List<Conversion>> conversions = new HashMap<>();
 
-        @Override public Optional<SideConfig> sideConfig(ClientLevel level, BlockPos at) { return Optional.empty(); }
-        @Override public Optional<FixedSides> fixedSides(ClientLevel level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<SideConfig> sideConfig(Level level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<FixedSides> fixedSides(Level level, BlockPos at) { return Optional.empty(); }
         @Override public boolean configurable(BlockState state) { return false; }
-        @Override public Optional<Transmitter> transmitter(ClientLevel level, BlockPos at) {
+        @Override public Optional<Transmitter> transmitter(Level level, BlockPos at) {
             return Optional.ofNullable(pipes.get(at));
         }
         @Override public Optional<String> configuratorMode(ItemStack stack) { return Optional.empty(); }

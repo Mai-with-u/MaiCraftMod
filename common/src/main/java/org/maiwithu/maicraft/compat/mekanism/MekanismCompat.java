@@ -8,11 +8,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -73,12 +74,12 @@ public final class MekanismCompat extends CompatModule {
     }
 
     /** 机器的侧面配置；见 {@link MekanismReads#sideConfig}。 */
-    public Optional<MekanismReads.SideConfig> sideConfig(ClientLevel level, BlockPos at) {
+    public Optional<MekanismReads.SideConfig> sideConfig(Level level, BlockPos at) {
         return call("读侧面配置", () -> reads.sideConfig(level, at));
     }
 
     /** 不能配侧面的机器（发电机）的进出面；见 {@link MekanismReads#fixedSides}。 */
-    public Optional<MekanismReads.FixedSides> fixedSides(ClientLevel level, BlockPos at) {
+    public Optional<MekanismReads.FixedSides> fixedSides(Level level, BlockPos at) {
         return call("读发电机的进出面", () -> reads.fixedSides(level, at));
     }
 
@@ -88,7 +89,7 @@ public final class MekanismCompat extends CompatModule {
     }
 
     /** 管道读数；见 {@link MekanismReads#transmitter}。 */
-    public Optional<MekanismReads.Transmitter> transmitter(ClientLevel level, BlockPos at) {
+    public Optional<MekanismReads.Transmitter> transmitter(Level level, BlockPos at) {
         return call("读管道连接", () -> reads.transmitter(level, at));
     }
 
@@ -102,9 +103,19 @@ public final class MekanismCompat extends CompatModule {
         return call("认机器界面的物品格", reads::openMachineSlots);
     }
 
+    /** 指定角色打开着的界面里真是机器物品格的格号；见 {@link MekanismReads#openMachineSlots(Player)}。 */
+    public Set<Integer> openMachineSlots(Player player) {
+        return call("认机器界面的物品格", () -> reads.openMachineSlots(player));
+    }
+
     /** 打开着的机器界面里储罐装着的化学品；见 {@link MekanismReads#openMachineChemicals}。 */
     public Optional<Map<String, Long>> openMachineChemicals(BlockPos at) {
         return call("读机器储罐里的化学品", () -> reads.openMachineChemicals(at));
+    }
+
+    /** 指定角色打开着的机器界面里储罐装着的化学品；见 {@link MekanismReads#openMachineChemicals(Player, BlockPos)}。 */
+    public Optional<Map<String, Long>> openMachineChemicals(Player player, BlockPos at) {
+        return call("读机器储罐里的化学品", () -> reads.openMachineChemicals(player, at));
     }
 
     /** 能换成这种化学品的物品；见 {@link MekanismReads#conversionsTo}。 */
@@ -112,9 +123,19 @@ public final class MekanismCompat extends CompatModule {
         return call("读化学品转化配方", () -> reads.conversionsTo(chemicalId));
     }
 
+    /** 从指定世界配方表读能换成这种化学品的物品；见 {@link MekanismReads#conversionsTo(Level, String)}。 */
+    public List<MekanismReads.Conversion> conversionsTo(Level level, String chemicalId) {
+        return call("读化学品转化配方", () -> reads.conversionsTo(level, chemicalId));
+    }
+
     /** 打开着的分拣器界面同步过来的样子；见 {@link MekanismReads#openSorter}。 */
     public Optional<MekanismReads.SorterState> openSorter(BlockPos at) {
         return call("读分拣器的规则", () -> reads.openSorter(at));
+    }
+
+    /** 指定角色打开着的分拣器界面状态；见 {@link MekanismReads#openSorter(Player, BlockPos)}。 */
+    public Optional<MekanismReads.SorterState> openSorter(Player player, BlockPos at) {
+        return call("读分拣器的规则", () -> reads.openSorter(player, at));
     }
 
     /** 按分拣器的"没规则对得上时往外送"开关；见 {@link MekanismReads#toggleSorterAutoEject}。 */
@@ -122,13 +143,28 @@ public final class MekanismCompat extends CompatModule {
         run("按分拣器的往外送开关", () -> reads.toggleSorterAutoEject(at));
     }
 
+    /** 带角色上下文按分拣器的自动弹出开关；见 {@link MekanismReads#toggleSorterAutoEject(Player, BlockPos)}。 */
+    public void toggleSorterAutoEject(Player player, BlockPos at) {
+        run("按分拣器的往外送开关", () -> reads.toggleSorterAutoEject(player, at));
+    }
+
     /** 让分拣器只认这一样物品；见 {@link MekanismReads#setSorterItemRule}。 */
     public void setSorterItemRule(BlockPos at, String itemId) {
         run("改分拣器的规则", () -> reads.setSorterItemRule(at, itemId));
     }
 
+    /** 带角色上下文让分拣器只认这一样物品；见 {@link MekanismReads#setSorterItemRule(Player, BlockPos, String)}。 */
+    public void setSorterItemRule(Player player, BlockPos at, String itemId) {
+        run("改分拣器的规则", () -> reads.setSorterItemRule(player, at, itemId));
+    }
+
     /** 把主手配置器的模式往后拨一格；见 {@link MekanismReads#nextConfiguratorMode}。 */
     public void nextConfiguratorMode() {
         run("给配置器换模式", reads::nextConfiguratorMode);
+    }
+
+    /** 带角色上下文把主手配置器模式往后拨一格；见 {@link MekanismReads#nextConfiguratorMode(Player)}。 */
+    public void nextConfiguratorMode(Player player) {
+        run("给配置器换模式", () -> reads.nextConfiguratorMode(player));
     }
 }

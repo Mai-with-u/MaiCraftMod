@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
@@ -133,7 +134,7 @@ final class SorterChange implements Action {
 
     // 等规则同步过来，记下看见的样子；已经是要的样子就关界面，冲突就带着原因关界面，不然备好要发的那一下。
     private ActionStatus read() {
-        Optional<MekanismReads.SorterState> state = compat.openSorter(at);
+        Optional<MekanismReads.SorterState> state = compat.openSorter(currentPlayer(), at);
         if (state.isEmpty()) {
             if (++waited <= SYNC_WAIT_TICKS) return ActionStatus.running();
             return closeWith(Problem.of(Problem.Kind.STUCK, "分拣器的界面开了，规则一直没同步过来"));
@@ -143,7 +144,7 @@ final class SorterChange implements Action {
             boolean wanted = value.equals("on");
             if (state.get().autoEject() == wanted) return closeWith(null);
             what = "按分拣器的\"没规则对得上时往外送\"开关";
-            send = () -> compat.toggleSorterAutoEject(at);
+            send = () -> compat.toggleSorterAutoEject(currentPlayer(), at);
             confirmation = synced(now -> now.autoEject() == wanted);
         } else {
             SorterSettings.Decision decision = SorterSettings.decide(state.get(), value);
@@ -154,7 +155,7 @@ final class SorterChange implements Action {
             }
             what = (decision == SorterSettings.Decision.ADD ? "给分拣器新建一条只认 " : "把分拣器那条规则改成只认 ")
                     + value + " 的精确规则";
-            send = () -> compat.setSorterItemRule(at, value);
+            send = () -> compat.setSorterItemRule(currentPlayer(), at, value);
             confirmation = synced(now -> SorterSettings.decide(now, value) == SorterSettings.Decision.READY);
         }
         stage = Stage.SEND;
@@ -174,7 +175,8 @@ final class SorterChange implements Action {
     private ActionStatus await(PlayerContext player) {
         if (!pending.terminal()) pending = player.menuActions().poll(player, pending);
         if (!pending.terminal()) return ActionStatus.running();
-        compat.openSorter(at).ifPresent(state -> seen.put(at, state));
+        compat.openSorter(player == null ? currentPlayer() : player.player(), at)
+                .ifPresent(state -> seen.put(at, state));
         if (pending.status() == PendingMenuAction.Status.CONFIRMED_APPLIED) return closeWith(null);
         return closeWith(Problem.of(Problem.Kind.STUCK, what + "之后没等到服务器同步回新的样子：" + pending.detail()));
     }
@@ -201,8 +203,14 @@ final class SorterChange implements Action {
 
     // 按开着的这台分拣器同步过来的样子核对：对上了算生效，还是老样子就接着等。
     private MenuConfirmation synced(Predicate<MekanismReads.SorterState> done) {
-        return (context, ignored) -> compat.openSorter(at).filter(done).isPresent()
+        return (context, ignored) -> compat.openSorter(context == null ? currentPlayer() : context.player(), at)
+                .filter(done).isPresent()
                 ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+    }
+
+    private Player currentPlayer() {
+        PlayerContext context = services.context().get();
+        return context == null ? null : context.player();
     }
 
     @Override public void pause() {

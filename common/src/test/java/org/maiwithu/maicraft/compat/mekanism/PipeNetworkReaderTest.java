@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.serverlink.ClientRequest;
+import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -136,6 +137,34 @@ class PipeNetworkReaderTest {
         NetworkSummary empty = PipeNetworkReader.PipeStocks.of("fluid@1,2,3", "fluid", reply, counted(6, 2));
         assertEquals("管道里是空的", empty.note());
         assertEquals(6_000L, empty.readings().get("fluid_max"));
+    }
+
+    @Test
+    void 接上进程内直通只读入口后零网络往返即可读回权威管网存量() {
+        DirectServerReads direct = new DirectServerReads(
+                MekanismCompat.NETWORK_OPERATION::equals,
+                (op, body) -> {
+                    JsonObject reply = new JsonObject();
+                    reply.addProperty("found", true);
+                    reply.addProperty("medium", "energy");
+                    reply.addProperty("pipes", 12);
+                    reply.addProperty("machines", 3);
+                    reply.addProperty("energy_stored", 48_000);
+                    reply.addProperty("energy_max", 96_000);
+                    return reply;
+                },
+                () -> 200L);
+        PipeNetworkReader reader = new PipeNetworkReader("energy",
+                new MekanismCompat(new MekanismCompatTest.StubReads()), services(direct), () -> 1_000_000L);
+
+        // 首次询问当场同步结算并缓存，紧接着查询是否仍在等待即可立刻收回最新读数。
+        reader.withStock(ENERGY_NET, new BlockPos(1, 64, 1), counted(2, 1));
+        assertFalse(reader.summaryPending(ENERGY_NET));
+        NetworkSummary summary = reader.withStock(ENERGY_NET, new BlockPos(1, 64, 1), counted(2, 1));
+        assertTrue(summary.readable());
+        assertEquals(48_000L, summary.readings().get("energy_stored"));
+        assertEquals(12L, summary.readings().get("pipes"));
+        assertEquals("", summary.note());
     }
 
     private static Map<String, Object> counted(long pipes, long machines) {

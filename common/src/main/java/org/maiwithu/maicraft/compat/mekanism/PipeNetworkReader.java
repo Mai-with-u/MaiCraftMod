@@ -16,11 +16,11 @@ import java.util.function.LongSupplier;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -80,7 +80,7 @@ final class PipeNetworkReader implements NetworkReader {
     }
 
     @Override public Optional<String> membership(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return Optional.empty();
         Function<BlockPos, Optional<MekanismReads.Transmitter>> pipeAt = cell -> compat.transmitter(level, cell)
                 .filter(pipe -> pipe.media().contains(medium));
@@ -97,9 +97,9 @@ final class PipeNetworkReader implements NetworkReader {
         return Optional.empty();
     }
 
-    // 先在客户端沿管道数出这一片有几段管道、连着几台机器，再配上服务端答的存量。
+    // 先在当前世界沿管道数出这一片有几段管道、连着几台机器，再配上服务端答的存量。
     @Override public NetworkSummary summary(String networkId) {
-        ClientLevel level = level();
+        Level level = level();
         BlockPos start = startOf(networkId);
         if (level == null || start == null) return NetworkSummary.unreadable(networkId, "读不到这张管网");
         Function<BlockPos, Optional<MekanismReads.Transmitter>> pipeAt = cell -> compat.transmitter(level, cell)
@@ -222,9 +222,9 @@ final class PipeNetworkReader implements NetworkReader {
         }
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 
     /** 把服务端的回答翻成管网汇总，纯函数。 */

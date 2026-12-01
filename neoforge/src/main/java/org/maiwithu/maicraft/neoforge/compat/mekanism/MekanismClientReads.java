@@ -9,13 +9,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import mekanism.api.RelativeSide;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalTank;
 import mekanism.api.recipes.ItemStackToChemicalRecipe;
+import mekanism.api.security.IBlockSecurityUtils;
 import mekanism.common.block.attribute.Attribute;
 import mekanism.common.block.attribute.AttributeSideConfig;
 import mekanism.common.content.transporter.SorterFilter;
@@ -25,10 +28,12 @@ import mekanism.common.inventory.container.slot.IVirtualSlot;
 import mekanism.common.inventory.container.slot.InventoryContainerSlot;
 import mekanism.common.inventory.container.tile.MekanismTileContainer;
 import mekanism.common.item.ItemConfigurator;
+import mekanism.common.item.interfaces.IModeItem;
+import mekanism.common.item.interfaces.IModeItem.DisplayChange;
 import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.network.PacketUtils;
-import mekanism.common.network.to_server.PacketGuiInteract.GuiInteraction;
 import mekanism.common.network.to_server.PacketGuiInteract;
+import mekanism.common.network.to_server.PacketGuiInteract.GuiInteraction;
 import mekanism.common.network.to_server.PacketModeChange;
 import mekanism.common.network.to_server.filter.PacketEditFilter;
 import mekanism.common.network.to_server.filter.PacketNewFilter;
@@ -40,33 +45,54 @@ import mekanism.common.tile.component.config.DataType;
 import mekanism.common.tile.interfaces.ISideConfiguration;
 import mekanism.common.tile.transmitter.TileEntityTransmitter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.compat.mekanism.MekanismReads;
-import org.maiwithu.maicraft.compat.mekanism.MekanismReads.SorterRule;
-import org.maiwithu.maicraft.compat.mekanism.MekanismReads.SorterState;
 
 /**
- * 读通用机械的读写端（客户端）：侧面配置从机器的配置组件读（Mekanism 随同步包下发，按相对朝向存，这里换成世界方向）；
- * 管道往哪几面连着管道、连着机器是同步给客户端画连接用的两个位图；配置器的模式在物品上。
- * 换模式发的是按换模式键时 Mekanism 自己发的那个包。只翻译，不判断。
+ * 通用机械的双端读写端：侧面配置、固定进出面、管道连接与化学品转化配方均直接按 {@link Level} 读取；
+ * 涉及角色当前打开界面与写操作（换配置器模式、开关分拣器自动弹出、修改分拣器过滤规则）时，
+ * 服务端角色直接经 Mekanism 公开服务端 API 校验距离与权限后执行权威修改，客户端角色仍按原网络包发送。
  */
 public final class MekanismClientReads implements MekanismReads {
 
-    @Override public Optional<SideConfig> sideConfig(ClientLevel level, BlockPos at) {
-        if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof ISideConfiguration machine)) {
+    private final Supplier<Player> playerSupplier;
+    private final Supplier<Level> levelSupplier;
+
+    /** 客户端默认构造：经惰性内部类取当前本地玩家与客户端世界，服务端模式不触发该内部类加载。 */
+    public MekanismClientReads() {
+        this(ClientOnly::player, ClientOnly::level);
+    }
+
+    /** 双端/服务端构造：由外部供给当前角色实体，世界从该角色读取，避免触碰任何客户端单例。 */
+    public MekanismClientReads(Supplier<Player> playerSupplier) {
+        this(playerSupplier, () -> {
+            Player current = playerSupplier.get();
+            return current == null ? null : current.level();
+        });
+    }
+
+    /** 显式分别供给角色与世界的构造。 */
+    public MekanismClientReads(Supplier<Player> playerSupplier, Supplier<Level> levelSupplier) {
+        this.playerSupplier = Objects.requireNonNull(playerSupplier, "playerSupplier");
+        this.levelSupplier = Objects.requireNonNull(levelSupplier, "levelSupplier");
+    }
+
+    @Override public Optional<SideConfig> sideConfig(Level level, BlockPos at) {
+        if (level == null || !level.isLoaded(at) || !(level.getBlockEntity(at) instanceof ISideConfiguration machine)) {
             return Optional.empty();
         }
         Direction facing = machine.getDirection();
@@ -89,9 +115,9 @@ public final class MekanismClientReads implements MekanismReads {
         return Optional.of(new SideConfig(facing, sides, choices));
     }
 
-    // 不能配侧面的机器（发电机）：按面问它的物品格、储罐、电量容器挂在哪几面，模组按朝向写死，客户端的方块实体上就有。
-    @Override public Optional<FixedSides> fixedSides(ClientLevel level, BlockPos at) {
-        if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof TileEntityMekanism tile)
+    // 不能配侧面的机器（发电机）：按面问它的物品格、储罐、电量容器挂在哪几面，模组按朝向写死，双端方块实体上都有。
+    @Override public Optional<FixedSides> fixedSides(Level level, BlockPos at) {
+        if (level == null || !level.isLoaded(at) || !(level.getBlockEntity(at) instanceof TileEntityMekanism tile)
                 || tile instanceof ISideConfiguration) {
             return Optional.empty();
         }
@@ -109,8 +135,8 @@ public final class MekanismClientReads implements MekanismReads {
         return Attribute.has(state, AttributeSideConfig.class);
     }
 
-    @Override public Optional<MekanismReads.Transmitter> transmitter(ClientLevel level, BlockPos at) {
-        if (!level.isLoaded(at)) return Optional.empty();
+    @Override public Optional<Transmitter> transmitter(Level level, BlockPos at) {
+        if (level == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof TileEntityTransmitter tile)) return Optional.empty();
         var transmitter = tile.getTransmitter();
@@ -118,7 +144,7 @@ public final class MekanismClientReads implements MekanismReads {
         for (TransmissionType type : transmitter.getSupportedTransmissionTypes()) {
             media.add(type.name().toLowerCase(Locale.ROOT));
         }
-        return Optional.of(new MekanismReads.Transmitter(media,
+        return Optional.of(new Transmitter(media,
                 sidesOf(transmitter.currentTransmitterConnections),
                 sidesOf(transmitter.getAcceptorCache().currentAcceptorConnections)));
     }
@@ -138,14 +164,30 @@ public final class MekanismClientReads implements MekanismReads {
     }
 
     @Override public void nextConfiguratorMode() {
+        nextConfiguratorMode(playerSupplier.get());
+    }
+
+    @Override public void nextConfiguratorMode(Player player) {
+        // 服务端角色直接走 IModeItem 权威切换主手模式并同步背包物品；客户端仍发模式切换包。
+        if (player instanceof ServerPlayer serverPlayer) {
+            ItemStack stack = serverPlayer.getItemBySlot(EquipmentSlot.MAINHAND);
+            if (!stack.isEmpty() && stack.getItem() instanceof IModeItem modeItem) {
+                modeItem.changeMode(serverPlayer, stack, 1, DisplayChange.MAIN_HAND);
+            }
+            return;
+        }
         PacketUtils.sendToServer(new PacketModeChange(EquipmentSlot.MAINHAND, false));
     }
 
-    // 打开着的界面里逐格看：背后是 Mekanism 机器物品格、又不是虚拟格、不是只看不存的格，才算真机器格。
     @Override public Set<Integer> openMachineSlots() {
-        LocalPlayer player = Minecraft.getInstance().player;
+        return openMachineSlots(playerSupplier.get());
+    }
+
+    // 打开着的界面里逐格看：背后是 Mekanism 机器物品格、又不是虚拟格、不是只看不存的格，才算真机器格。
+    @Override public Set<Integer> openMachineSlots(Player player) {
         if (player == null) return Set.of();
         AbstractContainerMenu menu = player.containerMenu;
+        if (menu == null) return Set.of();
         Set<Integer> found = new LinkedHashSet<>();
         for (int index = 0; index < menu.slots.size(); index++) {
             if (menu.slots.get(index) instanceof InventoryContainerSlot slot && !(slot instanceof IVirtualSlot)
@@ -157,10 +199,15 @@ public final class MekanismClientReads implements MekanismReads {
         return Set.copyOf(found);
     }
 
-    // 开着的是这台机器的界面才读：储罐里的量是界面同步过来的，同种化学品的几个储罐合在一起算。
     @Override public Optional<Map<String, Long>> openMachineChemicals(BlockPos at) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) return Optional.empty();
+        return openMachineChemicals(playerSupplier.get(), at);
+    }
+
+    // 开着的是这台机器的界面才读：同种化学品的几个储罐合在一起算。
+    @Override public Optional<Map<String, Long>> openMachineChemicals(Player player, BlockPos at) {
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) {
+            return Optional.empty();
+        }
         TileEntityMekanism tile = container.getTileEntity();
         if (tile == null || !tile.getBlockPos().equals(at)) return Optional.empty();
         Map<String, Long> held = new LinkedHashMap<>();
@@ -171,9 +218,12 @@ public final class MekanismClientReads implements MekanismReads {
         return Optional.of(held);
     }
 
-    // 化学品转化配方随配方表同步到客户端：产出是这种化学品的，每样能放进去的物品按"一件换多少"列出来。
     @Override public List<Conversion> conversionsTo(String chemicalId) {
-        ClientLevel level = Minecraft.getInstance().level;
+        return conversionsTo(levelSupplier.get(), chemicalId);
+    }
+
+    // 化学品转化配方从当前世界配方表读取：产出是这种化学品的，每样能放进去的物品按"一件换多少"列出来。
+    @Override public List<Conversion> conversionsTo(Level level, String chemicalId) {
         if (level == null) return List.of();
         List<Conversion> found = new ArrayList<>();
         for (RecipeHolder<ItemStackToChemicalRecipe> holder
@@ -191,9 +241,13 @@ public final class MekanismClientReads implements MekanismReads {
         return List.copyOf(found);
     }
 
-    // 开着的是这台分拣器的界面才读：规则与开关是界面同步过来的，逐条看是不是精确的单物品规则。
     @Override public Optional<SorterState> openSorter(BlockPos at) {
-        return openSorterTile(at).map(sorter -> {
+        return openSorter(playerSupplier.get(), at);
+    }
+
+    // 开着的是这台分拣器的界面才读：逐条看是不是精确的单物品规则。
+    @Override public Optional<SorterState> openSorter(Player player, BlockPos at) {
+        return openSorterTile(player, at).map(sorter -> {
             List<SorterRule> rules = new ArrayList<>();
             for (SorterFilter<?> filter : sorter.getFilterManager().getFilters()) {
                 if (filter instanceof SorterItemStackFilter item) {
@@ -211,13 +265,29 @@ public final class MekanismClientReads implements MekanismReads {
     }
 
     @Override public void toggleSorterAutoEject(BlockPos at) {
-        if (openSorterTile(at).isEmpty()) return;
+        toggleSorterAutoEject(playerSupplier.get(), at);
+    }
+
+    @Override public void toggleSorterAutoEject(Player player, BlockPos at) {
+        Optional<TileEntityLogisticalSorter> sorter = openSorterTile(player, at);
+        if (sorter.isEmpty()) return;
+        // 服务端角色校验交互距离与机器安全权限后直接切换自动弹出并落盘；客户端发界面交互包。
+        if (player instanceof ServerPlayer serverPlayer) {
+            if (canModifyOnServer(serverPlayer, at, sorter.get())) {
+                sorter.get().toggleAutoEject();
+            }
+            return;
+        }
         PacketUtils.sendToServer(new PacketGuiInteract(GuiInteraction.AUTO_EJECT_BUTTON, at));
     }
 
-    // 没有规则就新建一条精确的；只有一条同物品规则就把它改成精确的；别的样子不发，冲突由调用方先判。
     @Override public void setSorterItemRule(BlockPos at, String itemId) {
-        Optional<TileEntityLogisticalSorter> sorter = openSorterTile(at);
+        setSorterItemRule(playerSupplier.get(), at, itemId);
+    }
+
+    // 没有规则就新建一条精确的；只有一条同物品规则就把它改成精确的；别的样子不改，冲突由调用方先判。
+    @Override public void setSorterItemRule(Player player, BlockPos at, String itemId) {
+        Optional<TileEntityLogisticalSorter> sorter = openSorterTile(player, at);
         ResourceLocation id = ResourceLocation.tryParse(itemId);
         if (sorter.isEmpty() || id == null) return;
         Optional<Item> item = BuiltInRegistries.ITEM.getOptional(id);
@@ -225,6 +295,16 @@ public final class MekanismClientReads implements MekanismReads {
         SorterItemStackFilter wanted = new SorterItemStackFilter();
         wanted.setItemStack(new ItemStack(item.get()));
         List<SorterFilter<?>> filters = new ArrayList<>(sorter.get().getFilterManager().getFilters());
+        if (player instanceof ServerPlayer serverPlayer) {
+            if (!canModifyOnServer(serverPlayer, at, sorter.get())) return;
+            if (filters.isEmpty()) {
+                sorter.get().getFilterManager().tryAddFilter(wanted, true);
+            } else if (filters.size() == 1 && filters.getFirst() instanceof SorterItemStackFilter old
+                    && old.getItemStack().is(item.get())) {
+                sorter.get().getFilterManager().tryEditFilter(old, wanted);
+            }
+            return;
+        }
         if (filters.isEmpty()) {
             PacketUtils.sendToServer(new PacketNewFilter(at, wanted));
         } else if (filters.size() == 1 && filters.getFirst() instanceof SorterItemStackFilter old
@@ -233,10 +313,28 @@ public final class MekanismClientReads implements MekanismReads {
         }
     }
 
-    private static Optional<TileEntityLogisticalSorter> openSorterTile(BlockPos at) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) return Optional.empty();
+    // 服务端权威修改前复核角色交互距离与通用机械安全权限，避免越距或越权改动他人机器。
+    private static boolean canModifyOnServer(ServerPlayer player, BlockPos at, TileEntityMekanism tile) {
+        return player.canInteractWithBlock(at, 1.0)
+                && IBlockSecurityUtils.INSTANCE.canAccess(player, player.level(), at, tile);
+    }
+
+    private static Optional<TileEntityLogisticalSorter> openSorterTile(Player player, BlockPos at) {
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) {
+            return Optional.empty();
+        }
         return container.getTileEntity() instanceof TileEntityLogisticalSorter sorter && sorter.getBlockPos().equals(at)
                 ? Optional.of(sorter) : Optional.empty();
+    }
+
+    /** 隔离客户端单例访问的惰性内部类：纯服务端环境不加载该内部类。 */
+    private static final class ClientOnly {
+        private static Player player() {
+            return Minecraft.getInstance().player;
+        }
+
+        private static Level level() {
+            return Minecraft.getInstance().level;
+        }
     }
 }

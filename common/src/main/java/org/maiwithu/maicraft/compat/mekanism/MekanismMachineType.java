@@ -11,10 +11,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
@@ -80,7 +81,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return List.of();
         Optional<MekanismReads.Transmitter> pipe = compat.transmitter(level, at);
         if (pipe.isPresent()) return pipePoints(pipe.get(), at);
@@ -108,7 +109,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     }
 
     @Override public MachineState state(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到机器");
         Optional<MekanismReads.Transmitter> pipe = compat.transmitter(level, at);
         if (pipe.isPresent()) {
@@ -135,7 +136,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     }
 
     // 发电机看得见的只有朝向与出电的那几面；在不在发电、存了多少电、燃料剩多少只在界面里。
-    private MachineState generatorState(ClientLevel level, BlockPos at) {
+    private MachineState generatorState(Level level, BlockPos at) {
         Optional<MekanismReads.FixedSides> fixed = compat.fixedSides(level, at);
         if (fixed.isEmpty()) return MachineState.unknown("这一格读不到 Mekanism 发电机（没加载，或已经不是它）");
         Map<String, Object> readings = new LinkedHashMap<>();
@@ -149,12 +150,12 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
 
     // 侧面配置随同步包下发，随时读得到；分拣器的规则与开关只在开着界面时同步，读的是上次打开时看见的。
     @Override public List<MachineSetting> settings(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return List.of();
         List<MachineSetting> settings = new ArrayList<>(compat.sideConfig(level, at).map(SideSettings::of)
                 .orElse(List.of()));
         if (sorter()) {
-            compat.openSorter(at).ifPresent(state -> sorterSeen.put(at.immutable(), state));
+            compat.openSorter(player(), at).ifPresent(state -> sorterSeen.put(at.immutable(), state));
             settings.addAll(SorterSettings.of(Optional.ofNullable(sorterSeen.get(at))));
         }
         return settings;
@@ -180,7 +181,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 投料：走过去点开机器的界面，把料从背包搬进去，机器自己把它放进收它的格；发电机的燃料也这样投进燃料格。
     // 能量立方、管道、太阳能这类不加工也不烧燃料的不收料。
     @Override public Optional<Action> feed(BlockPos at, FeedPlan.Entry item, Permissions permissions) {
-        ClientLevel level = level();
+        Level level = level();
         boolean takesFeed = kind.role() == MachineRole.PROCESSING || kind.fuel().kind() == FuelUse.Kind.FUEL;
         if (level == null || !takesFeed) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).toString();
@@ -188,7 +189,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         ChemicalConversions.Plan conversion = conversionFeeds.remove(new ConversionAt(at.immutable(), item.item()));
         MenuFeed.TopUp topUp = conversion == null ? null : (asked, notes) -> {
             ChemicalConversions.Deduction deduction = ChemicalConversions.deduct(conversion.chemicalId(),
-                    conversion.perItem(), asked, compat.openMachineChemicals(at));
+                    conversion.perItem(), asked, compat.openMachineChemicals(player(), at));
             if (!deduction.note().isEmpty()) notes.add(deduction.note());
             return deduction.skip();
         };
@@ -200,12 +201,15 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 身上带够的先用；记下这一样，投的时候扣掉机器里已有的。查看器把化学品列成"别的东西"，挨个试能不能换。
     @Override public Optional<IngredientFeed> ingredientFeed(BlockPos at, ShownIngredient ingredient, long amount) {
         if (kind.role() != MachineRole.PROCESSING) return Optional.empty();
+        Level level = level();
         Map<String, Integer> carried = new HashMap<>();
         for (BackpackStack stack : services.backpack().stacks()) carried.merge(stack.itemId(), stack.count(), Integer::sum);
         for (ShownStack option : ingredient.options()) {
             if (option.kind() != ShownStack.Kind.OTHER) continue;
+            List<MekanismReads.Conversion> conversions = level == null
+                    ? compat.conversionsTo(option.id()) : compat.conversionsTo(level, option.id());
             Optional<ChemicalConversions.Plan> plan = ChemicalConversions.plan(option.id(),
-                    compat.conversionsTo(option.id()), carried, amount);
+                    conversions, carried, amount);
             if (plan.isEmpty()) continue;
             conversionFeeds.put(new ConversionAt(at.immutable(), plan.get().itemId()), plan.get());
             return Optional.of(new IngredientFeed(plan.get().itemId(), plan.get().count(),
@@ -232,8 +236,13 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         return Optional.empty();
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
+    }
+
+    private Player player() {
+        PlayerContext current = services.context().get();
+        return current == null ? null : current.player();
     }
 }

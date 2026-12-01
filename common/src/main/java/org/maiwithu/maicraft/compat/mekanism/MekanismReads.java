@@ -8,21 +8,22 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 读通用机械（Mekanism）的模组读写接缝：机器每一面的侧面配置（哪种介质、进还是出），管道往哪几面连着别的管道、
- * 往哪几面连着机器，手里配置器现在是什么模式；还有一下写：像按换模式键那样把手里配置器的模式往后拨一格。
- * 侧面配置与管道连接都是 Mekanism 同步给客户端画出来的。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
+ * 读通用机械（Mekanism）的模组读写接缝（双端通用）：机器每一面的侧面配置（哪种介质、进还是出），管道往哪几面连着别的管道、
+ * 往哪几面连着机器，手里配置器现在是什么模式；还有写操作：切换主手配置器模式、开关分拣器自动弹出与配置分拣规则。
+ * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
  */
 public interface MekanismReads {
 
     /** 这一格机器的侧面配置；不是能配侧面的 Mekanism 机器、没加载给空。 */
-    Optional<SideConfig> sideConfig(ClientLevel level, BlockPos at);
+    Optional<SideConfig> sideConfig(Level level, BlockPos at);
 
     /** 这种方块是不是能配侧面的 Mekanism 机器。 */
     boolean configurable(BlockState state);
@@ -31,10 +32,10 @@ public interface MekanismReads {
      * 不能配侧面的 Mekanism 机器（发电机这类）每种介质从哪几面进出：模组按朝向写死的那几面，例如发电机只从正面出电、
      * 太阳能发电机从底面出电。能配侧面的机器、管道、没加载、不是 Mekanism 的方块给空。
      */
-    Optional<FixedSides> fixedSides(ClientLevel level, BlockPos at);
+    Optional<FixedSides> fixedSides(Level level, BlockPos at);
 
     /** 这一格管道的读数；不是 Mekanism 的管道（线缆、管道、导管）、没加载给空。 */
-    Optional<Transmitter> transmitter(ClientLevel level, BlockPos at);
+    Optional<Transmitter> transmitter(Level level, BlockPos at);
 
     /** 这件物品是配置器时它现在的模式（configurate_items、configurate_energy……）；不是配置器给空。 */
     Optional<String> configuratorMode(ItemStack stack);
@@ -42,11 +43,21 @@ public interface MekanismReads {
     /** 把主手配置器的模式往后拨一格，和按一下换模式键一样；服务器改好后物品上的模式跟着变。 */
     void nextConfiguratorMode();
 
+    /** 带角色上下文把主手配置器模式往后拨一格：服务端角色直接修改并同步，客户端发包请求服务端切换。 */
+    default void nextConfiguratorMode(Player player) {
+        nextConfiguratorMode();
+    }
+
     /**
      * 此刻打开着的界面里，背后真是 Mekanism 机器物品格的那些格号（输入、输出、电池、附加格）；
      * 升级、配方显示这类虚拟格与只看不存的格不算。没打开界面或不是 Mekanism 的界面给空集。
      */
     Set<Integer> openMachineSlots();
+
+    /** 读取指定角色当前打开着的 Mekanism 机器界面里真实的机器物品格格号。 */
+    default Set<Integer> openMachineSlots(Player player) {
+        return openMachineSlots();
+    }
 
     /**
      * 此刻打开着的界面是 at 这台机器的界面时，机器储罐里每种化学品（灌注物也是化学品）有多少；
@@ -54,11 +65,21 @@ public interface MekanismReads {
      */
     Optional<Map<String, Long>> openMachineChemicals(BlockPos at);
 
+    /** 读取指定角色当前打开着的 at 机器界面里储罐装载的化学品数量。 */
+    default Optional<Map<String, Long>> openMachineChemicals(Player player, BlockPos at) {
+        return openMachineChemicals(at);
+    }
+
     /**
      * 哪些物品能在机器的附加格里换成这种化学品、一件换多少：通用机械的化学品转化配方（煤换碳、红石换红石灌注物），
-     * 读的是同步到客户端的配方表。没有能换它的物品给空表。
+     * 读的是配方表。没有能换它的物品给空表。
      */
     List<Conversion> conversionsTo(String chemicalId);
+
+    /** 从指定世界配方表读取能转化成该化学品的物品清单。 */
+    default List<Conversion> conversionsTo(Level level, String chemicalId) {
+        return conversionsTo(chemicalId);
+    }
 
     /** 一样能换化学品的物品：物品 ID、一件换多少。 */
     record Conversion(String itemId, long amount) {
@@ -73,14 +94,29 @@ public interface MekanismReads {
      */
     Optional<SorterState> openSorter(BlockPos at);
 
+    /** 读取指定角色当前打开着的 at 物流分拣器状态。 */
+    default Optional<SorterState> openSorter(Player player, BlockPos at) {
+        return openSorter(at);
+    }
+
     /** 在打开着的 at 这台分拣器界面上按一下"没规则对得上时往外送"的开关（Mekanism 自己的界面交互包）。 */
     void toggleSorterAutoEject(BlockPos at);
+
+    /** 带角色上下文切换分拣器的自动弹出开关：服务端角色校验距离与权限后直接改，客户端发界面交互包。 */
+    default void toggleSorterAutoEject(Player player, BlockPos at) {
+        toggleSorterAutoEject(at);
+    }
 
     /**
      * 让打开着的 at 这台分拣器只认这一样物品：没有规则时新建一条精确的单物品规则，
      * 只有一条同物品规则时把它改成精确的（Mekanism 自己的新建、修改规则包）；别的情况什么都不发。
      */
     void setSorterItemRule(BlockPos at, String itemId);
+
+    /** 带角色上下文配置分拣器的单物品精确过滤规则：服务端角色直接操作过滤器表，客户端发过滤规则包。 */
+    default void setSorterItemRule(Player player, BlockPos at, String itemId) {
+        setSorterItemRule(at, itemId);
+    }
 
     /** 分拣器界面里的样子：没规则对得上时往不往外送，每条规则按界面里的顺序。 */
     record SorterState(boolean autoEject, List<SorterRule> rules) {
