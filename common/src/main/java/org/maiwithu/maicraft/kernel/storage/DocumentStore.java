@@ -8,8 +8,13 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.UnaryOperator;
@@ -39,6 +44,34 @@ public final class DocumentStore {
         OverBudget() { super("document_exceeds_budget"); }
     }
 
+    /** 增量同步读出的一条文档或删除墓碑：附带在权威库中的严格单调递增版本号。 */
+    public record SyncEntry(String scope, String identity, String key, long revision, boolean deleted, String payload) {
+        public SyncEntry {
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(identity, "identity");
+            Objects.requireNonNull(key, "key");
+        }
+    }
+
+    /** 一次批量原子写入或删除的文档变更项。 */
+    public record SyncMutation(String scope, String identity, String key, boolean deleted, String payload) {
+        public SyncMutation {
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(identity, "identity");
+            Objects.requireNonNull(key, "key");
+            if (!deleted && payload == null) throw new IllegalArgumentException("非删除变更必须携带正文");
+        }
+    }
+
+    /** 外部附属库（如独立图纸库）编入统一同步版本号时的变更元数据。 */
+    public record ExternalRevision(String scope, String identity, String key, boolean deleted) {
+        public ExternalRevision {
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(identity, "identity");
+            Objects.requireNonNull(key, "key");
+        }
+    }
+
     /** 读取一个文档；库文件还不存在时按"没有"返回，而不是报错。 */
     public String read(String scope, String identity, String key, int limit) throws IOException {
         if (Files.notExists(file)) return null;
@@ -50,13 +83,23 @@ public final class DocumentStore {
     public boolean write(String scope, String identity, String key, String json, boolean onlyIfAbsent) throws IOException {
         Files.createDirectories(file.getParent());
         String conflict = onlyIfAbsent ? "DO NOTHING" : "DO UPDATE SET payload=excluded.payload";
-        try (var connection = open(); var statement = connection.prepareStatement("INSERT INTO documents VALUES(?,?,?,?) "
-                + "ON CONFLICT(scope,identity_key,document_key) " + conflict)) {
-            bind(statement, scope, identity, key, json);
-            // 单条语句走 SQLite 自动提交，方法返回时数据已经落盘。
-            boolean changed = statement.executeUpdate() != 0;
-            if (changed) bumpScopeVersion(scope);
-            return changed;
+        try (var connection = open(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                boolean changed;
+                try (var statement = connection.prepareStatement("INSERT INTO documents VALUES(?,?,?,?) "
+                        + "ON CONFLICT(scope,identity_key,document_key) " + conflict)) {
+                    bind(statement, scope, identity, key, json);
+                    changed = statement.executeUpdate() != 0;
+                }
+                if (changed) recordRevision(connection, scope, identity, key, false);
+                transaction.execute("COMMIT");
+                if (changed) bumpScopeVersion(scope);
+                return changed;
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(transaction, failure);
+                throw failure;
+            }
         } catch (SQLException failure) { throw new IOException("document_write_failed", failure); }
     }
 
@@ -102,11 +145,12 @@ public final class DocumentStore {
                     bind(statement, scope, identity, key, next);
                     statement.executeUpdate();
                 }
+                recordRevision(connection, scope, identity, key, false);
                 transaction.execute("COMMIT");
                 bumpScopeVersion(scope);
                 return next;
             } catch (SQLException | IOException | RuntimeException failure) {
-                try { transaction.execute("ROLLBACK"); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                rollbackQuietly(transaction, failure);
                 throw failure;
             }
         } catch (SQLException failure) { throw new IOException("document_update_failed", failure); }
@@ -128,30 +172,139 @@ public final class DocumentStore {
                     try (var result = check.executeQuery()) { taken = result.next(); }
                 }
                 if (!taken) {
+                    List<String[]> movedRows = listIdentityRows(connection, from);
                     try (var statement = connection.prepareStatement(
                             "UPDATE documents SET identity_key=? WHERE identity_key=?")) {
                         statement.setString(1, to); statement.setString(2, from);
                         moved = statement.executeUpdate();
+                    }
+                    // 身份改挂后同步刷新旧身份墓碑与新身份版本号，保证增量同步与底层文档保持一致。
+                    for (String[] row : movedRows) {
+                        recordRevision(connection, row[0], from, row[1], true);
+                        recordRevision(connection, row[0], to, row[1], false);
                     }
                 }
                 transaction.execute("COMMIT");
                 if (moved > 0) globalVersion.incrementAndGet();
                 return moved;
             } catch (SQLException | RuntimeException failure) {
-                try { transaction.execute("ROLLBACK"); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                rollbackQuietly(transaction, failure);
                 throw failure;
             }
         } catch (SQLException failure) { throw new IOException("document_move_failed", failure); }
     }
 
-    /** 删除一个文档；库里其他文档不受影响。 */
+    /** 删除一个文档；库里其他文档不受影响。真正删除已有文档时记一条删除墓碑并递增版本号。 */
     public void delete(String scope, String identity, String key) throws IOException {
         if (Files.notExists(file)) return;
-        try (var connection = open(); var statement = connection.prepareStatement(
-                "DELETE FROM documents WHERE scope=? AND identity_key=? AND document_key=?")) {
-            statement.setString(1, scope); statement.setString(2, identity); statement.setString(3, key);
-            if (statement.executeUpdate() > 0) bumpScopeVersion(scope);
+        try (var connection = open(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                boolean deleted;
+                try (var statement = connection.prepareStatement(
+                        "DELETE FROM documents WHERE scope=? AND identity_key=? AND document_key=?")) {
+                    statement.setString(1, scope); statement.setString(2, identity); statement.setString(3, key);
+                    deleted = statement.executeUpdate() > 0;
+                }
+                if (deleted) recordRevision(connection, scope, identity, key, true);
+                transaction.execute("COMMIT");
+                if (deleted) bumpScopeVersion(scope);
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(transaction, failure);
+                throw failure;
+            }
         } catch (SQLException failure) { throw new IOException("document_delete_failed", failure); }
+    }
+
+    /** 当前文档库持久化同步版本号：每次真实写入、更新或删除严格单调递增；库不存在时为 0。 */
+    public long currentRevision() throws IOException {
+        if (Files.notExists(file)) return 0L;
+        try (var connection = open()) {
+            return readCurrentRevision(connection);
+        } catch (SQLException failure) { throw new IOException("document_revision_read_failed", failure); }
+    }
+
+    /**
+     * 读取指定身份与作用域集合下的同步文档条目：
+     * {@code sinceRevision <= 0} 返回当前全部存活文档；{@code sinceRevision > 0} 返回版本号大于该值的变更与删除墓碑。
+     * 条目按版本号、作用域、身份与键升序排列，便于确定性分页。
+     */
+    public List<SyncEntry> changesSince(long sinceRevision, Collection<String> identities,
+                                        Collection<String> scopes, int payloadLimit) throws IOException {
+        if (Files.notExists(file) || identities == null || identities.isEmpty() || scopes == null || scopes.isEmpty()) {
+            return List.of();
+        }
+        List<String> identityList = List.copyOf(new LinkedHashSet<>(identities));
+        List<String> scopeList = List.copyOf(new LinkedHashSet<>(scopes));
+        try (var connection = open()) {
+            return queryChanges(connection, sinceRevision, identityList, scopeList, payloadLimit);
+        } catch (SQLException failure) { throw new IOException("document_sync_read_failed", failure); }
+    }
+
+    /**
+     * 在单个写锁事务内原子应用一批文档变更（写入或删除墓碑），递增同步版本号并返回提交后的最新版本号。
+     * 任一非删除条目超过字节预算时整批回滚并抛出 {@link OverBudget}。
+     */
+    public long applyMutations(List<SyncMutation> mutations, int payloadLimit) throws IOException {
+        Objects.requireNonNull(mutations, "mutations");
+        if (mutations.isEmpty()) return currentRevision();
+        Files.createDirectories(file.getParent());
+        Set<String> touchedScopes = new LinkedHashSet<>();
+        try (var connection = open(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                long latest = applyMutationsInTransaction(connection, mutations, payloadLimit, touchedScopes);
+                transaction.execute("COMMIT");
+                touchedScopes.forEach(this::bumpScopeVersion);
+                return latest;
+            } catch (SQLException | IOException | RuntimeException failure) {
+                rollbackQuietly(transaction, failure);
+                throw failure;
+            }
+        } catch (SQLException failure) { throw new IOException("document_batch_write_failed", failure); }
+    }
+
+    /** 读取附属库已并入统一版本号的同步游标；库不存在或从未记录时返回 0。 */
+    public long syncCursor(String cursorName) throws IOException {
+        Objects.requireNonNull(cursorName, "cursorName");
+        if (Files.notExists(file)) return 0L;
+        try (var connection = open(); var statement = connection.prepareStatement(
+                "SELECT value FROM document_sync_cursors WHERE name=?")) {
+            statement.setString(1, cursorName);
+            try (var result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0L;
+            }
+        } catch (SQLException failure) { throw new IOException("document_cursor_read_failed", failure); }
+    }
+
+    /**
+     * 把外部附属库（例如独立图纸库）的新增或删除元数据原子编入本库的统一严格单调递增版本号并推进游标，
+     * 避免跨库各自编号导致单一 {@code since_revision} 漏同步。
+     */
+    public long recordExternalRevisions(String cursorName, long newCursorValue,
+                                        List<ExternalRevision> entries) throws IOException {
+        Objects.requireNonNull(cursorName, "cursorName");
+        Objects.requireNonNull(entries, "entries");
+        if (entries.isEmpty()) return currentRevision();
+        Files.createDirectories(file.getParent());
+        try (var connection = open(); var transaction = connection.createStatement()) {
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                long currentCursor = readSyncCursor(connection, cursorName);
+                long latest = readCurrentRevision(connection);
+                if (newCursorValue > currentCursor) {
+                    for (ExternalRevision entry : entries) {
+                        latest = recordRevision(connection, entry.scope(), entry.identity(), entry.key(), entry.deleted());
+                    }
+                    writeSyncCursor(connection, cursorName, newCursorValue);
+                }
+                transaction.execute("COMMIT");
+                return latest;
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(transaction, failure);
+                throw failure;
+            }
+        } catch (SQLException failure) { throw new IOException("document_external_revision_failed", failure); }
     }
 
     /** 指定范围当前在本实例下的写入版本号：无写入时保持不变，供调用方跳过重复开库轮询。 */
@@ -208,7 +361,11 @@ public final class DocumentStore {
             try (var result = statement.executeQuery("SELECT user_version, application_id FROM pragma_user_version, pragma_application_id")) {
                 result.next(); version = result.getInt(1); application = result.getInt(2);
             }
-            if (version == FORMAT_VERSION && application == APPLICATION_ID) return;
+            if (version == FORMAT_VERSION && application == APPLICATION_ID) {
+                // 100% 兼容既有老库：保持 APPLICATION_ID 与 FORMAT_VERSION 不变，仅在缺同步版本表时懒升级并回填。
+                if (!hasRevisionTables(statement)) ensureRevisionTablesInTransaction(connection, statement);
+                return;
+            }
             if (version != 0 || application != 0) throw new IOException("unsupported_document_database");
             // 两个地方可能同时首次保存：先取得写锁，再核对一遍并建同一套表。
             statement.execute("BEGIN IMMEDIATE");
@@ -222,17 +379,211 @@ public final class DocumentStore {
                     statement.execute("CREATE TABLE documents (scope TEXT NOT NULL, identity_key TEXT NOT NULL, "
                             + "document_key TEXT NOT NULL, payload TEXT NOT NULL, "
                             + "PRIMARY KEY(scope,identity_key,document_key)) WITHOUT ROWID");
+                    createRevisionSchema(statement);
                     statement.execute("PRAGMA application_id=" + APPLICATION_ID);
                     statement.execute("PRAGMA user_version=" + FORMAT_VERSION);
                 } else {
                     try (var result = statement.executeQuery("PRAGMA application_id")) { result.next(); application = result.getInt(1); }
                     if (version != FORMAT_VERSION || application != APPLICATION_ID) throw new IOException("unsupported_document_database");
+                    if (!hasRevisionTables(statement)) {
+                        createRevisionSchema(statement);
+                        backfillLegacyRevisions(connection);
+                    }
                 }
                 statement.execute("COMMIT");
             } catch (SQLException | IOException failure) {
-                try { statement.execute("ROLLBACK"); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                rollbackQuietly(statement, failure);
                 throw failure;
             }
         }
+    }
+
+    private static boolean hasRevisionTables(Statement statement) throws SQLException {
+        try (var result = statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE type='table' "
+                + "AND name IN ('document_revisions','document_revision_seq','document_sync_cursors')")) {
+            return result.next() && result.getInt(1) == 3;
+        }
+    }
+
+    private static void ensureRevisionTablesInTransaction(Connection connection, Statement statement) throws SQLException {
+        statement.execute("BEGIN IMMEDIATE");
+        try {
+            if (!hasRevisionTables(statement)) {
+                createRevisionSchema(statement);
+                backfillLegacyRevisions(connection);
+            }
+            statement.execute("COMMIT");
+        } catch (SQLException | RuntimeException failure) {
+            rollbackQuietly(statement, failure);
+            throw failure;
+        }
+    }
+
+    private static void createRevisionSchema(Statement statement) throws SQLException {
+        statement.execute("CREATE TABLE IF NOT EXISTS document_revision_seq ("
+                + "id INTEGER PRIMARY KEY CHECK (id = 1), current_revision INTEGER NOT NULL)");
+        statement.execute("INSERT OR IGNORE INTO document_revision_seq(id, current_revision) VALUES (1, 0)");
+        statement.execute("CREATE TABLE IF NOT EXISTS document_revisions ("
+                + "scope TEXT NOT NULL, identity_key TEXT NOT NULL, document_key TEXT NOT NULL, "
+                + "revision INTEGER NOT NULL, deleted INTEGER NOT NULL, "
+                + "PRIMARY KEY(scope, identity_key, document_key)) WITHOUT ROWID");
+        statement.execute("CREATE INDEX IF NOT EXISTS idx_document_revisions_rev ON document_revisions(revision)");
+        statement.execute("CREATE TABLE IF NOT EXISTS document_sync_cursors ("
+                + "name TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID");
+    }
+
+    // 旧库首次打开时为已有文档补录连续版本号，确保全量拉取与后续增量同步能看见升级前的数据。
+    private static void backfillLegacyRevisions(Connection connection) throws SQLException {
+        List<String[]> existing = new ArrayList<>();
+        try (var query = connection.prepareStatement(
+                "SELECT d.scope, d.identity_key, d.document_key FROM documents d "
+                        + "LEFT JOIN document_revisions r ON r.scope=d.scope AND r.identity_key=d.identity_key "
+                        + "AND r.document_key=d.document_key WHERE r.scope IS NULL "
+                        + "ORDER BY d.scope, d.identity_key, d.document_key");
+             var result = query.executeQuery()) {
+            while (result.next()) {
+                existing.add(new String[]{result.getString(1), result.getString(2), result.getString(3)});
+            }
+        }
+        for (String[] row : existing) {
+            recordRevision(connection, row[0], row[1], row[2], false);
+        }
+    }
+
+    private static long recordRevision(Connection connection, String scope, String identity,
+                                       String key, boolean deleted) throws SQLException {
+        long next = readCurrentRevision(connection) + 1L;
+        try (var bump = connection.prepareStatement("UPDATE document_revision_seq SET current_revision=? WHERE id=1")) {
+            bump.setLong(1, next);
+            bump.executeUpdate();
+        }
+        try (var upsert = connection.prepareStatement(
+                "INSERT INTO document_revisions(scope, identity_key, document_key, revision, deleted) VALUES(?,?,?,?,?) "
+                        + "ON CONFLICT(scope, identity_key, document_key) "
+                        + "DO UPDATE SET revision=excluded.revision, deleted=excluded.deleted")) {
+            upsert.setString(1, scope);
+            upsert.setString(2, identity);
+            upsert.setString(3, key);
+            upsert.setLong(4, next);
+            upsert.setInt(5, deleted ? 1 : 0);
+            upsert.executeUpdate();
+        }
+        return next;
+    }
+
+    private static long readCurrentRevision(Connection connection) throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT current_revision FROM document_revision_seq WHERE id=1");
+             var result = statement.executeQuery()) {
+            return result.next() ? result.getLong(1) : 0L;
+        }
+    }
+
+    private static long readSyncCursor(Connection connection, String cursorName) throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT value FROM document_sync_cursors WHERE name=?")) {
+            statement.setString(1, cursorName);
+            try (var result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0L;
+            }
+        }
+    }
+
+    private static void writeSyncCursor(Connection connection, String cursorName, long value) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "INSERT INTO document_sync_cursors(name, value) VALUES(?,?) "
+                        + "ON CONFLICT(name) DO UPDATE SET value=excluded.value")) {
+            statement.setString(1, cursorName);
+            statement.setLong(2, value);
+            statement.executeUpdate();
+        }
+    }
+
+    private static List<String[]> listIdentityRows(Connection connection, String identity) throws SQLException {
+        List<String[]> rows = new ArrayList<>();
+        try (var query = connection.prepareStatement(
+                "SELECT scope, document_key FROM documents WHERE identity_key=? ORDER BY scope, document_key")) {
+            query.setString(1, identity);
+            try (var result = query.executeQuery()) {
+                while (result.next()) rows.add(new String[]{result.getString(1), result.getString(2)});
+            }
+        }
+        return rows;
+    }
+
+    private static long applyMutationsInTransaction(Connection connection, List<SyncMutation> mutations,
+                                                    int payloadLimit, Set<String> touchedScopes)
+            throws SQLException, IOException {
+        long latest = readCurrentRevision(connection);
+        for (SyncMutation mutation : mutations) {
+            if (mutation.deleted()) {
+                try (var delete = connection.prepareStatement(
+                        "DELETE FROM documents WHERE scope=? AND identity_key=? AND document_key=?")) {
+                    delete.setString(1, mutation.scope());
+                    delete.setString(2, mutation.identity());
+                    delete.setString(3, mutation.key());
+                    delete.executeUpdate();
+                }
+                latest = recordRevision(connection, mutation.scope(), mutation.identity(), mutation.key(), true);
+            } else {
+                if (mutation.payload().getBytes(StandardCharsets.UTF_8).length > payloadLimit) throw new OverBudget();
+                try (var upsert = connection.prepareStatement("INSERT INTO documents VALUES(?,?,?,?) "
+                        + "ON CONFLICT(scope,identity_key,document_key) DO UPDATE SET payload=excluded.payload")) {
+                    bind(upsert, mutation.scope(), mutation.identity(), mutation.key(), mutation.payload());
+                    upsert.executeUpdate();
+                }
+                latest = recordRevision(connection, mutation.scope(), mutation.identity(), mutation.key(), false);
+            }
+            touchedScopes.add(mutation.scope());
+        }
+        return latest;
+    }
+
+    private static List<SyncEntry> queryChanges(Connection connection, long sinceRevision,
+                                                List<String> identities, List<String> scopes,
+                                                int payloadLimit) throws SQLException, IOException {
+        StringBuilder sql = new StringBuilder("SELECT r.scope, r.identity_key, r.document_key, r.revision, r.deleted, "
+                + "CASE WHEN r.deleted=1 THEN 0 ELSE length(CAST(d.payload AS BLOB)) END, "
+                + "CASE WHEN r.deleted=1 THEN NULL WHEN length(CAST(d.payload AS BLOB))<=? THEN d.payload END "
+                + "FROM document_revisions r LEFT JOIN documents d "
+                + "ON d.scope=r.scope AND d.identity_key=r.identity_key AND d.document_key=r.document_key "
+                + "WHERE r.identity_key IN (").append(placeholders(identities.size()))
+                .append(") AND r.scope IN (").append(placeholders(scopes.size())).append(")");
+        if (sinceRevision <= 0L) {
+            sql.append(" AND r.deleted=0");
+        } else {
+            sql.append(" AND r.revision>?");
+        }
+        sql.append(" ORDER BY r.revision ASC, r.scope ASC, r.identity_key ASC, r.document_key ASC");
+        List<SyncEntry> entries = new ArrayList<>();
+        try (var statement = connection.prepareStatement(sql.toString())) {
+            int index = 1;
+            statement.setInt(index++, payloadLimit);
+            for (String identity : identities) statement.setString(index++, identity);
+            for (String scope : scopes) statement.setString(index++, scope);
+            if (sinceRevision > 0L) statement.setLong(index, sinceRevision);
+            try (var result = statement.executeQuery()) {
+                while (result.next()) {
+                    boolean deleted = result.getInt(5) != 0;
+                    long byteLength = result.getLong(6);
+                    if (!deleted && byteLength > payloadLimit) throw new OverBudget();
+                    entries.add(new SyncEntry(result.getString(1), result.getString(2), result.getString(3),
+                            result.getLong(4), deleted, deleted ? null : result.getString(7)));
+                }
+            }
+        }
+        return List.copyOf(entries);
+    }
+
+    private static String placeholders(int count) {
+        StringBuilder out = new StringBuilder(count * 2 - 1);
+        for (int i = 0; i < count; i++) {
+            if (i > 0) out.append(',');
+            out.append('?');
+        }
+        return out.toString();
+    }
+
+    private static void rollbackQuietly(Statement transaction, Throwable failure) {
+        try { transaction.execute("ROLLBACK"); }
+        catch (SQLException rollback) { failure.addSuppressed(rollback); }
     }
 }

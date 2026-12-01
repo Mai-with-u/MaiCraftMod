@@ -23,7 +23,8 @@ import org.slf4j.LoggerFactory;
 public final class StoredReservations implements ReservedItems.Storage {
 
     private static final Logger LOG = LoggerFactory.getLogger(StoredReservations.class);
-    static final String SCOPE = "reserved-items";
+    /** 文档库里的范围名：预留清单都存这个范围下，与世界记忆和档案互不覆盖。 */
+    public static final String SCOPE = "reserved-items";
     private static final String KEY = "reservations";
     private static final int LIMIT = 64 * 1024;
 

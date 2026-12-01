@@ -79,6 +79,11 @@ public final class ReservedItems implements ItemsToKeep {
     /** 进世界：换成这个世界存着的那一份。 */
     public void attach(Storage storage) {
         this.storage = Objects.requireNonNull(storage, "storage");
+        reload();
+    }
+
+    /** 从当前挂接的存储重新读入预留清单：服务端角色唤醒或客户端同步权威库后立刻刷新内存，不触发写回。 */
+    public void reload() {
         Map<String, Reservation> loaded = new LinkedHashMap<>();
         for (Reservation reservation : storage.load()) loaded.put(reservation.item(), reservation);
         reservations = loaded.isEmpty() ? Map.of() : loaded;

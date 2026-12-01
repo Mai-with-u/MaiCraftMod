@@ -48,9 +48,10 @@ import org.slf4j.LoggerFactory;
 public final class PainfulBlocks implements DamageObserver {
 
     private static final Logger LOG = LoggerFactory.getLogger(PainfulBlocks.class);
-    static final String SCOPE = "painful-blocks";
+    /** 文档库里的范围名：吃过亏的方块记录都存这个范围下。 */
+    public static final String SCOPE = "painful-blocks";
     /** 不分世界：身体的经验跟着角色走。 */
-    private static final String IDENTITY = "body";
+    public static final String IDENTITY = "body";
     private static final String KEY = "blocks";
     private static final int LIMIT = 64 * 1024;
     /** 嫌疑要疼这么多次才记。 */
@@ -102,6 +103,14 @@ public final class PainfulBlocks implements DamageObserver {
     /** 记下的方块 ID。 */
     public List<String> blocks() {
         return List.copyOf(learned.keySet());
+    }
+
+    /** 从文档库重新读入吃过亏的方块名单并刷新寻路避让表，清空未落盘的嫌疑计数。 */
+    public void reload() {
+        learned.clear();
+        suspects.clear();
+        load();
+        install();
     }
 
     // 身体碰着的每一格：方块、是不是脚下的地面、是不是本来就不算、整格实心、可替换。

@@ -4,6 +4,9 @@ package org.maiwithu.maicraft.ability.design.api;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
@@ -19,13 +22,20 @@ import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 public final class DesignStore {
 
     public static final String FILE_NAME = "designs.sqlite";
-    private static final String SCOPE = "design";
-    private static final String INSTANCE = "instance";
+    /** 文档库里的范围名：建筑设计图纸都存这个范围下。 */
+    public static final String SCOPE = "design";
+    /** 图纸在文档库中的固定身份键：按实例/存档共享，不按世界编号拆分。 */
+    public static final String INSTANCE = "instance";
 
     private final DocumentStore documents;
 
     public DesignStore(Path file) {
-        documents = new DocumentStore(file);
+        this(new DocumentStore(file));
+    }
+
+    /** 直接基于已有文档库实例构造设计存储，便于与服务端权威同步共用同一份文档库。 */
+    public DesignStore(DocumentStore documents) {
+        this.documents = Objects.requireNonNull(documents, "documents");
     }
 
     /** 实例配置目录下的库文件位置。 */
@@ -59,6 +69,62 @@ public final class DesignStore {
         } catch (IOException failure) {
             throw new IllegalStateException("图纸读不出来：" + failure.getMessage(), failure);
         }
+    }
+
+    /** 列出库里已保存的全部图纸编号（按字典序）；库尚未建立时返回空表。 */
+    public List<String> listIds() {
+        try {
+            return documents.keys(SCOPE, INSTANCE);
+        } catch (IOException failure) {
+            throw new IllegalStateException("图纸清单读不出来：" + failure.getMessage(), failure);
+        }
+    }
+
+    /** 导出指定图纸的原始存档正文，供双端同步传输；库里没有时返回空。 */
+    public Optional<String> exportRaw(String id) {
+        checkId(id);
+        try {
+            return Optional.ofNullable(documents.read(SCOPE, INSTANCE, id, DesignLimits.MAX_DRAWING_BYTES));
+        } catch (DocumentStore.OverBudget exceeded) {
+            throw new IllegalArgumentException("图纸超过字节上限：" + id, exceeded);
+        } catch (IOException failure) {
+            throw new IllegalStateException("图纸读不出来：" + failure.getMessage(), failure);
+        }
+    }
+
+    /**
+     * 导入一条同步来的图纸原文：先核对编号、大小与结构合法性，确认无损坏后再原子落盘。
+     * 同编号图纸幂等覆盖，确保双端同步后与权威库保持一致。
+     */
+    public BuildingDesign importRaw(String id, String rawJson) {
+        checkId(id);
+        Objects.requireNonNull(rawJson, "rawJson");
+        if (rawJson.getBytes(StandardCharsets.UTF_8).length > DesignLimits.MAX_DRAWING_BYTES) {
+            throw new IllegalArgumentException("图纸超过字节上限 " + DesignLimits.MAX_DRAWING_BYTES);
+        }
+        BuildingDesign design = decode(id, rawJson);
+        DesignCompiler.validate(design.drawing());
+        try {
+            documents.write(SCOPE, INSTANCE, id, rawJson, false);
+        } catch (IOException failure) {
+            throw new IllegalStateException("图纸同步写入失败：" + failure.getMessage(), failure);
+        }
+        return design;
+    }
+
+    /** 按同步删除墓碑移除指定图纸；原本不存在时静默忽略。 */
+    public void remove(String id) {
+        checkId(id);
+        try {
+            documents.delete(SCOPE, INSTANCE, id);
+        } catch (IOException failure) {
+            throw new IllegalStateException("图纸删除失败：" + failure.getMessage(), failure);
+        }
+    }
+
+    /** 当前设计库文档范围在本实例下的写入版本号，供同步器感知新增写入。 */
+    public long scopeVersion() {
+        return documents.scopeVersion(SCOPE);
     }
 
     private BuildingDesign save(JsonObject drawing, String parent) {

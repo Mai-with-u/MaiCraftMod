@@ -109,6 +109,22 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     }
 
     /**
+     * 清空内存脏标并重新从文档库读入整册世界记忆与查询索引：
+     * 供服务端角色重新唤醒或客户端合入权威同步后立刻看到最新地标、箱子与档案引用，不误触变更监听器。
+     */
+    public void reload() {
+        book = null;
+        indexedBook = null;
+        spotIndex.clear();
+        siteIndex.clear();
+        dirty = false;
+        lastFlushNanos = System.nanoTime();
+        MemoryBook fresh = readBook();
+        dirty = false;
+        ensureIndex(fresh);
+    }
+
+    /**
      * 记下一个亲眼看到的容器：看见这里有只箱子，但没打开过。
      * 内容保持"没确认过"，不凭外观猜里面有什么。
      */

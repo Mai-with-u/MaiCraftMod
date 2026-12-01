@@ -6,10 +6,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sqlite.JDBC;
+import org.sqlite.SQLiteConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -127,6 +131,115 @@ class DocumentStoreTest {
         assertEquals(1, store.moveIdentity(identity("world-a"), identity("world-b")));
         assertEquals(alphaInitial + 3L, store.scopeVersion("alpha"));
         assertEquals(betaBeforeMove + 1L, store.scopeVersion("beta"));
+    }
+
+    @Test
+    void revisionsAdvanceMonotonicallyWithTombstonesAndWorldIsolation(@TempDir Path temp) throws IOException {
+        var store = new DocumentStore(temp.resolve("state.sqlite"));
+        String worldA = identity("world-a");
+        String worldB = identity("world-b");
+        assertEquals(0L, store.currentRevision());
+
+        // 写入、更新、删除都会严格递增版本号；世界 A 与世界 B 按身份隔离。
+        store.write("world-memory", worldA, "memory", "{\"a\":1}", false);
+        long rev1 = store.currentRevision();
+        assertEquals(1L, rev1);
+
+        store.write("world-memory", worldB, "memory", "{\"b\":1}", false);
+        long rev2 = store.currentRevision();
+        assertEquals(2L, rev2);
+
+        store.write("reserved-items", worldA, "reservations", "{\"r\":1}", false);
+        long rev3 = store.currentRevision();
+        assertEquals(3L, rev3);
+
+        store.delete("reserved-items", worldA, "reservations");
+        long rev4 = store.currentRevision();
+        assertEquals(4L, rev4);
+
+        // 全量读取（sinceRevision <= 0）只返回存活文档，不含已删除墓碑，且不泄露 worldB。
+        List<DocumentStore.SyncEntry> fullA = store.changesSince(
+                0L, List.of(worldA), List.of("world-memory", "reserved-items"), LIMIT);
+        assertEquals(1, fullA.size());
+        assertEquals("world-memory", fullA.getFirst().scope());
+        assertFalse(fullA.getFirst().deleted());
+        assertEquals("{\"a\":1}", fullA.getFirst().payload());
+
+        // 增量读取（sinceRevision > 0）返回之后的删除墓碑，便于另一端同步删除。
+        List<DocumentStore.SyncEntry> deltaA = store.changesSince(
+                rev1, List.of(worldA), List.of("world-memory", "reserved-items"), LIMIT);
+        assertEquals(1, deltaA.size());
+        assertEquals("reserved-items", deltaA.getFirst().scope());
+        assertTrue(deltaA.getFirst().deleted());
+        assertEquals(rev4, deltaA.getFirst().revision());
+        assertNull(deltaA.getFirst().payload());
+
+        // 批量原子写入：任一条超预算时整批回滚，版本号与内容保持不变。
+        String huge = "z".repeat(LIMIT + 1);
+        assertThrows(DocumentStore.OverBudget.class, () -> store.applyMutations(List.of(
+                new DocumentStore.SyncMutation("world-memory", worldA, "memory", false, "{\"a\":2}"),
+                new DocumentStore.SyncMutation("world-memory", worldA, "huge", false, huge)), LIMIT));
+        assertEquals(rev4, store.currentRevision());
+        assertEquals("{\"a\":1}", store.read("world-memory", worldA, "memory", LIMIT));
+
+        // 合法批量写入原子落盘并返回最新版本号。
+        long rev6 = store.applyMutations(List.of(
+                new DocumentStore.SyncMutation("world-memory", worldA, "memory", false, "{\"a\":3}"),
+                new DocumentStore.SyncMutation("painful-blocks", "body", "blocks", false, "{\"blocks\":[]}")), LIMIT);
+        assertEquals(rev4 + 2L, rev6);
+        assertEquals("{\"a\":3}", store.read("world-memory", worldA, "memory", LIMIT));
+    }
+
+    @Test
+    void legacyDatabaseWithoutRevisionTablesUpgradesCompatibly(@TempDir Path temp) throws Exception {
+        Path dbFile = temp.resolve("state.sqlite");
+        String worldA = identity("legacy-world");
+        // 按旧版库结构仅建 documents 表并写入 APPLICATION_ID 与 FORMAT_VERSION=1，不含同步版本表。
+        var config = new SQLiteConfig();
+        try (Connection connection = JDBC.createConnection("jdbc:sqlite:" + dbFile, config.toProperties());
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE documents (scope TEXT NOT NULL, identity_key TEXT NOT NULL, "
+                    + "document_key TEXT NOT NULL, payload TEXT NOT NULL, "
+                    + "PRIMARY KEY(scope,identity_key,document_key)) WITHOUT ROWID");
+            statement.execute("INSERT INTO documents VALUES('world-memory','" + worldA + "','memory','{\"legacy\":true}')");
+            statement.execute("PRAGMA application_id=" + 0x4d414932);
+            statement.execute("PRAGMA user_version=1");
+        }
+
+        // 用新版 DocumentStore 打开老库：原有数据可读，自动补齐同步版本且不改库头。
+        var store = new DocumentStore(dbFile);
+        assertEquals("{\"legacy\":true}", store.read("world-memory", worldA, "memory", LIMIT));
+        assertEquals(1L, store.currentRevision());
+        List<DocumentStore.SyncEntry> full = store.changesSince(0L, List.of(worldA), List.of("world-memory"), LIMIT);
+        assertEquals(1, full.size());
+        assertEquals("{\"legacy\":true}", full.getFirst().payload());
+
+        store.write("world-memory", worldA, "memory", "{\"legacy\":false}", false);
+        assertEquals(2L, store.currentRevision());
+
+        // 核对库文件头 APPLICATION_ID 与 user_version 保持原值，确保 100% 向后兼容。
+        try (Connection connection = JDBC.createConnection("jdbc:sqlite:" + dbFile, config.toProperties());
+             Statement statement = connection.createStatement();
+             var result = statement.executeQuery("SELECT user_version, application_id FROM pragma_user_version, pragma_application_id")) {
+            assertTrue(result.next());
+            assertEquals(1, result.getInt(1));
+            assertEquals(0x4d414932, result.getInt(2));
+        }
+    }
+
+    @Test
+    void externalRevisionsAdvanceUnifiedCursorIdempotently(@TempDir Path temp) throws IOException {
+        var store = new DocumentStore(temp.resolve("state.sqlite"));
+        assertEquals(0L, store.syncCursor("designs"));
+        long rev1 = store.recordExternalRevisions("designs", 3L, List.of(
+                new DocumentStore.ExternalRevision("design", "instance", "id-1", false)));
+        assertEquals(1L, rev1);
+        assertEquals(3L, store.syncCursor("designs"));
+
+        // 同游标重复编入保持幂等，不空转版本号。
+        long revSame = store.recordExternalRevisions("designs", 3L, List.of(
+                new DocumentStore.ExternalRevision("design", "instance", "id-1", false)));
+        assertEquals(1L, revSame);
     }
 
     /** 测试里直接用明文算出世界身份键，行为与世界身份判别用的一致。 */

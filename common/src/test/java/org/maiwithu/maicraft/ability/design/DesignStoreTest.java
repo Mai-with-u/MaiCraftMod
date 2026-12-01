@@ -11,6 +11,8 @@ import static org.maiwithu.maicraft.ability.design.DesignSamples.mesh;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 
 import com.google.gson.JsonObject;
 import net.minecraft.SharedConstants;
@@ -62,5 +64,27 @@ class DesignStoreTest {
         assertEquals(first.drawing(), store.load(first.id()).drawing(), "失败的修改不留痕迹");
         assertThrows(IllegalArgumentException.class, () -> store.load("not-a-uuid"));
         assertThrows(IllegalArgumentException.class, () -> store.load("00000000-0000-0000-0000-000000000000"));
+    }
+
+    @Test
+    void 列出图纸编号并支持同步导出导入与按墓碑移除() throws Exception {
+        Path dir = Files.createTempDirectory("design-sync-");
+        var source = new DesignStore(dir.resolve("source.sqlite"));
+        var target = new DesignStore(dir.resolve("target.sqlite"));
+        assertEquals(List.of(), source.listIds(), "空库列出空清单");
+
+        BuildingDesign created = source.create(drawing(mesh("Wall", "cube", new double[]{.5, .5, .5}, new int[]{1, 1, 1}, "Body")));
+        assertEquals(List.of(created.id()), source.listIds());
+        String raw = source.exportRaw(created.id()).orElseThrow();
+
+        BuildingDesign imported = target.importRaw(created.id(), raw);
+        assertEquals(created.id(), imported.id());
+        assertEquals(created.drawing(), target.load(created.id()).drawing());
+        assertTrue(target.scopeVersion() > 0L);
+
+        // 按删除墓碑移除后，目标库不再包含该图纸。
+        target.remove(created.id());
+        assertEquals(Optional.empty(), target.exportRaw(created.id()));
+        assertEquals(List.of(), target.listIds());
     }
 }

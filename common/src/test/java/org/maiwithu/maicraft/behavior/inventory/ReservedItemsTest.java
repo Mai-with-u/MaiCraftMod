@@ -172,4 +172,28 @@ class ReservedItemsTest {
         assertArrayEquals(new int[] {0, 0}, used);
         assertEquals(10, guarded.keep("minecraft:oak_planks"));
     }
+
+    @Test
+    void 重载从挂接存储读回最新预留且不反向覆盖存储() {
+        int[] saveCalls = {0};
+        List<ReservedItems.Reservation> backing = new ArrayList<>(List.of(keep("minecraft:iron_ingot", 12)));
+        ReservedItems.Storage storage = new ReservedItems.Storage() {
+            @Override public List<ReservedItems.Reservation> load() { return List.copyOf(backing); }
+            @Override public void save(List<ReservedItems.Reservation> reservations) {
+                saveCalls[0]++;
+                backing.clear();
+                backing.addAll(reservations);
+            }
+        };
+        reserved.attach(storage);
+        assertEquals(12, reserved.keep("minecraft:iron_ingot"));
+
+        // 模拟另一端更新权威库中的预留后重载，只更新内存缓存，不反向写回存储。
+        backing.clear();
+        backing.add(keep("minecraft:diamond", 4));
+        reserved.reload();
+        assertEquals(0, saveCalls[0], "reload 不应写回存储");
+        assertEquals(0, reserved.keep("minecraft:iron_ingot"));
+        assertEquals(4, reserved.keep("minecraft:diamond"));
+    }
 }

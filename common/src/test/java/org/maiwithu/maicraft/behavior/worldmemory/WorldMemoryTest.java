@@ -333,6 +333,35 @@ class WorldMemoryTest {
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, third).isPresent());
     }
 
+    @Test
+    void 重载从文档库读入最新记忆_清空未落盘脏标且不误触变更监听(@TempDir Path temp) {
+        DocumentStore store = store(temp);
+        String worldKey = "a".repeat(64);
+        WorldMemory local = new WorldMemory(store, worldKey);
+        WorldMemory remote = new WorldMemory(store, worldKey);
+        List<String> notifications = new ArrayList<>();
+        local.setChangeListener((kind, name, summary) -> notifications.add(kind + ":" + name));
+
+        // 本地记录一条尚未落盘的脏观察，随后模拟远端权威库写入新地标与已开箱子。
+        local.rememberContainerSeen(CHEST, "minecraft:chest", NOW);
+        remote.remember("新基地", FAR_CHEST);
+        remote.rememberContainerOpened(FAR_CHEST, "minecraft:barrel", List.of("minecraft:diamond"), NOW.plusSeconds(10));
+        remote.flush();
+
+        // 重载后：清空未落盘脏标、读入远端最新内容并重建索引，不触发变更监听器。
+        local.reload();
+        assertTrue(notifications.isEmpty(), "reload 不得误触 changeListener");
+        assertEquals(Optional.of(FAR_CHEST), local.place("新基地"));
+        assertFalse(local.recordAt(MemoryKind.CONTAINER, CHEST).isPresent(), "未落盘脏记录应被清空");
+        assertEquals(List.of("minecraft:diamond"),
+                local.recordAt(MemoryKind.CONTAINER, FAR_CHEST).orElseThrow().contents());
+
+        // reload 之后调用 flush 不应再把旧脏内容写回文档库。
+        long versionAfterReload = store.scopeVersion(WorldMemory.SCOPE);
+        local.flush();
+        assertEquals(versionAfterReload, store.scopeVersion(WorldMemory.SCOPE));
+    }
+
     private WorldMemory memory(Path temp) {
         return new WorldMemory(store(temp), "a".repeat(64));
     }
