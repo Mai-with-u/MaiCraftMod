@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
@@ -227,12 +228,12 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
                                                     IntSupplier containerIdReader) {
         return InteractionConfirmation.requiringBlockAcknowledgement(
                 InteractionConfirmation.expiresAsNotApplied(ctx -> {
-                    int liveContainer = ctx != null && ctx.localPlayer() != null
-                            ? ctx.localPlayer().containerMenu.containerId : containerIdReader.getAsInt();
+                    int liveContainer = ctx != null && ctx.player() != null
+                            ? ctx.player().containerMenu.containerId : containerIdReader.getAsInt();
                     if (liveContainer != beforeContainerId) {
                         return InteractionConfirmation.Verdict.DIVERGED;
                     }
-                    String held = ctx != null && ctx.localPlayer() != null
+                    String held = ctx != null && ctx.player() != null
                             ? mainHandId(ctx) : mainHandReader.get();
                     return EMPTY_BUCKET_ID.equals(held)
                             ? InteractionConfirmation.Verdict.APPLIED
@@ -246,12 +247,12 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
                                                      IntSupplier containerIdReader) {
         return InteractionConfirmation.requiringBlockAcknowledgement(
                 InteractionConfirmation.expiresAsNotApplied(ctx -> {
-                    int liveContainer = ctx != null && ctx.localPlayer() != null
-                            ? ctx.localPlayer().containerMenu.containerId : containerIdReader.getAsInt();
+                    int liveContainer = ctx != null && ctx.player() != null
+                            ? ctx.player().containerMenu.containerId : containerIdReader.getAsInt();
                     if (liveContainer != beforeContainerId) {
                         return InteractionConfirmation.Verdict.DIVERGED;
                     }
-                    String held = ctx != null && ctx.localPlayer() != null
+                    String held = ctx != null && ctx.player() != null
                             ? mainHandId(ctx) : mainHandReader.get();
                     return targetBucketId.equals(held)
                             ? InteractionConfirmation.Verdict.APPLIED
@@ -318,20 +319,26 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
     }
 
     static String mainHandId(PlayerContext ctx) {
-        if (ctx == null || ctx.localPlayer() == null) return "";
-        ItemStack held = ctx.localPlayer().getMainHandItem();
+        if (ctx == null || ctx.player() == null) return "";
+        ItemStack held = ctx.player().getMainHandItem();
         return held.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
     }
 
     static int containerIdOf(PlayerContext ctx) {
-        if (ctx == null || ctx.localPlayer() == null) return 0;
-        return ctx.localPlayer().containerMenu.containerId;
+        if (ctx == null || ctx.player() == null) return 0;
+        return ctx.player().containerMenu.containerId;
     }
 
     static void closeMenuIfOpen(PlayerContext ctx) {
-        if (ctx != null && ctx.localPlayer() != null
-                && ctx.localPlayer().containerMenu != ctx.localPlayer().inventoryMenu) {
-            ctx.localPlayer().closeContainer();
+        if (ctx == null || ctx.player() == null
+                || ctx.player().containerMenu == ctx.player().inventoryMenu) {
+            return;
+        }
+        // 纯服务端角色直接调 ServerPlayer.closeContainer()；客户端经 MenuActions 关掉意外弹出的反应仓界面。
+        if (ctx.player() instanceof ServerPlayer serverPlayer) {
+            serverPlayer.closeContainer();
+        } else if (ctx.menuActions() != null) {
+            ctx.menuActions().close(ctx, 20);
         }
     }
 

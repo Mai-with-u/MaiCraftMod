@@ -14,9 +14,9 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +57,7 @@ class AdvancedAeSemanticsLayoutTest {
 
     private static AdvancedAeReads fakeReads(Map<String, List<Integer>> semantics) {
         return new AdvancedAeReads() {
-            @Override public Optional<ChamberView> chamberAt(ClientLevel level, BlockPos at) {
+            @Override public Optional<ChamberView> chamberAt(Level level, BlockPos at) {
                 return Optional.empty();
             }
             @Override public List<Integer> menuSlotsOf(String semanticId) {
@@ -157,7 +157,7 @@ class AdvancedAeSemanticsLayoutTest {
         assertFalse(versions.contains("1.7.0"));
 
         AdvancedAeReads broken = new AdvancedAeReads() {
-            @Override public Optional<ChamberView> chamberAt(ClientLevel level, BlockPos at) {
+            @Override public Optional<ChamberView> chamberAt(Level level, BlockPos at) {
                 throw new NoSuchMethodError("ReactionChamberEntity.getTank");
             }
             @Override public List<Integer> menuSlotsOf(String semanticId) { return List.of(); }

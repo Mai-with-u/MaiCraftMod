@@ -6,9 +6,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 
@@ -32,7 +33,7 @@ public interface AdvancedAeReads {
 
     /** 无 NeoForge 读写端时的空实现：读不出任何状态，也不发包。 */
     AdvancedAeReads NONE = new AdvancedAeReads() {
-        @Override public Optional<ChamberView> chamberAt(ClientLevel level, BlockPos at) {
+        @Override public Optional<ChamberView> chamberAt(Level level, BlockPos at) {
             return Optional.empty();
         }
 
@@ -140,36 +141,81 @@ public interface AdvancedAeReads {
         }
     }
 
-    /** 读取指定格的反应仓客户端方块实体快照；未加载或不是反应仓返回空。 */
-    Optional<ChamberView> chamberAt(ClientLevel level, BlockPos at);
+    /** 读取指定格的反应仓方块实体快照（双端通用）；未加载或不是反应仓返回空。 */
+    Optional<ChamberView> chamberAt(Level level, BlockPos at);
 
-    /** 按 AE2 槽位语义名读取当前打开的高级 AE 菜单槽位编号列表（如 MACHINE_INPUT / MACHINE_OUTPUT / UPGRADE / TOOLBOX / CONFIG）。 */
+    /** 按 AE2 槽位语义名读取当前打开的高级 AE 菜单槽位编号列表（客户端无参兜底）。 */
     List<Integer> menuSlotsOf(String semanticId);
 
-    /** 当前打开的菜单若为反应仓主界面，返回同步到的配置、进度、告警与双流体槽快照。 */
+    /** 按 AE2 槽位语义名读取指定角色当前打开的高级 AE 菜单槽位编号列表（双端通用）。 */
+    default List<Integer> menuSlotsOf(Player player, String semanticId) {
+        return menuSlotsOf(semanticId);
+    }
+
+    /** 当前打开的菜单若为反应仓主界面，返回配置、进度、告警与双流体槽快照（客户端无参兜底）。 */
     Optional<ChamberMenuView> openChamberMenu();
 
+    /** 指定角色当前打开的菜单若为反应仓主界面，返回配置、进度、告警与双流体槽快照（双端通用）。 */
+    default Optional<ChamberMenuView> openChamberMenu(Player player) {
+        return openChamberMenu();
+    }
+
     /**
-     * 当前打开的界面若为输出方向子菜单且已完成服务端同步，返回当前启用的相对面名集合
+     * 当前打开的界面若为输出方向子菜单且已完成同步，返回当前启用的相对面名集合
      * （小写 front / back / left / right / top / bottom）；未打开或尚未同步完返回空。
      */
     Optional<Set<String>> openOutputDirections();
 
-    /** 在反应仓界面发送切换自动输出开关（Settings.AUTO_EXPORT）的配置按钮包。 */
+    /** 指定角色当前打开输出方向子菜单时，返回当前启用的相对面名集合（双端通用）。 */
+    default Optional<Set<String>> openOutputDirections(Player player) {
+        return openOutputDirections();
+    }
+
+    /** 在反应仓界面发送切换自动输出开关（Settings.AUTO_EXPORT）的配置动作（客户端无参兜底）。 */
     boolean sendAutoExportToggle();
 
-    /** 在反应仓界面触发清空输入流体槽（槽 1，调用 clearFluid / flushFluid）。 */
+    /** 为指定角色在反应仓界面切换自动输出开关（客户端发包，服务端直调权威包处理）。 */
+    default boolean sendAutoExportToggle(Player player) {
+        return sendAutoExportToggle();
+    }
+
+    /** 在反应仓界面触发清空输入流体槽（槽 1，客户端无参兜底）。 */
     boolean sendClearFluidIn();
 
-    /** 在反应仓界面触发清空输出流体槽（槽 0，调用 clearFluidOut / flushFluidOut）。 */
+    /** 为指定角色触发清空反应仓输入流体槽（双端通用）。 */
+    default boolean sendClearFluidIn(Player player) {
+        return sendClearFluidIn();
+    }
+
+    /** 在反应仓界面触发清空输出流体槽（槽 0，客户端无参兜底）。 */
     boolean sendClearFluidOut();
 
-    /** 在反应仓界面触发打开输出方向子菜单（调用 configureOutput）。 */
+    /** 为指定角色触发清空反应仓输出流体槽（双端通用）。 */
+    default boolean sendClearFluidOut(Player player) {
+        return sendClearFluidOut();
+    }
+
+    /** 在反应仓界面触发打开输出方向子菜单（客户端无参兜底）。 */
     boolean sendOpenOutputDirection();
 
-    /** 在输出方向子菜单中切换指定相对面的输出开关（调用 updateSideStatus）。 */
+    /** 为指定角色在反应仓界面打开输出方向子菜单（双端通用）。 */
+    default boolean sendOpenOutputDirection(Player player) {
+        return sendOpenOutputDirection();
+    }
+
+    /** 在输出方向子菜单中切换指定相对面的输出开关（客户端无参兜底）。 */
     boolean sendToggleOutputSide(String relativeSide);
 
-    /** 在输出方向子菜单中返回上级反应仓主菜单。 */
+    /** 为指定角色在输出方向子菜单中切换指定相对面的输出开关（双端通用）。 */
+    default boolean sendToggleOutputSide(Player player, String relativeSide) {
+        return sendToggleOutputSide(relativeSide);
+    }
+
+    /** 在输出方向子菜单中返回上级反应仓主菜单（客户端无参兜底）。 */
     boolean sendReturnToParentMenu();
+
+    /** 为指定角色在输出方向子菜单中返回上级反应仓主菜单（客户端发包，服务端直调权威包处理）。 */
+    default boolean sendReturnToParentMenu(Player player) {
+        return sendReturnToParentMenu();
+    }
 }

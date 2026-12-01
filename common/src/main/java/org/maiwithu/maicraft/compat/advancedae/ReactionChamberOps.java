@@ -15,13 +15,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
@@ -117,8 +117,8 @@ public final class ReactionChamberOps {
         return List.copyOf(points);
     }
 
-    /** 汇总反应仓运行状态：合并客户端直读、服务端权威只读与本地开窗缓存。 */
-    MachineState state(BlockPos at, ClientLevel level) {
+    /** 汇总反应仓运行状态：合并当前世界方块实体直读、服务端权威只读与本地开窗缓存。 */
+    MachineState state(BlockPos at, Level level) {
         Optional<AdvancedAeReads.ChamberView> clientOpt = compat.chamberAt(level, at);
         Optional<JsonObject> serverOpt = serverReadings.latest(at);
         ChamberCache cache = caches.get(at.immutable());
@@ -229,7 +229,7 @@ public final class ReactionChamberOps {
     }
 
     /** 出口快照：同步的 1 格输出物品槽，加上优先取服务端权威读数的输出流体槽折算桶数。 */
-    List<MachineState.Shown> output(BlockPos at, ClientLevel level) {
+    List<MachineState.Shown> output(BlockPos at, Level level) {
         List<MachineState.Shown> out = new ArrayList<>();
         compat.chamberAt(level, at).ifPresent(view -> out.addAll(view.outputs()));
         AdvancedAeReads.TankSlot outFluid = knownOutputTank(at);
@@ -387,7 +387,7 @@ public final class ReactionChamberOps {
 
     private Optional<AdvancedAeReads.ChamberView> currentChamberView(BlockPos at) {
         PlayerContext ctx = services.context().get();
-        ClientLevel level = ctx == null ? null : ctx.level();
+        Level level = ctx == null ? null : ctx.gameLevel();
         return compat.chamberAt(level, at);
     }
 

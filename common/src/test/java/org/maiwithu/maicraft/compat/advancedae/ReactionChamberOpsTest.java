@@ -22,12 +22,12 @@ import java.util.function.BiFunction;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -605,7 +605,7 @@ class ReactionChamberOpsTest {
         boolean returnedToParent;
         final Set<String> allowedOutputs = new LinkedHashSet<>();
 
-        @Override public Optional<ChamberView> chamberAt(ClientLevel level, BlockPos at) {
+        @Override public Optional<ChamberView> chamberAt(Level level, BlockPos at) {
             return Optional.ofNullable(chamberView);
         }
 
