@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.server.ServerConfirmations;
 import org.maiwithu.maicraft.server.ServerLinkNetwork;
 import org.maiwithu.maicraft.server.ServerLinkServices;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
+import org.maiwithu.maicraft.server.WorldStateAuthority;
 
 /**
  * 服务端链路的接线测试：放置与破坏的确认只推给有会话的角色；角色账号名单把名单外的人挡在
@@ -40,44 +41,53 @@ public final class ServerLinkGameChecks {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer active = GameTestPlayers.inside(helper);
         ServerPlayer idle = GameTestPlayers.at(helper, 7, 1, 7);
-        // 保留全局归属记录原样，确认通道换成记录式的：推送列表是本测试唯一要观察的出口。
-        // 换入与放置在同一个服务器刻里完成，不会撞上启动在刻末的重新登记。
+        // 保留全局归属记录、角色账号名单与世界状态权威中枢原样，只临时替换确认通道以便观察推送，测试结束即恢复。
         BlockOwnershipRecord ownership = ServerLinkServices.ownership(server);
+        ServerConfirmations originalConfirmations = ServerLinkServices.confirmations(server);
         String worldId = ServerLinkServices.worldId(server);
         List<String> generatedTerrain = ServerLinkServices.generatedTerrain(server);
+        CharacterAccounts accounts = ServerLinkServices.characterAccounts(server);
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         List<JsonObject> pushed = new ArrayList<>();
         ServerLinkServices.detach(server);
         ServerLinkServices.attachIfAbsent(server, () -> ownership,
                 () -> new ServerConfirmations((player, envelope) -> pushed.add(envelope),
-                        player -> player == active), () -> worldId, () -> generatedTerrain);
-        // 有会话的角色放：推一条确认，信封写清动作、世界、格子、方块与服务器刻。
-        helper.setBlock(4, 2, 4, Blocks.STONE);
-        BlockPos placed = helper.absolutePos(new BlockPos(4, 3, 4));
-        if (!GameTestPlayers.placeAs(active, Items.STONE, placed.below(), Direction.UP)) {
-            helper.fail("原版放置没有成功，链路没走到确认那一步");
+                        player -> player == active),
+                () -> worldId, () -> generatedTerrain, () -> accounts, () -> authority);
+        try {
+            // 有会话的角色放：推一条确认，信封写清动作、世界、格子、方块与服务器刻。
+            helper.setBlock(4, 2, 4, Blocks.STONE);
+            BlockPos placed = helper.absolutePos(new BlockPos(4, 3, 4));
+            if (!GameTestPlayers.placeAs(active, Items.STONE, placed.below(), Direction.UP)) {
+                helper.fail("原版放置没有成功，链路没走到确认那一步");
+            }
+            if (pushed.size() != 1) {
+                helper.fail("有会话的角色放置后应推送一条确认，实际 " + pushed.size() + " 条");
+            }
+            assertEnvelopeIs(helper, pushed.get(0), "place", placed, "minecraft:stone");
+            // 没会话的玩家放：不推。
+            helper.setBlock(6, 2, 6, Blocks.STONE);
+            BlockPos idlePlaced = helper.absolutePos(new BlockPos(6, 3, 6));
+            if (!GameTestPlayers.placeAs(idle, Items.STONE, idlePlaced.below(), Direction.UP)) {
+                helper.fail("原版放置没有成功，链路没走到确认那一步");
+            }
+            if (pushed.size() != 1) {
+                helper.fail("没有会话的玩家放置不该推送确认，实际推了 " + (pushed.size() - 1) + " 条");
+            }
+            // 有会话的角色拆：推一条破坏确认。
+            if (!active.gameMode.destroyBlock(placed)) {
+                helper.fail("原版破坏没有成功，拆除钩子没被走到");
+            }
+            if (pushed.size() != 2) {
+                helper.fail("有会话的角色破坏后应再推一条确认，实际 " + pushed.size() + " 条");
+            }
+            assertEnvelopeIs(helper, pushed.get(1), "break", placed, "minecraft:stone");
+            helper.succeed();
+        } finally {
+            ServerLinkServices.detach(server);
+            ServerLinkServices.attachIfAbsent(server, () -> ownership, () -> originalConfirmations,
+                    () -> worldId, () -> generatedTerrain, () -> accounts, () -> authority);
         }
-        if (pushed.size() != 1) {
-            helper.fail("有会话的角色放置后应推送一条确认，实际 " + pushed.size() + " 条");
-        }
-        assertEnvelopeIs(helper, pushed.get(0), "place", placed, "minecraft:stone");
-        // 没会话的玩家放：不推。
-        helper.setBlock(6, 2, 6, Blocks.STONE);
-        BlockPos idlePlaced = helper.absolutePos(new BlockPos(6, 3, 6));
-        if (!GameTestPlayers.placeAs(idle, Items.STONE, idlePlaced.below(), Direction.UP)) {
-            helper.fail("原版放置没有成功，链路没走到确认那一步");
-        }
-        if (pushed.size() != 1) {
-            helper.fail("没有会话的玩家放置不该推送确认，实际推了 " + (pushed.size() - 1) + " 条");
-        }
-        // 有会话的角色拆：推一条破坏确认。
-        if (!active.gameMode.destroyBlock(placed)) {
-            helper.fail("原版破坏没有成功，拆除钩子没被走到");
-        }
-        if (pushed.size() != 2) {
-            helper.fail("有会话的角色破坏后应再推一条确认，实际 " + pushed.size() + " 条");
-        }
-        assertEnvelopeIs(helper, pushed.get(1), "break", placed, "minecraft:stone");
-        helper.succeed();
     }
 
     /** 角色账号闸门：名单内的角色握手建会话、协商到归属查询并查询成功；名单外的握手被拒，请求连会话都挂不上。 */

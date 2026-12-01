@@ -50,7 +50,8 @@ public final class ServerBotGameTests {
         ServerBotStageTwoGameChecks.botBreaksBlockAttacksEntityAndConfirmsDrops(helper);
     }
 
-    @GameTest(template = "empty9x7x9", timeoutTicks = 200)
+    // 该测试会改写全局昼夜时刻到夜晚，放进独立批次避免与默认批次的白天测试并发争抢昼夜触发自动备床。
+    @GameTest(template = "empty9x7x9", batch = "server_bot_bed_safety", timeoutTicks = 200)
     public static void botBedSafetyLadderClimbAndWaterSwim(GameTestHelper helper) {
         ServerBotStageTwoGameChecks.botBedSafetyLadderClimbAndWaterSwim(helper);
     }

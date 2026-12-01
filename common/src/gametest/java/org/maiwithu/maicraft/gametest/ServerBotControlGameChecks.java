@@ -225,7 +225,8 @@ public final class ServerBotControlGameChecks {
         }
 
         private void updateScheduleViaHttp() {
-            String body = "{\"zone_id\":\"Asia/Shanghai\",\"max_session_duration_seconds\":3600,\"min_tps\":5.0}";
+            // 测试并发冷启动时瞬时 TPS 可能抖动，校验策略改写与持久化时保持 min_tps=0.0 避免误拒后续 /mai bot wake。
+            String body = "{\"zone_id\":\"Asia/Shanghai\",\"max_session_duration_seconds\":3600,\"min_tps\":0.0}";
             sendAsync(authorizedPut("/control/schedule", body), response -> {
                 if (response.statusCode() != 200) {
                     fail("PUT /control/schedule 失败：" + response.statusCode() + " " + response.body());
