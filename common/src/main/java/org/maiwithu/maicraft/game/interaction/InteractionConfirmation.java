@@ -123,11 +123,11 @@ public interface InteractionConfirmation {
     }
 
     /**
-     * 右键告示牌的原生效果是打开编辑屏：不产生容器菜单、不改方块状态也不换手中物品，
-     * 编辑屏出现本身就是这次点击已生效的客户端权威事实。
+     * 右键告示牌的原生效果是打开编辑界面：不产生容器菜单、不改方块状态也不换手中物品，
+     * 双端统一经 {@link SignScreenAccess#current(PlayerContext)} 确认编辑会话是否已经打开。
      */
     public static InteractionConfirmation signEditorScreenOpened() {
-        return context -> ClientSignEditorScreen.isOpen() ? Verdict.APPLIED : Verdict.PENDING;
+        return context -> SignScreenAccess.current(context).isPresent() ? Verdict.APPLIED : Verdict.PENDING;
     }
 
     /**

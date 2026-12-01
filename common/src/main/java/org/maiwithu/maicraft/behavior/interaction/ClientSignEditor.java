@@ -7,9 +7,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.maiwithu.maicraft.game.interaction.SignScreenAccess;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 告示牌编辑界面的操作实现：把要写的字改进界面的行缓冲，按完成走界面自己的关闭流程。
+ * 告示牌编辑界面的双端操作实现：经当前角色上下文获取编辑界面把手，把要写的字改进界面的行缓冲，
+ * 按完成走界面自己的关闭流程（客户端发包、服务端直接走原版告示牌更新与广播）。
  *
  * <p>写之前记住方块上已有的字；按完成时把行缓冲拍一张快照，界面关上后"实际写下的字"
  * 从这张快照如实读回——服务端收到的就是这几行。
@@ -24,9 +26,14 @@ public final class ClientSignEditor implements SignEditor {
         this.screen = Objects.requireNonNull(screen, "screen");
     }
 
+    /** 按当前角色上下文获取告示牌编辑界面操作端：客户端走原生屏幕，服务端走角色捕获的告示牌会话。 */
+    public static Optional<SignEditor> current(PlayerContext context) {
+        return SignScreenAccess.current(context).map(ClientSignEditor::new);
+    }
+
     @Override
     public boolean editScreenOpen() {
-        return true;
+        return writtenSnapshot == null;
     }
 
     @Override

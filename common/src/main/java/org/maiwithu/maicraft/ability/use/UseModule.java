@@ -188,7 +188,7 @@ public final class UseModule implements AbilityModule {
                         return refusals.refusalMessagesSince(mark);
                     }
                 },
-                new MenuSignEditors(),
+                new MenuSignEditors(context),
                 new ClientDropPickup(context, walks, confirmations),
                 new LiveUseTravel(walks),
                 new LiveMenuLooks(context, layouts, networkStorage),

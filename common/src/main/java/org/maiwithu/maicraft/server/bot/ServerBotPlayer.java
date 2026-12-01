@@ -1,28 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.server.bot;
 
+import java.util.Optional;
+
 import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.ChatVisiblity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.network.SignEditSession;
 
 /**
  * 服务端模拟玩家本体：继承原版 {@link ServerPlayer}，复用配置的角色 UUID 与存档，
  * 每刻根据 {@link ServerBotMoveInput} 主动推进原版移动物理（重力、步行、疾跑、跳跃、游泳、爬梯、
  * 摔落结算与饥饿消耗）并同步位置与转头，让周围玩家在第三人称看到自然动作；
- * 同时支持独立区块视距上限，避免无人在线时拉高服务端区块加载压力。
+ * 同时支持独立区块视距上限与服务端告示牌编辑会话捕获，避免无人在线时拉高服务端区块加载压力。
  */
-public class ServerBotPlayer extends ServerPlayer {
+public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
     /** 默认独立区块视距上限：兼顾视野与低负载，且不会超过服务端全局视距。 */
     public static final int DEFAULT_VIEW_DISTANCE = 6;
     /** 原版区块追踪视图允许的最小视距下限。 */
     public static final int MIN_VIEW_DISTANCE = 2;
+    /** 原版允许编辑告示牌的最大距离平方（8 格），走远后自动清理编辑会话。 */
+    private static final double SIGN_EDIT_MAX_DISTANCE_SQ = 64.0;
 
     private static final double MOVEMENT_EPSILON_SQ = 1.0E-7;
 
@@ -30,6 +41,9 @@ public class ServerBotPlayer extends ServerPlayer {
     private volatile ServerBotPacketListener.FeedbackSink feedbackSink;
     private volatile int botViewDistance;
     private int lastDrivenServerTick = Integer.MIN_VALUE;
+    private @Nullable BlockPos editingSignPos;
+    private @Nullable ResourceKey<Level> editingSignDimension;
+    private boolean editingSignFront;
 
     /** 构造服务端角色实例，使用钳制后的独立区块视距初始化客户端选项。 */
     public ServerBotPlayer(MinecraftServer server, ServerLevel level, GameProfile profile,
@@ -131,10 +145,82 @@ public class ServerBotPlayer extends ServerPlayer {
         return true;
     }
 
+    /**
+     * 捕获原版打开告示牌编辑界面的调用：记录当前告示牌坐标、所在维度与正反面，
+     * 让纯服务端模式的写告示牌动作无需客户端画面即可完成输入与权威落盘。
+     */
+    @Override
+    public void openTextEdit(SignBlockEntity sign, boolean isFrontText) {
+        super.openTextEdit(sign, isFrontText);
+        if (sign == null || sign.isWaxed()) {
+            clearSignEdit();
+            return;
+        }
+        this.editingSignPos = sign.getBlockPos().immutable();
+        this.editingSignDimension = this.level().dimension();
+        this.editingSignFront = isFrontText;
+    }
+
+    /** 返回当前仍有效的告示牌编辑目标；角色已离场、死亡、切维度或走远时自动清理并返回空。 */
+    @Override
+    public Optional<SignEditSession.Target> activeSignEdit() {
+        BlockPos pos = this.editingSignPos;
+        if (pos == null) {
+            return Optional.empty();
+        }
+        if (!isSignEditStillValid(pos, this.editingSignDimension)) {
+            clearSignEdit();
+            return Optional.empty();
+        }
+        return Optional.of(new SignEditSession.Target(pos, this.editingSignFront));
+    }
+
+    /** 清理当前记录的告示牌编辑会话。 */
+    @Override
+    public void clearSignEdit() {
+        this.editingSignPos = null;
+        this.editingSignDimension = null;
+        this.editingSignFront = false;
+    }
+
+    @Override
+    public void disconnect() {
+        clearSignEdit();
+        super.disconnect();
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        clearSignEdit();
+        super.remove(reason);
+    }
+
+    @Override
+    public @Nullable Entity changeDimension(DimensionTransition transition) {
+        // 切换维度前清理旧维度的告示牌编辑会话，防止跨维度误写或残留编辑锁。
+        clearSignEdit();
+        return super.changeDimension(transition);
+    }
+
+    // 核对已捕获的告示牌编辑会话是否仍处于同维度且在有效交互距离内。
+    private boolean isSignEditStillValid(BlockPos pos, @Nullable ResourceKey<Level> dimension) {
+        boolean sameDimension = this.level() != null && (dimension == null || dimension.equals(this.level().dimension()));
+        double distSq = pos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
+        return isSignEditWithinBounds(this.isRemoved(), this.isDeadOrDying(), sameDimension, distSq);
+    }
+
+    /** 告示牌编辑会话存活判定纯函数：角色未离场、未死亡、仍在同一维度且未走出 8 格范围时继续有效。 */
+    static boolean isSignEditWithinBounds(boolean removed, boolean deadOrDying, boolean sameDimension, double distSq) {
+        return !removed && !deadOrDying && sameDimension && distSq <= SIGN_EDIT_MAX_DISTANCE_SQ;
+    }
+
     /** 世界每刻推进实体时先跑原版 ServerPlayer 维护项，再按当前刻号幂等推进物理步。 */
     @Override
     public void tick() {
         super.tick();
+        if (this.editingSignPos != null && !isSignEditStillValid(this.editingSignPos, this.editingSignDimension)) {
+            clearSignEdit();
+        }
         drivePhysicsIfNeeded();
     }
 
