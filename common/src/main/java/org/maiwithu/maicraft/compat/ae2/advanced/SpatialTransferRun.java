@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -101,7 +101,7 @@ final class SpatialTransferRun implements FullRun {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.localPlayer() == null)) {
+        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.player() == null)) {
             return ActionStatus.running();
         }
         return switch (stage) {
@@ -112,9 +112,9 @@ final class SpatialTransferRun implements FullRun {
             case WAIT_CLEAR_INPUT -> waitSlotCleared(player, "MACHINE_INPUT", 0, "腾空槽 0 占槽物品");
             case WAIT_LOAD -> waitLoad(player);
             case CLOSE_LOAD -> closeMenu(context, problem == null ? Stage.LOCATE_SWITCH : Stage.FINISHED);
-            case LOCATE_SWITCH -> locateSwitch(player.level());
+            case LOCATE_SWITCH -> locateSwitch(player.gameLevel());
             case APPROACH_SWITCH -> approachSwitch(context);
-            case WAIT_BUTTON_RESET -> waitButtonReset(player.level());
+            case WAIT_BUTTON_RESET -> waitButtonReset(player.gameLevel());
             case RESET_LEVER -> flipSwitch(context, Stage.PULSE_GAP);
             case PULSE_GAP -> waitTicks(LEVER_RESET_GAP_TICKS, Stage.TRIGGER_SWITCH);
             case TRIGGER_SWITCH -> flipSwitch(context, Stage.WAIT_TRANSITION);
@@ -234,7 +234,7 @@ final class SpatialTransferRun implements FullRun {
     }
 
     // 扫描空间传输站 6 个相邻格寻找可用拉杆或按钮：优先选未按下的按钮或拉杆，只有已按下的按钮时等其弹起复位再按。
-    private ActionStatus locateSwitch(ClientLevel level) {
+    private ActionStatus locateSwitch(Level level) {
         BlockPos pressedButtonFallback = null;
         for (Direction dir : Direction.values()) {
             BlockPos adj = at.relative(dir);
@@ -287,7 +287,7 @@ final class SpatialTransferRun implements FullRun {
     }
 
     // 按钮已经处于按下态时等待它自动弹起，确保下一次右键产生真正的低→高红石上升沿。
-    private ActionStatus waitButtonReset(ClientLevel level) {
+    private ActionStatus waitButtonReset(Level level) {
         BlockState state = level.getBlockState(switchPos);
         boolean stillPowered = state.hasProperty(BlockStateProperties.POWERED)
                 && state.getValue(BlockStateProperties.POWERED);
@@ -301,7 +301,7 @@ final class SpatialTransferRun implements FullRun {
 
     private ActionStatus flipSwitch(TickContext context, Stage next) {
         if (current == null) {
-            BlockState before = context.player().level().getBlockState(switchPos);
+            BlockState before = context.player().gameLevel().getBlockState(switchPos);
             InteractionConfirmation confirmation = InteractionConfirmation.expiresAsNotApplied(
                     InteractionConfirmation.blockChanged(switchPos, before));
             current = services.interactions().useBlock(switchPos, confirmation);
@@ -339,7 +339,7 @@ final class SpatialTransferRun implements FullRun {
             return enter(Stage.WAIT_TAKE);
         }
         // 游戏未把元件移到槽 1：绝不伪造成功，按实测读数如实回报原因。
-        boolean online = reads.spatialTransfer(player.level(), at)
+        boolean online = reads.spatialTransfer(player.gameLevel(), at)
                 .map(Ae2AdvancedReads.SpatialTransferCell::active).orElse(false);
         Ae2AdvancedReads.SpatialCellSpec currentSpec = inSnap != null && !inSnap.isEmpty()
                 ? reads.spatialCell(inSnap.stack()).orElse(loadedCellSpec) : loadedCellSpec;
@@ -380,7 +380,7 @@ final class SpatialTransferRun implements FullRun {
     }
 
     private void captureMenuStatus(PlayerContext player) {
-        reads.openSpatialTransferMenu(player.localPlayer().containerMenu).ifPresent(status -> {
+        reads.openSpatialTransferMenu(player.player().containerMenu).ifPresent(status -> {
             lastMenuStatus = status;
             cacheSink.accept(status);
         });

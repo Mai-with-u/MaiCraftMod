@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -80,7 +80,7 @@ public final class SpatialPylons implements Ae2DeviceOps {
         return requiredPower(innerX + 1, innerY + 1, innerZ + 1, efficiency);
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialPylonCell> cell = reads.spatialPylon(level, pos);
         if (cell.isEmpty()) return Optional.empty();

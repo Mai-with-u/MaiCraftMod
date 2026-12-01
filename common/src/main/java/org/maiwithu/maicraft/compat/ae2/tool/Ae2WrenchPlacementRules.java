@@ -14,7 +14,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -151,7 +151,7 @@ public final class Ae2WrenchPlacementRules implements PlacementRules {
 
     private Set<String> carriedItemIds() {
         PlayerContext current = context.get();
-        LocalPlayer self = current == null ? null : current.localPlayer();
+        Player self = current == null ? null : current.player();
         if (self == null) return Set.of();
         Set<String> ids = new HashSet<>();
         Inventory inventory = self.getInventory();

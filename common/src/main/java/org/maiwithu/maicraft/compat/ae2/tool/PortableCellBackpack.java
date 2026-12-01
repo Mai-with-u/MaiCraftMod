@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
@@ -115,8 +115,8 @@ public final class PortableCellBackpack implements CarriedBackpack {
 
     private List<PortableCellCatalog.CarriedCell> carriedCells() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return List.of();
-        return PortableCellCatalog.scanCarried(compat, reads, current.localPlayer());
+        if (current == null || current.player() == null) return List.of();
+        return PortableCellCatalog.scanCarried(compat, reads, current.player());
     }
 
     private static Action immediateLowEnergyFailure(String message) {
@@ -168,13 +168,13 @@ public final class PortableCellBackpack implements CarriedBackpack {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             if (++totalTicks > GIVE_UP_TICKS && stage != Stage.CLOSE && stage != Stage.DONE) {
                 return beginCloseOrFail(Problem.of(Problem.Kind.STUCK,
                         "往便携存储元件存入 " + target.itemId() + " 超时"));
             }
             return switch (stage) {
-                case HAND -> moveToHand(tick, player.localPlayer());
+                case HAND -> moveToHand(tick, player.player());
                 case OPEN -> openWithoutSneak(tick, player);
                 case SYNC -> waitSync(player);
                 case STORE -> storeItems(player);
@@ -183,7 +183,7 @@ public final class PortableCellBackpack implements CarriedBackpack {
             };
         }
 
-        private ActionStatus moveToHand(TickContext tick, LocalPlayer self) {
+        private ActionStatus moveToHand(TickContext tick, Player self) {
             if (handStep == null) {
                 handStep = PortableCellCatalog.moveSlotToMainhand(services, self,
                         currentCell.slot(), currentCell.snapshot().itemId()).orElse(null);
@@ -206,7 +206,7 @@ public final class PortableCellBackpack implements CarriedBackpack {
         // 绝不潜行右键便携元件：连续至少 2 刻确认解除潜行且保持静止，确保服务端已同步非潜行态，
         // 防止空便携元件被 AE2 disassembleDrive 当场拆解。
         private ActionStatus openWithoutSneak(TickContext tick, PlayerContext player) {
-            LocalPlayer self = player.localPlayer();
+            Player self = player.player();
             if (opening == null) {
                 boolean sneaking = self.isShiftKeyDown();
                 if (!PortableCellCatalog.isUnsneakStable(sneaking, unsneakTicks)) {
@@ -221,7 +221,7 @@ public final class PortableCellBackpack implements CarriedBackpack {
                 }
                 int beforeId = self.containerMenu.containerId;
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                        ctx -> ctx.localPlayer().containerMenu.containerId != beforeId
+                        ctx -> ctx.player().containerMenu.containerId != beforeId
                                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
                         OPEN_WAIT_TICKS);
                 if (submitted == null) return ActionStatus.running();
@@ -240,7 +240,7 @@ public final class PortableCellBackpack implements CarriedBackpack {
             boolean expected = compat.call("核对便携物品元件界面", () -> reads.isPortableCellMenu(raw, false));
             if (!expected) {
                 // 误开非目标界面时先关闭再失败/换候选，防止错误界面滞留屏幕卡住后续动作。
-                PortableCellCatalog.closeUnexpectedMenu(self);
+                PortableCellCatalog.closeUnexpectedMenu(services.context().get());
                 return nextOrFail("打开的不是物品便携存储元件界面");
             }
             menu = ClientOpenedMenu.claimCurrent(services.context(),
@@ -252,7 +252,7 @@ public final class PortableCellBackpack implements CarriedBackpack {
         }
 
         private ActionStatus waitSync(PlayerContext player) {
-            AbstractContainerMenu raw = player.localPlayer().containerMenu;
+            AbstractContainerMenu raw = player.player().containerMenu;
             Optional<Boolean> linked = compat.networkLinked(raw);
             if (linked.isPresent() && !linked.get()) {
                 String why = compat.unlinkedWhy(raw).orElse(PortableCellCatalog.lowEnergyMessage(currentCell.snapshot()));

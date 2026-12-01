@@ -100,7 +100,7 @@ public final class PoweredToolSettings implements ItemSettings {
 
     private List<MachineSetting> matterCannonSettings(ItemStack stack) {
         PlayerContext current = services.context().get();
-        Level level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         Optional<Ae2ToolReads.MatterCannonSnapshot> snapshotOpt = compat.call("读取物质炮状态",
                 () -> reads.readMatterCannon(stack, level));
         if (snapshotOpt.isEmpty()) {

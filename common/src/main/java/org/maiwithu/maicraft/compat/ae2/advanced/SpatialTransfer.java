@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -58,7 +58,7 @@ public final class SpatialTransfer implements Ae2DeviceOps {
         this.serverReadings = Objects.requireNonNull(serverReadings, "serverReadings");
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialTransferCell> cell = reads.spatialTransfer(level, pos);
         if (cell.isEmpty()) return Optional.empty();

@@ -97,8 +97,8 @@ final class Ae2MenuConfigAction extends Ae2MenuWork {
     private static MenuOpening defaultOpening(Ae2PartControl control, PlayerServices services, Spec spec,
                                               Permissions permissions) {
         AABB box = null;
-        if (spec.side() != null && services.context().get() != null && services.context().get().level() != null) {
-            box = control.partBox(services.context().get().level(), spec.pos(), spec.side()).orElse(null);
+        if (spec.side() != null && services.context().get() != null && services.context().get().gameLevel() != null) {
+            box = control.partBox(services.context().get().gameLevel(), spec.pos(), spec.side()).orElse(null);
         }
         return new ClientMenuOpening(spec.pos(), box, permissions, services.menuLayouts(), services.approach(),
                 services.interactions(), services.toMainhand(), services.context());

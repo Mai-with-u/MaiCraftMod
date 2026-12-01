@@ -11,8 +11,8 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -120,7 +120,7 @@ public final class Ae2InscriberSource implements ItemSource {
                 context.permissions().protectedLandmarks());
         if (!use.usable()) return Optional.empty();
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         Optional<Ae2Inscribers.Slots> slots = compat.inscriberSlots(level, blockPos);
         if (slots.isEmpty() || countMatching(slots.get(), request) <= 0) {
             return Optional.empty();
@@ -138,8 +138,8 @@ public final class Ae2InscriberSource implements ItemSource {
 
     private List<FoundInscriber> findCandidates(BlockPos center, int radius, SourceContext context) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
-        LocalPlayer player = current == null ? null : current.localPlayer();
+        Level level = current == null ? null : current.gameLevel();
+        Player player = current == null ? null : current.player();
         Set<BlockPos> positions = new LinkedHashSet<>(compat.inscribersNear(level, center, radius));
         if (level != null) {
             Set<Block> blocks = Ae2Compat.blocksOf(List.of(INSCRIBER_ID));

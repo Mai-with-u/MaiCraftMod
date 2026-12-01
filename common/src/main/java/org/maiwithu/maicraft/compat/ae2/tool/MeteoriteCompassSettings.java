@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 
@@ -47,7 +47,7 @@ public final class MeteoriteCompassSettings implements ItemSettings {
     @Override public List<MachineSetting> settings(ItemStack stack) {
         if (!covers(stack)) return List.of();
         PlayerContext current = services.context().get();
-        LocalPlayer self = current == null ? null : current.localPlayer();
+        Player self = current == null ? null : current.player();
         // 严格反透视：仅在角色在线且确实携带陨石罗盘时才向 CompassManager 查询。
         if (self == null || !MeteoriteCompassSight.carriesCompass(self)) {
             return List.of(new MachineSetting(KEY_STATUS, CompassReading.STATUS_SEARCHING_SPINNING, List.of(),

@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -42,7 +42,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
     private final Ae2PartControl control;
     private final Ae2PartCache cache;
     private final Supplier<ServerReads> serverReads;
-    private final BiFunction<ClientLevel, BlockPos, Optional<Ae2Grid.GridCell>> cellReader;
+    private final BiFunction<Level, BlockPos, Optional<Ae2Grid.GridCell>> cellReader;
 
     public Ae2PartCableOps(Ae2Compat compat, Ae2PartControl control, Ae2PartCache cache) {
         this(compat, control, cache, () -> ServerReads.NONE);
@@ -54,15 +54,15 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
                 (level, pos) -> level == null ? Optional.empty() : compat.gridCell(level, pos));
     }
 
-    /** 离线测试用构造：允许无真实 ClientLevel 时直接提供线缆格读数。 */
+    /** 离线测试用构造：允许无真实 Level 时直接提供线缆格读数。 */
     Ae2PartCableOps(Ae2Compat compat, Ae2PartControl control, Ae2PartCache cache,
-                    BiFunction<ClientLevel, BlockPos, Optional<Ae2Grid.GridCell>> cellReader) {
+                    BiFunction<Level, BlockPos, Optional<Ae2Grid.GridCell>> cellReader) {
         this(compat, control, cache, () -> ServerReads.NONE, cellReader);
     }
 
     Ae2PartCableOps(Ae2Compat compat, Ae2PartControl control, Ae2PartCache cache,
                     Supplier<ServerReads> serverReads,
-                    BiFunction<ClientLevel, BlockPos, Optional<Ae2Grid.GridCell>> cellReader) {
+                    BiFunction<Level, BlockPos, Optional<Ae2Grid.GridCell>> cellReader) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.control = Objects.requireNonNull(control, "control");
         this.cache = Objects.requireNonNull(cache, "cache");
@@ -76,7 +76,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
     }
 
     // 补充各面可见的同步读数与缓存/服务端读数（监视器展示/数量/锁定/可合成、P2P 频率与出入端、存储总线目标、破坏面板附魔）。
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         Optional<Ae2Grid.GridCell> cell = cellReader.apply(level, pos);
         if (cell.isEmpty() || !cell.get().cableBus()) return Map.of();
         ServerReads reads = currentServerReads();
@@ -103,7 +103,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
 
     @Override public List<MachineSetting> partSettings(BlockPos host, Direction side, PlayerServices services) {
         if (side == null) return List.of();
-        ClientLevel level = levelOf(services);
+        Level level = levelOf(services);
         Optional<Ae2Grid.PartView> part = partAt(level, host, side);
         if (part.isEmpty()) return List.of();
         Optional<Ae2PartKeys.PartKind> kind = Ae2PartKeys.partKindOf(part.get().itemId());
@@ -115,7 +115,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
     }
 
     /** 供测试或汇总层读取指定面部件的补充读数（整合客户端同步 + 缓存/服务端 ae2.device）。 */
-    public Map<String, Object> partReadings(BlockPos host, Direction side, ClientLevel level, ServerReads serverReads) {
+    public Map<String, Object> partReadings(BlockPos host, Direction side, Level level, ServerReads serverReads) {
         if (side == null) return Map.of();
         Optional<Ae2Grid.PartView> part = partAt(level, host, side);
         if (part.isEmpty()) return Map.of();
@@ -127,7 +127,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
     }
 
     private void addPartReadings(Map<String, Object> target, String prefix, BlockPos host, Direction side,
-                                 Ae2PartKeys.PartKind kind, ClientLevel level, ServerReads serverReads) {
+                                 Ae2PartKeys.PartKind kind, Level level, ServerReads serverReads) {
         Optional<Ae2PartControl.ClientPartReading> client = control.readClientPart(level, host, side);
         Map<String, Object> cached = cache.readingsFor(host, side, serverReads);
         switch (kind) {
@@ -296,15 +296,15 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
         return new Ae2MenuConfigAction(compat, control, cache, services, spec, permissions);
     }
 
-    private Optional<Ae2Grid.PartView> partAt(ClientLevel level, BlockPos host, Direction side) {
+    private Optional<Ae2Grid.PartView> partAt(Level level, BlockPos host, Direction side) {
         return cellReader.apply(level, host)
                 .filter(Ae2Grid.GridCell::cableBus)
                 .map(cell -> cell.parts().get(side));
     }
 
-    private static ClientLevel levelOf(PlayerServices services) {
+    private static Level levelOf(PlayerServices services) {
         PlayerContext ctx = services.context().get();
-        return ctx == null ? null : ctx.level();
+        return ctx == null ? null : ctx.gameLevel();
     }
 
     private static String menuIdOf(Ae2PartKeys.PartKind kind) {
@@ -411,7 +411,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
         }
 
         @Override public List<MachineSetting> settings(BlockPos at) {
-            ClientLevel level = levelOf(services);
+            Level level = levelOf(services);
             Optional<Ae2Grid.GridCell> cell = cellReader.apply(level, at);
             if (cell.isEmpty() || !cell.get().cableBus()) return List.of();
             List<MachineSetting> all = new ArrayList<>();
@@ -429,7 +429,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
         }
 
         @Override public Optional<Action> change(BlockPos at, String key, String value, Permissions permissions) {
-            ClientLevel level = levelOf(services);
+            Level level = levelOf(services);
             Optional<Ae2PartKeys.SideKey> parsed = Ae2PartKeys.parseSideKey(key);
             if (parsed.isEmpty()) return Optional.empty();
             Direction side = parsed.get().side();
@@ -444,7 +444,7 @@ public final class Ae2PartCableOps implements Ae2DeviceOps {
     /** 方块版 ME 接口（ae2:interface）：与部件版共用全部设置，不带面名前缀。 */
     private final class InterfaceBlockOps implements Ae2DeviceOps {
 
-        @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+        @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
             Map<String, Object> cached = cache.readingsFor(pos, null, currentServerReads());
             return cached.containsKey("priority") ? Map.of("priority", cached.get("priority")) : Map.of();
         }

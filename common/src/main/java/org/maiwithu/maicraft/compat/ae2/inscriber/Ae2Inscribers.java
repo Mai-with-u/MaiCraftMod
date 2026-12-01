@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -103,7 +103,7 @@ public interface Ae2Inscribers {
 
     /** 没有读写端时用：读不出任何槽位。 */
     Ae2Inscribers NONE = new Ae2Inscribers() {
-        @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+        @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
             return Optional.empty();
         }
     };
@@ -111,19 +111,19 @@ public interface Ae2Inscribers {
     /**
      * 这一格压印器的输出槽里现在有什么；不是压印器、没加载给空，空槽给空表。
      */
-    Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at);
+    Optional<List<MachineState.Shown>> output(Level level, BlockPos at);
 
     /**
      * 这一格压印器的前三个投入工作格（0 顶模板、1 底模板、2 中间输入）现在放着什么；不是压印器、没加载给空。
      */
-    default Optional<Inputs> inputs(ClientLevel level, BlockPos at) {
+    default Optional<Inputs> inputs(Level level, BlockPos at) {
         return Optional.empty();
     }
 
     /**
      * 这一格压印器客户端同步到的全部四个工作格（0 顶、1 底、2 中间、3 输出）的物品与数量；不是压印器、没加载给空。
      */
-    default Optional<Slots> slots(ClientLevel level, BlockPos at) {
+    default Optional<Slots> slots(Level level, BlockPos at) {
         Optional<Inputs> in = inputs(level, at);
         Optional<List<MachineState.Shown>> out = output(level, at);
         if (in.isEmpty() && out.isEmpty()) return Optional.empty();
@@ -137,14 +137,14 @@ public interface Ae2Inscribers {
     }
 
     /** 离线测试用：直接给出半径内已知的压印器坐标；生产侧走方块扫描服务，默认返回空表。 */
-    default List<BlockPos> near(ClientLevel level, BlockPos center, int radius) {
+    default List<BlockPos> near(Level level, BlockPos center, int radius) {
         return List.of();
     }
 
     /**
      * 这一格压印器的顶、底两个模板格（0、1 格）里当前非空的物品 ID 列表；不是压印器、没加载给空。
      */
-    default Optional<List<String>> plates(ClientLevel level, BlockPos at) {
+    default Optional<List<String>> plates(Level level, BlockPos at) {
         return inputs(level, at).map(Inputs::plates);
     }
 }

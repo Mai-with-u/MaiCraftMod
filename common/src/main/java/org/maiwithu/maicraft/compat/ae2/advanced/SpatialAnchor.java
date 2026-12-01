@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -73,7 +73,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
         return BASE_POWER_CONSUMPTION + (long) n * (n + 1L) / 2L;
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialAnchorCell> cell = reads.spatialAnchor(level, pos);
         if (cell.isEmpty()) return Optional.empty();
@@ -167,8 +167,8 @@ public final class SpatialAnchor implements Ae2DeviceOps {
                 if (fromServer.isPresent()) return fromServer.get();
             }
             PlayerContext current = services.context().get();
-            if (current != null && current.level() != null) {
-                Optional<Ae2AdvancedReads.SpatialAnchorCell> cell = reads.spatialAnchor(current.level(), at);
+            if (current != null && current.gameLevel() != null) {
+                Optional<Ae2AdvancedReads.SpatialAnchorCell> cell = reads.spatialAnchor(current.gameLevel(), at);
                 if (cell.isPresent() && cell.get().overlayChunkCount() > 0) return "yes";
             }
             return "unknown";
@@ -209,7 +209,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
 
         @Override public ActionStatus tick(TickContext context) {
             PlayerContext player = context.player();
-            if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.localPlayer() == null)) {
+            if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.player() == null)) {
                 return ActionStatus.running();
             }
             return switch (stage) {
@@ -252,7 +252,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
 
         private ActionStatus openAnchor(TickContext context) {
             if (current == null) {
-                int beforeId = context.player().localPlayer().containerMenu.containerId;
+                int beforeId = context.player().player().containerMenu.containerId;
                 InteractionConfirmation confirmation = InteractionConfirmation.expiresAsNotApplied(
                         InteractionConfirmation.menuChanged(beforeId));
                 current = services.interactions().useBlock(at, confirmation);
@@ -268,7 +268,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
         // 等 SpatialAnchorMenu 打开并同步出当前 overlayMode，再决定要不要发切换包。
         private ActionStatus waitSync(PlayerContext player) {
             Optional<Ae2AdvancedReads.SpatialAnchorMenuStatus> status = reads.openSpatialAnchorMenu(
-                    player.localPlayer().containerMenu);
+                    player.player().containerMenu);
             if (status.isPresent()) {
                 seenMenu.put(at, status.get());
                 if (targetMode.equals(status.get().overlayMode())) {
@@ -291,7 +291,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
 
         private ActionStatus waitConfirm(PlayerContext player) {
             Optional<Ae2AdvancedReads.SpatialAnchorMenuStatus> status = reads.openSpatialAnchorMenu(
-                    player.localPlayer().containerMenu);
+                    player.player().containerMenu);
             if (status.isPresent()) {
                 seenMenu.put(at, status.get());
                 if (targetMode.equals(status.get().overlayMode())) {

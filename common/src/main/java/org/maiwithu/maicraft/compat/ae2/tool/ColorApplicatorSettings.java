@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.machine.spi.ItemSettings;
@@ -164,16 +164,16 @@ public final class ColorApplicatorSettings implements ItemSettings {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             return switch (stage) {
-                case HAND -> moveToHand(tick, player.localPlayer());
-                case SEND -> sendPacket(player.localPlayer());
-                case WAIT_SYNC -> waitColorSync(player.localPlayer());
+                case HAND -> moveToHand(tick, player.player());
+                case SEND -> sendPacket(player.player());
+                case WAIT_SYNC -> waitColorSync(player.player());
                 case DONE -> ActionStatus.done();
             };
         }
 
-        private ActionStatus moveToHand(TickContext tick, LocalPlayer self) {
+        private ActionStatus moveToHand(TickContext tick, Player self) {
             if (handStep == null) {
                 handStep = PortableCellCatalog.moveSlotToMainhand(services, self, slot, COLOR_APPLICATOR).orElse(null);
                 if (handStep == null) {
@@ -193,7 +193,7 @@ public final class ColorApplicatorSettings implements ItemSettings {
             return ActionStatus.progressed();
         }
 
-        private ActionStatus sendPacket(LocalPlayer self) {
+        private ActionStatus sendPacket(Player self) {
             boolean sent = compat.call("发送上色器切色包", () -> reads.selectApplicatorColor(colorName));
             if (!sent) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME,
@@ -209,7 +209,7 @@ public final class ColorApplicatorSettings implements ItemSettings {
         }
 
         // 切色网络包异步生效：等待服务端回传更新后的 SELECTED_COLOR，若超时未变说明包内没有该色颜料被游戏忽略。
-        private ActionStatus waitColorSync(LocalPlayer self) {
+        private ActionStatus waitColorSync(Player self) {
             if (holds(self.getMainHandItem(), KEY_COLOR, colorName)) {
                 stage = Stage.DONE;
                 return ActionStatus.done();

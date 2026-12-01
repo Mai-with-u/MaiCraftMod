@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.ae2.advanced;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -17,27 +17,27 @@ public interface Ae2AdvancedReads {
 
     /** 没接读写端时的空实现：所有读数均返回空。 */
     Ae2AdvancedReads NONE = new Ae2AdvancedReads() {
-        @Override public Optional<QuantumCell> quantum(ClientLevel level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<QuantumCell> quantum(Level level, BlockPos at) { return Optional.empty(); }
         @Override public Optional<Long> entangledSingularityId(ItemStack stack) { return Optional.empty(); }
-        @Override public Optional<SpatialPylonCell> spatialPylon(ClientLevel level, BlockPos at) { return Optional.empty(); }
-        @Override public Optional<SpatialTransferCell> spatialTransfer(ClientLevel level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<SpatialPylonCell> spatialPylon(Level level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<SpatialTransferCell> spatialTransfer(Level level, BlockPos at) { return Optional.empty(); }
         @Override public Optional<SpatialMenuStatus> openSpatialTransferMenu(AbstractContainerMenu menu) { return Optional.empty(); }
         @Override public Optional<SpatialCellSpec> spatialCell(ItemStack stack) { return Optional.empty(); }
-        @Override public Optional<SpatialAnchorCell> spatialAnchor(ClientLevel level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<SpatialAnchorCell> spatialAnchor(Level level, BlockPos at) { return Optional.empty(); }
         @Override public Optional<SpatialAnchorMenuStatus> openSpatialAnchorMenu(AbstractContainerMenu menu) { return Optional.empty(); }
     };
 
     /** 读取一格量子环或量子链接仓客户端同步的状态。 */
-    Optional<QuantumCell> quantum(ClientLevel level, BlockPos at);
+    Optional<QuantumCell> quantum(Level level, BlockPos at);
 
     /** 读取一件量子缠绕奇点物品上的频率编号；非缠绕奇点或未赋频时返回空。 */
     Optional<Long> entangledSingularityId(ItemStack stack);
 
     /** 读取一格空间塔客户端同步的供电、在线与轴向位置。 */
-    Optional<SpatialPylonCell> spatialPylon(ClientLevel level, BlockPos at);
+    Optional<SpatialPylonCell> spatialPylon(Level level, BlockPos at);
 
     /** 读取一格空间传输站客户端同步的在线状态。 */
-    Optional<SpatialTransferCell> spatialTransfer(ClientLevel level, BlockPos at);
+    Optional<SpatialTransferCell> spatialTransfer(Level level, BlockPos at);
 
     /** 读取当前打开的空间传输站菜单里服务端同步的电量、效率、尺寸与两格元件状态。 */
     Optional<SpatialMenuStatus> openSpatialTransferMenu(AbstractContainerMenu menu);
@@ -46,7 +46,7 @@ public interface Ae2AdvancedReads {
     Optional<SpatialCellSpec> spatialCell(ItemStack stack);
 
     /** 读取一格空间锚客户端同步的在线状态与覆盖层可见区块数。 */
-    Optional<SpatialAnchorCell> spatialAnchor(ClientLevel level, BlockPos at);
+    Optional<SpatialAnchorCell> spatialAnchor(Level level, BlockPos at);
 
     /** 读取当前打开的空间锚菜单里服务端同步的能耗、加载区块数、覆盖层模式与全网统计。 */
     Optional<SpatialAnchorMenuStatus> openSpatialAnchorMenu(AbstractContainerMenu menu);

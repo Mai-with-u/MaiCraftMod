@@ -11,8 +11,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -85,7 +85,7 @@ final class ExplosionTransformRun implements Action {
 
     @Override public ActionStatus tick(TickContext context) {
         PlayerContext player = context.player();
-        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.localPlayer() == null)) {
+        if (stage != Stage.FINISHED && (player == null || !player.isCurrent() || player.player() == null)) {
             return ActionStatus.running();
         }
         return switch (stage) {
@@ -112,7 +112,7 @@ final class ExplosionTransformRun implements Action {
 
     private ActionStatus moveItemToHand(TickContext context, String itemId, Stage next) {
         if (current == null) {
-            ItemStack held = context.player().localPlayer().getItemInHand(InteractionHand.MAIN_HAND);
+            ItemStack held = context.player().player().getItemInHand(InteractionHand.MAIN_HAND);
             if (!held.isEmpty() && idOf(held).equals(itemId)) {
                 return enter(next);
             }
@@ -128,10 +128,10 @@ final class ExplosionTransformRun implements Action {
     // 在安全格脚下顶面放置迷你 TNT（或已许可的原版 TNT），等该格方块变化确认放稳。
     private ActionStatus placeExplosive(TickContext context) {
         if (current == null) {
-            ClientLevel level = context.player().level();
+            Level level = context.player().gameLevel();
             BlockPos target = site.explosiveAt();
             BlockState before = level.getBlockState(target);
-            carriedBefore = snapshotEntangledInInventory(context.player().localPlayer());
+            carriedBefore = snapshotEntangledInInventory(context.player().player());
             dropsBefore = nearbyDropIds(level, target);
             InteractionConfirmation confirmation = InteractionConfirmation.expiresAsNotApplied(
                     InteractionConfirmation.blockChanged(target, before));
@@ -177,7 +177,7 @@ final class ExplosionTransformRun implements Action {
     // 点燃引爆块：打火石/火焰弹/熵变仪直接右键引爆块；红石火把则放到引爆块邻格触发红石引爆。
     private ActionStatus igniteExplosive(TickContext context) {
         if (current == null) {
-            ClientLevel level = context.player().level();
+            Level level = context.player().gameLevel();
             BlockPos target = site.explosiveAt();
             BlockState before = level.getBlockState(target);
             InteractionConfirmation confirmation = InteractionConfirmation.expiresAsNotApplied(
@@ -194,7 +194,7 @@ final class ExplosionTransformRun implements Action {
 
     // 撤至安全距离后等爆炸结束，扫描爆点附近新掉落物确认生成至少 2 枚同频缠绕奇点。
     private ActionStatus waitForPair(PlayerContext player) {
-        ClientLevel level = player.level();
+        Level level = player.gameLevel();
         List<ExplosionTransformPlan.DroppedCheck> freshDrops = freshDropsNear(level, site.explosiveAt());
         Optional<ExplosionTransformPlan.PairMatch> found = ExplosionTransformPlan.findEntangledPair(freshDrops);
         if (found.isPresent()) {
@@ -205,7 +205,7 @@ final class ExplosionTransformRun implements Action {
         }
         // 万一角色离得稍近已经被吸进背包，也直接复核背包增量。
         Optional<Long> alreadyInBag = ExplosionTransformPlan.confirmPickedPair(
-                carriedBefore, snapshotEntangledInInventory(player.localPlayer()));
+                carriedBefore, snapshotEntangledInInventory(player.player()));
         if (alreadyInBag.isPresent()) {
             return completeSuccess(alreadyInBag.get());
         }
@@ -219,14 +219,14 @@ final class ExplosionTransformRun implements Action {
 
     // 走近爆点把两枚同频缠绕奇点捡进背包，并以背包内新增 2 枚同频为最终完成证据。
     private ActionStatus collectPair(TickContext context) {
-        LocalPlayer body = context.player().localPlayer();
+        Player body = context.player().player();
         Optional<Long> picked = ExplosionTransformPlan.confirmPickedPair(
                 carriedBefore, snapshotEntangledInInventory(body));
         if (picked.isPresent()) {
             return completeSuccess(picked.get());
         }
         if (current == null) {
-            BlockPos dest = locateDropPosition(context.player().level(), matchedPair.entityIds())
+            BlockPos dest = locateDropPosition(context.player().gameLevel(), matchedPair.entityIds())
                     .orElse(collectTarget == null ? site.explosiveAt() : collectTarget);
             current = services.approach().toward(ApproachTarget.ofBlock(dest), permissions);
         }
@@ -282,12 +282,12 @@ final class ExplosionTransformRun implements Action {
         return ActionStatus.failed(problem);
     }
 
-    private Set<Integer> nearbyDropIds(ClientLevel level, BlockPos center) {
+    private Set<Integer> nearbyDropIds(Level level, BlockPos center) {
         return level.getEntitiesOfClass(ItemEntity.class, new AABB(center).inflate(DROP_SCAN_RADIUS))
                 .stream().map(ItemEntity::getId).collect(Collectors.toSet());
     }
 
-    private List<ExplosionTransformPlan.DroppedCheck> freshDropsNear(ClientLevel level, BlockPos center) {
+    private List<ExplosionTransformPlan.DroppedCheck> freshDropsNear(Level level, BlockPos center) {
         List<ExplosionTransformPlan.DroppedCheck> list = new ArrayList<>();
         for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, new AABB(center).inflate(DROP_SCAN_RADIUS))) {
             if (dropsBefore.contains(entity.getId())) continue;
@@ -299,7 +299,7 @@ final class ExplosionTransformRun implements Action {
         return list;
     }
 
-    private static Optional<BlockPos> locateDropPosition(ClientLevel level, List<Integer> entityIds) {
+    private static Optional<BlockPos> locateDropPosition(Level level, List<Integer> entityIds) {
         for (int id : entityIds) {
             if (level.getEntity(id) instanceof ItemEntity entity && entity.isAlive()) {
                 return Optional.of(entity.blockPosition());
@@ -308,7 +308,7 @@ final class ExplosionTransformRun implements Action {
         return Optional.empty();
     }
 
-    private Map<Long, Integer> snapshotEntangledInInventory(LocalPlayer player) {
+    private Map<Long, Integer> snapshotEntangledInInventory(Player player) {
         Map<Long, Integer> counts = new LinkedHashMap<>();
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {

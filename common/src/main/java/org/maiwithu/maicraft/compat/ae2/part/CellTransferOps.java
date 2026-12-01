@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -59,7 +59,7 @@ public final class CellTransferOps implements Ae2DeviceOps {
         this.serverReads = Objects.requireNonNull(serverReads, "serverReads");
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         ServerReads reads = serverReads.get();
         ServerReads active = reads == null ? ServerReads.NONE : reads;
         Map<String, Object> readings = new LinkedHashMap<>(cache.readingsFor(pos, null, active));

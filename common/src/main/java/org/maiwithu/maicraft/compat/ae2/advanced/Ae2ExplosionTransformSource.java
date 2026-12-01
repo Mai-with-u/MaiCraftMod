@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -139,8 +139,8 @@ public final class Ae2ExplosionTransformSource implements ItemSource {
     private Optional<ExplosionTransformPlan.SiteChoice> selectSite(SourceContext context,
                                                                    ExplosionTransformPlan.Loadout loadout) {
         PlayerContext current = services.context().get();
-        if (current == null || current.level() == null) return Optional.empty();
-        ClientLevel level = current.level();
+        if (current == null || current.gameLevel() == null) return Optional.empty();
+        Level level = current.gameLevel();
         int maxRadius = context.radiusBlocks() == null
                 ? SITE_SEARCH_RADIUS : Math.min(SITE_SEARCH_RADIUS, Math.max(4, context.radiusBlocks()));
         BlockPos origin = blockPosOf(context.characterAt());
@@ -175,9 +175,9 @@ public final class Ae2ExplosionTransformSource implements ItemSource {
     /** 在客户端世界检查地面是否开阔平坦、周边是否有方块实体机器。 */
     private static final class ClientSiteProbe implements ExplosionTransformPlan.SiteProbe {
 
-        private final ClientLevel level;
+        private final Level level;
 
-        private ClientSiteProbe(ClientLevel level) {
+        private ClientSiteProbe(Level level) {
             this.level = level;
         }
 

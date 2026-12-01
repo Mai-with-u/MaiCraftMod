@@ -10,10 +10,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+
+import org.maiwithu.maicraft.game.player.PlayerContext;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
@@ -162,7 +164,7 @@ public final class PortableCellCatalog {
      * 0~35 走精确槽位切换；40（副手）直接走原生副手交换（MenuActions.swapInventoryToOffhand），
      * 避免按物品 ID 回退时错拿背包里另一只同名元件或空网络工具。
      */
-    static Optional<Action> moveSlotToMainhand(PlayerServices services, LocalPlayer self, int slot, String itemId) {
+    static Optional<Action> moveSlotToMainhand(PlayerServices services, Player self, int slot, String itemId) {
         if (slot == self.getInventory().selected) return Optional.empty();
         if (slot >= 0 && slot <= 35) {
             return new ClientMovesToMainhand(services.context()).actionToMainhandFrom(slot, "把 " + itemId + " 拿到主手");
@@ -183,10 +185,15 @@ public final class PortableCellCatalog {
         return !shiftKeyDown && stableTicks >= UNSNEAK_STABLE_TICKS;
     }
 
-    /** 误开非预期容器界面时立即关闭当前容器，避免错误界面滞留屏幕卡住后续动作。 */
-    static void closeUnexpectedMenu(LocalPlayer self) {
-        if (self != null && self.containerMenu != null && self.containerMenu != self.inventoryMenu) {
-            self.closeContainer();
+    /** 误开非预期容器界面时立即关闭当前容器，避免错误界面滞留卡住后续动作（双端通用）。 */
+    static void closeUnexpectedMenu(PlayerContext ctx) {
+        if (ctx == null || ctx.player() == null) return;
+        Player self = ctx.player();
+        if (self.containerMenu == null || self.containerMenu == self.inventoryMenu) return;
+        if (self instanceof ServerPlayer serverPlayer) {
+            serverPlayer.closeContainer();
+        } else if (ctx.menuActions() != null) {
+            ctx.menuActions().close(ctx, 20);
         }
     }
 
@@ -221,10 +228,10 @@ public final class PortableCellCatalog {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             MenuActions actions = player.menuActions();
             if (pending == null) {
-                if (player.localPlayer().containerMenu != player.localPlayer().inventoryMenu) {
+                if (player.player().containerMenu != player.player().inventoryMenu) {
                     if (!actions.ensureWorldVisible(player)) {
                         return failIfStalled("旧界面未能关闭，无法交换副手物品到主手");
                     }

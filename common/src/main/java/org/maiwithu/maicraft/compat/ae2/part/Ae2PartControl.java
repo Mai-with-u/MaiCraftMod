@@ -8,11 +8,12 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -25,10 +26,10 @@ public interface Ae2PartControl {
 
     /** 未接入模组读写端时的空实现：所有读数为空，所有专用发包返回 false。 */
     Ae2PartControl NONE = new Ae2PartControl() {
-        @Override public Optional<AABB> partBox(ClientLevel level, BlockPos host, Direction side) {
+        @Override public Optional<AABB> partBox(Level level, BlockPos host, Direction side) {
             return Optional.empty();
         }
-        @Override public Optional<ClientPartReading> readClientPart(ClientLevel level, BlockPos host, Direction side) {
+        @Override public Optional<ClientPartReading> readClientPart(Level level, BlockPos host, Direction side) {
             return Optional.empty();
         }
         @Override public Optional<OpenMenuSnapshot> readOpenMenu() {
@@ -147,20 +148,33 @@ public interface Ae2PartControl {
         }
     }
 
-    /** 计算线缆格某一面部件在世界坐标下的交互包围盒，用于精准靠近与右键点中该面部件。 */
-    Optional<AABB> partBox(ClientLevel level, BlockPos host, Direction side);
+    /** 计算线缆格某一面部件在世界坐标下的交互包围盒，用于精准靠近与右键点中该面部件（双端通用）。 */
+    Optional<AABB> partBox(Level level, BlockPos host, Direction side);
 
-    /** 读取客户端流直接同步的部件状态（监视器展示/锁定/数量/可合成、P2P 通道频率）。 */
-    Optional<ClientPartReading> readClientPart(ClientLevel level, BlockPos host, Direction side);
+    /** 读取线缆部件状态（监视器展示/锁定/数量/可合成、P2P 通道频率，双端通用）。 */
+    Optional<ClientPartReading> readClientPart(Level level, BlockPos host, Direction side);
 
-    /** 读取当前打开的 AE2 菜单状态与全部语义槽位；未打开 AE2 菜单时为空。 */
+    /** 读取当前打开的 AE2 菜单状态与全部语义槽位（客户端无参兜底）。 */
     Optional<OpenMenuSnapshot> readOpenMenu();
 
-    /** 切换输入总线的导入键类型（item / fluid / chemical），发送 SelectKeyTypePacket 并更新客户端选中态。 */
+    /** 读取指定角色当前打开的 AE2 菜单状态与全部语义槽位（双端通用）。 */
+    default Optional<OpenMenuSnapshot> readOpenMenu(Player player) { return readOpenMenu(); }
+
+    /** 切换输入总线的导入键类型（item / fluid / chemical，客户端无参兜底）。 */
     boolean selectKeyType(String keyType, boolean enabled);
+
+    /** 为指定角色切换输入总线的导入键类型（双端通用）。 */
+    default boolean selectKeyType(Player player, String keyType, boolean enabled) {
+        return selectKeyType(keyType, enabled);
+    }
 
     /** 设置元件工作台当前元件的模糊模式，走 setFuzzyMode 界面动作写入元件组件，不走 ConfigButtonPacket。 */
     boolean setCellWorkbenchFuzzy(String fuzzyMode);
+
+    /** 为指定角色设置元件工作台当前元件的模糊模式（双端通用）。 */
+    default boolean setCellWorkbenchFuzzy(Player player, String fuzzyMode) {
+        return setCellWorkbenchFuzzy(fuzzyMode);
+    }
 
     /** 将物品、流体或化学品注册 ID（支持 {@code chemical:<id>} 前缀或 empty）包装成可直接发给幽灵过滤槽的 ItemStack；无法识别时为空。 */
     Optional<ItemStack> filterStackOf(String targetId);

@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -153,8 +153,8 @@ public final class PortableCellSource implements ItemSource {
 
     private List<PortableCellCatalog.CarriedCell> carriedCells() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return List.of();
-        return PortableCellCatalog.scanCarried(compat, reads, current.localPlayer());
+        if (current == null || current.player() == null) return List.of();
+        return PortableCellCatalog.scanCarried(compat, reads, current.player());
     }
 
     private int carriedCount(String itemId) {
@@ -216,13 +216,13 @@ public final class PortableCellSource implements ItemSource {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             if (startCarried < 0) startCarried = carriedWanted();
             if (++totalTicks > GIVE_UP_TICKS && stage != Stage.CLOSE && stage != Stage.DONE) {
                 return wrapUp("从便携存储元件取 " + request.wanted().describe() + " 超时");
             }
             return switch (stage) {
-                case HAND -> moveToHand(tick, player.localPlayer());
+                case HAND -> moveToHand(tick, player.player());
                 case OPEN -> openWithoutSneak(tick, player);
                 case SYNC -> waitSync(player);
                 case TAKE -> takeStep(player);
@@ -232,7 +232,7 @@ public final class PortableCellSource implements ItemSource {
             };
         }
 
-        private ActionStatus moveToHand(TickContext tick, LocalPlayer self) {
+        private ActionStatus moveToHand(TickContext tick, Player self) {
             if (handStep == null) {
                 handStep = PortableCellCatalog.moveSlotToMainhand(services, self,
                         currentCell.slot(), currentCell.snapshot().itemId()).orElse(null);
@@ -255,7 +255,7 @@ public final class PortableCellSource implements ItemSource {
         // 严格保证不潜行右键打开便携存储元件：连续至少 2 刻确认解除潜行且保持静止，确保服务端已同步非潜行态，
         // 防止空元件触发 disassembleDrive 被拆解。
         private ActionStatus openWithoutSneak(TickContext tick, PlayerContext player) {
-            LocalPlayer self = player.localPlayer();
+            Player self = player.player();
             if (opening == null) {
                 boolean sneaking = self.isShiftKeyDown();
                 if (!PortableCellCatalog.isUnsneakStable(sneaking, unsneakTicks)) {
@@ -270,7 +270,7 @@ public final class PortableCellSource implements ItemSource {
                 }
                 int beforeId = self.containerMenu.containerId;
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                        ctx -> ctx.localPlayer().containerMenu.containerId != beforeId
+                        ctx -> ctx.player().containerMenu.containerId != beforeId
                                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
                         OPEN_WAIT_TICKS);
                 if (submitted == null) return ActionStatus.running();
@@ -290,7 +290,7 @@ public final class PortableCellSource implements ItemSource {
             boolean expected = compat.call("核对便携存储元件界面", () -> reads.isPortableCellMenu(raw, fluid));
             if (!expected) {
                 // 误开非目标界面时先关闭再失败/换候选，防止错误界面滞留屏幕卡住后续动作。
-                PortableCellCatalog.closeUnexpectedMenu(self);
+                PortableCellCatalog.closeUnexpectedMenu(services.context().get());
                 return nextCellOrFail("打开的不是预期的便携存储元件界面");
             }
             menu = ClientOpenedMenu.claimCurrent(services.context(),
@@ -302,7 +302,7 @@ public final class PortableCellSource implements ItemSource {
         }
 
         private ActionStatus waitSync(PlayerContext player) {
-            AbstractContainerMenu raw = player.localPlayer().containerMenu;
+            AbstractContainerMenu raw = player.player().containerMenu;
             Optional<Boolean> linked = compat.networkLinked(raw);
             if (linked.isPresent() && !linked.get()) {
                 String why = compat.unlinkedWhy(raw).orElse(PortableCellCatalog.lowEnergyMessage(currentCell.snapshot()));
@@ -350,7 +350,7 @@ public final class PortableCellSource implements ItemSource {
                     return wrapUp(currentCell.snapshot().itemId() + " 取出未产生背包增量（可能背包已满或电量不足）");
                 }
             }
-            AbstractContainerMenu raw = player.localPlayer().containerMenu;
+            AbstractContainerMenu raw = player.player().containerMenu;
             Optional<Ae2TerminalMenu.StockEntry> entryOpt = findStockEntry(raw);
             if (entryOpt.isEmpty()) {
                 stage = Stage.RETURN_CURSOR;
@@ -444,7 +444,7 @@ public final class PortableCellSource implements ItemSource {
                 }
                 if (++quietTicks <= SYNC_WAIT_TICKS) return ActionStatus.running();
             }
-            compat.putBack(player.localPlayer().containerMenu);
+            compat.putBack(player.player().containerMenu);
             stage = Stage.CLOSE;
             return ActionStatus.progressed();
         }

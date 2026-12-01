@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -117,23 +117,23 @@ final class Ae2DirectPartAction implements Action {
     // 动手前检查现场：确定部件包围盒、校验内存卡必须在主手、找齐所需样本或调谐物品。
     private ActionStatus check() {
         PlayerContext player = services.context().get();
-        if (player == null || player.level() == null || player.localPlayer() == null) {
+        if (player == null || player.gameLevel() == null || player.player() == null) {
             return finish(Problem.of(Problem.Kind.STUCK, "角色不在世界里，没法操作线缆部件"));
         }
-        ClientLevel level = player.level();
+        Level level = player.gameLevel();
         partBox = control.partBox(level, host, side).orElse(null);
         if (partBox == null) {
             return finish(Problem.of(Problem.Kind.TARGET_GONE, "线缆 " + Ae2PartKeys.sideName(side) + " 面没有可交互的部件"));
         }
         return switch (kind) {
             case MONITOR_LOCK -> planMonitorLock(level);
-            case MONITOR_DISPLAY -> planMonitorDisplay(level, player.localPlayer());
-            case P2P_ATTUNEMENT -> planP2pAttunement(level, player.localPlayer());
-            case P2P_ROLE -> planP2pRole(level, player.localPlayer());
+            case MONITOR_DISPLAY -> planMonitorDisplay(level, player.player());
+            case P2P_ATTUNEMENT -> planP2pAttunement(level, player.player());
+            case P2P_ROLE -> planP2pRole(level, player.player());
         };
     }
 
-    private ActionStatus planMonitorLock(ClientLevel level) {
+    private ActionStatus planMonitorLock(Level level) {
         boolean wantLocked = Boolean.parseBoolean(wanted);
         Optional<Ae2PartControl.ClientPartReading> reading = control.readClientPart(level, host, side);
         if (reading.isPresent() && reading.get().hasMonitor() && reading.get().locked() == wantLocked) {
@@ -146,7 +146,7 @@ final class Ae2DirectPartAction implements Action {
         return ActionStatus.progressed();
     }
 
-    private ActionStatus planMonitorDisplay(ClientLevel level, LocalPlayer player) {
+    private ActionStatus planMonitorDisplay(Level level, Player player) {
         Ae2PartControl.ClientPartReading reading = control.readClientPart(level, host, side).orElse(null);
         MonitorDisplayPlan plan = decideMonitorDisplay(reading, wanted,
                 findCarriedItem(player, wanted), findFluidContainer(player, wanted));
@@ -162,7 +162,7 @@ final class Ae2DirectPartAction implements Action {
         return ActionStatus.progressed();
     }
 
-    private ActionStatus planP2pAttunement(ClientLevel level, LocalPlayer player) {
+    private ActionStatus planP2pAttunement(Level level, Player player) {
         String targetPartId = Ae2PartKeys.p2pItemOf(wanted).orElse(null);
         if (targetPartId == null) {
             return finish(Problem.of(Problem.Kind.INVALID_PARAMETER, "不认识的 P2P 调谐类型：" + wanted));
@@ -194,7 +194,7 @@ final class Ae2DirectPartAction implements Action {
 
     // AE2 P2PTunnelPart.onUseItemOn 对 hand == OFF_HAND 直接返回 false，故严格要求主手持有内存卡；
     // 同时读取点击前通道频率与已知角色，规避同频覆盖静默忽略或旧频假确认。
-    private ActionStatus planP2pRole(ClientLevel level, LocalPlayer player) {
+    private ActionStatus planP2pRole(Level level, Player player) {
         ItemStack mainHand = player.getMainHandItem();
         ItemStack offHand = player.getOffhandItem();
         ItemStack invCard = findMemoryCardStackInMainInventory(player);
@@ -322,7 +322,7 @@ final class Ae2DirectPartAction implements Action {
     private ActionStatus unlock(TickContext context) {
         if (step == null) {
             InteractionConfirmation unlocked = InteractionConfirmation.expiresAsNotApplied(
-                    ctx -> control.readClientPart(ctx.level(), host, side)
+                    ctx -> control.readClientPart(ctx.gameLevel(), host, side)
                             .filter(Ae2PartControl.ClientPartReading::hasMonitor)
                             .map(r -> !r.locked() ? InteractionConfirmation.Verdict.APPLIED
                                     : InteractionConfirmation.Verdict.PENDING)
@@ -395,7 +395,7 @@ final class Ae2DirectPartAction implements Action {
         return InteractionConfirmation.expiresAsNotApplied(switch (kind) {
             case MONITOR_LOCK -> {
                 boolean wantLocked = Boolean.parseBoolean(wanted);
-                yield ctx -> control.readClientPart(ctx.level(), host, side)
+                yield ctx -> control.readClientPart(ctx.gameLevel(), host, side)
                         .filter(Ae2PartControl.ClientPartReading::hasMonitor)
                         .map(r -> r.locked() == wantLocked ? InteractionConfirmation.Verdict.APPLIED
                                 : InteractionConfirmation.Verdict.PENDING)
@@ -403,7 +403,7 @@ final class Ae2DirectPartAction implements Action {
             }
             case MONITOR_DISPLAY -> {
                 boolean awaitingContainer = !secondPass && needSecondFluidClick;
-                yield ctx -> control.readClientPart(ctx.level(), host, side)
+                yield ctx -> control.readClientPart(ctx.gameLevel(), host, side)
                         .filter(Ae2PartControl.ClientPartReading::hasMonitor)
                         .map(r -> {
                             boolean matched = awaitingContainer
@@ -416,7 +416,7 @@ final class Ae2DirectPartAction implements Action {
             }
             case P2P_ATTUNEMENT -> {
                 String targetPartId = Ae2PartKeys.p2pItemOf(wanted).orElse("");
-                yield ctx -> currentPartId(ctx.level()).filter(targetPartId::equals).isPresent()
+                yield ctx -> currentPartId(ctx.gameLevel()).filter(targetPartId::equals).isPresent()
                         ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
             }
             case P2P_ROLE -> {
@@ -427,9 +427,9 @@ final class Ae2DirectPartAction implements Action {
     }
 
     private InteractionConfirmation.Verdict confirmP2pRole(PlayerContext ctx, boolean asOutput) {
-        ItemStack mainHand = ctx.localPlayer().getMainHandItem();
+        ItemStack mainHand = ctx.player().getMainHandItem();
         OptionalInt cardFreq = control.memoryCardP2pFrequency(mainHand);
-        Optional<Ae2PartControl.ClientPartReading> part = control.readClientPart(ctx.level(), host, side);
+        Optional<Ae2PartControl.ClientPartReading> part = control.readClientPart(ctx.gameLevel(), host, side);
         if (part.isEmpty() || !part.get().hasP2p()) return InteractionConfirmation.Verdict.PENDING;
         return verifyP2pRole(asOutput, p2pFreqBefore, p2pExpectNewFreq, part.get().p2pFrequency(), cardFreq);
     }
@@ -465,13 +465,13 @@ final class Ae2DirectPartAction implements Action {
         }
     }
 
-    private Optional<String> currentPartId(ClientLevel level) {
+    private Optional<String> currentPartId(Level level) {
         return compat.gridCell(level, host)
                 .map(cell -> cell.parts().get(side))
                 .map(Ae2Grid.PartView::itemId);
     }
 
-    private Optional<String> findCarriedItem(LocalPlayer player, String itemId) {
+    private Optional<String> findCarriedItem(Player player, String itemId) {
         Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);
@@ -480,7 +480,7 @@ final class Ae2DirectPartAction implements Action {
         return Optional.empty();
     }
 
-    private Optional<String> findFluidContainer(LocalPlayer player, String fluidId) {
+    private Optional<String> findFluidContainer(Player player, String fluidId) {
         Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);
@@ -489,7 +489,7 @@ final class Ae2DirectPartAction implements Action {
         return Optional.empty();
     }
 
-    private Optional<String> findP2pTriggerItem(LocalPlayer player, String attunement) {
+    private Optional<String> findP2pTriggerItem(Player player, String attunement) {
         Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);
@@ -500,7 +500,7 @@ final class Ae2DirectPartAction implements Action {
         return Optional.empty();
     }
 
-    private ItemStack findMemoryCardStackInMainInventory(LocalPlayer player) {
+    private ItemStack findMemoryCardStackInMainInventory(Player player) {
         Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.items.get(i);

@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
@@ -63,13 +63,13 @@ public final class QuantumLink implements Ae2DeviceOps {
         this.serverReadings = Objects.requireNonNull(serverReadings, "serverReadings");
     }
 
-    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, ClientLevel level) {
+    @Override public Optional<List<ExchangePoint>> exchangePoints(BlockState state, BlockPos at, Level level) {
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         Optional<Ae2AdvancedReads.QuantumCell> cell = level == null ? Optional.empty() : reads.quantum(level, at);
         return Optional.of(QuantumRing.exchangePoints(blockId, at, cell));
     }
 
-    @Override public Optional<MachineState> state(BlockPos pos, ClientLevel level) {
+    @Override public Optional<MachineState> state(BlockPos pos, Level level) {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.QuantumCell> cell = reads.quantum(level, pos);
         if (cell.isEmpty()) return Optional.empty();
@@ -90,7 +90,7 @@ public final class QuantumLink implements Ae2DeviceOps {
         return Optional.of(new LinkSettings(services));
     }
 
-    private static boolean isBlock(ClientLevel level, BlockPos pos, String expectedId) {
+    private static boolean isBlock(Level level, BlockPos pos, String expectedId) {
         if (!level.isLoaded(pos)) return false;
         return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString().equals(expectedId);
     }
@@ -106,7 +106,7 @@ public final class QuantumLink implements Ae2DeviceOps {
 
         @Override public List<MachineSetting> settings(BlockPos at) {
             PlayerContext current = services.context().get();
-            ClientLevel level = current == null ? null : current.level();
+            Level level = current == null ? null : current.gameLevel();
             if (level == null || !isBlock(level, at, QuantumRing.LINK_BLOCK)) {
                 return List.of();
             }
@@ -121,7 +121,7 @@ public final class QuantumLink implements Ae2DeviceOps {
             String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
             if (!VALUE_IN.equals(normalized) && !VALUE_OUT.equals(normalized)) return Optional.empty();
             PlayerContext current = services.context().get();
-            ClientLevel level = current == null ? null : current.level();
+            Level level = current == null ? null : current.gameLevel();
             if (level == null || !isBlock(level, at, QuantumRing.LINK_BLOCK)) return Optional.empty();
             return Optional.of(new SingularityAction(at.immutable(), VALUE_IN.equals(normalized), permissions, services));
         }

@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.machine.spi.ItemSettings;
@@ -123,15 +123,15 @@ public final class MemoryCardSettings implements ItemSettings {
 
     private Action moveToMainhand(int inventorySlot) {
         PlayerContext current = services.context().get();
-        LocalPlayer self = current == null ? null : current.localPlayer();
+        Player self = current == null ? null : current.player();
         if (self == null) return null;
         return PortableCellCatalog.moveSlotToMainhand(services, self, inventorySlot, MEMORY_CARD).orElse(null);
     }
 
     private InteractionConfirmation cardClearedConfirmation() {
         return ctx -> {
-            if (ctx.localPlayer() == null) return InteractionConfirmation.Verdict.PENDING;
-            ItemStack main = ctx.localPlayer().getMainHandItem();
+            if (ctx.player() == null) return InteractionConfirmation.Verdict.PENDING;
+            ItemStack main = ctx.player().getMainHandItem();
             if (!covers(main)) return InteractionConfirmation.Verdict.DIVERGED;
             boolean cleared = compat.call("核对内存卡清空结果", () -> reads.readMemoryCard(main))
                     .map(snapshot -> !snapshot.hasAnyExported())

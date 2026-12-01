@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -66,7 +66,7 @@ public final class Ae2Wrench implements DismantleTool {
 
     @Override public Optional<Action> dismantle(BlockPos cell) {
         PlayerContext current = services.context().get();
-        ClientLevel level = current == null ? null : current.level();
+        Level level = current == null ? null : current.gameLevel();
         if (level == null || !level.isLoaded(cell)) return Optional.empty();
         BlockState before = level.getBlockState(cell);
         if (isExcludedBlock(before)) return Optional.empty();
@@ -109,8 +109,8 @@ public final class Ae2Wrench implements DismantleTool {
     // 优先选石英扳手（避免占用网络工具箱），其次任意满足拆解条件的工具（含网络工具）。
     private Optional<ItemStack> carriedTool() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return Optional.empty();
-        Inventory inventory = current.localPlayer().getInventory();
+        if (current == null || current.player() == null) return Optional.empty();
+        Inventory inventory = current.player().getInventory();
         ItemStack fallback = ItemStack.EMPTY;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
@@ -124,8 +124,8 @@ public final class Ae2Wrench implements DismantleTool {
 
     private boolean holdingDisassembleTool() {
         PlayerContext current = services.context().get();
-        return current != null && current.localPlayer() != null
-                && isDisassembleTool(current.localPlayer().getMainHandItem());
+        return current != null && current.player() != null
+                && isDisassembleTool(current.player().getMainHandItem());
     }
 
     private boolean isDisassembleTool(ItemStack stack) {
@@ -158,7 +158,7 @@ public final class Ae2Wrench implements DismantleTool {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.level() == null || player.localPlayer() == null) {
+            if (player == null || player.gameLevel() == null || player.player() == null) {
                 return ActionStatus.running();
             }
             if (currentStep != null) {
@@ -169,7 +169,7 @@ public final class Ae2Wrench implements DismantleTool {
                 if (status instanceof ActionStatus.Failed failed) return failed;
                 return ActionStatus.progressed();
             }
-            ClientLevel level = player.level();
+            Level level = player.gameLevel();
             if (!level.isLoaded(cell)) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "线缆所在区块未加载"));
             }
@@ -211,11 +211,11 @@ public final class Ae2Wrench implements DismantleTool {
                 if (air.observe(ctx) == InteractionConfirmation.Verdict.APPLIED) {
                     return InteractionConfirmation.Verdict.APPLIED;
                 }
-                if (ctx.level() == null || !ctx.level().isLoaded(pos)) {
+                if (ctx.gameLevel() == null || !ctx.gameLevel().isLoaded(pos)) {
                     return InteractionConfirmation.Verdict.PENDING;
                 }
                 boolean stillThere = compat.call("核对线缆格目标还在不在",
-                        () -> reads.cableTargetPresent(ctx.level(), pos, kind, side));
+                        () -> reads.cableTargetPresent(ctx.gameLevel(), pos, kind, side));
                 return stillThere ? InteractionConfirmation.Verdict.PENDING : InteractionConfirmation.Verdict.APPLIED;
             };
         }

@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -50,13 +50,13 @@ public interface Ae2ToolReads {
         return false;
     }
 
-    /** 读取线缆格当前可被扳手逐个拆解的目标列表（各面部件、中心线缆与伪装板的世界碰撞盒）。 */
-    default List<CableTarget> cableDisassembleTargets(ClientLevel level, BlockPos cell) {
+    /** 读取线缆格当前可被扳手逐个拆解的目标列表（各面部件、中心线缆与伪装板的世界碰撞盒，双端通用）。 */
+    default List<CableTarget> cableDisassembleTargets(Level level, BlockPos cell) {
         return List.of();
     }
 
-    /** 核对线缆格上某一具体部件、中心线缆或伪装板此刻是否仍在格内。 */
-    default boolean cableTargetPresent(ClientLevel level, BlockPos cell, TargetKind kind, Direction side) {
+    /** 核对线缆格上某一具体部件、中心线缆或伪装板此刻是否仍在格内（双端通用）。 */
+    default boolean cableTargetPresent(Level level, BlockPos cell, TargetKind kind, Direction side) {
         return false;
     }
 
@@ -91,11 +91,16 @@ public interface Ae2ToolReads {
     }
 
     /**
-     * 向 AE2 陨石罗盘缓存查询距离当前坐标最近的陨石坐标（触发 AE2 原生罗盘查询包）。
+     * 向 AE2 陨石罗盘缓存查询距离当前坐标最近的陨石坐标（客户端无参兜底）。
      * 调用方必须先核实角色确实携带了陨石罗盘，严禁在未携带时调用。
      */
     default Optional<BlockPos> closestMeteorite(BlockPos playerPos) {
         return Optional.empty();
+    }
+
+    /** 查询指定世界内距离当前坐标最近的陨石坐标（客户端查罗盘缓存，服务端查 ServerCompassService）。 */
+    default Optional<BlockPos> closestMeteorite(Level level, BlockPos playerPos) {
+        return closestMeteorite(playerPos);
     }
 
     /** 从客户端同步的 12 项 AEComponents 直接读取内存卡摘要；不是内存卡时给空。 */
@@ -133,9 +138,14 @@ public interface Ae2ToolReads {
         return Optional.empty();
     }
 
-    /** 向服务端发送上色器切换颜色包（colorName 为小写 AEColor 名或 transparent）；发不出返回 false。 */
+    /** 向服务端发送上色器切换颜色包（客户端无参兜底）。 */
     default boolean selectApplicatorColor(String colorName) {
         return false;
+    }
+
+    /** 为指定角色切换上色器选中颜色（客户端发包，服务端直调权威包处理）。 */
+    default boolean selectApplicatorColor(Player player, String colorName) {
+        return selectApplicatorColor(colorName);
     }
 
     /** 列出 AE2 内置指南目录（assets/ae2/ae2guide）下的全部相对路径（例如 items-blocks-machines/charger.md）。 */

@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -193,21 +192,21 @@ public final class QuartzKnifeSettings implements ItemSettings {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             if (++totalTicks > GIVE_UP_TICKS && stage != Stage.RECOVER_INPUT && stage != Stage.CLOSE
                     && stage != Stage.DONE) {
                 return abortRecovering(Problem.of(Problem.Kind.STUCK, "石英切割刀刻制命名压印模板超时"));
             }
             return switch (stage) {
-                case CHECK -> checkPreconditions(player.localPlayer());
-                case HAND -> moveKnifeToHand(tick, player.localPlayer());
+                case CHECK -> checkPreconditions(player.player());
+                case HAND -> moveKnifeToHand(tick, player.player());
                 case OPEN -> openMenu(player);
                 case SYNC -> waitMenuSync();
                 case PICK_INGOT -> pickMetalIngot();
                 case PLACE_ONE_INGOT -> placeOneIngot();
                 case RETURN_REST_INGOT -> returnRestIngots();
-                case SEND_NAME -> sendSetName(player.localPlayer());
-                case TAKE_OUTPUT -> takeNamedPress(player.localPlayer());
+                case SEND_NAME -> sendSetName(player.player());
+                case TAKE_OUTPUT -> takeNamedPress(player.player());
                 case RECOVER_INPUT -> recoverInputSlotBeforeClose();
                 case CLOSE -> tickClose(tick);
                 case DONE -> failure == null ? ActionStatus.done() : ActionStatus.failed(failure);
@@ -215,7 +214,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
         }
 
         // 先验名称非空与身上确实有金属锭：缺锭按 NEED_ITEM 拒绝，不偷偷替造。
-        private ActionStatus checkPreconditions(LocalPlayer self) {
+        private ActionStatus checkPreconditions(Player self) {
             if (wantedName.isBlank()) {
                 failure = Problem.of(Problem.Kind.INVALID_PARAMETER, "刻制命名压印模板的名称不能为空");
                 stage = Stage.DONE;
@@ -233,7 +232,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
             return ActionStatus.progressed();
         }
 
-        private ActionStatus moveKnifeToHand(TickContext tick, LocalPlayer self) {
+        private ActionStatus moveKnifeToHand(TickContext tick, Player self) {
             if (handStep == null) {
                 ItemStack targetStack = knifeSlot == PortableCellCatalog.OFFHAND_SLOT
                         ? self.getOffhandItem()
@@ -260,11 +259,11 @@ public final class QuartzKnifeSettings implements ItemSettings {
         }
 
         private ActionStatus openMenu(PlayerContext player) {
-            LocalPlayer self = player.localPlayer();
+            Player self = player.player();
             if (opening == null) {
                 int beforeId = self.containerMenu.containerId;
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                        ctx -> ctx.localPlayer().containerMenu.containerId != beforeId
+                        ctx -> ctx.player().containerMenu.containerId != beforeId
                                 ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
                         OPEN_WAIT_TICKS);
                 if (submitted == null) return ActionStatus.running();
@@ -284,7 +283,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
             AbstractContainerMenu raw = self.containerMenu;
             if (!compat.call("核对石英切割刀界面", () -> reads.isQuartzKnifeMenu(raw))) {
                 // 误开其他方块或物品界面时立即关窗，防止错误界面滞留屏幕卡住后续动作。
-                PortableCellCatalog.closeUnexpectedMenu(self);
+                PortableCellCatalog.closeUnexpectedMenu(services.context().get());
                 failure = Problem.of(Problem.Kind.REFUSED_BY_GAME, "右键石英切割刀后未打开石英切割刀界面");
                 stage = Stage.DONE;
                 return ActionStatus.failed(failure);
@@ -402,7 +401,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
         }
 
         // 优先走读写端调用公开 QuartzKnifeMenu.setName 同步两端名称，离线替身无读写端时回退通用动作包。
-        private ActionStatus sendSetName(LocalPlayer self) {
+        private ActionStatus sendSetName(Player self) {
             if (menu.busy()) return ActionStatus.running();
             AbstractContainerMenu raw = self.containerMenu;
             boolean sent = compat.call("设置石英切割刀刻名", () -> reads.setQuartzKnifeName(raw, wantedName))
@@ -417,7 +416,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
         }
 
         // 发一次 quickMove(outputSlot) 后置 takeSent=true 等待背包同步，即使输入槽有余锭也绝不连发重复刻模板。
-        private ActionStatus takeNamedPress(LocalPlayer self) {
+        private ActionStatus takeNamedPress(Player self) {
             boolean hasPress = holds(ItemStack.EMPTY, self, KEY_ENGRAVE_NAME, wantedName);
             if (hasPress) {
                 waited = 0;

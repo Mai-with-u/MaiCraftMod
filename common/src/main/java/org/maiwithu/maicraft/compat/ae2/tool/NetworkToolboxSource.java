@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -99,8 +99,8 @@ public final class NetworkToolboxSource implements ItemSource {
 
     private List<CarriedTool> carriedTools() {
         PlayerContext current = services.context().get();
-        if (current == null || current.localPlayer() == null) return List.of();
-        LocalPlayer self = current.localPlayer();
+        if (current == null || current.player() == null) return List.of();
+        Player self = current.player();
         List<CarriedTool> out = new ArrayList<>();
         Inventory inventory = self.getInventory();
         for (int slot = 0; slot < inventory.items.size(); slot++) {
@@ -159,22 +159,22 @@ public final class NetworkToolboxSource implements ItemSource {
 
         @Override public ActionStatus tick(TickContext tick) {
             PlayerContext player = tick.player();
-            if (player == null || player.localPlayer() == null) return ActionStatus.running();
+            if (player == null || player.player() == null) return ActionStatus.running();
             if (startCarried < 0) startCarried = carriedWanted();
             if (++totalTicks > GIVE_UP_TICKS && stage != Stage.DONE) {
                 if (round != null) round.close(false);
                 return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "从网络工具箱取升级卡超时"));
             }
             return switch (stage) {
-                case HAND -> moveToHand(tick, player.localPlayer());
-                case OPEN -> openIntoAir(tick, player.localPlayer());
+                case HAND -> moveToHand(tick, player.player());
+                case OPEN -> openIntoAir(tick, player.player());
                 case SYNC -> waitSync();
                 case TAKE -> tickRound(tick);
                 case DONE -> obtained() > 0 ? ActionStatus.done() : finishFailure();
             };
         }
 
-        private ActionStatus moveToHand(TickContext tick, LocalPlayer self) {
+        private ActionStatus moveToHand(TickContext tick, Player self) {
             if (step == null) {
                 step = PortableCellCatalog.moveSlotToMainhand(services, self, current.slot(),
                         Ae2Wrench.NETWORK_TOOL).orElse(null);
@@ -195,7 +195,7 @@ public final class NetworkToolboxSource implements ItemSource {
         }
 
         // 对空右键确保触发 NetworkToolItem.use 打开 ae2:networktool 工具箱，而不是点到 ME 设备误开网络状态页。
-        private ActionStatus openIntoAir(TickContext tick, LocalPlayer self) {
+        private ActionStatus openIntoAir(TickContext tick, Player self) {
             if (step == null) {
                 int beforeId = self.containerMenu.containerId;
                 step = services.interactions().pressUseKeyIntoAir(InteractionConfirmation.menuChanged(beforeId));
@@ -210,7 +210,7 @@ public final class NetworkToolboxSource implements ItemSource {
             AbstractContainerMenu raw = self.containerMenu;
             if (!compat.call("核对网络工具箱界面", () -> reads.isNetworkToolMenu(raw))) {
                 // 误开网络状态页或其他容器界面时立即关窗，避免滞留屏幕挡住后续交互。
-                PortableCellCatalog.closeUnexpectedMenu(self);
+                PortableCellCatalog.closeUnexpectedMenu(services.context().get());
                 return nextOrFail("打开的不是网络工具升级卡箱界面");
             }
             menu = ClientOpenedMenu.claimCurrent(services.context(),

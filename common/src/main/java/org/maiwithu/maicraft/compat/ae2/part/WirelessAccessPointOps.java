@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -87,7 +87,7 @@ public final class WirelessAccessPointOps implements Ae2DeviceOps {
         return readings;
     }
 
-    @Override public Map<String, Object> extraReadings(BlockPos pos, ClientLevel level) {
+    @Override public Map<String, Object> extraReadings(BlockPos pos, Level level) {
         ServerReads reads = serverReads.get();
         return readingsFor(pos, reads == null ? ServerReads.NONE : reads);
     }
