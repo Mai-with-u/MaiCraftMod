@@ -11,7 +11,7 @@ import appeng.parts.BusCollisionHelper;
 import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.blockentity.networking.WirelessAccessPointBlockEntity;
 import appeng.parts.reporting.AbstractTerminalPart;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.compat.ae2.Ae2Terminals;
  */
 public final class AppliedEnergisticsTerminals implements Ae2Terminals {
 
-    @Override public List<Terminal> near(ClientLevel level, BlockPos center, int radius) {
+    @Override public List<Terminal> near(Level level, BlockPos center, int radius) {
         List<Terminal> found = new ArrayList<>();
         int minX = center.getX() - radius;
         int maxX = center.getX() + radius;
@@ -59,7 +59,7 @@ public final class AppliedEnergisticsTerminals implements Ae2Terminals {
         return List.copyOf(found);
     }
 
-    @Override public boolean stillThere(ClientLevel level, BlockPos block, Direction side) {
+    @Override public boolean stillThere(Level level, BlockPos block, Direction side) {
         if (!level.isLoaded(block)) return false;
         return level.getBlockEntity(block) instanceof IPartHost host
                 && host.getPart(side) instanceof AbstractTerminalPart;
@@ -76,7 +76,7 @@ public final class AppliedEnergisticsTerminals implements Ae2Terminals {
     }
 
     // 访问点是普通方块：翻已加载区块的方块实体，是无线访问点的记下来；点开它的界面就点那一格。
-    @Override public List<AccessPoint> accessPointsNear(ClientLevel level, BlockPos center, int radius) {
+    @Override public List<AccessPoint> accessPointsNear(Level level, BlockPos center, int radius) {
         List<AccessPoint> found = new ArrayList<>();
         int minX = center.getX() - radius;
         int maxX = center.getX() + radius;

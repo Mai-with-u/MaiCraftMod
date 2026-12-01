@@ -17,7 +17,7 @@ import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import appeng.menu.implementations.SpatialAnchorMenu;
 import appeng.menu.implementations.SpatialIOPortMenu;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.compat.ae2.advanced.Ae2AdvancedReads;
  */
 public final class AppliedEnergisticsAdvanced implements Ae2AdvancedReads {
 
-    @Override public Optional<QuantumCell> quantum(ClientLevel level, BlockPos at) {
+    @Override public Optional<QuantumCell> quantum(Level level, BlockPos at) {
         if (level == null || at == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof QuantumBridgeBlockEntity quantum)) return Optional.empty();
@@ -53,7 +53,7 @@ public final class AppliedEnergisticsAdvanced implements Ae2AdvancedReads {
         return id == null || id == 0L ? Optional.empty() : Optional.of(id);
     }
 
-    @Override public Optional<SpatialPylonCell> spatialPylon(ClientLevel level, BlockPos at) {
+    @Override public Optional<SpatialPylonCell> spatialPylon(Level level, BlockPos at) {
         if (level == null || at == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof SpatialPylonBlockEntity pylon)) return Optional.empty();
@@ -65,7 +65,7 @@ public final class AppliedEnergisticsAdvanced implements Ae2AdvancedReads {
                 visual.axisPosition().name().toLowerCase(Locale.ROOT)));
     }
 
-    @Override public Optional<SpatialTransferCell> spatialTransfer(ClientLevel level, BlockPos at) {
+    @Override public Optional<SpatialTransferCell> spatialTransfer(Level level, BlockPos at) {
         if (level == null || at == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof SpatialIOPortBlockEntity spatial)) return Optional.empty();
@@ -110,7 +110,7 @@ public final class AppliedEnergisticsAdvanced implements Ae2AdvancedReads {
                 lockedZ));
     }
 
-    @Override public Optional<SpatialAnchorCell> spatialAnchor(ClientLevel level, BlockPos at) {
+    @Override public Optional<SpatialAnchorCell> spatialAnchor(Level level, BlockPos at) {
         if (level == null || at == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof SpatialAnchorBlockEntity anchor)) return Optional.empty();

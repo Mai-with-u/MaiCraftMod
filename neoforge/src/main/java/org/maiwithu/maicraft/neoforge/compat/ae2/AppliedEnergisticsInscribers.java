@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import appeng.blockentity.misc.InscriberBlockEntity;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -25,7 +25,7 @@ public final class AppliedEnergisticsInscribers implements Ae2Inscribers {
     private static final int INPUT_SLOT = 2;
     private static final int OUTPUT_SLOT = 3;
 
-    @Override public Optional<List<MachineState.Shown>> output(ClientLevel level, BlockPos at) {
+    @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
         if (level != null && level.getBlockEntity(at) instanceof InscriberBlockEntity inscriber) {
             ItemStack output = inscriber.getInternalInventory().getStackInSlot(OUTPUT_SLOT);
             if (output.isEmpty()) return Optional.of(List.of());
@@ -34,11 +34,11 @@ public final class AppliedEnergisticsInscribers implements Ae2Inscribers {
         return Optional.empty();
     }
 
-    @Override public Optional<Inputs> inputs(ClientLevel level, BlockPos at) {
+    @Override public Optional<Inputs> inputs(Level level, BlockPos at) {
         return slots(level, at).map(Slots::toInputs);
     }
 
-    @Override public Optional<Slots> slots(ClientLevel level, BlockPos at) {
+    @Override public Optional<Slots> slots(Level level, BlockPos at) {
         if (level != null && level.getBlockEntity(at) instanceof InscriberBlockEntity inscriber) {
             // 压印器内部库存的四格工作槽随网络流完整同步到客户端，直接按格号读取当前物品与件数。
             var inv = inscriber.getInternalInventory();

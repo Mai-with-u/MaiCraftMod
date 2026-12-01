@@ -19,7 +19,7 @@ import appeng.api.storage.cells.CellState;
 import appeng.block.networking.ControllerBlock;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.parts.networking.CablePart;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,7 +39,7 @@ import org.maiwithu.maicraft.compat.ae2.Ae2Grid;
  */
 public final class AppliedEnergisticsGrid implements Ae2Grid {
 
-    @Override public Optional<GridCell> cell(ClientLevel level, BlockPos at) {
+    @Override public Optional<GridCell> cell(Level level, BlockPos at) {
         if (!level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (entity instanceof IPartHost host) return Optional.of(cableBus(host));
@@ -57,7 +57,7 @@ public final class AppliedEnergisticsGrid implements Ae2Grid {
     }
 
     // 读 ME 驱动器客户端已同步的十槽元件与指示灯状态：AE2 渲染器原本就靠 writeToStream/readFromStream 同步全十槽。
-    @Override public Optional<DriveSlots> driveSlots(ClientLevel level, BlockPos at) {
+    @Override public Optional<DriveSlots> driveSlots(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof DriveBlockEntity drive)) return Optional.empty();
