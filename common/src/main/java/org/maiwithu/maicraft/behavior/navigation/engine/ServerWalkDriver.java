@@ -5,6 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
@@ -19,6 +21,9 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.hands.MovesToMainhand;
+import org.maiwithu.maicraft.behavior.landing.BoatOptions;
+import org.maiwithu.maicraft.behavior.landing.LandingAid;
+import org.maiwithu.maicraft.behavior.landing.LandingOptions;
 import org.maiwithu.maicraft.behavior.navigation.FillerPlacement;
 import org.maiwithu.maicraft.behavior.navigation.PainfulBlocks;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
@@ -106,6 +111,7 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     private final NavWalkSeams.WalkPlayerSensor sensor;
     private final NavWalkSeams.SnapshotCapturer capturer;
     private final Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory;
+    private final Supplier<NavRunCoordinators> coordinatorsFactory;
 
     private ServerWalkRun activeRun;
     private ServerWalkRun queuedRun;
@@ -134,12 +140,25 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
                 dependencies.protectedLandmarks(),
                 dependencies.itemsToKeep());
         this.stepDriverFactory = () -> new NavMoveStepper(stepperTools);
+        this.coordinatorsFactory = () -> NavRunCoordinators.vanilla(
+                dependencies::protection,
+                dependencies.protectedLandmarks(),
+                dependencies::obstacleSources,
+                this.contexts);
     }
 
     /** 包级离线测试构造器：允许注入纯内存快照、角色传感器与受控步进器。 */
     ServerWalkDriver(Supplier<PlayerContext> contexts, NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
                      Supplier<ItemsToKeep> itemsToKeep, NavWalkSeams.WalkPlayerSensor sensor,
                      NavWalkSeams.SnapshotCapturer capturer, Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory) {
+        this(contexts, planner, scheduler, itemsToKeep, sensor, capturer, stepDriverFactory, NavRunCoordinators::none);
+    }
+
+    /** 包级离线测试构造器（含自定义协调器工厂）。 */
+    ServerWalkDriver(Supplier<PlayerContext> contexts, NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
+                     Supplier<ItemsToKeep> itemsToKeep, NavWalkSeams.WalkPlayerSensor sensor,
+                     NavWalkSeams.SnapshotCapturer capturer, Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory,
+                     Supplier<NavRunCoordinators> coordinatorsFactory) {
         this.contexts = Objects.requireNonNull(contexts, "contexts");
         this.planner = Objects.requireNonNull(planner, "planner");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -147,6 +166,7 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         this.sensor = Objects.requireNonNull(sensor, "sensor");
         this.capturer = Objects.requireNonNull(capturer, "capturer");
         this.stepDriverFactory = Objects.requireNonNull(stepDriverFactory, "stepDriverFactory");
+        this.coordinatorsFactory = Objects.requireNonNull(coordinatorsFactory, "coordinatorsFactory");
     }
 
     /** 将 {@link PainfulBlocks} 记下的吃过亏方块 ID 解析为实时注册表方块集合。 */
@@ -171,7 +191,8 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     public WalkRun start(GoalCompiler.Compiled target, TerrainPermit permit, int partialRouteLimitTicks) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(permit, "permit");
-        ServerWalkRun run = new ServerWalkRun(this, target, permit, partialRouteLimitTicks, stepDriverFactory.get());
+        ServerWalkRun run = new ServerWalkRun(this, target, permit, partialRouteLimitTicks,
+                stepDriverFactory.get(), coordinatorsFactory.get());
         enqueueOrActivate(run);
         return run;
     }
@@ -180,6 +201,12 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     public List<BlockPos> placedDuringCurrentWalk() {
         ServerWalkRun ref = activeRun != null ? activeRun : lastObservedRun;
         return ref == null ? List.of() : ref.placedBlocks();
+    }
+
+    @Override
+    public List<String> landingsDuringCurrentWalk() {
+        ServerWalkRun ref = activeRun != null ? activeRun : lastObservedRun;
+        return ref == null ? List.of() : ref.landings();
     }
 
     @Override
@@ -278,6 +305,13 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     }
 
     private static NavWalkSeams.WalkPlayerSensor liveSensor() {
+        return liveSensor(ctx -> NavPlanRequest.FlyUpCapability.NONE, ctx -> false);
+    }
+
+    /** 构造基于双端公共 {@code Player} 与 {@code Level} 的实时传感器，供纯服务端与客户端驱动共享复用。 */
+    static NavWalkSeams.WalkPlayerSensor liveSensor(
+            Function<PlayerContext, NavPlanRequest.FlyUpCapability> flyUpProbe,
+            Predicate<PlayerContext> fallBrakeProbe) {
         return new NavWalkSeams.WalkPlayerSensor() {
             @Override public BlockPos feet(PlayerContext context) {
                 Player player = context.player();
@@ -325,7 +359,44 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
                 Player player = context.player();
                 return player == null ? NavPlanRequest.DEFAULT_MAX_HEALTH : Math.max(1.0f, player.getMaxHealth());
             }
+
+            @Override public NavPlanRequest.FlyUpCapability flyUpCapability(PlayerContext context) {
+                NavPlanRequest.FlyUpCapability cap = flyUpProbe == null ? null : flyUpProbe.apply(context);
+                return cap == null ? NavPlanRequest.FlyUpCapability.NONE : cap;
+            }
+
+            @Override public NavPlanRequest.LandingCapability landingCapability(PlayerContext context,
+                                                                                boolean mayUseLandingAids) {
+                boolean hasBrake = fallBrakeProbe != null && fallBrakeProbe.test(context);
+                return captureLandingCapability(context, mayUseLandingAids, hasBrake);
+            }
         };
+    }
+
+    /**
+     * 采集角色当前高空落地能力快照：复用原版落地物品与船检测，同时叠加外部传入的空中刹车能力。
+     */
+    static NavPlanRequest.LandingCapability captureLandingCapability(PlayerContext context,
+                                                                     boolean mayUseLandingAids,
+                                                                     boolean hasFallBrake) {
+        Player player = context == null ? null : context.player();
+        if (player == null) {
+            return hasFallBrake
+                    ? new NavPlanRequest.LandingCapability(true, false, false, false, false)
+                    : NavPlanRequest.LandingCapability.NONE;
+        }
+        LandingOptions options = LandingOptions.capture(player, mayUseLandingAids);
+        boolean hasWater = options.carried().contains(LandingAid.WATER);
+        boolean hasBlock = false;
+        for (LandingAid aid : options.carried()) {
+            if (aid != LandingAid.WATER) {
+                hasBlock = true;
+                break;
+            }
+        }
+        boolean hasBoat = BoatOptions.carried(player) != null;
+        return new NavPlanRequest.LandingCapability(
+                hasFallBrake, hasWater, hasBlock, hasBoat, options.waterEvaporates());
     }
 
     private static NavWalkSeams.SnapshotCapturer liveCapturer(Dependencies deps) {
