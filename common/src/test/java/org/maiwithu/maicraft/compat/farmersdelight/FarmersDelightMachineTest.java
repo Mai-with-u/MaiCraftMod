@@ -12,9 +12,9 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -50,13 +50,13 @@ class FarmersDelightMachineTest {
     private static final BlockPos AT = new BlockPos(2, 64, 2);
 
     private static final FarmersDelightReads STUB_READS = new FarmersDelightReads() {
-        @Override public Optional<List<MachineState.Shown>> meal(ClientLevel level, BlockPos at) {
+        @Override public Optional<List<MachineState.Shown>> meal(Level level, BlockPos at) {
             return at.equals(AT)
                     ? Optional.of(List.of(new MachineState.Shown("farmersdelight:vegetable_soup", 1)))
                     : Optional.empty();
         }
 
-        @Override public Optional<Boolean> heated(ClientLevel level, BlockPos at) {
+        @Override public Optional<Boolean> heated(Level level, BlockPos at) {
             if (at.equals(AT)) return Optional.of(false);
             return Optional.empty();
         }

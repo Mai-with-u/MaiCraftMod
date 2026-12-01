@@ -83,12 +83,12 @@ public final class BackpackCompat extends CompatModule {
     }
 
     /**
-     * 汇总角色身上的全部精妙背包：有真实本地玩家或界面替身给出了结构化栏位时直接采用（覆盖饰品栏、胸甲、副手与主背包）；
+     * 汇总角色身上的全部精妙背包：有真实角色或界面替身给出了结构化栏位时直接采用（覆盖饰品栏、胸甲、副手与主背包）；
      * 离线测试只喂了主背包视图时退回按主背包视图清点。
      */
     public List<BackpackSlot> carriedSlots(Supplier<PlayerContext> playerContext, BackpackView fallbackBackpack) {
         PlayerContext current = playerContext.get();
-        Player player = current == null ? null : current.localPlayer();
+        Player player = current == null ? null : current.player();
         List<BackpackSlot> fromMenus = carriedSlots(player);
         if (!fromMenus.isEmpty() || player != null) {
             return fromMenus;
@@ -101,10 +101,10 @@ public final class BackpackCompat extends CompatModule {
         return List.copyOf(fallback);
     }
 
-    /** 当前是否拿得到每只包真实的结构化栏位定位（实机有本地玩家，或测试替身显式给了栏位列表）。 */
+    /** 当前是否拿得到每只包真实的结构化栏位定位（实机有角色实体，或测试替身显式给了栏位列表）。 */
     boolean hasExactSlotLocations(Supplier<PlayerContext> playerContext) {
         PlayerContext current = playerContext.get();
-        if (current != null && current.localPlayer() != null) {
+        if (current != null && current.player() != null) {
             return true;
         }
         return !carriedSlots((Player) null).isEmpty();
@@ -144,6 +144,14 @@ public final class BackpackCompat extends CompatModule {
     public void openBackpack(BackpackSlot.Location location) {
         call("发打开背包请求", () -> {
             menus.open(location);
+            return null;
+        });
+    }
+
+    /** 按角色上下文与结构化栏位定位打开指定随身背包：服务端角色直开，客户端发开包请求。 */
+    public void openBackpack(Player player, BackpackSlot.Location location) {
+        call("发打开背包请求", () -> {
+            menus.open(player, location);
             return null;
         });
     }

@@ -7,10 +7,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -44,12 +44,12 @@ public final class FarmersDelightCompat extends CompatModule {
     }
 
     /** 这一格厨锅里做好的餐；见 {@link FarmersDelightReads#meal}。 */
-    public Optional<List<MachineState.Shown>> potMeal(ClientLevel level, BlockPos at) {
+    public Optional<List<MachineState.Shown>> potMeal(Level level, BlockPos at) {
         return call("读厨锅里的餐", () -> reads.meal(level, at));
     }
 
     /** 这一格厨锅下方有没有热源；见 {@link FarmersDelightReads#heated}。 */
-    public Optional<Boolean> potHeated(ClientLevel level, BlockPos at) {
+    public Optional<Boolean> potHeated(Level level, BlockPos at) {
         return call("读厨锅的供热", () -> reads.heated(level, at));
     }
 

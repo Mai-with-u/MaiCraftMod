@@ -50,6 +50,11 @@ public interface BackpackMenus {
     /** 请游戏按结构化栏位定位精确打开那一只随身背包；定位为空时由服务端找身上第一只。 */
     void open(BackpackSlot.Location location);
 
+    /** 带角色上下文的开包入口：服务端角色直接在服务端权威打开背包菜单，客户端仍向服务端发开包请求。 */
+    default void open(Player player, BackpackSlot.Location location) {
+        open(location);
+    }
+
     /** 请游戏打开身上第一只随身背包，对应玩家直接按 B 键的那一下。 */
     default void openCarried() {
         open(BackpackSlot.Location.FIRST_CARRIED);

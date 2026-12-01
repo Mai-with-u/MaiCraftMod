@@ -99,6 +99,23 @@ class BackpackCompatTest {
     }
 
     @Test
+    void 带角色上下文的开包入口默认回落到原开包入口并支持覆写直收角色() {
+        List<BackpackSlot.Location> fallbackOpened = new ArrayList<>();
+        BackpackMenus defaultMenus = new BackpackMenus() {
+            @Override public boolean isBackpackMenu(AbstractContainerMenu menu) { return false; }
+            @Override public Optional<List<Integer>> mainStorageSlotIds(AbstractContainerMenu menu) {
+                return Optional.empty();
+            }
+            @Override public List<Integer> playerSlotIds(AbstractContainerMenu menu) { return List.of(); }
+            @Override public void open(BackpackSlot.Location location) { fallbackOpened.add(location); }
+        };
+        BackpackCompat compat = new BackpackCompat(itemId -> false, defaultMenus, Instant::now);
+        BackpackSlot.Location location = new BackpackSlot.Location("main", "", 3);
+        compat.openBackpack(null, location);
+        assertEquals(List.of(location), fallbackOpened);
+    }
+
+    @Test
     void 读写端的类对不上时停用并抛模组接口对不上() {
         BackpackCompat compat = new BackpackCompat(itemId -> { throw new NoClassDefFoundError("BackpackItem"); },
                 menus, Instant::now);

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -18,6 +19,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.compat.CompatModIds;
 import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenPayload;
 import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryHandler;
 import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryProvider;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 
 import org.maiwithu.maicraft.compat.backpack.BackpackMenus;
 import org.maiwithu.maicraft.compat.backpack.BackpackSlot;
@@ -138,11 +140,51 @@ public final class SophisticatedBackpackMenus implements BackpackMenus {
     @Override public void open(BackpackSlot.Location location) {
         // 没指定栏位时发空参请求，让服务端按默认顺序开第一只；
         // 指定了栏位时带上该栏位内的原生槽号（胸甲与副手是 0，饰品栏是对应分组内下标）精确打开那一只。
-        if (location.inventoryName().isEmpty() || location.slotIndex() < 0) {
+        if (location == null || location.inventoryName().isEmpty() || location.slotIndex() < 0) {
             PacketDistributor.sendToServer(new BackpackOpenPayload());
             return;
         }
         PacketDistributor.sendToServer(
                 new BackpackOpenPayload(location.slotIndex(), location.slotGroup(), location.inventoryName()));
+    }
+
+    @Override public void open(Player player, BackpackSlot.Location location) {
+        // 纯服务端角色直接走精妙背包的服务端权威开包入口；客户端角色仍经网络发包请求服务端开包。
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            open(location);
+            return;
+        }
+        BackpackSlot.Location target = resolveServerLocation(serverPlayer, location);
+        if (target == null) {
+            return;
+        }
+        BackpackContext.Item backpackContext = new BackpackContext.Item(
+                target.inventoryName(), target.slotGroup(), target.slotIndex());
+        serverPlayer.openMenu(
+                new SophisticatedMenuProvider(
+                        (windowId, inventory, openedPlayer) -> new BackpackContainer(windowId, openedPlayer, backpackContext),
+                        backpackContext.getDisplayName(serverPlayer),
+                        false),
+                backpackContext::toBuffer);
+    }
+
+    // 核对服务端角色身上要打开的那只背包栏位：未指定时选优先序第一只，指定时确认该格确实装着精妙背包。
+    private BackpackSlot.Location resolveServerLocation(ServerPlayer player, BackpackSlot.Location location) {
+        if (location == null || location.inventoryName().isEmpty() || location.slotIndex() < 0) {
+            List<BackpackSlot> carried = carriedBackpacks(player);
+            return carried.isEmpty() ? null : carried.getFirst().location();
+        }
+        Optional<PlayerInventoryHandler> handler = PlayerInventoryProvider.get()
+                .getPlayerInventoryHandler(location.inventoryName());
+        if (handler.isEmpty()) {
+            return null;
+        }
+        PlayerInventoryHandler reader = handler.get();
+        int slotCount = reader.getSlotCount(player, location.slotGroup());
+        if (location.slotIndex() >= slotCount) {
+            return null;
+        }
+        ItemStack stack = reader.getStackInSlot(player, location.slotGroup(), location.slotIndex());
+        return stack.getItem() instanceof BackpackItem ? location : null;
     }
 }

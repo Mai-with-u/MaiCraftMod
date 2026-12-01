@@ -168,10 +168,10 @@ final class ClaimedBackpackMenu implements OpenedMenu {
 
     private AbstractContainerMenu currentMenu() {
         PlayerContext context = playerContext.get();
-        if (context == null || context.localPlayer() == null || !channel.stillOpen()) {
+        if (context == null || context.player() == null || !channel.stillOpen()) {
             return null;
         }
-        AbstractContainerMenu opened = context.localPlayer().containerMenu;
+        AbstractContainerMenu opened = context.player().containerMenu;
         return opened != null && compat.isBackpackMenu(opened) ? opened : null;
     }
 

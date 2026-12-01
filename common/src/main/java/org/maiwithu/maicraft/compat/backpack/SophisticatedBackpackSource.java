@@ -207,16 +207,16 @@ public final class SophisticatedBackpackSource implements ItemSource {
         // 按结构化栏位定位发打开请求，等界面打开且升级占列同步完再认领，避免列同步重排槽位。
         private ActionStatus open() {
             PlayerContext context = services.context().get();
-            if (context == null || context.localPlayer() == null) {
+            if (context == null || context.player() == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，开不了包", null));
             }
             if (!openRequested) {
-                compat.openBackpack(opening);
+                compat.openBackpack(context.player(), opening);
                 openRequested = true;
                 waited = 0;
                 return ActionStatus.progressed();
             }
-            AbstractContainerMenu opened = context.localPlayer().containerMenu;
+            AbstractContainerMenu opened = context.player().containerMenu;
             if (opened != null && compat.isBackpackMenu(opened) && compat.isMenuSynchronized(opened)) {
                 MenuChannel channel = ClientMenuChannel.claimCurrent(services.context());
                 if (channel == null) {

@@ -7,10 +7,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -73,7 +72,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
 
     // 运行状态只说供热：锅有没有在煮要看进度条（点开界面），这里只给"能不能煮"。
     @Override public MachineState state(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到厨锅");
         Optional<Boolean> heated = compat.potHeated(level, at);
         if (heated.isEmpty()) return MachineState.unknown("这一格读不到厨锅（没加载，或已经不是厨锅）");
@@ -96,7 +95,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
 
     // 出口：做好的餐在餐品显示格与成品输出格里，随方块实体同步，站外面读得到。
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        ClientLevel level = level();
+        Level level = level();
         if (level == null) return List.of();
         return compat.potMeal(level, at).orElse(List.of());
     }
@@ -109,8 +108,8 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
                 services.context()));
     }
 
-    private ClientLevel level() {
+    private Level level() {
         PlayerContext current = services.context().get();
-        return current == null ? null : current.level();
+        return current == null ? null : current.gameLevel();
     }
 }
