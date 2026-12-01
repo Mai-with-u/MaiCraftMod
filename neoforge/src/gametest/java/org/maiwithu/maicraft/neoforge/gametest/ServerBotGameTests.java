@@ -10,6 +10,7 @@ import org.maiwithu.maicraft.gametest.ServerBotControlGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotMvpGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotNavigationGameChecks;
+import org.maiwithu.maicraft.gametest.ServerBotStageThreeGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotStageTwoAbilitiesGameChecks;
 import org.maiwithu.maicraft.gametest.ServerBotStageTwoGameChecks;
 
@@ -100,5 +101,16 @@ public final class ServerBotGameTests {
     @GameTest(template = "empty15x9x15", timeoutTicks = 700)
     public static void serverBotFightAndSelfDefenseAgainstHostile(GameTestHelper helper) {
         ServerBotStageTwoAbilitiesGameChecks.serverBotFightAndSelfDefenseAgainstHostile(helper);
+    }
+
+    // 阶段三端到端验收涉及权威库读写与多步施工，分批独立运行避免并发干扰。
+    @GameTest(template = "empty15x9x15", batch = "server_bot_stage3_core", timeoutTicks = 1200)
+    public static void serverBotStageThreeCoreEndToEndLoop(GameTestHelper helper) {
+        ServerBotStageThreeGameChecks.serverBotStageThreeCoreEndToEndLoop(helper);
+    }
+
+    @GameTest(template = "empty15x9x15", batch = "server_bot_stage3_ext", timeoutTicks = 1000)
+    public static void serverBotStageThreeExtendedAbilitiesAndQuickActions(GameTestHelper helper) {
+        ServerBotStageThreeGameChecks.serverBotStageThreeExtendedAbilitiesAndQuickActions(helper);
     }
 }
