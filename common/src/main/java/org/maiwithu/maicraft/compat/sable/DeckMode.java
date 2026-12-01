@@ -198,11 +198,23 @@ final class DeckMode implements TravelMode {
                 ? "船边旁边找不到能站的地面" : "甲板离地 " + Math.round(lowest) + " 格，走不上去");
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
-        String[] hint = offer.hint().split("\\|");
+    /** 线索拆解后的可读结构：类型、物理结构 ID、甲板地块坐标与可选地面落脚格。 */
+    record ParsedHint(Kind kind, String structureId, BlockPos deckLocal, BlockPos ground) {}
+
+    /** 从甲板路段的 hint 字段还原结构编号、甲板格与可选地面落脚格；保留末尾空段以免 ACROSS 空地面格越界。 */
+    static ParsedHint parseHint(String rawHint) {
+        String[] hint = rawHint == null ? new String[0] : rawHint.split("\\|", -1);
+        if (hint.length < 4) {
+            throw new IllegalArgumentException("甲板路段线索格式不完整：" + rawHint);
+        }
         BlockPos ground = hint[3].isEmpty() ? null : BlockPos.of(Long.parseLong(hint[3]));
-        return new DeckLeg(compat, services, request.permissions(), Kind.valueOf(hint[0]), hint[1],
-                BlockPos.of(Long.parseLong(hint[2])), ground);
+        return new ParsedHint(Kind.valueOf(hint[0]), hint[1], BlockPos.of(Long.parseLong(hint[2])), ground);
+    }
+
+    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+        ParsedHint parsed = parseHint(offer.hint());
+        return new DeckLeg(compat, services, request.permissions(), parsed.kind(), parsed.structureId(),
+                parsed.deckLocal(), parsed.ground());
     }
 
     /** 一处甲板格与它旁边的地上格，以及走这一处的代价。 */

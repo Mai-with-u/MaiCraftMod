@@ -516,16 +516,18 @@ final class BaritoneWalkRun implements WalkRun {
             workBlocks(context, input);
             return;
         }
-        applyEngineInput(context, playerInput, input, pathing, routePresent, calculating);
+        applyEngineInput(context, player, playerInput, input, pathing, routePresent, calculating);
         boolean sprint = WalkSprint.sprint(input, pathing, sprintAllowed);
         course.alongRoute(pathing, playerInput, context, player, routePresent, sprint);
         workBlocks(context, input);
     }
 
     // 引擎按下的方向、跳跃与潜行合成给输入入口；路线在手而引擎本刻没按键时保持站立、按住路线朝向。
-    private void applyEngineInput(PlayerContext context, PlayerInput playerInput, IInputOverrideHandler input,
-                                  PathingBehavior pathing, boolean routePresent, boolean calculating) {
-        PlayerInput.Movement movement = EngineKeys.movement(input, pathing, sprintAllowed, routePresent, calculating);
+    private void applyEngineInput(PlayerContext context, LocalPlayer player, PlayerInput playerInput,
+                                  IInputOverrideHandler input, PathingBehavior pathing,
+                                  boolean routePresent, boolean calculating) {
+        PlayerInput.Movement movement = EngineKeys.movement(input, pathing, sprintAllowed, routePresent, calculating,
+                player != null && player.isPassenger());
         if (movement == null) return;
         playerInput.applyNavigationMovement(movement, context.clientTick());
         // 上一刻按着疾跑、这一刻不按了：记下是没按前进、引擎这一步不要跑，还是调用方不让跑。

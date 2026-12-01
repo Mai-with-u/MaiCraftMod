@@ -3,6 +3,8 @@ package org.maiwithu.maicraft.compat.sable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -127,6 +129,40 @@ class SableSubWorldBlocksTest {
         Vec3 groundBeside = new Vec3(1.5, 64.0, 0.5);
         assertTrue(DeckMode.clearStep(openHull, groundBeside, deckSpot),
                 "无船舷遮挡的开放船边应允许迈上甲板");
+    }
+
+    @Test
+    void 解析带末尾空段的甲板线索_取整坐标反查旋转坐垫_且点击前等待潜行松开() {
+        BlockPos localSeat = new BlockPos(10002, 65, 10000);
+        DeckMode.ParsedHint across = DeckMode.parseHint("ACROSS|ship-1|" + localSeat.asLong() + "|");
+        assertEquals(DeckMode.Kind.ACROSS, across.kind());
+        assertEquals("ship-1", across.structureId());
+        assertEquals(localSeat, across.deckLocal());
+        assertNull(across.ground(), "ACROSS 末尾空段必须解析为 null 地面格而不触发越界");
+        assertThrows(IllegalArgumentException.class, () -> DeckMode.parseHint("ACROSS|ship-1|123"));
+
+        // 旋转后坐垫中心相对取整坐标中心斜向偏移约 1.13 格（超过旧 1.1 容差、落在 1.5 内），仍可反查命中。
+        SableStructures.Pose slightTurn = new SableStructures.Pose(new Vec3(100.2, 70, 100.2),
+                new double[]{0, HALF, 0, HALF}, new Vec3(10000, 64, 10000), new Vec3(1, 1, 1));
+        SableStructures.Structure ship = structure("ship-1", slightTurn);
+        Vec3 seatCenter = slightTurn.toWorld(Vec3.atCenterOf(localSeat));
+        BlockPos offsetCell = BlockPos.containing(seatCenter).offset(1, 0, 1);
+        double centerDist = Vec3.atCenterOf(offsetCell).distanceTo(seatCenter);
+        assertTrue(centerDist > 1.1 && centerDist <= SableSubWorldBlocks.WORLD_LOOKUP_TOLERANCE,
+                "测试前置距离应在 (1.1, 1.5] 内，实际 " + centerDist);
+        Optional<SubWorldBlockAccess.SubWorldBlock> found = SableSubWorldBlocks.matchAtWorld(
+                List.of(ship),
+                (candidate, local) -> local.equals(localSeat) ? Blocks.RED_WOOL.defaultBlockState()
+                        : Blocks.AIR.defaultBlockState(),
+                offsetCell,
+                state -> state.is(Blocks.RED_WOOL));
+        assertTrue(found.isPresent(), "取整后的坐垫世界坐标应能在放宽的容差内命中小幅旋转载具上的坐垫");
+        assertEquals(localSeat, found.get().localCell());
+
+        assertTrue(StructureBlockUse.shouldWaitSneakRelease(true, 0));
+        assertTrue(StructureBlockUse.shouldWaitSneakRelease(true, StructureBlockUse.SNEAK_RELEASE_WAIT_TICKS - 1));
+        assertFalse(StructureBlockUse.shouldWaitSneakRelease(true, StructureBlockUse.SNEAK_RELEASE_WAIT_TICKS));
+        assertFalse(StructureBlockUse.shouldWaitSneakRelease(false, 0));
     }
 
     private static SableStructures.Structure structure(String id, SableStructures.Pose pose) {

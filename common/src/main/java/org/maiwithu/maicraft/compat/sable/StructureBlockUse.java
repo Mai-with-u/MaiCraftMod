@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.interaction.AimCheck;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -32,6 +33,8 @@ final class StructureBlockUse implements Action {
     static final double REACH = 4.5;
     /** 转头最多等几刻。 */
     static final int AIM_TICKS = 20;
+    /** 右键结构方块前等待残余潜行松开的上限刻数：按着潜行右键坐垫会被原版/模组当成拒绝上座或立刻下来。 */
+    static final int SNEAK_RELEASE_WAIT_TICKS = 5;
 
     private final SimulatedCompat compat;
     private final String structureId;
@@ -43,6 +46,7 @@ final class StructureBlockUse implements Action {
     private PlayerContext last;
     private PendingInteraction pending;
     private int aimed;
+    private int sneakWaited;
 
     /**
      * @param local        要右键的那一格（地块坐标）
@@ -87,6 +91,12 @@ final class StructureBlockUse implements Action {
         // 转头看着它此刻在世界里的位置；转到位（或等满）再交。
         context.input().halt(player);
         context.input().lookAt(player, world);
+        // 上一步走位留下的潜行还没松开时先停手等几刻松开，以免右键坐垫被判为想立刻离座。
+        if (shouldWaitSneakRelease(player.isShiftKeyDown(), sneakWaited)) {
+            sneakWaited++;
+            context.input().applyMovement(PlayerInput.Movement.STOPPED, context.gameTick());
+            return ActionStatus.running();
+        }
         if (!AimCheck.settled(player.getViewVector(1.0f), eye, world) && ++aimed < AIM_TICKS) {
             return ActionStatus.running();
         }
@@ -112,6 +122,11 @@ final class StructureBlockUse implements Action {
             default -> ActionStatus.failed(Problem.of(Problem.Kind.STUCK,
                     "右键了" + what + "，但没能确认生效" + detail()));
         };
+    }
+
+    /** 判断这一刻是否需要继续等待角色松开残余潜行后再右键结构方块。 */
+    static boolean shouldWaitSneakRelease(boolean shiftKeyDown, int waitedTicks) {
+        return shiftKeyDown && waitedTicks < SNEAK_RELEASE_WAIT_TICKS;
     }
 
     private String detail() {

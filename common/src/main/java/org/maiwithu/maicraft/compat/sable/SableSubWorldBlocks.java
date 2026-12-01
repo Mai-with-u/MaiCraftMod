@@ -30,8 +30,8 @@ import org.maiwithu.maicraft.kernel.task.Action;
  */
 final class SableSubWorldBlocks implements SubWorldBlockAccess {
 
-    /** 按主世界坐标反查子世界格时，对旋转或小数偏移允许的中心距离容差（格）。 */
-    static final double WORLD_LOOKUP_TOLERANCE = 1.1;
+    /** 按主世界坐标反查子世界格时，对旋转或 observe 取整坐标偏移允许的中心距离容差（格）。 */
+    static final double WORLD_LOOKUP_TOLERANCE = 1.5;
 
     private final StructureReads reads;
     private final PlayerServices services;
@@ -46,7 +46,7 @@ final class SableSubWorldBlocks implements SubWorldBlockAccess {
         ClientLevel level = current == null ? null : current.level();
         LocalPlayer player = current == null ? null : current.localPlayer();
         if (level == null || player == null) return Optional.empty();
-        List<SableStructures.Structure> near = reads.structures(level, player, new AABB(worldCell).inflate(1.5));
+        List<SableStructures.Structure> near = reads.structures(level, player, new AABB(worldCell).inflate(2.0));
         return matchAtWorld(near, (ship, local) -> reads.block(level, ship.id(), local), worldCell, preferredMatch);
     }
 
