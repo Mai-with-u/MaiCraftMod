@@ -5,15 +5,19 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.compat.CompatModule;
+import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
@@ -22,6 +26,7 @@ import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 import org.maiwithu.maicraft.mcp.transport.EmbeddedMcpService;
 import org.maiwithu.maicraft.mcp.transport.McpConfig;
 import org.maiwithu.maicraft.mcp.transport.ProtectedRoute;
+import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotServices;
 import org.maiwithu.maicraft.server.control.ServerBotConfig;
@@ -72,9 +77,19 @@ public final class ServerBotRuntime implements AutoCloseable {
     /** 允许注入时钟与加载器环境的完整运行现场入口，自动构建服务端世界作用域并经动态转发器挂载五工具。 */
     public static ServerBotRuntime create(MinecraftServer server, LoaderEnvironment loader,
                                           @Nullable String worldId, Clock clock) {
+        return create(server, loader, worldId, clock, null, ignored -> List.of());
+    }
+
+    /** 完整运行现场入口：额外透传本服操作注册表（供进程内直通只读查询）与纯服务端安全联动清单工厂。 */
+    public static ServerBotRuntime create(MinecraftServer server, LoaderEnvironment loader,
+                                          @Nullable String worldId, Clock clock,
+                                          @Nullable ServerOperationRegistry operations,
+                                          Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         Objects.requireNonNull(server, "server");
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(clock, "clock");
+        Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
+                botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
         Path configDirectory = loader.configDirectory();
         ServerBotRoster roster = ServerBotServices.attachIfAbsent(server, () -> new ServerBotRoster(server));
         ServerBotConfig config = readConfigSafely(configDirectory);
@@ -85,7 +100,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         ServerBotWorldScope scope = createWorldScopeSafely(
-                server, roster, host, loader, configDirectory, documents, journal, clock);
+                server, roster, host, loader, configDirectory, documents, journal, clock, operations, resolvedBotCompat);
         ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
         if (scope != null) {
             relay.attach(scope.dispatcher());
@@ -259,9 +274,12 @@ public final class ServerBotRuntime implements AutoCloseable {
     private static @Nullable ServerBotWorldScope createWorldScopeSafely(
             MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
             LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
-            @Nullable StoredEventJournal journal, Clock clock) {
+            @Nullable StoredEventJournal journal, Clock clock,
+            @Nullable ServerOperationRegistry operations,
+            Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         try {
-            return new ServerBotWorldScope(server, roster, host, loader, configDirectory, documents, journal, clock);
+            return new ServerBotWorldScope(server, roster, host, loader, configDirectory,
+                    documents, journal, clock, operations, botCompatFactory);
         } catch (RuntimeException failure) {
             LOG.error("初始化纯服务端世界作用域失败，将退回仅开放 /control/* 端点", failure);
             return null;

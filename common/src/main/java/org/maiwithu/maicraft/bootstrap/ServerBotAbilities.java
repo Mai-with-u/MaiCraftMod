@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.bodylanguage.LiveNonverbalMoves;
 import org.maiwithu.maicraft.ability.bodylanguage.NonverbalKeys;
 import org.maiwithu.maicraft.ability.bodylanguage.NonverbalModule;
@@ -78,12 +81,15 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.network.ServerOperationException;
+import org.maiwithu.maicraft.server.ServerOperationRegistry;
 
 /**
  * 纯服务端模式全部 15 项可执行能力登记（搭配 {@code observe} 与 {@code lookup} 共 17 项可用能力）：
@@ -278,6 +284,37 @@ final class ServerBotAbilities {
         registry.register(ServerBotTravelWiring.sleepModule(parts, bringsClose, collects, innerNeeds));
         registry.register(ServerBotTravelWiring.fightModule(
                 parts, dropPickup, permission, new LiveSuicideWayOut(parts.now(), parts.keepInventory())));
+    }
+
+    /**
+     * 构造纯服务端进程内直通的只读服务端查询入口：只放行当前在线服务端角色被允许且非修改型的只读操作，
+     * 并在服务端主线程同步调用本服 {@link ServerOperationRegistry}。
+     */
+    static DirectServerReads directServerReads(Supplier<ServerPlayer> onlineBot,
+                                               @Nullable ServerOperationRegistry operations,
+                                               LongSupplier tickClock) {
+        Objects.requireNonNull(onlineBot, "onlineBot");
+        Objects.requireNonNull(tickClock, "tickClock");
+        if (operations == null) {
+            return new DirectServerReads(op -> false, (op, body) -> new JsonObject(), tickClock);
+        }
+        return new DirectServerReads(
+                operationId -> {
+                    ServerPlayer bot = onlineBot.get();
+                    return bot != null && operations.readOnlyAllowed(bot, operationId);
+                },
+                (operationId, body) -> {
+                    ServerPlayer bot = onlineBot.get();
+                    if (bot == null) {
+                        throw ServerOperationException.notApplied("not_in_world", "服务端角色当前不在线");
+                    }
+                    if (!operations.readOnlyAllowed(bot, operationId)) {
+                        throw ServerOperationException.notApplied("authorization_denied",
+                                "该服务端只读操作未开放或为修改型操作");
+                    }
+                    return operations.execute(bot, operationId, body);
+                },
+                tickClock);
     }
 
     /** 服务端持续使用按键投影：服务端由实体每刻自行推进进食与持用，仅核对上下文有效且仍在持续使用。 */

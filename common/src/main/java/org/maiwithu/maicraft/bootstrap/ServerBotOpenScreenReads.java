@@ -10,14 +10,14 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.behavior.acquire.trade.ReadsTradeMenu;
 import org.maiwithu.maicraft.behavior.acquire.trade.TradeOffers;
+import org.maiwithu.maicraft.behavior.menu.ClientMenuSlots;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
 import org.maiwithu.maicraft.behavior.menu.OpenScreen;
 import org.maiwithu.maicraft.behavior.menu.ReadsOpenScreen;
 import org.maiwithu.maicraft.game.menu.ScreenOpening;
@@ -26,17 +26,23 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 /**
  * 纯服务端角色的当前界面只读端：直接读 {@link ServerPlayer#containerMenu} 与光标物品，零客户端界面依赖。
  * 常规背包且光标为空时返回空（{@code observe(what="menu")} 报 {@code open=false}），
- * 打开外部容器菜单时按菜单类型与非玩家侧槽位汇总容器内容。
+ * 打开外部容器菜单时按联动登记的 {@link MenuLayouts} 判定两侧并汇总容器侧槽位内容。
  */
 final class ServerBotOpenScreenReads implements ReadsOpenScreen {
 
     private final Supplier<PlayerContext> contexts;
+    private final MenuLayouts layouts;
 
     ServerBotOpenScreenReads(Supplier<PlayerContext> contexts) {
-        this.contexts = Objects.requireNonNull(contexts, "contexts");
+        this(contexts, MenuLayouts.VANILLA);
     }
 
-    /** 纯服务端暂未接入交易报价读取时的只读空交易读端。 */
+    ServerBotOpenScreenReads(Supplier<PlayerContext> contexts, MenuLayouts layouts) {
+        this.contexts = Objects.requireNonNull(contexts, "contexts");
+        this.layouts = Objects.requireNonNull(layouts, "layouts");
+    }
+
+    /** 未接入交易报价读取时的只读空交易读端（测试兜底用）。 */
     static ReadsTradeMenu noTradeMenu() {
         return new ReadsTradeMenu() {
             @Override public Optional<List<TradeOffers.View>> offers() { return Optional.empty(); }
@@ -71,54 +77,44 @@ final class ServerBotOpenScreenReads implements ReadsOpenScreen {
                     cursor,
                     ScreenOpening.OpenedBy.TASK));
         }
-        String menuType = menuTypeId(menu);
-        OpenScreen.Kind kind = MenuLayout.kindOf(menuType);
-        if (kind == OpenScreen.Kind.TRADE) {
+        ClientMenuSlots slots = new ClientMenuSlots(contexts);
+        String type = slots.menuTypeId();
+        OpenScreen.Kind kind = MenuLayout.kindOf(type);
+        String menuType = type.isEmpty() ? null : type;
+        MenuLayout.Layout classified = layouts.classify(slots);
+        if (classified instanceof MenuLayout.Unsupported unsupported) {
+            // 交易界面不按格子列，报价由 ClientTradeMenuReads 另读；其他未证明布局的界面如实不猜。
+            String unread = kind == OpenScreen.Kind.TRADE
+                    ? "交易界面不按格子列，卖什么看报价"
+                    : "认不出这种界面两侧怎么分，不列里面的东西";
             return Optional.of(new OpenScreen(
-                    kind, menuType, null, null, null,
-                    "交易界面不按格子列，纯服务端暂未接入交易报价读取", cursor, ScreenOpening.OpenedBy.TASK));
+                    kind, menuType, null, unsupported.reason(), null, unread, cursor, ScreenOpening.OpenedBy.TASK));
         }
-        OpenScreen.Contents contents = readContainerSide(player, menu);
-        if (contents == null) {
-            return Optional.of(new OpenScreen(
-                    kind, menuType, null, null, null,
-                    "当前菜单没有可区分的容器侧槽位", cursor, ScreenOpening.OpenedBy.TASK));
-        }
+        // 服务端菜单内容本身就是权威最新值，按布局分出的容器侧槽位直接汇总。
+        MenuLayout.Supported supported = (MenuLayout.Supported) classified;
+        OpenScreen.Contents contents = readContainerSlots(menu, supported.containerSlots());
         return Optional.of(new OpenScreen(
                 kind, menuType, null, null, contents, null, cursor, ScreenOpening.OpenedBy.TASK));
     }
 
-    private static OpenScreen.Contents readContainerSide(ServerPlayer player, AbstractContainerMenu menu) {
+    private static OpenScreen.Contents readContainerSlots(AbstractContainerMenu menu, List<Integer> containerSlots) {
         Map<String, Integer> merged = new LinkedHashMap<>();
-        int totalSlots = 0;
         int emptySlots = 0;
-        for (Slot slot : menu.slots) {
-            if (slot.container == player.getInventory()) {
+        for (int slotIndex : containerSlots) {
+            if (slotIndex < 0 || slotIndex >= menu.slots.size()) {
+                emptySlots++;
                 continue;
             }
-            totalSlots++;
-            ItemStack stack = slot.getItem();
+            ItemStack stack = menu.getSlot(slotIndex).getItem();
             if (stack.isEmpty()) {
                 emptySlots++;
             } else {
                 merged.merge(itemId(stack), stack.getCount(), Integer::sum);
             }
         }
-        if (totalSlots == 0) {
-            return null;
-        }
         List<OpenScreen.ItemCount> items = new ArrayList<>(merged.size());
         merged.forEach((id, count) -> items.add(new OpenScreen.ItemCount(id, count)));
-        return new OpenScreen.Contents(items, totalSlots, emptySlots);
-    }
-
-    private static String menuTypeId(AbstractContainerMenu menu) {
-        try {
-            ResourceLocation key = BuiltInRegistries.MENU.getKey(menu.getType());
-            return key == null ? null : key.toString();
-        } catch (UnsupportedOperationException unregistered) {
-            return null;
-        }
+        return new OpenScreen.Contents(items, containerSlots.size(), emptySlots);
     }
 
     private static OpenScreen.ItemCount itemCount(ItemStack stack) {

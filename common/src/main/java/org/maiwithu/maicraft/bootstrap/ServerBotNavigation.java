@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -79,6 +80,19 @@ final class ServerBotNavigation implements AutoCloseable {
                         Supplier<Set<String>> protectedLandmarks,
                         Supplier<ItemsToKeep> itemsToKeep,
                         Supplier<Set<Block>> painfulBlocks) {
+        this(now, interactions, toMainhand, digTools, protection,
+                protectedLandmarks, itemsToKeep, painfulBlocks, List.of());
+    }
+
+    ServerBotNavigation(Supplier<PlayerContext> now,
+                        Interactions interactions,
+                        ClientMovesToMainhand toMainhand,
+                        LiveDigToolRule digTools,
+                        Protection protection,
+                        Supplier<Set<String>> protectedLandmarks,
+                        Supplier<ItemsToKeep> itemsToKeep,
+                        Supplier<Set<Block>> painfulBlocks,
+                        List<ObstacleSource> modObstacles) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(interactions, "interactions");
         Objects.requireNonNull(toMainhand, "toMainhand");
@@ -87,11 +101,15 @@ final class ServerBotNavigation implements AutoCloseable {
         Objects.requireNonNull(itemsToKeep, "itemsToKeep");
         Objects.requireNonNull(painfulBlocks, "painfulBlocks");
 
-        // 动态读取最新重载的吃过亏方块集合，保证交接唤醒后寻路立刻避开新学到的危险方块，不触碰 Baritone 静态桥。
-        List<ObstacleSource> obstacles = List.of(new ServerSolidEntityObstacles());
+        // 合并原版硬碰撞实体与联动动态障碍（例如机械动力移动装置与列车），保证纯服务端寻路一并避让。
+        List<ObstacleSource> obstacles = new ArrayList<>();
+        obstacles.add(new ServerSolidEntityObstacles());
+        if (modObstacles != null) {
+            obstacles.addAll(modObstacles);
+        }
         ServerWalkDriver.Dependencies deps = ServerWalkDriver.Dependencies.of(
                 interactions, toMainhand, digTools, protection,
-                protectedLandmarks, itemsToKeep, obstacles, painfulBlocks);
+                protectedLandmarks, itemsToKeep, List.copyOf(obstacles), painfulBlocks);
         this.driver = new ServerWalkDriver(now, deps);
         this.sneaks = new ServerSneakHold(now);
         // 所有步行入口起步前先检查是否坐在载具上，若仍在乘客位则先潜行下车再交给寻路。

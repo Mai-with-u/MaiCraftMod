@@ -7,10 +7,12 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.server.level.ServerPlayer;
 import org.joml.Matrix4f;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.kernel.goal.GoalRunState;
@@ -149,7 +151,19 @@ public final class Bootstrap {
      */
     public static ServerLifecycle startOnBothSides(LoaderEnvironment loader, ServerConfirmations.Push push,
                                               List<SupportedMod<ServerCompatModule>> compatCatalog) {
-        return ServerStartup.start(loader, push, compatCatalog);
+        return startOnBothSides(loader, push, compatCatalog, ignored -> List.of());
+    }
+
+    /**
+     * 通用部分扩展入口：额外接收纯服务端角色专用的安全联动清单工厂，供加载器按当前在线服务端角色注入联动读端。
+     *
+     * @param compatCatalog    这个加载器服务端一侧的联动清单；没有联动的加载器传空列表
+     * @param botCompatFactory 按在线服务端角色供给者生成安全联动清单的工厂；没有联动时传空列表工厂
+     */
+    public static ServerLifecycle startOnBothSides(LoaderEnvironment loader, ServerConfirmations.Push push,
+                                              List<SupportedMod<ServerCompatModule>> compatCatalog,
+                                              Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
+        return ServerStartup.start(loader, push, compatCatalog, botCompatFactory);
     }
 
     /**

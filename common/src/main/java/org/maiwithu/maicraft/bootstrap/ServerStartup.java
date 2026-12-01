@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -20,6 +22,7 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.design.DesignLimits;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
+import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
@@ -39,6 +42,7 @@ import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.WorldIdFile;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.WorldStateSyncOps;
+import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.compat.ServerCompatModule;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
 import org.slf4j.Logger;
@@ -74,11 +78,19 @@ final class ServerStartup {
 
     static ServerLifecycle start(LoaderEnvironment loader, ServerConfirmations.Push push,
                                  List<SupportedMod<ServerCompatModule>> compatCatalog) {
+        return start(loader, push, compatCatalog, ignored -> List.of());
+    }
+
+    static ServerLifecycle start(LoaderEnvironment loader, ServerConfirmations.Push push,
+                                 List<SupportedMod<ServerCompatModule>> compatCatalog,
+                                 Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
+        Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
+                botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
         LOG.info("{} 通用部分启动（加载器：{}）", ModIdentity.NAME, loader.loaderName());
         ServerOperationRegistry operations = new ServerOperationRegistry();
-        // 服务端链路只对角色账号开放：握手时不是角色账号的不给会话；名单改了之后的每个请求也按名单再核一次。
+        // 服务端链路只对角色账号开放，纯服务端角色自身由本服配置拉起同样准入只读查询。
         CharacterAccounts accounts = CharacterAccounts.read(loader.configDirectory());
-        operations.setPolicy((player, operation) -> accounts.admits(player));
+        operations.setPolicy((player, operation) -> player instanceof ServerBotPlayer || accounts.admits(player));
         ServerLinkNetwork network = new ServerLinkNetwork(operations, accounts::admits);
         // 客户端可查询的只读操作：角色附近一个区块里哪些格是谁放的，格多时分页答。归属记录按服务器实例在第一个刻结束时从存档读回并登记。
         operations.register(OwnershipQuery.OPERATION, OwnershipQuery.VERSION, false, new OwnershipQuery());
@@ -99,13 +111,15 @@ final class ServerStartup {
         // 这台服务器的服务只建一份：从存档读回归属记录、登记确认通道，再读出（第一次就生成）这个存档的世界编号，
         // 最后读一遍世界生成数据，记下往地上铺的实心方块，握手时报给客户端当天然地形认；角色账号名单一并挂入供距离钩子读取。
         Consumer<MinecraftServer> attach = server -> attachServerServices(
-                server, loader, push, accounts, network, botHosts);
+                server, loader, push, accounts, network, botHosts, operations, resolvedBotCompat);
         return buildLifecycle(accounts, network, push, ownershipSaver, botHosts, attach);
     }
 
     private static void attachServerServices(MinecraftServer server, LoaderEnvironment loader,
                                              ServerConfirmations.Push push, CharacterAccounts accounts,
-                                             ServerLinkNetwork network, ServerBotHosts botHosts) {
+                                             ServerLinkNetwork network, ServerBotHosts botHosts,
+                                             ServerOperationRegistry operations,
+                                             Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         String[] resolvedWorldId = new String[1];
         ServerLinkServices.attachIfAbsent(server,
                 () -> OwnershipFile.of(server).load(),
@@ -120,7 +134,7 @@ final class ServerStartup {
                         resolvedWorldId[0] != null && !resolvedWorldId[0].isBlank()
                                 ? resolvedWorldId[0]
                                 : ServerBotHost.fallbackWorldKey(server.getWorldPath(LevelResource.ROOT))));
-        botHosts.attachIfAbsent(server, loader, () -> ServerLinkServices.worldId(server));
+        botHosts.attachIfAbsent(server, loader, () -> ServerLinkServices.worldId(server), operations, botCompatFactory);
     }
 
     /** 基于世界存档目录创建共享的权威世界状态中枢（权威 state.sqlite 与 designs.sqlite 统一收口）。 */

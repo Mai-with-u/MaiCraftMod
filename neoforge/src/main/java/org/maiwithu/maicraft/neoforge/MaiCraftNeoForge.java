@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.bootstrap.Bootstrap;
 import org.maiwithu.maicraft.bootstrap.ServerLifecycle;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
+import org.maiwithu.maicraft.neoforge.compat.ServerBotCompatCatalog;
 import org.maiwithu.maicraft.neoforge.compat.ServerCompatCatalog;
 
 /**
@@ -28,10 +29,11 @@ public final class MaiCraftNeoForge {
     private final ServerLifecycle server;
 
     public MaiCraftNeoForge(IEventBus modBus) {
-        // 服务端把确认信封直接发给目标玩家的客户端；通道保持 optional，没装 Mod 的普通玩家照样进服。
+        // 服务端把确认信封直接发给目标玩家的客户端；同时注入纯服务端角色专用的安全联动清单。
         server = Bootstrap.startOnBothSides(new NeoForgeLoaderEnvironment(),
                 (player, envelope) -> PacketDistributor.sendToPlayer(player, MaiCraftPayload.of(envelope)),
-                ServerCompatCatalog.mods());
+                ServerCompatCatalog.mods(),
+                ServerBotCompatCatalog::mods);
         modBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);

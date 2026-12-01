@@ -2,14 +2,20 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.compat.CompatModule;
+import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
+import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotServices;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
@@ -30,6 +36,14 @@ final class ServerBotHosts {
     /** 尚未为该服务端建立运行现场时按需创建并绑定（传入真实加载器环境以读取模组列表）。 */
     synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
                                                  Supplier<String> worldIdSupplier) {
+        return attachIfAbsent(server, loader, worldIdSupplier, null, ignored -> List.of());
+    }
+
+    /** 尚未为该服务端建立运行现场时按需创建并绑定，同时透传本服操作注册表与纯服务端安全联动清单工厂。 */
+    synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
+                                                 Supplier<String> worldIdSupplier,
+                                                 @Nullable ServerOperationRegistry operations,
+                                                 Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         Objects.requireNonNull(server, "server");
         Objects.requireNonNull(loader, "loader");
         ServerBotRuntime existing = runtimes.get(server);
@@ -37,7 +51,8 @@ final class ServerBotHosts {
             latestActive = existing;
             return existing;
         }
-        ServerBotRuntime created = ServerBotRuntime.create(server, loader, worldIdSupplier.get());
+        ServerBotRuntime created = ServerBotRuntime.create(
+                server, loader, worldIdSupplier.get(), Clock.systemUTC(), operations, botCompatFactory);
         runtimes.put(server, created);
         latestActive = created;
         return created;
