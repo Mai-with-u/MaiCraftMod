@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -78,7 +79,7 @@ public final class AimAndInteract implements Action {
     private final String protocolOperation;
     private final Runnable protocolSubmission;
     /** 一次性提交的现场门槛（眼前没开别的界面才发）；为 null 时不设门槛。 */
-    private final BooleanSupplier readyToSubmit;
+    private final Predicate<PlayerContext> readyToSubmit;
     /** 门槛不满足时最多等几刻。 */
     private final int gatePatience;
     /** 门槛已经等了几刻。 */
@@ -135,15 +136,26 @@ public final class AimAndInteract implements Action {
                                       InteractionConfirmation confirmation, int confirmTicks,
                                       BooleanSupplier readyToSubmit,
                                       Function<PlayerContext, FirstPersonScene> scenes) {
+        Objects.requireNonNull(readyToSubmit, "readyToSubmit");
+        return modProtocol(entity, operation, submission, confirmation, confirmTicks,
+                ignored -> readyToSubmit.getAsBoolean(), scenes);
+    }
+
+    /** 同上，按当前角色上下文核对提交前现场门槛，保证客户端与纯服务端双端可用。 */
+    static AimAndInteract modProtocol(Entity entity, String operation, Runnable submission,
+                                      InteractionConfirmation confirmation, int confirmTicks,
+                                      Predicate<PlayerContext> readyToSubmit,
+                                      Function<PlayerContext, FirstPersonScene> scenes) {
         return new AimAndInteract(new InteractionTarget.EntityTarget(entity), Gesture.USE,
                 InteractionHand.MAIN_HAND, confirmation, scenes, confirmTicks,
-                operation, submission, readyToSubmit, SUBMIT_GATE_PATIENCE_TICKS);
+                operation, submission, Objects.requireNonNull(readyToSubmit, "readyToSubmit"),
+                SUBMIT_GATE_PATIENCE_TICKS);
     }
 
     private AimAndInteract(InteractionTarget target, Gesture gesture, InteractionHand hand,
                            InteractionConfirmation confirmation, Function<PlayerContext, FirstPersonScene> scenes,
                            int confirmTicks, String protocolOperation, Runnable protocolSubmission,
-                           BooleanSupplier readyToSubmit, int gatePatience) {
+                           Predicate<PlayerContext> readyToSubmit, int gatePatience) {
         this.confirmTicks = confirmTicks;
         if (gesture == Gesture.USE_HELD_ITEM && !(target instanceof InteractionTarget.BlockTarget)) {
             throw new IllegalArgumentException("朝目标使用手里的物品只能对着一格方块");
@@ -222,7 +234,7 @@ public final class AimAndInteract implements Action {
         if (isProtocolSubmission()) {
             if (!hitsTarget(scene, live)) return reaimOrGiveUp(live);
             // 门槛没放行（眼前开着别的界面）时等它关上；一直开着就按时机不对收场，不抢在界面前面发包。
-            if (!readyToSubmit.getAsBoolean()) {
+            if (!readyToSubmit.test(player)) {
                 if (++gateWaited > gatePatience) {
                     return ActionStatus.failed(new Problem(Problem.Kind.WRONG_TIME,
                             "眼前一直开着界面，" + protocolOperation + "没做", null));

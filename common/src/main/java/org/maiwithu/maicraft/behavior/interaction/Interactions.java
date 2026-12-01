@@ -157,8 +157,10 @@ public final class Interactions {
      */
     public Action aimAtEntityThenSubmit(Entity target, String doing, Runnable submission,
             InteractionConfirmation confirmation, int confirmTicks) {
+        // 经双端上下文核对眼前未开外部界面，服务端核对菜单状态且不触碰客户端单例。
+        UseKeyPress keys = new UseKeyPress();
         return AimAndInteract.modProtocol(target, doing, submission, confirmation, confirmTicks,
-                new UseKeyPress()::worldInFront, FirstPersonScene::of);
+                context -> keys.worldInFront(context), FirstPersonScene::of);
     }
 
     /**

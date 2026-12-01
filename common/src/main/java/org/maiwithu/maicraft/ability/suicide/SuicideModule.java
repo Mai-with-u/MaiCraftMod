@@ -91,7 +91,7 @@ public final class SuicideModule implements AbilityModule {
         return new SuicideModule(player,
                 permissions -> new LiveSuicideWorld(context, protection, permission, permissions),
                 new LiveSuicideMoves(context, walks, interactions, toMainhand), gear,
-                new LiveDeathCommands(new ClientCommandTree(), chat));
+                new LiveDeathCommands(context, new ClientCommandTree(), chat));
     }
 
     @Override public AbilitySpec spec() {

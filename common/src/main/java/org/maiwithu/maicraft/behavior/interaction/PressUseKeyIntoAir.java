@@ -77,18 +77,19 @@ public final class PressUseKeyIntoAir implements Action {
             if (++turning > TURN_PATIENCE_TICKS) nextDirection();
             return ActionStatus.running();
         }
-        if (scene.sightRay().getType() != HitResult.Type.MISS || !keys.aimsAtNothing()) {
+        // 视线与使用键空处检查都经双端上下文核对，服务端直接复用视线射线而不触碰客户端单例。
+        if (scene.sightRay().getType() != HitResult.Type.MISS || !keys.aimsAtNothing(player, scene::sightRay)) {
             nextDirection();
             return ActionStatus.progressed();
         }
-        if (!keys.worldInFront()) {
+        if (!keys.worldInFront(player)) {
             if (++screenWaited > SCREEN_PATIENCE_TICKS) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.WRONG_TIME, "眼前一直开着界面，按不了使用键", null));
             }
             return ActionStatus.running();
         }
-        PendingInteraction submitted = player.interactionSender().submitControlProtocol(player, "按一下使用键", keys::press,
-                confirmation, CONFIRM_TIMEOUT_TICKS);
+        PendingInteraction submitted = player.interactionSender().submitControlProtocol(
+                player, "按一下使用键", () -> keys.press(player), confirmation, CONFIRM_TIMEOUT_TICKS);
         // 本刻交互机会刚被占、或上一下还在等确认：下一刻再按，不算按过。
         if (submitted == null) return ActionStatus.running();
         pending = submitted;

@@ -2,12 +2,7 @@
 package org.maiwithu.maicraft.behavior.construction;
 
 import java.util.List;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
-import net.minecraft.client.player.Input;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -27,6 +22,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
+import org.maiwithu.maicraft.game.player.SneakOverride;
 import org.maiwithu.maicraft.game.world.PlacementItems;
 
 /**
@@ -161,11 +157,9 @@ public final class PlacementPrediction {
                                     boolean sneak, BlockPos target) {
         if (!(stack.getItem() instanceof BlockItem blockItem)) return null;
         Direction[] nearest = LookDirections.ordered(yaw, pitch);
-        // 机械动力的方向机器在试算时直接读角色的 isShiftKeyDown()：
-        // 客户端玩家覆写的 isShiftKeyDown() 读的是 input.shiftKeyDown，只改实体潜行标志会被前序潜行续按污染，
-        // 仅客户端玩家需要同步保存、覆写并恢复 input.shiftKeyDown，服务端玩家只覆写实体潜行标志即可。
-        Input clientInput = player instanceof LocalPlayer local ? local.input : null;
-        return withSneakOverride(clientInput, player::isShiftKeyDown, player::setShiftKeyDown, sneak, () -> {
+        // 方向机器等方块在试算时会直接读角色的 isShiftKeyDown()：
+        // 经游戏接口层的 SneakOverride 按端隔离潜行状态（客户端同步保存恢复输入与标志，服务端仅改标志），本层零客户端依赖。
+        return SneakOverride.run(player, sneak, () -> {
             try {
                 BlockPlaceContext context = new BlockPlaceContext(new UseOnContext(player.level(), player, InteractionHand.MAIN_HAND, stack, hit) {}) {
                     @Override public boolean isSecondaryUseActive() {
@@ -204,24 +198,5 @@ public final class PlacementPrediction {
                 return null;
             }
         });
-    }
-
-    /**
-     * 在试算作用域内同步隔离潜行输入与实体潜行标志，退出或抛异常时一律按原值恢复，不污染后续真实操作。
-     */
-    static <T> T withSneakOverride(Input input, BooleanSupplier readFlag, Consumer<Boolean> writeFlag,
-                                   boolean sneak, Supplier<T> action) {
-        boolean hasInput = input != null;
-        boolean wasInputShift = hasInput && input.shiftKeyDown;
-        // 必须在覆写 input.shiftKeyDown 前直接读实体潜行标志，避免改完输入后读到被覆盖的新值。
-        boolean wasFlag = readFlag.getAsBoolean();
-        if (hasInput) input.shiftKeyDown = sneak;
-        if (wasFlag != sneak) writeFlag.accept(sneak);
-        try {
-            return action.get();
-        } finally {
-            if (hasInput) input.shiftKeyDown = wasInputShift;
-            if (wasFlag != sneak) writeFlag.accept(wasFlag);
-        }
     }
 }

@@ -117,10 +117,24 @@ public final class ClientMenuContent implements MenuContent {
         return !(layouts.classify(slots) instanceof MenuLayout.Supported);
     }
 
-    // 同步判断：看到菜单版本变过，或稳定地过了不止一次往返窗口，才算同步到了。
+    // 同步判断：服务端权威端打开当刻即为最新内容，无需跨刻等待；
+    // 客户端需看到菜单版本变过，或稳定地过了不止一次往返窗口，才算同步到了。
     private boolean synced(PlayerContext context) {
-        if (context.player().containerMenu.getStateId() != boundStateId) return true;
-        return context.gameTick() - boundTick > MenuSynchronization.windowTicks(context);
+        return isSynced(
+                MenuSynchronization.immediatelySynced(context),
+                boundStateId,
+                context.player().containerMenu.getStateId(),
+                boundTick,
+                context.gameTick(),
+                MenuSynchronization.immediatelySynced(context) ? 0 : MenuSynchronization.windowTicks(context));
+    }
+
+    /** 容器界面内容同步判定纯函数：服务端权威端直接返回真，客户端要求版本变化或超过往返等待窗口。 */
+    static boolean isSynced(boolean immediatelySynced, int boundStateId, int currentStateId,
+                            long boundTick, long currentTick, int windowTicks) {
+        if (immediatelySynced) return true;
+        if (currentStateId != boundStateId) return true;
+        return currentTick - boundTick > windowTicks;
     }
 
     /**

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.menu;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -117,5 +118,17 @@ class ClientMenuContentTest {
         MenuSlots slots = new FakeSlots("minecraft:generic_9x3", 18,
                 IntStream.range(9, 18).boxed().collect(Collectors.toSet()));
         assertTrue(ClientMenuContent.reading(slots, emptyChannel(), slot -> SlotSnapshot.empty()).isEmpty());
+    }
+
+    @Test
+    void 服务端权威端打开当刻立即视为已同步而客户端按版本或窗口等待() {
+        // 纯服务端权威端：即使在同一刻且菜单版本号尚未变化，也立即视为已同步，不空等同步窗口。
+        assertTrue(ClientMenuContent.isSynced(true, 1, 1, 100L, 100L, 0));
+
+        // 客户端路径：版本号没变且未超过往返等待窗口时保持未同步；版本号变化或超窗后立即视为已同步。
+        assertFalse(ClientMenuContent.isSynced(false, 1, 1, 100L, 102L, 3));
+        assertFalse(ClientMenuContent.isSynced(false, 1, 1, 100L, 103L, 3));
+        assertTrue(ClientMenuContent.isSynced(false, 1, 2, 100L, 100L, 3));
+        assertTrue(ClientMenuContent.isSynced(false, 1, 1, 100L, 104L, 3));
     }
 }

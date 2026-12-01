@@ -6,12 +6,12 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BlockItemAccessor",
-    "BoatOutOfControlTicksAccessor"
+    "BoatOutOfControlTicksAccessor",
+    "FishingHookAccessor"
   ],
   "client": [
     "GuiOverlayMessageAccessor",
     "AbstractSignEditScreenAccessor",
-    "FishingHookAccessor",
     "AbstractArrowAccessor",
     "ClientLevelBlockChangeMixin",
     "GameRendererCameraMixin",

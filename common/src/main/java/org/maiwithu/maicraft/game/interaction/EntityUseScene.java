@@ -4,8 +4,8 @@ package org.maiwithu.maicraft.game.interaction;
 import java.util.Locale;
 import java.util.StringJoiner;
 
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 
 import org.maiwithu.maicraft.game.mixin.BoatOutOfControlTicksAccessor;
@@ -22,8 +22,8 @@ record EntityUseScene(boolean sneakHeld, double eyeDistance, double interactionR
     /** 原版放任船在水下泡着的期限（刻）：超过它原版客户端与服务端都当场拒收骑乘，只报一次 PASS。 */
     private static final float BOAT_SUBMERGED_REFUSAL_TICKS = 60.0F;
 
-    /** 提交现场取一份：按键读角色的输入状态，距离按眼睛到目标碰撞箱的最近距离，泡水时长只有船才有。 */
-    static EntityUseScene of(LocalPlayer player, Entity target) {
+    /** 提交现场取一份：双端通用地读角色潜行状态、眼睛到目标碰撞箱的最近距离，泡水时长只有船才有。 */
+    static EntityUseScene of(Player player, Entity target) {
         double eyeDistance = Math.sqrt(target.getBoundingBox().distanceToSqr(player.getEyePosition()));
         Float boatSubmergedTicks = target instanceof Boat boat && boat instanceof BoatOutOfControlTicksAccessor ticks
                 ? ticks.maicraft$outOfControlTicks()

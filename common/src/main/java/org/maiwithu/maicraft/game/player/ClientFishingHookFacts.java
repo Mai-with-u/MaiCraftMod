@@ -5,15 +5,17 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
 
 import org.maiwithu.maicraft.game.mixin.FishingHookAccessor;
 
 /**
- * 鱼钩事实的生产读端：每刻从角色上下文读角色关联的那只浮标。
+ * 鱼钩事实的双端读端：每刻经双端角色上下文读取角色关联的那只浮标。
  *
- * <p>咬钩状态在原版 {@code FishingHook} 上没有公开读取方法，经访问器 Mixin 读客户端
- * 收到 DATA_BITING 后更新的同步字段；这里的几个读数都只读现场，不发任何请求。
+ * <p>咬钩状态在原版 {@code FishingHook} 上没有公开读取方法，经双端访问器 Mixin 按端读取：
+ * 客户端读取同步后的 {@code biting} 标志，服务端读取权威 {@code nibble > 0 || biting}；
+ * 所有读数均为纯现场只读，不发任何请求。
  */
 public final class ClientFishingHookFacts implements FishingHookFacts {
 
@@ -29,7 +31,17 @@ public final class ClientFishingHookFacts implements FishingHookFacts {
 
     @Override public boolean isBiting() {
         FishingHook hook = hook();
-        return hook != null && ((FishingHookAccessor) (Object) hook).maicraft$isBiting();
+        if (hook == null) {
+            return false;
+        }
+        FishingHookAccessor accessor = (FishingHookAccessor) (Object) hook;
+        // 客户端只认 DATA_BITING 同步来的 biting；服务端权威判定认 nibble 倒计时或 biting。
+        return isHookBiting(hook.level().isClientSide, accessor.maicraft$isBiting(), accessor.maicraft$nibble());
+    }
+
+    /** 按运行端合并鱼钩咬钩判定的纯函数，便于离线单测覆盖客户端与服务端两种读取口径。 */
+    static boolean isHookBiting(boolean clientSide, boolean bitingFlag, int nibbleTicks) {
+        return clientSide ? bitingFlag : (nibbleTicks > 0 || bitingFlag);
     }
 
     @Override public boolean hookedEntity() {
@@ -44,6 +56,7 @@ public final class ClientFishingHookFacts implements FishingHookFacts {
 
     private FishingHook hook() {
         PlayerContext context = contexts.get();
-        return context == null || context.localPlayer() == null ? null : context.localPlayer().fishing;
+        Player player = context == null ? null : context.player();
+        return player == null ? null : player.fishing;
     }
 }
