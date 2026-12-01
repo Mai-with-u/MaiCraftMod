@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.world.level.Level;
@@ -131,20 +132,30 @@ final class LiveFillPitSite implements FillPitSeams.Site {
         if (!insidePit && self.getEyePosition().distanceToSqr(center) <= REACH_SQ) {
             return Optional.empty();
         }
+        return selectRimStand(cell, pitCells, self.blockPosition(), feet -> standable(level, feet));
+    }
+
+    /**
+     * 为待填格挑选坑外最近且眼睛距格心在手长内的可站立坑沿格：
+     * 两格及更深地面坑的坑底比坑沿平地低 2 到 3 格，高差搜索覆盖 +3..-1，避免回填坑底时挑不出坑沿站位。
+     */
+    static Optional<BlockPos> selectRimStand(BlockPos cell, List<BlockPos> pitCells, BlockPos selfFeet,
+                                             Predicate<BlockPos> standable) {
+        Vec3 center = Vec3.atCenterOf(cell);
         List<BlockPos> candidates = new ArrayList<>();
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
                 if (dx == 0 && dz == 0) continue;
-                for (int dy = 1; dy >= -1; dy--) {
+                for (int dy = 3; dy >= -1; dy--) {
                     BlockPos feet = new BlockPos(cell.getX() + dx, cell.getY() + dy, cell.getZ() + dz);
-                    if (inSameColumn(feet, pitCells) || !standable(level, feet)) continue;
+                    if (inSameColumn(feet, pitCells) || !standable.test(feet)) continue;
                     Vec3 eye = new Vec3(feet.getX() + 0.5, feet.getY() + 1.62, feet.getZ() + 0.5);
                     double distSq = eye.distanceToSqr(center);
                     if (distSq >= 1.2 && distSq <= REACH_SQ) candidates.add(feet);
                 }
             }
         }
-        candidates.sort(Comparator.comparingDouble(feet -> feet.distSqr(self.blockPosition())));
+        candidates.sort(Comparator.comparingDouble(feet -> feet.distSqr(selfFeet)));
         return candidates.isEmpty() ? Optional.empty() : Optional.of(candidates.getFirst());
     }
 

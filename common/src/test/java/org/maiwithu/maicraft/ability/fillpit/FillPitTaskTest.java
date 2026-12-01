@@ -112,6 +112,22 @@ class FillPitTaskTest {
         assertEquals(Problem.Kind.TARGET_GONE, result.problem().kind());
     }
 
+    @Test
+    void selectsRimStandAcrossTwoBlockDropForPitBottom() {
+        // 坑口地面在 y=63（人站在 y=64），坑底待填格在 y=62（高差 +2），角色起点离坑 7 格远。
+        BlockPos pitBottom = new BlockPos(11, 62, 7);
+        BlockPos pitTop = new BlockPos(11, 63, 7);
+        BlockPos selfFeet = new BlockPos(4, 64, 7);
+
+        Optional<BlockPos> chosen = LiveFillPitSite.selectRimStand(
+                pitBottom, List.of(pitBottom, pitTop), selfFeet,
+                feet -> feet.getY() == 64 && !(feet.getX() == 11 && feet.getZ() == 7));
+
+        assertTrue(chosen.isPresent(), "两格深坑底必须能在 y=64 坑沿平地选出够得着的站位");
+        assertEquals(64, chosen.get().getY());
+        assertEquals(new BlockPos(9, 64, 7), chosen.get());
+    }
+
     private static TaskResult runToEnd(FillPitTask task) {
         task.start(TickContext.of(0, null));
         for (long t = 1; t <= 40; t++) {
