@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
+import org.maiwithu.maicraft.behavior.perception.NearbyBlocksSight.BlockSighting;
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -50,7 +51,8 @@ public final class SceneRefresher {
     private PlayerContext observing;
     private long lastEntityNanos;
     private long lastGridNanos;
-    private long lastFacilityNanos;
+    private long lastFacilityScanNanos;
+    private long lastFacilityMemoryNanos;
     private long lastSignNanos;
     private long lastOpeningNanos;
     private long lastCampPitNanos;
@@ -115,10 +117,13 @@ public final class SceneRefresher {
         // 床按方块类型名认；三类都报观察编号，只有容器与工作设施写进世界记忆。
         // 读端跨刻复用一份，先换上当刻的现场再读。
         observing = current;
-        scene.updateFacilities(gameTick, when, facilitySight.nearby(kinds.facilityBlockTypes()),
+        List<BlockSighting> facilities = facilitySight.nearby(kinds.facilityBlockTypes());
+        long facilityMemoryStart = System.nanoTime();
+        lastFacilityScanNanos = facilityMemoryStart - facilityStart;
+        scene.updateFacilities(gameTick, when, facilities,
                 StandingContainers.ReadsCells.inLevel(current.gameLevel())::blockIdAt);
         long signStart = System.nanoTime();
-        lastFacilityNanos = signStart - facilityStart;
+        lastFacilityMemoryNanos = signStart - facilityMemoryStart;
         // 看得见的告示牌连同牌子上的字：主播在基地立的路牌、留言，观察里读得到。
         scene.updateSigns(gameTick, facilitySight.signs());
         long openingStart = System.nanoTime();
@@ -152,10 +157,11 @@ public final class SceneRefresher {
     /** 按需格式化最近一次场景刷新的分段耗时摘要，仅在单刻超限告警时调用，正常刻零分配。 */
     public String lastRefreshBreakdown() {
         return String.format(Locale.ROOT,
-                "实体=%.1f 网格=%.1f 设施=%.1f 牌=%.1f 洞=%.1f 坑=%.1f 模组=%.1f 稀有=%.1fms",
+                "实体=%.1f 网格=%.1f 设施扫=%.1f 设施记=%.1f 牌=%.1f 洞=%.1f 坑=%.1f 模组=%.1f 稀有=%.1fms",
                 lastEntityNanos / 1_000_000.0, lastGridNanos / 1_000_000.0,
-                lastFacilityNanos / 1_000_000.0, lastSignNanos / 1_000_000.0,
-                lastOpeningNanos / 1_000_000.0, lastCampPitNanos / 1_000_000.0,
-                lastModNanos / 1_000_000.0, lastRareNanos / 1_000_000.0);
+                lastFacilityScanNanos / 1_000_000.0, lastFacilityMemoryNanos / 1_000_000.0,
+                lastSignNanos / 1_000_000.0, lastOpeningNanos / 1_000_000.0,
+                lastCampPitNanos / 1_000_000.0, lastModNanos / 1_000_000.0,
+                lastRareNanos / 1_000_000.0);
     }
 }

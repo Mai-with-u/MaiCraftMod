@@ -362,6 +362,40 @@ class WorldMemoryTest {
         assertEquals(versionAfterReload, store.scopeVersion(WorldMemory.SCOPE));
     }
 
+    @Test
+    void 异步周期落盘经flush与close后完整落盘_且reload不被旧挂起写入覆盖(@TempDir Path temp) {
+        DocumentStore store = store(temp);
+        String worldKey = "a".repeat(64);
+        WorldMemory async = WorldMemory.withAsyncPeriodicFlush(store, worldKey);
+        async.rememberContainerSeen(CHEST, "minecraft:chest", NOW);
+        async.remember("仓库", FAR_CHEST);
+        async.rememberContainerOpened(CHEST, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW.plusSeconds(5));
+        async.flush();
+        async.close();
+
+        // 重新从同一个文档库读回，核实异步模式下经 flush + close 全部记录完整落盘。
+        WorldMemory verified = new WorldMemory(store, worldKey);
+        assertEquals(Optional.of(FAR_CHEST), verified.place("仓库"));
+        assertEquals(List.of("minecraft:iron_ingot"),
+                verified.recordAt(MemoryKind.CONTAINER, CHEST).orElseThrow().contents());
+
+        // 触发后台合并写盘并在重载后继续验证：reload 清理挂起快照，不覆盖远端权威记忆。
+        WorldMemory rapidAsync = new WorldMemory(store, worldKey, true, 0L);
+        WorldMemory remote = new WorldMemory(store, worldKey);
+        for (int i = 0; i < 10; i++) {
+            rapidAsync.rememberContainerSeen(new WorldPosition(200 + i, 64, 0, "minecraft:overworld"),
+                    "minecraft:chest", NOW.plusSeconds(i));
+        }
+        rapidAsync.flush();
+        remote.remember("权威新地标", FAR_CHEST);
+        remote.flush();
+        rapidAsync.reload();
+        assertEquals(Optional.of(FAR_CHEST), rapidAsync.place("权威新地标"));
+        rapidAsync.close();
+        WorldMemory afterClose = new WorldMemory(store, worldKey);
+        assertEquals(Optional.of(FAR_CHEST), afterClose.place("权威新地标"));
+    }
+
     private WorldMemory memory(Path temp) {
         return new WorldMemory(store(temp), "a".repeat(64));
     }

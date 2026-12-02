@@ -13,6 +13,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -62,13 +67,20 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private final String worldKey;
     private final MemoryCodec codec = new MemoryCodec();
     /** 读进来的整册记忆；第一次用到时从文档库读，之后读写都在这里，改过就隔一阵存一次盘。 */
-    private MemoryBook book;
+    private volatile MemoryBook book;
+    private volatile MemoryBook lastSavedBook;
     private MemoryBook indexedBook;
     private final Map<SpotKey, List<MemoryRecord>> spotIndex = new HashMap<>();
     private final List<MemoryRecord> siteIndex = new ArrayList<>();
-    private boolean dirty;
+    private volatile boolean dirty;
     private long lastFlushNanos = System.nanoTime();
     private ChangeListener changeListener;
+    private final long flushIntervalNanos;
+    /** 周期异步写盘互斥与合并队列：仅客户端经由 withAsyncPeriodicFlush 启用，保证渲染主线程零写盘卡顿。 */
+    private final Object writeLock = new Object();
+    private final AtomicReference<MemoryBook> pendingSnapshot = new AtomicReference<>();
+    private final AtomicBoolean flushScheduled = new AtomicBoolean();
+    private final ExecutorService flusher;
 
     private record SpotKey(int x, int y, int z) {
         static SpotKey of(WorldPosition position) {
@@ -77,8 +89,26 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     }
 
     public WorldMemory(DocumentStore documents, String worldKey) {
+        this(documents, worldKey, false, FLUSH_INTERVAL_NANOS);
+    }
+
+    /**
+     * 启用合并去重的后台周期落盘（客户端专用）：感知写入到点时只交出不可变快照给守护单线程写盘，
+     * 不在渲染主线程执行 JSON 编码或 SQLite 事务；离开世界时须调用 {@link #close()} 先落盘再停线程。
+     */
+    public static WorldMemory withAsyncPeriodicFlush(DocumentStore documents, String worldKey) {
+        return new WorldMemory(documents, worldKey, true, FLUSH_INTERVAL_NANOS);
+    }
+
+    WorldMemory(DocumentStore documents, String worldKey, boolean asyncPeriodicFlush, long flushIntervalNanos) {
         this.documents = documents;
         this.worldKey = worldKey;
+        this.flushIntervalNanos = flushIntervalNanos;
+        this.flusher = asyncPeriodicFlush ? Executors.newSingleThreadExecutor(task -> {
+            Thread worker = new Thread(task, "maicraft-world-memory-flush");
+            worker.setDaemon(true);
+            return worker;
+        }) : null;
     }
 
     /** 挂接重要记忆变更监听器（如地标与档案增改删），传 null 表示取消监听。 */
@@ -98,14 +128,77 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      * 存盘失败只记日志、保留在内存里下次再试，不让一次写盘失败打断游戏刻。
      */
     public void flush() {
-        if (!dirty) return;
+        pendingSnapshot.set(null);
+        synchronized (writeLock) {
+            pendingSnapshot.set(null);
+            MemoryBook current = book;
+            if (!dirty || current == null) {
+                return;
+            }
+            if (current == lastSavedBook) {
+                dirty = false;
+                return;
+            }
+            writeSnapshotLocked(current);
+            lastFlushNanos = System.nanoTime();
+        }
+    }
+
+    /** 离开世界或关闭会话时调用：先同步刷盘当前记忆，再干净停掉后台周期写盘线程。 */
+    public void close() {
+        flush();
+        if (flusher == null) {
+            return;
+        }
+        flusher.shutdown();
         try {
-            documents.write(SCOPE, worldKey, DOCUMENT_KEY, codec.encode(book), false);
-            dirty = false;
+            if (!flusher.awaitTermination(2, TimeUnit.SECONDS)) {
+                flusher.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            flusher.shutdownNow();
+        }
+    }
+
+    // 渲染主线程到点只把不可变整册快照投递进合并槽并唤醒单一守护线程，不在主线程做 JSON 编码和 SQLite 事务。
+    private void enqueueAsyncFlush(MemoryBook snapshot) {
+        lastFlushNanos = System.nanoTime();
+        pendingSnapshot.set(snapshot);
+        if (flusher.isShutdown()) {
+            return;
+        }
+        if (flushScheduled.compareAndSet(false, true)) {
+            flusher.execute(this::runPendingAsyncFlush);
+        }
+    }
+
+    // 守护线程按写锁串行排空最新快照：先持锁再取快照，确保重载或关闭清理待写槽后旧快照绝不覆写新库。
+    private void runPendingAsyncFlush() {
+        while (true) {
+            flushScheduled.set(false);
+            synchronized (writeLock) {
+                MemoryBook target = pendingSnapshot.getAndSet(null);
+                if (target != null && target != lastSavedBook) {
+                    writeSnapshotLocked(target);
+                }
+            }
+            if (pendingSnapshot.get() == null) {
+                return;
+            }
+        }
+    }
+
+    private void writeSnapshotLocked(MemoryBook snapshot) {
+        try {
+            documents.write(SCOPE, worldKey, DOCUMENT_KEY, codec.encode(snapshot), false);
+            lastSavedBook = snapshot;
+            if (book == snapshot) {
+                dirty = false;
+            }
         } catch (IOException failure) {
             LOG.warn("世界记忆存盘失败，留在内存里下次再试", failure);
         }
-        lastFlushNanos = System.nanoTime();
     }
 
     /**
@@ -113,15 +206,21 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      * 供服务端角色重新唤醒或客户端合入权威同步后立刻看到最新地标、箱子与档案引用，不误触变更监听器。
      */
     public void reload() {
-        book = null;
-        indexedBook = null;
-        spotIndex.clear();
-        siteIndex.clear();
-        dirty = false;
-        lastFlushNanos = System.nanoTime();
-        MemoryBook fresh = readBook();
-        dirty = false;
-        ensureIndex(fresh);
+        pendingSnapshot.set(null);
+        synchronized (writeLock) {
+            pendingSnapshot.set(null);
+            book = null;
+            lastSavedBook = null;
+            indexedBook = null;
+            spotIndex.clear();
+            siteIndex.clear();
+            dirty = false;
+            lastFlushNanos = System.nanoTime();
+            MemoryBook fresh = readBook();
+            dirty = false;
+            lastSavedBook = fresh;
+            ensureIndex(fresh);
+        }
     }
 
     /**
@@ -460,12 +559,17 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
                 < SIGHTING_REFRESH_MILLIS;
     }
 
-    // 修改只改内存里的这一册并记下"改过了"；距上次存盘够久才写回文档库，逐笔落盘会拖慢游戏刻。
+    // 修改只改内存里的这一册并记下"改过了"；距上次存盘够久才落盘或投递异步写盘器，逐笔落盘会拖慢游戏刻。
     private void modify(UnaryOperator<MemoryBook> change) {
-        book = change.apply(readBook());
+        MemoryBook updated = change.apply(readBook());
+        book = updated;
         dirty = true;
-        if (System.nanoTime() - lastFlushNanos >= FLUSH_INTERVAL_NANOS) {
-            flush();
+        if (System.nanoTime() - lastFlushNanos >= flushIntervalNanos) {
+            if (flusher != null) {
+                enqueueAsyncFlush(updated);
+            } else {
+                flush();
+            }
         }
     }
 

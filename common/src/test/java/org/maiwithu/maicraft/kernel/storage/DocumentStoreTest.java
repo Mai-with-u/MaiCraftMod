@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HexFormat;
 import java.util.List;
@@ -240,6 +241,32 @@ class DocumentStoreTest {
         long revSame = store.recordExternalRevisions("designs", 3L, List.of(
                 new DocumentStore.ExternalRevision("design", "instance", "id-1", false)));
         assertEquals(1L, revSame);
+    }
+
+    @Test
+    void opensWalWithNormalSynchronousAndKeepsLazyInitConsistent(@TempDir Path temp)
+            throws IOException, SQLException {
+        // 验证开启 WAL 与 NORMAL 同步模式，并在缓存初始化标志后保持多次及跨实例读写一致。
+        Path dbFile = temp.resolve("state.sqlite");
+        var store = new DocumentStore(dbFile);
+        try (Connection connection = store.open();
+             Statement statement = connection.createStatement()) {
+            try (var mode = statement.executeQuery("PRAGMA journal_mode")) {
+                assertTrue(mode.next());
+                assertEquals("wal", mode.getString(1));
+            }
+            try (var sync = statement.executeQuery("PRAGMA synchronous")) {
+                assertTrue(sync.next());
+                assertEquals(1, sync.getInt(1), "WAL 模式下应采用 NORMAL(1) 同步等级");
+            }
+        }
+
+        assertTrue(store.write("world-memory", identity("world-a"), "memory", "{\"v\":1}", false));
+        assertTrue(store.write("world-memory", identity("world-a"), "memory", "{\"v\":2}", false));
+        assertEquals("{\"v\":2}", store.read("world-memory", identity("world-a"), "memory", LIMIT));
+
+        var reopened = new DocumentStore(dbFile);
+        assertEquals("{\"v\":2}", reopened.read("world-memory", identity("world-a"), "memory", LIMIT));
     }
 
     /** 测试里直接用明文算出世界身份键，行为与世界身份判别用的一致。 */

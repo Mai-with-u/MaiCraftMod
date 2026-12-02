@@ -272,7 +272,7 @@ public final class WorldScope {
         // 角色是谁、在哪个世界：账号名、UUID 与世界在这一趟进世界里不会变，observe(self) 每次照抄。
         this.selfIdentity = new SelfView.Identity(minecraft.player.getGameProfile().getName(),
                 minecraft.player.getUUID(), save, worldKey);
-        this.memory = new WorldMemory(documents, identity.key());
+        this.memory = WorldMemory.withAsyncPeriodicFlush(documents, identity.key()); // 客户端周期写盘交由后台合并去重守护线程，避免阻塞渲染主线程。
         // 吃过亏的方块：碰着就掉血的那几种记在所有世界共用的一份里，进世界读出来交给寻路绕开。
         this.pains = new PainfulBlocks(documents);
         this.goalRuns = new DocumentGoalRunStore(documents, identity.key(), abilities);
@@ -485,9 +485,9 @@ public final class WorldScope {
         othersNotice.flushDue(gameTick);
     }
 
-    /** 离开这个世界：先冲刷世界记忆并尽力推送权威同步，再冲刷连拆账、卸下寻路保护与障碍来源，记下的归属作废。 */
+    /** 离开这个世界：先落盘并关闭世界记忆写盘线程再尽力推送权威同步，再冲刷连拆账、卸下寻路保护与障碍来源，记下的归属作废。 */
     public void leave() {
-        memory.flush();
+        memory.close();
         worldStateSync.flushBeforeLeave();
         othersNotice.flushNow();
         NavigationProtection.installWorldRule(NavigationProtection.CellRule.NONE);

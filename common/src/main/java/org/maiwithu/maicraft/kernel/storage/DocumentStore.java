@@ -36,6 +36,9 @@ public final class DocumentStore {
     private final Path file;
     private final ConcurrentHashMap<String, AtomicLong> scopeVersions = new ConcurrentHashMap<>();
     private final AtomicLong globalVersion = new AtomicLong();
+    /** 库文件建表与 WAL 模式初始化锁与完成标志：首次建库后跳过重复建表检查与 WAL 写锁争抢。 */
+    private final Object initializeLock = new Object();
+    private volatile boolean initialized;
 
     public DocumentStore(Path file) { this.file = file.toAbsolutePath().normalize(); }
 
@@ -337,15 +340,21 @@ public final class DocumentStore {
         } catch (SQLException failure) { throw new IOException("document_read_failed", failure); }
     }
 
-    // 打开连接并确认库的格式：WAL 允许多个读者同时读，FULL 同步等级保证事务返回时数据真的写进了磁盘。
+    // 打开连接并确认库的格式：WAL 允许多个读者同时读，NORMAL 在 WAL 模式下兼顾崩溃安全与写入速度，避免每笔提交触发长刷盘阻塞。
     Connection open() throws SQLException, IOException {
+        boolean needsInit = !initialized || Files.notExists(file);
         var config = new SQLiteConfig();
         config.setBusyTimeout(5000);
-        config.setSynchronous(SQLiteConfig.SynchronousMode.FULL);
+        config.setSynchronous(SQLiteConfig.SynchronousMode.NORMAL);
         Connection connection = JDBC.createConnection("jdbc:sqlite:" + file, config.toProperties());
         try {
-            initialize(connection);
-            try (var statement = connection.createStatement()) { statement.execute("PRAGMA journal_mode=WAL"); }
+            if (needsInit) {
+                synchronized (initializeLock) {
+                    initialize(connection);
+                    try (var statement = connection.createStatement()) { statement.execute("PRAGMA journal_mode=WAL"); }
+                    initialized = true;
+                }
+            }
             return connection;
         } catch (SQLException | IOException | RuntimeException failure) {
             try { connection.close(); } catch (SQLException close) { failure.addSuppressed(close); }
