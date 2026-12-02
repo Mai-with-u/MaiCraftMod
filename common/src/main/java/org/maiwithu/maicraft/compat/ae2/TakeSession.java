@@ -16,6 +16,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
  * 一次从终端取货的会话上下文：「打开与核对」「逐笔搬」「下单等成品」三段共用——此刻开着的界面、
@@ -55,6 +56,13 @@ class TakeSession extends TerminalSession {
         super.bindMenu();
         transport = new TransferRun(menu());
         menu().followPageSwaps(this::craftPage);
+    }
+
+    // 显式关窗后重开终端：搬运执行跟着旧界面一起退场，等待关闭动作走完再重新打开。
+    @Override Optional<Action> startReopenClosing() {
+        Optional<Action> closing = super.startReopenClosing();
+        transport = null;
+        return closing;
     }
 
     // 重开终端：搬运执行跟着界面一起换。

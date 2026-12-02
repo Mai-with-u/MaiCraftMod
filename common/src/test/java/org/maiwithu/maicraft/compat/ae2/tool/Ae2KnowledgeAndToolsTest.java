@@ -127,6 +127,12 @@ class Ae2KnowledgeAndToolsTest {
             assertNotNull(doc);
             assertFalse(doc.text().isBlank());
         }
+        KnowledgeDocument autocraft = knowledge.read(Ae2ExtendedKnowledge.URI_AUTOCRAFT);
+        assertNotNull(autocraft);
+        assertTrue(autocraft.text().contains("推料并回收对应配方产物"));
+        assertTrue(autocraft.text().contains("ae2:import_bus"));
+        assertTrue(autocraft.text().contains("ae2:interface"));
+        assertTrue(autocraft.text().contains("同伴已搭好的自动农场"));
     }
 
     @Test

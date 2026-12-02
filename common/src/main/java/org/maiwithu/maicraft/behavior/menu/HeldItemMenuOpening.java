@@ -98,7 +98,9 @@ public final class HeldItemMenuOpening implements MenuOpening {
     // 拿着右键：界面编号变了才算点开；没打开就如实带原因失败。
     private ActionStatus click(TickContext tick) {
         if (step == null) {
-            int before = tick.player().player().containerMenu.containerId;
+            var player = tick.player().player();
+            // 补齐当前菜单空指针保护：拿到界面编号后再发手持右键确认，避免关窗空档读写异常。
+            int before = player.containerMenu != null ? player.containerMenu.containerId : 0;
             step = interactions.useHeldItem(InteractionHand.MAIN_HAND, InteractionConfirmation.menuChanged(before),
                     OPEN_HOLD_TICKS);
         }

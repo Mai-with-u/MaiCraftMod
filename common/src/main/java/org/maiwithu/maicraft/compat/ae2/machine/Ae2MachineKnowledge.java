@@ -77,8 +77,8 @@ public final class Ae2MachineKnowledge implements KnowledgeSource {
                 .append("- **样板编码终端（`ae2:pattern_encoding_terminal`）**：支持 `crafting` / `processing` / `smithing` / `stonecutting` 4 种编码模式")
                 .append("（线缆格按面配 `<side>.encode_mode`、`<side>.substitute`、`<side>.encode_pattern`）；`<side>.encode_pattern` 为 JSON 对象，必填 `mode`，`crafting` 模式 `inputs` 为 3×3 九宫格按行排列的最多 9 格数组（空位填 `null` 或 `\"\"`），处理模式支持流体、化学品与大于 64 的数量；")
                 .append("编码前先取出输出槽旧样板并确认配方有效，避免洗掉已有样板。\n")
-                .append("- **样板供应器（`ae2:pattern_provider` / `ae2:cable_pattern_provider`）**：`machine_configure` 支持 `pattern.<产出物品>=in|out`、")
-                .append("`blocking_mode`、`lock_crafting_mode`、`show_in_access_terminal`、`priority`，方块版还有 `push_direction`（单面推送面不再连 ME 网）。\n")
+                .append("- **样板供应器（`ae2:pattern_provider` / `ae2:cable_pattern_provider`）**：只在执行已编码样板的自动合成任务时向相邻机器推料并回收对应配方产物，**不能当作独立产线或刷物机的被动收料口**（持续收料请用 `ae2:import_bus`、`ae2:interface` 或 `ae2:storage_bus`）；`machine_configure` 支持 `pattern.<产出物品>=in|out`、")
+                .append("`blocking_mode`、`lock_crafting_mode`、`show_in_access_terminal`、`priority`，方块版还有 `push_direction`（单面推送面不再连 ME 网）。接网络线缆或总线前先核对周围机器归属与物流方向，不要直接往同伴已搭好的自动农场或刷物机管道上随意贴装部件。\n")
                 .append("- 样板管理终端支持 `<side>.show_providers` 与 `<side>.put_pattern` 快速送入；合成终端支持 3×3 手搓合成格。\n\n");
         text.append("## 进阶专题资料\n\n")
                 .append("- 日常单机、充能器与木质曲柄：`maicraft://knowledge/machine/ae2/daily-machines`\n")

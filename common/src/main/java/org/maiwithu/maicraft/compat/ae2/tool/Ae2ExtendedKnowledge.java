@@ -148,6 +148,8 @@ public final class Ae2ExtendedKnowledge implements KnowledgeSource {
                 - **防洗样板纪律**：编码前先取出输出槽里已有的编码样板，且确认当前模式配方有效再编码；配方无效时发 `encode` 会把输出槽里的旧样板洗成空白样板。
 
                 ## 样板供应器（`ae2:pattern_provider` / `ae2:cable_pattern_provider`）与管理终端
+                - **职责边界（勿当成通用收料口）**：样板供应器只在执行已编码样板的自动合成任务时，向相邻机器推料并回收对应配方产物；**不能当作独立刷物机或加工产线的被动收料口**（独立产线持续回收掉落物或箱子存货请改用 `ae2:import_bus`、`ae2:interface` 或 `ae2:storage_bus`）。
+                - **防干扰他人产线**：接网络线缆或总线前先核对周围机器归属与物流方向，不要直接往同伴已搭好的自动农场或刷物机管道上随意贴装部件，以免破坏原有物流回路。
                 - 配置键：`pattern.<item_id>=in|out`、`blocking_mode`（`yes`/`no`）、`lock_crafting_mode`（`none`/`until_pulse`/`while_high`/`while_low`/`until_result`）、`show_in_access_terminal`、`priority`，方块版还有 `push_direction`。
                 - 用石英扳手普通右键方块版样板供应器可切单面推送，注意**被设为推送面的那一面不再连 ME 网**。
                 - 样板管理终端支持 `<side>.show_providers` 与 `<side>.put_pattern` 快速送入；全网样板槽位总览经服务端 `ae2.network` 读取。

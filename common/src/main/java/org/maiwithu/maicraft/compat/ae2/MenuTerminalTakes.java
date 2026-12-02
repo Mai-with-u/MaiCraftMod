@@ -104,6 +104,8 @@ public final class MenuTerminalTakes implements TerminalTakes {
         private boolean reopenAfterPause;
         /** 交接重开做完了：外层丢掉旧的一轮，重新走打开与核对。 */
         private boolean restarted;
+        /** 重开前正在逐刻关闭的旧界面动作：没关完前绝不提前启动新一轮打开，防止新旧界面的关闭回落与点击互相撞车。 */
+        private Action closingForReopen;
 
         /**
          * @param lookOnly 只看一眼，什么都不拿
@@ -121,9 +123,22 @@ public final class MenuTerminalTakes implements TerminalTakes {
             this.moves = new TakeMoves(session, craft, lookOnly, allowCrafting);
         }
 
-        // 打开与核对：走到、点开、核对是这台、等网络读数同步；核对过了外壳建一轮取货交给流程。
+        // 打开与核对：若有重开前挂着的旧窗关闭动作，先逐刻把它关完再走到、点开、等同步，绝不抢在新开前面撞车。
         // 核对里发现开错了、没连上、存货一直没同步：照常收场（记存货、放光标、关界面）。
         @Override protected Opening openSegment(TickContext tick) {
+            if (closingForReopen != null) {
+                ActionStatus closeStatus = closingForReopen.tick(tick);
+                if (closeStatus instanceof ActionStatus.Running) {
+                    return new Opening.Proceed(closeStatus);
+                }
+                closingForReopen.close();
+                closingForReopen = null;
+                if (closeStatus instanceof ActionStatus.Failed failed) {
+                    moves.stashReason(failed.problem());
+                    return new Opening.Finish(result());
+                }
+                return new Opening.Proceed(ActionStatus.progressed());
+            }
             TerminalTurn turn = sync.proceed(tick);
             if (turn instanceof TerminalTurn.Stay(ActionStatus status)) return new Opening.Proceed(status);
             if (turn instanceof TerminalTurn.Synced) return new Opening.MenuReady(session.menu());
@@ -185,9 +200,12 @@ public final class MenuTerminalTakes implements TerminalTakes {
             return status;
         }
 
-        // 关掉此刻的终端重新打开：下单开工了（或等成品被打断回来），等读数同步后建新一轮接着取，账跟着会话走。
+        // 关掉此刻的终端重新打开：下单开工了（或等成品被打断回来），先取出完整关窗动作待逐刻关完再打开，账跟着会话走。
         private void reopen() {
-            session.reopen();
+            if (closingForReopen != null) {
+                closingForReopen.close();
+            }
+            closingForReopen = session.startReopenClosing().orElse(null);
             sync.resetCounters();
             moves.resetCounters();
         }
@@ -204,6 +222,9 @@ public final class MenuTerminalTakes implements TerminalTakes {
         }
 
         @Override protected void pauseOpening() {
+            if (closingForReopen != null) {
+                closingForReopen.pause();
+            }
             session.opening().pause();
         }
 
@@ -219,6 +240,10 @@ public final class MenuTerminalTakes implements TerminalTakes {
         }
 
         @Override protected void closeOpening() {
+            if (closingForReopen != null) {
+                closingForReopen.close();
+                closingForReopen = null;
+            }
             session.opening().close();
         }
 

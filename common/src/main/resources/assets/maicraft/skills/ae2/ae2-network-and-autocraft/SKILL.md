@@ -27,6 +27,7 @@ metadata: {"requires-mods": "ae2"}
    - `processing` 处理样板支持流体与超过 64 件的输入输出（0 号主产物必填）；切离 `processing` 会清空流体并把数量压回 1。
    - **防洗样板纪律**：编码前先把输出槽里已有的编码样板取走，并且确认当前模式的配方有效后再发编码动作；配方无效时触发编码会把输出槽里原有样板洗回空白样板。
 3. **样板管理终端与样板供应器**：
+   - **样板供应器职责边界**：样板供应器（`ae2:pattern_provider` / `ae2:cable_pattern_provider`）只在执行已编码样板的自动合成任务时，向相邻机器推料并回收对应配方产物；**不能当作独立刷物机或加工产线的被动收料口**（持续回收独立产线产物或箱子存货须用 `ae2:import_bus`、`ae2:interface` 或 `ae2:storage_bus`）。接网络线缆或总线前先核对周围机器归属与物流方向，不要直接往同伴已搭好的自动农场/刷物机管道上随意贴装部件以免破坏原有物流回路。
    - 样板供应器（`ae2:pattern_provider` / 部件版 `ae2:cable_pattern_provider`）支持 `pattern.<产出物品>=in|out`、`blocking_mode`（`yes`/`no`）、`lock_crafting_mode`（`none` / `until_pulse` / `while_high` / `while_low` / `until_result`）、`show_in_access_terminal`、`priority`，方块版还有 `push_direction`。
    - **单面推送注意点**：用石英扳手切出单面 `push_direction` 后，**被设为推送面的那一面不再连 ME 网**，接线缆要走其他面。
    - 样板管理终端（`ae2:pattern_access_terminal`）支持 `<side>.show_providers` 与 `<side>.put_pattern` 快速送入；全网样板槽位总览经 `machine_inspect` 查看。

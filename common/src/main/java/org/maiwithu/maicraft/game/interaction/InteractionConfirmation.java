@@ -118,8 +118,21 @@ public interface InteractionConfirmation {
     }
 
     public static InteractionConfirmation menuChanged(int beforeContainerId) {
-        return context -> context.player().containerMenu.containerId == beforeContainerId
-                ? Verdict.PENDING : Verdict.APPLIED;
+        // 旧界面异步关回玩家默认背包（containerMenu == inventoryMenu 或 containerId == 0）只是在收尾退场，绝不算新容器已点开；
+        // 必须等到非玩家默认背包且编号不同于出手前的真实新界面，才确认点击打开生效。
+        return context -> {
+            Player player = context.player();
+            if (player == null || player.containerMenu == null) return Verdict.PENDING;
+            boolean isPlayerInventory = player.containerMenu == player.inventoryMenu
+                    || player.containerMenu.containerId == 0;
+            return menuChangedVerdict(beforeContainerId, player.containerMenu.containerId, isPlayerInventory);
+        };
+    }
+
+    /** 点开容器的纯判定表：退回玩家自身默认背包或仍停在旧界面编号都继续等，只有打开非玩家背包的新编号才算生效。 */
+    static Verdict menuChangedVerdict(int beforeContainerId, int currentContainerId, boolean isPlayerInventory) {
+        if (isPlayerInventory || currentContainerId == beforeContainerId) return Verdict.PENDING;
+        return Verdict.APPLIED;
     }
 
     /**

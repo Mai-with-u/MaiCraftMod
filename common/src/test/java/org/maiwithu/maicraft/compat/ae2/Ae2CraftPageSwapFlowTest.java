@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.PageSwaps;
@@ -250,6 +251,123 @@ class Ae2CraftPageSwapFlowTest {
         assertEquals(Problem.Kind.STUCK, failed.problem().kind());
     }
 
+    @Test
+    void 下单开工触发重开时_必须等旧终端关窗彻底完成才会推进新一轮打开() {
+        ScriptedPages pages = new ScriptedPages();
+        pages.autoStartAfterConfirmTicks = 2;
+        SwappingMenu firstMenu = new SwappingMenu(pages);
+        firstMenu.closeDelayTicks = 3;
+        SwappingMenu secondMenu = new SwappingMenu(pages);
+        int[] openingsCreated = {0};
+        int[] secondOpeningTicksWhileFirstOpen = {0};
+        int[] secondOpeningTicksAfterClose = {0};
+        TerminalAccess access = new TerminalAccess() {
+            @Override public MenuOpening opening() {
+                int generation = ++openingsCreated[0];
+                OpenedMenu yielded = generation == 1 ? firstMenu : secondMenu;
+                return new MenuOpening() {
+                    @Override public Optional<OpenedMenu> opened() { return Optional.of(yielded); }
+                    @Override public ActionStatus tick(TickContext context) {
+                        if (generation >= 2) {
+                            if (!firstMenu.closed) {
+                                secondOpeningTicksWhileFirstOpen[0]++;
+                            } else {
+                                secondOpeningTicksAfterClose[0]++;
+                            }
+                        }
+                        return ActionStatus.done();
+                    }
+                    @Override public String describe() { return "第" + generation + "轮终端打开"; }
+                };
+            }
+            @Override public boolean belongs(AbstractContainerMenu raw, Level level) { return true; }
+            @Override public String describe() { return "ae2:terminal（延迟关窗测试台）"; }
+            @Override public void remember(boolean linked, List<Ae2TerminalMenu.StockEntry> stock, boolean complete) {}
+        };
+
+        TerminalFlowFakes.StubPlayer player = new TerminalFlowFakes.StubPlayer();
+        TerminalFlowFakes.Ticks ticks = new TerminalFlowFakes.Ticks(player);
+        Ae2Compat compat = new Ae2Compat(CraftOrderingTest.NO_TERMINALS, pages, new NoGrid());
+        var services = TerminalFlowFakes.services(() -> player);
+        MenuTerminalTakes takes = new MenuTerminalTakes(compat, services, new SeenNetworkStock(), Instant::now);
+
+        TakeSession session = new TakeSession(access, compat, services,
+                new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 4, "重开竞态验证")) {
+            @Override AbstractContainerMenu rawPage(PlayerContext ignored) {
+                return pages.current;
+            }
+        };
+        Action action = takes.takeForSession(session, false, null, true);
+
+        // 先推进到下单开工触发重开、旧窗耗时 3 刻彻底关完并进入第二轮打开。
+        for (int i = 0; i < 80; i++) {
+            ActionStatus status = action.tick(ticks);
+            ticks.advance();
+            assertInstanceOf(ActionStatus.Running.class, status, "关窗重开及等成品途中不得意外结束：" + status);
+            if (secondOpeningTicksAfterClose[0] > 0 && session.menu() == secondMenu) {
+                break;
+            }
+        }
+        assertEquals(0, secondOpeningTicksWhileFirstOpen[0],
+                "旧终端关窗动作未彻底完成前，绝不能推进新一轮 MenuOpening");
+        assertTrue(firstMenu.closed, "重开前必须先走完旧终端的关窗动作");
+        assertTrue(pages.reopenObserved, "旧终端关窗完成后应完成重开交接");
+        assertTrue(secondOpeningTicksAfterClose[0] > 0, "旧窗关完后应立即推进新一轮打开并绑定新菜单");
+    }
+
+    @Test
+    void 下单开工重开时若旧终端关窗失败_直接按失败收场绝不盲目启动新打开() {
+        ScriptedPages pages = new ScriptedPages();
+        pages.autoStartAfterConfirmTicks = 2;
+        SwappingMenu firstMenu = new SwappingMenu(pages);
+        firstMenu.closeShouldFail = true;
+        int[] openingsCreated = {0};
+        int[] secondOpeningTicks = {0};
+        TerminalAccess access = new TerminalAccess() {
+            @Override public MenuOpening opening() {
+                int generation = ++openingsCreated[0];
+                return new MenuOpening() {
+                    @Override public Optional<OpenedMenu> opened() { return Optional.of(firstMenu); }
+                    @Override public ActionStatus tick(TickContext context) {
+                        if (generation >= 2) {
+                            secondOpeningTicks[0]++;
+                        }
+                        return ActionStatus.done();
+                    }
+                    @Override public String describe() { return "第" + generation + "轮终端打开"; }
+                };
+            }
+            @Override public boolean belongs(AbstractContainerMenu raw, Level level) { return true; }
+            @Override public String describe() { return "ae2:terminal（关窗失败测试台）"; }
+            @Override public void remember(boolean linked, List<Ae2TerminalMenu.StockEntry> stock, boolean complete) {}
+        };
+
+        TerminalFlowFakes.StubPlayer player = new TerminalFlowFakes.StubPlayer();
+        TerminalFlowFakes.Ticks ticks = new TerminalFlowFakes.Ticks(player);
+        Ae2Compat compat = new Ae2Compat(CraftOrderingTest.NO_TERMINALS, pages, new NoGrid());
+        var services = TerminalFlowFakes.services(() -> player);
+        MenuTerminalTakes takes = new MenuTerminalTakes(compat, services, new SeenNetworkStock(), Instant::now);
+
+        TakeSession session = new TakeSession(access, compat, services,
+                new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 4, "关窗失败验证")) {
+            @Override AbstractContainerMenu rawPage(PlayerContext ignored) {
+                return pages.current;
+            }
+        };
+        Action action = takes.takeForSession(session, false, null, true);
+
+        ActionStatus finalStatus = ActionStatus.running();
+        for (int i = 0; i < 80 && finalStatus instanceof ActionStatus.Running; i++) {
+            finalStatus = action.tick(ticks);
+            ticks.advance();
+        }
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, finalStatus,
+                "重开阶段旧终端关窗失败时必须如实失败收场");
+        assertEquals(Problem.Kind.STUCK, failed.problem().kind());
+        assertTrue(failed.problem().message().contains("模拟关窗超时失败"), failed.problem().message());
+        assertEquals(0, secondOpeningTicks[0], "旧终端关窗失败时绝不能再推进新一轮打开");
+    }
+
     private static MenuSlots terminalSlotsOf(String menuTypeId) {
         return new MenuSlots() {
             @Override public String menuTypeId() { return menuTypeId; }
@@ -358,6 +476,8 @@ class Ae2CraftPageSwapFlowTest {
         private AbstractContainerMenu bound;
         private PageSwaps swaps = PageSwaps.NONE;
         private int syncDelayTicks;
+        int closeDelayTicks;
+        boolean closeShouldFail;
         boolean unexpectedlyGone;
         boolean closed;
         final List<Boolean> allowContainerChangeFlags = new ArrayList<>();
@@ -450,7 +570,17 @@ class Ae2CraftPageSwapFlowTest {
         @Override public Action closing() {
             return new Action() {
                 @Override public ActionStatus tick(TickContext context) {
+                    if (closeShouldFail) {
+                        return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "模拟关窗超时失败", null));
+                    }
+                    if (closeDelayTicks > 0) {
+                        closeDelayTicks--;
+                        return ActionStatus.running();
+                    }
                     closed = true;
+                    if (pages.pending) {
+                        pages.reopenObserved = true;
+                    }
                     return ActionStatus.done();
                 }
                 @Override public String describe() { return "关上替身下单页"; }

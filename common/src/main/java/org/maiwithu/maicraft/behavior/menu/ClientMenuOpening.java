@@ -232,7 +232,7 @@ public final class ClientMenuOpening implements MenuOpening {
     private ActionStatus click(TickContext tick) {
         if (step == null) {
             PlayerContext player = tick.player();
-            int before = player != null && player.player() != null
+            int before = player != null && player.player() != null && player.player().containerMenu != null
                     ? player.player().containerMenu.containerId : 0;
             // 点开容器界面在确认窗内界面编号没变即按没生效收场，避免过期落成 UNCERTAIN 而遮盖拒收。
             InteractionConfirmation opened = InteractionConfirmation.expiresAsNotApplied(

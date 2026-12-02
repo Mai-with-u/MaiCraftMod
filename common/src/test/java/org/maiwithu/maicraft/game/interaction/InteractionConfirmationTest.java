@@ -111,4 +111,24 @@ class InteractionConfirmationTest {
         assertEquals(InteractionConfirmation.Verdict.APPLIED,
                 InteractionConfirmation.strikeVerdict(true, 20.0f, 20.0f, 10, 8, 1.0f));
     }
+
+    @Test
+    void menuChangedVerdictIgnoresFallbackToPlayerInventory() {
+        // 旧窗编号 18 异步关回玩家默认背包（编号 0）只是在退场，绝不算新容器已点开。
+        assertEquals(InteractionConfirmation.Verdict.PENDING,
+                InteractionConfirmation.menuChangedVerdict(18, 0, true),
+                "旧界面关闭退回玩家默认背包时不得误判为 APPLIED");
+        assertEquals(InteractionConfirmation.Verdict.PENDING,
+                InteractionConfirmation.menuChangedVerdict(18, 18, false),
+                "还停在旧界面编号时继续等");
+        assertEquals(InteractionConfirmation.Verdict.APPLIED,
+                InteractionConfirmation.menuChangedVerdict(18, 19, false),
+                "切到非玩家背包的新界面编号才算点开生效");
+        assertEquals(InteractionConfirmation.Verdict.PENDING,
+                InteractionConfirmation.menuChangedVerdict(0, 0, true),
+                "从玩家默认背包出发仍停在背包时继续等");
+        assertEquals(InteractionConfirmation.Verdict.APPLIED,
+                InteractionConfirmation.menuChangedVerdict(0, 19, false),
+                "从玩家默认背包成功打开新容器界面算生效");
+    }
 }

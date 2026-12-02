@@ -9,6 +9,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
  * 一次终端界面会话共用的东西：到网络跟前的办法（认终端、走到、点开）、此刻开着的界面与重开终端。
@@ -58,6 +59,14 @@ class TerminalSession {
     // 点开并认下刚打开的界面；取货在它上面再加换页跟随与搬运执行。
     void bindMenu() {
         menu = opening.opened().orElseThrow();
+    }
+
+    // 显式关闭当前界面并准备重开：先取走当前界面的完整关窗动作，待外层把它走完后再开下一轮，避免旧窗仍在关时抢点重开。
+    Optional<Action> startReopenClosing() {
+        Optional<Action> closing = menu == null ? Optional.empty() : Optional.of(menu.closing());
+        opening = access.opening();
+        menu = null;
+        return closing;
     }
 
     // 重开终端（下单开工后 AE2 退回终端）：关掉此刻的界面，下一次打开重新来。
