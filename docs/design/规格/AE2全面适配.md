@@ -507,3 +507,11 @@
 | AE2 服务端设备读数 | 服务端只读操作 `ae2.device`（`server.compat.ae2.Ae2DeviceServerReads`） | 视距 128 格已加载范围内只读回答客户端不同步的 AE2 设备与部件状态 |
 | 陨石罗盘观察 | `compat.ae2.tool.MeteoriteCompassSight`（`mod_things` 种类 `meteorite_compass`） | 仅在角色持有或携带陨石罗盘时向场景感知报出指针状态（指向 / 6 格内慢转 / 搜寻快转）与指向方位，不透出精确距离 |
 | AE2 指南资料 | `compat.ae2.tool.Ae2GuideKnowledge` | 按物品 ID 索引 AE2 内置 GuideME 手册并在读取时剥离界面标签的知识来源 |
+
+## 分册
+
+| 分册 | 讲什么 |
+| --- | --- |
+| [ExtendedAE](AE2/ExtendedAE.md) | AE2 扩展：核心加工与维护机、扩展网络设备、原料缓存器等，及服务端只读 `extendedae.device` |
+| [AdvancedAE](AE2/AdvancedAE.md) | 高级 AE：反应仓完整运行与配置，及服务端只读 `advanced_ae.device` |
+| [Applied-Mekanistics](AE2/Applied-Mekanistics.md) | 应用机械：经 `ExternalKeyWrappers` 零耦合支持化学品 ME 自动化与专属知识页 |
