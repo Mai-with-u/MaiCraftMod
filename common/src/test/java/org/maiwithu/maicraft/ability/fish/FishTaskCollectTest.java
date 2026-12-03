@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -200,6 +201,76 @@ class FishTaskCollectTest {
         assertTrue(at45s != null && at45s.contains("已等 40 秒"), at45s);
         assertTrue(task.currentProgress().orElseThrow().ticksSinceProgress() < FishTask.WAIT_BITE_PROGRESS_STEP_TICKS,
                 "等待态每刻推进应定期刷新进度计时，不累计无进展");
+    }
+
+    @Test
+    void 钓满结束的终态摘要带本竿钓获明细() {
+        StubContext player = new StubContext();
+        player.backpack.add(FishTask.FISHING_ROD, 1);
+        StubTick tick = new StubTick(player);
+        StubHooks hooks = new StubHooks();
+        PicksUpDrops pickups = new PicksUpDrops() {
+            @Override public Set<Integer> nearby() { return Set.of(); }
+
+            @Override
+            public Action pickUpNewSince(Set<Integer> before) {
+                return new Action() {
+                    private boolean picked;
+
+                    @Override
+                    public ActionStatus tick(TickContext context) {
+                        if (!picked) {
+                            picked = true;
+                            player.backpack.add("minecraft:cod", 2);
+                            return ActionStatus.running();
+                        }
+                        return ActionStatus.done();
+                    }
+
+                    @Override public String describe() { return "捡起钓获"; }
+                };
+            }
+        };
+
+        FishServices services = new FishServices(null, null, null, pickups, null, hooks,
+                FishServices.nothingProtected(), gains -> {});
+        FishTask task = new FishTask(new FishInput(1, 0, Permissions.DEFAULT), services, Permissions.DEFAULT,
+                FishTask.Phase.WAIT_BITE);
+        task.start(tick);
+
+        TaskResult finished = null;
+        while (finished == null) {
+            hooks.biting = true;
+            TickResult result = task.tick(tick);
+            tick.advance();
+            if (result instanceof TickResult.Finished done) finished = done.result();
+            // 收竿提交后下一刻确认，随后钩消失进入收获段。
+            if (task.currentPhase() == FishTask.Phase.REEL) {
+                hooks.biting = false;
+                player.sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
+                hooks.hasHook = false;
+            }
+        }
+        assertEquals(TaskResult.Status.DONE, finished.status());
+        // 替身从等咬钩起步，没走过抛竿段，竿数如实是 0：摘要只报真实发生过的抛竿。
+        assertEquals("钓到了 1 次，抛了 0 竿（minecraft:cod ×2）", finished.summary());
+    }
+
+    @Test
+    void 多竿钓获并入同一份累计账后明细按数量降序排列() {
+        FishTask task = new FishTask(new FishInput(2, 0, Permissions.DEFAULT), null, Permissions.DEFAULT,
+                FishTask.Phase.WAIT_BITE);
+        // 两竿分别钓到的账：第一竿一条鲑鱼加一件垃圾，第二竿两条鳕鱼，跨竿并入同一份账。
+        task.accumulateGains(Map.of("minecraft:salmon", 1, "minecraft:leather_boots", 1));
+        task.accumulateGains(Map.of("minecraft:cod", 2));
+        assertEquals("钓到了 2 次，抛了 2 竿（minecraft:cod ×2、minecraft:leather_boots ×1、minecraft:salmon ×1）",
+                FishTask.finalSummary(2, 2, Map.of("minecraft:salmon", 1, "minecraft:leather_boots", 1,
+                        "minecraft:cod", 2)));
+    }
+
+    @Test
+    void 没有钓获明细时终态摘要保持原句() {
+        assertEquals("钓到了 1 次，抛了 3 竿", FishTask.finalSummary(1, 3, Map.of()));
     }
 
     /** 鱼钩事实替身：可切换咬钩与挂钩状态。 */

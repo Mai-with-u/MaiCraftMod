@@ -124,6 +124,8 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private int casts;
     private int caught;
     private int cooldownWaited;
+    /** 跨竿累计的渔获明细（物品 ID → 总数）：终态摘要里带一份，外部不用翻逐竿记录。 */
+    private final Map<String, Integer> totalGains = new HashMap<>();
 
     FishTask(FishInput input, FishServices services, Permissions permissions) {
         this(input, services, permissions, Phase.CHECK_ROD);
@@ -370,13 +372,14 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         gains.forEach((itemId, count) -> recordChange(Change.of(Change.Kind.ITEM_GAINED, itemId, count)));
         services.protectLoot().accept(gains);
         caught++;
+        accumulateGains(gains);
         // 成功一竿清零失败计数并清排除集：小池塘的落点重新可用，清空重算的限额也重新给一次。
         failedCasts = 0;
         excludedLandings.clear();
         excludedStances.clear();
         retriedAfterClear = false;
         if (input.count() > 0 && caught >= input.count()) {
-            return Next.done(TaskResult.done("钓到了 " + caught + " 次，抛了 " + casts + " 竿"));
+            return Next.done(TaskResult.done(finalSummary(caught, casts, totalGains)));
         }
         cooldownWaited = 0;
         return Next.go(Phase.COOLDOWN, "第 " + caught + " 次收获进了背包");
@@ -385,6 +388,31 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private Next<Phase> coolDown(TickContext context) {
         if (++cooldownWaited < COOLDOWN_TICKS) return Next.stay();
         return Next.go(Phase.CHECK_ROD, "短暂冷却，来下一竿");
+    }
+
+    /** 一竿的钓获并入跨竿累计账：终态摘要按这份账念明细。 */
+    void accumulateGains(Map<String, Integer> gains) {
+        gains.forEach((itemId, count) -> totalGains.merge(itemId, count, Integer::sum));
+    }
+
+    /** 终态摘要：次数、竿数，再附上按数量降序的累计渔获明细；一件没钓到时保持原句。 */
+    static String finalSummary(int caught, int casts, Map<String, Integer> gains) {
+        return "钓到了 " + caught + " 次，抛了 " + casts + " 竿" + lootDetail(gains);
+    }
+
+    /** 把累计渔获折成"（minecraft:cod ×2、minecraft:salmon ×1）"附在摘要尾部；一件没钓到时返回空串。 */
+    static String lootDetail(Map<String, Integer> gains) {
+        if (gains.isEmpty()) return "";
+        List<Map.Entry<String, Integer>> sorted = new ArrayList<>(gains.entrySet());
+        // 数量多的排前头；同数的按物品 ID 排，保证同一份账每次念出来都一样。
+        sorted.sort((left, right) -> !left.getValue().equals(right.getValue())
+                ? right.getValue() - left.getValue() : left.getKey().compareTo(right.getKey()));
+        StringBuilder out = new StringBuilder("（");
+        for (Map.Entry<String, Integer> entry : sorted) {
+            if (out.length() > 1) out.append('、');
+            out.append(entry.getKey()).append(" ×").append(entry.getValue());
+        }
+        return out.append('）').toString();
     }
 
     /** 报废这一竿：钩还挂着先收掉（收竿确认后再交代），钩已经没了直接结算。 */
