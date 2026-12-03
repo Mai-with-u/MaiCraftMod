@@ -169,15 +169,33 @@ class MeNetworkReaderTest {
         reply.addProperty("found", true);
         // 服务端根本没带扩展字段。
         NetworkSummary absent = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertFalse(absent.readings().containsKey("machines"));
         assertFalse(absent.readings().containsKey("cpus"));
         assertFalse(absent.readings().containsKey("pattern_containers"));
 
         // 带了但是空数组：同样不写键。
+        reply.add("machines", new JsonArray());
         reply.add("cpus", new JsonArray());
         reply.add("pattern_containers", new JsonArray());
         NetworkSummary empty = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertFalse(empty.readings().containsKey("machines"));
         assertFalse(empty.readings().containsKey("cpus"));
         assertFalse(empty.readings().containsKey("pattern_containers"));
+    }
+
+    @Test
+    void 设备分组清单折成台数与耗电发电摘要() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        JsonArray machines = new JsonArray();
+        machines.add(machine("ae2:energy_acceptor", "能量接收器", 4, 16.0, 0.0, false));
+        machines.add(machine("appmek:quantum_collector", "量子收集器", 1, 0.0, 512.0, true));
+        reply.add("machines", machines);
+
+        NetworkSummary summary = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertEquals("能量接收器 ×4，空载 16.0 AE/t，发电 0.0 AE/t, "
+                        + "量子收集器 ×1，空载 0.0 AE/t，发电 512.0 AE/t，缺频道离线",
+                summary.readings().get("machines"));
     }
 
     @Test
@@ -250,6 +268,19 @@ class MeNetworkReaderTest {
         outputs.forEach(out::add);
         group.add("outputs", out);
         return group;
+    }
+
+    /** 构一组按设备分组的耗电与发电清单条目。 */
+    private static JsonObject machine(String itemId, String displayName, int count, double idlePower,
+            double generationCapacity, boolean missingChannel) {
+        JsonObject machine = new JsonObject();
+        machine.addProperty("item", itemId);
+        machine.addProperty("name", displayName);
+        machine.addProperty("count", count);
+        machine.addProperty("idle_power", idlePower);
+        machine.addProperty("generation_capacity", generationCapacity);
+        machine.addProperty("missing_channel", missingChannel);
+        return machine;
     }
 
     /** 把若干台 CPU 装进服务端回答用的数组。 */

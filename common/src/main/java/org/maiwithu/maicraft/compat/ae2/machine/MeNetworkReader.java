@@ -171,6 +171,11 @@ public final class MeNetworkReader implements NetworkReader {
             if (!patterns.isEmpty()) {
                 readings.put("pattern_containers", patterns);
             }
+            // 按设备分组的耗电与发电清单同样只以数组形式出现，折成逐组可读文本供外部查询。
+            String machines = formatMachines(body);
+            if (!machines.isEmpty()) {
+                readings.put("machines", machines);
+            }
             return new NetworkSummary(networkId, true, readings, note(body));
         }
 
@@ -235,9 +240,31 @@ public final class MeNetworkReader implements NetworkReader {
             return out.toString();
         }
 
+        /** 把按设备分组的耗电与发电清单折成"设备名 ×台数，空载 n AE/t，发电 n AE/t"逐组文本；缺组名、字段缺失、非数组或为空时返回空串。 */
+        private static String formatMachines(JsonObject body) {
+            if (!body.has("machines") || !body.get("machines").isJsonArray()) return "";
+            StringBuilder out = new StringBuilder();
+            for (JsonElement element : body.getAsJsonArray("machines")) {
+                if (!element.isJsonObject()) continue;
+                JsonObject machine = element.getAsJsonObject();
+                if (!machine.has("name")) continue;
+                if (!out.isEmpty()) out.append(", ");
+                out.append(machine.get("name").getAsString())
+                        .append(" ×").append(machine.has("count") ? machine.get("count").getAsInt() : 0)
+                        .append("，空载 ").append(machine.has("idle_power") ? machine.get("idle_power").getAsDouble() : 0.0)
+                        .append(" AE/t，发电 ")
+                        .append(machine.has("generation_capacity") ? machine.get("generation_capacity").getAsDouble() : 0.0)
+                        .append(" AE/t");
+                // 缺频道离线的设备耗电发电都算不上数，紧跟在组后面点出来。
+                if (machine.has("missing_channel") && machine.get("missing_channel").getAsBoolean()) {
+                    out.append("，缺频道离线");
+                }
+            }
+            return out.toString();
+        }
+
         /** 把样板容器分组汇总折成"组名：已用/总槽；主产出 a、b"文本；字段缺失、非数组或为空时返回空串。 */
-        private static String formatPatternContainers(JsonObject body) {
-            if (!body.has("pattern_containers") || !body.get("pattern_containers").isJsonArray()) return "";
+        private static String formatPatternContainers(JsonObject body) {            if (!body.has("pattern_containers") || !body.get("pattern_containers").isJsonArray()) return "";
             StringBuilder out = new StringBuilder();
             for (JsonElement element : body.getAsJsonArray("pattern_containers")) {
                 if (!element.isJsonObject()) continue;
