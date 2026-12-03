@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.behavior.navigation.engine;
+package org.maiwithu.maicraft.behavior.navigation.spi;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,27 +10,24 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
-import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSink;
-import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
-
 /**
- * 纯 {@code Level} 硬碰撞实体障碍来源：把船、运输船、潜影贝等会阻挡玩家身体的硬碰撞实体
+ * 原版硬碰撞实体障碍来源：把船、运输船、潜影贝等会阻挡玩家身体的硬碰撞实体
  * 转为寻路快照与动态等待可统一消费的障碍结构，排除角色自身与当前所乘同一载具链。
+ * 世界的两端共用这一份 {@link ObstacleSource}，保证载具链与乘船排除规则只有一处。
  */
-final class NavSolidEntityObstacles implements ObstacleSource {
+public final class NavSolidEntityObstacles implements ObstacleSource {
 
     /** 每刻位移小于该阈值视为静止停稳。 */
     private static final double STILL_THRESHOLD = 1.0e-3;
     /** 单刻平移速度上限，避免实体同步瞬移把预测前导盒拉得过长。 */
     private static final double MAX_SLIDE_PER_TICK = 4.0;
 
-    static final NavSolidEntityObstacles INSTANCE = new NavSolidEntityObstacles();
+    public static final NavSolidEntityObstacles INSTANCE = new NavSolidEntityObstacles();
 
     private NavSolidEntityObstacles() {}
 
     /** 在外部障碍来源前自动叠加硬碰撞实体障碍源，保证不依赖任何联动也能避让船与潜影贝。 */
-    static List<ObstacleSource> prependTo(List<ObstacleSource> extraSources) {
+    public static List<ObstacleSource> prependTo(List<ObstacleSource> extraSources) {
         if (extraSources == null || extraSources.isEmpty()) {
             return List.of(INSTANCE);
         }

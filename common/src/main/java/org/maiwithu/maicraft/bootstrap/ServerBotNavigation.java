@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -13,12 +12,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
@@ -30,6 +25,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
 import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSink;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.permission.Protection;
@@ -102,9 +98,9 @@ final class ServerBotNavigation implements AutoCloseable {
         Objects.requireNonNull(itemsToKeep, "itemsToKeep");
         Objects.requireNonNull(painfulBlocks, "painfulBlocks");
 
-        // 合并原版硬碰撞实体与联动动态障碍（例如机械动力移动装置与列车），保证纯服务端寻路一并避让。
+        // 原版硬碰撞实体障碍源在前，联动动态障碍（例如机械动力移动装置与列车）随后，保证纯服务端寻路一并避让。
         List<ObstacleSource> obstacles = new ArrayList<>();
-        obstacles.add(new ServerSolidEntityObstacles());
+        obstacles.add(NavSolidEntityObstacles.INSTANCE);
         if (modObstacles != null) {
             obstacles.addAll(modObstacles);
         }
@@ -171,49 +167,6 @@ final class ServerBotNavigation implements AutoCloseable {
         } catch (IOException | RuntimeException failure) {
             LOG.warn("读取纯服务端吃过亏方块记录失败，将按空名单起步", failure);
             return Set.of();
-        }
-    }
-
-    /**
-     * 纯服务端硬碰撞实体障碍源：在纯 Level 上识别船、运输船、潜影贝等具备硬碰撞箱的实体，
-     * 排除角色自身与当前所乘载具，供寻路快照避开。
-     */
-    private static final class ServerSolidEntityObstacles implements ObstacleSource {
-        private static final double STILL = 1.0e-3;
-        private static final double MAX_SLIDE_PER_TICK = 4.0;
-
-        @Override
-        public void obstacles(Level level, Player viewer, AABB region, ObstacleSink sink) {
-            if (level == null || region == null || sink == null) {
-                return;
-            }
-            for (Entity entity : level.getEntities(viewer, region, candidate -> isObstacle(candidate, viewer))) {
-                sink.add(toStructure(entity));
-            }
-        }
-
-        private static boolean isObstacle(Entity entity, Player viewer) {
-            if (entity == null || entity == viewer || entity.isRemoved() || entity.isSpectator()) {
-                return false;
-            }
-            if (!entity.canBeCollidedWith()) {
-                return false;
-            }
-            if (viewer != null && (entity == viewer.getVehicle() || viewer.isPassengerOfSameVehicle(entity))) {
-                return false;
-            }
-            AABB box = entity.getBoundingBox();
-            return box.getXsize() > 0 && box.getYsize() > 0 && box.getZsize() > 0;
-        }
-
-        private static MovingStructure toStructure(Entity entity) {
-            AABB box = entity.getBoundingBox();
-            Vec3 step = new Vec3(entity.getX() - entity.xo, entity.getY() - entity.yo, entity.getZ() - entity.zo);
-            double speedSqr = step.lengthSqr();
-            MovingStructure.Motion motion = speedSqr > STILL * STILL && speedSqr <= MAX_SLIDE_PER_TICK * MAX_SLIDE_PER_TICK
-                    ? new MovingStructure.Motion.Sliding(step)
-                    : new MovingStructure.Motion.Still();
-            return new MovingStructure("entity:" + entity.getStringUUID(), List.of(box), box, true, motion, null, false);
         }
     }
 
