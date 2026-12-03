@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -30,7 +30,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 经公开 PatternSlot 读取可见容器分组（绝不反射 PatternAccessTermScreen），
  * 选中同组容器 serverId 列表后发 QuickMovePatternPacket 送入并核对背包样板减少 1 张再关窗。
  */
-final class PatternAccessAction extends Ae2MenuWork {
+final class PatternAccessAction extends MenuWork {
 
     private enum Step { SEND, WAIT_MOVED }
 

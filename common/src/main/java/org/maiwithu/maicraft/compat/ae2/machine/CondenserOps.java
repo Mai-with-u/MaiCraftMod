@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -202,7 +202,7 @@ final class CondenserOps implements Ae2DeviceOps {
      * 打开界面 → 若模式不符则切换至目标模式 → 只从角色背包挑选低值普通杂物投入黑洞槽 →
      * 一旦输出槽出现目标产物立即取回背包，直至达到目标数量或背包低值杂物耗尽。
      */
-    static final class CondenserFullRun extends Ae2MenuWork implements FullRun {
+    static final class CondenserFullRun extends MenuWork implements FullRun {
 
         private enum Step { ENSURE_MODE, WAIT_MODE_SYNC, FEED_OR_TAKE, WAIT_TAKE, WAIT_FEED }
 

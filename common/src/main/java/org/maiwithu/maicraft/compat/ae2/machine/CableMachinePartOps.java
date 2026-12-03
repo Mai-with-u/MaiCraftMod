@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 import org.maiwithu.maicraft.compat.ae2.Ae2Grid;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -312,7 +312,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
     }
 
     /** 线缆版样板供应器放取样板动作：遍历全部 9 个样板槽而非写死槽 0，绝不顶掉已有其他样板。 */
-    private static final class CablePatternSwapAction extends Ae2MenuWork {
+    private static final class CablePatternSwapAction extends MenuWork {
 
         private enum Step { READ, WAIT }
 

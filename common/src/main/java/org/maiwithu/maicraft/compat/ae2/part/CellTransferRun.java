@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 打开 {@code ae2:ioport} 界面 → 把待倒盘存储元件或 {@code IBasicCellItem} 工具放入 6 格输入槽 →
  * 等待传输站完成转移并出现在 6 格输出槽 → Shift 收回角色背包 → 刷新缓存并关窗。
  */
-final class CellTransferRun extends Ae2MenuWork implements FullRun {
+final class CellTransferRun extends MenuWork implements FullRun {
 
     /** 默认倒盘等待上限（秒），未指定 maxSeconds 时使用。 */
     private static final int DEFAULT_MAX_SECONDS = 30;

@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 只操作 {@code STORAGE} 槽（不碰无线终端绑定输入/输出格），按差额放入或取出
  * {@code ae2:wireless_booster}，关窗前把最新张数刷新到会话缓存。
  */
-final class WirelessBoosterChange extends Ae2MenuWork {
+final class WirelessBoosterChange extends MenuWork {
 
     private enum Step { SYNC, ADJUST, RETURN_CURSOR }
 

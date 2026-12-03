@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -32,7 +32,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 调 encode() 前核验当前模式配方有效，无效直接报 INVALID_PARAMETER 绝不调 encode() →
  * 缺空白样板报 NEED_ITEM → 编码完成后取出新编码样板回背包再关窗。
  */
-final class PatternEncodingAction extends Ae2MenuWork {
+final class PatternEncodingAction extends MenuWork {
 
     private static final String BLANK_PATTERN_ID = "ae2:blank_pattern";
 

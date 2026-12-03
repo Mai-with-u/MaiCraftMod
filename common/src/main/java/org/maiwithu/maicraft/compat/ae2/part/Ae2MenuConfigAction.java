@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -35,7 +35,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 优先级子菜单（{@code ae2:priority}）、发信器阈值，以及升级卡槽与元件槽的放取。
  * 每次改完在关闭界面前刷新本地缓存，确保配置任务下一刻读回立即命中。
  */
-final class Ae2MenuConfigAction extends Ae2MenuWork {
+final class Ae2MenuConfigAction extends MenuWork {
 
     /** 枚举配置按钮防无限打转上限（AE2 所有枚举设置最多不超过 8 项）。 */
     private static final int MAX_CYCLE_STEPS = 12;

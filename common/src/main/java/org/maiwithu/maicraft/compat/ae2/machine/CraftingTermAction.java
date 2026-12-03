@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -32,7 +32,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 否则发 CRAFT_ITEM 拿单次成品到光标 → 点背包空位/可堆叠格放下并核对入包 →
  * 完工调用 clearCraftingGrid() 退网（放不下再 clearToPlayerInventory() 退包）→ 关窗。
  */
-final class CraftingTermAction extends Ae2MenuWork {
+final class CraftingTermAction extends MenuWork {
 
     /** 仅当剩余需求至少满一整组时才使用 CRAFT_SHIFT，防止要 1~2 件却把网内材料搓成 64 件。F 游戏事实。 */
     static final int SHIFT_CRAFT_THRESHOLD = 64;

@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.compat.ae2.Ae2MenuWork;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -34,8 +34,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  */
 final class Ae2MenuActionSupport {
 
-    /** 每次界面操作或同步的等待上限（刻）。数值定在 {@link Ae2MenuWork} 一处。 */
-    static final int SYNC_WAIT_TICKS = Ae2MenuWork.SYNC_WAIT_TICKS;
+    /** 每次界面操作或同步的等待上限（刻）。数值定在 {@link MenuWork} 一处。 */
+    static final int SYNC_WAIT_TICKS = MenuWork.SYNC_WAIT_TICKS;
 
     private Ae2MenuActionSupport() {
     }
@@ -57,7 +57,7 @@ final class Ae2MenuActionSupport {
     /**
      * 打开 AE2 界面并发送 ConfigButtonPacket 循环切至目标枚举值，核对 @GuiSync 读回命中后刷新缓存再关窗。
      */
-    static final class ConfigCycleAction extends Ae2MenuWork {
+    static final class ConfigCycleAction extends MenuWork {
 
         private enum Step { CHECK, WAIT_CHANGE }
 
@@ -141,7 +141,7 @@ final class Ae2MenuActionSupport {
      * 按 AE2 槽位语义往指定槽（如 UPGRADE[i]、STORAGE_CELL[0]、ENCODED_PATTERN[0]）放入或取出物品：
      * 免疫网络工具箱动态插槽偏移，核对目标槽变化后刷新缓存再关窗。
      */
-    static final class SemanticSlotSwapAction extends Ae2MenuWork {
+    static final class SemanticSlotSwapAction extends MenuWork {
 
         private enum Step { ACT, WAIT_CONFIRM }
 
@@ -277,7 +277,7 @@ final class Ae2MenuActionSupport {
      * 打开主界面 → 切入 ae2:priority 子界面 → 写优先级 → 返回主界面并关窗。
      * 注意 PriorityMenu 不含 36 格玩家背包，绝不走 MenuLayout，切页期间直接经 reads 读回确认。
      */
-    static final class PrioritySubMenuAction extends Ae2MenuWork {
+    static final class PrioritySubMenuAction extends MenuWork {
 
         private enum Step { SWITCH_SUB, WAIT_SUB, SET_VALUE, WAIT_BACK }
 

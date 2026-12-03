@@ -4,7 +4,7 @@
  * 在终端前看网络存货与下单合成，还没绑定访问点的无线终端先绑再取。
  * 联动入口 Ae2Compat 把各途径的来源（ME 终端来源、压印器工作格单取、转化配方、机器类型、网络读取器）、
  * 界面布局证明与任务交给登记表。读写接缝（找终端、终端界面、网格设备、样板、转化配方）与
- * 共享模型（设备委托接缝 Ae2DeviceOps 与汇总路由、槽位语义 Ae2MenuSlots、界面动作骨架 Ae2MenuWork、
+ * 共享模型（设备委托接缝 Ae2DeviceOps 与汇总路由、槽位语义 Ae2MenuSlots、界面动作骨架收在 behavior.menu、
  * 设备目录 Ae2MachineCatalog）都在包根，各子包只指向包根。
  *
  * <p>读写接缝只用 Minecraft 与 Java 的类型描述要读什么、点什么；直接调用 AE2 类的读写端在 NeoForge 模块里。
