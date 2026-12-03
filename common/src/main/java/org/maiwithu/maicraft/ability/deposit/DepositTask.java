@@ -95,6 +95,8 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     private ContainerChooser.Entry current;
     private StoresInContainer storing;
     private StoresInContainer.Parts creatureParts;
+    /** 点名条目"只存几件"的剩余额度：来源搬运一轮轮取货时跨轮扣减，扣完的那条不再搬。 */
+    private final Map<String, Integer> capsLeft = new LinkedHashMap<>();
 
     DepositTask(DepositInput input, DepositServices services, BackpackView backpack) {
         super("存东西", input.source() != null ? Phase.SOURCE_CHOOSE : Phase.CHOOSE,
@@ -102,6 +104,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         this.input = input;
         this.services = services;
         this.backpack = backpack;
+        this.capsLeft.putAll(input.itemCounts());
     }
 
     @Override protected Action enter(Phase phase) {
@@ -210,6 +213,19 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         return goWith(Phase.SOURCE_TAKE, taking, "走过去从来源" + sourceName() + "取货");
     }
 
+    /** 本轮取出的货按点名条目的剩余额度收着：给过"只存几件"的条目取到额度扣完为止，其余照收。 */
+    private Map<String, Integer> capPulled(Map<String, Integer> pulled) {
+        if (capsLeft.isEmpty()) return pulled;
+        BiPredicate<String, String> taggedIn = services.tags() == null
+                ? (itemId, tagId) -> false : (itemId, tagId) -> services.tags().tagsOf(itemId).contains(tagId);
+        Map<String, Integer> capped = new LinkedHashMap<>();
+        pulled.forEach((itemId, amount) -> {
+            int allowed = DepositDecider.capAndConsume(itemId, amount, input.itemIds(), capsLeft, taggedIn);
+            if (allowed > 0) capped.put(itemId, allowed);
+        });
+        return capped;
+    }
+
     // 一轮来源取货结束：箱空就换下一只；背包满拿不出就按背包满停手；拿到货就带着这包实数转去存放。
     private Next<Phase> sourceTake(TickContext context) {
         return switch (runAction(context)) {
@@ -235,8 +251,14 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                                     "从来源搬出并存进了 " + already + " 件，角色背包已满腾不出空位继续搬剩下的")
                                     .problem(full).build());
                 }
+                // 点名条目给过"只存几件"的按剩余额度收货：超出的留在背包，不算这一轮要存的。
+                Map<String, Integer> capped = capPulled(pulled);
+                if (capped.isEmpty()) {
+                    currentSource = null;
+                    yield nextSource();
+                }
                 sourceRounds++;
-                pulled.forEach((itemId, amount) -> takenFrom
+                capped.forEach((itemId, amount) -> takenFrom
                         .computeIfAbsent(sourceName(), ignored -> new LinkedHashMap<>())
                         .merge(itemId, amount, Integer::sum));
                 if (!taking.hasMoreMatchingItems()) {
@@ -248,7 +270,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                 networkTried.clear();
                 networkFailure = null;
                 openFailures.clear();
-                wanted.putAll(pulled);
+                wanted.putAll(capped);
                 yield startStoreRound();
             }
         };
@@ -320,7 +342,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         if (held.isEmpty()) return Optional.empty();
         BiPredicate<String, String> taggedIn = services.tags() == null
                 ? (itemId, tagId) -> false : (itemId, tagId) -> services.tags().tagsOf(itemId).contains(tagId);
-        if (DepositDecider.choose(List.of(held.get()), input.itemIds(), input.count(), taggedIn,
+        if (DepositDecider.choose(List.of(held.get()), input.itemIds(), input.itemCounts(), input.count(), taggedIn,
                 services.kept()::keep).isEmpty()) {
             return Optional.empty();
         }
@@ -332,7 +354,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         BiPredicate<String, String> taggedIn = services.tags() == null
                 ? (itemId, tagId) -> false : (itemId, tagId) -> services.tags().tagsOf(itemId).contains(tagId);
         for (DepositDecider.ToDeposit item : DepositDecider.choose(backpack.stacks(), input.itemIds(),
-                input.count(), taggedIn, services.kept()::keep)) {
+                input.itemCounts(), input.count(), taggedIn, services.kept()::keep)) {
             wanted.merge(item.stack().itemId(), item.amount(), Integer::sum);
         }
     }

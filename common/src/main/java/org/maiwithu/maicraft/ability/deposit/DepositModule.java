@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
@@ -61,8 +68,9 @@ public final class DepositModule implements AbilityModule {
             "把背包里的东西存进容器",
             AbilityDoc.forAbility("deposit"),
             ParamSpecs.of(
-                    ParamSpec.of("items", ParamType.ITEM_LIST)
-                            .doc("存哪些（物品 ID 或 # 标签的列表）；不给就把随身要留的东西以外的全部存掉").build(),
+                    ParamSpec.of("items", ParamType.JSON_ARRAY)
+                            .doc("存哪些：[{\"item\": 物品 ID 或 # 标签, \"count\": 只存几件（不给存该物品全部）}]；"
+                                    + "不给就把随身要留的东西以外的全部存掉").build(),
                     ParamSpec.of("count", ParamType.INTEGER).range(1, 576)
                             .doc("一共存几件；不给就全存").build(),
                     ParamSpec.of("radius", ParamType.INTEGER).range(1, 128).defaultValue(32)
@@ -128,14 +136,53 @@ public final class DepositModule implements AbilityModule {
             }
             source = parsed.get();
         }
-        List<String> items = params.has("items")
-                ? params.list("items").stream().map(id -> id.toLowerCase(Locale.ROOT)).toList()
-                : List.of();
+        // items 与 obtain/reserve 同一种形状：对象数组 [{item, count?}]；一处写坏当场报回，不打断别的项。
+        List<String> items = new ArrayList<>();
+        Map<String, Integer> itemCounts = new LinkedHashMap<>();
+        if (params.has("items")) {
+            JsonElement raw = params.json("items");
+            if (!raw.isJsonArray()) {
+                return itemsRejected("items 必须是数组，每项一个对象");
+            }
+            JsonArray array = raw.getAsJsonArray();
+            for (int i = 0; i < array.size(); i++) {
+                JsonElement element = array.get(i);
+                String at = "items 第 " + (i + 1) + " 项";
+                if (!element.isJsonObject()) {
+                    return itemsRejected(at + "必须是对象，不是 " + element);
+                }
+                JsonObject entry = element.getAsJsonObject();
+                JsonElement item = entry.get("item");
+                if (item == null || !item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                    return itemsRejected(at + "缺少 item（物品 ID 或 # 标签）");
+                }
+                JsonElement each = entry.get("count");
+                if (each != null && (!each.isJsonPrimitive() || !each.getAsJsonPrimitive().isNumber()
+                        || each.getAsDouble() != Math.rint(each.getAsDouble()))) {
+                    return itemsRejected(at + "的 count 必须是整数");
+                }
+                String id = item.getAsString().toLowerCase(Locale.ROOT);
+                items.add(id);
+                if (each != null) {
+                    int cap = (int) each.getAsLong();
+                    if (cap < 1) return itemsRejected(at + "的 count 至少为 1");
+                    itemCounts.put(id, cap);
+                }
+            }
+        }
         Integer count = params.has("count") ? (int) params.integer("count") : null;
         long radius = params.has("radius") ? params.integer("radius") : 32;
         boolean network = params.has("into") && params.text("into").equals("network");
-        return new StepDecision.Run(new DepositInput(step.goal().target(), source, items, count, radius,
+        return new StepDecision.Run(new DepositInput(step.goal().target(), source, items, itemCounts, count, radius,
                 step.goal().permissions(), network));
+    }
+
+    /** items 形状写错当场收场：问题点名写坏的那一处，出路给正确的形状。 */
+    private static StepDecision itemsRejected(String message) {
+        return new StepDecision.Finish(TaskResult.failed("items 写法不对",
+                Problem.of(Problem.Kind.INVALID_PARAMETER, message,
+                        "items 是对象数组，每项写 {\"item\": 物品 ID 或 # 标签, \"count\": 只存几件（不给存全部）}，"
+                                + "例如 [{\"item\": \"minecraft:cod\", \"count\": 5}]")));
     }
 
     @Override public void registerTasks(TaskFactories factories) {

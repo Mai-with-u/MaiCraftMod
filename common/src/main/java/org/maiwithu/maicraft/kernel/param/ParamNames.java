@@ -16,7 +16,7 @@ public final class ParamNames {
     private static final Map<String, String> MEANINGS = Map.ofEntries(
             Map.entry("item", "物品 ID，或 # 开头的物品标签"),
             Map.entry("potion", "药水种类（药水注册表 ID，例如 minecraft:fire_resistance、minecraft:long_fire_resistance）：药水瓶的物品 ID 分不出是哪种药水，点名时另写"),
-            Map.entry("items", "多个物品 ID 或物品标签；拿东西时每项写 {item, count}，一次要几样各要几件；预留时每项写 {item, at_least}，身上各留够几件"),
+            Map.entry("items", "一律对象数组，每项 {item, 第二键按能力}：拿东西 obtain=count（再多拿几件）、预留 reserve=at_least（身上各留够几件）、存东西 deposit=count（只存几件，省略即存全部）"),
             Map.entry("block", "方块 ID，或 # 开头的方块标签"),
             Map.entry("blocks", "多个方块 ID 或方块标签"),
             Map.entry("entity", "实体类型 ID，可给一个或几种"),

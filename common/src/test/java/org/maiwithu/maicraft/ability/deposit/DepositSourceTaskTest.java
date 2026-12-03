@@ -58,6 +58,7 @@ import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
+import org.maiwithu.maicraft.kernel.goal.StepDecision.Run;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.param.ParamValues;
@@ -318,6 +319,47 @@ class DepositSourceTaskTest {
         assertEquals(1, rig.touchedEvents.size(), "点名搬空别人放的箱子时发一条 others_things_touched 事件");
         assertEquals(OthersThingsTouched.Action.TOOK, rig.touchedEvents.getFirst().action());
         assertEquals("玩家甲", rig.touchedEvents.getFirst().owner());
+    }
+
+    @Test
+    void itemsObjectArrayShapeParsesItemAndOptionalCountAndRejectsOldShape() {
+        SourceRig rig = new SourceRig(tempDir);
+        DepositModule module = new DepositModule(rig.services(), rig.backpack());
+
+        // 新形状：[{item, count?}]，给了 count 记"只存几件"，不给存全部。
+        DepositInput capped = inputOf(module, rig, "{\"items\": [{\"item\": \"minecraft:cod\", \"count\": 5}]}");
+        assertEquals(List.of("minecraft:cod"), capped.itemIds());
+        assertEquals(Map.of("minecraft:cod", 5), capped.itemCounts());
+
+        DepositInput uncapped = inputOf(module, rig, "{\"items\": [{\"item\": \"#minecraft:fishes\"}]}");
+        assertEquals(List.of("#minecraft:fishes"), uncapped.itemIds());
+        assertTrue(uncapped.itemCounts().isEmpty(), "没给 count 就是存全部");
+
+        // 缺 item 键：当场拒绝，出路指向新形状。
+        assertRejected(module, rig, "{\"items\": [{\"count\": 3}]}");
+
+        // 旧形状（字符串数组）不再接受：模型从 obtain 泛化传来的写法当场报回新形状。
+        assertRejected(module, rig, "{\"items\": [\"minecraft:dirt\"]}");
+    }
+
+    /** 按参数表解析后交给模块决定，取跑起来的任务输入。 */
+    private static DepositInput inputOf(DepositModule module, SourceRig rig, String paramsJson) {
+        ParamValues params = module.spec().paramSpecs()
+                .parse(JsonParser.parseString(paramsJson).getAsJsonObject()).params();
+        StepDecision decision = module.decide(stepOf(Goal.of("maicraft:deposit", null, params), rig.tick()));
+        Run run = assertInstanceOf(StepDecision.Run.class, decision);
+        return assertInstanceOf(DepositInput.class, run.input());
+    }
+
+    /** 形状写错的当场收场：参数错误，出路里写着正确的对象数组形状。 */
+    private static void assertRejected(DepositModule module, SourceRig rig, String paramsJson) {
+        ParamValues params = module.spec().paramSpecs()
+                .parse(JsonParser.parseString(paramsJson).getAsJsonObject()).params();
+        StepDecision decision = module.decide(stepOf(Goal.of("maicraft:deposit", null, params), rig.tick()));
+        StepDecision.Finish finish = assertInstanceOf(StepDecision.Finish.class, decision);
+        assertEquals(Problem.Kind.INVALID_PARAMETER, finish.result().problem().kind());
+        assertTrue(finish.result().problem().suggestion().contains("对象数组"),
+                finish.result().problem().suggestion());
     }
 
     private static StepContext stepOf(Goal goal, TickContext tick) {

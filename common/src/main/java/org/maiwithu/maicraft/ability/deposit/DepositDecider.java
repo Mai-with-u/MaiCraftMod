@@ -33,17 +33,20 @@ final class DepositDecider {
     /**
      * 从背包堆里挑出这次要存的东西，按背包格的顺序；每组最多留一组建材当垫脚。
      *
-     * @param stacks   背包主格里的物品堆，按格子顺序
-     * @param itemIds  LLM 点名的物品 ID 或 # 标签；空表示不点名
-     * @param count    一共存几件；null 表示存完为止
-     * @param taggedIn 标签判断（itemId 是否在 tag 里）；接缝没接上时传永远为假的判断
-     * @param keep     要留的东西每种留几件：不点名时留够这么多在身上
+     * @param stacks     背包主格里的物品堆，按格子顺序
+     * @param itemIds    LLM 点名的物品 ID 或 # 标签；空表示不点名
+     * @param itemCounts 点名条目给过"只存几件"的额度；空表示点名即存全部
+     * @param count      一共存几件；null 表示存完为止
+     * @param taggedIn   标签判断（itemId 是否在 tag 里）；接缝没接上时传永远为假的判断
+     * @param keep       要留的东西每种留几件：不点名时留够这么多在身上
      */
-    static List<ToDeposit> choose(List<BackpackStack> stacks, List<String> itemIds, Integer count,
-            BiPredicate<String, String> taggedIn, ToIntFunction<String> keep) {
+    static List<ToDeposit> choose(List<BackpackStack> stacks, List<String> itemIds, Map<String, Integer> itemCounts,
+            Integer count, BiPredicate<String, String> taggedIn, ToIntFunction<String> keep) {
         boolean named = itemIds != null && !itemIds.isEmpty();
         List<ToDeposit> chosen = new ArrayList<>();
         int budget = count == null ? Integer.MAX_VALUE : count;
+        // 额度本份扣，不改任务输入里那份不可变的账。
+        Map<String, Integer> capsLeft = new HashMap<>(itemCounts);
         boolean footBlockKept = false;
         // 不点名时按格子顺序先把要留的件数算进留在身上的，留够了后面的照常存；这一堆比要留的多，就只存多出来的。
         Map<String, Integer> stillToKeep = new HashMap<>();
@@ -68,11 +71,36 @@ final class DepositDecider {
             } else if (!matches(stack.itemId(), itemIds, taggedIn)) {
                 continue;
             }
-            int amount = Math.min(spare, budget);
+            int amount = named ? capAndConsume(stack.itemId(), Math.min(spare, budget), itemIds, capsLeft, taggedIn)
+                    : Math.min(spare, budget);
+            if (amount <= 0) continue;
             chosen.add(new ToDeposit(stack, amount));
             budget -= amount;
         }
         return chosen;
+    }
+
+    /**
+     * 点名条目给过"只存几件"的按剩余额度收着 amount：返回实际允许的件数，并把匹配到的额度都扣掉。
+     * 没给额度或对不上有额度的条目时原样放行；一件物品对上好几条有额度的（如点名了标签又点名了单件）按最小的收。
+     */
+    static int capAndConsume(String itemId, int amount, List<String> itemIds, Map<String, Integer> capsLeft,
+            BiPredicate<String, String> taggedIn) {
+        if (capsLeft.isEmpty()) return amount;
+        int cap = Integer.MAX_VALUE;
+        List<String> cappedFilters = new ArrayList<>();
+        for (String filter : itemIds) {
+            Integer left = capsLeft.get(filter);
+            if (left != null && matches(itemId, List.of(filter), taggedIn)) {
+                cappedFilters.add(filter);
+                cap = Math.min(cap, left);
+            }
+        }
+        int allowed = Math.min(amount, cap);
+        for (String filter : cappedFilters) {
+            capsLeft.merge(filter, -allowed, Integer::sum);
+        }
+        return allowed;
     }
 
     // 不点名时留在身上的：盾牌与火把按 ID，装备与食物按背包快照的分类标记。
