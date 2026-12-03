@@ -19,7 +19,8 @@ final class SiteTidyWiring {
                 deps.world().blockScans(), deps.guards().protection(), deps.world()::scene,
                 deps.world().facilities(), () -> shared.networks().stream().findFirst(), deps.kept(),
                 deps.compat().menuLayouts(), shared.bringClose(), deps.hands().interactions(), shared.toMainhand(),
-                new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()));
+                new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()),
+                deps.items().itemRegistry());
     }
 
     static LootModule lootModule(AbilityCatalog.Deps deps, AbilityCatalog.Shared shared) {

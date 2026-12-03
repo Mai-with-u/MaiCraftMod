@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 
 import org.maiwithu.maicraft.behavior.acquire.WantedItemEntries;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
@@ -59,15 +60,21 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
  */
 public final class DepositModule implements AbilityModule {
 
+    /** 一张点名单最多几项：与拿东西的一次要几样对齐，再长的单子结果也写不清。 */
+    private static final int MAX_ITEMS = 16;
+
     private final DepositServices services;
     private final BackpackView backpack;
+    /** 物品注册表：点名的物品 ID 与 # 标签在这里核对，写岔的下达当场报回，不进世界。 */
+    private final ReadsItemRegistry registry;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":deposit",
             "把背包里的东西存进容器",
             AbilityDoc.forAbility("deposit"),
             ParamSpecs.of(
                     ParamSpec.of("items", ParamType.JSON_ARRAY)
-                            .doc("存哪些：[{\"item\": 物品 ID 或 # 标签, \"count\": 只存几件（不给存该物品全部）}]；"
+                            .doc("存哪些：[{\"item\": 物品 ID 或 # 标签, \"count\": 只存几件（不给存该物品全部）}]，最多 "
+                                    + MAX_ITEMS + " 项；写岔的物品 ID 当场报回；"
                                     + "不给就把随身要留的东西以外的全部存掉").build(),
                     ParamSpec.of("count", ParamType.INTEGER).range(1, 576)
                             .doc("一共存几件；不给就全存").build(),
@@ -87,9 +94,10 @@ public final class DepositModule implements AbilityModule {
             List.of(),
             Listing.LISTED);
 
-    DepositModule(DepositServices services, BackpackView backpack) {
+    DepositModule(DepositServices services, BackpackView backpack, ReadsItemRegistry registry) {
         this.services = services;
         this.backpack = backpack;
+        this.registry = registry;
     }
 
     /**
@@ -102,7 +110,7 @@ public final class DepositModule implements AbilityModule {
             BackpackView backpack, BlockScanService scans, Protection protection, Supplier<Scene> scene,
             FacilityKinds facilities, Supplier<Optional<NetworkStorage>> network, ItemsToKeep kept,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
-            HoldsSneak sneaks) {
+            HoldsSneak sneaks, ReadsItemRegistry registry) {
         return new DepositModule(new DepositServices(
                 new ClientSpotsContainers(scans, contexts, memory, protection, facilities),
                 storing,
@@ -112,7 +120,7 @@ public final class DepositModule implements AbilityModule {
                 new LiveCreatureStorage(scene, contexts, layouts, close, interactions, toMainhand, sneaks),
                 // 来源容器取货与取物走同一份开箱搬货实现：点开、逐笔搬、刷世界记忆、通报、关上只有一份。
                 new MenuContainerTakes(close, interactions, tags, memory, contexts, layouts,
-                        storing.othersNotice(), RareLootNotice.NONE)), backpack);
+                        storing.othersNotice(), RareLootNotice.NONE)), backpack, registry);
     }
 
     @Override public AbilitySpec spec() {
@@ -135,14 +143,14 @@ public final class DepositModule implements AbilityModule {
             source = parsed.get();
         }
         // items 与拿东西、预留共用一份读法（WantedItemEntries）：对象数组 [{item, count?}]；
-        // 一处写坏不再当场停——攒齐了一次报全，和另两个能力一个说法。
+        // 项数上限与物品 ID 校验按声明开启，一处写坏攒齐一次报全，和另两个能力一个说法。
         List<String> items = new ArrayList<>();
         Map<String, Integer> itemCounts = new LinkedHashMap<>();
         if (params.has("items")) {
             List<String> problems = new ArrayList<>();
             List<WantedItemEntries.Entry> entries = WantedItemEntries.read(params.json("items"),
-                    new WantedItemEntries.Declaration(null, "count", WantedItemEntries.Duplicates.KEEP_LAST,
-                            null, false, false, null, null),
+                    new WantedItemEntries.Declaration(MAX_ITEMS, "count", WantedItemEntries.Duplicates.KEEP_LAST,
+                            registry, false, false, null, null),
                     WantedItemEntries.ItemKeys.ITEM_KEY, problems);
             if (!problems.isEmpty()) return itemsRejected(String.join("；", problems));
             // 点名的物品照旧按小写对背包与额度；同一样写两次后写的额度算数。
@@ -163,7 +171,7 @@ public final class DepositModule implements AbilityModule {
                 step.goal().permissions(), network));
     }
 
-    /** items 形状写错当场收场：问题点名写坏的那一处，出路给正确的形状。 */
+    /** items 写错当场收场：写坏的地方一次报全，出路给正确的形状。 */
     private static StepDecision itemsRejected(String message) {
         return new StepDecision.Finish(TaskResult.failed("items 写法不对",
                 Problem.of(Problem.Kind.INVALID_PARAMETER, message,

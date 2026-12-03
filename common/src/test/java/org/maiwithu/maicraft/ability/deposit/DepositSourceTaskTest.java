@@ -26,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.acquire.sources.ContainerBatchTakes;
 import org.maiwithu.maicraft.behavior.acquire.sources.MenuContainerTakes;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
@@ -267,7 +268,7 @@ class DepositSourceTaskTest {
     @Test
     void rejectsMalformedSourceAreaToAreaShufflingAndSameContainerSelfMove() {
         SourceRig rig = new SourceRig(tempDir);
-        DepositModule module = new DepositModule(rig.services(), rig.backpack());
+        DepositModule module = new DepositModule(rig.services(), rig.backpack(), anythingRegistered());
 
         // 1. 模块层拒绝残缺坐标写法。
         ParamValues badParams = module.spec().paramSpecs()
@@ -324,7 +325,7 @@ class DepositSourceTaskTest {
     @Test
     void itemsObjectArrayShapeParsesItemAndOptionalCountAndRejectsOldShape() {
         SourceRig rig = new SourceRig(tempDir);
-        DepositModule module = new DepositModule(rig.services(), rig.backpack());
+        DepositModule module = new DepositModule(rig.services(), rig.backpack(), anythingRegistered());
 
         // 新形状：[{item, count?}]，给了 count 记"只存几件"，不给存全部。
         DepositInput capped = inputOf(module, rig, "{\"items\": [{\"item\": \"minecraft:cod\", \"count\": 5}]}");
@@ -340,6 +341,65 @@ class DepositSourceTaskTest {
 
         // 旧形状（字符串数组）不再接受：模型从 obtain 泛化传来的写法当场报回新形状。
         assertRejected(module, rig, "{\"items\": [\"minecraft:dirt\"]}");
+    }
+
+    @Test
+    void itemsBeyondCapAndWrongItemIdAreRejectedBeforeAnyTask() {
+        SourceRig rig = new SourceRig(tempDir);
+        DepositModule module = new DepositModule(rig.services(), rig.backpack(), new ReadsItemRegistry() {
+            @Override public boolean itemExists(String itemId) {
+                return itemId.equals("minecraft:cod");
+            }
+
+            @Override public boolean tagHasItems(String tagId) {
+                return tagId.equals("minecraft:fishes");
+            }
+
+            @Override public String missing(String itemIdOrTag) {
+                return "物品 " + itemIdOrTag + " 不存在";
+            }
+        });
+
+        // 超过项数上限：攒齐一次报回，不进世界。
+        StringBuilder many = new StringBuilder("{\"items\": [");
+        for (int i = 0; i < 17; i++) {
+            if (i > 0) many.append(", ");
+            many.append("{\"item\": \"minecraft:cod\"}");
+        }
+        many.append("]}");
+        StepDecision.Finish capped = rejected(module, rig, many.toString());
+        assertTrue(capped.result().problem().message().contains("最多 16 项"),
+                capped.result().problem().message());
+
+        // 写岔的物品 ID：下达当场报回并给注册表的说法，不再静默当成没有这一项。
+        StepDecision.Finish wrong = rejected(module, rig, "{\"items\": [{\"item\": \"minecraft:cod_\", \"count\": 5}]}");
+        assertTrue(wrong.result().problem().message().contains("minecraft:cod_ 不存在"),
+                wrong.result().problem().message());
+    }
+
+    /** 形状与物品 ID 都立不住的当场收场：参数错误，问题原话带回。 */
+    private static StepDecision.Finish rejected(DepositModule module, SourceRig rig, String paramsJson) {
+        ParamValues params = module.spec().paramSpecs()
+                .parse(JsonParser.parseString(paramsJson).getAsJsonObject()).params();
+        StepDecision decision = module.decide(stepOf(Goal.of("maicraft:deposit", null, params), rig.tick()));
+        return assertInstanceOf(StepDecision.Finish.class, decision);
+    }
+
+    /** 替身：什么物品与标签都算登记过；只关心 items 形状的用例用它。 */
+    private static ReadsItemRegistry anythingRegistered() {
+        return new ReadsItemRegistry() {
+            @Override public boolean itemExists(String itemId) {
+                return true;
+            }
+
+            @Override public boolean tagHasItems(String tagId) {
+                return true;
+            }
+
+            @Override public String missing(String itemIdOrTag) {
+                return "物品 " + itemIdOrTag + " 不存在";
+            }
+        };
     }
 
     /** 按参数表解析后交给模块决定，取跑起来的任务输入。 */
