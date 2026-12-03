@@ -36,6 +36,7 @@ import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
+import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
@@ -338,7 +339,7 @@ public final class ServerBotNavigationGameChecks {
         Interactions interactions = new Interactions(null);
         ClientMovesToMainhand hands = new ClientMovesToMainhand(activeContext::get);
         ItemsToKeep keepNothingExtra = itemId -> 0;
-        ServerWalkDriver.Dependencies deps = ServerWalkDriver.Dependencies.of(
+        WalkDriverDependencies deps = WalkDriverDependencies.ofServerDefaults(
                 interactions, hands, DigToolRule.HELD, protection, Set::of, () -> keepNothingExtra,
                 List.of(), Set::of);
         ServerWalkDriver driver = new ServerWalkDriver(activeContext::get, deps);

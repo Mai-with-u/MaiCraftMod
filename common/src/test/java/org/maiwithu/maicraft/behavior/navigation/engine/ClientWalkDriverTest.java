@@ -333,7 +333,7 @@ class ClientWalkDriverTest {
         assertTrue(run.report().problem().suggestion().contains("suicide"));
 
         // 校验 Dependencies.of 默认半径（32, 32, 24）与硬碰撞实体障碍源前置。
-        ClientWalkDriver.Dependencies deps = ClientWalkDriver.Dependencies.of(
+        WalkDriverDependencies deps = WalkDriverDependencies.ofClientDefaults(
                 new Interactions(null),
                 itemId -> Optional.empty(),
                 DigToolRule.HELD,

@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.baritone.BaritoneInternals;
 import org.maiwithu.maicraft.behavior.navigation.debug.NavigationPathSnapshot;
 import org.maiwithu.maicraft.behavior.navigation.engine.ClientWalkDriver;
+import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
@@ -82,7 +83,7 @@ final class ClientWalkChoice implements WalkTo, ReadsPlacedBlocks, AutoCloseable
         Objects.requireNonNull(kept, "kept");
         Objects.requireNonNull(digTools, "digTools");
         if (mode == ClientNavigationMode.NATIVE) {
-            ClientWalkDriver.Dependencies deps = ClientWalkDriver.Dependencies.of(
+            WalkDriverDependencies deps = WalkDriverDependencies.ofClientDefaults(
                     interactions, hands, digTools, protection, protectedLandmarks,
                     () -> kept, obstacleSources, painfulBlocks);
             ClientWalkDriver driver = new ClientWalkDriver(contexts, deps);

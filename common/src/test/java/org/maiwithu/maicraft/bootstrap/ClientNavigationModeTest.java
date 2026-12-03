@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.baritone.BaritoneInternals;
 import org.maiwithu.maicraft.behavior.navigation.engine.ClientWalkDriver;
+import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.game.interaction.DigToolRule;
@@ -147,7 +148,7 @@ class ClientNavigationModeTest {
     @Test
     void nativeEngineFactoryWrapsExplicitDriverInstance() {
         Supplier<PlayerContext> nobody = () -> null;
-        ClientWalkDriver.Dependencies deps = ClientWalkDriver.Dependencies.of(
+        WalkDriverDependencies deps = WalkDriverDependencies.ofClientDefaults(
                 new Interactions(null),
                 new ClientMovesToMainhand(nobody),
                 DigToolRule.HELD,

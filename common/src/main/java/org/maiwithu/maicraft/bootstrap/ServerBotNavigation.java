@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
 import org.maiwithu.maicraft.behavior.navigation.DismountsBeforeWalks;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
+import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSink;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
@@ -107,7 +108,7 @@ final class ServerBotNavigation implements AutoCloseable {
         if (modObstacles != null) {
             obstacles.addAll(modObstacles);
         }
-        ServerWalkDriver.Dependencies deps = ServerWalkDriver.Dependencies.of(
+        WalkDriverDependencies deps = WalkDriverDependencies.ofServerDefaults(
                 interactions, toMainhand, digTools, protection,
                 protectedLandmarks, itemsToKeep, List.copyOf(obstacles), painfulBlocks);
         this.driver = new ServerWalkDriver(now, deps);
