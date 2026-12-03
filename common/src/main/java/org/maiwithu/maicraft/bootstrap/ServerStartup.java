@@ -42,6 +42,7 @@ import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.WorldIdFile;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.WorldStateSyncOps;
+import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.compat.ServerCompatModule;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
@@ -278,7 +279,7 @@ final class ServerStartup {
                     sinceRevision, identities, scopes, WorldStateAuthority.MAX_DOCUMENT_CHARS);
             List<WorldStateAuthority.Entry> filtered = new ArrayList<>(rawEntries.size());
             for (DocumentStore.SyncEntry entry : rawEntries) {
-                String expectedIdentity = identityForScope(entry.scope(), worldId);
+                String expectedIdentity = WorldStateSyncProtocol.identityForScope(entry.scope(), worldId);
                 if (!expectedIdentity.equals(entry.identity())) {
                     continue;
                 }
@@ -304,7 +305,7 @@ final class ServerStartup {
             List<DocumentStore.SyncMutation> designMutations = new ArrayList<>();
             for (WorldStateAuthority.Mutation mutation : mutations) {
                 String scope = mutation.scope();
-                String identity = identityForScope(scope, worldId);
+                String identity = WorldStateSyncProtocol.identityForScope(scope, worldId);
                 DocumentStore.SyncMutation target = new DocumentStore.SyncMutation(
                         scope, identity, mutation.key(), mutation.deleted(), mutation.payload());
                 if (WorldStateAuthority.SCOPE_DESIGN.equals(scope)) {
@@ -322,14 +323,5 @@ final class ServerStartup {
             return reconcile();
         }
 
-        private static String identityForScope(String scope, String worldId) {
-            if (WorldStateAuthority.SCOPE_PAINFUL_BLOCKS.equals(scope)) {
-                return WorldStateAuthority.PAINFUL_BLOCKS_IDENTITY;
-            }
-            if (WorldStateAuthority.SCOPE_DESIGN.equals(scope)) {
-                return DesignStore.INSTANCE;
-            }
-            return worldId;
-        }
     }
 }

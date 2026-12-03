@@ -14,6 +14,7 @@ import com.google.gson.JsonParser;
 import org.maiwithu.maicraft.ability.design.DesignEdits;
 import org.maiwithu.maicraft.ability.design.DesignLimits;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 
 /**
  * 设计存储：按游戏实例保存图纸，不按世界。图纸不含世界坐标，跨世界复用是常事；换一个实例不跟着走，
@@ -22,10 +23,10 @@ import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 public final class DesignStore {
 
     public static final String FILE_NAME = "designs.sqlite";
-    /** 文档库里的范围名：建筑设计图纸都存这个范围下。 */
-    public static final String SCOPE = "design";
+    /** 文档库里的范围名：建筑设计图纸都存这个范围下，取同步协议词汇表里的同一个值。 */
+    public static final String SCOPE = WorldStateSyncProtocol.SCOPE_DESIGN;
     /** 图纸在文档库中的固定身份键：按实例/存档共享，不按世界编号拆分。 */
-    public static final String INSTANCE = "instance";
+    public static final String INSTANCE = WorldStateSyncProtocol.DESIGN_IDENTITY;
 
     private final DocumentStore documents;
 

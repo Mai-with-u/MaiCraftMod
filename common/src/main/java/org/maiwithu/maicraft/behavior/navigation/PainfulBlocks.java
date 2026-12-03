@@ -35,6 +35,7 @@ import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationHazards;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.game.player.DamageObserver;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,10 +49,10 @@ import org.slf4j.LoggerFactory;
 public final class PainfulBlocks implements DamageObserver {
 
     private static final Logger LOG = LoggerFactory.getLogger(PainfulBlocks.class);
-    /** 文档库里的范围名：吃过亏的方块记录都存这个范围下。 */
-    public static final String SCOPE = "painful-blocks";
+    /** 文档库里的范围名：吃过亏的方块记录都存这个范围下，取同步协议词汇表里的同一个值。 */
+    public static final String SCOPE = WorldStateSyncProtocol.SCOPE_PAINFUL_BLOCKS;
     /** 不分世界：身体的经验跟着角色走。 */
-    public static final String IDENTITY = "body";
+    public static final String IDENTITY = WorldStateSyncProtocol.PAINFUL_BLOCKS_IDENTITY;
     private static final String KEY = "blocks";
     private static final int LIMIT = 64 * 1024;
     /** 嫌疑要疼这么多次才记。 */

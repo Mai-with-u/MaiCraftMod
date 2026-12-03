@@ -23,13 +23,13 @@ import java.util.Set;
 import java.util.UUID;
 import org.maiwithu.maicraft.ability.design.DesignLimits;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
-import org.maiwithu.maicraft.behavior.navigation.PainfulBlocks;
 import org.maiwithu.maicraft.game.serverlink.ClientRequest;
 import org.maiwithu.maicraft.game.serverlink.RequestRouter;
 import org.maiwithu.maicraft.game.serverlink.ServerLinkSession;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.WorldStateSyncOps;
+import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -221,39 +221,31 @@ final class WorldStateClientSync {
         if (!reply.has("entries") || !reply.get("entries").isJsonArray()) return false;
         for (JsonElement element : reply.getAsJsonArray("entries")) {
             if (!element.isJsonObject()) return false;
-            JsonObject item = element.getAsJsonObject();
-            String scope = item.get("scope").getAsString();
-            String key = item.get("key").getAsString();
-            boolean deleted = item.has("deleted") && item.get("deleted").getAsBoolean();
-            boolean chunked = item.has("chunked") && item.get("chunked").getAsBoolean();
-            if (!chunked) {
+            WorldStateSyncProtocol.SyncItem item = WorldStateSyncProtocol.decodeSyncItem(element.getAsJsonObject());
+            if (!item.chunked()) {
                 activeChunk = null;
-                String payload = deleted || !item.has("payload") ? null : item.get("payload").getAsString();
-                gatheredRemote.add(new RemoteEntry(scope, key, deleted, payload));
+                String payload = item.deleted() || item.payload() == null ? null : item.payload();
+                gatheredRemote.add(new RemoteEntry(item.scope(), item.key(), item.deleted(), payload));
                 continue;
             }
-            if (!consumeChunkItem(scope, key, item)) return false;
+            if (!consumeChunkItem(item)) return false;
         }
         return true;
     }
 
-    private boolean consumeChunkItem(String scope, String key, JsonObject item) {
-        long rev = readLong(item, "revision", 0L);
-        int offset = (int) readLong(item, "chunk_offset", -1L);
-        int totalChars = (int) readLong(item, "total_chars", -1L);
-        boolean complete = item.has("chunk_complete") && item.get("chunk_complete").getAsBoolean();
-        String piece = item.has("payload") ? item.get("payload").getAsString() : "";
-        if (offset == 0) {
-            activeChunk = new ChunkAssembly(scope, key, rev, totalChars);
-        } else if (activeChunk == null || !activeChunk.scope.equals(scope) || !activeChunk.key.equals(key)
-                || activeChunk.revision != rev || activeChunk.totalChars != totalChars
-                || activeChunk.buffer.length() != offset) {
+    private boolean consumeChunkItem(WorldStateSyncProtocol.SyncItem item) {
+        if (item.chunkOffset() == 0) {
+            activeChunk = new ChunkAssembly(item.scope(), item.key(), item.revision(), item.totalChars());
+        } else if (activeChunk == null || !activeChunk.scope.equals(item.scope())
+                || !activeChunk.key.equals(item.key()) || activeChunk.revision != item.revision()
+                || activeChunk.totalChars != item.totalChars()
+                || activeChunk.buffer.length() != item.chunkOffset()) {
             return false;
         }
-        activeChunk.buffer.append(piece);
-        if (complete) {
-            if (activeChunk.buffer.length() != totalChars) return false;
-            gatheredRemote.add(new RemoteEntry(scope, key, false, activeChunk.buffer.toString()));
+        activeChunk.buffer.append(item.payload() == null ? "" : item.payload());
+        if (item.chunkComplete()) {
+            if (activeChunk.buffer.length() != item.totalChars()) return false;
+            gatheredRemote.add(new RemoteEntry(item.scope(), item.key(), false, activeChunk.buffer.toString()));
             activeChunk = null;
         }
         return true;
@@ -435,16 +427,12 @@ final class WorldStateClientSync {
     private static void appendChunkedPushPackets(Deque<PushPacket> packets, LocalMutation change) {
         String payload = change.payload();
         String uploadId = UUID.randomUUID().toString();
-        List<String> slices = splitForJsonBudget(change.scope(), change.key(), uploadId, payload);
+        List<String> slices = WorldStateSyncProtocol.splitPushPayload(
+                change.scope(), change.key(), uploadId, payload, MAX_PUSH_REQUEST_CHARS);
         int count = slices.size();
         for (int i = 0; i < count; i++) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("scope", change.scope());
-            entry.addProperty("key", change.key());
-            entry.addProperty("upload_id", uploadId);
-            entry.addProperty("chunk_index", i);
-            entry.addProperty("chunk_count", count);
-            entry.addProperty("payload", slices.get(i));
+            JsonObject entry = WorldStateSyncProtocol.encodePushChunk(
+                    change.scope(), change.key(), uploadId, i, count, slices.get(i));
             JsonArray arr = new JsonArray();
             arr.add(entry);
             JsonObject request = new JsonObject();
@@ -455,37 +443,6 @@ final class WorldStateClientSync {
         }
     }
 
-    private static List<String> splitForJsonBudget(String scope, String key, String uploadId, String payload) {
-        List<String> slices = new ArrayList<>();
-        int offset = 0;
-        int total = payload.length();
-        while (offset < total) {
-            int low = 1;
-            int high = total - offset;
-            int best = 1;
-            while (low <= high) {
-                int mid = low + (high - low) / 2;
-                String piece = payload.substring(offset, offset + mid);
-                JsonObject probe = new JsonObject();
-                probe.addProperty("scope", scope);
-                probe.addProperty("key", key);
-                probe.addProperty("upload_id", uploadId);
-                probe.addProperty("chunk_index", 999);
-                probe.addProperty("chunk_count", 999);
-                probe.addProperty("payload", piece);
-                if (probe.toString().length() + 24 <= MAX_PUSH_REQUEST_CHARS) {
-                    best = mid;
-                    low = mid + 1;
-                } else {
-                    high = mid - 1;
-                }
-            }
-            slices.add(payload.substring(offset, offset + best));
-            offset += best;
-        }
-        return slices;
-    }
-
     private static PushPacket wrapBatch(JsonArray batch, List<LocalMutation> committed) {
         JsonObject request = new JsonObject();
         request.add("entries", batch);
@@ -493,14 +450,7 @@ final class WorldStateClientSync {
     }
 
     private static JsonObject encodePushItem(LocalMutation change) {
-        JsonObject item = new JsonObject();
-        item.addProperty("scope", change.scope());
-        item.addProperty("key", change.key());
-        item.addProperty("deleted", change.deleted());
-        if (!change.deleted()) {
-            item.addProperty("payload", change.payload());
-        }
-        return item;
+        return WorldStateSyncProtocol.encodePushItem(change.scope(), change.key(), change.deleted(), change.payload());
     }
 
     private void submitNextPushPacket() {
@@ -568,9 +518,7 @@ final class WorldStateClientSync {
     }
 
     private String identityForScope(String scope) {
-        if (PainfulBlocks.SCOPE.equals(scope)) return PainfulBlocks.IDENTITY;
-        if (DesignStore.SCOPE.equals(scope)) return DesignStore.INSTANCE;
-        return worldKey;
+        return WorldStateSyncProtocol.identityForScope(scope, worldKey);
     }
 
     private static long readLong(JsonObject object, String key, long fallback) {

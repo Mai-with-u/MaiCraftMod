@@ -73,7 +73,11 @@ public final class WorldStateSyncOps {
         } catch (IOException failure) {
             throw ServerOperationException.notApplied("storage_error", "读取服务端权威世界状态失败");
         }
-        return encodeSyncPage(authority.worldId(), snapshot, cursor, chunkOffset, pageChars);
+        try {
+            return encodeSyncPage(authority.worldId(), snapshot, cursor, chunkOffset, pageChars);
+        } catch (IllegalArgumentException invalid) {
+            throw ServerOperationException.notApplied("bad_request", invalid.getMessage());
+        }
     }
 
     /** 执行一次 {@code world_state.push} 写入或分片暂存（供处理器与离线单测直接调用）。 */
@@ -146,7 +150,8 @@ public final class WorldStateSyncOps {
         while (index < entries.size()) {
             WorldStateAuthority.Entry entry = entries.get(index);
             if (currentOffset == 0) {
-                JsonObject whole = encodeWholeEntry(entry);
+                JsonObject whole = WorldStateSyncProtocol.encodeSyncItem(
+                        entry.scope(), entry.key(), entry.revision(), entry.deleted(), entry.payload());
                 int cost = whole.toString().length() + 1;
                 if (usedChars + cost <= pageChars) {
                     out.add(whole);
@@ -160,7 +165,8 @@ public final class WorldStateSyncOps {
                 }
             }
             // 单条正文超出单页预算（或正处于续片）：安全分片下发，绝不截断。
-            ChunkSlice slice = encodeChunkedEntry(entry, currentOffset, pageChars);
+            WorldStateSyncProtocol.EncodedChunk slice = WorldStateSyncProtocol.encodeSyncChunk(
+                    entry.scope(), entry.key(), entry.revision(), entry.payload(), currentOffset, pageChars);
             out.add(slice.json());
             if (!slice.complete()) {
                 markMore(reply, index, slice.nextOffset());
@@ -170,64 +176,6 @@ public final class WorldStateSyncOps {
             return reply;
         }
         return reply;
-    }
-
-    private record ChunkSlice(JsonObject json, int nextOffset, boolean complete) {}
-
-    private static ChunkSlice encodeChunkedEntry(WorldStateAuthority.Entry entry, int chunkOffset, int pageChars) {
-        String payload = entry.payload() == null ? "" : entry.payload();
-        int totalChars = payload.length();
-        if (chunkOffset < 0 || chunkOffset > totalChars) {
-            throw ServerOperationException.notApplied("bad_request", "chunk_offset 超出文档长度");
-        }
-        // 按可用字符预算二分寻找当前分片在 JSON 转义后的最大可装入长度，确保最终包绝不超限。
-        int low = 1;
-        int high = Math.max(1, totalChars - chunkOffset);
-        int bestLength = 1;
-        while (low <= high) {
-            int mid = low + (high - low) / 2;
-            int end = Math.min(totalChars, chunkOffset + mid);
-            JsonObject candidate = buildChunkJson(entry, payload.substring(chunkOffset, end),
-                    chunkOffset, totalChars, end >= totalChars);
-            if (candidate.toString().length() + 1 <= pageChars) {
-                bestLength = end - chunkOffset;
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-        int nextOffset = Math.min(totalChars, chunkOffset + bestLength);
-        boolean complete = nextOffset >= totalChars;
-        JsonObject chunkJson = buildChunkJson(entry, payload.substring(chunkOffset, nextOffset),
-                chunkOffset, totalChars, complete);
-        return new ChunkSlice(chunkJson, nextOffset, complete);
-    }
-
-    private static JsonObject encodeWholeEntry(WorldStateAuthority.Entry entry) {
-        JsonObject item = new JsonObject();
-        item.addProperty("scope", entry.scope());
-        item.addProperty("key", entry.key());
-        item.addProperty("revision", entry.revision());
-        item.addProperty("deleted", entry.deleted());
-        if (!entry.deleted() && entry.payload() != null) {
-            item.addProperty("payload", entry.payload());
-        }
-        return item;
-    }
-
-    private static JsonObject buildChunkJson(WorldStateAuthority.Entry entry, String piece,
-                                             int chunkOffset, int totalChars, boolean complete) {
-        JsonObject item = new JsonObject();
-        item.addProperty("scope", entry.scope());
-        item.addProperty("key", entry.key());
-        item.addProperty("revision", entry.revision());
-        item.addProperty("deleted", false);
-        item.addProperty("payload", piece);
-        item.addProperty("chunked", true);
-        item.addProperty("chunk_offset", chunkOffset);
-        item.addProperty("total_chars", totalChars);
-        item.addProperty("chunk_complete", complete);
-        return item;
     }
 
     private static void markMore(JsonObject reply, int nextCursor, int nextChunkOffset) {
@@ -240,24 +188,19 @@ public final class WorldStateSyncOps {
 
     private static Optional<WorldStateAuthority.Mutation> parsePushEntry(
             WorldStateAuthority authority, UUID playerId, JsonObject entry) {
-        String scope = requireText(entry, "scope", 128);
-        String key = requireText(entry, "key", 256);
-        if (entry.has("upload_id")) {
-            String uploadId = requireText(entry, "upload_id", 128);
-            int chunkIndex = requireNonNegativeInt(entry, "chunk_index");
-            int chunkCount = requireNonNegativeInt(entry, "chunk_count");
-            String piece = requirePayload(entry);
-            return authority.stageChunk(playerId, uploadId, scope, key, chunkIndex, chunkCount, piece);
+        WorldStateSyncProtocol.PushItem item = WorldStateSyncProtocol.decodePushItem(entry);
+        if (item.uploadId() != null) {
+            return authority.stageChunk(playerId, item.uploadId(), item.scope(), item.key(),
+                    item.chunkIndex(), item.chunkCount(), item.payload());
         }
-        boolean deleted = entry.has("deleted") && ProtocolJson.bool(entry, "deleted");
-        if (deleted) {
-            return Optional.of(new WorldStateAuthority.Mutation(scope, key, true, null));
+        if (item.deleted()) {
+            return Optional.of(new WorldStateAuthority.Mutation(item.scope(), item.key(), true, null));
         }
-        String payload = requirePayload(entry);
+        String payload = item.payload();
         if (payload.length() > WorldStateAuthority.MAX_DOCUMENT_CHARS) {
             throw new IllegalArgumentException("单条文档超过字符上限");
         }
-        return Optional.of(new WorldStateAuthority.Mutation(scope, key, false, payload));
+        return Optional.of(new WorldStateAuthority.Mutation(item.scope(), item.key(), false, payload));
     }
 
     private static Set<String> parseRequestedScopes(JsonObject request) {
@@ -303,33 +246,5 @@ public final class WorldStateSyncOps {
             throw ServerOperationException.notApplied("bad_request", key + " 超出有效非负整数范围");
         }
         return (int) value;
-    }
-
-    private static int requireNonNegativeInt(JsonObject object, String key) {
-        long value = ProtocolJson.number(object, key);
-        if (value < 0L || value > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException(key + " 超出有效非负整数范围");
-        }
-        return (int) value;
-    }
-
-    private static String requireText(JsonObject object, String key, int maxLength) {
-        JsonElement field = object.get(key);
-        if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isString()) {
-            throw new IllegalArgumentException("缺少字符串字段：" + key);
-        }
-        String text = field.getAsString();
-        if (text.isBlank() || text.length() > maxLength) {
-            throw new IllegalArgumentException("字段不合法：" + key);
-        }
-        return text;
-    }
-
-    private static String requirePayload(JsonObject object) {
-        JsonElement field = object.get("payload");
-        if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isString()) {
-            throw new IllegalArgumentException("非删除条目必须提供字符串 payload");
-        }
-        return field.getAsString();
     }
 }

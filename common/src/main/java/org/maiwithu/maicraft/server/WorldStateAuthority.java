@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,32 +27,24 @@ public final class WorldStateAuthority {
     /** 权威设计图纸库文件名，与设计存储固定文件名一致。 */
     public static final String DESIGNS_FILE_NAME = "designs.sqlite";
 
-    public static final String SCOPE_WORLD_MEMORY = "world-memory";
-    public static final String SCOPE_BUILDING_ARCHIVE = "building-archive";
-    public static final String SCOPE_BUILDING_ARCHIVE_NAMES = "building-archive-names";
-    public static final String SCOPE_MACHINE_ARCHIVE = "machine-archive";
-    public static final String SCOPE_MACHINE_ARCHIVE_META = "machine-archive-meta";
-    public static final String SCOPE_RESERVED_ITEMS = "reserved-items";
-    public static final String SCOPE_PAINFUL_BLOCKS = "painful-blocks";
-    public static final String SCOPE_GOAL_RUNS = "goal-runs";
-    public static final String SCOPE_DESIGN = "design";
+    // 同步作用域词汇表与身份映射的唯一事实源在 WorldStateSyncProtocol；这里保留原名供既有调用方引用。
+    public static final String SCOPE_WORLD_MEMORY = WorldStateSyncProtocol.SCOPE_WORLD_MEMORY;
+    public static final String SCOPE_BUILDING_ARCHIVE = WorldStateSyncProtocol.SCOPE_BUILDING_ARCHIVE;
+    public static final String SCOPE_BUILDING_ARCHIVE_NAMES = WorldStateSyncProtocol.SCOPE_BUILDING_ARCHIVE_NAMES;
+    public static final String SCOPE_MACHINE_ARCHIVE = WorldStateSyncProtocol.SCOPE_MACHINE_ARCHIVE;
+    public static final String SCOPE_MACHINE_ARCHIVE_META = WorldStateSyncProtocol.SCOPE_MACHINE_ARCHIVE_META;
+    public static final String SCOPE_RESERVED_ITEMS = WorldStateSyncProtocol.SCOPE_RESERVED_ITEMS;
+    public static final String SCOPE_PAINFUL_BLOCKS = WorldStateSyncProtocol.SCOPE_PAINFUL_BLOCKS;
+    public static final String SCOPE_GOAL_RUNS = WorldStateSyncProtocol.SCOPE_GOAL_RUNS;
+    public static final String SCOPE_DESIGN = WorldStateSyncProtocol.SCOPE_DESIGN;
 
     /** 预留作用域的协议简称别名：客户端请求传 reservations 时自动映射到底层 reserved-items。 */
-    public static final String SCOPE_ALIAS_RESERVATIONS = "reservations";
+    public static final String SCOPE_ALIAS_RESERVATIONS = WorldStateSyncProtocol.SCOPE_ALIAS_RESERVATIONS;
     /** 吃过亏方块在文档库中的固定身份键（不分世界，跟着角色走）。 */
-    public static final String PAINFUL_BLOCKS_IDENTITY = "body";
+    public static final String PAINFUL_BLOCKS_IDENTITY = WorldStateSyncProtocol.PAINFUL_BLOCKS_IDENTITY;
 
     /** 允许在双端同步的全部底层文档作用域（顺序稳定，便于确定性分页）。 */
-    public static final Set<String> ALL_SCOPES = Set.copyOf(new LinkedHashSet<>(List.of(
-            SCOPE_WORLD_MEMORY,
-            SCOPE_BUILDING_ARCHIVE,
-            SCOPE_BUILDING_ARCHIVE_NAMES,
-            SCOPE_MACHINE_ARCHIVE,
-            SCOPE_MACHINE_ARCHIVE_META,
-            SCOPE_RESERVED_ITEMS,
-            SCOPE_PAINFUL_BLOCKS,
-            SCOPE_GOAL_RUNS,
-            SCOPE_DESIGN)));
+    public static final Set<String> ALL_SCOPES = WorldStateSyncProtocol.ALL_SCOPES;
 
     /** 单条文档允许的最大字符预算（8M 字符，覆盖世界记忆、大建筑档案与设计图纸上限）。 */
     public static final int MAX_DOCUMENT_CHARS = 8 * 1024 * 1024;
@@ -256,32 +247,12 @@ public final class WorldStateAuthority {
      * 建筑档案与机器档案会自动附带各自的名册与版本作用域，确保双端快照可立即感知变化。
      */
     public static Set<String> normalizeScopes(Collection<String> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return ALL_SCOPES;
-        }
-        Set<String> resolved = new LinkedHashSet<>();
-        for (String raw : requested) {
-            String normalized = normalizeSingleScope(raw);
-            resolved.add(normalized);
-            if (SCOPE_BUILDING_ARCHIVE.equals(normalized)) {
-                resolved.add(SCOPE_BUILDING_ARCHIVE_NAMES);
-            } else if (SCOPE_MACHINE_ARCHIVE.equals(normalized)) {
-                resolved.add(SCOPE_MACHINE_ARCHIVE_META);
-            }
-        }
-        return Set.copyOf(resolved);
+        return WorldStateSyncProtocol.normalizeScopes(requested);
     }
 
     /** 校验并标准化单个同步作用域名称，拒绝白名单以外的内部作用域。 */
     public static String normalizeSingleScope(String rawScope) {
-        if (rawScope == null || rawScope.isBlank()) {
-            throw new IllegalArgumentException("同步作用域不能为空");
-        }
-        String normalized = SCOPE_ALIAS_RESERVATIONS.equals(rawScope) ? SCOPE_RESERVED_ITEMS : rawScope;
-        if (!ALL_SCOPES.contains(normalized)) {
-            throw new IllegalArgumentException("不支持的同步作用域：" + rawScope);
-        }
-        return normalized;
+        return WorldStateSyncProtocol.normalizeSingleScope(rawScope);
     }
 
     /** 校验文档键合法性。 */
