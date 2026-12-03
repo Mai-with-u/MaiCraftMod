@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.ae2.machine;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 import com.google.gson.JsonArray;
@@ -157,133 +159,143 @@ public final class MeNetworkReader implements NetworkReader {
                 readings.put(entry.getKey(), value.isBoolean() ? (Object) value.getAsBoolean()
                         : value.isNumber() ? (Object) value.getAsDouble() : value.getAsString());
             }
-            // 服务端附带网络化学品存量列表时，折成可读摘要字符串写入网络读数（NetworkSummary 只收标量值）。
-            String chemicals = formatStoredChemicals(body);
-            if (!chemicals.isEmpty()) {
-                readings.put("stored_chemicals", chemicals);
-            }
-            // 合成 CPU 明细与样板容器分组同样只以数组形式出现，这里折成逐台可读文本供外部查询。
-            String cpus = formatCpus(body);
-            if (!cpus.isEmpty()) {
-                readings.put("cpus", cpus);
-            }
-            String patterns = formatPatternContainers(body);
-            if (!patterns.isEmpty()) {
-                readings.put("pattern_containers", patterns);
-            }
-            // 按设备分组的耗电与发电清单同样只以数组形式出现，折成逐组可读文本供外部查询。
-            String machines = formatMachines(body);
-            if (!machines.isEmpty()) {
-                readings.put("machines", machines);
+            // 服务端以数组出现的读数逐项折成一段可读文本写入网络读数（NetworkSummary 只收标量值）：
+            // 认哪些键只在 ARRAY_READINGS 一处登记，服务端新加数组字段时在这里补一行，漏了整个字段会被丢。
+            for (Map.Entry<String, Function<JsonObject, String>> array : ARRAY_READINGS.entrySet()) {
+                String text = array.getValue().apply(body);
+                if (!text.isEmpty()) {
+                    readings.put(array.getKey(), text);
+                }
             }
             return new NetworkSummary(networkId, true, readings, note(body));
         }
 
-        private static String formatStoredChemicals(JsonObject body) {
-            if (!body.has("stored_chemicals") || !body.get("stored_chemicals").isJsonArray()) return "";
-            JsonArray array = body.getAsJsonArray("stored_chemicals");
-            if (array.isEmpty()) return "";
+        /** 回答里以数组出现、要逐项折成一段可读文本的读数键：保持服务端回答里的字段顺序。 */
+        private static final Map<String, Function<JsonObject, String>> ARRAY_READINGS;
+        static {
+            Map<String, Function<JsonObject, String>> keys = new LinkedHashMap<>();
+            keys.put("machines", MeSummaries::foldMachines);
+            keys.put("cpus", MeSummaries::foldCpus);
+            keys.put("pattern_containers", MeSummaries::foldPatternContainers);
+            keys.put("stored_chemicals", MeSummaries::foldStoredChemicals);
+            ARRAY_READINGS = Collections.unmodifiableMap(keys);
+        }
+
+        /**
+         * 把回答里某一项数组逐个折成一小段话、用", "连成一行：某项折不出（返回 null）就跳过，
+         * 字段缺失、不是数组或一项都折不出时返回空串（读数里不写这个键）。
+         */
+        private static String foldList(JsonObject body, String field, Function<JsonObject, String> row) {
+            if (!body.has(field) || !body.get(field).isJsonArray()) return "";
             StringBuilder out = new StringBuilder();
-            for (JsonElement element : array) {
+            for (JsonElement element : body.getAsJsonArray(field)) {
                 if (!element.isJsonObject()) continue;
-                JsonObject obj = element.getAsJsonObject();
-                if (!obj.has("id") || !obj.has("amount")) continue;
+                String text = row.apply(element.getAsJsonObject());
+                if (text == null || text.isEmpty()) continue;
                 if (!out.isEmpty()) out.append(", ");
-                out.append(obj.get("id").getAsString()).append(' ').append(obj.get("amount").getAsLong()).append(" mB");
+                out.append(text);
             }
-            if (out.isEmpty()) return "";
+            return out.toString();
+        }
+
+        /** 化学品存量一行：先逐项折"id 数量 mB"，总数超过列出的再补"等共 n 种"。 */
+        private static String foldStoredChemicals(JsonObject body) {
+            String rows = foldList(body, "stored_chemicals", MeSummaries::chemicalRow);
+            if (rows.isEmpty()) return "";
+            int listed = body.getAsJsonArray("stored_chemicals").size();
             int totalTypes = body.has("chemical_types") && body.get("chemical_types").isJsonPrimitive()
-                    ? body.get("chemical_types").getAsInt() : array.size();
-            if (totalTypes > array.size()) {
-                out.append(" 等共 ").append(totalTypes).append(" 种");
+                    ? body.get("chemical_types").getAsInt() : listed;
+            return totalTypes > listed ? rows + " 等共 " + totalTypes + " 种" : rows;
+        }
+
+        /** 一项化学品存量："氢 64000 mB"；缺 id 或数量时折不出。 */
+        private static String chemicalRow(JsonObject stock) {
+            if (!stock.has("id") || !stock.has("amount")) return null;
+            return stock.get("id").getAsString() + " " + stock.get("amount").getAsLong() + " mB";
+        }
+
+        /** 一台合成 CPU："CPU#0（名字，存储 nB，协同处理器 n，模式 模式，空闲/作业中…）"；缺编号时折不出。 */
+        private static String cpuRow(JsonObject cpu) {
+            if (!cpu.has("serial")) return null;
+            StringBuilder out = new StringBuilder();
+            out.append("CPU#").append(cpu.get("serial").getAsInt()).append("（");
+            // CPU 有自定义名时一并报出，方便外部按名字认这台机器。
+            if (cpu.has("name") && !cpu.get("name").getAsString().isEmpty()) {
+                out.append(cpu.get("name").getAsString()).append("，");
+            }
+            out.append("存储 ").append(cpu.has("storage") ? cpu.get("storage").getAsLong() : 0L).append("B")
+                    .append("，协同处理器 ").append(cpu.has("co_processors") ? cpu.get("co_processors").getAsInt() : 0)
+                    .append("，").append(cpu.has("mode") ? cpu.get("mode").getAsString() : "any").append(" 模式，");
+            if (!cpu.has("busy") || !cpu.get("busy").getAsBoolean()) {
+                out.append("空闲");
+            } else {
+                out.append("作业中");
+                if (cpu.has("current_job") && !cpu.get("current_job").getAsString().isEmpty()) {
+                    out.append("：产物 ").append(cpu.get("current_job").getAsString());
+                    if (cpu.has("total_items") && cpu.get("total_items").getAsLong() > 0) {
+                        out.append('/').append(cpu.get("total_items").getAsLong());
+                    }
+                }
+                // 暂停调度与网络存储满溢都是作业卡住时需要立刻知道的事实，追加在状态尾部。
+                if (cpu.has("suspended") && cpu.get("suspended").getAsBoolean()) {
+                    out.append("，已暂停");
+                }
+                if (cpu.has("cant_store") && cpu.get("cant_store").getAsBoolean()) {
+                    out.append("，存储满退不回");
+                }
+            }
+            out.append('）');
+            return out.toString();
+        }
+
+        /** 各台合成 CPU 的状态折成逐台一行文本；数组缺失、为空或逐台都折不出时返回空串（读数里不写这个键）。 */
+        private static String foldCpus(JsonObject body) {
+            return foldList(body, "cpus", MeSummaries::cpuRow);
+        }
+
+        /** 一组设备："能量接收器 ×4，空载 16.0 AE/t，发电 0.0 AE/t"；缺组名时折不出。 */
+        private static String machineRow(JsonObject machine) {
+            if (!machine.has("name")) return null;
+            StringBuilder out = new StringBuilder();
+            out.append(machine.get("name").getAsString())
+                    .append(" ×").append(machine.has("count") ? machine.get("count").getAsInt() : 0)
+                    .append("，空载 ").append(machine.has("idle_power") ? machine.get("idle_power").getAsDouble() : 0.0)
+                    .append(" AE/t，发电 ")
+                    .append(machine.has("generation_capacity") ? machine.get("generation_capacity").getAsDouble() : 0.0)
+                    .append(" AE/t");
+            // 缺频道离线的设备耗电发电都算不上数，紧跟在组后面点出来。
+            if (machine.has("missing_channel") && machine.get("missing_channel").getAsBoolean()) {
+                out.append("，缺频道离线");
             }
             return out.toString();
         }
 
-        /** 把各台合成 CPU 的状态折成逐台一行文本；字段缺失、非数组或数组为空时返回空串（读数里不写这个键）。 */
-        private static String formatCpus(JsonObject body) {
-            if (!body.has("cpus") || !body.get("cpus").isJsonArray()) return "";
-            StringBuilder out = new StringBuilder();
-            for (JsonElement element : body.getAsJsonArray("cpus")) {
-                if (!element.isJsonObject()) continue;
-                JsonObject cpu = element.getAsJsonObject();
-                if (!cpu.has("serial")) continue;
-                if (!out.isEmpty()) out.append(", ");
-                out.append("CPU#").append(cpu.get("serial").getAsInt()).append("（");
-                // CPU 有自定义名时一并报出，方便外部按名字认这台机器。
-                if (cpu.has("name") && !cpu.get("name").getAsString().isEmpty()) {
-                    out.append(cpu.get("name").getAsString()).append("，");
-                }
-                out.append("存储 ").append(cpu.has("storage") ? cpu.get("storage").getAsLong() : 0L).append("B")
-                        .append("，协同处理器 ").append(cpu.has("co_processors") ? cpu.get("co_processors").getAsInt() : 0)
-                        .append("，").append(cpu.has("mode") ? cpu.get("mode").getAsString() : "any").append(" 模式，");
-                if (!cpu.has("busy") || !cpu.get("busy").getAsBoolean()) {
-                    out.append("空闲");
-                } else {
-                    out.append("作业中");
-                    if (cpu.has("current_job") && !cpu.get("current_job").getAsString().isEmpty()) {
-                        out.append("：产物 ").append(cpu.get("current_job").getAsString());
-                        if (cpu.has("total_items") && cpu.get("total_items").getAsLong() > 0) {
-                            out.append('/').append(cpu.get("total_items").getAsLong());
-                        }
-                    }
-                    // 暂停调度与网络存储满溢都是作业卡住时需要立刻知道的事实，追加在状态尾部。
-                    if (cpu.has("suspended") && cpu.get("suspended").getAsBoolean()) {
-                        out.append("，已暂停");
-                    }
-                    if (cpu.has("cant_store") && cpu.get("cant_store").getAsBoolean()) {
-                        out.append("，存储满退不回");
-                    }
-                }
-                out.append('）');
-            }
-            return out.toString();
+        /** 按设备分组的耗电与发电清单折成逐组一行文本；数组缺失、为空或逐组都折不出时返回空串。 */
+        private static String foldMachines(JsonObject body) {
+            return foldList(body, "machines", MeSummaries::machineRow);
         }
 
-        /** 把按设备分组的耗电与发电清单折成"设备名 ×台数，空载 n AE/t，发电 n AE/t"逐组文本；缺组名、字段缺失、非数组或为空时返回空串。 */
-        private static String formatMachines(JsonObject body) {
-            if (!body.has("machines") || !body.get("machines").isJsonArray()) return "";
+        /** 一组样板容器："组名：已用/总槽；主产出 a、b"；缺组名时折不出。 */
+        private static String patternGroupRow(JsonObject group) {
+            if (!group.has("name")) return null;
             StringBuilder out = new StringBuilder();
-            for (JsonElement element : body.getAsJsonArray("machines")) {
-                if (!element.isJsonObject()) continue;
-                JsonObject machine = element.getAsJsonObject();
-                if (!machine.has("name")) continue;
-                if (!out.isEmpty()) out.append(", ");
-                out.append(machine.get("name").getAsString())
-                        .append(" ×").append(machine.has("count") ? machine.get("count").getAsInt() : 0)
-                        .append("，空载 ").append(machine.has("idle_power") ? machine.get("idle_power").getAsDouble() : 0.0)
-                        .append(" AE/t，发电 ")
-                        .append(machine.has("generation_capacity") ? machine.get("generation_capacity").getAsDouble() : 0.0)
-                        .append(" AE/t");
-                // 缺频道离线的设备耗电发电都算不上数，紧跟在组后面点出来。
-                if (machine.has("missing_channel") && machine.get("missing_channel").getAsBoolean()) {
-                    out.append("，缺频道离线");
+            out.append(group.get("name").getAsString()).append("：")
+                    .append(group.has("used_slots") ? group.get("used_slots").getAsInt() : 0)
+                    .append('/').append(group.has("total_slots") ? group.get("total_slots").getAsInt() : 0);
+            if (group.has("outputs") && group.get("outputs").isJsonArray() && !group.getAsJsonArray("outputs").isEmpty()) {
+                out.append("；主产出 ");
+                JsonArray outputs = group.getAsJsonArray("outputs");
+                for (int i = 0; i < outputs.size(); i++) {
+                    if (i > 0) out.append('、');
+                    out.append(outputs.get(i).getAsString());
                 }
             }
             return out.toString();
         }
 
-        /** 把样板容器分组汇总折成"组名：已用/总槽；主产出 a、b"文本；字段缺失、非数组或为空时返回空串。 */
-        private static String formatPatternContainers(JsonObject body) {            if (!body.has("pattern_containers") || !body.get("pattern_containers").isJsonArray()) return "";
-            StringBuilder out = new StringBuilder();
-            for (JsonElement element : body.getAsJsonArray("pattern_containers")) {
-                if (!element.isJsonObject()) continue;
-                JsonObject group = element.getAsJsonObject();
-                if (!group.has("name")) continue;
-                if (!out.isEmpty()) out.append(", ");
-                out.append(group.get("name").getAsString()).append("：")
-                        .append(group.has("used_slots") ? group.get("used_slots").getAsInt() : 0)
-                        .append('/').append(group.has("total_slots") ? group.get("total_slots").getAsInt() : 0);
-                if (group.has("outputs") && group.get("outputs").isJsonArray() && !group.getAsJsonArray("outputs").isEmpty()) {
-                    out.append("；主产出 ");
-                    JsonArray outputs = group.getAsJsonArray("outputs");
-                    for (int i = 0; i < outputs.size(); i++) {
-                        if (i > 0) out.append('、');
-                        out.append(outputs.get(i).getAsString());
-                    }
-                }
-            }
-            return out.toString();
+        /** 样板容器分组汇总折成逐组一行文本；数组缺失、为空或逐组都折不出时返回空串。 */
+        private static String foldPatternContainers(JsonObject body) {
+            return foldList(body, "pattern_containers", MeSummaries::patternGroupRow);
         }
 
         // 一句话点出要紧的：没控制器、频道超了、没电。
