@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.mcp.view;
-
-import org.maiwithu.maicraft.kernel.result.Problem;
+package org.maiwithu.maicraft.kernel.result;
 
 /**
  * 问题没带建议时，按问题种类给 LLM 一句通用的下一步。
@@ -9,7 +7,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * <p>任务层写不出有把握的建议时留空（不编造现场细节）；但对 LLM 来说"卡住了"后面什么都没有，
  * 小一点的模型会原样重发，或者以为 MCP 坏了（限制太多反而挡住游戏 Agent 操作 MCP，
  * 参数量小的 LLM 会直接认为 MCP 出了问题、卡在那里）。这里补的只是每种问题该怎么往下走的常识，
- * 不碰现场，所以放在 MCP 呈现层、不放任务层。任务层自己写了建议的照用。
+ * 不碰现场，放问题类型身边，同步拒绝与异步终态摘要两处共用。任务层自己写了建议的照用。
  */
 public final class ProblemAdvice {
     private ProblemAdvice() {}
@@ -26,7 +24,7 @@ public final class ProblemAdvice {
             case INVALID_PARAMETER -> "照 message 里指出的地方改参数再下达；拿不准写法就 lookup 这个能力";
             case NEED_ITEM -> "先用 obtain 把缺的东西弄到手，或换一个不缺它的做法";
             case NEED_APPROVAL -> "同意的话把对应的许可放开再下达一次同样的目标；不同意就换个做法";
-            case UNREACHABLE -> "先 travel 到它附近，或把 change_blocks 放宽让它开路；还不行就换个目标";
+            case UNREACHABLE -> "先 travel 到它附近；还没放宽 change_blocks 的话放宽它让它开路或垫路；还不行就换个目标";
             case NOT_FOUND -> "用 find 在更大范围找，或 explore 换个地方；别原样重发";
             case TARGET_GONE -> "目标已经不在了：重新 observe，用新的观察编号点名";
             case DANGER -> "先处理危险（fight 打掉，或 travel 退开），再回来做";

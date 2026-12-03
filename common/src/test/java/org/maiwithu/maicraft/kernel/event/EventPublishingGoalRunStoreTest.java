@@ -91,7 +91,9 @@ class EventPublishingGoalRunStoreTest {
         assertEquals(sequence.id(), events.get(1).goalRunId());
         assertEquals(sequence.id(), events.get(2).goalRunId());
         assertEquals(TaskResult.Status.FAILED, events.get(2).status());
-        assertEquals("第 1 步（maicraft:test）：没拆", events.get(2).message());
+        // 带问题的终态摘要末尾拼上下一步建议：异步失败自带出路，不只同步拒绝经 ResultJson 有 suggestion 字段。
+        assertEquals("第 1 步（maicraft:test）：没拆；建议：同意的话把对应的许可放开再下达一次同样的目标；不同意就换个做法",
+                events.get(2).message());
     }
 
     @Test
@@ -167,6 +169,23 @@ class EventPublishingGoalRunStoreTest {
         step.finish(result, 300);
         store.save(step);
         return events(log).stream().filter(event -> event.kind() == TaskEvent.Kind.STEP_FINISHED).toList();
+    }
+
+    @Test
+    void aFailedFinishCarriesTheNextStepAdvice() throws InterruptedException {
+        // 异步终态只有这条摘要文本：带问题的结束把下一步建议拼进消息，LLM 收到的失败自带出路，
+        // 不用再查 problem 字段才知道该干什么（同步拒绝经 ResultJson 另有 suggestion 字段）。
+        TaskEvent finished = finishStep(new ReadySword(), 0,
+                TaskResult.failed("没有能靠近目标的站位", Problem.of(Problem.Kind.UNREACHABLE, "没有能靠近目标的站位"))).getFirst();
+        assertTrue(finished.message().contains("；建议：先 travel"), finished.message());
+    }
+
+    @Test
+    void aDoneFinishStaysWithoutAdvice() throws InterruptedException {
+        // 圆满收场没有问题可给建议：摘要保持原句，不追加"；建议："尾巴。
+        TaskEvent finished = finishStep(new ReadySword(), 0, TaskResult.done("拿到 8 根原木")).getFirst();
+        assertEquals("第 1 步（maicraft:obtain，砍木）：拿到 8 根原木；后面第 3 步（maicraft:obtain，做木剑）现在就能做，不用走路",
+                finished.message());
     }
 
     @Test

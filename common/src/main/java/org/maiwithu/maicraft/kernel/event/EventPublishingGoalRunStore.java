@@ -5,6 +5,7 @@ import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.GoalRun;
 import org.maiwithu.maicraft.kernel.goal.GoalRunState;
 import org.maiwithu.maicraft.kernel.goal.GoalRunStore;
+import org.maiwithu.maicraft.kernel.result.ProblemAdvice;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.CloseReason;
 
@@ -168,6 +169,11 @@ public final class EventPublishingGoalRunStore implements GoalRunStore {
                 List<TaskEvent.ReadyStep> ready = step ? readyAfter(run) : List.of();
                 String message = step ? run.goal().stepLabel(run.stepOfParent()) + "：" + run.result().summary()
                         : run.result().summary();
+                // 带问题的终态附一句下一步建议（任务层写了就用它，没写按种类给）：同步拒绝经 ResultJson
+                // 另有 suggestion 字段，异步终态只有这条摘要文本，不在这里拼上，LLM 收到的失败就没有出路。
+                if (run.result().problem() != null) {
+                    message += "；建议：" + ProblemAdvice.suggestionFor(run.result().problem());
+                }
                 // 被收掉的目标带上收场原因：状态里被压扁的几种取消（被替换、被取消、起居让位、角色没了）
                 // 按字段分开给；结果自己走到结局的不带。
                 EventFacts facts = closeFacts(run);

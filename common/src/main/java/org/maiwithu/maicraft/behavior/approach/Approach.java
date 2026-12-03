@@ -536,9 +536,15 @@ public final class Approach implements Action {
         } else if (!rejected.isEmpty()) {
             message.append("，附近 ").append(rejected.size()).append(" 个候选位置都被拒：").append(breakdown());
         }
-        String suggestion = blocked != null && !mayChangeBlocks
-                ? "允许挖开遮挡或垫方块的话，" + blocked.feet().toShortString() + " 附近也许能过去"
-                : null;
+        // 三档出路：不许动方块时点破放行许可；允许动方块而剩下的候选位比落点低或悬空时，指到垫高这条路。
+        String suggestion;
+        if (blocked != null && !mayChangeBlocks) {
+            suggestion = "允许挖开遮挡或垫方块的话，" + blocked.feet().toShortString() + " 附近也许能过去";
+        } else if (blocked != null) {
+            suggestion = "周围站位比落点低或悬空：可以垫方块到能够着的高度再投喂";
+        } else {
+            suggestion = null;
+        }
         LOG.debug("[maicraft-approach] 收场：{}，靠近{}", message, describeTarget());
         Problem problem = Problem.of(Problem.Kind.UNREACHABLE, message.toString(), suggestion);
         return ActionStatus.failed(problem);

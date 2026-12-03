@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.kernel.goal.Question;
 import org.maiwithu.maicraft.kernel.result.Attempt;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
-import org.maiwithu.maicraft.mcp.view.ProblemAdvice;
+import org.maiwithu.maicraft.kernel.result.ProblemAdvice;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 
