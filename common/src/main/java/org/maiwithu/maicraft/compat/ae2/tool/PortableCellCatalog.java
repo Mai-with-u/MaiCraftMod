@@ -14,8 +14,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-
-import org.maiwithu.maicraft.game.player.PlayerContext;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
