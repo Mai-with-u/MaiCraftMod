@@ -93,7 +93,7 @@ MCP 服务只监听本机回环地址，默认不启用口令。**不要通过�
 
 - `dev` 是日常开发分支，`main` 是发布分支：只有明确要发版时才把 `dev` 合入 `main`，合入后 CI 递增版本、跑完整构建并发布 Release，发布说明取 `CHANGELOG.md` 里对应版本的段落。
 - 每个改变游戏里可见行为的提交，同时在 `CHANGELOG.md` 的"未发布"下按领域加一条，写游戏里变了什么。
-- 设计文档在 [`docs/design/`](docs/design/README.md)：总览与阅读顺序见 `README.md`，每个概念叫什么见 [`09-命名与术语.md`](docs/design/09-命名与术语.md)，各领域规格在 `docs/design/领域/`。
+- 设计文档在 [`docs/design/`](docs/design/README.md)：总览与阅读顺序见 `README.md`，每个概念叫什么见 [`09-命名与术语.md`](docs/design/09-命名与术语.md)，各领域规格在 `docs/design/规格/`。
 - [`AGENTS.md`](AGENTS.md) 是对参与开发的 AI 的行为约束，人类贡献者同样适用：提交说明用中文、每个提交签名、新写的代码带中文游戏逻辑注释。
 
 ## 许可证

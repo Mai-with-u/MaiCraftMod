@@ -1,7 +1,7 @@
 # 领域规格：应用能源2（AE2）全面适配
 
 > 状态：已批准（2026-11-20，全量推进阶段 1～4）。
-> 依据：Applied Energistics 2 源码 `Applied-Energistics-2/`（分支 `1.21.1`，对应发行版 `19.2.17`，与开发客户端及实测实例 `appliedenergistics2-19.2.17.jar` 一致）、[机器联动模组事实清单](机器联动模组事实清单.md)第 1 节（1.6～1.15）、[联动模组需求总表](联动模组需求总表.md)第 3.2 节与第 4 节（A1–A5）、[机器-规格](机器-规格.md)。
+> 依据：Applied Energistics 2 源码 `Applied-Energistics-2/`（分支 `1.21.1`，对应发行版 `19.2.17`，与开发客户端及实测实例 `appliedenergistics2-19.2.17.jar` 一致）、[机器联动模组事实清单](../机器联动模组事实清单.md)第 1 节（1.6～1.15）、[联动模组需求总表](../联动模组需求总表.md)第 3.2 节与第 4 节（A1–A5）、[机器](机器.md)。
 > 范围：在已有 AE2 终端取存、装桶、缺口自动合成下单、无线终端绑定、落地取水、泡水转化、压印器基础运行、驱动器十槽读数、陨石箱存储与 ME 网络读数的基础上，补齐阶段 1～4 的全部工作方块、容器、自动合成闭环、线缆部件按面配置、磁盘与网络运维、量子环与奇点爆炸转化、空间存储、特色手持工具与知识补强，以及 4 处公共 SPI 极小扩展。
 > 边界：本规格不新增任何顶层 MCP 工具或独立能力，所有交互全部挂接回既有能力（`machine_inspect` / `machine_review` / `machine_build` / `machine_connect` / `machine_configure` / `machine_run` / `obtain` / `deposit` / `use` / `fight` / `observe` / `lookup`）。同实例附属模组 `Applied-Mekanistics`（1.6.3）的 `MekanismKey` 化学品读写单列后续 AE2×Mekanism 评估；`appliedsticks`（1.2.0）仅做建筑棒连网转接，无需单独适配。
 
