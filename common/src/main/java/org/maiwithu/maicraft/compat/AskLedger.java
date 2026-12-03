@@ -85,6 +85,13 @@ final class AskLedger<K> {
         return true;
     }
 
+    /** 忘掉这个键手里的回答与在途问话：设备刚被改过、旧读数不再可信时用，下次查看重新问。 */
+    void forget(K key) {
+        asking.remove(key);
+        answers.remove(key);
+        retries.remove(key);
+    }
+
     // 答上了抄结果，没答上把原因写成回答，读端照实转述。
     private static JsonObject replyOf(Optional<ClientRequest.Snapshot> snapshot) {
         if (snapshot.isPresent() && snapshot.get().status() == ClientRequest.Status.SUCCEEDED) {

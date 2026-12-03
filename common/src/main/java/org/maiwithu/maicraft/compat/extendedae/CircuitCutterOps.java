@@ -77,7 +77,10 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到电路切片器"));
         Optional<ExtendedAeReads.CircuitCutterView> found = compat.circuitCutterAt(level, at);
         if (found.isEmpty()) return Optional.empty();
-        return Optional.of(buildState(found.get(), readings.circuitCutter(at), readings.latest(at)));
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+        return Optional.of(buildState(found.get(), readings.circuitCutter(at), timed.reply())
+                .withTiming(timed.staleness()));
     }
 
     /** 纯函数：整合客户端同步态、开窗缓存与服务端读数构造电路切片器状态。 */
@@ -141,7 +144,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
     @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
         return Optional.of(new MachineSettings() {
             @Override public List<MachineSetting> settings(BlockPos at) {
-                return cutterSettings(readings.circuitCutter(at), readings.latest(at));
+                return cutterSettings(readings.circuitCutter(at), readings.latest(at).reply());
             }
 
             @Override public Optional<Action> change(BlockPos at, String key, String value, Permissions permissions) {

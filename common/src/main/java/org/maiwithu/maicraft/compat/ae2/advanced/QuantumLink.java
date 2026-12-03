@@ -74,7 +74,9 @@ public final class QuantumLink implements Ae2DeviceOps {
         Optional<Ae2AdvancedReads.QuantumCell> cell = reads.quantum(level, pos);
         if (cell.isEmpty()) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
-        Optional<JsonObject> serverReply = serverReadings.latest(pos, null);
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        Ae2DeviceReadings.Latest timed = serverReadings.latest(pos, null);
+        Optional<JsonObject> serverReply = timed.reply();
         Optional<QuantumRing.StructureReview> review = cell.get().center()
                 ? Optional.of(QuantumRing.reviewStructure(pos,
                         p -> isBlock(level, p, QuantumRing.RING_BLOCK),
@@ -83,7 +85,8 @@ public final class QuantumLink implements Ae2DeviceOps {
         SeenSlot cached = seenSlots.get(pos.immutable());
         Optional<Long> cachedFrequency = cached != null && cached.hasSingularity() && cached.frequency() != 0L
                 ? Optional.of(cached.frequency()) : Optional.empty();
-        return Optional.of(QuantumRing.state(blockId, cell.get(), serverReply, cachedFrequency, review));
+        return Optional.of(QuantumRing.state(blockId, cell.get(), serverReply, cachedFrequency, review)
+                .withTiming(timed.staleness()));
     }
 
     @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {

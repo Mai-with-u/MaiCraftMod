@@ -62,9 +62,11 @@ public final class SpatialTransfer implements Ae2DeviceOps {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialTransferCell> cell = reads.spatialTransfer(level, pos);
         if (cell.isEmpty()) return Optional.empty();
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        Ae2DeviceReadings.Latest timed = serverReadings.latest(pos, null);
         return Optional.of(composeState(cell.get(),
                 Optional.ofNullable(seenStatus.get(pos.immutable())),
-                serverReadings.latest(pos, null)));
+                timed.reply()).withTiming(timed.staleness()));
     }
 
     @Override public Optional<MachineFeeding> feeding(BlockPos pos, PlayerServices services) {

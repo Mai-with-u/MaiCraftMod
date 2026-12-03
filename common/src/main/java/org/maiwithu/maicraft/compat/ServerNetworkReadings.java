@@ -86,6 +86,13 @@ public final class ServerNetworkReadings<K> {
         return asks.pending(key);
     }
 
+    /** 忘掉这个键手里的回答与在途问话：设备刚被改过设置、旧读数不再可信时用，下次查看重新问。 */
+    public void forget(K key) {
+        settle(key);
+        asks.forget(key);
+        requests.remove(key);
+    }
+
     /** 手里这份回答离现在几秒：至少算 1 秒，不当成刚答的。 */
     private static long secondsOld(AskLedger.Answer answer, long now) {
         return Math.max(1, (now - answer.at()) / 1000);

@@ -120,7 +120,8 @@ public final class ReactionChamberOps {
     /** 汇总反应仓运行状态：合并当前世界方块实体直读、服务端权威只读与本地开窗缓存。 */
     MachineState state(BlockPos at, Level level) {
         Optional<AdvancedAeReads.ChamberView> clientOpt = compat.chamberAt(level, at);
-        Optional<JsonObject> serverOpt = serverReadings.latest(at);
+        AdvancedAeDeviceReadings.Latest timed = serverReadings.latest(at);
+        Optional<JsonObject> serverOpt = timed.reply();
         ChamberCache cache = caches.get(at.immutable());
         if (clientOpt.isEmpty() && serverOpt.isEmpty() && cache == null) {
             return MachineState.unknown("这一格读不到反应仓（没加载，或已经不是反应仓）");
@@ -139,7 +140,8 @@ public final class ReactionChamberOps {
         // 反应仓无手动开关，空闲一律报 IDLE（不报 OFFLINE 以免 machine_run 误把方块当开关右键）。
         MachineState.Activity activity = working ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
         String note = buildStateNote(powered, active, readings, serverOpt.isPresent());
-        return new MachineState(activity, null, progress, shown, readings, note);
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        return new MachineState(activity, null, progress, shown, readings, note).withTiming(timed.staleness());
     }
 
     /** 计算投料计划：先处理配方里的流体原料（余量扣减、异种流体冲突拦截），再接固体原料。 */
@@ -265,7 +267,7 @@ public final class ReactionChamberOps {
 
     /** 列出反应仓全部支持的配置项与当前已知值。 */
     public List<MachineSetting> settings(BlockPos at) {
-        Optional<JsonObject> serverOpt = serverReadings.latest(at);
+        Optional<JsonObject> serverOpt = serverReadings.latest(at).reply();
         ChamberCache cache = caches.get(at.immutable());
         AdvancedAeReads.TankSlot inTank = knownInputTank(at);
         AdvancedAeReads.TankSlot outTank = knownOutputTank(at);
@@ -403,7 +405,7 @@ public final class ReactionChamberOps {
 
     // 储罐读数优先取服务端 advanced_ae.device 权威值，避免客户端 fluidInv 未触发 markForUpdate 时滞后覆盖。
     private AdvancedAeReads.TankSlot knownInputTank(BlockPos at) {
-        Optional<JsonObject> server = serverReadings.latest(at);
+        Optional<JsonObject> server = serverReadings.latest(at).reply();
         if (server.isPresent()) {
             return tankFromServer(server.get(), "input_fluid", "input_fluid_mb", "input_fluid_capacity_mb");
         }
@@ -415,7 +417,7 @@ public final class ReactionChamberOps {
     }
 
     private AdvancedAeReads.TankSlot knownOutputTank(BlockPos at) {
-        Optional<JsonObject> server = serverReadings.latest(at);
+        Optional<JsonObject> server = serverReadings.latest(at).reply();
         if (server.isPresent()) {
             return tankFromServer(server.get(), "output_fluid", "output_fluid_mb", "output_fluid_capacity_mb");
         }
@@ -427,7 +429,7 @@ public final class ReactionChamberOps {
     }
 
     private Optional<AdvancedAeReads.TankSlot> serverTankOf(BlockPos pos, boolean inputTank) {
-        return serverReadings.latest(pos).map(reply -> inputTank
+        return serverReadings.latest(pos).reply().map(reply -> inputTank
                 ? tankFromServer(reply, "input_fluid", "input_fluid_mb", "input_fluid_capacity_mb")
                 : tankFromServer(reply, "output_fluid", "output_fluid_mb", "output_fluid_capacity_mb"));
     }

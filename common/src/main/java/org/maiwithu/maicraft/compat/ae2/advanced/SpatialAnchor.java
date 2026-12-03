@@ -77,9 +77,11 @@ public final class SpatialAnchor implements Ae2DeviceOps {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialAnchorCell> cell = reads.spatialAnchor(level, pos);
         if (cell.isEmpty()) return Optional.empty();
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        Ae2DeviceReadings.Latest timed = serverReadings.latest(pos, null);
         return Optional.of(composeState(cell.get(),
                 Optional.ofNullable(seenMenu.get(pos.immutable())),
-                serverReadings.latest(pos, null)));
+                timed.reply()).withTiming(timed.staleness()));
     }
 
     @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
@@ -161,7 +163,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
         private String currentOverlayValue(BlockPos at) {
             Ae2AdvancedReads.SpatialAnchorMenuStatus cached = seenMenu.get(at.immutable());
             if (cached != null) return cached.overlayMode();
-            Optional<JsonObject> serverReply = serverReadings.latest(at, null);
+            Optional<JsonObject> serverReply = serverReadings.latest(at, null).reply();
             if (serverReply.isPresent()) {
                 Optional<String> fromServer = Ae2DeviceReadings.readString(serverReply.get(), "overlay_mode");
                 if (fromServer.isPresent()) return fromServer.get();

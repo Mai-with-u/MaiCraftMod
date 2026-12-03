@@ -106,6 +106,7 @@ class ReactionChamberOpsTest {
         // 通过服务端读数提供输入流体槽已有 800 mB 水：3 批共需 1500 mB，扣减后只需 1 桶水。
         ServerReads serverWith800Water = serverReply(CHAMBER_POS, chamberReply("minecraft:water", 800L, "empty", 0L));
         ReactionChamberOps deductOps = newOps(reads, serverWith800Water, null);
+        askAndReceive(deductOps);
         FeedPlan deductPlan = deductOps.plan(CHAMBER_POS, waterRecipe, 3, Permissions.DEFAULT);
         assertTrue(deductPlan.conflict().isEmpty());
         assertEquals("minecraft:water_bucket", deductPlan.entries().getFirst().item());
@@ -114,6 +115,7 @@ class ReactionChamberOpsTest {
         // 输入槽已有 1200 mB 水，满足 2 批（1000 mB）：跳过备桶并记说明，保留固体原料。
         ServerReads serverWith1200Water = serverReply(CHAMBER_POS, chamberReply("minecraft:water", 1200L, "empty", 0L));
         ReactionChamberOps enoughOps = newOps(reads, serverWith1200Water, null);
+        askAndReceive(enoughOps);
         FeedPlan enoughPlan = enoughOps.plan(CHAMBER_POS, waterRecipe, 2, Permissions.DEFAULT);
         assertTrue(enoughPlan.conflict().isEmpty());
         assertEquals(2, enoughPlan.entries().size());
@@ -123,6 +125,7 @@ class ReactionChamberOpsTest {
         // 输入槽存有 500 mB 岩浆而配方要水：经 FeedPlan.conflict 明确报错并提示 flush_fluid_in=true。
         ServerReads serverWithLava = serverReply(CHAMBER_POS, chamberReply("minecraft:lava", 500L, "empty", 0L));
         ReactionChamberOps conflictOps = newOps(reads, serverWithLava, null);
+        askAndReceive(conflictOps);
         FeedPlan conflictPlan = conflictOps.plan(CHAMBER_POS, waterRecipe, 1, Permissions.DEFAULT);
         assertTrue(conflictPlan.conflict().isPresent());
         assertTrue(conflictPlan.conflict().get().contains("flush_fluid_in=true"));
@@ -216,6 +219,7 @@ class ReactionChamberOpsTest {
         ServerReads serverWithQuantum = serverReply(CHAMBER_POS,
                 chamberReply("minecraft:water", 2000L, "advanced_ae:quantum_infusion", 2000L));
         ReactionChamberOps ops = newOps(reads, serverWithQuantum, fluidBuckets);
+        askAndReceive(ops);
 
         // 流体桶走 ReactionChamberBucketFeed，固体原料走 MenuFeed；状态空闲报 IDLE 不报 OFFLINE，兼容 wait=false。
         Optional<Action> bucketFeed = ops.feed(CHAMBER_POS,
@@ -341,6 +345,7 @@ class ReactionChamberOpsTest {
         ServerReads server = serverReply(CHAMBER_POS,
                 chamberReply("minecraft:water", 1500L, "advanced_ae:quantum_infusion", 1000L));
         ReactionChamberOps ops = newOps(reads, server, fluidBuckets);
+        askAndReceive(ops);
 
         MachineState state = ops.state(CHAMBER_POS, null);
         assertEquals(MachineState.Activity.IDLE, state.activity());
@@ -418,7 +423,8 @@ class ReactionChamberOpsTest {
         serverVerifiedReads.onClearIn = () -> liveServerReply.set(chamberReply("empty", 0L, "empty", 0L));
         ReactionChamberOps serverOps = newOps(serverVerifiedReads, dynamicServer, null,
                 (at, p) -> fakeOpening(new StubMenu()));
-        // 先预热缓存（3000 mB 岩浆），再执行清罐确认缓存被失效重问。
+        // 先预热缓存（3000 mB 岩浆），再执行清罐确认缓存被失效重问；第一查发问，第二查收回回答。
+        askAndReceive(serverOps);
         assertEquals(3000L, serverOps.state(CHAMBER_POS, null).readings().get("input_fluid_mb"));
         Action flushServer = serverOps.change(CHAMBER_POS, "flush_fluid_in", "true", Permissions.DEFAULT)
                 .orElseThrow();
@@ -436,6 +442,12 @@ class ReactionChamberOpsTest {
         Action disableExport = delayedOps.change(CHAMBER_POS, "auto_export", "no", Permissions.DEFAULT).orElseThrow();
         assertInstanceOf(ActionStatus.Done.class, drive(disableExport, 20));
         assertEquals("no", delayedSyncReads.autoExport);
+    }
+
+
+    /** 先查一次再查一次：第一查把问话发出去，第二查收回回答；回答要等下一刻才到账，与实机一致。 */
+    private static void askAndReceive(ReactionChamberOps ops) {
+        ops.state(CHAMBER_POS, null);
     }
 
     private static ReactionChamberOps newOps(StubReads reads, ServerReads serverReads,

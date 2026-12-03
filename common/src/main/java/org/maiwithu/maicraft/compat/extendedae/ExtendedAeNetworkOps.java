@@ -69,16 +69,18 @@ final class ExtendedAeNetworkOps {
                 map.put("show_in_access_terminal", p.showInAccessTerminal());
             });
             readings.priority(at).ifPresent(prio -> map.put("priority", prio));
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             MachineState.Activity activity = activityOf(net);
             return Optional.of(new MachineState(activity, null, null, List.of(), map,
-                    "36 槽扩展样板供应器，六面可连 ME 网"));
+                    "36 槽扩展样板供应器，六面可连 ME 网").withTiming(timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
-                    return providerSettings(readings.provider(at), readings.priority(at), readings.latest(at));
+                    return providerSettings(readings.provider(at), readings.priority(at), readings.latest(at).reply());
                 }
 
                 @Override public Optional<Action> change(BlockPos at, String key, String value,
@@ -228,10 +230,12 @@ final class ExtendedAeNetworkOps {
                 map.put("powered", v.powered());
                 map.put("active", v.active());
             });
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             return Optional.of(new MachineState(activityOf(net), null, null, List.of(), map,
                     oversize ? "36 槽 ME 超大接口（4 页备料与存储，支持超大单槽堆叠）"
-                            : "36 槽 ME 扩展接口（4 页备料与存储）"));
+                            : "36 槽 ME 扩展接口（4 页备料与存储）").withTiming(timed.staleness()));
         }
     }
 
@@ -260,15 +264,17 @@ final class ExtendedAeNetworkOps {
                 map.put("powered", v.powered());
                 map.put("active", v.active());
             });
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             return Optional.of(new MachineState(activityOf(net), null, null, List.of(), map,
-                    "8 线程并行扩展分子组装室，最多装 5 张加速卡"));
+                    "8 线程并行扩展分子组装室，最多装 5 张加速卡").withTiming(timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
-                    List<String> upgrades = readings.latest(at)
+                    List<String> upgrades = readings.latest(at).reply()
                             .map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of());
                     List<MachineSetting> list = new ArrayList<>(UPGRADE_SLOTS);
                     for (int i = 0; i < UPGRADE_SLOTS; i++) {
@@ -326,15 +332,17 @@ final class ExtendedAeNetworkOps {
                     map.put("upgrade." + i, v.upgrades().get(i));
                 }
             });
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             return Optional.of(new MachineState(activityOf(net), null, null, List.of(), map,
-                    "高速 ME 扩展 IO 传输站，用于快速倒盘"));
+                    "高速 ME 扩展 IO 传输站，用于快速倒盘").withTiming(timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
-                    return transferSettings(readings.cellTransfer(at), readings.latest(at));
+                    return transferSettings(readings.cellTransfer(at), readings.latest(at).reply());
                 }
 
                 @Override public Optional<Action> change(BlockPos at, String key, String value,

@@ -57,9 +57,11 @@ final class ExtendedAeFacilityOps {
         @Override public Optional<MachineState> state(BlockPos at, Level level) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("total_slots", 36);
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             return Optional.of(new MachineState(MachineState.Activity.IDLE, null, null, List.of(), map,
-                    "36 格 ME 原料缓存器，同时容纳物品与流体"));
+                    "36 格 ME 原料缓存器，同时容纳物品与流体").withTiming(timed.staleness()));
         }
     }
 
@@ -100,18 +102,21 @@ final class ExtendedAeFacilityOps {
             map.put("active", view.active());
             if (!view.mode().isEmpty()) map.put("mode", view.mode());
             readings.caner(at).ifPresent(c -> map.put("mode", c.mode()));
-            readings.latest(at).ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
             MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
                     : view.active() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
             return Optional.of(new MachineState(activity, null, null, List.of(), map,
-                    "仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式"));
+                    "仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式")
+                    .withTiming(timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
                     String mode = readings.caner(at).map(ExtendedAeReads.CanerMenuView::mode)
-                            .or(() -> readings.latest(at)
+                            .or(() -> readings.latest(at).reply()
                                     .flatMap(r -> ExtendedAeDeviceReadings.readString(r, "mode")))
                             .orElse("unknown");
                     return List.of(new MachineSetting("mode", mode, CANER_MODES,
@@ -171,19 +176,21 @@ final class ExtendedAeFacilityOps {
                     map.put("max_channels", menu.maxChannel());
                 });
             }
-            Optional<JsonObject> reply = readings.latest(at);
-            reply.ifPresent(r -> ExtendedAeDeviceReadings.mergeServerReply(map, r));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            timed.reply().ifPresent(r -> ExtendedAeDeviceReadings.mergeServerReply(map, r));
             MachineState.Activity activity = ExtendedAeNetworkOps.activityOf(net);
             String note = hub
                     ? "ME 无线集线器（最多 8 条无线配对通道，拿 extendedae:wireless_tool 依次右键绑定）"
                     : "ME 无线连接器（点对点无线传输频道，拿 extendedae:wireless_tool 依次右键两端配对）";
-            return Optional.of(new MachineState(activity, null, null, List.of(), map, note));
+            return Optional.of(new MachineState(activity, null, null, List.of(), map, note)
+                    .withTiming(timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
-                    List<String> upgrades = readings.latest(at)
+                    List<String> upgrades = readings.latest(at).reply()
                             .map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of());
                     List<MachineSetting> list = new ArrayList<>(UPGRADE_SLOTS + (hub ? 1 : 0));
                     for (int i = 0; i < UPGRADE_SLOTS; i++) {
@@ -263,7 +270,9 @@ final class ExtendedAeFacilityOps {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到组装矩阵"));
             Optional<ExtendedAeReads.MatrixView> found = compat.matrixBlockAt(level, at);
             if (found.isEmpty()) return Optional.empty();
-            return Optional.of(buildMatrixState(found.get(), readings.latest(at)));
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            return Optional.of(buildMatrixState(found.get(), timed.reply()).withTiming(timed.staleness()));
         }
 
         /** 纯函数：整合组装矩阵客户端成型/供电态与服务端集群边界、核心与样板统计。 */

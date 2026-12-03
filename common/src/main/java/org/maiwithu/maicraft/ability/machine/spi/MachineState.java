@@ -31,6 +31,19 @@ public record MachineState(Activity activity, Double speed, Double progress, Lis
         return new MachineState(Activity.UNKNOWN, null, null, List.of(), Map.of(), note);
     }
 
+    /**
+     * 读数不是当拍时把数据时刻说明接在说明后面：手里的读数是几秒前的、正在重读。
+     * 说明以"；"或"，"开头，说明为空（当拍的读数）时原样返回，说明接在空说明上时去掉开头那一个标点。
+     */
+    public MachineState withTiming(String staleness) {
+        if (staleness == null || staleness.isEmpty()) return this;
+        if (note.isEmpty()) {
+            String stripped = staleness.startsWith("；") || staleness.startsWith("，") ? staleness.substring(1) : staleness;
+            return new MachineState(activity, speed, progress, shown, readings, stripped);
+        }
+        return new MachineState(activity, speed, progress, shown, readings, note + staleness);
+    }
+
     /** 机器在干什么。 */
     public enum Activity {
         RUNNING,

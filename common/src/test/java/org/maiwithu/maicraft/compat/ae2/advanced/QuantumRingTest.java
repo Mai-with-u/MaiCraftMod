@@ -135,16 +135,21 @@ class QuantumRingTest {
         Ae2DeviceReadings readings = new Ae2DeviceReadings(fakeReads, clock::get);
         BlockPos pos = new BlockPos(5, 64, 5);
         // 首次发起询问，回答在途为空。
-        assertTrue(readings.latest(pos, null).isEmpty());
+        assertTrue(readings.latest(pos, null).reply().isEmpty());
         assertEquals(1, askCount[0]);
-        // 下一刻收回第一次回答并在保质期内复用，不重问。
-        assertEquals(101L, Ae2DeviceReadings.readLong(readings.latest(pos, null).orElseThrow(), "frequency").orElse(0L));
+        // 下一刻收回第一次回答并在保质期内复用，不重问，也不带时刻说明。
+        Ae2DeviceReadings.Latest fresh = readings.latest(pos, null);
+        assertEquals(101L, Ae2DeviceReadings.readLong(fresh.reply().orElseThrow(), "frequency").orElse(0L));
+        assertEquals("", fresh.staleness());
         assertEquals(1, askCount[0]);
-        // 超过保质期后重问，并收回新值。
-        clock.addAndGet(Ae2DeviceReadings.FRESH_MILLIS + 100L);
-        assertEquals(101L, Ae2DeviceReadings.readLong(readings.latest(pos, null).orElseThrow(), "frequency").orElse(0L));
+        // 超过保质期后重问，手里还是上一答并写明数据时刻。
+        clock.addAndGet(5_100L);
+        Ae2DeviceReadings.Latest refreshing = readings.latest(pos, null);
+        assertEquals(101L, Ae2DeviceReadings.readLong(refreshing.reply().orElseThrow(), "frequency").orElse(0L));
+        assertTrue(refreshing.staleness().contains("秒前"));
         assertEquals(2, askCount[0]);
-        assertEquals(202L, Ae2DeviceReadings.readLong(readings.latest(pos, null).orElseThrow(), "frequency").orElse(0L));
+        // 下一刻收回新值。
+        assertEquals(202L, Ae2DeviceReadings.readLong(readings.latest(pos, null).reply().orElseThrow(), "frequency").orElse(0L));
     }
 
     private static JsonObject deviceReply(long frequency) {

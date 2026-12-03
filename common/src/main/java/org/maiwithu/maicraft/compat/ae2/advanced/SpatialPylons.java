@@ -84,7 +84,9 @@ public final class SpatialPylons implements Ae2DeviceOps {
         if (level == null) return Optional.empty();
         Optional<Ae2AdvancedReads.SpatialPylonCell> cell = reads.spatialPylon(level, pos);
         if (cell.isEmpty()) return Optional.empty();
-        return Optional.of(composeState(cell.get(), serverReadings.latest(pos, null)));
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        Ae2DeviceReadings.Latest timed = serverReadings.latest(pos, null);
+        return Optional.of(composeState(cell.get(), timed.reply()).withTiming(timed.staleness()));
     }
 
     /** 把空间塔客户端读数与服务端区域统计合成为统一状态（纯函数，便于离线单测）。 */

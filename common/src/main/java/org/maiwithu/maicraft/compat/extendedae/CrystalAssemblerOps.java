@@ -104,7 +104,10 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
         if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到水晶组装器"));
         Optional<ExtendedAeReads.CrystalAssemblerView> found = compat.crystalAssemblerAt(level, at);
         if (found.isEmpty()) return Optional.empty();
-        return Optional.of(buildState(at, found.get(), readings.crystalAssembler(at), readings.latest(at)));
+        // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+        ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+        return Optional.of(buildState(at, found.get(), readings.crystalAssembler(at), timed.reply())
+                .withTiming(timed.staleness()));
     }
 
     /** 纯函数：整合客户端同步态、开窗缓存与服务端权威读数构造水晶组装器状态。 */
@@ -258,7 +261,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
     @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
         return Optional.of(new MachineSettings() {
             @Override public List<MachineSetting> settings(BlockPos at) {
-                return assemblerSettings(readings.crystalAssembler(at), readings.latest(at));
+                return assemblerSettings(readings.crystalAssembler(at), readings.latest(at).reply());
             }
 
             @Override public Optional<Action> change(BlockPos at, String key, String value, Permissions permissions) {
@@ -338,7 +341,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
 
     // 先读服务端权威储罐读数（防止上一轮开窗旧缓存掩盖已消耗完的储罐），无服务端读数时再回落开窗缓存。
     private TankStatus currentTankStatus(BlockPos at) {
-        Optional<JsonObject> reply = readings.latest(at);
+        Optional<JsonObject> reply = readings.latest(at).reply();
         if (reply.isPresent()
                 && (ExtendedAeDeviceReadings.readString(reply.get(), "tank_fluid").isPresent()
                 || ExtendedAeDeviceReadings.readLong(reply.get(), "tank_amount_mb").isPresent())) {

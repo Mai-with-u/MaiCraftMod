@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.LongSupplier;
 
 import com.google.gson.JsonArray;
@@ -15,25 +14,20 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 
-import org.maiwithu.maicraft.game.serverlink.ClientRequest;
+import org.maiwithu.maicraft.compat.ServerNetworkReadings;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
 /**
  * 客户端向服务端只读操作 {@code extendedae.device}（版本 1）询问单格设备权威读数的缓存封装，
- * 同时维护开窗读回的本地菜单缓存。服务端未开放只读操作时安静返回空，不阻塞离线与纯客户端模式。
+ * 同时维护开窗读回的本地菜单缓存。问、收、保质期、失败重问与数据时刻说明交给 {@link ServerNetworkReadings}：
+ * 问话按设备坐标区分，每台设备在短保质期内复用回答。服务端未开放只读操作时安静返回空，不阻塞离线与纯客户端模式。
  */
 public final class ExtendedAeDeviceReadings {
 
     public static final String DEVICE_OPERATION = "extendedae.device";
     public static final int DEVICE_OPERATION_VERSION = 1;
-    /** 服务端设备权威读数的本地保质期（毫秒）。 */
-    static final long FRESH_MILLIS = 5_000L;
 
-    private record Entry(JsonObject reply, long receivedAt, UUID inFlight) {}
-
-    private final ServerReads serverReads;
-    private final LongSupplier clock;
-    private final Map<BlockPos, Entry> remoteCache = new LinkedHashMap<>();
+    private final ServerNetworkReadings<BlockPos> server;
     private final Map<BlockPos, ExtendedAeReads.CrystalAssemblerMenuView> crystalAssemblerCache = new LinkedHashMap<>();
     private final Map<BlockPos, ExtendedAeReads.CircuitCutterMenuView> circuitCutterCache = new LinkedHashMap<>();
     private final Map<BlockPos, ExtendedAeReads.ExInscriberMenuView> exInscriberCache = new LinkedHashMap<>();
@@ -48,35 +42,37 @@ public final class ExtendedAeDeviceReadings {
     }
 
     ExtendedAeDeviceReadings(ServerReads serverReads, LongSupplier clock) {
-        this.serverReads = Objects.requireNonNull(serverReads, "serverReads");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.server = new ServerNetworkReadings<>(DEVICE_OPERATION, Objects.requireNonNull(serverReads, "serverReads"),
+                Objects.requireNonNull(clock, "clock"));
     }
 
     /** 服务端此刻是否协商开放了 extendedae.device 只读操作。 */
     public boolean available() {
-        return serverReads.available(DEVICE_OPERATION);
+        return server.available();
     }
 
-    /** 读取指定格最近一次收到的服务端权威回答；无缓存或过期时在服务端可用前提下异步重问。 */
-    public Optional<JsonObject> latest(BlockPos at) {
-        if (!available() || at == null) return Optional.empty();
-        BlockPos key = at.immutable();
-        long now = clock.getAsLong();
-        Entry current = settle(key, now);
-        boolean needsAsk = current == null
-                || (current.inFlight() == null && now - current.receivedAt() >= FRESH_MILLIS);
-        if (needsAsk) {
-            Optional<UUID> sent = serverReads.ask(DEVICE_OPERATION, requestOf(key));
-            if (sent.isPresent()) {
-                JsonObject previous = current == null ? null : current.reply();
-                long prevTime = current == null ? 0L : current.receivedAt();
-                current = new Entry(previous, prevTime, sent.get());
-                remoteCache.put(key, current);
-            }
-        }
-        if (current == null || current.reply() == null) return Optional.empty();
-        JsonObject reply = current.reply();
-        if (!reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
+    /**
+     * 最近一次服务端权威回答与数据时刻说明：手里有回答就先交着，过期或没答上时在服务端可用前提下异步重问。
+     * reply 只给答上且说这格有设备的回答（found == true），没答上或读不到为空。
+     */
+    public Latest latest(BlockPos at) {
+        if (!available() || at == null) return new Latest(Optional.empty(), "");
+        ServerNetworkReadings.Latest answer = server.latest(at.immutable(), requestOf(at));
+        return new Latest(usable(answer.reply()), answer.staleness());
+    }
+
+    /**
+     * 最近一次服务端回答与它的数据时刻说明。
+     *
+     * @param reply     答上且说这格有设备的回答；没答上、读不到或服务端说这格没有设备为空
+     * @param staleness 这一答不是当拍的时候接在说明后面的那半句（几秒前的、正在重读、正在重问）；当拍的为空字符串
+     */
+    public record Latest(Optional<JsonObject> reply, String staleness) {
+    }
+
+    /** 答上且说这格有设备的回答才算读数；没答上的回答里写的是原因，不冒充读数。 */
+    private static Optional<JsonObject> usable(JsonObject reply) {
+        if (reply == null || !reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
         return Optional.of(reply);
     }
 
@@ -246,23 +242,7 @@ public final class ExtendedAeDeviceReadings {
         return null;
     }
 
-    private Entry settle(BlockPos key, long now) {
-        Entry entry = remoteCache.get(key);
-        if (entry == null || entry.inFlight() == null) return entry;
-        Optional<ClientRequest.Snapshot> snapshot = serverReads.answer(entry.inFlight());
-        if (snapshot.isEmpty()) {
-            Entry cleared = new Entry(entry.reply(), entry.receivedAt(), null);
-            remoteCache.put(key, cleared);
-            return cleared;
-        }
-        ClientRequest.Snapshot state = snapshot.get();
-        if (!state.settled()) return entry;
-        JsonObject reply = state.status() == ClientRequest.Status.SUCCEEDED ? state.result() : entry.reply();
-        Entry settled = new Entry(reply, now, null);
-        remoteCache.put(key, settled);
-        return settled;
-    }
-
+    /** 问服务端要这台设备读数的请求体：报坐标。 */
     private static JsonObject requestOf(BlockPos at) {
         JsonObject req = new JsonObject();
         req.addProperty("x", at.getX());
