@@ -41,7 +41,8 @@ final class TargetReader {
         TargetKind kind = TargetKind.valueOf(kindName.toUpperCase(Locale.ROOT));
         if (accepted != null && !accepted.contains(kind)) {
             check.error(path + ".kind", "这个能力不接受 kind=" + kindName, accepted.isEmpty()
-                    ? "这个能力不需要 target" : String.join(" / ", accepted.stream()
+                    ? "这个能力不需要 target；先 maicraft_lookup(topic=abilities) 查这个能力的参数表，用它实际支持的参数表达意图"
+                    : String.join(" / ", accepted.stream()
                     .map(value -> value.name().toLowerCase(Locale.ROOT)).sorted().toList()));
         }
         return switch (kind) {
