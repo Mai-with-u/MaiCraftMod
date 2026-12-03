@@ -45,11 +45,8 @@ final class CompatMaidSettings implements MaidSettings {
         }
 
         @Override public String name() {
-            try {
-                return maid.name();
-            } catch (ModApiMismatch broken) {
-                return "（读不出名字）";
-            }
+            // 模组停用或对不上时读不出名字：给一句占位说法，不冒充真名。
+            return DegradedAnswer.ask(module, maid::name, UnavailableAnswer.unknown("（读不出名字）"));
         }
 
         @Override public List<String> keys() {
@@ -57,11 +54,9 @@ final class CompatMaidSettings implements MaidSettings {
         }
 
         @Override public Configure configure(List<Setting> settings, Permissions permissions) {
-            try {
-                return new GuardedConfigure(maid.configure(settings, permissions));
-            } catch (ModApiMismatch broken) {
-                return new Broken(broken.getMessage());
-            }
+            // 开始改时对不上：交一个第一刻按不支持收场的动作，已经改成的照样交代。
+            return DegradedAnswer.ask(module, () -> new GuardedConfigure(maid.configure(settings, permissions)),
+                    UnavailableAnswer.unsupported(Broken::new));
         }
     }
 

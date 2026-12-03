@@ -44,43 +44,30 @@ final class CompatTalkTo implements TalkTo {
         }
 
         @Override public String name() {
-            try {
-                return listener.name();
-            } catch (ModApiMismatch broken) {
-                return "（读不出名字）";
-            }
+            // 模组停用或对不上时读不出名字：给一句占位说法，不冒充真名，也不让任务以内部错误收场。
+            return DegradedAnswer.ask(module, listener::name, UnavailableAnswer.unknown("（读不出名字）"));
         }
 
         @Override public int maxLength() {
-            try {
-                return listener.maxLength();
-            } catch (ModApiMismatch broken) {
-                return Integer.MAX_VALUE;
-            }
+            // 停用后本来就说不成话，上限给到最大，不因为一个读不出的数字拦住调用方。
+            return DegradedAnswer.ask(module, listener::maxLength, UnavailableAnswer.constant(Integer.MAX_VALUE));
         }
 
         @Override public Optional<Problem> refusal() {
-            try {
-                return listener.refusal();
-            } catch (ModApiMismatch broken) {
-                return Optional.of(Problem.of(Problem.Kind.UNSUPPORTED, broken.getMessage(), null));
-            }
+            // 停用或对不上都按"不支持"回答，说明带停用原因或对不上的环节。
+            return DegradedAnswer.ask(module, listener::refusal,
+                    UnavailableAnswer.unsupported(why -> Optional.of(Problem.of(Problem.Kind.UNSUPPORTED, why, null))));
         }
 
         @Override public boolean thinking() {
-            try {
-                return listener.thinking();
-            } catch (ModApiMismatch broken) {
-                return false;
-            }
+            // 停用后读不到对方在想什么：答没在想，调用方照常把话说完。
+            return DegradedAnswer.ask(module, listener::thinking, UnavailableAnswer.constant(false));
         }
 
         @Override public Talk talk(String message, int maxSeconds, boolean typewriter, Permissions permissions) {
-            try {
-                return new GuardedTalk(listener.talk(message, maxSeconds, typewriter, permissions));
-            } catch (ModApiMismatch broken) {
-                return new Broken(broken.getMessage());
-            }
+            // 一开口就对不上：交一个第一刻按不支持收场的动作，不往外抛。
+            return DegradedAnswer.ask(module, () -> new GuardedTalk(listener.talk(message, maxSeconds, typewriter, permissions)),
+                    UnavailableAnswer.unsupported(Broken::new));
         }
     }
 

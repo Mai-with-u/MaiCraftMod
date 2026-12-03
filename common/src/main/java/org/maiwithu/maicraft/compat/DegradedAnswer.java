@@ -27,6 +27,16 @@ final class DegradedAnswer {
         }
     }
 
+    /** 读一样东西：停用了或对不上时，交方法转发处声明的那个停用答案。 */
+    static <T> T ask(CompatModule module, Supplier<? extends T> read, UnavailableAnswer<? extends T> whenUnavailable) {
+        if (!module.active()) return whenUnavailable.whenDisabled(module);
+        try {
+            return read.get();
+        } catch (ModApiMismatch broken) {
+            return whenUnavailable.whenMismatched(broken);
+        }
+    }
+
     /** 读一样东西：停用了或对不上时，把原因（停用原因，或对不上的说明）交给调用方拼出自己的回答。 */
     static <T> T ask(CompatModule module, Supplier<? extends T> read, Function<String, ? extends T> whenUnavailable) {
         if (!module.active()) return whenUnavailable.apply(reason(module));

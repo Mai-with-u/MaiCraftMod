@@ -48,19 +48,15 @@ final class CompatGomokuBoards implements GomokuBoards {
         }
 
         @Override public Play move(String move, int maxSeconds, Permissions permissions) {
-            try {
-                return new GuardedPlay(board.move(move, maxSeconds, permissions));
-            } catch (ModApiMismatch broken) {
-                return new Broken(broken.getMessage());
-            }
+            // 落子时对不上：交一个第一刻按不支持收场的动作，已经落下的照样交代。
+            return DegradedAnswer.ask(module, () -> new GuardedPlay(board.move(move, maxSeconds, permissions)),
+                    UnavailableAnswer.unsupported(Broken::new));
         }
 
         @Override public Play reset(Permissions permissions) {
-            try {
-                return new GuardedPlay(board.reset(permissions));
-            } catch (ModApiMismatch broken) {
-                return new Broken(broken.getMessage());
-            }
+            // 重开一局时对不上：同样交第一刻按不支持收场的动作。
+            return DegradedAnswer.ask(module, () -> new GuardedPlay(board.reset(permissions)),
+                    UnavailableAnswer.unsupported(Broken::new));
         }
     }
 
