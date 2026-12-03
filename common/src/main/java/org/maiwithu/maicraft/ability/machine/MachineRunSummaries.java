@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -49,10 +48,9 @@ final class MachineRunSummaries {
                 line.append("读不到（").append(summary.note()).append("）");
                 continue;
             }
-            List<String> readings = new ArrayList<>();
-            summary.readings().forEach((name, value) -> readings.add(name + "=" + value));
+            String readings = summary.readingsAsText();
             if (!readings.isEmpty()) {
-                line.append("（").append(String.join("，", readings)).append("）");
+                line.append("（").append(readings).append("）");
             }
         }
         return line.toString();

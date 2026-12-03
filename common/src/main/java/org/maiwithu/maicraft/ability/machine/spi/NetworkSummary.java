@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.ability.machine.spi;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 
 /**
  * 一张网现在怎样：应力网络给容量、当前应力、成员数、转速；ME 网络给控制器状态、频道用量、能量是否在线、
@@ -24,5 +25,12 @@ public record NetworkSummary(String networkId, boolean readable, Map<String, Obj
     /** 读不到这张网：带上原因。 */
     public static NetworkSummary unreadable(String networkId, String note) {
         return new NetworkSummary(networkId, false, Map.of(), note);
+    }
+
+    /** 把读数拼成"名字=值"逐项文本、项与项用全角逗号隔开；没有读数时返回空串。 */
+    public String readingsAsText() {
+        StringJoiner items = new StringJoiner("，");
+        readings.forEach((name, value) -> items.add(name + "=" + value));
+        return items.toString();
     }
 }

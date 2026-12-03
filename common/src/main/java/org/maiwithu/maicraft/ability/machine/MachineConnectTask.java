@@ -409,9 +409,8 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         if (!summary.readable()) {
             return "；网络读数读不到（" + summary.note() + "）";
         }
-        List<String> readings = new ArrayList<>();
-        summary.readings().forEach((name, value) -> readings.add(name + "=" + value));
-        return readings.isEmpty() ? "" : "；网络：" + String.join("，", readings);
+        String readings = summary.readingsAsText();
+        return readings.isEmpty() ? "" : "；网络：" + readings;
     }
 
     /** 目标机器此刻的读数；没有机器类型认领就按读不到对待，不猜。 */
