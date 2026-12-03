@@ -105,17 +105,15 @@ class LayerRulesTest {
      * <ul>
      *   <li>{@code mcp.view.PictureSightings}：第一人称拍图专属，直接读取客户端相机视角与渲染世界事实。</li>
      *   <li>{@code behavior.menu.ClientOpenScreenReads}：直接读取客户端当前打开的容器界面对象。</li>
-     *   <li>{@code behavior.navigation.cache.LoadedOnlyView}：过渡期 Baritone 路径执行使用的客户端已加载区块视图。</li>
      * </ul>
      */
     private static final List<String> CLIENT_TRANSITION_EXEMPTIONS = List.of(
             ROOT + "mcp.view.PictureSightings",
-            ROOT + "behavior.menu.ClientOpenScreenReads",
-            ROOT + "behavior.navigation.cache.LoadedOnlyView");
+            ROOT + "behavior.menu.ClientOpenScreenReads");
 
     /**
      * 双端共享公共层（kernel、mcp、ability、behavior）禁止直接依赖 Minecraft 客户端包，
-     * 保证后续新增能力与玩家行为默认兼容客户端模式与纯服务端模式；仅过渡期 Baritone 胶水包与上述三处强客户端既有类例外。
+     * 保证后续新增能力与玩家行为默认兼容客户端模式与纯服务端模式；仅过渡期 Baritone 胶水包与上述两处强客户端既有类例外。
      */
     @ArchTest
     static final ArchRule sharedLayersDoNotDependOnMinecraftClient = noClasses()
