@@ -21,7 +21,7 @@ class AskLedgerTest {
     private static final long FRESH_MILLIS = 5_000;
     private static final int MAX_RETRIES = 2;
 
-    private final AskLedger ledger = new AskLedger();
+    private final AskLedger<String> ledger = new AskLedger<>();
 
     @Test
     void 没答案时要问_问出去后到收回答前不再重复问() {

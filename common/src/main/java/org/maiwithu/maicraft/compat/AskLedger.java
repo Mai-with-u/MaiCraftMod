@@ -11,74 +11,77 @@ import com.google.gson.JsonObject;
 import org.maiwithu.maicraft.game.serverlink.ClientRequest;
 
 /**
- * 一张网的问话账：哪些网问出去还没收回答、最近一次收到的回答与时刻、连续几次没答上。
+ * 一个读取键的问话账：哪些键问出去还没收回答、最近一次收到的回答与时刻、连续几次没答上。
+ * 键由使用方定：整网读数按网编号，单格设备读数按设备坐标。
  * 只记账与下判断，不碰游戏：要不要再问、读数在不在路上，都从这里出，离线可测。
  *
  * <p>判定口径：手里留着上一轮的旧答案不算"已经答了"——只要这一轮的问话还没收回，读数就还在路上，
  * 交付方要等本轮答案到账，不能拿旧答案交差；一答没答上（请求被会话轮换退场、被拒）也不能当现状缓存，
  * 到点就重问。
+ *
+ * @param <K> 读取键：一次问话按它区分，同一个键同时只有一问在路上
  */
-final class AskLedger {
+final class AskLedger<K> {
 
     /** 最近一次收到的回答与收到时刻；failed 表示这一问没答上，回答里写的是原因。 */
     record Answer(JsonObject reply, long at, boolean failed) {
     }
 
-    /** 问出去还没收回答的网 → 请求编号。 */
-    private final Map<String, UUID> asking = new LinkedHashMap<>();
-    /** 网 → 最近一次回答。 */
-    private final Map<String, Answer> answers = new LinkedHashMap<>();
-    /** 网 → 这一轮问话已经重问过的次数；答上了就清零。 */
-    private final Map<String, Integer> retries = new LinkedHashMap<>();
+    /** 问出去还没收回答的键 → 请求编号。 */
+    private final Map<K, UUID> asking = new LinkedHashMap<>();
+    /** 键 → 最近一次回答。 */
+    private final Map<K, Answer> answers = new LinkedHashMap<>();
+    /** 键 → 这一轮问话已经重问过的次数；答上了就清零。 */
+    private final Map<K, Integer> retries = new LinkedHashMap<>();
 
-    /** 这一网此刻有没有没收回的问话。 */
-    boolean pending(String networkId) {
-        return asking.containsKey(networkId);
+    /** 这个键此刻有没有没收回的问话。 */
+    boolean pending(K key) {
+        return asking.containsKey(key);
     }
 
-    /** 这一网还没收回回答时的请求编号；没有给空。 */
-    UUID inFlight(String networkId) {
-        return asking.get(networkId);
+    /** 这个键还没收回回答时的请求编号；没有给空。 */
+    UUID inFlight(K key) {
+        return asking.get(key);
     }
 
-    /** 这一网最近一次收到的回答；从来没答上过给空。 */
-    Answer answer(String networkId) {
-        return answers.get(networkId);
+    /** 这个键最近一次收到的回答；从来没答上过给空。 */
+    Answer answer(K key) {
+        return answers.get(key);
     }
 
-    /** 这一网现在要不要问：手里没有答、上一答没答上、或答的时刻过了保质期；正在问的不重复问。 */
-    boolean needsAsk(String networkId, long now, long freshMillis) {
-        if (asking.containsKey(networkId)) return false;
-        Answer answer = answers.get(networkId);
+    /** 这个键现在要不要问：手里没有答、上一答没答上、或答的时刻过了保质期；正在问的不重复问。 */
+    boolean needsAsk(K key, long now, long freshMillis) {
+        if (asking.containsKey(key)) return false;
+        Answer answer = answers.get(key);
         return answer == null || answer.failed() || now - answer.at() > freshMillis;
     }
 
     /** 记下问出去的请求；没问成（拿不到请求编号）不记，下次还按"要问"判。 */
-    void asked(String networkId, Optional<UUID> request) {
-        request.ifPresent(id -> asking.put(networkId, id));
+    void asked(K key, Optional<UUID> request) {
+        request.ifPresent(id -> asking.put(key, id));
     }
 
     /**
      * 收回答：问话的请求结算了（答了、被拒、退场）就记下来并腾出问话位。
      * 没答上且重问次数没到上限时不算完——返回 true 让读端马上重问，没答上的原因照留作交代。
      */
-    boolean settled(String networkId, Optional<ClientRequest.Snapshot> snapshot, long now, int maxRetries) {
-        UUID request = asking.get(networkId);
+    boolean settled(K key, Optional<ClientRequest.Snapshot> snapshot, long now, int maxRetries) {
+        UUID request = asking.get(key);
         if (request == null) return false;
         if (snapshot.isPresent() && !snapshot.get().settled()) return false;
-        asking.remove(networkId);
+        asking.remove(key);
         boolean failed = snapshot.isEmpty() || snapshot.get().status() != ClientRequest.Status.SUCCEEDED;
-        answers.put(networkId, new Answer(replyOf(snapshot), now, failed));
+        answers.put(key, new Answer(replyOf(snapshot), now, failed));
         if (!failed) {
-            retries.remove(networkId);
+            retries.remove(key);
             return false;
         }
-        int tried = retries.getOrDefault(networkId, 0);
+        int tried = retries.getOrDefault(key, 0);
         if (tried >= maxRetries) {
-            retries.remove(networkId);
+            retries.remove(key);
             return false;
         }
-        retries.put(networkId, tried + 1);
+        retries.put(key, tried + 1);
         return true;
     }
 

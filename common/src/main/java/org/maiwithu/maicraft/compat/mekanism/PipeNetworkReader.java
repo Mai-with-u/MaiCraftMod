@@ -50,8 +50,8 @@ final class PipeNetworkReader implements NetworkReader {
     private final NetworkKind kind;
     private final MekanismCompat compat;
     private final PlayerServices services;
-    /** 向服务端要这种管网的存量：问、收、没答上重问、标明数据时刻。 */
-    private final ServerNetworkReadings server;
+    /** 向服务端要这种管网的存量：问、收、没答上重问、标明数据时刻；问话按网编号区分。 */
+    private final ServerNetworkReadings<String> server;
 
     PipeNetworkReader(String medium, MekanismCompat compat, PlayerServices services) {
         this(medium, compat, services, System::currentTimeMillis);
@@ -63,7 +63,7 @@ final class PipeNetworkReader implements NetworkReader {
         this.kind = kindOf(medium);
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
-        this.server = new ServerNetworkReadings(MekanismCompat.NETWORK_OPERATION, services.serverReads(), now);
+        this.server = new ServerNetworkReadings<>(MekanismCompat.NETWORK_OPERATION, services.serverReads(), now);
     }
 
     static NetworkKind kindOf(String medium) {
@@ -127,7 +127,7 @@ final class PipeNetworkReader implements NetworkReader {
             return new NetworkSummary(networkId, true, counted, "读不到存量：服务器没装 MaiCraft 的通用机械读数（或所有者关了），"
                     + "网里存着多少电、多少流体客户端看不到，这里只数得出几段管道、连着几台机器");
         }
-        ServerNetworkReadings.Latest latest = server.latest(networkId, at);
+        ServerNetworkReadings.Latest latest = server.latest(networkId, requestOf(at));
         if (latest.reply() == null) {
             return new NetworkSummary(networkId, true, counted, "存量正在向服务端要，稍后再看；这里先给客户端数出的几段管道、连着几台机器");
         }
@@ -144,6 +144,15 @@ final class PipeNetworkReader implements NetworkReader {
             if (pipeAt.apply(cell).isPresent()) return cell;
         }
         return least;
+    }
+
+    /** 问服务端要这张管网存量的请求体：报代表格坐标，服务端按它找到这张网。 */
+    private static JsonObject requestOf(BlockPos at) {
+        JsonObject body = new JsonObject();
+        body.addProperty("x", at.getX());
+        body.addProperty("y", at.getY());
+        body.addProperty("z", at.getZ());
+        return body;
     }
 
     @Override public Optional<LineMaterials> lineMaterials() {

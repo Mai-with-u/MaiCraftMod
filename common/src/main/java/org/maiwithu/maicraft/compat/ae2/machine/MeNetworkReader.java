@@ -47,8 +47,8 @@ public final class MeNetworkReader implements NetworkReader {
     private long componentsAt;
     /** 每张网的代表格：问服务端时报这一格。 */
     private final Map<String, BlockPos> representative = new LinkedHashMap<>();
-    /** 向服务端要整网读数：问、收、没答上重问、标明数据时刻。 */
-    private final ServerNetworkReadings server;
+    /** 向服务端要整网读数：问、收、没答上重问、标明数据时刻；问话按网编号区分。 */
+    private final ServerNetworkReadings<String> server;
 
     public MeNetworkReader(Ae2Compat compat, PlayerServices services) {
         this(compat, services, System::currentTimeMillis);
@@ -58,7 +58,7 @@ public final class MeNetworkReader implements NetworkReader {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.now = Objects.requireNonNull(now, "now");
-        this.server = new ServerNetworkReadings(Ae2Compat.NETWORK_OPERATION, services.serverReads(), now);
+        this.server = new ServerNetworkReadings<>(Ae2Compat.NETWORK_OPERATION, services.serverReads(), now);
     }
 
     @Override public NetworkKind kind() {
@@ -92,7 +92,7 @@ public final class MeNetworkReader implements NetworkReader {
             return new NetworkSummary(networkId, false, seen,
                     "读不到：服务器没装 MaiCraft 的 AE2 读数（或所有者关了），只给看得见的");
         }
-        ServerNetworkReadings.Latest latest = server.latest(networkId, at);
+        ServerNetworkReadings.Latest latest = server.latest(networkId, requestOf(at));
         if (latest.reply() == null) {
             return new NetworkSummary(networkId, false, seen, "正在向服务端要这张网的读数，稍后再看");
         }
@@ -132,6 +132,15 @@ public final class MeNetworkReader implements NetworkReader {
     /** 登记代表格：实机里 membership() 第一次认出这张网的设备时记；离线测试也经它登记。 */
     void seen(String networkId, BlockPos at) {
         representative.put(networkId, at.immutable());
+    }
+
+    /** 问服务端要这张网读数的请求体：报代表格坐标，服务端按它找到这张网。 */
+    private static JsonObject requestOf(BlockPos at) {
+        JsonObject body = new JsonObject();
+        body.addProperty("x", at.getX());
+        body.addProperty("y", at.getY());
+        body.addProperty("z", at.getZ());
+        return body;
     }
 
     private Level level() {
