@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.mcp.view;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.maiwithu.maicraft.game.picture.CameraPicture;
+import org.maiwithu.maicraft.game.picture.PictureFraming;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -187,8 +188,9 @@ public final class PictureView {
         double dy = box.centerY() - picture.cameraY();
         double dz = box.centerZ() - picture.cameraZ();
         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // 观察(observe) 只报"要退几格"，至少说一格、不设上限；拍照构图才限 12 格。
         return PictureFraming.stepBackBlocks(box.halfWidth(), box.halfHeight(), distance, picture.tanHalfWidth(),
-                picture.tanHalfHeight());
+                picture.tanHalfHeight(), 1, Integer.MAX_VALUE);
     }
 
     // 要看的那样东西在图上占的方块：外框角落里在镜头前面的那些围起来，裁到画面里。

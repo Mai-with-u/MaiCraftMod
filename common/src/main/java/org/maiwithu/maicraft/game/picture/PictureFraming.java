@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.mcp.view;
-
-import org.maiwithu.maicraft.game.picture.CameraPicture;
+package org.maiwithu.maicraft.game.picture;
 
 import java.util.List;
 import java.util.Locale;
@@ -15,7 +13,7 @@ import java.util.Locale;
 public final class PictureFraming {
 
     /** 算"退几格能装下"时留的边：装下以后四周还留一点空，不贴着画面边。 */
-    static final double MARGIN = 1.15;
+    public static final double MARGIN = 1.15;
 
     private PictureFraming() {}
 
@@ -68,14 +66,20 @@ public final class PictureFraming {
     /**
      * 按此刻的视野往后退约几格能整个装下。
      *
+     * <p>退步数夹紧到 {@code [minBlocks, maxBlocks]}：拍照构图单次最多退 12 格（0..12），
+     * 观察(observe) 报给模型的"要退几格"至少说一格、不设上限（1..无限）。
+     *
      * @param halfWidth    外框横着的一半（格），按水平对角线的一半算，哪个方向看都装得下
      * @param halfHeight   外框竖着的一半（格）
      * @param distance     镜头到外框中心多远（格）
      * @param tanHalfWidth 画面左右一半视野的正切
+     * @param minBlocks    退步数下限（格）
+     * @param maxBlocks    退步数上限（格）
      */
     public static int stepBackBlocks(double halfWidth, double halfHeight, double distance, double tanHalfWidth,
-                                     double tanHalfHeight) {
+                                     double tanHalfHeight, int minBlocks, int maxBlocks) {
         double needed = Math.max(halfWidth / tanHalfWidth, halfHeight / tanHalfHeight) * MARGIN + halfWidth;
-        return (int) Math.max(1, Math.ceil(needed - distance));
+        int stepBack = (int) Math.ceil(needed - distance);
+        return Math.max(minBlocks, Math.min(maxBlocks, stepBack));
     }
 }

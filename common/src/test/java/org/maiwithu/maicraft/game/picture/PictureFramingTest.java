@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.mcp.view;
+package org.maiwithu.maicraft.game.picture;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.game.picture.CameraPicture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,8 +58,8 @@ class PictureFramingTest {
         double tanHeight = Math.tan(Math.toRadians(35));
         double tanWidth = tanHeight * W / H;
         // 二十格宽、十格高的房子，镜头在中心前五格：要退到约二十多格外。
-        int back = PictureFraming.stepBackBlocks(10, 5, 5, tanWidth, tanHeight);
+        int back = PictureFraming.stepBackBlocks(10, 5, 5, tanWidth, tanHeight, 1, Integer.MAX_VALUE);
         assertTrue(back > 10 && back < 30, "退 " + back + " 格");
-        assertEquals(1, PictureFraming.stepBackBlocks(0.5, 0.5, 50, tanWidth, tanHeight), "本来就装得下也至少说一格");
+        assertEquals(1, PictureFraming.stepBackBlocks(0.5, 0.5, 50, tanWidth, tanHeight, 1, Integer.MAX_VALUE), "本来就装得下也至少说一格");
     }
 }
