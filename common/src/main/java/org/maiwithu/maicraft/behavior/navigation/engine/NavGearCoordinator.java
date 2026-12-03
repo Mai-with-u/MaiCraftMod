@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
+import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGearSelector;
 import org.maiwithu.maicraft.behavior.navigation.spi.StowBeforeWalking;
 import org.maiwithu.maicraft.game.menu.MenuActions;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -62,22 +63,6 @@ final class NavGearCoordinator {
         this.onGroundCheck = onGroundCheck == null ? NavGearCoordinator::playerOnGround : onGroundCheck;
     }
 
-    /** 遍历已登记的飞升装备，取一次可飞升格数最多的可达能力；都不可用时返回空。 */
-    Optional<FlyUpGear.Reach> bestFlyUpReach(PlayerContext context) {
-        if (context == null) return Optional.empty();
-        List<FlyUpGear> gears = flyUpGears.get();
-        if (gears == null || gears.isEmpty()) return Optional.empty();
-        Optional<FlyUpGear.Reach> best = Optional.empty();
-        for (FlyUpGear gear : gears) {
-            if (gear == null) continue;
-            Optional<FlyUpGear.Reach> reach = gear.reach(context);
-            if (reach.isPresent() && (best.isEmpty() || reach.get().maxBlocks() > best.get().maxBlocks())) {
-                best = reach;
-            }
-        }
-        return best;
-    }
-
     /** 当前是否已有任意飞升装备开好就绪、按跳即可向上飞升。 */
     boolean flyUpReady(PlayerContext context) {
         if (context == null) return false;
@@ -124,7 +109,7 @@ final class NavGearCoordinator {
         if (current == null) {
             forFlyUp = onGroundCheck.test(context) && currentIsFlyUp;
             current = forFlyUp
-                    ? prepareFlyUp(context).orElse(null)
+                    ? FlyUpGearSelector.prepareBest(flyUpGears.get(), context).orElse(null)
                     : (currentIsFlyUp || nextIsFlyUp) ? null : stowBeforeWalking(context).orElse(null);
             if (current == null) return State.FREE;
             problem = null;
@@ -159,26 +144,6 @@ final class NavGearCoordinator {
             LOG.info("[maicraft-path] 开着的界面关不掉，照常走：{}", stuck.getMessage());
             return false;
         }
-    }
-
-    private Optional<Action> prepareFlyUp(PlayerContext context) {
-        List<FlyUpGear> gears = flyUpGears.get();
-        if (gears == null || gears.isEmpty()) return Optional.empty();
-        // 已有装备开好就绪时不再重复拉起开关动作。
-        for (FlyUpGear gear : gears) {
-            if (gear != null && gear.ready(context)) return Optional.empty();
-        }
-        FlyUpGear chosen = null;
-        int maxBlocks = Integer.MIN_VALUE;
-        for (FlyUpGear gear : gears) {
-            if (gear == null) continue;
-            Optional<FlyUpGear.Reach> reach = gear.reach(context);
-            if (reach.isPresent() && reach.get().maxBlocks() > maxBlocks) {
-                maxBlocks = reach.get().maxBlocks();
-                chosen = gear;
-            }
-        }
-        return chosen == null ? Optional.empty() : Optional.ofNullable(chosen.prepare(context));
     }
 
     private Optional<Action> stowBeforeWalking(PlayerContext context) {

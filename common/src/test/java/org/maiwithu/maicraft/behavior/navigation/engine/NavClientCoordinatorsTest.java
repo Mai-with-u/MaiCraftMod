@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.landing.CatchesFall;
 import org.maiwithu.maicraft.behavior.landing.spi.FallBrake;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
+import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGearSelector;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
 import org.maiwithu.maicraft.behavior.navigation.spi.StowBeforeWalking;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
@@ -277,7 +278,8 @@ class NavClientCoordinatorsTest {
         StubContext context = new StubContext(input, null, () -> 20L);
         NavGearCoordinator gear = new NavGearCoordinator(() -> List.of(lowGear, highGear), List::of, ctx -> true);
 
-        assertEquals(Optional.of(new FlyUpGear.Reach(18, 1.5)), gear.bestFlyUpReach(context));
+        assertEquals(Optional.of(new FlyUpGear.Reach(18, 1.5)),
+                FlyUpGearSelector.bestReach(List.of(lowGear, highGear), context));
         assertFalse(gear.flyUpReady(context));
         assertFalse(gear.activeGearBusy());
 

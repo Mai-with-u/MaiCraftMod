@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.debug.NavigationPathSnapshot;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
+import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGearSelector;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.navigation.spi.StowBeforeWalking;
 import org.maiwithu.maicraft.behavior.permission.Protection;
@@ -297,20 +298,9 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
 
     /** 探测当前最优喷气背包飞升能力，供离线单测与实时传感器共用。 */
     NavPlanRequest.FlyUpCapability probeFlyUpCapability(PlayerContext context) {
-        if (context == null) return NavPlanRequest.FlyUpCapability.NONE;
-        List<FlyUpGear> gears = flyUps.get();
-        if (gears == null || gears.isEmpty()) return NavPlanRequest.FlyUpCapability.NONE;
-        FlyUpGear.Reach best = null;
-        for (FlyUpGear gear : gears) {
-            if (gear == null) continue;
-            Optional<FlyUpGear.Reach> reach = gear.reach(context);
-            if (reach.isPresent() && (best == null || reach.get().maxBlocks() > best.maxBlocks())) {
-                best = reach.get();
-            }
-        }
-        return best == null
-                ? NavPlanRequest.FlyUpCapability.NONE
-                : new NavPlanRequest.FlyUpCapability(best.maxBlocks(), best.ticksPerBlock());
+        return FlyUpGearSelector.bestReach(flyUps.get(), context)
+                .map(reach -> new NavPlanRequest.FlyUpCapability(reach.maxBlocks(), reach.ticksPerBlock()))
+                .orElse(NavPlanRequest.FlyUpCapability.NONE);
     }
 
     /** 只读探测当前是否具备可用的高空空中刹车装备。 */
