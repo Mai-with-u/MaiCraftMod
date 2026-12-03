@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.kernel.knowledge.KnowledgeSource;
  * 联动模组交来的知识来源，登记表给它包的一层：模组停用后目录为空、读不到正文、状态写明停用原因；
  * 来源自己碰到模组接口对不上也按同样方式回答，查资料不会因为一个模组装错版本而整体报错。
  */
-public final class CompatKnowledgeSource implements KnowledgeSource {
+final class CompatKnowledgeSource implements KnowledgeSource {
 
     private final CompatModule module;
     private final KnowledgeSource source;

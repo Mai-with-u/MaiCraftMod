@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
  * 联动模组交来的界面布局证明，登记表给它包的一层：模组停用后一律回答证明不了并写明原因，
  * 判定时碰到模组接口对不上也在这里收住——界面一格都不点，按不支持结束，不让它变成内部错误。
  */
-public final class CompatMenuLayoutProof implements MenuLayoutProof {
+final class CompatMenuLayoutProof implements MenuLayoutProof {
 
     private final CompatModule module;
     private final MenuLayoutProof proof;

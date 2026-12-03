@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
  * 联动模组交来的放置规则，登记表给它包的一层：模组停用后什么都不答（施工按原版默认放），
  * 碰到模组接口对不上也在这里收住，同样当作不答。
  */
-public final class CompatPlacementRules implements PlacementRules {
+final class CompatPlacementRules implements PlacementRules {
 
     private final CompatModule module;
     private final PlacementRules rules;

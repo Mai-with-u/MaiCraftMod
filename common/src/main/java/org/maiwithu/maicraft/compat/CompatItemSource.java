@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 开始执行时交回空让引擎换路；来源自己在问价、动手时碰到模组接口对不上，也在这里收住，
  * 不让它变成整个拿东西任务的内部错误。
  */
-public final class CompatItemSource implements ItemSource {
+final class CompatItemSource implements ItemSource {
 
     private final CompatModule module;
     private final ItemSource source;

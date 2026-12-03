@@ -34,7 +34,6 @@ import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.PageSwaps;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.compat.CompatMenuLayoutProof;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
@@ -462,7 +461,10 @@ class Ae2CraftPageSwapFlowTest {
         CompatModule module = new CompatModule("ae2", "应用能源2") {
             @Override public void contribute(CompatRegistry registry) {}
         };
-        return new MenuLayouts(List.of(new CompatMenuLayoutProof(module, new Ae2TerminalLayout())));
+        // 布局证明走真实的登记路径：经登记表包装后取回，与启动时组装出的形态一致。
+        CompatRegistry registry = CompatRegistry.empty();
+        registry.menuLayout(module, new Ae2TerminalLayout());
+        return registry.menuLayouts();
     }
 
     /**

@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  * 联动模组交来的网络存储，登记表给它包的一层：模组停用后不算能存，交出的动作同样包一层，
  * 推进到一半停用按不支持收场；碰到模组接口对不上也在这里收住。
  */
-public final class CompatNetworkStorage implements NetworkStorage {
+final class CompatNetworkStorage implements NetworkStorage {
 
     private final CompatModule module;
     private final NetworkStorage storage;

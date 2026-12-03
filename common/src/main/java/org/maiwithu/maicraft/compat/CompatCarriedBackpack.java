@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  * 联动模组交来的随身背包，登记表给它包的一层：模组停用后空槽答 0、存放交回空、观察列表为空；
  * 交出的存放动作同样包一层，推进中途碰到模组接口对不上也在这里收住，不让 LinkageError 炸掉任务。
  */
-public final class CompatCarriedBackpack implements CarriedBackpack {
+final class CompatCarriedBackpack implements CarriedBackpack {
 
     private final CompatModule module;
     private final CarriedBackpack backpack;

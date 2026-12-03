@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 开出来的连锁键也包一层，挖到一半模组停用或接口对不上时答"不连锁、只挖这一格""键已松开"，
  * 让挖掘照常收尾，不变成任务的内部错误。
  */
-public final class CompatBreakAccelerator implements BreakAccelerator {
+final class CompatBreakAccelerator implements BreakAccelerator {
 
     private final CompatModule module;
     private final BreakAccelerator accelerator;

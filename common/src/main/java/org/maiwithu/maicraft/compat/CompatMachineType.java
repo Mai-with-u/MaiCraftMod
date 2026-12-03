@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.ability.machine.spi.NetworkLoad;
  * <p>机器类型自己报的几条本事（投料取货、设置项、安装段、部件）也各自包一层；
  * 里面没有的本事照样给空，机器能力看不出来源是不是联动。
  */
-public final class CompatMachineType implements MachineType {
+final class CompatMachineType implements MachineType {
 
     private final CompatModule module;
     private final MachineType type;

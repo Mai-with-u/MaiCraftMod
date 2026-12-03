@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.ability.quest.spi.QuestView;
  * 联动模组交来的任务书操作，登记表给它包的一层：模组停用后任务书如实说用不了并写明原因，条目一律读不到，
  * 发送一律答"没发出去"；读写时碰到模组接口对不上也在这里收住，quest 能力按"不支持"如实结束。
  */
-public final class CompatQuestBookOperations implements QuestBookOperations {
+final class CompatQuestBookOperations implements QuestBookOperations {
 
     private final CompatModule module;
     private final QuestBookOperations operations;

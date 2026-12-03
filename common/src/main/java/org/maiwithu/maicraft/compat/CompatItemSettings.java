@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 联动模组交来的物品设置，登记表给它包的一层：模组停用后不认任何物品，交出的动作同样包一层，
  * 推进到一半停用按不支持收场；碰到模组接口对不上也在这里收住。
  */
-public final class CompatItemSettings implements ItemSettings {
+final class CompatItemSettings implements ItemSettings {
 
     private final CompatModule module;
     private final ItemSettings settings;

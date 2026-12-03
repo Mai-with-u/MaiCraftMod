@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 联动模组交来的出行方式，登记表给它包的一层：模组停用后问报价如实答"这里用不了"，行程照常比别的方式；
  * 碰到模组接口对不上也在这里收住。跑起来的一段同样包一层，推进到一半停用按不支持收场，人停在哪就从哪接着规划。
  */
-public final class CompatTravelMode implements TravelMode {
+final class CompatTravelMode implements TravelMode {
 
     private final CompatModule module;
     private final TravelMode mode;

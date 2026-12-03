@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.survival.defense.spi.RangedWeapon;
  * 联动模组交来的远程武器，登记表给它包的一层：模组停用后什么都不认（战斗只用弓弩），
  * 碰到模组接口对不上也在这里收住，同样当作不认。
  */
-public final class CompatRangedWeapon implements RangedWeapon {
+final class CompatRangedWeapon implements RangedWeapon {
 
     private final CompatModule module;
     private final RangedWeapon weapon;

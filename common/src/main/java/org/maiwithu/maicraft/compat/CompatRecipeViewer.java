@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
  * 联动模组交来的配方查看器，登记表给它包的一层：模组停用后回答"用不了"并写明原因，配方查询就去问下一个查看器；
  * 读的时候碰到模组接口对不上，联动入口已经把它转成 ModApiMismatch 并停用模组，配方查询记一句原因换下一个。
  */
-public final class CompatRecipeViewer implements RecipeViewer {
+final class CompatRecipeViewer implements RecipeViewer {
 
     private final CompatModule module;
     private final RecipeViewer viewer;
