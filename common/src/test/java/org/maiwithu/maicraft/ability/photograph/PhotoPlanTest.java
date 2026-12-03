@@ -14,6 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.perception.looking.Aim;
 import org.maiwithu.maicraft.game.picture.CameraPerspective;
 import org.maiwithu.maicraft.game.picture.CameraPicture;
+import org.maiwithu.maicraft.game.picture.PictureFraming;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 拍照构图与视角规则纯函数测试：覆盖载具视角选择与降级、语义俯仰与方位偏航、后退距离上限与入画评价。
@@ -94,5 +98,49 @@ class PhotoPlanTest {
         assertEquals("hidden", PhotoPlan.evaluateFramed(picture, inFront, false));
         assertEquals("whole", PhotoPlan.evaluateFramed(picture, inFront, true));
         assertEquals("outside", PhotoPlan.evaluateFramed(picture, behind, true));
+    }
+
+    /** 拍照与观察两侧用同一个场景问同一个问题：取景结论逐档一致；退步数同一公式，只差各自的夹紧参数。 */
+    @Test
+    void photoAndObserveAnswerAlikeOnSameScene() {
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70.0), 16f / 9f, 0.05f, 100f);
+        CameraPicture picture = new CameraPicture(160, 90, new int[160 * 90], 0, 65, 0,
+                new Quaternionf(), projection, true, false);
+        PhotoTarget.Bounds whole = new PhotoTarget.Bounds(-0.5, 64.5, -6.0, 0.5, 65.5, -5.0);
+        PhotoTarget.Bounds partly = new PhotoTarget.Bounds(-4.0, 63.0, -3.0, 4.0, 68.0, -1.0);
+        PhotoTarget.Bounds outside = new PhotoTarget.Bounds(-0.5, 64.5, 5.0, 0.5, 65.5, 6.0);
+
+        // 观察侧的算法作为参照：同一场景的角点投影进共享判断，拍照侧结论必须逐档答同样的词。
+        for (PhotoTarget.Bounds bounds : List.of(whole, partly, outside)) {
+            String sharedAnswer = PictureFraming.framed(projectedCorners(picture, bounds),
+                    picture.width(), picture.height(), true).wireName();
+            assertEquals(sharedAnswer, PhotoPlan.evaluateFramed(picture, bounds, true), "同一场景结论应一致");
+        }
+        String hiddenAnswer = PictureFraming.framed(projectedCorners(picture, whole),
+                picture.width(), picture.height(), false).wireName();
+        assertEquals(hiddenAnswer, PhotoPlan.evaluateFramed(picture, whole, false));
+
+        // 退步数同一公式：拍照侧的答案等于共享公式按 0..12 夹紧的结果，不会跑到别的数。
+        double tanWidth = picture.tanHalfWidth();
+        double tanHeight = picture.tanHalfHeight();
+        assertEquals(PhotoPlan.stepBackBlocks(whole, 5.0, tanWidth, tanHeight),
+                PictureFraming.stepBackBlocks(whole.halfWidth(), whole.halfHeight(), 5.0, tanWidth, tanHeight,
+                        0, PhotoPlan.MAX_STEP_BACK_BLOCKS));
+        // 两侧参数差异保留：同一个场景，拍照最多退 12 格，观察至少报一格、不设上限。
+        PhotoTarget.Bounds huge = new PhotoTarget.Bounds(-50.0, 40.0, -50.0, 50.0, 90.0, 50.0);
+        assertEquals(PhotoPlan.MAX_STEP_BACK_BLOCKS, PhotoPlan.stepBackBlocks(huge, 5.0, tanWidth, tanHeight));
+        assertTrue(PictureFraming.stepBackBlocks(huge.halfWidth(), huge.halfHeight(), 5.0, tanWidth, tanHeight,
+                1, Integer.MAX_VALUE) > PhotoPlan.MAX_STEP_BACK_BLOCKS);
+        assertEquals(1, PictureFraming.stepBackBlocks(whole.halfWidth(), whole.halfHeight(), 500.0,
+                tanWidth, tanHeight, 1, Integer.MAX_VALUE));
+        assertEquals(0, PhotoPlan.stepBackBlocks(whole, 500.0, tanWidth, tanHeight));
+    }
+
+    private static List<CameraPicture.Projected> projectedCorners(CameraPicture picture, PhotoTarget.Bounds bounds) {
+        List<CameraPicture.Projected> projected = new ArrayList<>();
+        for (double[] corner : bounds.corners()) {
+            projected.add(picture.project(corner[0], corner[1], corner[2]));
+        }
+        return projected;
     }
 }

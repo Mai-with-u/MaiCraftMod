@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.photograph;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.perception.looking.Aim;
 import org.maiwithu.maicraft.game.picture.CameraPerspective;
 import org.maiwithu.maicraft.game.picture.CameraPicture;
+import org.maiwithu.maicraft.game.picture.PictureFraming;
 
 /**
  * 拍照构图与视角选择的纯函数规则：把自然语义参数（视角档位、构图方式、俯仰、方位）换成具体的镜头决策、
@@ -20,8 +22,6 @@ public final class PhotoPlan {
 
     /** 自动后退构图单次最多挪动的水平距离上限（格），防止为了拍巨型建筑一路跑丢。 */
     public static final int MAX_STEP_BACK_BLOCKS = 12;
-    /** 取景留边系数：让主体四周在画面中留有自然呼吸空间。 */
-    static final double FRAME_MARGIN = 1.15;
     /** 估算走位距离时使用的标准默认视场（约 70° 竖直 FOV，16:9 宽屏）半视场正切。 */
     static final double DEFAULT_TAN_HALF_HEIGHT = 0.70;
     static final double DEFAULT_TAN_HALF_WIDTH = 1.24;
@@ -262,17 +262,17 @@ public final class PhotoPlan {
 
     /**
      * 计算为了把主体完整装进画面还需向后退多少格（夹紧到 {@code 0..MAX_STEP_BACK_BLOCKS}）。
+     *
+     * <p>与 observe(picture) 的"要退几格"用同一份公式，只差夹紧参数：构图单次最多退 12 格，
+     * 退不动时允许原地拍（0 格起）。
      */
     public static int stepBackBlocks(
             PhotoTarget.Bounds bounds,
             double distance,
             double tanHalfWidth,
             double tanHalfHeight) {
-        double needed = Math.max(bounds.halfWidth() / tanHalfWidth, bounds.halfHeight() / tanHalfHeight) * FRAME_MARGIN
-                + bounds.halfWidth();
-        int stepBack = (int) Math.ceil(needed - distance);
-        if (stepBack <= 0) return 0;
-        return Math.min(MAX_STEP_BACK_BLOCKS, stepBack);
+        return PictureFraming.stepBackBlocks(bounds.halfWidth(), bounds.halfHeight(), distance,
+                tanHalfWidth, tanHalfHeight, 0, MAX_STEP_BACK_BLOCKS);
     }
 
     /**
@@ -312,7 +312,7 @@ public final class PhotoPlan {
             targetDist = CLOSE_DISTANCE;
         } else {
             double needed = Math.max(box.halfWidth() / DEFAULT_TAN_HALF_WIDTH,
-                    box.halfHeight() / DEFAULT_TAN_HALF_HEIGHT) * FRAME_MARGIN + box.halfWidth();
+                    box.halfHeight() / DEFAULT_TAN_HALF_HEIGHT) * PictureFraming.MARGIN + box.halfWidth();
             needed = Math.max(needed, 4.0);
             if (horiz >= needed - 0.5 && side == null) return null;
             targetDist = needed;
@@ -331,33 +331,18 @@ public final class PhotoPlan {
         return new BlockPos((int) Math.floor(goalX), (int) Math.floor(playerY), (int) Math.floor(goalZ));
     }
 
-    /** 评估刚拍下的画面中主体的入画情况：whole / partly / hidden / outside。 */
+    /**
+     * 评估刚拍下的画面中主体的入画情况：whole / partly / hidden / outside。
+     *
+     * <p>判断本身与 observe(picture) 的取景共用一份，这里只把外框角点投影后取结论、转成 wire 名。
+     */
     public static String evaluateFramed(CameraPicture picture, PhotoTarget.Bounds bounds, boolean visible) {
         if (picture == null || bounds == null) return null;
-        if (!visible) return "hidden";
-        int width = picture.width();
-        int height = picture.height();
-        int inFrame = 0;
-        double minX = Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE;
-        double maxX = -Double.MAX_VALUE;
-        double maxY = -Double.MAX_VALUE;
-        boolean anyInFront = false;
-        List<double[]> corners = bounds.corners();
-        for (double[] corner : corners) {
-            CameraPicture.Projected projected = picture.project(corner[0], corner[1], corner[2]);
-            if (projected.inFrame(width, height)) inFrame++;
-            if (!projected.inFront()) continue;
-            anyInFront = true;
-            minX = Math.min(minX, projected.x());
-            minY = Math.min(minY, projected.y());
-            maxX = Math.max(maxX, projected.x());
-            maxY = Math.max(maxY, projected.y());
+        List<CameraPicture.Projected> projected = new ArrayList<>();
+        for (double[] corner : bounds.corners()) {
+            projected.add(picture.project(corner[0], corner[1], corner[2]));
         }
-        if (!corners.isEmpty() && inFrame == corners.size()) return "whole";
-        if (inFrame > 0) return "partly";
-        boolean spans = anyInFront && maxX >= 0 && minX < width && maxY >= 0 && minY < height;
-        return spans ? "partly" : "outside";
+        return PictureFraming.framed(projected, picture.width(), picture.height(), visible).wireName();
     }
 
     /** 当前镜头朝向是否已转到目标角度的允许误差内。 */
