@@ -13,6 +13,7 @@ import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Attempt;
 import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.result.ReasonCounts;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
@@ -396,7 +397,7 @@ public final class Approach implements Action {
         merged = 0;
         unreachable.remember(target, start);
         String from = start == null ? "" : "从 " + start.toShortString() + " 附近";
-        String message = from + "到不了" + describeTarget() + "：试过 " + tried.size() + " 个位置" + summary();
+        String message = from + "到不了" + describeTarget() + "：" + triedSummary();
         LOG.debug("[maicraft-approach] 收场：{}到不了{}，记下这次目标里不再重算", from, describeTarget());
         return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, message, null));
     }
@@ -532,7 +533,7 @@ public final class Approach implements Action {
         unreachable.remember(target, start);
         StringBuilder message = new StringBuilder("没有能靠近目标的站位");
         if (!tried.isEmpty()) {
-            message.append("，试过 ").append(tried.size()).append(" 个位置").append(summary());
+            message.append("，").append(triedSummary());
         } else if (!rejected.isEmpty()) {
             message.append("，附近 ").append(rejected.size()).append(" 个候选位置都被拒：").append(breakdown());
         }
@@ -550,12 +551,15 @@ public final class Approach implements Action {
         return ActionStatus.failed(problem);
     }
 
-    private String summary() {
-        StringBuilder text = new StringBuilder();
+    // 试过的站位按结果合并计数拼成一句（原因合并计数的既有做法）：同样的原因说一次带件数，
+    // 最多点名两种、其余只说还有几种共几个——候选可上千，逐条念完最坏是数万字的收场说明；
+    // 各站位逐条的经过留在试过清单（结果里的 attempts）里，不在这里逐个复读。
+    private String triedSummary() {
+        ReasonCounts counts = new ReasonCounts();
         for (Attempt attempt : tried) {
-            text.append(text.isEmpty() ? "：" : "；").append(attempt.tried()).append("（").append(attempt.result()).append("）");
+            counts.add(Problem.Kind.UNREACHABLE, attempt.result(), 1);
         }
-        return text.toString();
+        return counts.message("试过 " + tried.size() + " 个位置", "个");
     }
 
     /**

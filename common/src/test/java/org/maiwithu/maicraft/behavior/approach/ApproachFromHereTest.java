@@ -89,8 +89,10 @@ class ApproachFromHereTest {
         assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
         String message = failed.problem().message();
         assertTrue(message.startsWith("从 0, 64, 0 附近到不了方块 3, 64, 0"), message);
-        assertTrue(message.contains("这条路走不通：连续算路"), message);
-        assertTrue(message.contains("合起来再算（也走不通"), message);
+        // 试过的站位按结果合并计数：两种结果各说一次带件数，不再逐条念每个站位。
+        assertTrue(message.contains("试过 2 个位置"), message);
+        assertTrue(message.contains("1 个这条路走不通：连续算路"), message);
+        assertTrue(message.contains("1 个也走不通"), message);
     }
 
     @Test

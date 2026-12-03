@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -209,6 +210,59 @@ class ApproachTest {
         assertEquals(1, moves.begun.size(), "只走过第一个高处站位");
         assertTrue(approach.tried().stream().anyMatch(attempt -> attempt.tried().contains("一跳")
                 && attempt.result().contains("不再挨个爬")), approach.tried().toString());
+    }
+
+    @Test
+    void 试过的站位按结果合并计数_收场说明不随站位数变长() {
+        // 候选站位可上千：挨个走过去都不通时，收场说明按结果合并计数（原因合并计数的既有做法），
+        // 同样的原因只说一次带件数，不把每个站位各念一遍——逐条念完最坏是数万字。
+        for (int x = 0; x <= 10; x++) {
+            for (int z = -5; z <= 5; z++) {
+                for (int y = 55; y <= 70; y++) {
+                    if (x < 1 || x > 5 || z < -2 || z > 2) world.unloaded.add(new BlockPos(x, y, z));
+                }
+            }
+        }
+        world.grounded = false;
+        ActionStatus[] steps = new ActionStatus[600];
+        Arrays.fill(steps, ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "前面是断崖")));
+        StubMoves moves = new StubMoves(world, steps);
+        Approach approach = approach(moves, null, Permissions.DEFAULT);
+        ActionStatus status = ActionStatus.running();
+        for (int tick = 1; tick <= 800 && status instanceof ActionStatus.Running; tick++) {
+            status = approach.tick(new StubTick(tick));
+        }
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
+        assertTrue(approach.tried().size() > 5, "试了 " + approach.tried().size() + " 个站位");
+        String message = failed.problem().message();
+        assertTrue(message.contains("试过 " + approach.tried().size() + " 个位置"), message);
+        assertEquals(1, countOf(message, "断崖"), "同样的原因只说一次：" + message);
+        assertTrue(message.length() < 300, "收场说明 " + message.length() + " 字：" + message);
+    }
+
+    @Test
+    void 候选位置全被拒时收场说明长度有界() {
+        // 目标周围上千个候选位置全被拒：说明按败项合并计数、只举最接近能用的一格，
+        // 长度不随候选数变长（最坏 1089 个候选也不能把说明撑成数万字）。
+        world.hidden = (eye, target) -> true;
+        Approach approach = approach(new StubMoves(world), null,
+                new Permissions(Permissions.BlockChanges.NONE, Permissions.Fight.HOSTILE_MOBS,
+                        false, Permissions.AnimalKilling.WILD, Permissions.SurvivalNeeds.ON, null));
+        approach.tick(new StubTick(1));
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, approach.tick(new StubTick(2)));
+        String message = failed.problem().message();
+        assertTrue(message.contains("候选位置都被拒"), message);
+        assertTrue(message.contains("最接近能用的是"), message);
+        assertTrue(message.length() < 300, "收场说明 " + message.length() + " 字：" + message);
+    }
+
+    /** 一段文字在说明里出现的次数。 */
+    private static int countOf(String text, String piece) {
+        int count = 0;
+        for (int at = text.indexOf(piece); at >= 0; at = text.indexOf(piece, at + 1)) {
+            count++;
+        }
+        return count;
     }
 
     @Test
