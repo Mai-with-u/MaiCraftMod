@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.advancedae;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -9,12 +8,10 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -49,7 +46,7 @@ public final class AdvancedAeCompat extends CompatModule {
         for (AdvancedAeMachineCatalog.Kind kind : AdvancedAeMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
                 activeContext = services.context();
-                return new AdvancedAeMachineType(kind, this, services, blocksOf(kind.blocks()));
+                return new AdvancedAeMachineType(kind, this, services, BlockIds.blocksOf(kind.blocks()));
             });
         }
         // 声明服务端只读操作 advanced_ae.device（版本 1），用于不开窗读取反应仓进度、电量、配置与允许输出面。
@@ -185,13 +182,4 @@ public final class AdvancedAeCompat extends CompatModule {
         return ctx == null ? null : ctx.player();
     }
 
-    /** 将方块注册 ID 列表解析为方块对象集合；未注册方块跳过。 */
-    static Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
-    }
 }

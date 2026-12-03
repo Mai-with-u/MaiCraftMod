@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
@@ -107,7 +108,7 @@ class FarmersDelightMachineTest {
         assertEquals("farmersdelight:cooking_pot", type.id());
         BlockState stone = Blocks.STONE.defaultBlockState();
         assertFalse(type.covers(stone), "石头不该被厨锅认领");
-        assertFalse(compat().blocksOf(List.of("farmersdelight:not_a_block")).contains(stone.getBlock()),
+        assertFalse(BlockIds.blocksOf(List.of("farmersdelight:not_a_block")).contains(stone.getBlock()),
                 "注册表里没有的 ID 不算数");
     }
 

@@ -35,6 +35,7 @@ import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.permission.StorageUse;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
@@ -142,7 +143,7 @@ public final class Ae2InscriberSource implements ItemSource {
         Player player = current == null ? null : current.player();
         Set<BlockPos> positions = new LinkedHashSet<>(compat.inscribersNear(level, center, radius));
         if (level != null) {
-            Set<Block> blocks = Ae2Compat.blocksOf(List.of(INSCRIBER_ID));
+            Set<Block> blocks = BlockIds.blocksOf(List.of(INSCRIBER_ID));
             if (!blocks.isEmpty()) {
                 scanTargets.ensure(level, blocks);
                 var query = services.blockScans().query(level, center, blocks, Integer.MAX_VALUE,

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.mekanism;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -9,8 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -18,6 +15,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
@@ -48,7 +46,7 @@ public final class MekanismCompat extends CompatModule {
     @Override public void contribute(CompatRegistry registry) {
         for (MekanismMachineCatalog.Kind kind : MekanismMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
-                Set<Block> blocks = blocksOf(kind.blocks());
+                Set<Block> blocks = BlockIds.blocksOf(kind.blocks());
                 return new MekanismMachineType(kind, this, services, state -> blocks.contains(state.getBlock()));
             });
         }
@@ -61,16 +59,6 @@ public final class MekanismCompat extends CompatModule {
         registry.knowledgeSource(this, new MekanismMachineKnowledge());
         // 机器的界面：认出哪几格是真的机器格，投料、开界面看、存取都认得它。
         registry.menuLayout(this, new MekanismMachineLayout(this));
-    }
-
-    /** 注册 ID 换成方块对象；注册表里没有的不算进来。 */
-    static Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
     }
 
     /** 机器的侧面配置；见 {@link MekanismReads#sideConfig}。 */

@@ -31,6 +31,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 import org.maiwithu.maicraft.compat.ae2.Ae2MachineCatalog;
@@ -107,7 +108,7 @@ class Ae2DeviceOpsTest {
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, Ae2Inscribers.NONE);
         return new Ae2MachineType(kind, compat, Ae2Inscribers.NONE, offlineServices(),
-                Ae2Compat.blocksOf(kind.blocks()), deviceOps);
+                BlockIds.blocksOf(kind.blocks()), deviceOps);
     }
 
     private static Action noopAction(String label) {

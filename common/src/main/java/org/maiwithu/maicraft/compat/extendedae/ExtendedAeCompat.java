@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.extendedae;
 
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -52,7 +48,7 @@ public final class ExtendedAeCompat extends CompatModule {
                 ExtendedAeDeviceReadings deviceReadings = new ExtendedAeDeviceReadings(
                         services == null ? ServerReads.NONE : services.serverReads());
                 Map<String, ExtendedAeDeviceOps> opsById = createDeviceOps(deviceReadings);
-                return new ExtendedAeMachineType(kind, this, services, blocksOf(kind.blocks()),
+                return new ExtendedAeMachineType(kind, this, services, BlockIds.blocksOf(kind.blocks()),
                         opsById.get(kind.id()));
             });
         }
@@ -88,15 +84,6 @@ public final class ExtendedAeCompat extends CompatModule {
         map.put(ExtendedAeMachineCatalog.ASSEMBLER_MATRIX,
                 new ExtendedAeFacilityOps.AssemblerMatrixOps(this, deviceReadings, null));
         return map;
-    }
-
-    static Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
     }
 
     public boolean isMenuOpen() {

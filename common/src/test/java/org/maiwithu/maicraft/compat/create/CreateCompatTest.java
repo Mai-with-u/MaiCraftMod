@@ -41,6 +41,7 @@ import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.compat.SupportedMod;
@@ -155,7 +156,7 @@ class CreateCompatTest {
         CreateCompat compat = compat();
         CreateMachineCatalog.Kind stoneMill = new CreateMachineCatalog.Kind("create:test_mill", "测试磨",
                 MachineRole.PROCESSING, CreateMachineCatalog.Work.TURNING, List.of("minecraft:stone"));
-        Set<Block> blocks = CreateMachines.blocksOf(stoneMill.blocks());
+        Set<Block> blocks = BlockIds.blocksOf(stoneMill.blocks());
         CreateMachineType listed = new CreateMachineType(stoneMill, compat, offlineServices(),
                 state -> blocks.contains(state.getBlock()), new StationHandling(compat, offlineServices()),
                 Optional.empty());
@@ -163,7 +164,7 @@ class CreateCompatTest {
         assertFalse(listed.covers(Blocks.DIRT.defaultBlockState()));
         // 不在世界里时状态如实说读不到，不猜。
         assertEquals(MachineState.Activity.UNKNOWN, listed.state(new BlockPos(0, 64, 0)).activity());
-        assertTrue(CreateMachines.blocksOf(List.of("create:no_such_block", "not a key")).isEmpty());
+        assertTrue(BlockIds.blocksOf(List.of("create:no_such_block", "not a key")).isEmpty());
     }
 
     @Test

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.create;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
 /**
@@ -56,7 +54,7 @@ final class CreateMachines {
     // 目录里的一种：按注册 ID 找方块（装的版本里没有的跳过），传送带与链条输送机带上各自的安装段。
     private static CreateMachineType listed(CreateMachineCatalog.Kind kind, CreateCompat compat,
             PlayerServices services) {
-        Set<Block> blocks = blocksOf(kind.blocks());
+        Set<Block> blocks = BlockIds.blocksOf(kind.blocks());
         Optional<CreateInstallation> installation = switch (kind.work()) {
             case BELT -> Optional.of(new BeltInstallation(compat, services));
             case CHAIN_CONVEYOR -> Optional.of(new ChainConveyorInstallation(compat, services));
@@ -72,13 +70,4 @@ final class CreateMachines {
                 new StationHandling(compat, services), installation);
     }
 
-    /** 注册 ID 换成方块对象；注册表里没有的（版本里去掉了、拼错了）不算进来。 */
-    static Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
-    }
 }

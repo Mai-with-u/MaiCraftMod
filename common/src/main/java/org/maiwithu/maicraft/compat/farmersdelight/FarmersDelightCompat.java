@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.farmersdelight;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
-import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
@@ -53,13 +47,4 @@ public final class FarmersDelightCompat extends CompatModule {
         return call("读厨锅的供热", () -> reads.heated(level, at));
     }
 
-    /** 注册 ID 换成方块对象；注册表里没有的不算进来。 */
-    Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
-    }
 }

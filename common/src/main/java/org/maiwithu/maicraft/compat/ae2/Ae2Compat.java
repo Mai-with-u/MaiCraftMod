@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.compat.ae2;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,13 +11,11 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
@@ -27,6 +24,7 @@ import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.survival.defense.spi.RangedWeapon;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
@@ -195,7 +193,7 @@ public final class Ae2Compat extends CompatModule {
     private void contributeMachinesAndNetwork(CompatRegistry registry, Ae2Machines machines) {
         for (Ae2MachineCatalog.Kind kind : Ae2DeviceOpsRouter.allKinds(machines)) {
             registry.machineType(this, services -> new Ae2MachineType(kind, this, inscribers, remember(services),
-                    blocksOf(kind.blocks()), router.deviceOpsFor(services)));
+                    BlockIds.blocksOf(kind.blocks()), router.deviceOpsFor(services)));
         }
         registry.networkReader(this, services -> new MeNetworkReader(this, remember(services)));
         registry.serverRead(this, NETWORK_OPERATION, 1);
@@ -260,16 +258,6 @@ public final class Ae2Compat extends CompatModule {
     /** 记网络存货的那一份；见 {@link #seen}。 */
     SeenNetworkStock seenStock() {
         return seen;
-    }
-
-    /** 注册 ID 换成方块对象；注册表里没有的不算进来。 */
-    public static Set<Block> blocksOf(List<String> ids) {
-        Set<Block> blocks = new HashSet<>();
-        for (String id : ids) {
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key != null) BuiltInRegistries.BLOCK.getOptional(key).ifPresent(blocks::add);
-        }
-        return Set.copyOf(blocks);
     }
 
     /** 一格 ME 设备的读数；见 {@link Ae2Grid#cell}。 */

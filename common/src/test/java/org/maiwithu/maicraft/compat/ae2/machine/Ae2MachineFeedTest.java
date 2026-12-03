@@ -53,6 +53,7 @@ import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2MachineCatalog;
 import org.maiwithu.maicraft.compat.ae2.Ae2TerminalMenu;
@@ -140,7 +141,7 @@ class Ae2MachineFeedTest {
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, STUB_INSCRIBERS);
         return new Ae2MachineType(kind, compat, STUB_INSCRIBERS, offlineServices(),
-                Ae2Compat.blocksOf(kind.blocks()));
+                BlockIds.blocksOf(kind.blocks()));
     }
 
     /** 不在世界里的玩家行为：角色为空，靠近与交互都碰不到；够建出机器类型、判投取动作给不给。 */
@@ -207,7 +208,7 @@ class Ae2MachineFeedTest {
                 .filter(candidate -> candidate.id().equals("ae2:inscriber")).findFirst().orElseThrow();
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, stub);
-        return new Ae2MachineType(kind, compat, stub, offlineServices(), Ae2Compat.blocksOf(kind.blocks()));
+        return new Ae2MachineType(kind, compat, stub, offlineServices(), BlockIds.blocksOf(kind.blocks()));
     }
 
     private static ShownRecipe siliconPrintEmiRecipe() {
@@ -363,7 +364,7 @@ class Ae2MachineFeedTest {
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, stub);
         Ae2MachineType inscriber = new Ae2MachineType(kind, compat, stub, offlineServices(),
-                Ae2Compat.blocksOf(kind.blocks()));
+                BlockIds.blocksOf(kind.blocks()));
 
         MachineState state = inscriber.state(AT);
         assertEquals(3, state.shown().size(), "非空的顶模板、中间输入、输出三格全部写入 shown");
@@ -415,7 +416,7 @@ class Ae2MachineFeedTest {
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, stub);
         Ae2MachineType inscriber = new Ae2MachineType(kind, compat, stub, offlineServices(),
-                Ae2Compat.blocksOf(kind.blocks()), (pos, perms) -> immediateOpening(menu));
+                BlockIds.blocksOf(kind.blocks()), (pos, perms) -> immediateOpening(menu));
 
         Action clear = inscriber.plan(AT, recipe, 2, Permissions.DEFAULT).clearing().orElseThrow();
         ActionStatus status = ActionStatus.running();

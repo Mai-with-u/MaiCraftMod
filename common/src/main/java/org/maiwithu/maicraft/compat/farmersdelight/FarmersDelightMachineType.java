@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -46,7 +47,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.reads = Objects.requireNonNull(reads, "reads");
         this.services = Objects.requireNonNull(services, "services");
-        this.blocks = compat.blocksOf(kind.blocks());
+        this.blocks = BlockIds.blocksOf(kind.blocks());
     }
 
     @Override public String id() { return kind.id(); }
