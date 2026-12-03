@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.mcp.tool;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.maiwithu.maicraft.game.MentionedEntity;
 import org.maiwithu.maicraft.game.ReceivedChat;
@@ -174,10 +175,42 @@ public final class EventsTool implements McpTool {
                 notes.add("目标 " + goalId + " 已经不在目标表里，只能看到事件");
             } else {
                 data.add("goal", goal);
+                dropSuggestionRepeatedInGoal(data, goal);
             }
         } catch (GameThread.NotInWorld | GameThread.Busy unavailable) {
             notes.add("这次没能附上目标此刻的样子：" + unavailable.getMessage());
         }
+    }
+
+    // 结束事件的消息末尾拼了下一步建议，goal 快照的 problem.suggestion 又是同一句话：
+    // 带 goal 的回包里建议只留在快照里，事件消息去掉尾巴；不带 goal_id 读事件时消息照旧自带建议，
+    // 异步失败只读事件流也仍有出路，不丢信息。
+    private static void dropSuggestionRepeatedInGoal(JsonObject data, JsonObject goal) {
+        String suggestion = suggestionIn(goal);
+        if (suggestion == null) return;
+        JsonArray events = data.getAsJsonArray("events");
+        for (JsonElement item : events) {
+            JsonObject event = item.getAsJsonObject();
+            String kind = event.get("kind").getAsString();
+            if (!"finished".equals(kind) && !"step_finished".equals(kind)) continue;
+            event.addProperty("message", withoutAttachedSuggestion(event.get("message").getAsString(), suggestion));
+        }
+    }
+
+    // goal 快照里那条下一步建议；结果还没出来或没有问题时没有。
+    private static String suggestionIn(JsonObject goal) {
+        if (!goal.has("result")) return null;
+        JsonObject result = goal.getAsJsonObject("result");
+        if (!result.has("problem")) return null;
+        JsonObject problem = result.getAsJsonObject("problem");
+        return problem.has("suggestion") && !problem.get("suggestion").isJsonNull()
+                ? problem.get("suggestion").getAsString() : null;
+    }
+
+    // 结束事件消息末尾的建议尾巴正好是 goal 快照里的那句时才去掉；只动这一种尾巴，别的消息原样保留。
+    static String withoutAttachedSuggestion(String message, String suggestion) {
+        String suffix = "；建议：" + suggestion;
+        return message.endsWith(suffix) ? message.substring(0, message.length() - suffix.length()) : message;
     }
 
     // 下一次照抄的参数：读聊天时带上 topic，读角色身上的事件时保持原来的写法（topic 默认就是 self）。
