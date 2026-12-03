@@ -129,6 +129,33 @@ class LayerRulesTest {
             .should().dependOnClassesThat().resideInAPackage("net.minecraft.client..")
             .allowEmptyShould(true);
 
+    /**
+     * 出行引擎是导航包的内部件：包外只经 {@code ServerWalkDriver} 与 {@code ClientWalkDriver}
+     * 两个驱动门面和它们共用的组装参数记录 {@code WalkDriverDependencies} 使用它，
+     * 引擎的算路、步进、快照等内部类型不得被包外依赖。
+     */
+    @ArchTest
+    static final ArchRule navigationEngineStaysBehindDriverFacades = noClasses()
+            .that().resideOutsideOfPackage(ROOT + "behavior.navigation.engine")
+            .should().dependOnClassesThat(resideInAPackage(ROOT + "behavior.navigation.engine")
+                    .and(not(navigationDriverFacade())))
+            .allowEmptyShould(true);
+
+    private static DescribedPredicate<JavaClass> navigationDriverFacade() {
+        return new DescribedPredicate<>("出行驱动门面") {
+            @Override public boolean test(JavaClass item) {
+                // 同时覆盖门面自己、它带出来的嵌套类型，以及两个门面共用的组装参数记录：
+                // 包外组装驱动只许经门面与它的依赖打包造参数，其余引擎内部类型一概不得依赖。
+                String name = item.getName();
+                return name.equals(ROOT + "behavior.navigation.engine.ServerWalkDriver")
+                        || name.startsWith(ROOT + "behavior.navigation.engine.ServerWalkDriver$")
+                        || name.equals(ROOT + "behavior.navigation.engine.ClientWalkDriver")
+                        || name.startsWith(ROOT + "behavior.navigation.engine.ClientWalkDriver$")
+                        || name.equals(ROOT + "behavior.navigation.engine.WalkDriverDependencies");
+            }
+        };
+    }
+
     /** 只有寻路的 Baritone 适配层可以使用 Baritone 的非 api 包。 */
     @ArchTest
     static final ArchRule baritoneInternalsStayInNavigation = noClasses()

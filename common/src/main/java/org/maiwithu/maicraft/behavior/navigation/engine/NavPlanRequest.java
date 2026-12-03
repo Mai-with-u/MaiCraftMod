@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.game.player.FallDamage;
  * @param flyUp             联动喷气背包垂直飞升能力（默认不可用）
  * @param landing           高空空中刹车与落地救援道具能力（默认不可用）
  */
-public record NavPlanRequest(
+record NavPlanRequest(
         GoalCompiler.Compiled target,
         BlockPos start,
         TerrainPermit permit,

@@ -67,7 +67,7 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     }
 
     /** 创建可指定算路器与后台算路池的客户端寻路驱动。 */
-    public ClientWalkDriver(Supplier<PlayerContext> contexts, WalkDriverDependencies dependencies,
+    ClientWalkDriver(Supplier<PlayerContext> contexts, WalkDriverDependencies dependencies,
                             NavPlanner planner, NavPlanPool.PlanScheduler scheduler) {
         Objects.requireNonNull(dependencies, "dependencies");
         this.contexts = Objects.requireNonNull(contexts, "contexts");

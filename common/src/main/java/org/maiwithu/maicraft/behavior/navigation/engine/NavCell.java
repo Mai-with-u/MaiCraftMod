@@ -15,7 +15,7 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
  *   <li>28..31 位：挖掘耗时档位（0..15）。</li>
  * </ul>
  */
-public final class NavCell {
+final class NavCell {
 
     public static final int KIND_MASK = 0xF;
     public static final int UNLOADED = 0;

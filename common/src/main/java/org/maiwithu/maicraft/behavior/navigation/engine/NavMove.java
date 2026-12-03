@@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
  * @param interactTargets 本步需右键切换的门、栅栏门或活板门格子，通常为空
  * @param inWater         本步终点或过程是否涉水
  */
-public record NavMove(
+record NavMove(
         Kind kind,
         BlockPos from,
         BlockPos to,

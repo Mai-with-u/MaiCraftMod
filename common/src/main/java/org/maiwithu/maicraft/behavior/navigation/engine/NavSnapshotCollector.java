@@ -62,7 +62,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * <p>本采集器直接按原版方块状态与调用方显式传入的 {@code painfulBlocks} 判断危险格，
  * 不触碰任何客户端或 Baritone 静态类，保证在纯服务端与无客户端环境中静态安全。
  */
-public final class NavSnapshotCollector {
+final class NavSnapshotCollector {
 
     /** 默认水平采集半径（格）：单边 32 格覆盖 65×65 平面，主线程拷贝控制在毫秒级。 */
     public static final int DEFAULT_HORIZONTAL_RADIUS = 32;

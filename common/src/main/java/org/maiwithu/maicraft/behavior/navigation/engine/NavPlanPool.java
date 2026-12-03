@@ -13,7 +13,7 @@ import java.util.function.Supplier;
  * 寻路后台算路池：以有界守护线程池异步执行只读快照算路，隔离游戏主线程并支持单并发代次取消；
  * 同时提供同步直跑调度实现，供离线单测以确定性方式逐刻验证驱动状态机。
  */
-public final class NavPlanPool implements AutoCloseable {
+final class NavPlanPool implements AutoCloseable {
 
     /** 默认最大后台算路线程数：常规仅占 1 线程，第 2 线程用于吸收取消瞬间的新旧重叠。 */
     public static final int DEFAULT_THREADS = 2;

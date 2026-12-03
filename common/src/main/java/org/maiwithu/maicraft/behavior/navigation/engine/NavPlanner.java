@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
  * <p>算路全程无状态、可多线程安全复用；到达判定与全仓 {@link WalkArrival#reached} 保持完全一致；
  * 目标超出快照范围或受限于预算时返回推进最优的半截可达路径，周围完全封闭无可推进步时明确报告不可达原因。
  */
-public final class NavPlanner {
+final class NavPlanner {
 
     /** 半截路径评分里对已走路程代价的轻微惩罚系数，避免同等启发值下无谓绕远。 */
     private static final double PARTIAL_G_TIE_BREAKER = 0.05;

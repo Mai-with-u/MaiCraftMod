@@ -21,7 +21,7 @@ import net.minecraft.core.BlockPos;
  * @param elapsedNanos  本次算路实际耗时（纳秒）
  * @param crossedWater  整条路线是否涉水
  */
-public record NavPlan(
+record NavPlan(
         Status status,
         FailureReason failureReason,
         BlockPos start,

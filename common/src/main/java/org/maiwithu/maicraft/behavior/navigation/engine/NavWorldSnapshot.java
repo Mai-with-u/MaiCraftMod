@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
  * <p>内部以单块平铺原语数组存储所有格子的 32 位通行编码，算路线程只读本快照、绝不回查实时 {@code Level}，
  * 既隔离线程安全，又让单测能在无游戏注册表与无真实世界的纯 JUnit 环境下构造任意地形场景。
  */
-public final class NavWorldSnapshot {
+final class NavWorldSnapshot {
 
     private final int minX;
     private final int minY;
