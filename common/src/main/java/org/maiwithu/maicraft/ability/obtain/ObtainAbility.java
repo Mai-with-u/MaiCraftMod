@@ -2,18 +2,16 @@
 package org.maiwithu.maicraft.ability.obtain;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import org.maiwithu.maicraft.behavior.acquire.WantedItemEntries;
 import org.maiwithu.maicraft.behavior.acquire.cook.FurnacesLeftCooking;
 import org.maiwithu.maicraft.behavior.acquire.cook.StationsLeftCooking;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
@@ -236,62 +234,47 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
         return new Reading(requests, invalid);
     }
 
-    // 一次要几样的正文：每项一个对象，item 必填、count 不给算 1；同一样写两次合并、件数相加。
-    // 一处写坏不打断别的项，攒齐了一次报全。
+    // 一次要几样的正文：形状与预留、存东西共用一份读法（WantedItemEntries），这里只声明自己的形状——
+    // 最多 16 项、重复项件数相加、物品 ID 要存在；药水键是拿东西特有的，读法在这里补上。
     private List<ItemRequest> readItems(JsonElement raw, String purpose, List<String> prefer, List<String> invalid) {
-        if (!raw.isJsonArray()) {
-            invalid.add("items 必须是数组，每项 {\"item\": …, \"count\": …}");
-            return List.of();
+        List<WantedItemEntries.Entry> entries = WantedItemEntries.read(raw,
+                new WantedItemEntries.Declaration(MAX_ITEMS, "count", WantedItemEntries.Duplicates.ADD,
+                        registry, false, false, null, null),
+                potionKeys(), invalid);
+        List<ItemRequest> requests = new ArrayList<>();
+        for (WantedItemEntries.Entry entry : entries) {
+            // count 没写的那一项按老规矩算 1 件。
+            requests.add(new ItemRequest(new WantedItem(entry.specifier()),
+                    entry.valueGiven() ? entry.value() : 1, purpose, prefer));
         }
-        JsonArray array = raw.getAsJsonArray();
-        if (array.size() > MAX_ITEMS) {
-            invalid.add("items 最多 " + MAX_ITEMS + " 项，这次写了 " + array.size() + " 项");
-        }
-        Map<String, ItemRequest> merged = new LinkedHashMap<>();
-        for (int i = 0; i < array.size(); i++) {
-            JsonElement element = array.get(i);
-            String at = "items 第 " + (i + 1) + " 项";
-            if (!element.isJsonObject()) {
-                invalid.add(at + "必须是对象，写 {\"item\": …, \"count\": …}");
-                continue;
-            }
-            JsonObject entry = element.getAsJsonObject();
-            JsonElement item = entry.get("item");
+        return requests;
+    }
+
+    // 药水项的读法：potion 点名药水种类，item 可不给（当普通药水瓶），给了只能是三种药水瓶之一；
+    // 药水种类没写成字符串、又没有 item 的项当场记一句、不进要货单。
+    // 点了药水的项连瓶带种类一起验过（checked），共用读法不再过一遍物品注册表。
+    private WantedItemEntries.ItemKeys potionKeys() {
+        return (entry, at, problems) -> {
             JsonElement potion = entry.get("potion");
             boolean namesPotion = potion != null && potion.isJsonPrimitive() && potion.getAsJsonPrimitive().isString();
             if (potion != null && !namesPotion) {
-                invalid.add(at + "的 potion 必须是药水种类 ID 字符串");
-                continue;
+                problems.add(at + "的 potion 必须是药水种类 ID 字符串");
+                return null;
             }
+            JsonElement item = entry.get("item");
             boolean namesItem = item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isString();
             if (!namesItem && !namesPotion) {
-                invalid.add(at + "缺少 item（物品 ID 或 # 标签）");
-                continue;
+                problems.add(at + "缺少 item（物品 ID 或 # 标签）");
+                return null;
             }
             // 这一项点名了药水种类：瓶子不写当普通药水瓶，写了只能是三种药水瓶之一。
-            WantedItem wanted = namesPotion
-                    ? potion(namesItem ? item.getAsString() : null, potion.getAsString(), at + "的 ", invalid)
-                    : wanted(item.getAsString(), invalid);
-            if (wanted == null) continue;
-            int each = 1;
-            JsonElement eachCount = entry.get("count");
-            if (eachCount != null) {
-                if (!eachCount.isJsonPrimitive() || !eachCount.getAsJsonPrimitive().isNumber()
-                        || eachCount.getAsDouble() != Math.rint(eachCount.getAsDouble())) {
-                    invalid.add(at + "的 count 必须是整数");
-                    continue;
-                }
-                each = (int) eachCount.getAsLong();
-                if (each < 1) {
-                    invalid.add(at + "的 count 至少为 1");
-                    continue;
-                }
+            if (namesPotion) {
+                WantedItem wanted = potion(namesItem ? item.getAsString() : null, potion.getAsString(),
+                        at + "的 ", problems);
+                return wanted == null ? null : new WantedItemEntries.ItemKeys.Named(wanted.specifier(), true);
             }
-            ItemRequest request = new ItemRequest(wanted, each, purpose, prefer);
-            merged.merge(wanted.specifier(), request,
-                    (first, again) -> first.just(first.count() + again.count()));
-        }
-        return new ArrayList<>(merged.values());
+            return new WantedItemEntries.ItemKeys.Named(item.getAsString(), false);
+        };
     }
 
     // 物品或标签在游戏里立不立得住：写岔的不进世界，说成"…不存在；你是不是要 …"，LLM 照着改一次就对。

@@ -10,10 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
+import org.maiwithu.maicraft.behavior.acquire.WantedItemEntries;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
@@ -136,39 +134,27 @@ public final class DepositModule implements AbilityModule {
             }
             source = parsed.get();
         }
-        // items 与 obtain/reserve 同一种形状：对象数组 [{item, count?}]；一处写坏当场报回，不打断别的项。
+        // items 与拿东西、预留共用一份读法（WantedItemEntries）：对象数组 [{item, count?}]；
+        // 一处写坏不再当场停——攒齐了一次报全，和另两个能力一个说法。
         List<String> items = new ArrayList<>();
         Map<String, Integer> itemCounts = new LinkedHashMap<>();
         if (params.has("items")) {
-            JsonElement raw = params.json("items");
-            if (!raw.isJsonArray()) {
-                return itemsRejected("items 必须是数组，每项一个对象");
+            List<String> problems = new ArrayList<>();
+            List<WantedItemEntries.Entry> entries = WantedItemEntries.read(params.json("items"),
+                    new WantedItemEntries.Declaration(null, "count", WantedItemEntries.Duplicates.KEEP_LAST,
+                            null, false, false, null, null),
+                    WantedItemEntries.ItemKeys.ITEM_KEY, problems);
+            if (!problems.isEmpty()) return itemsRejected(String.join("；", problems));
+            // 点名的物品照旧按小写对背包与额度；同一样写两次后写的额度算数。
+            Map<String, Integer> named = new LinkedHashMap<>();
+            for (WantedItemEntries.Entry entry : entries) {
+                named.put(entry.specifier().toLowerCase(Locale.ROOT),
+                        entry.valueGiven() ? entry.value() : null);
             }
-            JsonArray array = raw.getAsJsonArray();
-            for (int i = 0; i < array.size(); i++) {
-                JsonElement element = array.get(i);
-                String at = "items 第 " + (i + 1) + " 项";
-                if (!element.isJsonObject()) {
-                    return itemsRejected(at + "必须是对象，不是 " + element);
-                }
-                JsonObject entry = element.getAsJsonObject();
-                JsonElement item = entry.get("item");
-                if (item == null || !item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
-                    return itemsRejected(at + "缺少 item（物品 ID 或 # 标签）");
-                }
-                JsonElement each = entry.get("count");
-                if (each != null && (!each.isJsonPrimitive() || !each.getAsJsonPrimitive().isNumber()
-                        || each.getAsDouble() != Math.rint(each.getAsDouble()))) {
-                    return itemsRejected(at + "的 count 必须是整数");
-                }
-                String id = item.getAsString().toLowerCase(Locale.ROOT);
-                items.add(id);
-                if (each != null) {
-                    int cap = (int) each.getAsLong();
-                    if (cap < 1) return itemsRejected(at + "的 count 至少为 1");
-                    itemCounts.put(id, cap);
-                }
-            }
+            items.addAll(named.keySet());
+            named.forEach((id, cap) -> {
+                if (cap != null) itemCounts.put(id, cap);
+            });
         }
         Integer count = params.has("count") ? (int) params.integer("count") : null;
         long radius = params.has("radius") ? params.integer("radius") : 32;
