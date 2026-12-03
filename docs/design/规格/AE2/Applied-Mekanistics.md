@@ -1,6 +1,6 @@
 # 领域规格：应用机械（Applied-Mekanistics）适配
 
-> 依据：Applied-Mekanistics 源码 `Applied-Mekanistics/`（tag `1.6.3`，与实测实例 `Applied-Mekanistics-1.6.3.jar` 一致）、[机器联动模组事实清单](../机器联动模组事实清单.md)第 1.16 节、[联动模组需求总表](../联动模组需求总表.md)第 3.2 节与第 4 节（A5）、[AE2全面适配](AE2全面适配.md)。
+> 依据：Applied-Mekanistics 源码 `Applied-Mekanistics/`（tag `1.6.3`，与实测实例 `Applied-Mekanistics-1.6.3.jar` 一致）、[机器联动模组事实清单](../../机器联动模组事实清单.md)第 1.16 节、[联动模组需求总表](../../联动模组需求总表.md)第 3.2 节与第 4 节（A5）、[AE2全面适配](../AE2全面适配.md)。
 > 范围：在 AE2 全面适配基础之上，以零反射、零跨模组包耦合的方式补齐 Applied-Mekanistics（`appmek` 1.6.3）带来的化学品 ME 网络自动化能力——输入总线化学品键类型开关、过滤/备料/分区槽化学品包装、样板编码 `PROCESSING` 化学品项、化学品 P2P 调谐与配对、5 种便携化学品元件只读查看与补电、5 种 ME 化学品存储元件与监视器兼容、服务端 `ae2.device` 槽位键类型标注与 `ae2.network` 化学品存量摘要、QIO 外部存储说明与专属知识页。
 > 边界：本规格不新增任何顶层 MCP 工具或独立能力，不修改既有参数名表；所有能力全部挂接回既有机器与知识能力（`machine_inspect` / `machine_configure` / `machine_run` / `use` / `observe` / `lookup`）。**零反射**（全部经 `compileOnly` 调用公开 API）；**不把化学品储罐灌装塞进 `obtain` 物品取货**；便携化学品元件**不纳入 `CarriedBackpack`**；`compat.ae2` 与 `compat.appmek` 互不依赖，通过 `compat` 包根 `ExternalKeyWrappers` 零耦合协作，未装 `appmek` 时零类加载风险。
 
