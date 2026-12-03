@@ -17,7 +17,9 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -184,7 +186,7 @@ final class SchematicannonRun implements FullRun {
     }
 
     /** 加农炮界面里的几步：容器侧 0 蓝图格、1 用完的蓝图、2 书、3 材料清单、4 火药格。 */
-    private final class Loading extends CreateMenuWork {
+    private final class Loading extends MenuWork {
 
         private enum Step { CLEAR, LOAD, FUEL, PLAY }
 
@@ -194,17 +196,30 @@ final class SchematicannonRun implements FullRun {
         private boolean moved;
 
         Loading(Permissions permissions) {
-            super(SchematicannonRun.this.services, SchematicannonRun.this.at, permissions, "蓝图加农炮");
+            super(new ClientMenuOpening(SchematicannonRun.this.at, permissions, services.menuLayouts(),
+                    services.approach(), services.interactions(), services.context()), "蓝图加农炮的界面没打开");
         }
 
-        @Override protected ActionStatus work(Level level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
+        // 手上拿着东西去点加农炮会放下去或被扳手拆掉：点开前先腾出空手。
+        @Override protected Optional<Action> openingPreparation() {
+            return services.toMainhand().emptyMainhand();
+        }
+
+        @Override protected String preparationDoing() { return "腾出空手去开蓝图加农炮"; }
+        @Override protected String openingDoing() { return opening().describe(); }
+        @Override protected String closingDoing() { return "关上蓝图加农炮的界面"; }
+        @Override protected String finishedDoing() { return "蓝图加农炮那边做完了"; }
+
+        @Override protected ActionStatus work(TickContext tick) {
+            if (menu().busy()) return ActionStatus.running();
+            Optional<MenuContent.Reading> reading = menu().reading();
             if (reading.isEmpty()) return waitOr("蓝图加农炮的界面开了，格子一直没同步过来");
             MenuContent.Reading now = reading.get();
             return switch (step) {
-                case CLEAR -> clear(menu, now);
-                case LOAD -> load(menu, now);
-                case FUEL -> fuel(level, menu, now);
-                case PLAY -> play(menu);
+                case CLEAR -> clear(menu(), now);
+                case LOAD -> load(menu(), now);
+                case FUEL -> fuel(tick.player().gameLevel(), menu(), now);
+                case PLAY -> play(menu());
             };
         }
 

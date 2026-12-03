@@ -13,7 +13,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
+import org.maiwithu.maicraft.behavior.menu.MenuWork;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -113,28 +115,45 @@ final class SchematicTableRun implements FullRun {
     }
 
     /** 蓝图桌界面里的几步：容器侧第 0 格是输入（空白蓝图），第 1 格是输出（写好的蓝图）。 */
-    private final class Writing extends CreateMenuWork {
+    private final class Writing extends MenuWork {
 
         private enum Step { CLEAR, INPUT, UPLOAD, WAIT, TAKE }
 
+        private final PlayerServices services;
+        private final BlockPos at;
         private Step step = Step.CLEAR;
         private PendingMenuAction pending;
         private int waited;
         private boolean moved;
 
         Writing(PlayerServices services, BlockPos at, Permissions permissions) {
-            super(services, at, permissions, "蓝图桌");
+            super(new ClientMenuOpening(at.immutable(), permissions, services.menuLayouts(), services.approach(),
+                    services.interactions(), services.context()), "蓝图桌的界面没打开");
+            this.services = services;
+            this.at = at.immutable();
         }
 
-        @Override protected ActionStatus work(Level level, OpenedMenu menu, Optional<MenuContent.Reading> reading) {
+        // 手上拿着东西去点蓝图桌会放下去：点开前先腾出空手。
+        @Override protected Optional<Action> openingPreparation() {
+            return services.toMainhand().emptyMainhand();
+        }
+
+        @Override protected String preparationDoing() { return "腾出空手去开蓝图桌"; }
+        @Override protected String openingDoing() { return opening().describe(); }
+        @Override protected String closingDoing() { return "关上蓝图桌的界面"; }
+        @Override protected String finishedDoing() { return "蓝图桌那边做完了"; }
+
+        @Override protected ActionStatus work(TickContext tick) {
+            if (menu().busy()) return ActionStatus.running();
+            Optional<MenuContent.Reading> reading = menu().reading();
             if (reading.isEmpty()) return waitOr("蓝图桌的界面开了，格子一直没同步过来");
             MenuContent.Reading now = reading.get();
             return switch (step) {
-                case CLEAR -> clear(menu, now);
-                case INPUT -> input(menu, now);
-                case UPLOAD -> upload(level, menu);
+                case CLEAR -> clear(menu(), now);
+                case INPUT -> input(menu(), now);
+                case UPLOAD -> upload(tick.player().gameLevel(), menu());
                 case WAIT -> await(now);
-                case TAKE -> take(menu, now);
+                case TAKE -> take(menu(), now);
             };
         }
 
