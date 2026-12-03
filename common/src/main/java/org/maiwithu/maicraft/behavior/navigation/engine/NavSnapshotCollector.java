@@ -14,7 +14,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractSkullBlock;
@@ -426,18 +425,16 @@ final class NavSnapshotCollector {
         return 12;
     }
 
-    // 汇总临时障碍、移动物理结构碰撞盒与可碰撞实心实体，栅格化为只读不可入集合。
-    private static LongSet collectDynamicObstacles(CaptureRequest request,
+    // 汇总临时障碍、移动物理结构碰撞盒与可碰撞实心实体，栅格化为只读不可入集合；包级可见供离线测试断言网格内容。
+    static LongSet collectDynamicObstacles(CaptureRequest request,
                                                    int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         LongOpenHashSet blocked = new LongOpenHashSet(request.temporaryObstacles());
         AABB region = new AABB(minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
         if (request.viewer() != null) {
+            // 实体障碍一律从障碍来源进来，载具链与乘船排除规则在来源里统一生效；这里不再直扫世界实体。
             for (ObstacleSource source : request.obstacleSources()) {
                 source.obstacles(request.level(), request.viewer(), region, structure ->
                         rasterizeStructure(structure, minX, minY, minZ, maxX, maxY, maxZ, blocked));
-            }
-            for (Entity entity : request.level().getEntities(request.viewer(), region, Entity::canBeCollidedWith)) {
-                rasterizeBox(entity.getBoundingBox(), minX, minY, minZ, maxX, maxY, maxZ, blocked);
             }
         }
         return blocked;
