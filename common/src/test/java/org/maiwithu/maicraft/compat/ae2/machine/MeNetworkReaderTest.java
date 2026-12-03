@@ -163,6 +163,102 @@ class MeNetworkReaderTest {
                 summary.readings().get("stored_chemicals"));
     }
 
+    @Test
+    void 服务端没带或带空的合成CPU与样板容器数组时不写这两个读数键() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        // 服务端根本没带扩展字段。
+        NetworkSummary absent = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertFalse(absent.readings().containsKey("cpus"));
+        assertFalse(absent.readings().containsKey("pattern_containers"));
+
+        // 带了但是空数组：同样不写键。
+        reply.add("cpus", new JsonArray());
+        reply.add("pattern_containers", new JsonArray());
+        NetworkSummary empty = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertFalse(empty.readings().containsKey("cpus"));
+        assertFalse(empty.readings().containsKey("pattern_containers"));
+    }
+
+    @Test
+    void 单台空闲合成CPU折成一行可读状态() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        reply.add("cpus", cpus(cpu(0, "", 3072L, 0, "any", false, false, false, "", 0, 0)));
+
+        NetworkSummary summary = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertEquals("CPU#0（存储 3072B，协同处理器 0，any 模式，空闲）",
+                summary.readings().get("cpus"));
+    }
+
+    @Test
+    void 多台合成CPU混合忙闲时逐台折行_忙的带产物进度与暂停存储满标记() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        JsonArray cpus = new JsonArray();
+        cpus.add(cpu(0, "主控", 3072L, 0, "any", false, false, false, "", 0, 0));
+        cpus.add(cpu(1, "", 1024L, 2, "player_only", true, true, false, "ae2:logic_processor ×3", 3, 4));
+        cpus.add(cpu(2, "", 512L, 0, "machine_only", true, false, true, "ae2:printed_silicon ×1", 1, 1));
+        reply.add("cpus", cpus);
+
+        NetworkSummary summary = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertEquals("CPU#0（主控，存储 3072B，协同处理器 0，any 模式，空闲）, "
+                        + "CPU#1（存储 1024B，协同处理器 2，player_only 模式，作业中：产物 ae2:logic_processor ×3/4，已暂停）, "
+                        + "CPU#2（存储 512B，协同处理器 0，machine_only 模式，作业中：产物 ae2:printed_silicon ×1/1，存储满退不回）",
+                summary.readings().get("cpus"));
+    }
+
+    @Test
+    void 样板容器分组折成组名槽位占用与主产出清单() {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        JsonArray groups = new JsonArray();
+        groups.add(patternGroup("冲压机样板", 16, 5, List.of("ae2:logic_processor", "ae2:calculation_processor")));
+        groups.add(patternGroup("空组", 4, 0, List.of()));
+        reply.add("pattern_containers", groups);
+
+        NetworkSummary summary = MeNetworkReader.MeSummaries.of(NETWORK_ID, reply, Map.of());
+        assertEquals("冲压机样板：5/16；主产出 ae2:logic_processor、ae2:calculation_processor, 空组：0/4",
+                summary.readings().get("pattern_containers"));
+    }
+
+    /** 构一台合成 CPU 的服务端回答。 */
+    private static JsonObject cpu(int serial, String name, long storage, int coProcessors, String mode,
+            boolean busy, boolean suspended, boolean cantStore, String currentJob, long progress, long totalItems) {
+        JsonObject cpu = new JsonObject();
+        cpu.addProperty("serial", serial);
+        cpu.addProperty("name", name);
+        cpu.addProperty("storage", storage);
+        cpu.addProperty("co_processors", coProcessors);
+        cpu.addProperty("mode", mode);
+        cpu.addProperty("busy", busy);
+        cpu.addProperty("suspended", suspended);
+        cpu.addProperty("cant_store", cantStore);
+        cpu.addProperty("current_job", currentJob);
+        cpu.addProperty("progress", progress);
+        cpu.addProperty("total_items", totalItems);
+        return cpu;
+    }
+
+    /** 构一组样板容器的服务端回答。 */
+    private static JsonObject patternGroup(String name, int totalSlots, int usedSlots, List<String> outputs) {
+        JsonObject group = new JsonObject();
+        group.addProperty("name", name);
+        group.addProperty("total_slots", totalSlots);
+        group.addProperty("used_slots", usedSlots);
+        JsonArray out = new JsonArray();
+        outputs.forEach(out::add);
+        group.add("outputs", out);
+        return group;
+    }
+
+    /** 把若干台 CPU 装进服务端回答用的数组。 */
+    private static JsonArray cpus(JsonObject... entries) {
+        JsonArray array = new JsonArray();
+        for (JsonObject entry : entries) array.add(entry);
+        return array;
+    }
+
     /** 记下问出去的请求、按编号给回答的替身：回答没登记的当"还在等"。 */
     private static final class ScriptedServerReads implements ServerReads {
         final List<UUID> asked = new ArrayList<>();

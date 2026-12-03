@@ -162,6 +162,15 @@ public final class MeNetworkReader implements NetworkReader {
             if (!chemicals.isEmpty()) {
                 readings.put("stored_chemicals", chemicals);
             }
+            // 合成 CPU 明细与样板容器分组同样只以数组形式出现，这里折成逐台可读文本供外部查询。
+            String cpus = formatCpus(body);
+            if (!cpus.isEmpty()) {
+                readings.put("cpus", cpus);
+            }
+            String patterns = formatPatternContainers(body);
+            if (!patterns.isEmpty()) {
+                readings.put("pattern_containers", patterns);
+            }
             return new NetworkSummary(networkId, true, readings, note(body));
         }
 
@@ -182,6 +191,70 @@ public final class MeNetworkReader implements NetworkReader {
                     ? body.get("chemical_types").getAsInt() : array.size();
             if (totalTypes > array.size()) {
                 out.append(" 等共 ").append(totalTypes).append(" 种");
+            }
+            return out.toString();
+        }
+
+        /** 把各台合成 CPU 的状态折成逐台一行文本；字段缺失、非数组或数组为空时返回空串（读数里不写这个键）。 */
+        private static String formatCpus(JsonObject body) {
+            if (!body.has("cpus") || !body.get("cpus").isJsonArray()) return "";
+            StringBuilder out = new StringBuilder();
+            for (JsonElement element : body.getAsJsonArray("cpus")) {
+                if (!element.isJsonObject()) continue;
+                JsonObject cpu = element.getAsJsonObject();
+                if (!cpu.has("serial")) continue;
+                if (!out.isEmpty()) out.append(", ");
+                out.append("CPU#").append(cpu.get("serial").getAsInt()).append("（");
+                // CPU 有自定义名时一并报出，方便外部按名字认这台机器。
+                if (cpu.has("name") && !cpu.get("name").getAsString().isEmpty()) {
+                    out.append(cpu.get("name").getAsString()).append("，");
+                }
+                out.append("存储 ").append(cpu.has("storage") ? cpu.get("storage").getAsLong() : 0L).append("B")
+                        .append("，协同处理器 ").append(cpu.has("co_processors") ? cpu.get("co_processors").getAsInt() : 0)
+                        .append("，").append(cpu.has("mode") ? cpu.get("mode").getAsString() : "any").append(" 模式，");
+                if (!cpu.has("busy") || !cpu.get("busy").getAsBoolean()) {
+                    out.append("空闲");
+                } else {
+                    out.append("作业中");
+                    if (cpu.has("current_job") && !cpu.get("current_job").getAsString().isEmpty()) {
+                        out.append("：产物 ").append(cpu.get("current_job").getAsString());
+                        if (cpu.has("total_items") && cpu.get("total_items").getAsLong() > 0) {
+                            out.append('/').append(cpu.get("total_items").getAsLong());
+                        }
+                    }
+                    // 暂停调度与网络存储满溢都是作业卡住时需要立刻知道的事实，追加在状态尾部。
+                    if (cpu.has("suspended") && cpu.get("suspended").getAsBoolean()) {
+                        out.append("，已暂停");
+                    }
+                    if (cpu.has("cant_store") && cpu.get("cant_store").getAsBoolean()) {
+                        out.append("，存储满退不回");
+                    }
+                }
+                out.append('）');
+            }
+            return out.toString();
+        }
+
+        /** 把样板容器分组汇总折成"组名：已用/总槽；主产出 a、b"文本；字段缺失、非数组或为空时返回空串。 */
+        private static String formatPatternContainers(JsonObject body) {
+            if (!body.has("pattern_containers") || !body.get("pattern_containers").isJsonArray()) return "";
+            StringBuilder out = new StringBuilder();
+            for (JsonElement element : body.getAsJsonArray("pattern_containers")) {
+                if (!element.isJsonObject()) continue;
+                JsonObject group = element.getAsJsonObject();
+                if (!group.has("name")) continue;
+                if (!out.isEmpty()) out.append(", ");
+                out.append(group.get("name").getAsString()).append("：")
+                        .append(group.has("used_slots") ? group.get("used_slots").getAsInt() : 0)
+                        .append('/').append(group.has("total_slots") ? group.get("total_slots").getAsInt() : 0);
+                if (group.has("outputs") && group.get("outputs").isJsonArray() && !group.getAsJsonArray("outputs").isEmpty()) {
+                    out.append("；主产出 ");
+                    JsonArray outputs = group.getAsJsonArray("outputs");
+                    for (int i = 0; i < outputs.size(); i++) {
+                        if (i > 0) out.append('、');
+                        out.append(outputs.get(i).getAsString());
+                    }
+                }
             }
             return out.toString();
         }
