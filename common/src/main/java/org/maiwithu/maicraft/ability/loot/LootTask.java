@@ -240,10 +240,26 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
         }
         if (settledReport.taken().isEmpty() && settledReport.backpackFull()) {
             return Next.fail(Problem.of(Problem.Kind.INVENTORY_FULL,
-                    "背包塞满了，战利品容器里的东西一件也放不进背包",
-                    "用 deposit 存东西或 drop 腾出格子后再来拿"));
+                    "背包塞满了，这一箱值得拿的东西一件也放不进背包",
+                    backpackFullSuggestion(settledReport)));
         }
         return Next.done(TaskResult.done(summarizeSuccess(settledReport)));
+    }
+
+    /**
+     * 背包满收场的建议照现场写：先列出这一箱按价值分级值得拿却没搬走的（结算账目里因放不下留下的那些），
+     * 再指 `drop` / `deposit` 两条腾格子的路。搜刮自己不腾背包——战利品容器多在野外，为拿零碎腾背包不划算；
+     * 放不下的留在箱里，腾完重新下达搜刮这一处即可。
+     */
+    private static String backpackFullSuggestion(LootsContainer.Report report) {
+        List<String> worthLooting = new ArrayList<>();
+        for (LootsContainer.LeftItem item : report.left()) {
+            if ("no_room".equals(item.why())) worthLooting.add(item.item() + " ×" + item.count());
+        }
+        String inBox = worthLooting.isEmpty() ? ""
+                : "这一箱没搬走的有 " + String.join("、", worthLooting) + "；";
+        return inBox + "用 drop 丢掉身上更不值钱的零碎，或用 deposit 把东西存进箱子，"
+                + "腾出格子后重新搜刮这一处（" + report.block() + "）";
     }
 
     private static String summarizeSuccess(LootsContainer.Report report) {
