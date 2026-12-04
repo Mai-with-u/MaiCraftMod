@@ -269,13 +269,13 @@ final class ServerBotAbilities {
         registry.clearRegistered();
 
         Shared shared = sharedOf(parts);
-        ServerBotAcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
-        ContainerSource containerSource = ServerBotAcquisitionWiring.containerSource(acquireDeps);
-        registry.register(ServerBotAcquisitionWiring.obtainModule(acquireDeps, containerSource));
+        AcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
+        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps);
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
 
         ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared);
         Function<Permissions, ConstructionServices> construction = ServerBotWorkWiring.constructionServices(workDeps);
-        ItemAcquisition containerOnly = ServerBotAcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps);
+        ItemAcquisition containerOnly = AcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps);
 
         registerCoreAbilities(registry, parts, shared);
         ServerBotWorkWiring.registerConstructionAndMachines(registry, workDeps, construction);
@@ -331,8 +331,8 @@ final class ServerBotAbilities {
                 collects, dropping, storing, networks, carriedBackpacks, space);
     }
 
-    private static ServerBotAcquisitionWiring.Deps acquisitionDeps(Parts parts, Shared shared) {
-        return new ServerBotAcquisitionWiring.Deps(
+    private static AcquisitionWiring.Deps acquisitionDeps(Parts parts, Shared shared) {
+        return new AcquisitionWiring.Deps(
                 parts.now(), shared.backpack(), shared.offhand(), shared.itemTags(), shared.itemRegistry(),
                 shared.position(), parts.furnaceFuels(), parts.memory(), parts.blockScans(), parts.facilities(),
                 parts.generatedTerrain(), parts.timers(), parts.interactions(), parts.walks(), parts.protection(),

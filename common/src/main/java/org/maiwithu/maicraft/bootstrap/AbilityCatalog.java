@@ -95,7 +95,6 @@ import org.maiwithu.maicraft.game.world.ClientCommandTree;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
-import org.maiwithu.maicraft.behavior.acquire.sources.MenuContainerTakes;
 import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.LiveApproachWorld;
@@ -128,7 +127,6 @@ import org.maiwithu.maicraft.behavior.inventory.drops.ItemsTossedNotice;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
-import org.maiwithu.maicraft.behavior.inventory.containers.ClientSpotsContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.RememberedContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
@@ -399,14 +397,25 @@ public final class AbilityCatalog {
      * 谁放的箱子都能翻，只有地标旁与记住的区域里的跳过。
      */
     private static ContainerSource containerSource(Deps deps, Shared shared) {
-        return new ContainerSource(
-                new ClientSpotsContainers(deps.world().blockScans(), deps.character().context(), deps.world().memory(),
-                        deps.guards().protection(), deps.world().facilities()),
-                deps.items().itemTags(), deps.guards().protection(),
-                new MenuContainerTakes(shared.bringClose(), deps.hands().interactions(), deps.items().itemTags(),
-                        deps.world().memory(), deps.character().context(), deps.compat().menuLayouts(),
-                        deps.guards().othersNotice(), deps.guards().rareLootNotice()),
-                deps.world().facilities()::isNaturalLootContainer);
+        return AcquisitionWiring.containerSource(acquisitionDeps(deps, shared));
+    }
+
+    /**
+     * 把客户端模式的依赖收拢成拿东西共用的创建输入：现场服务两边同名同义，
+     * 角色的读取都取当刻供给者（进世界为空时各来源如实回答做不了）。
+     */
+    private static AcquisitionWiring.Deps acquisitionDeps(Deps deps, Shared shared) {
+        return new AcquisitionWiring.Deps(
+                deps.character().context(), deps.character().backpack(), deps.character().offhand(),
+                deps.items().itemTags(), deps.items().itemRegistry(), deps.character().position(),
+                deps.items().furnaceFuels(), deps.world().memory(), deps.world().blockScans(),
+                deps.world().facilities(), deps.world().generatedTerrain(), deps.channels().timers(),
+                deps.hands().interactions(), deps.travel().walks(), deps.guards().protection(),
+                deps.guards().creatures(), deps.guards().othersNotice(), deps.guards().rareLootNotice(),
+                deps.itemsInUse(), deps.kept(), deps.survivalWiring(), deps.compat(),
+                shared.playerServices(), shared.bringClose(), shared.toMainhand(), shared.permission(),
+                shared.innerNeeds(), shared.collects(), shared.digging(), shared.chainMining(),
+                shared.space(), shared.drops(), shared.dropping().stepsAside());
     }
 
     /**
@@ -696,9 +705,7 @@ public final class AbilityCatalog {
 
     /** 拿到物品能力的一份：身外的来源清单、营地避让、采掘坑口回填与连锁挖掘统计见 AcquisitionWiring。 */
     private static AbilityModule obtainModule(Deps deps, Shared shared, ContainerSource containerSource) {
-        return AcquisitionWiring.obtainModule(deps, shared.playerServices(), shared.bringClose(),
-                shared.toMainhand(), shared.permission(), shared.innerNeeds(), shared.collects(), shared.digging(),
-                shared.chainMining(), shared.space(), containerSource, shared.drops(), shared.dropping().stepsAside());
+        return AcquisitionWiring.obtainModule(acquisitionDeps(deps, shared), containerSource);
     }
 
     /** 照明能力的一份：区域补光量光选灯位、放灯交给施工引擎；随行补光的开关接会话设置。 */
@@ -739,7 +746,7 @@ public final class AbilityCatalog {
     /** 附魔能力的一份：缺料只走身上与记得的容器那一条受限补齐，点开附魔台走容器界面，台子按观察编号、记过的地点或分刻扫描找。 */
     private static EnchantModule enchantModule(Deps deps, Shared shared, ContainerSource containerSource) {
         return new EnchantModule(deps.character().context(),
-                AcquisitionWiring.containerOnlyAcquisition(containerSource, deps, shared.space()), shared.space(),
+                AcquisitionWiring.containerOnlyAcquisition(containerSource, acquisitionDeps(deps, shared)), shared.space(),
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
                         shared.bringClose(), deps.hands().interactions(), deps.character().context()),
                 new SceneSeenTargets(deps.world()::scene), deps.world().memory(), deps.world().blockScans(),
