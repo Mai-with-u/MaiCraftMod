@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * 界面内容的读取接口：打开的容器界面两侧各有什么，读的时候按布局分好侧。
@@ -64,6 +65,27 @@ public interface MenuContent {
                 if (!snapshot.isEmpty()) contents.merge(snapshot.key(), snapshot.count(), Integer::sum);
             }
             return contents;
+        }
+
+        /** 角色背包那一侧第一个装着匹配物品的槽位号，背包里没有匹配物时给 -1。 */
+        public int matchingPlayerSlotId(Predicate<SlotSnapshot> wanted) {
+            for (int i = 0; i < playerSnapshots.size(); i++) {
+                SlotSnapshot snapshot = playerSnapshots.get(i);
+                if (!snapshot.isEmpty() && wanted.test(snapshot)) {
+                    return playerSlotIds.get(i);
+                }
+            }
+            return -1;
+        }
+
+        /** 容器那一侧某个界面槽位号的快照；该槽不在容器那一侧时给空快照。 */
+        public SlotSnapshot containerSnapshot(int slotId) {
+            for (int i = 0; i < containerSlotIds.size(); i++) {
+                if (containerSlotIds.get(i) == slotId) {
+                    return containerSnapshots.get(i);
+                }
+            }
+            return SlotSnapshot.empty();
         }
     }
 }
