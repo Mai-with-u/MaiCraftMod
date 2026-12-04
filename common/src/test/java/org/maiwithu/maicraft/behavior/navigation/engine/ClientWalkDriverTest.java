@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -333,8 +335,11 @@ class ClientWalkDriverTest {
         assertEquals(32, deps.snapshotVerticalDown());
         assertEquals(24, deps.snapshotVerticalUp());
 
+        // 硬碰撞实体障碍源前置由障碍服务负责：装上联动来源后，唯一实现在前、联动来源随后。
         ObstacleSource modSource = (level, viewer, region, sink) -> {};
-        List<ObstacleSource> combined = NavSolidEntityObstacles.prependTo(List.of(modSource));
+        NavigationObstacles service = new NavigationObstacles();
+        service.install(List.of(modSource));
+        List<ObstacleSource> combined = service.sources();
         assertEquals(2, combined.size());
         assertSame(NavSolidEntityObstacles.INSTANCE, combined.get(0));
         assertSame(modSource, combined.get(1));

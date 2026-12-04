@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.navigation.baritone;
 
 import baritone.api.BaritoneAPI;
+import baritone.Baritone;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.event.events.PathEvent;
@@ -35,6 +36,7 @@ import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.navigation.ScaffoldBlocks;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.OthersBlockBroken;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
@@ -100,13 +102,23 @@ public final class BaritoneInternals implements WalkTo, ReadsPlacedBlocks {
     private Float precisionPitch;
     private long precisionTick = Long.MIN_VALUE;
 
+    /** 这条管线的寻路障碍服务：接上引擎时挂给它，算路与等待、乘坐排除都从这一份取。 */
+    private final NavigationObstacles obstacles;
+
     /**
-     * @param keeps    要留的东西每种留几件：预留的、上一个目标刚拿到的、手上这件事正在拿的
-     * @param digTools 挖路之前拿哪件工具：和挖格同一份挑工具，引擎自己挑的最快那把不算数
+     * @param keeps     要留的东西每种留几件：预留的、上一个目标刚拿到的、手上这件事正在拿的
+     * @param digTools  挖路之前拿哪件工具：和挖格同一份挑工具，引擎自己挑的最快那把不算数
+     * @param obstacles 寻路障碍服务：进世界时装来源，乘坐排除由它记
      */
-    public BaritoneInternals(ItemsToKeep keeps, DigToolRule digTools) {
+    public BaritoneInternals(ItemsToKeep keeps, DigToolRule digTools, NavigationObstacles obstacles) {
         this.keeps = keeps;
         this.digTools = digTools;
+        this.obstacles = obstacles;
+    }
+
+    /** 这条管线的寻路障碍服务；走到运行的原地等待从它取正在动的结构。 */
+    NavigationObstacles obstacles() {
+        return obstacles;
     }
 
     /** 挖路之前拿哪件工具：走路挖开挡路的那一格时，挖掘器照它换手。 */
@@ -382,6 +394,10 @@ public final class BaritoneInternals implements WalkTo, ReadsPlacedBlocks {
     private void activate(BaritoneWalkRun run, PlayerContext context) {
         if (engine == null) {
             engine = BaritoneAPI.getProvider().getPrimaryBaritone();
+            // 障碍服务挂给引擎本体：算路上下文与沿路检查经引擎取这一份，乘坐排除两条管线一致。
+            if (engine instanceof Baritone owner) {
+                owner.attachObstacles(obstacles);
+            }
             engine.getGameEventHandler().registerEventListener(new AbstractGameEventListener() {
                 @Override
                 public void onPathEvent(PathEvent event) {

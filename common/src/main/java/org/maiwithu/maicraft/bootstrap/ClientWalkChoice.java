@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -77,7 +79,7 @@ final class ClientWalkChoice implements WalkTo, ReadsPlacedBlocks, AutoCloseable
             Supplier<Protection> protection,
             Supplier<Set<String>> protectedLandmarks,
             ItemsToKeep kept,
-            Supplier<List<ObstacleSource>> obstacleSources,
+            NavigationObstacles obstacles,
             Supplier<Set<Block>> painfulBlocks) {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(kept, "kept");
@@ -85,13 +87,13 @@ final class ClientWalkChoice implements WalkTo, ReadsPlacedBlocks, AutoCloseable
         if (mode == ClientNavigationMode.NATIVE) {
             WalkDriverDependencies deps = WalkDriverDependencies.ofClientDefaults(
                     interactions, hands, digTools, protection, protectedLandmarks,
-                    () -> kept, obstacleSources, painfulBlocks);
+                    () -> kept, () -> obstacles, painfulBlocks);
             ClientWalkDriver driver = new ClientWalkDriver(contexts, deps);
             LOG.info("客户端寻路已启用自研纯世界寻路驱动（当前 -D{}=native，可通过 -D{}=native|baritone 切换）",
                     ClientNavigationMode.PROPERTY, ClientNavigationMode.PROPERTY);
             return nativeEngine(driver);
         }
-        BaritoneInternals internals = new BaritoneInternals(kept, digTools);
+        BaritoneInternals internals = new BaritoneInternals(kept, digTools, obstacles);
         LOG.info("客户端寻路已启用内嵌 Baritone 引擎（默认模式，可通过 -D{}=native|baritone 切换）",
                 ClientNavigationMode.PROPERTY);
         return baritone(internals);

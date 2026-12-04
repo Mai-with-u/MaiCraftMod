@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
+import org.maiwithu.maicraft.behavior.navigation.ObstacleShapes;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -172,7 +174,8 @@ class NavClientCoordinatorsTest {
                 new AABB(0, 64, 0, 3, 66, 1), true,
                 new MovingStructure.Motion.Turning(new Vec3(0.5, 70.5, 0.5), Direction.Axis.Z, 5.0), null, false);
 
-        List<AABB> boxes = NavMovingObstacleWait.collectMovingBoxes(List.of(still, carried, sliding, turning));
+        List<AABB> boxes = ObstacleShapes.movingBoxes(List.of(still, carried, sliding, turning), null,
+                    NavMovingObstacleWait.SLIDING_LEAD_TICKS);
         assertEquals(2, boxes.size());
         // 平移速度 +1.5/刻，附加 2 刻前导后 Z 轴上界从 12 延伸到 15。
         assertEquals(new AABB(10, 64, 10, 11, 66, 15), boxes.get(0));

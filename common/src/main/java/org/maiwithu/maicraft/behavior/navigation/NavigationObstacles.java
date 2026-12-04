@@ -14,14 +14,17 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 寻路眼里会动的结构：进世界时装上联动登记的障碍来源，每次算路、沿路检查时问一遍，按统一的规矩换成走不得的地方。
+ * 寻路障碍服务：进世界时装上联动登记的障碍来源（原版硬碰撞实体在前），每次算路、沿路检查时问一遍，
+ * 按 {@link ObstacleShapes} 的统一规矩换成走不得的地方。baritone 管线与引擎管线都从这一份取。
  * 只在主线程问；同一刻、关注位置没挪一格时复用上一回的答案（后台算路用的是开算时冻结的那一份）。
- * 正坐着的电梯由这一段登记，坐完撤掉：坐着的轿厢和它的电梯井不挡自己。
+ * 正坐着的电梯由 {@link #ride} 登记并在两条管线一并排除，坐完 {@link #leave} 撤掉。
+ * 实例由构造方持有并注入各消费方，不设全局静态登记。
  */
 public final class NavigationObstacles {
     private static final Logger LOG = LoggerFactory.getLogger(NavigationObstacles.class);
@@ -30,12 +33,12 @@ public final class NavigationObstacles {
     static final double HORIZONTAL = 64;
     static final double VERTICAL = 32;
 
-    private static final AtomicReference<List<ObstacleSource>> SOURCES = new AtomicReference<>(List.of());
-    private static final Set<String> RIDING = ConcurrentHashMap.newKeySet();
+    /** 进世界装上的障碍来源：原版硬碰撞实体源在前，联动来源随后；没进世界时是空表。 */
+    private final AtomicReference<List<ObstacleSource>> sources = new AtomicReference<>(List.of());
+    /** 这一段正坐着的结构（电梯）：轿厢与电梯井不挡自己。 */
+    private final Set<String> riding = ConcurrentHashMap.newKeySet();
     /** 上一回问的答案：同一个世界、同一刻、关注位置没挪一格时复用。 */
-    private static final AtomicReference<Answer> LAST = new AtomicReference<>(null);
-
-    private NavigationObstacles() {}
+    private final AtomicReference<Answer> last = new AtomicReference<>(null);
 
     /**
      * 这一刻的障碍：给碰撞检查的全部，和其中正在动的那些（挡路时先等它过去）。
@@ -57,35 +60,69 @@ public final class NavigationObstacles {
         }
     }
 
-    /** 进世界时装上联动登记的障碍来源；离开世界时装空表。 */
-    public static void install(List<ObstacleSource> sources) {
-        SOURCES.set(List.copyOf(sources));
-        RIDING.clear();
-        LAST.set(null);
+    /** 进世界时装上联动登记的障碍来源；原版硬碰撞实体源自动排在前，保证未装模组时船和潜影贝也照常避让。 */
+    public void install(List<ObstacleSource> modSources) {
+        List<ObstacleSource> combined = new ArrayList<>(1 + modSources.size());
+        combined.add(NavSolidEntityObstacles.INSTANCE);
+        for (ObstacleSource source : modSources) {
+            if (source != null) {
+                combined.add(source);
+            }
+        }
+        sources.set(List.copyOf(combined));
+        riding.clear();
+        last.set(null);
     }
 
-    /** 这一段坐上了这个结构（电梯）：它的轿厢与电梯井不挡；坐完调 {@link #leave}。 */
-    public static void ride(String structureId) {
-        RIDING.add(structureId);
+    /** 离开世界时卸下全部障碍来源，并撤掉乘坐登记与当刻缓存。 */
+    public void uninstall() {
+        sources.set(List.of());
+        riding.clear();
+        last.set(null);
+    }
+
+    /** 这一段坐上了这个结构（电梯）：它的轿厢与电梯井在两条管线都不挡；坐完调 {@link #leave}。 */
+    public void ride(String structureId) {
+        riding.add(structureId);
         invalidate();
     }
 
-    public static void leave(String structureId) {
-        RIDING.remove(structureId);
+    public void leave(String structureId) {
+        riding.remove(structureId);
         invalidate();
+    }
+
+    /** 这一段正坐着的结构编号集合；快照栅格化与动态等待用它排除坐着的结构。 */
+    public Set<String> riding() {
+        return Set.copyOf(riding);
+    }
+
+    /** 装上的障碍来源清单；快照栅格化按它逐个来源问。 */
+    public List<ObstacleSource> sources() {
+        return sources.get();
     }
 
     /** 这一刻在走路的角色附近的障碍；没装任何来源时是空的。 */
-    public static View capture(Level level, Player viewer) {
-        List<ObstacleSource> sources = SOURCES.get();
-        if (sources.isEmpty() || level == null || viewer == null) return View.EMPTY;
+    public View capture(Level level, Player viewer) {
+        List<ObstacleSource> installed = sources.get();
+        if (installed.isEmpty() || level == null || viewer == null) return View.EMPTY;
         Vec3 focus = viewer.position();
-        Answer last = LAST.get();
-        if (last != null && last.reusable(level, focus)) return last.view();
+        Answer lastAnswer = last.get();
+        if (lastAnswer != null && lastAnswer.reusable(level, focus)) return lastAnswer.view();
         AABB region = new AABB(focus.x - HORIZONTAL, focus.y - VERTICAL, focus.z - HORIZONTAL,
                 focus.x + HORIZONTAL, focus.y + VERTICAL, focus.z + HORIZONTAL);
+        List<MovingStructure> structures = structures(level, viewer, region);
+        View view = convert(structures, Set.copyOf(riding));
+        last.set(new Answer(new WeakReference<>(level), level.getGameTime(), focus, view));
+        return view;
+    }
+
+    /** 向装上的障碍来源问给定范围内的结构，逐个来源问：一个来源读坏了只少它这一份，别的照常。 */
+    public List<MovingStructure> structures(Level level, Player viewer, AABB region) {
+        List<ObstacleSource> installed = sources.get();
+        if (installed.isEmpty() || level == null || viewer == null || region == null) return List.of();
         List<MovingStructure> structures = new ArrayList<>();
-        for (ObstacleSource source : sources) {
+        for (ObstacleSource source : installed) {
             try {
                 source.obstacles(level, viewer, region, structures::add);
             } catch (RuntimeException failure) {
@@ -93,9 +130,7 @@ public final class NavigationObstacles {
                 LOG.warn("障碍来源读不出来，这一刻少它这一份", failure);
             }
         }
-        View view = convert(structures, Set.copyOf(RIDING));
-        LAST.set(new Answer(new WeakReference<>(level), level.getGameTime(), focus, view));
-        return view;
+        return structures;
     }
 
     /** 一串结构换成走不得的地方：全部的给碰撞检查，在动的另列一份。 */
@@ -114,7 +149,7 @@ public final class NavigationObstacles {
                 conservative > 0 ? "partial" : "observed"), moving);
     }
 
-    private static void invalidate() {
-        LAST.set(null);
+    private void invalidate() {
+        last.set(null);
     }
 }

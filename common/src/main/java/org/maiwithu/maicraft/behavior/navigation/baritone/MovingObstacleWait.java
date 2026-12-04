@@ -38,7 +38,7 @@ final class MovingObstacleWait {
      * 走着的这一刻要不要原地等：路线在手、人站在地上、引擎这一步能停时，看路线前方 16 格有没有被正在动的东西挡着；
      * 要等就松开引擎的按键、原地站住。
      */
-    boolean holdsRoute(PlayerContext context, LocalPlayer player, PathingBehavior pathing, IBaritone engine) {
+    boolean holdsRoute(PlayerContext context, NavigationObstacles obstacles, LocalPlayer player, PathingBehavior pathing, IBaritone engine) {
         PathExecutor current = pathing.getCurrent();
         if (current == null || !player.onGround() || !pathing.isSafeToCancel()) return false;
         var positions = current.getPath().positions();
@@ -46,8 +46,8 @@ final class MovingObstacleWait {
         List<BlockPos> ahead = new ArrayList<>();
         ahead.add(player.blockPosition());
         ahead.addAll(positions.subList(from, Math.min(positions.size(), from + AHEAD_BLOCKS + 1)));
-        var obstacles = NavigationObstacles.capture(context.level(), player);
-        if (!holds(context.clientTick(), ahead, obstacles.moving())) return false;
+        var view = obstacles.capture(context.level(), player);
+        if (!holds(context.clientTick(), ahead, view.moving())) return false;
         engine.getInputOverrideHandler().clearAllKeys();
         context.input().applyNavigationMovement(PlayerInput.Movement.STOPPED, context.clientTick());
         return true;

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.spi;
 
-import java.util.ArrayList;
-import java.util.List;
 
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -25,21 +24,6 @@ public final class NavSolidEntityObstacles implements ObstacleSource {
     public static final NavSolidEntityObstacles INSTANCE = new NavSolidEntityObstacles();
 
     private NavSolidEntityObstacles() {}
-
-    /** 在外部障碍来源前自动叠加硬碰撞实体障碍源，保证不依赖任何联动也能避让船与潜影贝。 */
-    public static List<ObstacleSource> prependTo(List<ObstacleSource> extraSources) {
-        if (extraSources == null || extraSources.isEmpty()) {
-            return List.of(INSTANCE);
-        }
-        List<ObstacleSource> combined = new ArrayList<>(1 + extraSources.size());
-        combined.add(INSTANCE);
-        for (ObstacleSource source : extraSources) {
-            if (source != null) {
-                combined.add(source);
-            }
-        }
-        return List.copyOf(combined);
-    }
 
     @Override
     public void obstacles(Level level, Player viewer, AABB region, ObstacleSink sink) {

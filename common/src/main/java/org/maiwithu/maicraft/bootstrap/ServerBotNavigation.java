@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +25,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
 import org.maiwithu.maicraft.behavior.navigation.engine.WalkDriverDependencies;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
-import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSink;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.permission.Protection;
@@ -57,6 +56,8 @@ final class ServerBotNavigation implements AutoCloseable {
     private final ServerWalkDriver driver;
     private final HoldsSneak sneaks;
     private final WalkTo walks;
+    /** 这条管线的寻路障碍服务：快照栅格化、原地等待与乘坐排除共用一份。 */
+    private final NavigationObstacles obstacles;
 
     ServerBotNavigation(Supplier<PlayerContext> now,
                         Interactions interactions,
@@ -99,15 +100,12 @@ final class ServerBotNavigation implements AutoCloseable {
         Objects.requireNonNull(itemsToKeep, "itemsToKeep");
         Objects.requireNonNull(painfulBlocks, "painfulBlocks");
 
-        // 原版硬碰撞实体障碍源在前，联动动态障碍（例如机械动力移动装置与列车）随后，保证纯服务端寻路一并避让。
-        List<ObstacleSource> obstacles = new ArrayList<>();
-        obstacles.add(NavSolidEntityObstacles.INSTANCE);
-        if (modObstacles != null) {
-            obstacles.addAll(modObstacles);
-        }
+        // 障碍服务自持一份：进服时装上来源（原版硬碰撞实体源由服务自动排前，联动动态障碍随后），纯服务端寻路一并避让。
+        this.obstacles = new NavigationObstacles();
+        this.obstacles.install(modObstacles == null ? List.of() : modObstacles);
         WalkDriverDependencies deps = WalkDriverDependencies.ofServerDefaults(
                 interactions, toMainhand, digTools, protection,
-                protectedLandmarks, itemsToKeep, List.copyOf(obstacles), painfulBlocks);
+                protectedLandmarks, itemsToKeep, this.obstacles, painfulBlocks);
         this.driver = new ServerWalkDriver(now, deps);
         this.sneaks = new ServerSneakHold(now);
         // 所有步行入口起步前先检查是否坐在载具上，若仍在乘客位则先潜行下车再交给寻路。
@@ -122,6 +120,11 @@ final class ServerBotNavigation implements AutoCloseable {
     /** 返回已包装先下车保护的纯服务端走到入口。 */
     WalkTo walks() {
         return walks;
+    }
+
+    /** 返回这条管线的寻路障碍服务：快照、原地等待与乘坐排除同一份。 */
+    NavigationObstacles obstacles() {
+        return obstacles;
     }
 
     /** 返回本趟走到中垫下与挖掉方块的只读记录端。 */

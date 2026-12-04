@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -232,7 +234,7 @@ final class ClientWalkDriverTestDoubles {
                             new NavGearCoordinator(() -> flyUpGears, () -> stowGears, ctx -> onGround),
                             new NavLandingCoordinator(List::of, cell -> false, probe),
                             new NavMovingObstacleWait(),
-                            List::of,
+                            () -> new NavigationObstacles(),
                             () -> driverRef.get().currentSuicideWayOut(),
                             () -> driverRef.get().currentEventSink(),
                             true));

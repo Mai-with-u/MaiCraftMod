@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -171,8 +173,8 @@ final class OfflineCatalog {
                 new LiveCombatSenses(new CombatMemory(), itemId -> Optional.empty()),
                 new Hands(new Interactions(null), NO_HOLD, () -> null, new InputDriver(new PlayerControlBoundary()),
                         new LiveDigToolRule(ItemsToKeep.NOTHING, blockId -> true)),
-                new Travel(new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD),
-                        new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD), new ClientTravelWorldView(nobody),
+                new Travel(new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD, new NavigationObstacles()),
+                        new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD, new NavigationObstacles()), new ClientTravelWorldView(nobody),
                         progress -> { },
                         // 离线没有目标运行表：靠近什么都不记。
                         UnreachableFromHere.none()),
@@ -201,7 +203,7 @@ final class OfflineCatalog {
                 // 离线清单里没有预留，身上件数也读不到。
                 new ReservedItems(LiveCarryReads.itemTags(), Map::of),
                 new DropConfirmations(),
-                config, new SparPartner());
+                config, new SparPartner(), new NavigationObstacles());
     }
 
     /**
@@ -217,7 +219,7 @@ final class OfflineCatalog {
         // 饿了挑吃的、数口粮都按游戏的食物组件认：读不到当刻角色时各需求按不急处理。
         ReadsFoodValues foods = PlayerViews.foods(nobody);
         // 走到与寻路同一个内件：自卫退开、跑回去捡都从这里走。
-        BaritoneInternals walks = new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD);
+        BaritoneInternals walks = new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD, new NavigationObstacles());
         // 要留的东西照生产走同一道：预留（离线读不到身上件数）加上正要用的。
         ItemsToKeep kept = new ReservedItems(LiveCarryReads.itemTags(), Map::of)
                 .plus(new ItemsInUse(LiveCarryReads.itemTags()));

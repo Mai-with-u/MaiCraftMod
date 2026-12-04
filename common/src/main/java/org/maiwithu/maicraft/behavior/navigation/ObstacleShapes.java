@@ -44,8 +44,37 @@ public final class ObstacleShapes {
         return result;
     }
 
+    /**
+     * 正在动的结构换成"这一刻挡在哪"，供路线前方的原地等待判断用：转着的按扫盘，平移的在现位上
+     * 沿运动方向外延 leadTicks 刻的前导；停着的结构由算路快照绕行，这里不列。坐着的结构（正乘的电梯）
+     * 与正承载角色的结构不挡，快照与等待两条消费用同一份排除规则。
+     *
+     * @param leadTicks 平移前导刻数：算路快照用 {@link #LEAD_TICKS}（别走到它要去的地方），
+     *                  原地等待只要看近处，用小前导
+     */
+    public static List<AABB> movingBoxes(List<MovingStructure> structures, Set<String> riding, int leadTicks) {
+        if (structures == null || structures.isEmpty()) return List.of();
+        List<AABB> moving = new ArrayList<>();
+        for (MovingStructure structure : structures) {
+            if (structure == null || structure.carriesPlayer()
+                    || (riding != null && riding.contains(structure.id())) || !structure.moving()) continue;
+            switch (structure.motion()) {
+                case MovingStructure.Motion.Turning turning -> moving.add(sweptDisc(turning, structure.bounds()));
+                case MovingStructure.Motion.Sliding sliding -> {
+                    Vec3 lead = sliding.perTick().scale(leadTicks);
+                    for (AABB box : collision(structure)) {
+                        // 沿平移方向外延前导，覆盖现位与马上要到的区域，防止快速驶来的装置迎面撞上。
+                        moving.add(box.expandTowards(lead));
+                    }
+                }
+                case MovingStructure.Motion.Still still -> { /* 停着的由快照绕行，不参与原地等待 */ }
+            }
+        }
+        return moving;
+    }
+
     /** 读全了、又不大，按逐格碰撞；否则按整体范围。 */
-    static List<AABB> collision(MovingStructure structure) {
+    public static List<AABB> collision(MovingStructure structure) {
         boolean detailed = structure.complete() && !structure.boxes().isEmpty()
                 && structure.boxes().size() <= MAX_BOXES_PER_STRUCTURE;
         return detailed ? structure.boxes() : List.of(structure.bounds());

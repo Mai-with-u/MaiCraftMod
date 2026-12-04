@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
-import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+import org.maiwithu.maicraft.behavior.navigation.ObstacleShapes;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 
@@ -27,8 +22,6 @@ import org.maiwithu.maicraft.game.player.PlayerInput;
  */
 final class NavMovingObstacleWait {
 
-    private static final Logger LOG = LoggerFactory.getLogger(NavMovingObstacleWait.class);
-
     /** 每隔多少刻重新检查一次前方动态结构。 */
     static final int CHECK_EVERY_TICKS = 10;
     /** 沿路线最多向前看多少曼哈顿格。 */
@@ -37,8 +30,6 @@ final class NavMovingObstacleWait {
     static final int MAX_WAIT_TICKS = 100;
     /** 平移结构向前附加的预测前导刻数，防止高速列车或移动装置迎面撞上。 */
     static final int SLIDING_LEAD_TICKS = 2;
-    /** 单个结构逐格碰撞盒过多时回退为整体包围盒的上限。 */
-    static final int MAX_BOXES_PER_STRUCTURE = 2048;
     /** 实时向障碍来源查询的水平半径（格）。 */
     static final double QUERY_HORIZONTAL_RADIUS = 48.0;
     /** 实时向障碍来源查询的竖直半径（格）。 */
@@ -51,17 +42,24 @@ final class NavMovingObstacleWait {
     private boolean gaveUp;
 
     /**
-     * 实时入口：角色站在地面上时，按十刻节律向已登记的障碍来源查询周围正在运动的物理结构；
-     * 若前方路点被挡则下发停步输入并返回 {@code true} 让本刻不推进移动。
+     * 实时入口：角色站在地面上时，按十刻节律向障碍服务查询周围正在运动的物理结构（坐着的结构与
+     * 脚下的结构按服务的排除规则不算）；若前方路点被挡则下发停步输入并返回 {@code true} 让本刻不推进移动。
      */
-    boolean holdsRoute(PlayerContext context, List<ObstacleSource> sources, List<BlockPos> ahead) {
-        if (context == null || ahead == null || ahead.isEmpty()) return false;
+    boolean holdsRoute(PlayerContext context, NavigationObstacles obstacles, List<BlockPos> ahead) {
+        if (context == null || obstacles == null || ahead == null || ahead.isEmpty()) return false;
         Player player = context.player();
         Level level = context.gameLevel();
         if (player == null || level == null || !player.onGround()) return false;
         long tick = context.gameTick();
         // 只有到下一次检查刻才扫描障碍来源，中间九刻沿用既有等待状态并继续检查超时上限。
-        List<AABB> moving = tick >= nextCheck ? queryMovingBoxes(level, player, sources) : List.of();
+        List<AABB> moving = List.of();
+        if (tick >= nextCheck) {
+            AABB region = new AABB(
+                    player.getX() - QUERY_HORIZONTAL_RADIUS, player.getY() - QUERY_VERTICAL_RADIUS, player.getZ() - QUERY_HORIZONTAL_RADIUS,
+                    player.getX() + QUERY_HORIZONTAL_RADIUS, player.getY() + QUERY_VERTICAL_RADIUS, player.getZ() + QUERY_HORIZONTAL_RADIUS);
+            moving = ObstacleShapes.movingBoxes(obstacles.structures(level, player, region),
+                    obstacles.riding(), SLIDING_LEAD_TICKS);
+        }
         if (!holds(tick, ahead, moving)) return false;
         if (context.input() != null) {
             context.input().applyNavigationMovement(PlayerInput.Movement.STOPPED, tick);
@@ -114,33 +112,6 @@ final class NavMovingObstacleWait {
     }
 
     /**
-     * 从结构列表中过滤出“未承载角色且正在运动”的结构碰撞盒：
-     * 静止结构跳过；旋转结构按扫过的圆盘范围计算；平移结构保留现位并沿速度方向外延两刻预测前导盒。
-     */
-    static List<AABB> collectMovingBoxes(List<MovingStructure> structures) {
-        if (structures == null || structures.isEmpty()) return List.of();
-        List<AABB> moving = new ArrayList<>();
-        for (MovingStructure structure : structures) {
-            if (structure == null || structure.carriesPlayer() || !structure.moving()) continue;
-            switch (structure.motion()) {
-                case MovingStructure.Motion.Turning turning ->
-                        moving.add(sweptDisc(turning, structure.bounds()));
-                case MovingStructure.Motion.Sliding sliding -> {
-                    Vec3 lead = sliding.perTick().scale(SLIDING_LEAD_TICKS);
-                    for (AABB box : collisionBoxes(structure)) {
-                        // 沿平移方向外延两刻覆盖现位与前导区域，防止快速驶来的装置迎面撞击。
-                        moving.add(box.expandTowards(lead));
-                    }
-                }
-                case MovingStructure.Motion.Still still -> {
-                    // 静止结构由快照绕行，此处不参与动态等待。
-                }
-            }
-        }
-        return moving;
-    }
-
-    /**
      * 检查前方最多十六格路点是否会撞上动态结构；脚下当前格已被扫到时返回 {@code false}，让角色立即走开。
      */
     static boolean blocks(List<BlockPos> ahead, List<AABB> moving) {
@@ -153,44 +124,6 @@ final class NavMovingObstacleWait {
             if (touches(cell, moving)) return true;
         }
         return false;
-    }
-
-    private static List<AABB> queryMovingBoxes(Level level, Player player, List<ObstacleSource> sources) {
-        if (sources == null || sources.isEmpty()) return List.of();
-        Vec3 center = player.position();
-        AABB region = new AABB(
-                center.x - QUERY_HORIZONTAL_RADIUS, center.y - QUERY_VERTICAL_RADIUS, center.z - QUERY_HORIZONTAL_RADIUS,
-                center.x + QUERY_HORIZONTAL_RADIUS, center.y + QUERY_VERTICAL_RADIUS, center.z + QUERY_HORIZONTAL_RADIUS);
-        List<MovingStructure> structures = new ArrayList<>();
-        for (ObstacleSource source : sources) {
-            if (source == null) continue;
-            try {
-                source.obstacles(level, player, region, structures::add);
-            } catch (RuntimeException failure) {
-                // 单个障碍来源读取异常时跳过它，避免整条寻路因单一联动异常中断。
-                LOG.warn("读取动态障碍来源失败，本刻跳过该来源", failure);
-            }
-        }
-        return collectMovingBoxes(structures);
-    }
-
-    private static List<AABB> collisionBoxes(MovingStructure structure) {
-        boolean detailed = structure.complete() && !structure.boxes().isEmpty()
-                && structure.boxes().size() <= MAX_BOXES_PER_STRUCTURE;
-        return detailed ? structure.boxes() : List.of(structure.bounds());
-    }
-
-    private static AABB sweptDisc(MovingStructure.Motion.Turning turning, AABB bounds) {
-        Vec3 center = turning.center();
-        double radius = turning.radius();
-        Direction.Axis axis = turning.axis();
-        double minX = axis == Direction.Axis.X ? bounds.minX : center.x - radius;
-        double maxX = axis == Direction.Axis.X ? bounds.maxX : center.x + radius;
-        double minY = axis == Direction.Axis.Y ? bounds.minY : center.y - radius;
-        double maxY = axis == Direction.Axis.Y ? bounds.maxY : center.y + radius;
-        double minZ = axis == Direction.Axis.Z ? bounds.minZ : center.z - radius;
-        double maxZ = axis == Direction.Axis.Z ? bounds.maxZ : center.z + radius;
-        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     private static boolean touches(BlockPos cell, List<AABB> moving) {

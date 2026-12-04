@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -197,7 +199,9 @@ public final class AbilityCatalog {
             /** 启动游戏的所有者放在配置文件里的开关与上限。 */
             InstanceConfig config,
             /** 正在和谁切磋：fight(spar=true) 开打时登记，挨打片段、拍一下的账与自卫读同一份。 */
-            SparPartner sparPartner) {
+            SparPartner sparPartner,
+            /** 寻路障碍服务：联动的代步方式（电梯）坐上去时向它登记"这一段不挡自己"。 */
+            NavigationObstacles obstacles) {
 
         public Deps {
             Objects.requireNonNull(character, "character");
@@ -337,7 +341,7 @@ public final class AbilityCatalog {
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), innerNeeds,
                 deps.guards().protection(), deps.items().itemTags(), deps.compat().menuLayouts(),
                 deps.world().blockScans(), new SessionServerReads(deps.channels().session()),
-                deps.character().backpack(), deps.hands().digTools(), refusals);
+                deps.character().backpack(), deps.hands().digTools(), refusals, deps.obstacles());
         // 挖一格与捡掉落物共用一套：采集、拿东西时挖矿收庄稼、存东西挖开盖子，都是"走过去、挖掉、捡起这一下掉出来的"。
         // 联动的连锁挖进世界时建一次：采掘整脉、清障一片、开路一行都经这一份按住连锁键挖，没装就是空表、逐格挖。
         // 现做工具包在外面：挖楼梯、清障、采掘带着这一趟的规模挖时，身上没有对路的工具、划算又有料就先做一把。

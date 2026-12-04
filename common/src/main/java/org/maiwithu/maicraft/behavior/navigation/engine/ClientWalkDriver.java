@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.behavior.navigation.debug.NavigationPathSnapshot;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGearSelector;
-import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.navigation.spi.StowBeforeWalking;
 import org.maiwithu.maicraft.behavior.permission.Protection;
@@ -73,8 +73,7 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         Objects.requireNonNull(dependencies, "dependencies");
         this.contexts = Objects.requireNonNull(contexts, "contexts");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
-        Supplier<List<ObstacleSource>> combinedObstacles =
-                () -> NavSolidEntityObstacles.prependTo(dependencies.obstacleSources().get());
+        Supplier<NavigationObstacles> combinedObstacles = dependencies.obstacles();
         NavWalkApi.StepTools stepperTools = new NavWalkApi.StepTools(
                 dependencies.interactions(),
                 dependencies.movesToMainhand(),
@@ -95,7 +94,7 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
                 () -> events);
         this.runs = new NavRunScheduler(planner, scheduler,
                 ServerWalkDriver.liveSensor(this::probeFlyUpCapability, this::hasFallBrake),
-                dependencies.liveCapturer(combinedObstacles), dependencies.itemsToKeep());
+                dependencies.liveCapturer(), dependencies.itemsToKeep());
     }
 
     /** 包级离线测试构造器：允许注入纯内存快照、角色传感器、受控步进器与自定义协调器工厂。 */

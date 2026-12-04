@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.navigation.baritone;
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
+import baritone.Baritone;
 import baritone.api.IBaritone;
 import baritone.api.pathing.movement.IMovement;
 import baritone.api.pathing.movement.MovementStatus;
@@ -61,7 +62,7 @@ public final class MovementGroundStraight extends Movement {
         return new GroundCorridor(ctx.world(), pos -> ctx.world().isLoaded(pos)
                 && ctx.world().getWorldBorder().isWithinBounds(pos), ctx.player().getBbWidth(), ctx.player().getBbHeight(),
                 NavigationProtection.snapshot().noEntryCells(),
-                NavigationObstacles.capture(ctx.world(), ctx.player()).all());
+                Baritone.obstaclesOf(baritone).capture(ctx.world(), ctx.player()).all());
     }
 
     // 允许角色在直线附近少量偏移，避免不是恰好踩在格心就算离开路线；这份容许位置集合不替代实时碰撞检查。

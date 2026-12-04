@@ -17,10 +17,13 @@ import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -85,27 +88,31 @@ class SolidEntityObstaclesTest {
         SolidShellEntity shell = new SolidShellEntity();
         shell.setPos(6.5, 64.0, 0.5);
 
-        assertTrue(SolidEntityObstacles.isSolidObstacle(parkedBoat, viewer));
-        assertTrue(SolidEntityObstacles.isSolidObstacle(chestBoat, viewer));
-        assertTrue(SolidEntityObstacles.isSolidObstacle(shell, viewer));
-        assertFalse(SolidEntityObstacles.isSolidObstacle(viewer, viewer), "角色自身不能当成障碍");
-        assertFalse(SolidEntityObstacles.isSolidObstacle(riddenBoat, viewer), "当前正乘坐的船不能当成障碍");
-        assertFalse(SolidEntityObstacles.isSolidObstacle(new Minecart(EntityType.MINECART, null), viewer));
-        assertFalse(SolidEntityObstacles.isSolidObstacle(new ItemEntity(EntityType.ITEM, null), viewer));
+        assertTrue(NavSolidEntityObstacles.isSolidObstacle(parkedBoat, viewer));
+        assertTrue(NavSolidEntityObstacles.isSolidObstacle(chestBoat, viewer));
+        assertTrue(NavSolidEntityObstacles.isSolidObstacle(shell, viewer));
+        assertFalse(NavSolidEntityObstacles.isSolidObstacle(viewer, viewer), "角色自身不能当成障碍");
+        assertFalse(NavSolidEntityObstacles.isSolidObstacle(riddenBoat, viewer), "当前正乘坐的船不能当成障碍");
+        assertFalse(NavSolidEntityObstacles.isSolidObstacle(new Minecart(EntityType.MINECART, null), viewer));
+        assertFalse(NavSolidEntityObstacles.isSolidObstacle(new ItemEntity(EntityType.ITEM, null), viewer));
     }
 
     @Test
     void convertsParkedAndMovingBoatsForObstacleSnapshot() {
         // 停稳的船生成静止碰撞盒，划动中的船生成平移前导碰撞盒，且世界障碍源拼接始终包含原版硬碰撞实体源。
-        List<ObstacleSource> combined = SolidEntityObstacles.with(List.of());
+        // 障碍服务装上空来源清单时，唯一的硬碰撞实体源排在最前，保证未装模组时船也照常避让。
+        NavigationObstacles service = new NavigationObstacles();
+        service.install(List.of());
+        List<ObstacleSource> combined = service.sources();
         assertEquals(1, combined.size());
+        assertSame(NavSolidEntityObstacles.INSTANCE, combined.getFirst());
 
         Boat parked = new Boat(EntityType.BOAT, null);
         parked.setPos(2.0, 64.0, 0.5);
         parked.xo = 2.0;
         parked.yo = 64.0;
         parked.zo = 0.5;
-        MovingStructure still = SolidEntityObstacles.toStructure(parked);
+        MovingStructure still = NavSolidEntityObstacles.toStructure(parked);
         assertInstanceOf(MovingStructure.Motion.Still.class, still.motion());
 
         Boat rowing = new Boat(EntityType.BOAT, null);
@@ -113,7 +120,7 @@ class SolidEntityObstaclesTest {
         rowing.xo = 2.0;
         rowing.yo = 64.0;
         rowing.zo = 0.5;
-        MovingStructure sliding = SolidEntityObstacles.toStructure(rowing);
+        MovingStructure sliding = NavSolidEntityObstacles.toStructure(rowing);
         assertInstanceOf(MovingStructure.Motion.Sliding.class, sliding.motion());
 
         NavigationObstacles.View view = NavigationObstacles.convert(List.of(still), Set.of());

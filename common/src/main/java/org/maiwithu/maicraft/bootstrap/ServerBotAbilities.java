@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import com.google.gson.JsonObject;
 import java.nio.file.Path;
 import java.util.List;
@@ -164,6 +166,8 @@ final class ServerBotAbilities {
             WalkTo walks,
             ReadsPlacedBlocks placedBlocks,
             HoldsSneak sneaks,
+            /** 这条管线的寻路障碍服务：联动（如电梯）乘坐排除从它登记。 */
+            NavigationObstacles obstacles,
             TravelProgressListener travelProgress,
             UnreachableFromHere unreachable,
             Protection protection,
@@ -298,7 +302,7 @@ final class ServerBotAbilities {
         PlayerServices playerServices = new PlayerServices(now, bringsClose, parts.interactions(), toMainhand,
                 gearChanges, parts.sneaks(), innerNeeds, parts.protection(), itemTags,
                 parts.compat().menuLayouts(), parts.blockScans(), parts.serverReads(),
-                backpack, parts.digTools(), parts.refusals());
+                backpack, parts.digTools(), parts.refusals(), parts.obstacles());
         ChainMiningLedger chainMining = new ChainMiningLedger();
         List<BreakAccelerator> breakAccelerators = parts.compat().breakAccelerators(playerServices);
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),

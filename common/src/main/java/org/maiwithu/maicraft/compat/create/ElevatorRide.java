@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.create;
-import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -395,16 +394,16 @@ final class ElevatorRide implements TravelLeg {
         restoreCabin();
     }
 
-    // 进轿厢起这台电梯的轿厢与电梯井不挡自己；这一段结束就恢复。
+    // 进轿厢起向障碍服务登记这台电梯：轿厢与电梯井两条寻路管线都不挡自己；这一段结束就撤掉。
     private void ignoreCabin(String id) {
         if (riding || id == null) return;
-        NavigationObstacles.ride(id);
+        services.obstacles().ride(id);
         riding = true;
     }
 
     private void restoreCabin() {
         if (!riding) return;
-        NavigationObstacles.leave(structureId);
+        services.obstacles().leave(structureId);
         riding = false;
     }
 

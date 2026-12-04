@@ -100,4 +100,23 @@ class ObstacleShapesTest {
         List<BlockPos> ahead = List.of(new BlockPos(0, 64, 0), new BlockPos(1, 64, 0));
         assertFalse(new MovingObstacleWait().holds(0, ahead, List.of(new AABB(-1, 64, -1, 2, 66, 2))));
     }
+
+
+    @Test
+    void 正乘的结构不进动态等待_两条管线同一份排除() {
+        MovingStructure.Motion sliding = new MovingStructure.Motion.Sliding(new Vec3(0, 0, 1));
+        MovingStructure riding = structure(sliding, true, null, false);
+        // 坐着的结构（电梯）在动态等待里也不当障碍，与算路快照同一份排除规则。
+        assertEquals(List.of(), ObstacleShapes.movingBoxes(List.of(riding), Set.of("c1"), 2));
+        assertEquals(2, ObstacleShapes.movingBoxes(List.of(riding), Set.of(), 2).size());
+    }
+
+    @Test
+    void 引擎等待的小前导_平移只延两刻() {
+        MovingStructure train = new MovingStructure("train", List.of(new AABB(10, 64, 10, 11, 66, 12)),
+                new AABB(10, 64, 10, 11, 66, 12), true, new MovingStructure.Motion.Sliding(new Vec3(0, 0, 1.5)), null, false);
+        List<AABB> moving = ObstacleShapes.movingBoxes(List.of(train), Set.of(), 2);
+        // 平移速度 +1.5/刻，附加 2 刻前导后 Z 轴上界从 12 延伸到 15。
+        assertEquals(List.of(new AABB(10, 64, 10, 11, 66, 15)), moving);
+    }
 }

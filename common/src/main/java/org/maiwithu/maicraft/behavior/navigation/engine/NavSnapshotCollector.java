@@ -46,6 +46,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.ObstacleShapes;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.permission.FunctionalBlocks;
@@ -89,6 +90,8 @@ final class NavSnapshotCollector {
             Set<String> protectedLandmarks,
             LongSet temporaryObstacles,
             List<ObstacleSource> obstacleSources,
+            /** 这一段正坐着的结构（电梯）：轿厢与电梯井不进障碍网格。 */
+            Set<String> riding,
             Player viewer,
             Container inventory,
             Set<Block> painfulBlocks,
@@ -104,6 +107,7 @@ final class NavSnapshotCollector {
             protectedLandmarks = protectedLandmarks == null ? Set.of() : Set.copyOf(protectedLandmarks);
             temporaryObstacles = temporaryObstacles == null ? LongSets.emptySet() : temporaryObstacles;
             obstacleSources = obstacleSources == null ? List.of() : List.copyOf(obstacleSources);
+            riding = riding == null ? Set.of() : Set.copyOf(riding);
             painfulBlocks = painfulBlocks == null ? Set.of() : Set.copyOf(painfulBlocks);
             extraHazards = extraHazards == null ? state -> false : extraHazards;
         }
@@ -113,7 +117,7 @@ final class NavSnapshotCollector {
                                         Protection protection, Set<String> protectedLandmarks) {
             return new CaptureRequest(level, center, DEFAULT_HORIZONTAL_RADIUS, DEFAULT_VERTICAL_DOWN,
                     DEFAULT_VERTICAL_UP, sacred, protection, protectedLandmarks, LongSets.emptySet(),
-                    List.of(), null, null, Set.of(), null);
+                    List.of(), Set.of(), null, null, Set.of(), null);
         }
     }
 
@@ -434,23 +438,20 @@ final class NavSnapshotCollector {
             // 实体障碍一律从障碍来源进来，载具链与乘船排除规则在来源里统一生效；这里不再直扫世界实体。
             for (ObstacleSource source : request.obstacleSources()) {
                 source.obstacles(request.level(), request.viewer(), region, structure ->
-                        rasterizeStructure(structure, minX, minY, minZ, maxX, maxY, maxZ, blocked));
+                        rasterizeStructure(structure, request.riding(), minX, minY, minZ, maxX, maxY, maxZ, blocked));
             }
         }
         return blocked;
     }
 
-    private static void rasterizeStructure(MovingStructure structure,
+    private static void rasterizeStructure(MovingStructure structure, Set<String> riding,
                                            int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
                                            LongOpenHashSet blocked) {
-        // 角色正站在或坐在的结构不把脚下甲板当墙。
-        if (structure.carriesPlayer()) return;
-        if (structure.complete() && !structure.boxes().isEmpty()) {
-            for (AABB box : structure.boxes()) {
-                rasterizeBox(box, minX, minY, minZ, maxX, maxY, maxZ, blocked);
-            }
-        } else {
-            rasterizeBox(structure.bounds(), minX, minY, minZ, maxX, maxY, maxZ, blocked);
+        // 角色正站在或坐在的结构不把脚下甲板当墙；这一段正乘的电梯（轿厢与电梯井）两条管线一并排除。
+        if (structure.carriesPlayer() || riding.contains(structure.id())) return;
+        // 读全了按逐格真实碰撞（门洞留着），读不全或逐格太多按整体范围，与障碍服务的统一读法一致。
+        for (AABB box : ObstacleShapes.collision(structure)) {
+            rasterizeBox(box, minX, minY, minZ, maxX, maxY, maxZ, blocked);
         }
     }
 

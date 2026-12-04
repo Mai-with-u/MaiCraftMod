@@ -54,7 +54,7 @@ public final class TravelJumpPolicy {
         if (player.getY() < policy.minimumFeetY()) return false;
         // 起跳跑道核查同步带上当前硬碰撞实体与移动装置障碍快照，防止朝停着的船或装置起跳撞上。
         Plan plan = plan(ctx.world(), ctx.world()::isLoaded, policy.noEntryCells(),
-                NavigationObstacles.capture(ctx.world(), player).all(), runway,
+                baritone.obstacles().capture(ctx.world(), player).all(), runway,
                 TravelJumpPhysics.capture(player, runway.heading()), player.getBbWidth(), player.getDeltaMovement());
         if (plan == null || !FallDamage.capture(player).survives(plan.apexHeight(),
                 FallDamage.Landing.ORDINARY, false)) return false;

@@ -71,10 +71,10 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         this.coordinatorsFactory = () -> NavRunCoordinators.vanilla(
                 dependencies.protection(),
                 dependencies.protectedLandmarks(),
-                dependencies.obstacleSources(),
+                dependencies.obstacles(),
                 this.contexts);
         this.runs = new NavRunScheduler(planner, scheduler, liveSensor(),
-                dependencies.liveCapturer(dependencies.obstacleSources()), dependencies.itemsToKeep());
+                dependencies.liveCapturer(), dependencies.itemsToKeep());
     }
 
     /** 包级离线测试构造器：允许注入纯内存快照、角色传感器与受控步进器。 */

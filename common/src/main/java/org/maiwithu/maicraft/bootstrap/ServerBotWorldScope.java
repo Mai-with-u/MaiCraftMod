@@ -328,7 +328,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 kinds, campPitSight, blockScans, generatedTerrain, furnaceFuels, lightLevels, lightingWorld,
                 followLighting, reserved, itemsInUse, kept, chat, chat, timers, taskEvents, instanceConfig,
                 dropConfirmations, interactions, toMainhand, inputDriver, diggings, digTools, navigation.walks(),
-                navigation.placedBlocks(), navigation.sneaks(), travelProgress,
+                navigation.placedBlocks(), navigation.sneaks(), navigation.obstacles(), travelProgress,
                 new UnreachableFromHere(this::activeGoalRun), protection, trusted, creatures, othersNotice,
                 rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner, keepInventory,
                 survivalWiring, compat, serverReads));

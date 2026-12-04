@@ -38,7 +38,6 @@ import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.ClientVillagers;
 import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationProtection;
-import org.maiwithu.maicraft.behavior.navigation.baritone.SolidEntityObstacles;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.permission.LowValueTerrainBlocks;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
@@ -126,6 +125,9 @@ import org.slf4j.LoggerFactory;
  * （见 {@link #observe}），各路读取接口读当刻的观察事实，交给场景整理。
  */
 public final class WorldScope {
+
+    /** 寻路障碍服务：进世界装来源、退世界卸下，两条寻路管线与联动的乘坐排除共用这一份。 */
+    private final NavigationObstacles obstacles;
     private static final Logger LOG = LoggerFactory.getLogger(WorldScope.class);
     /** 游戏时间不到这么多刻（一分钟）的世界算刚建好：不搬旧版本按目录、地址存的记忆。 */
     private static final long NEW_WORLD_TICKS = 20 * 60;
@@ -248,8 +250,9 @@ public final class WorldScope {
             ObservationSources observation, InteractionEntries interactionEntries, WalkSources walks, EventFeeds eventFeeds,
             CombatSenses senses, NonverbalExchange nonverbal, SparPartner sparPartner,
             InstanceConfig instanceConfig, Path configDirectory, CompatRegistry compat, SurvivalWiring survivalWiring,
-            FollowLighting followLighting, ShowsPreview preview,
-            ItemsInUse itemsInUse, ReservedItems reserved, DropConfirmations dropConfirmations, FurnaceFuels furnaceFuels) {
+            FollowLighting followLighting, ShowsPreview preview, ItemsInUse itemsInUse, ReservedItems reserved,
+            DropConfirmations dropConfirmations, FurnaceFuels furnaceFuels, NavigationObstacles obstacles) {
+        this.obstacles = Objects.requireNonNull(obstacles, "obstacles");
         // 现场原料按组拆开用，只用一次的当场从组里取。
         BlockScanService blockScans = observation.blockScans();
         Interactions interactions = interactionEntries.interactions();
@@ -296,8 +299,7 @@ public final class WorldScope {
         this.rareSightings = new ClientRareSightingWatch(blockScans, scene.seen(), ownership, memory, events);
         this.dimension = minecraft.level.dimension().location().toString();
         installNavigationProtection();
-        // 原版硬碰撞实体（船、运输船、潜影贝）与联动模组的移动结构一并交给寻路：静态挡路绕开走，正在动的先等它过去。
-        NavigationObstacles.install(SolidEntityObstacles.with(compat.obstacleSources()));
+        obstacles.install(compat.obstacleSources()); // 原版硬碰撞实体源自动排前、联动随后；静态挡路绕开走，正在动的先等它过去
         // 当刻角色的供给者：感知、背包、聊天、看界面都从它拿这一刻的角色，不留到下一刻。
         Supplier<PlayerContext> now = () -> playerControl.activeContext().orElse(null);
         ClientCreatureSituations creatures = assemblePerceptionReads(now);
@@ -325,7 +327,7 @@ public final class WorldScope {
                 new Guards(protection, creatures, trusted, othersNotice, rareLootNotice),
                 channels(minecraft, now, events, eventFeeds.timers(), session, eventFeeds.chatEvents()),
                 new Stores(documents, identity.key(), configDirectory),
-                compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, instanceConfig, sparPartner), abilities);
+                compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, instanceConfig, sparPartner, obstacles), abilities);
         // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；单人世界（集成服务端）静默退回本地存储。
         this.worldStateSync = createWorldStateSync(minecraft, session, documents, configDirectory, identity.key(), reserved);
     }
@@ -491,7 +493,7 @@ public final class WorldScope {
         worldStateSync.flushBeforeLeave();
         othersNotice.flushNow();
         NavigationProtection.installWorldRule(NavigationProtection.CellRule.NONE);
-        NavigationObstacles.install(List.of());
+        obstacles.uninstall();
         ownership.forgetAll();
     }
 

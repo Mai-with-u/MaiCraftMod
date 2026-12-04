@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -79,7 +81,7 @@ class ClientNavigationModeTest {
 
     @Test
     void baritoneChoiceDelegatesQueriesControlsAndCloseSafely() {
-        BaritoneInternals internals = new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD);
+        BaritoneInternals internals = new BaritoneInternals(ItemsToKeep.NOTHING, DigToolRule.HELD, new NavigationObstacles());
         try (ClientWalkChoice choice = ClientWalkChoice.baritone(internals)) {
             assertEquals(ClientNavigationMode.BARITONE, choice.mode());
             assertTrue(choice.currentPath().isEmpty());
@@ -107,7 +109,7 @@ class ClientNavigationModeTest {
         ClientMovesToMainhand hands = new ClientMovesToMainhand(nobody);
         try (ClientWalkChoice choice = ClientWalkChoice.create(
                 ClientNavigationMode.NATIVE, nobody, interactions, hands, DigToolRule.HELD,
-                () -> null, Set::of, ItemsToKeep.NOTHING, List::of, Set::of)) {
+                () -> null, Set::of, ItemsToKeep.NOTHING, new NavigationObstacles(), Set::of)) {
             assertEquals(ClientNavigationMode.NATIVE, choice.mode());
             assertTrue(choice.currentPath().isEmpty());
             assertTrue(choice.placedDuringCurrentWalk().isEmpty());
@@ -139,7 +141,7 @@ class ClientNavigationModeTest {
         ClientMovesToMainhand hands = new ClientMovesToMainhand(nobody);
         try (ClientWalkChoice choice = ClientWalkChoice.create(
                 ClientNavigationMode.BARITONE, nobody, interactions, hands, DigToolRule.HELD,
-                () -> null, Set::of, ItemsToKeep.NOTHING, List::of, Set::of)) {
+                () -> null, Set::of, ItemsToKeep.NOTHING, new NavigationObstacles(), Set::of)) {
             assertEquals(ClientNavigationMode.BARITONE, choice.mode());
             assertFalse(choice.handlesFall());
         }
@@ -155,7 +157,7 @@ class ClientNavigationModeTest {
                 () -> null,
                 Set::of,
                 () -> ItemsToKeep.NOTHING,
-                List::of,
+                () -> new NavigationObstacles(),
                 Set::of);
         ClientWalkDriver driver = new ClientWalkDriver(nobody, deps);
         AtomicBoolean closed = new AtomicBoolean(false);

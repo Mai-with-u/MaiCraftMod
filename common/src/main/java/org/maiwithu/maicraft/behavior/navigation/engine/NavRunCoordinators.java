@@ -15,10 +15,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.landing.spi.FallBrake;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.debug.NavigationPathSnapshot;
 import org.maiwithu.maicraft.behavior.navigation.spi.FlyUpGear;
-import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.navigation.spi.StowBeforeWalking;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
@@ -57,7 +57,7 @@ final class NavRunCoordinators {
     private final NavGearCoordinator gear;
     private final NavLandingCoordinator landing;
     private final NavMovingObstacleWait movingObstacle;
-    private final Supplier<List<ObstacleSource>> obstacleSources;
+    private final Supplier<NavigationObstacles> obstacles;
     private final Supplier<SuicideWayOut> suicideWayOut;
     private final Supplier<TaskEventSink> eventSink;
     private final boolean enabled;
@@ -65,14 +65,14 @@ final class NavRunCoordinators {
     NavRunCoordinators(NavGearCoordinator gear,
                        NavLandingCoordinator landing,
                        NavMovingObstacleWait movingObstacle,
-                       Supplier<List<ObstacleSource>> obstacleSources,
+                       Supplier<NavigationObstacles> obstacles,
                        Supplier<SuicideWayOut> suicideWayOut,
                        Supplier<TaskEventSink> eventSink,
                        boolean enabled) {
         this.gear = Objects.requireNonNull(gear, "gear");
         this.landing = Objects.requireNonNull(landing, "landing");
         this.movingObstacle = Objects.requireNonNull(movingObstacle, "movingObstacle");
-        this.obstacleSources = obstacleSources == null ? List::of : obstacleSources;
+        this.obstacles = obstacles == null ? () -> new NavigationObstacles() : obstacles;
         this.suicideWayOut = suicideWayOut == null ? () -> SuicideWayOut.NONE : suicideWayOut;
         this.eventSink = eventSink == null ? () -> TaskEventSink.NONE : eventSink;
         this.enabled = enabled;
@@ -84,7 +84,7 @@ final class NavRunCoordinators {
                 new NavGearCoordinator(List::of, List::of),
                 new NavLandingCoordinator(List::of, cell -> false),
                 new NavMovingObstacleWait(),
-                List::of,
+                () -> new NavigationObstacles(),
                 () -> SuicideWayOut.NONE,
                 () -> TaskEventSink.NONE,
                 false);
@@ -93,10 +93,10 @@ final class NavRunCoordinators {
     /** 构造纯服务端原版协调器组合：不含联动喷气背包，启用原版水桶/方块/船落地救援与动态障碍等待。 */
     static NavRunCoordinators vanilla(Supplier<Protection> protection,
                                       Supplier<Set<String>> protectedLandmarks,
-                                      Supplier<List<ObstacleSource>> obstacleSources,
+                                      Supplier<NavigationObstacles> obstacles,
                                       Supplier<PlayerContext> contexts) {
         return create(List::of, List::of, List::of, protection, protectedLandmarks,
-                obstacleSources, contexts, () -> SuicideWayOut.NONE, () -> TaskEventSink.NONE);
+                obstacles, contexts, () -> SuicideWayOut.NONE, () -> TaskEventSink.NONE);
     }
 
     /** 构造完整协调器组合：接入全部联动装备、空中刹车、原版落地救援、动态障碍等待与寻死出路建议。 */
@@ -105,7 +105,7 @@ final class NavRunCoordinators {
                                      Supplier<List<FallBrake>> brakes,
                                      Supplier<Protection> protection,
                                      Supplier<Set<String>> protectedLandmarks,
-                                     Supplier<List<ObstacleSource>> obstacleSources,
+                                     Supplier<NavigationObstacles> obstacles,
                                      Supplier<PlayerContext> contexts,
                                      Supplier<SuicideWayOut> suicideWayOut,
                                      Supplier<TaskEventSink> eventSink) {
@@ -115,7 +115,7 @@ final class NavRunCoordinators {
                 new NavGearCoordinator(flyUps, stows),
                 new NavLandingCoordinator(brakes, protectedCell),
                 new NavMovingObstacleWait(),
-                obstacleSources,
+                obstacles,
                 suicideWayOut,
                 eventSink,
                 true);
@@ -198,7 +198,7 @@ final class NavRunCoordinators {
             List<BlockPos> waypoints = activePlan.waypoints();
             int startIdx = Math.clamp(stepIndex, 0, Math.max(0, waypoints.size() - 1));
             List<BlockPos> ahead = waypoints.subList(startIdx, waypoints.size());
-            if (movingObstacle.holdsRoute(context, obstacleSources.get(), ahead)) {
+            if (movingObstacle.holdsRoute(context, obstacles.get(), ahead)) {
                 return PreStepDecision.HOLD;
             }
             if (movingObstacle.timedOutNeedReplan()) {

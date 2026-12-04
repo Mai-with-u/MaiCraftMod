@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -65,6 +66,8 @@ import net.minecraft.world.ticks.LevelTickAccess;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
+import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -253,6 +256,7 @@ class NavSnapshotCollectorTest {
                 level, new BlockPos(0, 64, 0), 4, 4, 4,
                 null, null, null, null,
                 List.of(NavSolidEntityObstacles.INSTANCE),
+                Set.of(),
                 rider, null, null, null);
         LongSet blocked = NavSnapshotCollector.collectDynamicObstacles(request, -4, 60, -4, 4, 68, 4);
 
@@ -264,5 +268,37 @@ class NavSnapshotCollectorTest {
             assertTrue(blocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ())),
                     "停靠的船身格 " + cell + " 应该进障碍网格");
         }
+    }
+    @Test
+    void structureIdsInRidingSetDoNotEnterObstacleGrid() {
+        // 正乘的电梯（MovingStructure 带编号）：快照栅格化按障碍服务的乘坐集合排除，轿厢不把脚下当墙；
+        // 与 baritone 管线的 blocked(structure, riding) 同一份排除规则，登记乘坐前后网格差出轿厢本身。
+        OfflineLevel level = new OfflineLevel(new ArrayList<>());
+        OfflineRider rider = new OfflineRider(level, null);
+        AABB cabin = new AABB(2, 64, 2, 4, 66, 4);
+        MovingStructure elevator = new MovingStructure("elev1", List.of(cabin), cabin, true,
+                new MovingStructure.Motion.Still(), null, false);
+        ObstacleSource elevatorOnly = (lvl, viewer, region, sink) -> sink.add(elevator);
+
+        NavSnapshotCollector.CaptureRequest riding = new NavSnapshotCollector.CaptureRequest(
+                level, new BlockPos(0, 64, 0), 4, 4, 4,
+                null, null, null, null,
+                List.of(elevatorOnly), Set.of("elev1"),
+                rider, null, null, null);
+        LongSet blocked = NavSnapshotCollector.collectDynamicObstacles(riding, -4, 60, -4, 4, 68, 4);
+        for (BlockPos cell : gridCellsOf(cabin)) {
+            assertFalse(blocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ())),
+                    "正乘坐的轿厢格 " + cell + " 不该被当成障碍");
+        }
+
+        NavSnapshotCollector.CaptureRequest notRiding = new NavSnapshotCollector.CaptureRequest(
+                level, new BlockPos(0, 64, 0), 4, 4, 4,
+                null, null, null, null,
+                List.of(elevatorOnly), Set.of(),
+                rider, null, null, null);
+        LongSet stillBlocked = NavSnapshotCollector.collectDynamicObstacles(notRiding, -4, 60, -4, 4, 68, 4);
+        assertTrue(gridCellsOf(cabin).stream().anyMatch(cell ->
+                        stillBlocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ()))),
+                "没登记乘坐时轿厢照常算障碍");
     }
 }

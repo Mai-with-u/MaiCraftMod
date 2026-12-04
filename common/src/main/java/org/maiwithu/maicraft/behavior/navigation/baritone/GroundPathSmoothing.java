@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.navigation.baritone;
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
+import baritone.Baritone;
 import baritone.api.IBaritone;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.goals.Goal;
@@ -38,7 +39,7 @@ public final class GroundPathSmoothing extends PathBase {
         var corridor = new GroundCorridor(ctx.world(), pos -> ctx.world().isLoaded(pos)
                 && ctx.world().getWorldBorder().isWithinBounds(pos), player.getBbWidth(), player.getBbHeight(),
                 NavigationProtection.snapshot().noEntryCells(),
-                NavigationObstacles.capture(ctx.world(), player).all());
+                Baritone.obstaclesOf(baritone).capture(ctx.world(), player).all());
         return smooth(baritone, path, corridor, ctx.playerFeet(), player.position());
     }
 

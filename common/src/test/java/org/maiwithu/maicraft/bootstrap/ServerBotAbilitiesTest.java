@@ -395,7 +395,7 @@ class ServerBotAbilitiesTest {
                 new DropConfirmations(), interactions, toMainhand, new InputDriver(Optional::empty, botInput),
                 () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
                 digTools, navigation.walks(), navigation.placedBlocks(), navigation.sneaks(),
-                ServerBotTravelWiring.latestTravelProgress(), UnreachableFromHere.none(),
+                navigation.obstacles(), ServerBotTravelWiring.latestTravelProgress(), UnreachableFromHere.none(),
                 protection, trusted, creatures, OthersThingsNotice.NONE, RareLootNotice.NONE,
                 new ClientGameRefusals(() -> null, List::of, () -> 0L, chatEvents),
                 combatSenses, ModRangedWeapons.none(), new SparPartner(),

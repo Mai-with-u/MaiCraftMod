@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
@@ -188,6 +189,7 @@ public final class Bootstrap {
         private final LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
         // 客户端寻路实现（支持 -Dmaicraft.nav=native|baritone 切换）与先下车再走的入口，在共享服务初始化时建成。
         private ClientWalkChoice walks;
+        private final NavigationObstacles navigationObstacles = new NavigationObstacles(); // 全程一份：进世界装来源，两条管线与乘坐排除共用
         private WalkTo walksOnFoot;
         // 掉落物与装备耐久的事实确认：网络包经 Mixin 喂进来，捡掉落物、战斗拾荒、提醒都按它认事实。
         private final DropConfirmations dropConfirmations = new DropConfirmations();
@@ -468,10 +470,10 @@ public final class Bootstrap {
             // 交互动作入口与按住使用键投影：生存需求的落地放水、能力清单在进世界时都用它们。
             interactions = new Interactions(useKeyProjection);
             Supplier<PlayerContext> now = () -> playerControl.activeContext().orElse(null);
-            // 交互与换手就绪后按启动开关创建客户端寻路实现，再包一层先下车再走的入口，供生存需求与出行共用。
+            // 交互与换手就绪后建客户端寻路实现（含先下车再走的包装），供生存需求与出行共用。
             walks = ClientWalkChoice.create(ClientNavigationMode.current(), now, interactions, hands, digTools, protection,
                     () -> goals == null || goals.mainGoal().isEmpty() ? Set.of() : goals.mainGoal().orElseThrow().goal().permissions().protectedLandmarks(),
-                    kept, () -> compat.obstacleSources(), () -> worldScope[0] == null ? Set.of() : worldScope[0].painfulBlockSet());
+                    kept, navigationObstacles, () -> worldScope[0] == null ? Set.of() : worldScope[0].painfulBlockSet());
             walksOnFoot = new DismountsBeforeWalks(walks, new LiveHoldsSneak(new InputDriver(playerControl), now));
             Supplier<BlockBreaking> diggings = () -> new NativeBlockBreaking(interactionSender, menuActions, digTools);
             // 被拍了回头看：看肢体动作的那一份在伤害包接好时才建，用的时候再取。
@@ -619,8 +621,8 @@ public final class Bootstrap {
                         // 事件出口、计时表与聊天事件流：目标处境与生存需求的事件都从这里出去。
                         new EventFeeds(ActionScopedEventSink.of(taskEvents, () -> goals), timers, chatEvents),
                         combatSenses, NonverbalExchange.live(() -> nonverbal, lookBack), sparPartner, instanceConfig,
-                        loader.configDirectory(), compat, survivalWiring,
-                        followLighting, blueprintOverlay, itemsInUse, reserved, dropConfirmations, furnaceFuels);
+                        loader.configDirectory(), compat, survivalWiring, followLighting, blueprintOverlay,
+                        itemsInUse, reserved, dropConfirmations, furnaceFuels, navigationObstacles);
                 worldScope[0] = scope;
                 // 随行补光的会话设置回默认：开关与阈值不跨世界残留，仍暗的路线格作废。
                 followLighting.reset();

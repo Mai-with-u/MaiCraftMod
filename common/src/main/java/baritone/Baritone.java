@@ -16,6 +16,7 @@
 
 package baritone;
 
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
@@ -103,6 +104,8 @@ public class Baritone implements IBaritone {
     private final WorldProvider worldProvider;
     /** 寻路已经在日志里记过的矮平顶模组方块：每种整局只记一次。 */
     private final Set<Block> loggedHalfHighBlocks = ConcurrentHashMap.newKeySet();
+    /** 寻路障碍服务：构造时先给一份没装来源的，进世界后由 BaritoneInternals 换成带着来源的那一份。 */
+    private NavigationObstacles obstacles = new NavigationObstacles();
 
     public BlockStateInterface bsi;
 
@@ -187,6 +190,21 @@ public class Baritone implements IBaritone {
     }
 
     /** 寻路已经在日志里记过的矮平顶模组方块，算路缓存往里添。 */
+    /** 换上寻路障碍服务：内嵌引擎装配时调一次，此后算路与沿路检查都从这一份取障碍。 */
+    public void attachObstacles(NavigationObstacles attached) {
+        this.obstacles = attached;
+    }
+
+    /** 本引擎的寻路障碍服务；没接上时是没装来源的一份，问出来是空。 */
+    public NavigationObstacles obstacles() {
+        return obstacles;
+    }
+
+    /** 从任意引擎引用取寻路障碍服务；不是本仓引擎时给没装来源的一份，问出来是空。 */
+    public static NavigationObstacles obstaclesOf(IBaritone engine) {
+        return engine instanceof Baritone owner ? owner.obstacles : new NavigationObstacles();
+    }
+
     public Set<Block> loggedHalfHighBlocks() {
         return loggedHalfHighBlocks;
     }

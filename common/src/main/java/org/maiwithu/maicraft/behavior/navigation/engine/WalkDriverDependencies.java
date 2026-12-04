@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.Block;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.hands.MovesToMainhand;
-import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.game.interaction.DigToolRule;
 
@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.game.interaction.DigToolRule;
  * @param protection               保护区与结构保护查询提供器（可为 null，读作未配置）
  * @param protectedLandmarks       当前任务额外保护地标名集合提供器（可为 null，默认空集）
  * @param itemsToKeep              身上须保留不得拿去垫脚的物品规则提供器
- * @param obstacleSources          动态移动物理结构障碍来源提供器（可为 null，默认空列表）
+ * @param obstacles                寻路障碍服务提供器：来源清单、乘坐排除与当刻缓存都在它身上（可为 null，默认没装来源的一份）
  * @param painfulBlocks            吃过亏须绕开的方块集合提供器（可为 null，默认空集）
  * @param snapshotHorizontalRadius 快照水平采集半径（格）
  * @param snapshotVerticalDown     快照向下采集高度（格）
@@ -41,7 +41,7 @@ public record WalkDriverDependencies(
         Supplier<Protection> protection,
         Supplier<Set<String>> protectedLandmarks,
         Supplier<ItemsToKeep> itemsToKeep,
-        Supplier<List<ObstacleSource>> obstacleSources,
+        Supplier<NavigationObstacles> obstacles,
         Supplier<Set<Block>> painfulBlocks,
         int snapshotHorizontalRadius,
         int snapshotVerticalDown,
@@ -54,7 +54,7 @@ public record WalkDriverDependencies(
         Objects.requireNonNull(itemsToKeep, "itemsToKeep");
         protection = protection == null ? () -> null : protection;
         protectedLandmarks = protectedLandmarks == null ? Set::of : protectedLandmarks;
-        obstacleSources = obstacleSources == null ? List::of : obstacleSources;
+        obstacles = obstacles == null ? () -> new NavigationObstacles() : obstacles;
         painfulBlocks = painfulBlocks == null ? Set::of : painfulBlocks;
         snapshotHorizontalRadius = Math.max(4, Math.min(64, snapshotHorizontalRadius));
         snapshotVerticalDown = Math.max(4, Math.min(48, snapshotVerticalDown));
@@ -65,12 +65,11 @@ public record WalkDriverDependencies(
     public static WalkDriverDependencies ofServerDefaults(
             Interactions interactions, MovesToMainhand movesToMainhand, DigToolRule digTools,
             Protection protection, Supplier<Set<String>> protectedLandmarks,
-            Supplier<ItemsToKeep> itemsToKeep, List<ObstacleSource> obstacleSources,
+            Supplier<ItemsToKeep> itemsToKeep, NavigationObstacles obstacles,
             Supplier<Set<Block>> painfulBlocks) {
-        List<ObstacleSource> fixedObstacles = obstacleSources == null ? List.of() : List.copyOf(obstacleSources);
         return new WalkDriverDependencies(interactions, movesToMainhand, digTools,
                 protection == null ? () -> null : () -> protection,
-                protectedLandmarks, itemsToKeep, () -> fixedObstacles, painfulBlocks,
+                protectedLandmarks, itemsToKeep, () -> obstacles, painfulBlocks,
                 NavSnapshotCollector.DEFAULT_HORIZONTAL_RADIUS,
                 NavSnapshotCollector.DEFAULT_VERTICAL_DOWN,
                 NavSnapshotCollector.DEFAULT_VERTICAL_UP);
@@ -80,10 +79,10 @@ public record WalkDriverDependencies(
     public static WalkDriverDependencies ofClientDefaults(
             Interactions interactions, MovesToMainhand movesToMainhand, DigToolRule digTools,
             Supplier<Protection> protection, Supplier<Set<String>> protectedLandmarks,
-            Supplier<ItemsToKeep> itemsToKeep, Supplier<List<ObstacleSource>> obstacleSources,
+            Supplier<ItemsToKeep> itemsToKeep, Supplier<NavigationObstacles> obstacles,
             Supplier<Set<Block>> painfulBlocks) {
         return new WalkDriverDependencies(interactions, movesToMainhand, digTools, protection,
-                protectedLandmarks, itemsToKeep, obstacleSources, painfulBlocks,
+                protectedLandmarks, itemsToKeep, obstacles, painfulBlocks,
                 ClientWalkDriver.DEFAULT_HORIZONTAL_RADIUS,
                 ClientWalkDriver.DEFAULT_VERTICAL_DOWN,
                 ClientWalkDriver.DEFAULT_VERTICAL_UP);
@@ -91,12 +90,13 @@ public record WalkDriverDependencies(
 
     /**
      * 构造基于双端公共 {@code Level} 的实时快照采集器，按本打包里的半径与保护、障碍、
-     * 吃过亏方块配置采集；障碍来源由调用方传入，客户端驱动会在此前置硬碰撞实体障碍源。
+     * 吃过亏方块配置采集；障碍来源与乘坐排除从障碍服务取，两条管线同一份规则。
      */
-    NavWalkApi.SnapshotCapturer liveCapturer(Supplier<List<ObstacleSource>> obstacleSources) {
+    NavWalkApi.SnapshotCapturer liveCapturer() {
         return (context, center, sacred, temporaryObstacles) -> {
             Player player = context.player();
             Level level = context.gameLevel();
+            NavigationObstacles obstaclesNow = obstacles.get();
             NavSnapshotCollector.CaptureRequest request = new NavSnapshotCollector.CaptureRequest(
                     level,
                     center,
@@ -107,7 +107,8 @@ public record WalkDriverDependencies(
                     protection.get(),
                     protectedLandmarks.get(),
                     temporaryObstacles,
-                    obstacleSources.get(),
+                    obstaclesNow.sources(),
+                    obstaclesNow.riding(),
                     player,
                     player == null ? null : player.getInventory(),
                     painfulBlocks.get(),

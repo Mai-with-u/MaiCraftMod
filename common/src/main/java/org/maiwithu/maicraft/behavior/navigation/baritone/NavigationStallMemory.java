@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.baritone;
 
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSolidEntityObstacles;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
@@ -79,7 +80,7 @@ final class NavigationStallMemory {
         List<AABB> solidBoxes = new ArrayList<>();
         if (front != null) {
             AABB probe = new AABB(front).expandTowards(0, 1, 0).inflate(0.35);
-            for (Entity entity : level.getEntities(viewer, probe, candidate -> SolidEntityObstacles.isSolidObstacle(candidate, viewer))) {
+            for (Entity entity : level.getEntities(viewer, probe, candidate -> NavSolidEntityObstacles.isSolidObstacle(candidate, viewer))) {
                 solidBoxes.add(entity.getBoundingBox());
             }
         }

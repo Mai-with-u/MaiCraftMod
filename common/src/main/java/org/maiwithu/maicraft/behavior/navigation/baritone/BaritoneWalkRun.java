@@ -560,7 +560,7 @@ final class BaritoneWalkRun implements WalkRun {
     // 等的这几刻不算没有进展；等满了还挡着就交回引擎，引擎按碰撞里的障碍自己绕。
     private boolean waitsForMovingObstacle(PlayerContext context, LocalPlayer player, PathingBehavior pathing,
                                            IBaritone engine) {
-        if (progress.stopRequested() || !obstacleWait.holdsRoute(context, player, pathing, engine)) return false;
+        if (progress.stopRequested() || !obstacleWait.holdsRoute(context, owner.obstacles(), player, pathing, engine)) return false;
         holdProgress(context.clientTick());
         return true;
     }

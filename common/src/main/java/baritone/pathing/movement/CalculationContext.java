@@ -199,7 +199,7 @@ public class CalculationContext {
         this.collisionGeometry = new CollisionGeometry(bsi.access, forUseOnAnotherThread,
                 player.position(), baritone.getPlayerContext().playerFeet(),
                 // 会动的结构（联动登记的障碍来源）当障碍：后台算路冻结开算这一刻的那份，主线程每刻按当刻的问。
-                () -> NavigationObstacles.capture(world, player).all(),
+                () -> Baritone.obstaclesOf(baritone).capture(world, player).all(),
                 player.getBbWidth(), player.getBbHeight());
         this.fallDamageBudget = FallDamage.capture(player);
         this.maxHealth = player.getMaxHealth();
