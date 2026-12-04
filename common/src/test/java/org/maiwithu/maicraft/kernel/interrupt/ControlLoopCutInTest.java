@@ -5,10 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
-import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTest.FakeNeed;
-import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTest.FakeTask;
-import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTest.RecordingMain;
-import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTest.RoutineOffTask;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTestDoubles.FakeNeed;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTestDoubles.FakeTask;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTestDoubles.RecordingMain;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTestDoubles.LandingTask;
+import org.maiwithu.maicraft.kernel.interrupt.ControlLoopTestDoubles.RoutineOffTask;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.FinishesWithoutControl;
@@ -66,7 +67,7 @@ class ControlLoopCutInTest {
     @Test
     void cutInWaitsWhileStoppingIsUnsafeAndGivesUpAfterThreeSeconds() {
         // 开着车停不下：插一下等着，不叫手上的事先找安全处停；3 秒还腾不出身子就以"这会儿不行"收场。
-        ControlLoopTest.LandingTask driving = new ControlLoopTest.LandingTask("开车");
+        LandingTask driving = new LandingTask("开车");
         ControlLoop loop = new ControlLoop(List.of());
         loop.setMainTask(driving);
         step(loop);
@@ -188,7 +189,7 @@ class ControlLoopCutInTest {
 
     @Test
     void leavingTheWorldDropsEveryQueuedCutIn() {
-        ControlLoopTest.LandingTask driving = new ControlLoopTest.LandingTask("开车");
+        LandingTask driving = new LandingTask("开车");
         ControlLoop loop = new ControlLoop(List.of());
         loop.setMainTask(driving);
         List<TaskResult> gaveUp = new ArrayList<>();
