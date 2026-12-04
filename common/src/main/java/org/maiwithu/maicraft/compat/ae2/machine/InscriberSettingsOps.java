@@ -97,7 +97,7 @@ final class InscriberSettingsOps implements Ae2DeviceOps {
         if ("separate_sides".equals(key)) {
             String normalized = value.toLowerCase(Locale.ROOT);
             if (!YES_NO.contains(normalized)) return Optional.empty();
-            return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
+            return Optional.of(Ae2MenuActionSupport.configCycle(
                     Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                     compat, "inscriber_separate_sides", normalized, 3,
                     () -> reads.openInscriberMenu().map(Ae2MachineReads.InscriberMenuView::separateSides),
@@ -107,7 +107,7 @@ final class InscriberSettingsOps implements Ae2DeviceOps {
         if ("auto_export".equals(key)) {
             String normalized = value.toLowerCase(Locale.ROOT);
             if (!YES_NO.contains(normalized)) return Optional.empty();
-            return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
+            return Optional.of(Ae2MenuActionSupport.configCycle(
                     Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                     compat, "auto_export", normalized, 3,
                     () -> reads.openInscriberMenu().map(Ae2MachineReads.InscriberMenuView::autoExport),
@@ -117,7 +117,7 @@ final class InscriberSettingsOps implements Ae2DeviceOps {
         if ("input_capacity".equals(key)) {
             String normalized = value.trim();
             if (!CAPACITIES.contains(normalized)) return Optional.empty();
-            return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
+            return Optional.of(Ae2MenuActionSupport.configCycle(
                     Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                     compat, "inscriber_input_capacity", normalized, 4,
                     () -> reads.openInscriberMenu().map(Ae2MachineReads.InscriberMenuView::inputCapacity),
@@ -128,7 +128,7 @@ final class InscriberSettingsOps implements Ae2DeviceOps {
         if (slot < 0) return Optional.empty();
         boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
         if (!remove && !"ae2:speed_card".equals(value)) return Optional.empty();
-        return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+        return Optional.of(Ae2MenuActionSupport.slotSwap(
                 Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                 compat, "UPGRADE", slot,
                 remove ? null : (snap, ctx) -> "ae2:speed_card".equals(snap.key()),

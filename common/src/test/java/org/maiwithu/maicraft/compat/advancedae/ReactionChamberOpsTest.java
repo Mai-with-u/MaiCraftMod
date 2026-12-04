@@ -334,7 +334,7 @@ class ReactionChamberOpsTest {
         assertEquals(List.of(9), menu.quickMoved);
 
         // 6) upgrade.0 放回物品（验证偏移槽 9 快速移入与确认）
-        Action putUpgrade = new ReactionChamberConfigActions.UpgradeSlotAction(
+        Action putUpgrade = ReactionChamberConfigActions.upgradeSlot(
                 fakeOpening(menu), new AdvancedAeCompat(reads), 0, "minecraft:gold_ingot", view -> {});
         assertInstanceOf(ActionStatus.Done.class, drive(putUpgrade, 20));
         assertEquals("minecraft:gold_ingot", menu.containerSlots.get(9).key());

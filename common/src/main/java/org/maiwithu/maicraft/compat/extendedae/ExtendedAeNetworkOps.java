@@ -121,7 +121,7 @@ final class ExtendedAeNetworkOps {
             if ("blocking_mode".equals(key)) {
                 String normalized = value.trim().toLowerCase(Locale.ROOT);
                 if (!YES_NO.contains(normalized)) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+                return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                         openingFor(target, permissions, services, menuOpenings), compat, "blocking_mode",
                         normalized, 3,
                         () -> compat.openPatternProviderMenu().map(ExtendedAeReads.PatternProviderMenuView::blockingMode),
@@ -131,7 +131,7 @@ final class ExtendedAeNetworkOps {
             if ("lock_crafting".equals(key) || "lock_crafting_mode".equals(key)) {
                 String normalized = value.trim().toLowerCase(Locale.ROOT);
                 if (!LOCK_MODES.contains(normalized)) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+                return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                         openingFor(target, permissions, services, menuOpenings), compat, "lock_crafting_mode",
                         normalized, 6,
                         () -> compat.openPatternProviderMenu()
@@ -142,7 +142,7 @@ final class ExtendedAeNetworkOps {
             if ("show_in_access_terminal".equals(key)) {
                 String normalized = value.trim().toLowerCase(Locale.ROOT);
                 if (!YES_NO.contains(normalized)) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+                return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                         openingFor(target, permissions, services, menuOpenings), compat, "pattern_access_terminal",
                         normalized, 3,
                         () -> compat.openPatternProviderMenu()
@@ -153,7 +153,7 @@ final class ExtendedAeNetworkOps {
             if ("priority".equals(key)) {
                 Integer parsed = parseInt(value);
                 if (parsed == null) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.PrioritySubMenuAction(
+                return Optional.of(ExtendedAeMenuActionSupport.prioritySubMenu(
                         openingFor(target, permissions, services, menuOpenings), compat, parsed,
                         saved -> readings.putPriority(target, saved), "扩展样板供应器"));
             }
@@ -291,7 +291,7 @@ final class ExtendedAeNetworkOps {
                     if (slot < 0) return Optional.empty();
                     boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
                     if (!remove && !"ae2:speed_card".equals(value)) return Optional.empty();
-                    return Optional.of(new ExtendedAeMenuActionSupport.SemanticSlotSwapAction(
+                    return Optional.of(ExtendedAeMenuActionSupport.slotSwap(
                             openingFor(at.immutable(), permissions, services, menuOpenings), compat, "UPGRADE", slot,
                             remove ? null : snap -> "ae2:speed_card".equals(snap.key()),
                             remove ? "空位" : "ae2:speed_card",
@@ -380,7 +380,7 @@ final class ExtendedAeNetworkOps {
             if ("fullness_mode".equals(key)) {
                 String normalized = value.trim().toLowerCase(Locale.ROOT);
                 if (!FULLNESS_MODES.contains(normalized)) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+                return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                         openingFor(target, permissions, services, menuOpenings), compat, "fullness_mode",
                         normalized, 4,
                         () -> compat.openExCellTransferMenu().map(ExtendedAeReads.CellTransferMenuView::fullnessMode),
@@ -390,7 +390,7 @@ final class ExtendedAeNetworkOps {
             if ("operation_mode".equals(key)) {
                 String normalized = value.trim().toLowerCase(Locale.ROOT);
                 if (!OPERATION_MODES.contains(normalized)) return Optional.empty();
-                return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+                return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                         openingFor(target, permissions, services, menuOpenings), compat, "operation_mode",
                         normalized, 3,
                         () -> compat.openExCellTransferMenu().map(ExtendedAeReads.CellTransferMenuView::operationMode),
@@ -401,7 +401,7 @@ final class ExtendedAeNetworkOps {
             if (slot < 0) return Optional.empty();
             boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
             if (!remove && !TRANSFER_UPGRADE_CHOICES.contains(value)) return Optional.empty();
-            return Optional.of(new ExtendedAeMenuActionSupport.SemanticSlotSwapAction(
+            return Optional.of(ExtendedAeMenuActionSupport.slotSwap(
                     openingFor(target, permissions, services, menuOpenings), compat, "UPGRADE", slot,
                     remove ? null : snap -> value.equals(snap.key()),
                     remove ? "空位" : value,

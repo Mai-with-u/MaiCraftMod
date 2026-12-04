@@ -261,7 +261,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
                 return Optional.of(invalidParameter("show_providers 取值不对：" + value
                         + "；可选值：" + String.join(" / ", SHOW_PROVIDERS_VALUES)));
             }
-            return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
+            return Optional.of(Ae2MenuActionSupport.configCycle(
                     Ae2MenuActionSupport.openBlockOrPart(host, side, reads, services, permissions),
                     compat, "show_pattern_providers", normalized, 4,
                     () -> reads.openPatternAccessMenu().map(Ae2MachineReads.PatternAccessMenuView::showProviders),

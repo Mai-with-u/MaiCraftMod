@@ -147,7 +147,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
             Integer parsed = parseInteger(value);
             if (parsed == null) return Optional.empty();
             MenuOpening opening = Ae2MenuActionSupport.openBlockOrPart(target, side, reads, services, permissions);
-            return Optional.of(new Ae2MenuActionSupport.PrioritySubMenuAction(
+            return Optional.of(Ae2MenuActionSupport.prioritySubMenu(
                     opening, compat, reads, parsed,
                     saved -> updatePriorityCache(target, side, saved), label));
         }
@@ -163,7 +163,7 @@ final class PatternProviderOps implements Ae2DeviceOps {
             Supplier<Optional<String>> reader, String label,
             Permissions permissions, PlayerServices services) {
         MenuOpening opening = Ae2MenuActionSupport.openBlockOrPart(target, side, reads, services, permissions);
-        return new Ae2MenuActionSupport.ConfigCycleAction(opening, compat, settingName, wanted, maxCycles,
+        return Ae2MenuActionSupport.configCycle(opening, compat, settingName, wanted, maxCycles,
                 reader, () -> recordProviderMenu(target, side), label);
     }
 

@@ -14,10 +14,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
-import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.behavior.menu.MenuWork;
@@ -483,7 +481,9 @@ final class Ae2MenuConfigAction extends MenuWork {
             return ActionStatus.running();
         }
         // 目标槽已空，找背包里有没有要放进去的升级卡或元件。
-        sourcePlayerSlot = findPlayerSlot(wantedSlotItem);
+        sourcePlayerSlot = menu().reading()
+                .map(reading -> reading.matchingPlayerSlotId(candidate -> wantedSlotItem.equals(candidate.key())))
+                .orElse(-1);
         if (sourcePlayerSlot < 0) {
             return stop(Problem.of(Problem.Kind.NEED_ITEM, "背包里没有 " + wantedSlotItem + "，无法放入 " + spec.localKey()));
         }
@@ -550,19 +550,6 @@ final class Ae2MenuConfigAction extends MenuWork {
             return stop(Problem.of(Problem.Kind.STUCK, "把手里余下的 " + wantedSlotItem + " 放回背包超时"));
         }
         return ActionStatus.running();
-    }
-
-    private int findPlayerSlot(String itemId) {
-        Optional<MenuContent.Reading> reading = menu().reading();
-        if (reading.isEmpty()) return -1;
-        List<SlotSnapshot> snaps = reading.get().playerSnapshots();
-        List<Integer> ids = reading.get().playerSlotIds();
-        for (int i = 0; i < snaps.size(); i++) {
-            if (!snaps.get(i).isEmpty() && itemId.equals(snaps.get(i).key())) {
-                return ids.get(i);
-            }
-        }
-        return -1;
     }
 
     // 改完后、关闭界面前刷新本地缓存，确保配置任务紧接着的同步读回立刻命中。

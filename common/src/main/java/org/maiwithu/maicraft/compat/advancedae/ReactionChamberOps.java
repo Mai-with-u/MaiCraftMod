@@ -304,7 +304,7 @@ public final class ReactionChamberOps {
         String normalizedValue = value.trim().toLowerCase(Locale.ROOT);
         if ("auto_export".equals(normalizedKey)) {
             if (!YES_NO.contains(normalizedValue)) return Optional.empty();
-            return Optional.of(new ReactionChamberConfigActions.AutoExportAction(
+            return Optional.of(ReactionChamberConfigActions.autoExport(
                     menuOpenings.apply(pos, permissions), compat, normalizedValue,
                     view -> recordMenuView(pos, view)));
         }
@@ -331,7 +331,7 @@ public final class ReactionChamberOps {
         if (normalizedKey.startsWith(OUTPUT_SIDE_PREFIX)) {
             String side = normalizedKey.substring(OUTPUT_SIDE_PREFIX.length());
             if (!RELATIVE_SIDES.contains(side) || !TRUE_FALSE.contains(normalizedValue)) return Optional.empty();
-            return Optional.of(new ReactionChamberConfigActions.OutputSideAction(
+            return Optional.of(ReactionChamberConfigActions.outputSide(
                     menuOpenings.apply(pos, permissions), compat, side,
                     Boolean.parseBoolean(normalizedValue),
                     sides -> cacheOf(pos).outputSides = Set.copyOf(sides)));
@@ -340,7 +340,7 @@ public final class ReactionChamberOps {
         if (upgradeSlot < 0) return Optional.empty();
         boolean remove = "empty".equals(normalizedValue) || "out".equals(normalizedValue);
         if (!remove && !"ae2:speed_card".equals(normalizedValue)) return Optional.empty();
-        return Optional.of(new ReactionChamberConfigActions.UpgradeSlotAction(
+        return Optional.of(ReactionChamberConfigActions.upgradeSlot(
                 menuOpenings.apply(pos, permissions), compat, upgradeSlot,
                 remove ? null : "ae2:speed_card",
                 view -> recordMenuView(pos, view)));

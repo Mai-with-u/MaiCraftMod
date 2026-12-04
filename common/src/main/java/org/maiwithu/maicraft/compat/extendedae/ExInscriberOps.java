@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.behavior.menu.MenuModAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -223,7 +224,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         if ("separate_sides".equals(key)) {
             String normalized = value.trim().toLowerCase(Locale.ROOT);
             if (!YES_NO.contains(normalized)) return Optional.empty();
-            return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+            return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                     openingFor(target, permissions, services), compat, "inscriber_separate_sides", normalized, 3,
                     () -> compat.openExInscriberMenu().map(ExtendedAeReads.ExInscriberMenuView::separateSides),
                     () -> compat.openExInscriberMenu().ifPresent(v -> readings.putExInscriber(target, v)),
@@ -232,7 +233,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         if ("auto_export".equals(key)) {
             String normalized = value.trim().toLowerCase(Locale.ROOT);
             if (!YES_NO.contains(normalized)) return Optional.empty();
-            return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+            return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                     openingFor(target, permissions, services), compat, "auto_export", normalized, 3,
                     () -> compat.openExInscriberMenu().map(ExtendedAeReads.ExInscriberMenuView::autoExport),
                     () -> compat.openExInscriberMenu().ifPresent(v -> readings.putExInscriber(target, v)),
@@ -243,7 +244,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
             if (!CAPACITIES.contains(normalized)) return Optional.empty();
             int size = Integer.parseInt(normalized);
             int expectedMode = stackModeOf(size);
-            return Optional.of(new ExtendedAeMenuActionSupport.GenericPacketAction(
+            return Optional.of(new MenuModAction(
                     openingFor(target, permissions, services),
                     () -> compat.openExInscriberMenu().isPresent(),
                     () -> compat.openExInscriberMenu().map(v -> v.stackMode() == expectedMode).orElse(false),
@@ -256,7 +257,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         if (slot < 0) return Optional.empty();
         boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
         if (!remove && !"ae2:speed_card".equals(value)) return Optional.empty();
-        return Optional.of(new ExtendedAeMenuActionSupport.SemanticSlotSwapAction(
+        return Optional.of(ExtendedAeMenuActionSupport.slotSwap(
                 openingFor(target, permissions, services), compat, "UPGRADE", slot,
                 remove ? null : snap -> "ae2:speed_card".equals(snap.key()),
                 remove ? "空位" : "ae2:speed_card",

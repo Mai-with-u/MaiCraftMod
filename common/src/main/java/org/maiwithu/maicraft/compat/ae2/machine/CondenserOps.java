@@ -145,7 +145,7 @@ final class CondenserOps implements Ae2DeviceOps {
                 if ("mode".equals(key)) {
                     String normalized = value.toLowerCase(Locale.ROOT);
                     if (!MODE_VALUES.contains(normalized)) return Optional.empty();
-                    return Optional.of(new Ae2MenuActionSupport.ConfigCycleAction(
+                    return Optional.of(Ae2MenuActionSupport.configCycle(
                             Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                             compat, "condenser_output", normalized, 4,
                             () -> reads.openCondenserMenu().map(Ae2MachineReads.CondenserMenuView::mode),
@@ -156,7 +156,7 @@ final class CondenserOps implements Ae2DeviceOps {
                     boolean out = "out".equalsIgnoreCase(value) || "empty".equalsIgnoreCase(value);
                     String wanted = out ? null : (value.startsWith("in:") ? value.substring(3) : value);
                     if (!out && (wanted == null || wanted.isBlank())) return Optional.empty();
-                    return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+                    return Optional.of(Ae2MenuActionSupport.slotSwap(
                             Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                             compat, "STORAGE_CELL", 0,
                             out ? null : (snap, ctx) -> wanted.equals(snap.key()),

@@ -131,7 +131,8 @@ final class CrystalAssemblerTankFeed extends MenuWork implements FeedReport {
         if (menu().busy()) return ActionStatus.running();
         Optional<MenuContent.Reading> readingOpt = menu().reading();
         if (readingOpt.isEmpty()) return closeWith(Problem.of(Problem.Kind.TARGET_GONE, "倒桶途中界面意外关闭"));
-        int playerSlot = findPlayerSlot(readingOpt.get(), bucketItemId);
+        int playerSlot = readingOpt.get()
+                .matchingPlayerSlotId(snap -> bucketItemId.equals(snap.key()));
         if (playerSlot < 0) {
             if (poured > 0) {
                 notes.add("背包里的 " + bucketItemId + " 用完，本次共倒入 " + poured + "/" + bucketsToPour + " 桶");
@@ -265,14 +266,6 @@ final class CrystalAssemblerTankFeed extends MenuWork implements FeedReport {
         if (view.tankSlotIndex() >= 0) return view.tankSlotIndex();
         List<Integer> storageSlots = compat.allMenuSlotsOf("STORAGE");
         return storageSlots.isEmpty() ? -1 : storageSlots.getFirst();
-    }
-
-    private static int findPlayerSlot(MenuContent.Reading reading, String wantedKey) {
-        for (int i = 0; i < reading.playerSnapshots().size(); i++) {
-            SlotSnapshot snap = reading.playerSnapshots().get(i);
-            if (!snap.isEmpty() && wantedKey.equals(snap.key())) return reading.playerSlotIds().get(i);
-        }
-        return -1;
     }
 
     private int chooseReturnSlot(MenuContent.Reading reading) {

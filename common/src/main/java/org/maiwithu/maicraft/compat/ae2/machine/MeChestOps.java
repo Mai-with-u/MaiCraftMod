@@ -90,7 +90,7 @@ final class MeChestOps implements Ae2DeviceOps {
                         : reads.meChestAt(ctx.gameLevel(), at).map(Ae2MachineReads.MeChestView::topFace).orElse(Direction.UP);
                 List<Direction> sideFaces = FaceMenuOpening.facesExcept(top);
                 FaceMenuOpening opening = new FaceMenuOpening(at, sideFaces, permissions, services, "ME 箱子换盘界面");
-                return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+                return Optional.of(Ae2MenuActionSupport.slotSwap(
                         opening, compat, "STORAGE_CELL", 0,
                         out ? null : (snap, player) -> wanted.equals(snap.key()),
                         out ? "空位" : wanted,

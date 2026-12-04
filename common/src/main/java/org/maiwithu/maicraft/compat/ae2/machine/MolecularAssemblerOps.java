@@ -117,7 +117,7 @@ final class MolecularAssemblerOps implements Ae2DeviceOps {
                 BlockPos target = at.immutable();
                 if ("pattern".equals(key)) {
                     boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
-                    return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+                    return Optional.of(Ae2MenuActionSupport.slotSwap(
                             Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                             compat, "ENCODED_PATTERN", 0,
                             remove ? null : (snap, ctx) -> ctx != null && ctx.gameLevel() != null
@@ -130,7 +130,7 @@ final class MolecularAssemblerOps implements Ae2DeviceOps {
                 if (slot < 0) return Optional.empty();
                 boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
                 if (!remove && !"ae2:speed_card".equals(value)) return Optional.empty();
-                return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+                return Optional.of(Ae2MenuActionSupport.slotSwap(
                         Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                         compat, "UPGRADE", slot,
                         remove ? null : (snap, ctx) -> "ae2:speed_card".equals(snap.key()),

@@ -139,7 +139,7 @@ final class VibrationChamberOps implements Ae2DeviceOps {
                 boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
                 if (!remove && !UPGRADE_CHOICES.contains(value)) return Optional.empty();
                 BlockPos target = at.immutable();
-                return Optional.of(new Ae2MenuActionSupport.SemanticSlotSwapAction(
+                return Optional.of(Ae2MenuActionSupport.slotSwap(
                         Ae2MenuActionSupport.openBlockOrPart(target, null, reads, services, permissions),
                         compat, "UPGRADE", slot,
                         remove ? null : (snap, ctx) -> value.equals(snap.key()),

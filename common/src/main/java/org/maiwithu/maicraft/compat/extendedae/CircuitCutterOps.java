@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
+import org.maiwithu.maicraft.behavior.menu.MenuModAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -187,7 +188,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
         if ("auto_export".equals(key)) {
             String normalized = value.trim().toLowerCase(Locale.ROOT);
             if (!YES_NO.contains(normalized)) return Optional.empty();
-            return Optional.of(new ExtendedAeMenuActionSupport.ConfigCycleAction(
+            return Optional.of(ExtendedAeMenuActionSupport.configCycle(
                     openingFor(target, permissions, services), compat, "auto_export", normalized, 3,
                     () -> compat.openCircuitCutterMenu().map(ExtendedAeReads.CircuitCutterMenuView::autoExport),
                     () -> compat.openCircuitCutterMenu().ifPresent(v -> readings.putCircuitCutter(target, v)),
@@ -199,7 +200,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
             if (dir == null || !TRUE_FALSE.contains(normalized)) return Optional.empty();
             boolean enabled = "true".equals(normalized);
             String dirName = dir.getSerializedName();
-            return Optional.of(new ExtendedAeMenuActionSupport.GenericPacketAction(
+            return Optional.of(new MenuModAction(
                     openingFor(target, permissions, services),
                     () -> compat.openCircuitCutterMenu().isPresent(),
                     () -> compat.openCircuitCutterMenu()
@@ -214,7 +215,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
         if (slot < 0) return Optional.empty();
         boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
         if (!remove && !"ae2:speed_card".equals(value)) return Optional.empty();
-        return Optional.of(new ExtendedAeMenuActionSupport.SemanticSlotSwapAction(
+        return Optional.of(ExtendedAeMenuActionSupport.slotSwap(
                 openingFor(target, permissions, services), compat, "UPGRADE", slot,
                 remove ? null : snap -> "ae2:speed_card".equals(snap.key()),
                 remove ? "空位" : "ae2:speed_card",

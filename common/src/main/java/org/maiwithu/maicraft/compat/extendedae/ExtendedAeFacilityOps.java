@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.behavior.menu.MenuModAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -130,7 +131,7 @@ final class ExtendedAeFacilityOps {
                     int ordinal = CANER_MODES.indexOf(normalized);
                     if (ordinal < 0) return Optional.empty();
                     BlockPos target = at.immutable();
-                    return Optional.of(new ExtendedAeMenuActionSupport.GenericPacketAction(
+                    return Optional.of(new MenuModAction(
                             openingFor(target, permissions, services, menuOpenings),
                             () -> compat.openCanerMenu().isPresent(),
                             () -> compat.openCanerMenu().map(v -> normalized.equals(v.mode())).orElse(false),
@@ -212,7 +213,7 @@ final class ExtendedAeFacilityOps {
                         Integer linkIndex = parseHubIndex(value);
                         if (linkIndex == null) return Optional.empty();
                         int index = linkIndex;
-                        return Optional.of(new ExtendedAeMenuActionSupport.GenericPacketAction(
+                        return Optional.of(new MenuModAction(
                                 openingFor(target, permissions, services, menuOpenings),
                                 () -> compat.openWirelessHubMenu().isPresent(),
                                 () -> isHubLinkUnconnected(compat.openWirelessHubMenu(), index),
@@ -225,7 +226,7 @@ final class ExtendedAeFacilityOps {
                     if (slot < 0) return Optional.empty();
                     boolean remove = "empty".equalsIgnoreCase(value) || "out".equalsIgnoreCase(value);
                     if (!remove && !"ae2:energy_card".equals(value)) return Optional.empty();
-                    return Optional.of(new ExtendedAeMenuActionSupport.SemanticSlotSwapAction(
+                    return Optional.of(ExtendedAeMenuActionSupport.slotSwap(
                             openingFor(target, permissions, services, menuOpenings), compat, "UPGRADE", slot,
                             remove ? null : snap -> "ae2:energy_card".equals(snap.key()),
                             remove ? "空位" : "ae2:energy_card",
@@ -308,7 +309,7 @@ final class ExtendedAeFacilityOps {
                     if (!"cancel_all".equals(key)) return Optional.empty();
                     if (!CANCEL_VALUES.contains(value.trim().toLowerCase(Locale.ROOT))) return Optional.empty();
                     boolean[] sent = {false};
-                    return Optional.of(new ExtendedAeMenuActionSupport.GenericPacketAction(
+                    return Optional.of(new MenuModAction(
                             openingFor(at.immutable(), permissions, services, menuOpenings),
                             compat::isAssemblerMatrixMenuOpen,
                             () -> false,
