@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.baritone;
+import org.maiwithu.maicraft.behavior.navigation.PhysicalObstacleSnapshot;
 
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
@@ -36,7 +37,6 @@ import org.maiwithu.maicraft.behavior.navigation.baritone.ClearanceWhitelist;
 import org.maiwithu.maicraft.behavior.navigation.engine.ServerWalkDriver;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.ClientVillagers;
-import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationProtection;
 import org.maiwithu.maicraft.behavior.navigation.baritone.SolidEntityObstacles;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;

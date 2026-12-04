@@ -1,4 +1,5 @@
 package baritone.pathing.movement;
+import org.maiwithu.maicraft.behavior.navigation.PhysicalObstacleSnapshot;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.List;
@@ -13,7 +14,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
-import org.maiwithu.maicraft.behavior.navigation.baritone.PhysicalObstacleSnapshot;
 import java.util.function.Supplier;
 
 /** Extra collision outside a block's own cell, absent from Baritone's per-cell costs. */

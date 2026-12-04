@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.behavior.navigation.baritone;
+package org.maiwithu.maicraft.behavior.navigation;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -99,7 +99,7 @@ public final class NavigationObstacles {
     }
 
     /** 一串结构换成走不得的地方：全部的给碰撞检查，在动的另列一份。 */
-    static View convert(List<MovingStructure> structures, Set<String> riding) {
+    public static View convert(List<MovingStructure> structures, Set<String> riding) {
         if (structures.isEmpty()) return View.EMPTY;
         List<AABB> all = new ArrayList<>();
         List<AABB> moving = new ArrayList<>();

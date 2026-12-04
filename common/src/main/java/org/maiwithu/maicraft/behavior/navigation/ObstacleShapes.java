@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.behavior.navigation.baritone;
+package org.maiwithu.maicraft.behavior.navigation;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -15,6 +15,7 @@
  */
 
 package baritone.pathing.movement;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
 import baritone.Baritone;
 import baritone.api.IBaritone;
@@ -61,7 +62,6 @@ import org.maiwithu.maicraft.behavior.landing.BoatOptions;
 import org.maiwithu.maicraft.behavior.landing.BoatPlan;
 import org.maiwithu.maicraft.behavior.landing.LandingAid;
 import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationProtection;
-import org.maiwithu.maicraft.behavior.navigation.baritone.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.baritone.WalkDropPolicy;
 import org.maiwithu.maicraft.behavior.navigation.baritone.MaiCraftGoals;
 import java.util.Map;

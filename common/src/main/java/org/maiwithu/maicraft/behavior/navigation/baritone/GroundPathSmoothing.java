@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.navigation.baritone;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
 import baritone.api.IBaritone;
 import baritone.api.pathing.calc.IPath;

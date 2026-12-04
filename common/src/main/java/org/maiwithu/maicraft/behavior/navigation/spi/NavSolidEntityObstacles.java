@@ -53,7 +53,7 @@ public final class NavSolidEntityObstacles implements ObstacleSource {
     }
 
     /** 判断实体是否对当前步行角色构成硬碰撞阻挡：排除角色自身、旁观态与当前所乘载具链。 */
-    static boolean isSolidObstacle(Entity entity, Entity viewer) {
+    public static boolean isSolidObstacle(Entity entity, Entity viewer) {
         if (entity == null || entity == viewer || entity.isRemoved() || entity.isSpectator()) {
             return false;
         }
@@ -68,7 +68,7 @@ public final class NavSolidEntityObstacles implements ObstacleSource {
     }
 
     /** 将硬碰撞实体封装为寻路障碍结构：移动中实体按单刻位移附带平移预测。 */
-    static MovingStructure toStructure(Entity entity) {
+    public static MovingStructure toStructure(Entity entity) {
         AABB box = entity.getBoundingBox();
         Vec3 step = new Vec3(entity.getX() - entity.xo, entity.getY() - entity.yo, entity.getZ() - entity.zo);
         double speedSqr = step.lengthSqr();
