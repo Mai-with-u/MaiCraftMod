@@ -102,7 +102,8 @@ MaiCraft 作为整体以 [GNU General Public License v3.0 only](LICENSE) 发布�
 
 仓库包含以下第三方来源：
 
-- 内嵌寻路代码来自 [Baritone](https://github.com/cabaletta/baritone)，基于上游提交 `5f259b7f` 修改。与 Numen 派生代码相同，本仓库依照 GNU GPLv3 第 7 条移除该副本的 LGPLv3 额外许可及非许可性附加条款，并按 `GPL-3.0-only` 分发；来源和修改说明见 [`third_party/baritone/`](third_party/baritone/)。
+- 内嵌寻路代码来自 [Baritone](https://github.com/cabaletta/baritone)，基于上游提交 `5f259b7f` 修改。本仓库依照 GNU GPLv3 第 7 条移除该副本的 LGPLv3 额外许可及非许可性附加条款，并按 `GPL-3.0-only` 分发；来源和修改说明见 [`third_party/baritone/`](third_party/baritone/)。
+- 部分代码派生自 [minecraft-numen](https://github.com/Dwinovo/minecraft-numen) 的 `1.21.1` 分支，原许可证为 `LGPL-3.0-only`：区块环形遍历与附近方块扫描、目标索引、分刻交互、俯视通行网格、抛竿与弓箭弹道、相近 ID 提示等，其中区块环形遍历为原样移植，其余已按本项目需要改写。本仓库依照 GNU GPLv3 第 7 条移除该副本的 LGPLv3 额外许可，将修改后的派生代码按 `GPL-3.0-only` 分发；原项目及贡献者仍保留其版权。本仓库不包含 Numen 的美术、音频或品牌资产。
 - 使用 [MultiLoader-Template](https://github.com/jaredlll08/MultiLoader-Template) 提供的多加载器项目结构。
 - 发布包内置 [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) 驱动，嵌套 JAR 保留上游许可证、NOTICE 和平台原生库。
 
