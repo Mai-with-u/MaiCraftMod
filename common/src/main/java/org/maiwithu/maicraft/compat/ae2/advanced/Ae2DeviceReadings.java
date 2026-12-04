@@ -71,7 +71,7 @@ public final class Ae2DeviceReadings {
     }
 
     /** 答上且说这格有设备的回答才算读数；没答上的回答里写的是原因，不冒充读数。 */
-    private static Optional<JsonObject> usable(JsonObject reply) {
+    static Optional<JsonObject> usable(JsonObject reply) {
         if (reply == null || !reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
         return Optional.of(reply);
     }
@@ -111,7 +111,7 @@ public final class Ae2DeviceReadings {
     }
 
     /** 问服务端要这台设备读数的请求体：报坐标，部件再报装在哪一面。 */
-    private static JsonObject requestOf(BlockPos at, Direction side) {
+    static JsonObject requestOf(BlockPos at, Direction side) {
         JsonObject req = new JsonObject();
         req.addProperty("x", at.getX());
         req.addProperty("y", at.getY());

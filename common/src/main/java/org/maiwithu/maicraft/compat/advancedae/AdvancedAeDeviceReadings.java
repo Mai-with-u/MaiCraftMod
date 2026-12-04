@@ -72,7 +72,7 @@ final class AdvancedAeDeviceReadings {
     }
 
     /** 答上且说这格有设备的回答才算读数；没答上的回答里写的是原因，不冒充读数。 */
-    private static Optional<JsonObject> usable(JsonObject reply) {
+    static Optional<JsonObject> usable(JsonObject reply) {
         if (reply == null || !reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
         return Optional.of(reply);
     }
@@ -145,7 +145,7 @@ final class AdvancedAeDeviceReadings {
     }
 
     /** 问服务端要这台设备读数的请求体：报坐标。 */
-    private static JsonObject requestOf(BlockPos at) {
+    static JsonObject requestOf(BlockPos at) {
         JsonObject req = new JsonObject();
         req.addProperty("x", at.getX());
         req.addProperty("y", at.getY());
