@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * 在服务端读机械动力列车时刻表的读写接口：每趟车的编号、车名、时刻表循环不循环、走到第几项、每一站的站名过滤。
  * 时刻表只在服务端，客户端读不到（没装铁路导航时靠它查哪趟车去哪）。只读，不改时刻表、不动车。
- * 只用 Minecraft 与 Java 的类型；直接调 Create 铁路管理器的读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；直接调 Create 铁路管理器的读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateTrainReads {
 

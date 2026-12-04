@@ -12,7 +12,7 @@ import java.util.Optional;
  */
 public interface ReadsLocalizedNames {
 
-    /** 离线或未接入语言读端时的空实现：所有查询均为空，不改写原始入参也不附加模组词表。 */
+    /** 离线或未接入语言读取接口时的空实现：所有查询均为空，不改写原始入参也不附加模组词表。 */
     ReadsLocalizedNames NONE = new ReadsLocalizedNames() {
         @Override public Optional<String> labelOf(IdKind kind, String id) {
             return Optional.empty();

@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 思索的模组读写接口：列出注册的场景，把一个场景在独立演示世界里一刻一刻放下去，每刻读演示世界的方块、
- * 新出现的旁白与操作提示。只用 Minecraft 与 Java 的类型；读写端只翻译，怎么分段、怎么比较方块由联动入口做。
+ * 新出现的旁白与操作提示。只用 Minecraft 与 Java 的类型；读写实现只翻译，怎么分段、怎么比较方块由联动入口做。
  * 只在客户端线程上调用。
  */
 public interface PonderReads {
@@ -20,7 +20,7 @@ public interface PonderReads {
     /** 一件物品当前语言里的名字；注册表里没有时用 ID。 */
     String itemName(String itemId);
 
-    /** 读写端此刻的环境（游戏语言、所在世界）：变了，放过的场景就要重放。 */
+    /** 读写实现此刻的环境（游戏语言、所在世界）：变了，放过的场景就要重放。 */
     String environment();
 
     /**

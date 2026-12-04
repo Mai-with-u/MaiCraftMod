@@ -32,7 +32,7 @@ import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.compat.jei.JeiReads;
 
 /**
- * JEI 的读写端：直接调用 JEI 的公开接口，把它显示的配方原样翻成项目的配方记录；只翻译，不判断。
+ * JEI 的读写实现：直接调用 JEI 的公开接口，把它显示的配方原样翻成项目的配方记录；只翻译，不判断。
  *
  * <p>按物品查用 JEI 的焦点查找（做出它 = 产出焦点，用到它 = 原料焦点），不带被隐藏的类别与配方；
  * 按工作站查找它是哪几类的催化剂，再取这几类的配方。每个格子的候选从配方布局里读（和界面上画的一样），

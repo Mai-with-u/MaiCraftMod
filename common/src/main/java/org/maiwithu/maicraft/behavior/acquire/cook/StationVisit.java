@@ -58,7 +58,7 @@ final class StationVisit implements StationOpening {
     private AimAndInteract opening;
     /** 点的时候看不到、够不着的站位：再靠近时不站这些格。 */
     private final Set<BlockPos> poorSpots = new HashSet<>();
-    /** 界面打开后才建的读端：绑的就是点开的那份界面。 */
+    /** 界面打开后才建的读取接口：绑的就是点开的那份界面。 */
     private ClientMenuContent menus;
     private int menuWaited;
 
@@ -86,7 +86,7 @@ final class StationVisit implements StationOpening {
         };
     }
 
-    /** 点开的那份界面的读端；还没点开时为空。 */
+    /** 点开的那份界面的读取接口；还没点开时为空。 */
     @Override
     public ClientMenuContent menus() {
         return menus;
@@ -98,7 +98,7 @@ final class StationVisit implements StationOpening {
         return ClientOpenedMenu.claimCurrent(context, menus);
     }
 
-    /** 建读端用的上下文来源：认领这份界面时要用它。 */
+    /** 建读取接口用的上下文来源：认领这份界面时要用它。 */
     Supplier<PlayerContext> context() {
         return context;
     }
@@ -154,7 +154,7 @@ final class StationVisit implements StationOpening {
     // 等格子同步完，并认下界面类型：认不出的界面不乱点。
     private ActionStatus waitMenu() {
         if (menus == null) {
-            // 读端在这里才建：绑的就是刚点开、还没被换掉的这份界面。
+            // 读取接口在这里才建：绑的就是刚点开、还没被换掉的这份界面。
             menus = new ClientMenuContent(context);
         }
         Optional<MenuContent.Reading> reading = menus.current();

@@ -66,7 +66,7 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 机器能力离线测试共用的替身：机器类型、网络读取器、范围读端、现场视图、编号与地点、
+ * 机器能力离线测试共用的替身：机器类型、网络读取器、范围读取接口、现场视图、编号与地点、
  * 配方查看器、缺东西去拿、靠近、交互。测试类各自摆场景，这里只放机械。
  */
 final class MachineTestDoubles {
@@ -477,7 +477,7 @@ final class MachineTestDoubles {
         }
     }
 
-    /** 范围读端替身：按脚本一轮一轮给，最后一直给扫完的空轮。 */
+    /** 范围读取接口替身：按脚本一轮一轮给，最后一直给扫完的空轮。 */
     static final class FakeArea implements ReadsMachineArea {
         private final Deque<Round> script = new ArrayDeque<>();
 

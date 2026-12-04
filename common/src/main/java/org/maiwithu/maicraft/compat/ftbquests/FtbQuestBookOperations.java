@@ -82,7 +82,7 @@ public final class FtbQuestBookOperations implements QuestBookOperations {
         return send(rewardId, id -> actions.claimChoiceReward(id, choiceIndex));
     }
 
-    /** 发一次包：编号先换成 FTB 的 long（换不成的发不出去，也不占交互机会），再占本刻唯一的一次交互机会交读写端。 */
+    /** 发一次包：编号先换成 FTB 的 long（换不成的发不出去，也不占交互机会），再占本刻唯一的一次交互机会交读写实现。 */
     private boolean send(String objectId, LongPredicate sending) {
         long id;
         try {

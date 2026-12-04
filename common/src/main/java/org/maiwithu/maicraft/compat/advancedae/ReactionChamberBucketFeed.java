@@ -83,7 +83,7 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
                 () -> closeMenuIfOpen(services.context().get()));
     }
 
-    /** 离线测试构造：注入靠近、切主手、右键与储罐读端替身。 */
+    /** 离线测试构造：注入靠近、切主手、右键与储罐读取接口替身。 */
     ReactionChamberBucketFeed(BlockPos at, String bucketItemId, String expectedFluidId, int count,
                               Supplier<Action> approachFactory,
                               Function<String, Optional<Action>> toMainhandFactory,

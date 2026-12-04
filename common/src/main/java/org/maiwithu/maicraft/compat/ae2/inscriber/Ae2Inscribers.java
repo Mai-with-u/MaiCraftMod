@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 
 /**
  * 读 AE2 压印器的模组读写接口（客户端）：同步过来的四个工作格里有什么。压印器的顶模板、底模板、中间输入、输出四个工作格
- * 全都随方块实体同步给客户端画出来，站在外面就读得到；进度与有没有电不同步，读不到。读写端在 NeoForge 模块里，测试里用替身。
+ * 全都随方块实体同步给客户端画出来，站在外面就读得到；进度与有没有电不同步，读不到。读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface Ae2Inscribers {
 
@@ -101,7 +101,7 @@ public interface Ae2Inscribers {
         }
     }
 
-    /** 没有读写端时用：读不出任何槽位。 */
+    /** 没有读写实现时用：读不出任何槽位。 */
     Ae2Inscribers NONE = new Ae2Inscribers() {
         @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
             return Optional.empty();

@@ -61,7 +61,7 @@ public final class TargetIndex {
         int version = 1;
         int activeRefs;
         long lastUseTick;
-        /** 至今补建过多少个区块段的索引条目：读端据此判断视野的账还在不在补新方块。 */
+        /** 至今补建过多少个区块段的索引条目：读取接口据此判断视野的账还在不在补新方块。 */
         long entriesBuilt;
         final Map<QueryKey, QueryProgress> queries = new LinkedHashMap<>();
     }
@@ -156,7 +156,7 @@ public final class TargetIndex {
         indexes.get(level.dimension()).lastUseTick = level.getGameTime();
     }
 
-    /** 按维度登记目标方块：读端核对补登记用的入口，索引刚清空后由它重建这个维度的账。 */
+    /** 按维度登记目标方块：读取接口核对补登记用的入口，索引刚清空后由它重建这个维度的账。 */
     public void register(ResourceKey<Level> dimension, Collection<Block> blocks) {
         LevelIndex idx = indexes.computeIfAbsent(dimension, k -> new LevelIndex());
         boolean changed = false;
@@ -172,7 +172,7 @@ public final class TargetIndex {
         anyActive = true;
     }
 
-    /** 这个维度现在还登记着这个方块吗：清空之后索引不认得任何方块，读端按它核对补登记。 */
+    /** 这个维度现在还登记着这个方块吗：清空之后索引不认得任何方块，读取接口按它核对补登记。 */
     public boolean registered(ResourceKey<Level> dimension, Block block) {
         LevelIndex idx = indexes.get(dimension);
         return idx != null && idx.targetRefs.containsKey(block);
@@ -442,7 +442,7 @@ public final class TargetIndex {
         }
     }
 
-    /** 这个维度至今补建过多少个区块段的索引条目：刚清空或换世界后从零往上补，读端据此分辨"还没看清"与"真没有"。 */
+    /** 这个维度至今补建过多少个区块段的索引条目：刚清空或换世界后从零往上补，读取接口据此分辨"还没看清"与"真没有"。 */
     public long sectionsBuilt(ResourceKey<Level> dimension) {
         LevelIndex idx = indexes.get(dimension);
         return idx == null ? 0 : idx.entriesBuilt;

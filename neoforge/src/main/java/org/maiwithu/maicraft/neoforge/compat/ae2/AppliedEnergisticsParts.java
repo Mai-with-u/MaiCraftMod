@@ -69,7 +69,7 @@ import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.ae2.part.Ae2PartControl;
 
 /**
- * AE2 线缆部件、元件工作台、ME IO 传输站与无线访问点的 NeoForge 客户端读写端。
+ * AE2 线缆部件、元件工作台、ME IO 传输站与无线访问点的 NeoForge 客户端读写实现。
  *
  * <p>全部直接调用 AE2 公开接口与公开数据包，不使用反射，也不直接引用附属模组类；
  * 扩展介质键（如应用机械化学品）通过 {@link ExternalKeyWrappers} 与 AE2 公开的 {@link AEKeyTypes} 按需配合。

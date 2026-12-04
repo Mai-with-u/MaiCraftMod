@@ -60,7 +60,7 @@ import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.ae2.machine.Ae2MachineReads;
 
 /**
- * AE2 工作方块与自动合成菜单的双端读写端：
+ * AE2 工作方块与自动合成菜单的双端读写实现：
  * 全部通过 AE2 公开菜单 getter、@GuiSync 公开字段、公开双端菜单方法与 {@link AppliedEnergisticsPackets} 派发交互，
  * 仅客户端可见的 {@code PatternSlot} 读取经 {@link AppliedEnergisticsClientOnly} 惰性隔离，零反射且专用服类加载安全。
  */

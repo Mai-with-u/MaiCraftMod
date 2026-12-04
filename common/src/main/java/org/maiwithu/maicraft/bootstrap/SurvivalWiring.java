@@ -59,7 +59,7 @@ final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, Nightf
         return Optional.ofNullable(food);
     }
 
-    /** 睡觉能力登记好后接上：找床读端、夜间休息与备床的落地都来自它。 */
+    /** 睡觉能力登记好后接上：找床读取接口、夜间休息与备床的落地都来自它。 */
     void attach(NightfallNeed.ReadsBedAvailability beds, NightfallNeed.NightRestMoves nightRest,
             NightfallNeed.PreparesNightBed bedPreparer, Supplier<GoalEstimate> tonightsBed) {
         this.beds = Objects.requireNonNull(beds, "beds");

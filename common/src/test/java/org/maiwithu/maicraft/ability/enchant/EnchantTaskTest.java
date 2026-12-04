@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TickResult;
 
 /**
- * 找台的离线场景：找台读端说现场有台就认得（记忆里没有地点也认得）、没扫完不说没有、
+ * 找台的离线场景：找台读取接口说现场有台就认得（记忆里没有地点也认得）、没扫完不说没有、
  * 现场确实没有时如实报找不到并写实际扫过的范围，记得了地点也不冒充台子还在。
  */
 class EnchantTaskTest {
@@ -56,7 +56,7 @@ class EnchantTaskTest {
     private static final String SWORD = "minecraft:wooden_sword";
     private static final BlockPos TABLE = new BlockPos(65, 65, -42);
 
-    /** 找台读端替身：剧本给出每次查询的现场结论，记下每次问的范围与核对过的格子。 */
+    /** 找台读取接口替身：剧本给出每次查询的现场结论，记下每次问的范围与核对过的格子。 */
     static final class FakeTables implements TableScans {
         final Deque<TableScans.Found> script = new ArrayDeque<>();
         final List<Integer> chunkRadiusAsked = new ArrayList<>();
@@ -116,7 +116,7 @@ class EnchantTaskTest {
         }
     }
 
-    /** 角色上下文替身：这些判断只读现场读端，不碰真实客户端。 */
+    /** 角色上下文替身：这些判断只读现场读取接口，不碰真实客户端。 */
     private static final class FakePlayerContext implements PlayerContext {
         @Override public LocalPlayer localPlayer() {
             return null;
@@ -208,7 +208,7 @@ class EnchantTaskTest {
 
         assertTrue(result instanceof TickResult.Running);
         assertEquals("GET_ITEM", task.currentProgress().orElseThrow().phase());
-        // 认下的就是读端给的那格：身上没料，接下来去拿要附魔的东西。
+        // 认下的就是读取接口给的那格：身上没料，接下来去拿要附魔的东西。
         assertEquals(1, tables.chunkRadiusAsked.size());
         assertEquals(1, obtain.requests.size());
         assertEquals(SWORD, obtain.requests.get(0).wanted().itemId());
@@ -283,7 +283,7 @@ class EnchantTaskTest {
         TaskResult done = ((TickResult.Finished) result).result();
         assertEquals(Problem.Kind.TARGET_GONE, done.problem().kind());
         assertTrue(done.problem().message().contains("石头"), done.problem().message());
-        // 没扫过现场就不该问找台读端要候选：点名的那格只核对。
+        // 没扫过现场就不该问找台读取接口要候选：点名的那格只核对。
         assertEquals(0, tables.chunkRadiusAsked.size());
     }
 }

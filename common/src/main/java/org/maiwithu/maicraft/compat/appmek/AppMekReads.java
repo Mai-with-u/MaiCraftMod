@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public interface AppMekReads {
 
-    /** 未接入模组读写端时的空实现：所有包装与读数为空，菜单判定为否。 */
+    /** 未接入模组读写实现时的空实现：所有包装与读数为空，菜单判定为否。 */
     AppMekReads NONE = new AppMekReads() {
         @Override public Optional<ItemStack> wrapChemical(String chemicalId, long amount) {
             return Optional.empty();

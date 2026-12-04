@@ -32,7 +32,7 @@ import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 营地地面坑的客户端扫描读端：每两秒或角色挪过六格刷新一轮场景里的营地坑，同时支持填坑任务在动手前即时复核。
+ * 营地地面坑的客户端扫描读取接口：每两秒或角色挪过六格刷新一轮场景里的营地坑，同时支持填坑任务在动手前即时复核。
  */
 public class ClientCampPitSight {
 

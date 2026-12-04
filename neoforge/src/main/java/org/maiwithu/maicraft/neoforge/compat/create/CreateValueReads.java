@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.compat.create.CreateValues;
 
 /**
- * 机械动力设置框的读写端：方块实体上每个带设置框的行为——过滤格（含黄铜隧道每一面的）、滚轮数值与选项——
+ * 机械动力设置框的读写实现：方块实体上每个带设置框的行为——过滤格（含黄铜隧道每一面的）、滚轮数值与选项——
  * 读出现值、名字、上限，过滤格再算出能点的位置（Create 画框的那一处，点在框的半径以内才算点中）。
  * 改数值与选项经双端派发器走 ValueSettingsPacket。只翻译，不判断。
  */

@@ -34,7 +34,7 @@ class CraftOrderingTest {
         return new Ae2TerminalMenu.StockEntry(42, new ItemStack(Items.IRON_INGOT), 0, true);
     }
 
-    /** 附近没有终端的读写端：下单只用到终端界面这一头。 */
+    /** 附近没有终端的读写实现：下单只用到终端界面这一头。 */
     static final Ae2Terminals NO_TERMINALS = new Ae2Terminals() {
         @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
             return List.of();

@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * 在服务端读一张 ME 网络的模组读写接口：某一格所在那张网的控制器、频道、能量、存储总量、合成 CPU。
  * 这些只在服务端的网格服务里有，客户端读不到。只回答网络级的汇总，不列存了哪些东西（不透视）。
- * 只用 Minecraft 与 Java 的类型；直接调 AE2 网格服务的读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；直接调 AE2 网格服务的读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface Ae2GridReads {
 

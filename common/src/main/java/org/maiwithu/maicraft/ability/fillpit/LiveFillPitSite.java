@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 填坑任务的客户端现场实现：扫描复用感知同一份营地坑读端，回填方块只取身上扣除预留后的现成废料。
+ * 填坑任务的客户端现场实现：扫描复用感知同一份营地坑读取接口，回填方块只取身上扣除预留后的现成废料。
  */
 final class LiveFillPitSite implements FillPitApi.Site {
 

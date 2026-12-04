@@ -55,7 +55,7 @@ import org.lwjgl.glfw.GLFW;
 import org.maiwithu.maicraft.compat.sable.SimulatedParts;
 
 /**
- * Simulated 载具部件的读写端：拉物理组装器的杆发 Simulated 自己的组装包（和玩家把杆拉到底松手时发的一样）；
+ * Simulated 载具部件的读写实现：拉物理组装器的杆发 Simulated 自己的组装包（和玩家把杆拉到底松手时发的一样）；
  * 无线红石打字机读结构地块里的方块实体（绑了哪些键、谁在用），按键、松键、交还发它自己的包——
  * 和真人接管无线红石打字机后按键盘、按 Esc 时发的一样。只翻译，不判断。
  */

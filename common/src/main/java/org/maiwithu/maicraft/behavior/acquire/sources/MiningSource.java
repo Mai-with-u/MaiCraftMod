@@ -108,7 +108,7 @@ public final class MiningSource implements ItemSource {
     private final PlacesBlockBeside placer;
     /** 营地范围判断：床、箱子、工作台旁边的平地不就地往下挖；没接上时 everywhere 都允许。 */
     private Campground campground = Campground.NOWHERE;
-    /** 地面竖坑核查与收工回填读端；没接上时只采掘不查坑。 */
+    /** 地面竖坑核查与收工回填读取接口；没接上时只采掘不查坑。 */
     private ClientStairsDown.Site surfaceSite;
     private DugPits dugPits;
 
@@ -137,7 +137,7 @@ public final class MiningSource implements ItemSource {
         this.placer = placer;
     }
 
-    /** 接上效率工具的读端与引擎正在推进的请求串：成批砍树、挖石头前先备一把石制工具。 */
+    /** 接上效率工具的读取接口与引擎正在推进的请求串：成批砍树、挖石头前先备一把石制工具。 */
     public void prepareWorkTools(ReadsWorkTools workTools, Supplier<List<ItemRequest>> chain) {
         this.workTools = Objects.requireNonNull(workTools, "workTools");
         this.chain = Objects.requireNonNull(chain, "chain");

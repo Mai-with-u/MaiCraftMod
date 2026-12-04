@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.game.menu.PendingMenuAction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 界面通道的读端：把认领时的那一份界面绑在对象与编号上，经由游戏接口层的菜单入口
+ * 界面通道的读取接口：把认领时的那一份界面绑在对象与编号上，经由游戏接口层的菜单入口
  * 做放回物品的点击与关闭。
  *
  * <p>每刻最多做一件事：点击前先看本刻能不能动手（见 {@link #readyForAction}），关闭前看有没有没结清的旧事务，不行就等；

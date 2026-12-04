@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.ae2.inscriber.Ae2Inscribers;
 
 /**
- * AE2 压印器的读写端：压印器的四个工作格随方块实体的同步包下发（顶模板、底模板、输入、输出），
+ * AE2 压印器的读写实现：压印器的四个工作格随方块实体的同步包下发（顶模板、底模板、输入、输出），
  * 客户端的方块实体上读得到；输出格是内部库存的第 3 格。进度与有没有电不同步，这里也不读。
  */
 public final class AppliedEnergisticsInscribers implements Ae2Inscribers {

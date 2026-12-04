@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
- * 车万女仆的读端：只读客户端此刻看得到的（同步给周围玩家的实体数据、本机模型表、眼前的界面），只翻译不判断。
+ * 车万女仆的读取接口：只读客户端此刻看得到的（同步给周围玩家的实体数据、本机模型表、眼前的界面），只翻译不判断。
  * 接口只用原版与 Java 类型；实现在 NeoForge 一侧直接调车万女仆的公开读法。
  */
 public interface MaidReads {

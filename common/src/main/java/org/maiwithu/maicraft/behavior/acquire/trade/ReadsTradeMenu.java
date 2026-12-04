@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
- * 交易界面的只读读端：现在点开的界面里同步过来的报价与三格现状。
+ * 交易界面的只读读取接口：现在点开的界面里同步过来的报价与三格现状。
  * 点开的不是交易界面、报价还没同步完时读不到，调用方按没读到来等，不把没同步当成空列表。
  */
 public interface ReadsTradeMenu {

@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 钻洞现场：量路、看矿、认洞里洞外要用的只读世界事实。实现在本包的读端，测试用替身；每刻的读数只代表本刻。
+ * 钻洞现场：量路、看矿、认洞里洞外要用的只读世界事实。读取接口实现在本包，测试用替身；每刻的读数只代表本刻。
  */
 public interface CaveWorld {
 

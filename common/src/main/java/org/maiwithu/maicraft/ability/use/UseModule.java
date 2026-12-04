@@ -106,7 +106,7 @@ public final class UseModule implements AbilityModule {
     }
 
     /**
-     * 生产用：把角色上下文与各读端交给本包，拼好读世界、组装交互、备手、搜索、出行、捡东西与看界面的
+     * 生产用：把角色上下文与各读取接口交给本包，拼好读世界、组装交互、备手、搜索、出行、捡东西与看界面的
      * 生产实现再建模块，启动清单只认这个入口。缺的东西去拿一件走拿到物品的引擎（needs）。
      */
     public static UseModule live(Supplier<PlayerContext> context, Interactions interactions, BringsPlayerClose close,

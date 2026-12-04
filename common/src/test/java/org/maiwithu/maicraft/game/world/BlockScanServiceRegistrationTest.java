@@ -14,8 +14,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * 登记账本与真实索引的核对：读端经 {@link ScanTargets} 在生产扫描服务上登记目标方块，
- * 索引只认登记过的方块；离开世界时索引整体清空而账本跟着读端活下来，
+ * 登记账本与真实索引的核对：读取接口经 {@link ScanTargets} 在生产扫描服务上登记目标方块，
+ * 索引只认登记过的方块；离开世界时索引整体清空而账本跟着读取接口活下来，
  * 补登记前先问索引还认不认得，对不上的重新登记——找方块才不会把"没登记"报成"附近没有"。
  * 这里接真实索引（不经替身），钉住登记、清账与补登记在索引一侧的语义。
  */
@@ -44,7 +44,7 @@ class BlockScanServiceRegistrationTest {
         BlockScanService scans = new BlockScanService();
         ScanTargets targets = new ScanTargets(scans);
         targets.ensure(OVERWORLD, List.of(Blocks.WATER));
-        // 模拟离开世界：扫描服务整体清空，读端的账本不知情。
+        // 模拟离开世界：扫描服务整体清空，读取接口的账本不知情。
         scans.dropAll();
         assertFalse(scans.registered(OVERWORLD, Blocks.WATER), "索引清空后不该再认得");
         targets.ensure(OVERWORLD, List.of(Blocks.WATER));

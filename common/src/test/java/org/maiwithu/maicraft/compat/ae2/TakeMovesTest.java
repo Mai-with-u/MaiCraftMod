@@ -52,7 +52,7 @@ class TakeMovesTest {
 
         static Rig rig(TerminalFlowFakes.Menu menu, TerminalFlowFakes.Reads reads, boolean lookOnly,
                 boolean allowCrafting, String wantedItemId) {
-            // 读写端与界面会话认同一份原界面：读存货、读光标都对着它。
+            // 读写实现与界面会话认同一份原界面：读存货、读光标都对着它。
             reads.sharePage(menu.raw);
             TerminalFlowFakes.Access access = new TerminalFlowFakes.Access();
             access.opened = menu;

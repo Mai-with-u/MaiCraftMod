@@ -13,13 +13,13 @@ import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
  * 装没装、版本对不对的检查两边一样，写在这里。
  *
  * <p>创建写成 Supplier，是为了把引用模组类的代码推迟到确认装了、版本在范围内之后再加载：
- * 清单类自己的字段、方法签名、静态初始化里都不能出现模组的类，也不能出现直接引用模组类的读写端类型，
+ * 清单类自己的字段、方法签名、静态初始化里都不能出现模组的类，也不能出现直接引用模组类的读写实现类型，
  * 只在 Supplier 的 lambda 体里 new。没装那个模组时，这些类一个都不会被加载。
  *
  * @param modId    模组 ID，例如 sophisticatedbackpacks；按它查装没装、装的什么版本
  * @param name     给日志与说明看的名字，例如"精妙背包"
  * @param verified 实测过的版本范围；装的版本不在范围内就不登记
- * @param create   创建联动入口（连同它的读写端）；只在前两项都通过之后调用一次
+ * @param create   创建联动入口（连同它的读写实现）；只在前两项都通过之后调用一次
  * @param <M>      联动入口的种类：客户端的或服务端的
  */
 public record SupportedMod<M>(String modId, String name, VerifiedVersions verified, Supplier<M> create) {

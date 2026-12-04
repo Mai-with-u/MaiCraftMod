@@ -41,7 +41,7 @@ public final class GoalReader {
         this(registry, ReadsLocalizedNames.NONE);
     }
 
-    /** @param localizedNames 当前游戏语言的名称读端：入参里写了中文名等可读名称时自动反查标准英文 ID */
+    /** @param localizedNames 当前游戏语言的名称读取接口：入参里写了中文名等可读名称时自动反查标准英文 ID */
     public GoalReader(AbilityRegistry registry, ReadsLocalizedNames localizedNames) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.localizedNames = Objects.requireNonNull(localizedNames, "localizedNames");

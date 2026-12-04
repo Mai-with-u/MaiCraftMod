@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.game.interaction.SignScreenAccess;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 告示牌界面读端的双端接口实现：按当前角色上下文读取打开的告示牌编辑会话（客户端走原生屏幕，
+ * 告示牌界面读取接口的双端接口实现：按当前角色上下文读取打开的告示牌编辑会话（客户端走原生屏幕，
  * 服务端走服务端角色捕获的告示牌会话）；未打开时给空，由写字任务按"界面迟迟不开"如实上报。
  */
 final class MenuSignEditors implements UseApi.ReadsSignEditor {

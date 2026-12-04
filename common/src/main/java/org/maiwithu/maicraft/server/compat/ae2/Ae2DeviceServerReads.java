@@ -50,7 +50,7 @@ public final class Ae2DeviceServerReads {
      */
     public interface Reader {
 
-        /** 没接读写端时的空实现：任何格子都返回空。 */
+        /** 没接读写实现时的空实现：任何格子都返回空。 */
         Reader NONE = (level, at, side) -> Optional.empty();
 
         /**

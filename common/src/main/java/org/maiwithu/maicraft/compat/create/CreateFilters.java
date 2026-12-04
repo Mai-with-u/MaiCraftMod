@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * 机械动力过滤器与属性过滤器的模组读写接口：一件过滤器现在的规则（读物品数据），
  * 以及它自己的界面开着时照界面那样改（放幽灵物品、点允许 / 拒绝 / 认组件、加属性、垃圾桶清空）。
- * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateFilters {
 

@@ -415,7 +415,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
 
     // 走不通收场（没有路线、卡住）时点名目的地旁边因为危险没踩的格（门口那堆点着的营火这类），
     // 游戏 Agent 才知道先灭火、绕开还是换目的地；程序出错不是地形问题，不点名。
-    // 只给 x/z 的目的地高度不知道，不读；没有出行世界读端（离线替身）时照原样。
+    // 只给 x/z 的目的地高度不知道，不读；没有出行世界读取接口（离线替身）时照原样。
     private Problem withHazardsNearDestination(Problem problem) {
         if (problem == null || world == null || !destination.heightConfirmed()) return problem;
         if (problem.kind() != Problem.Kind.UNREACHABLE && problem.kind() != Problem.Kind.STUCK) return problem;

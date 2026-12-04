@@ -572,7 +572,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         }
     }
 
-    /** 钓位判断的生产读端：站位、水面、保护与弹道碰撞都从当刻的角色现场读。 */
+    /** 钓位判断的生产读取实现：站位、水面、保护与弹道碰撞都从当刻的角色现场读。 */
     private static final class LiveFishingWorld implements FishingSpot.World {
         private final PlayerContext context;
         private final ProtectedCells protectedCells;

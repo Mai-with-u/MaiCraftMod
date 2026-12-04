@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
 /**
  * 机械动力蓝图桌与蓝图加农炮的模组读写接口：蓝图文件能不能传、照蓝图桌的上传按钮开传、
  * 一件蓝图写的是哪份文件与摆在哪、照蓝图工具摆好时那样把蓝图摆到一处、加农炮的读数与界面上的按钮。
- * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateSchematics {
 

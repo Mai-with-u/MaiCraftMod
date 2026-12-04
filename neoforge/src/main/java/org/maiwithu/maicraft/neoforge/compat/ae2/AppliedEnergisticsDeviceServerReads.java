@@ -68,7 +68,7 @@ import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads.DeviceSnapshot;
 
 /**
- * AE2 服务端设备级权威只读操作（ae2.device）的 NeoForge 读写端：
+ * AE2 服务端设备级权威只读操作（ae2.device）的 NeoForge 读写实现：
  * 零反射直接调用 AE2 公开接口，覆盖线缆部件、无线访问点、振动室、物质聚合器、压印器、分子组装室、
  * 元件工作台、ME IO 传输站、量子环与量子链接仓、空间塔、空间传输站与空间锚。只翻译，不判断。
  */

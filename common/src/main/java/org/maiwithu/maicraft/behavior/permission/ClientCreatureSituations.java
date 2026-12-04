@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 生物处境的读端：从客户端世界里把一只生物是玩家吗、敌对吗、有名字吗、被谁驯服了、
+ * 生物处境的读取接口：从客户端世界里把一只生物是玩家吗、敌对吗、有名字吗、被谁驯服了、
  * 拴着绳吗、在圈养设施里吗、被放在船或矿车里吗逐项读出来。
  *
  * <p>"在围栏里"是客户端能看到的粗看法：生物四周与脚下的小范围里有没有栅栏、墙、

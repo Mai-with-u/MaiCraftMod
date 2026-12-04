@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.game.menu.ScreenOpening;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 界面内容读取的读端：把当前打开的容器界面按布局分侧，读成搬运判定要的分侧读数。
+ * 界面内容读取的读取接口：把当前打开的容器界面按布局分侧，读成搬运判定要的分侧读数。
  *
  * <p>两侧怎么分交给布局判定：证明不了的模组界面给空，不照着普通箱子的样子报两侧。
  * 界面刚打开、格子还没同步完时也给空——服务端的槽位同步还没到，读到的是本地预测的旧样子，
@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 public final class ClientMenuContent implements MenuContent {
 
     private final Supplier<PlayerContext> contexts;
-    /** 绑定过的标记：绑定推迟到第一次读的时候，读端可以先建、等界面打开后再绑。 */
+    /** 绑定过的标记：绑定推迟到第一次读的时候，读取接口可以先建、等界面打开后再绑。 */
     private boolean bound;
     /** 界面内容读取绑定的通道；绑定时的界面就是它核对的那一份。 */
     private ClientMenuChannel channel;
@@ -37,12 +37,12 @@ public final class ClientMenuContent implements MenuContent {
     /** 认得出哪些界面：原版加上联动模组证明过的。 */
     private final MenuLayouts layouts;
     /**
-     * 按界面出现那一刻起算同步：只看一眼的读法（observe 看界面）不在点开时建读端，
+     * 按界面出现那一刻起算同步：只看一眼的读法（observe 看界面）不在点开时建读取接口，
      * 用界面打开记录里的版本号与刻号代替绑定时的那一份；为 null 时按第一次读的时候起算。
      */
     private final ScreenOpening openedAt;
 
-    /** 只认原版界面的读端：合成、烧炼这类只会开原版工作站的地方用。 */
+    /** 只认原版界面的读取接口：合成、烧炼这类只会开原版工作站的地方用。 */
     public ClientMenuContent(Supplier<PlayerContext> contexts) {
         this(contexts, MenuLayouts.VANILLA);
     }
@@ -59,7 +59,7 @@ public final class ClientMenuContent implements MenuContent {
     }
 
     /**
-     * 看一眼眼前这份界面的读端：同步按界面出现那一刻起算，界面开了一会儿就直接给读数；
+     * 看一眼眼前这份界面的读取接口：同步按界面出现那一刻起算，界面开了一会儿就直接给读数；
      * 刚出现、服务端的格子还没到时照样给空。说不清是哪一刻开的（版本号记成 -1）按早就同步完了算。
      */
     public static ClientMenuContent openedAt(Supplier<PlayerContext> contexts, MenuLayouts layouts,
@@ -68,21 +68,21 @@ public final class ClientMenuContent implements MenuContent {
     }
 
     /**
-     * 服务端换上来下一页时用的读端：认得出的界面照旧，第一次读时绑上那一刻开着的新一页，
+     * 服务端换上来下一页时用的读取接口：认得出的界面照旧，第一次读时绑上那一刻开着的新一页，
      * 和刚点开时一样等它的内容同步过来才给读数。
      */
     ClientMenuContent forNextPage() {
         return new ClientMenuContent(contexts, layouts);
     }
 
-    // 绑定推迟到第一次读：动手动作可以先建读端再点开界面，绑上的就是点开的那份。
+    // 绑定推迟到第一次读：动手动作可以先建读取接口再点开界面，绑上的就是点开的那份。
     private void bindOnce() {
         if (bound) {
             return;
         }
         bound = true;
         PlayerContext context = contexts.get();
-        // 上下文不在或没有打开的容器界面时，读端空转：current 一直给空，等界面打开后重新建读端。
+        // 上下文不在或没有打开的容器界面时，读取接口空转：current 一直给空，等界面打开后重新建读取接口。
         this.channel = ClientMenuChannel.claimCurrent(contexts);
         this.slots = new ClientMenuSlots(contexts);
         this.snapshotAt = slot -> {

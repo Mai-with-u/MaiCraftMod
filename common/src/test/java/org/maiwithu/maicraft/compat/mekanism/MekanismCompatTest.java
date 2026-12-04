@@ -63,7 +63,7 @@ class MekanismCompatTest {
         Bootstrap.bootStrap();
     }
 
-    /** 读写端替身：按测试摆的管道回答，没有机器。 */
+    /** 读写实现替身：按测试摆的管道回答，没有机器。 */
     static final class StubReads implements MekanismReads {
         final Map<BlockPos, Transmitter> pipes = new HashMap<>();
         Set<Integer> machineSlots = Set.of();
@@ -151,7 +151,7 @@ class MekanismCompatTest {
             @Override public int playerInventoryIndex(int slot) { return slot - 4; }
         };
         List<Integer> player = IntStream.range(4, 40).boxed().toList();
-        // 0、1 是输入与输出格，2 是电池格，3 是升级那一页的虚拟格：读写端只认前三格。
+        // 0、1 是输入与输出格，2 是电池格，3 是升级那一页的虚拟格：读写实现只认前三格。
         reads.machineSlots = Set.of(0, 1, 2);
         MenuLayout.Layout supported = layout.classify(slots, player, List.of(0, 1, 2, 3));
         assertEquals(List.of(0, 1, 2), ((MenuLayout.Supported) supported).containerSlots());

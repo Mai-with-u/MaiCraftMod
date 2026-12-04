@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
  * 以及服务器配置的最长连多远、每台最多连几条。
  *
  * <p>连链条是手持锁链先右键一台、再右键另一台：第一下记下起点，第二下在两台之间挂上锁链，
- * 扣锁链并在两台上都记下这条连接。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 扣锁链并在两台上都记下这条连接。只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateChainConveyors {
 
@@ -30,7 +30,7 @@ public interface CreateChainConveyors {
 
     /**
      * 手上锁链记着的接线起点被清掉时，Create 在动作栏说的那句话（当前语言，例如"选区已清除"）。
-     * 起点只记在客户端、读不到，清没清掉只能看它说没说这句；读写端没接上给空串。
+     * 起点只记在客户端、读不到，清没清掉只能看它说没说这句；读写实现没接上给空串。
      */
     default String selectionClearedText() {
         return "";

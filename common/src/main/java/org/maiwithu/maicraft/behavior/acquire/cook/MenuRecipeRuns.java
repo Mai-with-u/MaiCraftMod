@@ -260,7 +260,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
         private Stage stage = Stage.VISIT;
         /** 走到跟前点开的这一趟；界面被关掉要重开时换新的一趟。 */
         private StationVisit visit;
-        /** 点开的那份界面的读端。 */
+        /** 点开的那份界面的读取接口。 */
         private MenuContent menus;
         /** 收尾关界面用的那一份会话：认领一次，之后每刻只推进它。 */
         private MenuSession closingSession;

@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import org.maiwithu.maicraft.server.compat.create.CreateTrainReads;
 
 /**
- * 在服务端读机械动力列车时刻表的读写端：服务端铁路管理器里有时刻表、且有车厢在这个维度的车；
+ * 在服务端读机械动力列车时刻表的读写实现：服务端铁路管理器里有时刻表、且有车厢在这个维度的车；
  * 时刻表里只收"前往车站"那一种项，站名过滤原样带上，再带上 Create 自己换成的正则。只翻译，不判断。
  */
 public final class CreateTrainScheduleReads implements CreateTrainReads {

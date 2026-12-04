@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.compat.create.CreateChainConveyors;
 
 /**
- * 读机械动力链条输送机的读写端：已连着的那几台在方块实体的公开字段 connections 上（相对位置，双端一致），
+ * 读机械动力链条输送机的读写实现：已连着的那几台在方块实体的公开字段 connections 上（相对位置，双端一致），
  * 一条链要几根锁链按方块实体自己的静态算法，最长与最多几条读 Create 的服务器配置，
  * 清掉接线起点时说的话取 Create 自己的语言条目。只翻译，不判断。
  */

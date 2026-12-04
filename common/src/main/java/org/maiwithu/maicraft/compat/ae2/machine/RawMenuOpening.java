@@ -21,12 +21,12 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 不带 36 格角色背包的 AE2 界面直连打开与关闭（例如合成 CPU 界面 ae2:craftingcpu）：
- * 腾空主手 → 走到方块跟前 → 右键点开并等界面编号变化 → 等目标菜单读端就绪；
+ * 腾空主手 → 走到方块跟前 → 右键点开并等界面编号变化 → 等目标菜单读取接口就绪；
  * 不走通用容器布局证明，避免因没有玩家背包格被布局校验拦截。
  */
 final class RawMenuOpening implements Action {
 
-    /** 等目标界面读端就绪的期限（刻）。F 游戏事实。 */
+    /** 等目标界面读取接口就绪的期限（刻）。F 游戏事实。 */
     private static final int READY_WAIT_TICKS = 40;
 
     private enum Stage { HAND, APPROACH, CLICK, WAIT_READY, READY }

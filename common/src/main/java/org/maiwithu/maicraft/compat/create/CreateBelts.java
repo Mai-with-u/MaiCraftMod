@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
  * 手里的传送带记着的第一根轴，两根轴之间按 Create 自己的规则能不能连，以及服务器配置的最长几格。
  *
  * <p>传送带是用传送带物品先点一根轴、再点另一根轴装上的：第一下只在手里那件物品上记下第一根轴，
- * 第二下才在两根轴之间铺出整条带。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 第二下才在两根轴之间铺出整条带。只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateBelts {
 

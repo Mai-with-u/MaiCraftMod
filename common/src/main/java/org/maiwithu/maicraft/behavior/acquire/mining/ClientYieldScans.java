@@ -42,7 +42,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.navigation.util.ClientSurfaceHeight;
 
 /**
- * 按产出扫方块的读端：要一件东西时，把"挖掉会掉它"或"熟了能收它"的方块登记进
+ * 按产出扫方块的读取接口：要一件东西时，把"挖掉会掉它"或"熟了能收它"的方块登记进
  * 方块扫描服务，再从索引里把这一片的角色附近的候选格找出来。
  *
  * <p>方块与产出对不上号的部分如实说没有：客户端读不到掉落表，会掉什么按原版常识对照

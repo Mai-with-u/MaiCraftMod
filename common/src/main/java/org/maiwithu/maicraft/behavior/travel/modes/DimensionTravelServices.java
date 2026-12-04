@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
  * @param uses            对一格方块右键使用：点火、插眼
  * @param construction    按许可拼一份施工服务：门框蓝图交给施工引擎用
  * @param memory          世界记忆：末地找要塞查记过的产地线索
- * @param placedBlocks    走到垫过的方块读端：继续步行段结算用
+ * @param placedBlocks    走到垫过的方块读取接口：继续步行段结算用
  * @param progressListener 出行进展的去处：继续步行段的进度从这里报
  * @param usesEntities     对一只实体右键使用：坐上载具（船、骆驼、矿车）
  * @param sneaks           按住潜行做一件事：从载具上下来

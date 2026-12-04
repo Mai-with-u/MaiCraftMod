@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
  */
 public final class TradeOffers {
 
-    /** 一笔付款：这条报价收什么、收几件；是不是稀有消耗品由读端按游戏自己标的价值分级给出。 */
+    /** 一笔付款：这条报价收什么、收几件；是不是稀有消耗品由读取接口按游戏自己标的价值分级给出。 */
     public record Payment(String itemId, int count, boolean rare) {
 
         public Payment {

@@ -40,7 +40,7 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  */
 final class LiveNearbySearcher implements SearchesNearby {
 
-    // 与感知读端同一套预算：一刻扫不完就分刻扫，不冒充扫完。
+    // 与感知读取接口同一套预算：一刻扫不完就分刻扫，不冒充扫完。
     private static final int WANT = 16;
     private static final int MAX_CHUNK_RADIUS = 8;
     private static final int BUILD_BUDGET = 4096;

@@ -55,7 +55,7 @@ public interface MenuActions extends BoundaryLifecycle {
      * 本刻没有交互机会时返回 null：调用方下一刻重发，不算发送失败。
      *
      * @param what 这一下在做什么，写进日志，例如"AE2 终端取一件"
-     * @param send 真正发模组的包的那一下；联动包里经模组读写端调用
+     * @param send 真正发模组的包的那一下；联动包里经模组读写实现调用
      */
     default PendingMenuAction submitModAction(PlayerContext context, String what, Runnable send,
                                               MenuConfirmation confirmation, int timeoutTicks) {

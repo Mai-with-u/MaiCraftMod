@@ -127,7 +127,7 @@ class Ae2MachineFeedTest {
         }
     };
 
-    /** 压印器读写端替身：固定一格报输出槽里有两件印刷硅。 */
+    /** 压印器读写实现替身：固定一格报输出槽里有两件印刷硅。 */
     private static final Ae2Inscribers STUB_INSCRIBERS = new Ae2Inscribers() {
         @Override public Optional<List<MachineState.Shown>> output(Level level, BlockPos at) {
             return at.equals(AT) ? Optional.of(List.of(new MachineState.Shown("ae2:printed_silicon", 2)))

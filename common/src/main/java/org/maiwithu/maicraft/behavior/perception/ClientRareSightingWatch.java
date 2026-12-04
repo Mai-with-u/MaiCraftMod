@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 看见罕见目标的客户端观察读端：每刻从周围渲染实体里认 Boss，每隔半秒从方块扫描索引里找眼前看得清的天然稀有矿脉，
+ * 看见罕见目标的客户端观察读取接口：每刻从周围渲染实体里认 Boss，每隔半秒从方块扫描索引里找眼前看得清的天然稀有矿脉，
  * 交给 {@link RareSightings} 去重并发事件。
  */
 public class ClientRareSightingWatch {

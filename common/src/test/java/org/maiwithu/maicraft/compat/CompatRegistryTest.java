@@ -228,7 +228,7 @@ class CompatRegistryTest {
 
     @Test
     void 进世界时建来源_建法出错只少这一个() {
-        // 进世界才建：建法拿到玩家行为；一个建法读写端出错，另一个照常建出来。
+        // 进世界才建：建法拿到玩家行为；一个建法读写实现出错，另一个照常建出来。
         CompatRegistry registry = loadOne("ae", new Contributing("ae") {
             @Override public void contribute(CompatRegistry registry) {
                 registry.itemSource(this, services -> source("终端"));

@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 走开几步执行接口的读端：丢完东西后朝远离丢出点的方向走几步，
+ * 走开几步执行接口的读取实现：丢完东西后朝远离丢出点的方向走几步，
  * 走路用角色的移动入口逐刻续发，不寻路——拾取冷却面前几步开阔地就够了。
  *
  * <p>方向挑背对丢出点的水平方向；同时避开刚丢出的落点登记（{@link DropAvoidance}）、实心障碍与危险地形：

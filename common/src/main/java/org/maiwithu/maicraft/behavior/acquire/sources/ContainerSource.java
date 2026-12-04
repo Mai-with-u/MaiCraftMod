@@ -67,7 +67,7 @@ public final class ContainerSource implements ItemSource {
         this(spots, tags, protection, takes, blockId -> blockId != null && blockId.startsWith("lootr:"));
     }
 
-    /** 生产接入方块标签读端：按游戏数据认自然战利品容器，自动取材时与自家、无记录容器一起排在别人放的容器前面。 */
+    /** 生产接入方块标签读取接口：按游戏数据认自然战利品容器，自动取材时与自家、无记录容器一起排在别人放的容器前面。 */
     public ContainerSource(SpotsContainers spots, ReadsItemTags tags, Protection protection, ContainerTakes takes,
             Predicate<String> naturalLoot) {
         this.spots = spots;
@@ -82,7 +82,7 @@ public final class ContainerSource implements ItemSource {
 
     /**
      * 落差比这大（格）的箱子按难走到算：脚边几格的地下室不算，深坑、深矿里的算。
-     * 走路代价的来路是直线距离（找容器的读端按坐标直线算，没有走过没走过的路线记忆可用），
+     * 走路代价的来路是直线距离（找容器的读取接口按坐标直线算，没有走过没走过的路线记忆可用），
      * 落差大的箱子真走过去多半要下矿、绕洞，直线距离把它算得太近，报价就把落差再折一遍进代价。
      * 只降排序不划掉：深处的箱子可能经洞穴可达，只是不优先；真没别的来路时它照旧报价，
      * 到不了跟前由引擎按现场如实收场再换路。
@@ -106,7 +106,7 @@ public final class ContainerSource implements ItemSource {
     }
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
-        // 候选由找容器的读端给出：现场扫到的（刚摆下、记忆里还没有的箱子也在内）与记过的并成一份，近的在前。
+        // 候选由找容器的读取接口给出：现场扫到的（刚摆下、记忆里还没有的箱子也在内）与记过的并成一份，近的在前。
         // 自动取材先翻自己放的、自然战利品容器与无放置记录的，别人放的排最后，只有前面几类都没有要的东西时才去翻。
         List<ContainerChooser.Candidate> candidates =
                 spots.around(cellOf(context.characterAt()), searchRadius(context));
@@ -134,7 +134,7 @@ public final class ContainerSource implements ItemSource {
                 continue;
             }
             // 额外保护的地标旁、记住的区域里的不翻：记得里面有货也跳过，只在说明里交代是哪一路挡的。
-            // 这次任务额外保护的地标读端不知道，在这里按任务许可再问一遍保护判断。
+            // 这次任务额外保护的地标读取接口不知道，在这里按任务许可再问一遍保护判断。
             StorageUse use = storageUse(candidate, context);
             if (!use.usable()) {
                 skipped.merge(use, 1, Integer::sum);

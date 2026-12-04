@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * 附魔相关的只读事实：身上每格的附魔事实、开着的附魔台菜单此刻的样子。
- * 生产读端从角色上下文读，测试换成画好的替身。
+ * 生产读取实现从角色上下文读，测试换成画好的替身。
  */
 interface EnchantMenuFacts {
 
@@ -22,7 +22,7 @@ interface EnchantMenuFacts {
     Snapshot readMenu();
 
     /**
-     * 附魔台菜单的一次读数。clue 是线索附魔的注册 ID（读端从原版同步的序号换算）；
+     * 附魔台菜单的一次读数。clue 是线索附魔的注册 ID（读取接口从原版同步的序号换算）；
      * 随机种子与三档读数一起构成报价指纹，提交前照它核对报价变没变。
      */
     record Snapshot(int[] costs, String[] clues, int[] clueLevels, int seed,

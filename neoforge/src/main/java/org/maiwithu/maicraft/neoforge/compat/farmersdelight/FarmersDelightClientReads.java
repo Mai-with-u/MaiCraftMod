@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.farmersdelight.FarmersDelightReads;
 
 /**
- * 农夫乐事厨锅的双端读写端：九个格在客户端与服务端方块实体上都直接可读——
+ * 农夫乐事厨锅的双端读写实现：九个格在客户端与服务端方块实体上都直接可读——
  * 餐品显示格（第 6 格）与成品输出格（第 8 格）是做好的餐；供热判定是模组自己的方法，
  * 只读下方方块的状态与标签，双端都能算得出来。煮的进度不暴露，这里也不读。
  */

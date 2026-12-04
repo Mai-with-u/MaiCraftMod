@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 
 /**
- * 找台读端：在已加载的现场里找最近的附魔台，并核对某一格此刻摆的是什么。
+ * 找台读取接口：在已加载的现场里找最近的附魔台，并核对某一格此刻摆的是什么。
  * 判定只认现场，记忆与预测不作数；测试换成画好的替身。
  */
 interface TableScans {

@@ -61,8 +61,8 @@ import org.maiwithu.maicraft.neoforge.compat.touhoulittlemaid.TouhouLittleMaidRe
  * 纯服务端角色专用的联动清单：仅登记可在独立服务端安全运行的模组联动入口，
  * 彻底排除仅客户端可视化与按键模组（EMI、JEI、Ponder、FTB 连锁破坏、喷气背包、物理结构及飞行控制）。
  *
- * <p>与客户端清单遵守同样加载纪律：字段、方法签名和静态初始化里不出现模组类与读写端类型，
- * 读写端仅在对应行的 lambda 体里创建，确认模组已安装且版本落在已核对范围内后才执行。
+ * <p>与客户端清单遵守同样加载纪律：字段、方法签名和静态初始化里不出现模组类与读写实现类型，
+ * 读写实现仅在对应行的 lambda 体里创建，确认模组已安装且版本落在已核对范围内后才执行。
  */
 public final class ServerBotCompatCatalog {
 

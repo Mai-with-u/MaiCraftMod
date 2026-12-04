@@ -148,7 +148,7 @@ public final class WalksIntoPortal implements Action {
         return "直走进门格 (" + entrance.getX() + ", " + entrance.getY() + ", " + entrance.getZ() + ")";
     }
 
-    /** 身体有没有沾着门格：脚位或头位这一刻还是活的门方块。生产读端与动作共用。 */
+    /** 身体有没有沾着门格：脚位或头位这一刻还是活的门方块。生产读取实现与动作共用。 */
     static boolean touchesPortal(Level level, BlockPos feet, Set<Long> portalCells, Block portalBlock) {
         for (BlockPos cell : new BlockPos[]{feet, feet.above()}) {
             if (portalCells.contains(cell.asLong()) && PortalFinder.alive(level, cell, portalBlock)) {

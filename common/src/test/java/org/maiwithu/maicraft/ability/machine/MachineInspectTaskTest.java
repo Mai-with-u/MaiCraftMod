@@ -224,7 +224,7 @@ class MachineInspectTaskTest {
         throw new AssertionError("两百刻都没看完");
     }
 
-    /** 一套离线替身：认领熔炉的机器类型、按脚本给格的范围读端、都在本维度。 */
+    /** 一套离线替身：认领熔炉的机器类型、按脚本给格的范围读取接口、都在本维度。 */
     private static final class Rig {
         final MachineTestDoubles.FakeMachineType type =
                 new MachineTestDoubles.FakeMachineType("machinetest:press", "测试压机",

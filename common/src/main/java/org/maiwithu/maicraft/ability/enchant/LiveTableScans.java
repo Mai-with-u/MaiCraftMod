@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 
 /**
- * 找台读端的生产实现：找台与核对都走扫描服务的同一份索引，与 find 找方块是同一个认法。
+ * 找台读取接口的生产实现：找台与核对都走扫描服务的同一份索引，与 find 找方块是同一个认法。
  * 每次查询前按维度补登记附魔台：索引只索引登记过的方块种类，不登记就永远查不到，
  * 会把现场摆着的台子误报成"半径内没有"。
  */

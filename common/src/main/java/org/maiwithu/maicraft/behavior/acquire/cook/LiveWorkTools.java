@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 效率工具读端的生产实现：方块的对口工具与等级按挖掘分组、需要等级标签读，身上的工具按真实的挖掘速度和剩余耐久比，
+ * 效率工具读取接口的生产实现：方块的对口工具与等级按挖掘分组、需要等级标签读，身上的工具按真实的挖掘速度和剩余耐久比，
  * 只看主背包与副手。读不到角色或方块时什么都不备。
  */
 public final class LiveWorkTools implements ReadsWorkTools {

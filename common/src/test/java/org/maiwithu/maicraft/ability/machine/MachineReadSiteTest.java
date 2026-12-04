@@ -222,7 +222,7 @@ class MachineReadSiteTest {
         return new Target.Position(cell.getX(), cell.getY(), cell.getZ(), null);
     }
 
-    /** 离线替身：认领熔炉的机器类型、按摆好的格给的范围读端与现场视图、真的档案库与世界记忆。 */
+    /** 离线替身：认领熔炉的机器类型、按摆好的格给的范围读取接口与现场视图、真的档案库与世界记忆。 */
     private static final class Rig {
         final MachineTestDoubles.FakeMachineType type = new MachineTestDoubles.FakeMachineType("machinetest:press",
                 "测试压机", MachineRole.PROCESSING, state -> state.is(Blocks.FURNACE));

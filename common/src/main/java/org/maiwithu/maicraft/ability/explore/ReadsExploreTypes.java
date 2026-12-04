@@ -7,7 +7,7 @@ import org.maiwithu.maicraft.game.world.IdKind;
 /**
  * 读游戏类型目录的只读接口：探索的目标与留意清单里写的东西在这个游戏里认不认得出。
  * 数据来自游戏自己的注册表（含模组注册）；参数校验用它，认不出的开局一次报全，不进游戏才碰壁。
- * 实现在本包的读端，测试用替身。
+ * 读取接口实现在本包，测试用替身。
  */
 public interface ReadsExploreTypes {
 

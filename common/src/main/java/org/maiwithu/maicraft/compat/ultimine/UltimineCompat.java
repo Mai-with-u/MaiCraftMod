@@ -49,7 +49,7 @@ public final class UltimineCompat extends CompatModule {
         }
     }
 
-    /** 碰读写端的每一下都经联动入口：接口对不上时停用并抛 ModApiMismatch，由登记表的包装答"用不了"。 */
+    /** 碰读写实现的每一下都经联动入口：接口对不上时停用并抛 ModApiMismatch，由登记表的包装答"用不了"。 */
     private final class Called implements UltimineControls {
         @Override public boolean serverListens() {
             return call("看服务器收不收得到连锁包", controls::serverListens);

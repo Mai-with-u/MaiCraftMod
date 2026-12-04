@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.game.serverlink.ReceivedConfirmations;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 
 /**
- * 游戏拒绝读端：动作栏提示语、聊天栏里的服务端系统消息与"服务端没有报告这次交互有结果"的信号。
+ * 游戏拒绝读取接口：动作栏提示语、聊天栏里的服务端系统消息与"服务端没有报告这次交互有结果"的信号。
  *
  * <p>动作栏文案是游戏事实，读不到如实给空。服务端只在交互真实生效（放置、破坏、使用）
  * 后推送确认；一段时间内确认流纹丝不动，就说明最近的交互没有被任何东西处理。
@@ -57,7 +57,7 @@ public final class ClientGameRefusals {
      * 双端通用构造：直接接入动作栏提示提供器（如纯服务端角色的动作栏缓冲），不依赖客户端界面单例。
      *
      * @param shownMessages 动作栏当前提示提供器（带剩余显示刻数；无提示时返回 null）
-     * @param confirmations 服务端交互确认流读端
+     * @param confirmations 服务端交互确认流读取接口
      * @param gameTicks     当前游戏刻时钟
      * @param chat          聊天栏收到的消息
      */

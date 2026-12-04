@@ -26,7 +26,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 记得的容器读端：世界记忆里的容器按距离给候选，谁放的都给（归属不拦），被圈地挡住的不给。 */
+/** 记得的容器读取接口：世界记忆里的容器按距离给候选，谁放的都给（归属不拦），被圈地挡住的不给。 */
 class RememberedContainersTest {
 
     private static final String SELF = "00000000-0000-0000-0000-000000000001";

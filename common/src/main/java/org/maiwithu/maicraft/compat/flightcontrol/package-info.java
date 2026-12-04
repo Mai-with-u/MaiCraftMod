@@ -4,6 +4,6 @@
  * 联动入口 FlightControlCompat 把读写飞行稳定器的办法交给登记表，看载具时列进控制回路，驾驶飞艇时设目标高度、
  * 经代理给方向。
  *
- * <p>读写接口 StabilizerParts 只用 Minecraft 与 Java 的类型；直接调用 Flight Control 类的读写端在 NeoForge 模块里。
+ * <p>读写接口 StabilizerParts 只用 Minecraft 与 Java 的类型；直接调用 Flight Control 类的读写实现在 NeoForge 模块里。
  */
 package org.maiwithu.maicraft.compat.flightcontrol;

@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 命令树读端：支持客户端与纯服务端双端查询角色可用根命令与管理员专属命令。
+ * 命令树读取接口：支持客户端与纯服务端双端查询角色可用根命令与管理员专属命令。
  *
  * <p>服务端角色直接读取所在 {@link MinecraftServer} 的命令分发树并按角色真实权限源核验；
  * 客户端经惰性隔离类读取收到的命令树与内置单人服命令树。只读，不执行命令、不改权限。

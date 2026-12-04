@@ -268,7 +268,7 @@ public final class QuantumLink implements Ae2DeviceOps {
             return finish(problem);
         }
 
-        // 优先走 AE2 槽位语义 STORAGE，没有读写端时回退到容器侧第一个槽。
+        // 优先走 AE2 槽位语义 STORAGE，没有读写实现时回退到容器侧第一个槽。
         private int resolveSingularitySlot(MenuContent.Reading reading) {
             List<Integer> semantic = compat.menuSlotsOf("STORAGE");
             for (int id : semantic) {

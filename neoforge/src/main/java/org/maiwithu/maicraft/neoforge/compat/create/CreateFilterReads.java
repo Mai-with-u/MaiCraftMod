@@ -26,7 +26,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.compat.create.CreateFilters;
 
 /**
- * 读写机械动力过滤器的读写端：规则读物品数据组件（FILTER_ITEMS、FILTER_ITEMS_BLACKLIST、FILTER_ITEMS_RESPECT_NBT、
+ * 读写机械动力过滤器的读写实现：规则读物品数据组件（FILTER_ITEMS、FILTER_ITEMS_BLACKLIST、FILTER_ITEMS_RESPECT_NBT、
  * ATTRIBUTE_FILTER_WHITELIST_MODE、ATTRIBUTE_FILTER_MATCHED_ATTRIBUTES）；改的时候经双端派发器走 FilterScreenPacket，
  * 清空在服务端直调 ClearMenuPacket 并同步菜单，客户端保持原清空逻辑。只翻译，不判断。
  */

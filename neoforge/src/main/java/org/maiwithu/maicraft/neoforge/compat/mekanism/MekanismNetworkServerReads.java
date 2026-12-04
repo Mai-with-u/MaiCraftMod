@@ -21,7 +21,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import org.maiwithu.maicraft.server.compat.mekanism.MekanismNetworkReads;
 
 /**
- * 在服务端读通用机械管网的读写端：这一格的管道方块实体拿到它所在的那张网（同一种介质连着的管道共用一个网络对象），
+ * 在服务端读通用机械管网的读写实现：这一格的管道方块实体拿到它所在的那张网（同一种介质连着的管道共用一个网络对象），
  * 读几段管道、连着几处机器；能量网、流体网、化学品网读网里的缓冲（存量）与上限，流体、化学品再读上一刻送出去多少。
  * 只翻译，不判断。
  */

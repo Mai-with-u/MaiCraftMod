@@ -11,7 +11,7 @@ import net.minecraft.world.item.crafting.Recipe;
 
 /**
  * 配方在游戏里的原始定义：用配方自己的序列化格式转成 JSON。加热要求、加工时间、带几率的副产物都在里面，
- * 原样给，不解释。游戏配方表与各配方查看器的读写端共用这一份写法。
+ * 原样给，不解释。游戏配方表与各配方查看器的读写实现共用这一份写法。
  */
 public final class RecipeDefinitions {
     private RecipeDefinitions() {}

@@ -166,7 +166,7 @@ final class OfflineCatalog {
                 new WorldReads(new Scene(memory, facilities), memory, new BlockScanService(), facilities,
                         NO_LIGHT,
                         new UnloadedWorld(), new KeepInventoryRule(), NonverbalExchange.NONE, GeneratedTerrain.NONE,
-                        // 营地地面坑的扫描读端离线给"哪都没有营地"的空壳：填坑能力照常登记；离线没有客户端取帧口传 null。
+                        // 营地地面坑的扫描读取接口离线给"哪都没有营地"的空壳：填坑能力照常登记；离线没有客户端取帧口传 null。
                         new ClientCampPitSight(Campground.NOWHERE, pos -> false), null),
                 new LiveCombatSenses(new CombatMemory(), itemId -> Optional.empty()),
                 new Hands(new Interactions(null), NO_HOLD, () -> null, new InputDriver(new PlayerControlBoundary()),
@@ -238,7 +238,7 @@ final class OfflineCatalog {
                         new ClientMovesToMainhand(nobody), NO_HOLD, kept),
                 FallRescues.withBrakes(List::of), List::of,
                 kept, new SurvivalWiring(), new FollowLighting(),
-                // 被拍了回头看：离线没有人拍，读端按没人拍过回答；离线没有正在进行的寻路落地救援。
+                // 被拍了回头看：离线没有人拍，读取接口按没人拍过回答；离线没有正在进行的寻路落地救援。
                 new LookBackNeed(PokesFelt.later(() -> null)), () -> false);
     }
 }

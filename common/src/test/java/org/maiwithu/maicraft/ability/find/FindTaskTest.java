@@ -165,7 +165,7 @@ class FindTaskTest {
 
     @Test
     void 扫描时原地环顾_扫完当场收场不等环顾() {
-        // 读端分三刻扫完：这三刻里环顾每刻都推，扫完找满就收场，环顾跟着收尾，结果不受它影响。
+        // 读取接口分三刻扫完：这三刻里环顾每刻都推，扫完找满就收场，环顾跟着收尾，结果不受它影响。
         finder.script.add(new FindsAround.Round(List.of(), false, false));
         finder.script.add(new FindsAround.Round(List.of(), false, false));
         finder.script.add(new FindsAround.Round(List.of(block(0, 64, -8, "minecraft:coal_ore")), true, false));
@@ -246,8 +246,8 @@ class FindTaskTest {
 
     @Test
     void 一轮轮排除看不见的候选_算在往外看_不掐停滞闸() {
-        // 找水：最近的候选全在水下、洞里，读端每轮排除一批看不见的。排除在往外走，不是原地打转，
-        // 停滞闸 200 刻不掐；读端排到上限交出扫完，再按没找到收场。
+        // 找水：最近的候选全在水下、洞里，读取接口每轮排除一批看不见的。排除在往外走，不是原地打转，
+        // 停滞闸 200 刻不掐；读取接口排到上限交出扫完，再按没找到收场。
         for (int i = 0; i < 250; i++) {
             finder.script.add(new FindsAround.Round(List.of(), false, false, null, true, 16));
         }

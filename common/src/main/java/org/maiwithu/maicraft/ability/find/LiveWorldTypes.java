@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
 import org.maiwithu.maicraft.game.world.IdKind;
 
 /**
- * 游戏类型目录的生产读端：直接问原版注册表（含模组注册）。
+ * 游戏类型目录的生产读取实现：直接问原版注册表（含模组注册）。
  * 只读，不进世界也能答；不写任何静态状态。
  */
 final class LiveWorldTypes implements ReadsWorldTypes {

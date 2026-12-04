@@ -32,7 +32,7 @@ import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.compat.emi.EmiReads;
 
 /**
- * EMI 的读写端：直接调用 EMI 的公开接口，把它显示的配方原样翻成项目的配方记录；只翻译，不判断。
+ * EMI 的读写实现：直接调用 EMI 的公开接口，把它显示的配方原样翻成项目的配方记录；只翻译，不判断。
  *
  * <p>按物品查用 EMI 自己建好的索引（getRecipesByOutput / getRecipesByInput），不遍历全部配方；
  * 按工作站查先找它是哪几类的工作站，再取这几类的配方。加载完没有看 EmiReloadManager.isLoaded()（公开类，不在 api 包里）。

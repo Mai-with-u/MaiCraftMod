@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.behavior.recipe.RecipeViewer;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.kernel.task.Action;
 
-/** 联动入口给读写端的调用包的那一层：模组接口对不上就停用，停用后登记的来源如实回答不支持。 */
+/** 联动入口给读写实现的调用包的那一层：模组接口对不上就停用，停用后登记的来源如实回答不支持。 */
 class CompatModuleTest {
 
     private static final ItemRequest REQUEST = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 2, "测试");

@@ -40,13 +40,13 @@ public final class BlockScanService implements RegistersScanTargets {
         index.register(level, blocks);
     }
 
-    /** 按维度登记目标方块：读端核对补登记用的入口，索引清空后由它重建这个维度的账。 */
+    /** 按维度登记目标方块：读取接口核对补登记用的入口，索引清空后由它重建这个维度的账。 */
     @Override
     public void register(ResourceKey<Level> dimension, Collection<Block> blocks) {
         index.register(dimension, blocks);
     }
 
-    /** 这个维度现在还登记着这个方块吗：整体清空后索引不认得任何方块，读端按它核对补登记。 */
+    /** 这个维度现在还登记着这个方块吗：整体清空后索引不认得任何方块，读取接口按它核对补登记。 */
     @Override
     public boolean registered(ResourceKey<Level> dimension, Block block) {
         return index.registered(dimension, block);
@@ -80,7 +80,7 @@ public final class BlockScanService implements RegistersScanTargets {
         return index.query(level, center, targets, want, maxChunkRadius, buildBudget);
     }
 
-    /** 这个维度至今补建过多少个区块段的索引条目：读端每刻看一眼这个数涨没涨，就知道视野的账还在不在补。 */
+    /** 这个维度至今补建过多少个区块段的索引条目：读取接口每刻看一眼这个数涨没涨，就知道视野的账还在不在补。 */
     public long sectionsBuilt(Level level) {
         return index.sectionsBuilt(level.dimension());
     }

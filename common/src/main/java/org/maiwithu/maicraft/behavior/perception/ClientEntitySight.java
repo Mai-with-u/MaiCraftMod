@@ -57,7 +57,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 实体观察的读端：把角色周围（原版渲染范围内）的实体逐只读成观察事实。
+ * 实体观察的读取接口：把角色周围（原版渲染范围内）的实体逐只读成观察事实。
  *
  * <p>每只实体都报告，"此刻视线有没有被挡住"用与观察同一套遮挡判断
  * （{@code ObservationVisibility}，探索看到的和感知看到的同一条事实）；视线被挡住的

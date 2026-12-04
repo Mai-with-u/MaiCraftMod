@@ -19,7 +19,7 @@ public interface SuicideWayOut {
     String WHEN_UNKNOWN = "如果这个服务器开着死亡不掉落，位置不要紧的话可以 suicide（带 keep_inventory_confirmed=true）"
             + "回重生点，血和饱食度都是满的";
 
-    /** 不提：离线场景和没接上读端时用。 */
+    /** 不提：离线场景和没接上读取接口时用。 */
     SuicideWayOut NONE = Optional::empty;
 
     /** 此刻该不该提、提哪句；不该提为空。只在客户端线程调用。 */

@@ -70,7 +70,7 @@ public final class CaveOpenings {
         return underCover(feetSkyLight) && darkCellsAround >= DARK_CELLS;
     }
 
-    /** 只读现场：洞口判断要的几样世界事实。生产读端读客户端世界，测试用替身。 */
+    /** 只读现场：洞口判断要的几样世界事实。生产读取实现读客户端世界，测试用替身。 */
     public interface Ground {
 
         /** 这一列加载了没有；没加载的不判。 */

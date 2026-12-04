@@ -58,7 +58,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 离线测试共用替身：提供可脚本化的 AE2 网格、菜单发包、部件读写端与已打开菜单对象，
+ * 离线测试共用替身：提供可脚本化的 AE2 网格、菜单发包、部件读写实现与已打开菜单对象，
  * 不依赖真实 Minecraft 客户端实例、不用反射、不用 Unsafe。
  */
 final class PartTestFakes {

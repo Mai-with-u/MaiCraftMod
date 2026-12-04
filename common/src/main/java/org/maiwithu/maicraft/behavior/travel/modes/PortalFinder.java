@@ -117,7 +117,7 @@ public final class PortalFinder {
         return level.isLoaded(cell) && level.getBlockState(cell).is(portalBlock);
     }
 
-    /** {@link #alive} 的读端形式：给"按格读方块"的函数回答活没活，离线可测。 */
+    /** {@link #alive} 的读取接口形式：给"按格读方块"的函数回答活没活，离线可测。 */
     public static boolean aliveOf(Function<BlockPos, Optional<BlockState>> read, BlockPos cell, Block portalBlock) {
         Optional<BlockState> state = read.apply(cell);
         return state.isPresent() && state.get().is(portalBlock);
@@ -125,7 +125,7 @@ public final class PortalFinder {
 
     /**
      * 整扇门的全部门格：从种子格六向洪泛，同种方块连成一片，至多 {@code maxCells} 格。
-     * 读端给不出状态的格（没加载）当墙处理，洪泛不穿过去；读不到的世界事实不冒充门格。
+     * 读取接口给不出状态的格（没加载）当墙处理，洪泛不穿过去；读不到的世界事实不冒充门格。
      */
     public static Set<Long> connectedCells(Function<BlockPos, Optional<BlockState>> read, BlockPos seed,
             int maxCells) {

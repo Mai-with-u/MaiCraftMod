@@ -8,7 +8,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import org.maiwithu.maicraft.compat.backpack.BackpackItems;
 
 /**
- * 精妙背包的物品读写端：看注册表里这个 ID 的物品是不是它的 BackpackItem。只翻译，不判断。
+ * 精妙背包的物品读写实现：看注册表里这个 ID 的物品是不是它的 BackpackItem。只翻译，不判断。
  * 直接引用模组的类，所以只在联动清单确认装了、版本在范围内之后才会被加载。
  */
 public final class SophisticatedBackpackItems implements BackpackItems {

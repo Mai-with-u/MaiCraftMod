@@ -72,11 +72,11 @@ import org.maiwithu.maicraft.neoforge.compat.touhoulittlemaid.TouhouLittleMaidRe
 import org.maiwithu.maicraft.neoforge.compat.ultimine.UltimineClientReads;
 
 /**
- * 客户端一侧的联动清单：每个支持的模组一行（SupportedMod）——模组 ID、验证过的版本范围、怎么创建读写端与联动入口。
+ * 客户端一侧的联动清单：每个支持的模组一行（SupportedMod）——模组 ID、验证过的版本范围、怎么创建读写实现与联动入口。
  * 接一个新模组只在这里加一行。
  *
- * <p>没装那个模组时，它的读写端类一个都不能被加载，所以这个类的字段、方法签名和静态初始化里
- * 不出现模组的类，也不出现读写端的类型；读写端只在那一行的 lambda 体里 new，
+ * <p>没装那个模组时，它的读写实现类一个都不能被加载，所以这个类的字段、方法签名和静态初始化里
+ * 不出现模组的类，也不出现读写实现的类型；读写实现只在那一行的 lambda 体里 new，
  * 登记表确认装了、版本在范围内之后才会执行到。
  */
 public final class ClientCompatCatalog {
@@ -113,7 +113,7 @@ public final class ClientCompatCatalog {
                 new SupportedMod<>(JeiCompat.MOD_ID, "JEI", new VerifiedVersions("19.38.0.366", "19.39"),
                         () -> new JeiCompat(new JeiClientReads())),
                 // FTB 任务：按 2101.1.36 编译，实测实例还没装、没有实测过；装了 2101.2 及以上不登记。
-                // 读端翻任务书的样子，发端把提交、勾选、领取翻成 FTB 自己的网络包。
+                // 读取接口翻任务书的样子，发端把提交、勾选、领取翻成 FTB 自己的网络包。
                 new SupportedMod<>(FtbQuestsCompat.MOD_ID, "FTB 任务", new VerifiedVersions("2101.1.36", "2101.2"),
                         () -> new FtbQuestsCompat(new FtbQuestsClientReads()::read, new FtbQuestsClientSends())),
                 // 机械动力：按 6.0.11 编译，实测实例装的就是它；装了 6.1 及以上不登记，实测通过后再放宽。

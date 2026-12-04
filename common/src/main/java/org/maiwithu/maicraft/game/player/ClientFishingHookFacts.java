@@ -11,7 +11,7 @@ import net.minecraft.world.entity.projectile.FishingHook;
 import org.maiwithu.maicraft.game.mixin.FishingHookAccessor;
 
 /**
- * 鱼钩事实的双端读端：每刻经双端角色上下文读取角色关联的那只浮标。
+ * 鱼钩事实的双端读取实现：每刻经双端角色上下文读取角色关联的那只浮标。
  *
  * <p>咬钩状态在原版 {@code FishingHook} 上没有公开读取方法，经双端访问器 Mixin 按端读取：
  * 客户端读取同步后的 {@code biting} 标志，服务端读取权威 {@code nibble > 0 || biting}；

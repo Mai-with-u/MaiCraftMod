@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 换到主手执行接口的读端：把身上指定的一种物品换到主手，像真人一样分步做——
+ * 换到主手执行接口的读取实现：把身上指定的一种物品换到主手，像真人一样分步做——
  * 主背包里的经背包界面换到快捷栏再关上界面，副手的经原生的副手交换换到当前选中的快捷栏，
  * 最后选中那一格。每一步都等游戏确认了才走下一步，不冒进。
  */

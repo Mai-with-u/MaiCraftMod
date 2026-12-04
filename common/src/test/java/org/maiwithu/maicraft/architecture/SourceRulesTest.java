@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 源码检查：扫描源文件文本，违反时构建失败。
  *
  * <p>覆盖：许可证头、类型必须有中文类注释、禁止全限定名、能力 ID 字面量只出现在能力包里、
- * 类与方法的大小上限、测试不用 Unsafe 与反射改私有成员、NeoForge 模块只在联动读写端里 import 模组的类，
+ * 类与方法的大小上限、测试不用 Unsafe 与反射改私有成员、NeoForge 模块只在联动读写实现里 import 模组的类，
  * 以及命名：类型名不用空泛或容易误解的词、不再使用已经改掉的旧说法、注释不引用文档章节与版本号。
  *
  * <p>大小上限的例外登记在测试资源 architecture-exemptions.txt 里并写明理由；
@@ -46,14 +46,14 @@ class SourceRulesTest {
             REPO.resolve("common/src/main/java/com/github"),
             REPO.resolve("common/src/main/java/fi"));
     private static final Path TEST_ROOT = REPO.resolve("common/src/test/java");
-    // 模组的类只许出现在 NeoForge 模块的联动读写端里；别的地方只能 import 本项目、Minecraft 及其自带库、NeoForge 与 JDK。
+    // 模组的类只许出现在 NeoForge 模块的联动读写实现里；别的地方只能 import 本项目、Minecraft 及其自带库、NeoForge 与 JDK。
     private static final Path NEOFORGE_ROOT = REPO.resolve("neoforge/src/main/java");
     private static final Path NEOFORGE_COMPAT = NEOFORGE_ROOT.resolve("org/maiwithu/maicraft/neoforge/compat");
     private static final List<String> NEOFORGE_ALLOWED_IMPORTS = List.of(
             "org.maiwithu.maicraft.", "net.minecraft.", "com.mojang.", "net.neoforged.",
             "java.", "javax.", "com.google.gson.", "org.joml.", "org.slf4j.");
     private static final Pattern IMPORT = Pattern.compile("^import\\s+(?:static\\s+)?([\\w.]+)");
-    // 读写端按模组分在 neoforge.compat 的子包里：联动清单以外 import 了它们，没装那个模组时读写端类会被提前加载。
+    // 读写实现按模组分在 neoforge.compat 的子包里：联动清单以外 import 了它们，没装那个模组时读写实现类会被提前加载。
     private static final Pattern NEOFORGE_MOD_READER = Pattern.compile(
             "^org\\.maiwithu\\.maicraft\\.neoforge\\.compat\\.[a-z0-9_]+\\.");
     private static final Path ABILITY_DOC_ROOT = REPO.resolve("common/src/main/resources");
@@ -258,7 +258,7 @@ class SourceRulesTest {
 
     @Test
     void neoForgeImportsModsOnlyInCompat() {
-        // 没装的模组一个类都不能被加载：只有 neoforge.compat 下的读写端可以 import 模组的类，
+        // 没装的模组一个类都不能被加载：只有 neoforge.compat 下的读写实现可以 import 模组的类，
         // 入口与别的类 import 了，启动时一碰就是 NoClassDefFoundError。
         List<String> problems = new ArrayList<>();
         for (JavaSource source : mainSources) {

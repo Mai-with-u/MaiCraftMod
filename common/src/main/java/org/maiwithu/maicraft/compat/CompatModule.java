@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 联动入口：一个联动模组的唯一入口。说明自己是哪个模组，把实现的 spi 接口交给联动登记表，
- * 并给模组读写端的每次调用包一层：装的模组和编译时用的版本不一样时，调用会抛 LinkageError，
+ * 并给模组读写实现的每次调用包一层：装的模组和编译时用的版本不一样时，调用会抛 LinkageError，
  * 这里把它转成普通异常 ModApiMismatch、写日志，并停用这个模组的联动；停用后再调用直接抛 ModApiMismatch 并说明原因。
  * 必须包这一层：内核只接 RuntimeException，LinkageError 漏出去会让游戏崩溃。
  *
@@ -59,7 +59,7 @@ public abstract class CompatModule {
     }
 
     /**
-     * 经模组读写端做一次读写。读写端里碰到 LinkageError 就停用这个模组并抛 ModApiMismatch；已经停用的直接抛。
+     * 经模组读写实现做一次读写。读写实现里碰到 LinkageError 就停用这个模组并抛 ModApiMismatch；已经停用的直接抛。
      *
      * @param what 在做什么，例如"认背包物品"；写进日志与异常，让人一眼看出是哪一步对不上
      * @param call 真正碰模组的那一下

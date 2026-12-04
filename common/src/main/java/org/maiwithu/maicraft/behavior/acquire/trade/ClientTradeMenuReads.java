@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.game.player.ClientBackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 交易界面读端的生产实现：把当前打开的交易界面读成报价与三格现状。
+ * 交易界面读取接口的生产实现：把当前打开的交易界面读成报价与三格现状。
  *
  * <p>报价是服务端随界面同步过来的，点开后的头几刻还没到，读不到就给空，调用方等它；
  * 三格与报价的物品快照用背包视图同一套读法，稀有消耗品的判断不另写第二份。

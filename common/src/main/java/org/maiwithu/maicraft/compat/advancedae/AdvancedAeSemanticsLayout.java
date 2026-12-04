@@ -70,7 +70,7 @@ public final class AdvancedAeSemanticsLayout implements MenuLayoutProof {
         this(Objects.requireNonNull(compat, "compat")::menuSlotsOf, defaultRules());
     }
 
-    /** 离线测试或直接持有语义读端时使用。 */
+    /** 离线测试或直接持有语义读取接口时使用。 */
     public AdvancedAeSemanticsLayout(AdvancedAeReads reads) {
         this(Objects.requireNonNull(reads, "reads")::menuSlotsOf, defaultRules());
     }

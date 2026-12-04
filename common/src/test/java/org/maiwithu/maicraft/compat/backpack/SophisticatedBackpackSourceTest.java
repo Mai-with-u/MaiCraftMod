@@ -47,7 +47,7 @@ class SophisticatedBackpackSourceTest {
             WorldPosition.here(0, 64, 0), Permissions.DEFAULT);
     private static final ItemRequest TORCHES = new ItemRequest(WantedItem.ofItem("minecraft:torch"), 10, "按需要拿取");
 
-    /** 界面读写端的替身：测试不真开背包界面。 */
+    /** 界面读写实现的替身：测试不真开背包界面。 */
     private static final BackpackMenus MENUS = new BackpackMenus() {
         @Override public boolean isBackpackMenu(AbstractContainerMenu menu) { return false; }
         @Override public Optional<List<Integer>> mainStorageSlotIds(AbstractContainerMenu menu) { return Optional.empty(); }

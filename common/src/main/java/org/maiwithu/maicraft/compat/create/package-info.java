@@ -5,6 +5,6 @@
  * 兜住附属模组动力方块的"其他"两种、应力网的网络读取器交给登记表。
  *
  * <p>读写接口（CreateKinetics、CreateBelts、CreateChainConveyors、CreateStations）只用 Minecraft 与 Java 的类型；
- * 直接调用 Create 类的读写端在 NeoForge 模块里。形状规则、读数换算、加工处在哪都是纯函数判断。
+ * 直接调用 Create 类的读写实现在 NeoForge 模块里。形状规则、读数换算、加工处在哪都是纯函数判断。
  */
 package org.maiwithu.maicraft.compat.create;

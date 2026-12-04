@@ -407,10 +407,10 @@ final class ServerBotWorldScope implements AutoCloseable {
     /** 返回本服务端世界作用域已登记的能力注册表（供单测核对）。 */
     AbilityRegistry abilities() { return abilities; }
 
-    /** 返回本服务端世界作用域共享的游戏拒绝读端（动作栏提示与服务端系统消息）。 */
+    /** 返回本服务端世界作用域共享的游戏拒绝读取接口（动作栏提示与服务端系统消息）。 */
     ClientGameRefusals refusals() { return refusals; }
 
-    /** 返回本服务端世界作用域共享的掉落物生成与拾取确认读端。 */
+    /** 返回本服务端世界作用域共享的掉落物生成与拾取确认读取接口。 */
     DropConfirmations dropConfirmations() { return dropConfirmations; }
 
     /** 返回本服务端世界作用域复用的权威设计图纸库路径。 */

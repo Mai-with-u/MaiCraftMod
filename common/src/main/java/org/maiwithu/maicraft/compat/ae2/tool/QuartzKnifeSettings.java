@@ -134,7 +134,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
         return Optional.of(new EngraveAction(inventorySlot, name == null ? "" : name.trim()));
     }
 
-    /** 判断某件物品是不是满足刻名要求的金属锭（先看物品标签表，再看模组读端）。 */
+    /** 判断某件物品是不是满足刻名要求的金属锭（先看物品标签表，再看模组读取接口）。 */
     boolean isMetalIngot(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         String id = PortableCellCatalog.idOf(stack);
@@ -400,7 +400,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
             return ActionStatus.progressed();
         }
 
-        // 优先走读写端调用公开 QuartzKnifeMenu.setName 同步两端名称，离线替身无读写端时回退通用动作包。
+        // 优先走读写实现调用公开 QuartzKnifeMenu.setName 同步两端名称，离线替身无读写实现时回退通用动作包。
         private ActionStatus sendSetName(Player self) {
             if (menu.busy()) return ActionStatus.running();
             AbstractContainerMenu raw = self.containerMenu;

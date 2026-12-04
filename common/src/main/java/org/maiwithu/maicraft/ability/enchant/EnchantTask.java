@@ -137,8 +137,8 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
     private Next<Phase> resolveTarget(TickContext context) {
         var target = input.target();
         if (target == null) {
-            // 不给 target：按 radius 换算成区块半径，找台读端在已加载的现场里分刻找最近的；
-            // 没扫完下一刻再问。读端自己补登记目标方块，索引认不出没登记的格子。
+            // 不给 target：按 radius 换算成区块半径，找台读取接口在已加载的现场里分刻找最近的；
+            // 没扫完下一刻再问。读取接口自己补登记目标方块，索引认不出没登记的格子。
             int chunks = Math.max(1, Math.min(MAX_SCAN_CHUNK_RADIUS, input.radius() / 16 + 1));
             var found = services.tables().nearest(chunks, QUERY_BUDGET);
             if (!found.complete()) return Next.stay();

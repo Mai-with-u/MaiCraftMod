@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 
 /**
- * 机器能力共用的服务束：登记表建出来的机器类型与网络读取器、分刻读一片格子的读端、
+ * 机器能力共用的服务束：登记表建出来的机器类型与网络读取器、分刻读一片格子的读取接口、
  * 配方查询、缺东西去拿、靠近与交互，以及把目标对象落实成格子要问的现场与编号。
  * 启动时建好一份，四个机器能力共用；测试里整束换成替身。
  *
@@ -34,7 +34,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * @param world          角色在哪、一格是什么的最小只读视图
  * @param machineTypes   登记了的机器类型，按联动清单顺序；一格归最先认领它的那种
  * @param networkReaders 登记了的网络读取器
- * @param area           分刻读一片范围内格子的读端
+ * @param area           分刻读一片范围内格子的读取接口
  * @param recipes        配方查询：machine_run 选工序、machine_review 查工序都问它
  * @param needs          缺东西时去拿：投料前把料备齐、配置器不在身上时去拿
  * @param close          靠近：拨开关前先走到够得着的位置

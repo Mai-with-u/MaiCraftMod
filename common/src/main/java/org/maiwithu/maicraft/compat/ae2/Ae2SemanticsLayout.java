@@ -73,7 +73,7 @@ public final class Ae2SemanticsLayout implements MenuLayoutProof {
         this(Objects.requireNonNull(compat, "compat")::menuSlotsOf, rules);
     }
 
-    /** 离线测试或直接持有语义读端时使用。 */
+    /** 离线测试或直接持有语义读取接口时使用。 */
     public Ae2SemanticsLayout(Ae2MenuSlots menuSlots, Map<String, Rule> rules) {
         this(Objects.requireNonNull(menuSlots, "menuSlots")::slotsOf, rules);
     }

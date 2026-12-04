@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.compat.ae2.Ae2MenuSlots;
 /**
  * 压印器界面的布局证明：优先经 {@link Ae2MenuSlots} 按 AE2 槽位语义识别四个工作格（顶模板、底模板、
  * 中间输入、输出）与四个升级槽，自动跳过玩家携带网络工具箱时动态插入的 9 个 TOOLBOX 槽；
- * 在无语义读写端的离线替身场景下回退兼容原 8 槽位置布局。
+ * 在无语义读写实现的离线替身场景下回退兼容原 8 槽位置布局。
  *
  * <p>容器侧规范化重排为「前四格工作格、后四格升级槽」，使容器侧 0..3 与压印器方块实体内部库存 0..3
  * 严格对齐；八格全部按机器格核对，避免当普通存取箱乱搬。
@@ -39,7 +39,7 @@ public final class Ae2InscriberLayout implements MenuLayoutProof {
 
     private final Function<String, List<Integer>> slotsReader;
 
-    /** 无语义读写端时构造（用于离线测试回退兼容原 8 槽位置判定）。 */
+    /** 无语义读写实现时构造（用于离线测试回退兼容原 8 槽位置判定）。 */
     public Ae2InscriberLayout() {
         this(semantic -> List.of());
     }
@@ -49,7 +49,7 @@ public final class Ae2InscriberLayout implements MenuLayoutProof {
         this(Objects.requireNonNull(compat, "compat")::menuSlotsOf);
     }
 
-    /** 直接持有语义读端时构造（用于测试携带网络工具箱等语义场景）。 */
+    /** 直接持有语义读取接口时构造（用于测试携带网络工具箱等语义场景）。 */
     public Ae2InscriberLayout(Ae2MenuSlots menuSlots) {
         this(Objects.requireNonNull(menuSlots, "menuSlots")::slotsOf);
     }
@@ -120,7 +120,7 @@ public final class Ae2InscriberLayout implements MenuLayoutProof {
         return new MenuLayout.Supported(List.copyOf(playerSlots), List.copyOf(ordered), Set.copyOf(unique));
     }
 
-    // 离线无语义读端回退：按实机默认 4 升级格在前、36 玩家格在中、4 工作格在后的固定位置判定。
+    // 离线无语义读取接口回退：按实机默认 4 升级格在前、36 玩家格在中、4 工作格在后的固定位置判定。
     private static MenuLayout.Layout classifyByPosition(List<Integer> playerSlots, List<Integer> otherSlots) {
         if (otherSlots.size() != INSCRIBER_SLOTS) {
             return new MenuLayout.Unsupported("压印器界面的容器侧是 " + otherSlots.size() + " 格而不是 "

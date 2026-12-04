@@ -66,7 +66,7 @@ class DropsFromSourcesTest {
 
     /**
      * 替身：眼前露着一格锌矿。客户端读不到它掉什么，原版对照里也没有，只有线索点名了它才算会掉要的东西——
-     * 和读端的并法一样：线索点名的方块并进原版对照。
+     * 和读取接口的并法一样：线索点名的方块并进原版对照。
      */
     private record ZincInSight() implements ScansMinables {
         @Override public List<MinableSpot> minable(WantedItem wanted, DropsFrom dropsFrom, WorldPosition center,

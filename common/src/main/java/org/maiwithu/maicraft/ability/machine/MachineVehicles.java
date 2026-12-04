@@ -54,7 +54,7 @@ public record MachineVehicles(List<VehicleReader> readers, VehicleControls contr
         return worksites.stream().map(found -> found.at(structureId)).flatMap(Optional::stream).findFirst();
     }
 
-    /** 读这个结构：顺带把飞行稳定器红石代理监听的无线频率交给读端筛选随身遥控器，第一个读得了的来读。 */
+    /** 读这个结构：顺带把飞行稳定器红石代理监听的无线频率交给读取接口筛选随身遥控器，第一个读得了的来读。 */
     Optional<VehicleReader.View> read(String structureId) {
         Set<String> extraFrequencies = proxyFrequencies(structureId);
         return readers.stream().map(reader -> reader.read(structureId, extraFrequencies)).flatMap(Optional::stream).findFirst();

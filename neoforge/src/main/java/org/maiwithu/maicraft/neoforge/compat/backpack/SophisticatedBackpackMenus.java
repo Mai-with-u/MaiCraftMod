@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.compat.backpack.BackpackMenus;
 import org.maiwithu.maicraft.compat.backpack.BackpackSlot;
 
 /**
- * 精妙背包的界面与栏位读写端：枚举各随身栏位里的背包、认顶层随身包菜单、读主存储槽位、发精确打开请求。
+ * 精妙背包的界面与栏位读写实现：枚举各随身栏位里的背包、认顶层随身包菜单、读主存储槽位、发精确打开请求。
  * 直接引用模组的类，只翻译不判断，所以只在联动清单确认装了、版本在范围内之后才会被加载。
  */
 public final class SophisticatedBackpackMenus implements BackpackMenus {

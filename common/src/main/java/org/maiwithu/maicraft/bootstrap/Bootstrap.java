@@ -260,7 +260,7 @@ public final class Bootstrap {
         private ServerLinkSession session;
         /** 所有者的实例配置：启动时读一次，之后只读；不经任何工具参数暴露。 */
         private InstanceConfig instanceConfig;
-        /** 熔炉燃料由加载器回答：进世界建能力清单时交给配方与燃料的读端。 */
+        /** 熔炉燃料由加载器回答：进世界建能力清单时交给配方与燃料的读取接口。 */
         private FurnaceFuels furnaceFuels;
         private ControlLoop controlLoop;
         private DefaultMenuActions menuActions;
@@ -610,7 +610,7 @@ public final class Bootstrap {
                 if (save.isEmpty()) return;
                 UseKeyProjection useKeyProjection = new UseKeyHoldProjection(useKeyHold);
                 WorldScope scope = new WorldScope(minecraft, save.get(), playerControl, session, abilities,
-                        // 看世界与量光的读端原料：现场与登记物品读端都从这里拿。
+                        // 看世界与量光的读取接口原料：现场与登记物品读取接口都从这里拿。
                         new ObservationSources(blockScans, subtitles, lightLevels, lightingWorld, cameraPictures),
                         // 出手的入口与挑工具：Hands 与生存需求共用的挖掘都从这里造。
                         new InteractionEntries(interactions, useKeyProjection, interactionSender, menuActions, digTools),
@@ -692,7 +692,7 @@ public final class Bootstrap {
                 playerControl.requestAutomationControl(current.localPlayer());
                 if (playerControl.input().automationOwnsControls()) startupAutomationPending = false;
             }
-            // 世界扫描：感知各读端读当刻的观察事实，整理进场景；顺序在控制循环之前。
+            // 世界扫描：感知各读取接口读当刻的观察事实，整理进场景；顺序在控制循环之前。
             WorldScope scope = worldScope[0];
             if (scope != null) tickGuard.run("世界扫描", () -> { long t = System.nanoTime(); scope.observe(current, minecraft.level.getGameTime(), goalUnderway()); lastObserveNanos = System.nanoTime() - t; });
             long gameTick = minecraft.level.getGameTime();

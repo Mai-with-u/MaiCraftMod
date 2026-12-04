@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 
-/** 精妙背包的联动读数：认出各栏位背包、精确发打开请求、读写端对不上就停用、装了且版本在范围内才登记。 */
+/** 精妙背包的联动读数：认出各栏位背包、精确发打开请求、读写实现对不上就停用、装了且版本在范围内才登记。 */
 class BackpackCompatTest {
 
     @BeforeAll
@@ -42,7 +42,7 @@ class BackpackCompatTest {
         Bootstrap.bootStrap();
     }
 
-    /** 界面读写端的替身：测试不真开背包界面。 */
+    /** 界面读写实现的替身：测试不真开背包界面。 */
     private final BackpackMenus menus = new BackpackMenus() {
         @Override public boolean isBackpackMenu(AbstractContainerMenu menu) { return false; }
         @Override public Optional<List<Integer>> mainStorageSlotIds(AbstractContainerMenu menu) {

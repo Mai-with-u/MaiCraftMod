@@ -93,7 +93,7 @@ public final class BoardsVehicle implements Action {
         Sighting read(TickContext context);
     }
 
-    // 生产读端：坐的是不是这一只实体、它被移除没有、座位由调用方的条件判、
+    // 生产读取实现：坐的是不是这一只实体、它被移除没有、座位由调用方的条件判、
     // 够不够得着按眼睛到它碰撞箱的距离在实体交互距离以内（留半格余量）。
     private static ReadsBoarding liveReads(Entity vehicle, Predicate<Entity> freeSeat) {
         return context -> {

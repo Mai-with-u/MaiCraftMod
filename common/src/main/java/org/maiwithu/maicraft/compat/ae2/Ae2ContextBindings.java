@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.compat.ae2.tool.Ae2ToolReads;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 为 AE2 各子模块读写端绑定当前世界的角色上下文：
+ * 为 AE2 各子模块读写实现绑定当前世界的角色上下文：
  * 当已进入世界（客户端或纯服务端角色）且角色实体可用时，将无参菜单读写、发包与罗盘查询自动转发到
  * 显式传入 {@link Player} / {@link Level} 的双端重载，避免底层实现回退到客户端全局单例。
  */
@@ -52,7 +52,7 @@ final class Ae2ContextBindings {
         return ctx == null ? null : ctx.gameLevel();
     }
 
-    /** 自动透传当前角色上下文的 AE2 工作方块与自动合成菜单读端包装。 */
+    /** 自动透传当前角色上下文的 AE2 工作方块与自动合成菜单读取接口包装。 */
     private static final class ContextBoundMachineReads implements Ae2MachineReads {
         private final Ae2MachineReads delegate;
         private final Supplier<PlayerContext> contexts;
@@ -261,7 +261,7 @@ final class Ae2ContextBindings {
         }
     }
 
-    /** 自动透传当前角色上下文的 AE2 线缆部件控制读端包装。 */
+    /** 自动透传当前角色上下文的 AE2 线缆部件控制读取接口包装。 */
     private static final class ContextBoundPartControl implements Ae2PartControl {
         private final Ae2PartControl delegate;
         private final Supplier<PlayerContext> contexts;
@@ -314,7 +314,7 @@ final class Ae2ContextBindings {
         }
     }
 
-    /** 自动透传当前角色与世界上下文的 AE2 手持工具读端包装。 */
+    /** 自动透传当前角色与世界上下文的 AE2 手持工具读取接口包装。 */
     private static final class ContextBoundToolReads implements Ae2ToolReads {
         private final Ae2ToolReads delegate;
         private final Supplier<PlayerContext> contexts;

@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.compat.ae2.machine.Ae2Patterns;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 
-/** AE2 的转化配方交给拿东西：途径 ae2_transform，触发的是第一样，缺东西的配方不交，读写端对不上就停用不给。 */
+/** AE2 的转化配方交给拿东西：途径 ae2_transform，触发的是第一样，缺东西的配方不交，读写实现对不上就停用不给。 */
 class Ae2FluidTransformsTest {
 
     private static final Ae2Transforms.Recipe FLUIX = new Ae2Transforms.Recipe("ae2:transform/fluix_crystals",

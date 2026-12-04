@@ -30,7 +30,7 @@ import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 出行现场的读端：从当刻的角色上下文读角色所在位置与水平朝向。
+ * 出行现场的读取接口：从当刻的角色上下文读角色所在位置与水平朝向。
  *
  * <p>位置带维度；朝向只给东南西北之一，相对的前后左右由目的地解析自己换算。
  * 没有角色上下文时位置给 null，解析方以"不知道自己在哪"处理，不猜。

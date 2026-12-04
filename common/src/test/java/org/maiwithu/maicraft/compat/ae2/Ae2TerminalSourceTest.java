@@ -83,7 +83,7 @@ class Ae2TerminalSourceTest {
         };
     }
 
-    /** 读写端的替身：附近没有终端，界面什么都读不到；这里只看联动入口交了什么。 */
+    /** 读写实现的替身：附近没有终端，界面什么都读不到；这里只看联动入口交了什么。 */
     private static Ae2Compat compat() {
         return new Ae2Compat(new Ae2Terminals() {
             @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {

@@ -13,8 +13,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.maiwithu.maicraft.compat.ftbquests.QuestBook;
 
 /**
- * FTB 任务的服务端读写端：在纯服务端模式下直接读取 {@link ServerQuestFile#INSTANCE} 与角色所属队伍的权威进度，
- * 零客户端依赖、零反射，与客户端读端共用同一套任务书快照翻译逻辑。
+ * FTB 任务的服务端读写实现：在纯服务端模式下直接读取 {@link ServerQuestFile#INSTANCE} 与角色所属队伍的权威进度，
+ * 零客户端依赖、零反射，与客户端读取实现共用同一套任务书快照翻译逻辑。
  */
 public final class FtbQuestsServerReads {
 

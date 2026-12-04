@@ -10,7 +10,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.maiwithu.maicraft.compat.ftbquests.QuestBookActions;
 
 /**
- * FTB 任务书的发包读写端：把一次提交、勾选、领取翻成 FTB 自己的网络包发出去；只翻译，不判断。
+ * FTB 任务书的发包读写实现：把一次提交、勾选、领取翻成 FTB 自己的网络包发出去；只翻译，不判断。
  * 包和玩家在书里点按钮发出的是同一批（提交与勾选同为 SubmitTaskMessage，FTB 在服务器上按要求的类型结算）。
  * 直接引用 FTB 的类，所以只在联动清单确认装了、版本在范围内之后才会被加载。
  */

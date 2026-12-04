@@ -12,11 +12,11 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 /**
  * 读农夫乐事厨锅的模组读写接口（双端通用）：锅里做好的餐与成品、下方有没有热源。
  * 厨锅的九个格与下方热源状态在客户端与服务端世界里都直接可读；
- * 煮的进度不暴露给外部读端。读写端在 NeoForge 模块里，测试里用替身。
+ * 煮的进度不暴露给外部读取接口。读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface FarmersDelightReads {
 
-    /** 没有读写端时用：读不出任何输出，也判不出供热。 */
+    /** 没有读写实现时用：读不出任何输出，也判不出供热。 */
     FarmersDelightReads NONE = new FarmersDelightReads() {
         @Override public Optional<List<MachineState.Shown>> meal(Level level, BlockPos at) {
             return Optional.empty();

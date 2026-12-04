@@ -75,7 +75,7 @@ public final class ExtendedAeSemanticsLayout implements MenuLayoutProof {
                 compat::allMenuSlotsOf, defaultRules());
     }
 
-    /** 离线测试或直接持有读写端时使用。 */
+    /** 离线测试或直接持有读写实现时使用。 */
     public ExtendedAeSemanticsLayout(ExtendedAeReads reads) {
         this(Objects.requireNonNull(reads, "reads")::enabledSlotsOf,
                 reads::allSlotsOf, defaultRules());

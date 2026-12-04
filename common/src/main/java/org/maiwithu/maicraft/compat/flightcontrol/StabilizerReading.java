@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 读写飞行稳定器：拿角色此刻所在的客户端世界，交给读写端读结构地块、发设置包。角色不在世界里时读不到、发不出。
+ * 读写飞行稳定器：拿角色此刻所在的客户端世界，交给读写实现读结构地块、发设置包。角色不在世界里时读不到、发不出。
  */
 final class StabilizerReading implements FlightStabilizers {
 

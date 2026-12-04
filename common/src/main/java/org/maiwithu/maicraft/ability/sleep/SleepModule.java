@@ -87,7 +87,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     private final CollectsBlocks collects;
     private final ReadsRememberedPlaces rememberedPlaces;
     private final DestinationResolver destinations;
-    /** 动作栏的读端：原版拒绝入睡时把为什么写在这里，躺下的确认靠它认出这一下没生效。 */
+    /** 动作栏的读取接口：原版拒绝入睡时把为什么写在这里，躺下的确认靠它认出这一下没生效。 */
     private final Supplier<OverlayMessages.Shown> actionBar;
     private final Interactions interactions;
     /** 夜里自动去睡的开关：operation=auto_off / auto_on 改它，夜晚生存需求读它。 */

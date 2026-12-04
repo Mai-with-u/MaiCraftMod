@@ -51,7 +51,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.maiwithu.maicraft.compat.ae2.Ae2TerminalMenu;
 
 /**
- * ME 终端界面的双端读写端：
+ * ME 终端界面的双端读写实现：
  * <ul>
  *   <li>客户端路径：读取 AE2 终端界面上的网络连接状态与客户端存货表 {@code IClientRepo}，发 AE2 原生交互；</li>
  *   <li>服务端路径：不依赖 {@code IClientRepo}，直接从 {@code ITerminalHost} 的权威库存与电网合成服务读取存货，

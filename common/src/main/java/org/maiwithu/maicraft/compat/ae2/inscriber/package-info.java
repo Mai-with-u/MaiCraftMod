@@ -5,6 +5,6 @@
  * 压印器是 AE2 里不接 ME 网的单机，四个工作格全部随方块实体同步给客户端，站在外面就读得到。
  *
  * <p>投料计划经机器类型的投料接口进来，在 {@link org.maiwithu.maicraft.compat.ae2.inscriber.Ae2InscriberPlates}
- * 纯函数算；单取来源经拿东西的容器途径交给登记表。读写端在 NeoForge 模块里，测试里用替身。
+ * 纯函数算；单取来源经拿东西的容器途径交给登记表。读写实现在 NeoForge 模块里，测试里用替身。
  */
 package org.maiwithu.maicraft.compat.ae2.inscriber;

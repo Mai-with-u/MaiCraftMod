@@ -8,8 +8,8 @@ import org.maiwithu.maicraft.compat.CompatRegistry;
 
 /**
  * FTB 任务的联动入口：任务书当资料交给查资料，任务书操作（提交、勾选、领奖）交给 quest 能力。
- * 读任务书的那一层（读写接口 QuestBook 与它的读写端）只有一份，quest 能力经它读"这一项现在能不能交、奖励领没领"；
- * 发包走自己的发包接口，读写端直发 FTB 的网络包。
+ * 读任务书的那一层（读写接口 QuestBook 与它的读写实现）只有一份，quest 能力经它读"这一项现在能不能交、奖励领没领"；
+ * 发包走自己的发包接口，读写实现直发 FTB 的网络包。
  */
 public final class FtbQuestsCompat extends CompatModule {
 

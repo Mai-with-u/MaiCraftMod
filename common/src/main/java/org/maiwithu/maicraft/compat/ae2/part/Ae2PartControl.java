@@ -20,11 +20,11 @@ import net.minecraft.world.phys.AABB;
  * AE2 线缆部件、元件工作台、ME IO 传输站与无线访问点的客户端读写与专用发包接口。
  *
  * <p>只使用 Minecraft 与 Java 类型，避免通用模块依赖任何模组类；直接调用 AE2 公开 API 的实现
- * 放在 NeoForge 读写端，离线测试使用替身实现。
+ * 放在 NeoForge 读写实现，离线测试使用替身实现。
  */
 public interface Ae2PartControl {
 
-    /** 未接入模组读写端时的空实现：所有读数为空，所有专用发包返回 false。 */
+    /** 未接入模组读写实现时的空实现：所有读数为空，所有专用发包返回 false。 */
     Ae2PartControl NONE = new Ae2PartControl() {
         @Override public Optional<AABB> partBox(Level level, BlockPos host, Direction side) {
             return Optional.empty();

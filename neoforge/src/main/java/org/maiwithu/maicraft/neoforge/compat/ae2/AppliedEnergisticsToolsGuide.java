@@ -13,7 +13,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforgespi.language.IModFileInfo;
 
 /**
- * AE2 内置 GuideME 手册资源（assets/ae2/ae2guide）的 NeoForge 读端：
+ * AE2 内置 GuideME 手册资源（assets/ae2/ae2guide）的 NeoForge 读取实现：
  * 从已加载的 AE2 模组文件树扫描全部 Markdown 路径并按需读取原文，避免启动时把 125 篇全文常驻内存。
  */
 final class AppliedEnergisticsToolsGuide {

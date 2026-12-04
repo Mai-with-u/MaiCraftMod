@@ -328,7 +328,7 @@ class MeNetworkReaderTest {
                 itemId -> Set.of(), MenuLayouts.VANILLA, new BlockScanService(), reads, emptyBackpack(), DigToolRule.HELD);
     }
 
-    /** 空的联动读写端：读数链路碰不到终端界面。 */
+    /** 空的联动读写实现：读数链路碰不到终端界面。 */
     private static Ae2Compat compat() {
         return new Ae2Compat(new Ae2Terminals() {
             @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {

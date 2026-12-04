@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.maiwithu.maicraft.compat.ae2.advanced.Ae2AdvancedReads;
 
 /**
- * AE2 量子环与空间存储客户端读数的 NeoForge 读写端：零反射直接调用 AE2 公开方块实体、菜单与物品组件，
+ * AE2 量子环与空间存储客户端读数的 NeoForge 读写实现：零反射直接调用 AE2 公开方块实体、菜单与物品组件，
  * 把游戏对象翻译成 {@link Ae2AdvancedReads} 的纯数据快照；不在此做任何业务判断。
  */
 public final class AppliedEnergisticsAdvanced implements Ae2AdvancedReads {

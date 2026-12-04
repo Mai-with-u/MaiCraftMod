@@ -16,9 +16,9 @@ import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 
 /**
- * 世界与观察的读端：感知场景、世界记忆、方块扫描、设施分类、亮度与照明现场、死亡不掉落、别的玩家冲角色做的肢体动作、
+ * 世界与观察的读取接口：感知场景、世界记忆、方块扫描、设施分类、亮度与照明现场、死亡不掉落、别的玩家冲角色做的肢体动作、
  * 世界生成铺的地形方块——
- * 角色周围是什么、记得什么，都从这一组读。新加一个读世界事实的读端，加在这里并传入所在组即可。
+ * 角色周围是什么、记得什么，都从这一组读。新加一个读世界事实的读取接口，加在这里并传入所在组即可。
  */
 record WorldReads(
         Scene scene,
@@ -34,7 +34,7 @@ record WorldReads(
         NonverbalExchange nonverbal,
         /** 这个世界的世界生成铺的地形方块：采掘、挖楼梯、设计读现场认天然地形时在标签之外也认它。 */
         GeneratedTerrain generatedTerrain,
-        /** 营地地面坑的客户端扫描读端：场景刷新与填坑能力共用同一份。 */
+        /** 营地地面坑的客户端扫描读取接口：场景刷新与填坑能力共用同一份。 */
         ClientCampPitSight campPits,
         /** 取画面观察口：拍照能力用来向渲染线程要一帧干净画面；离线清单为 null。 */
         CameraPictures cameraPictures) {

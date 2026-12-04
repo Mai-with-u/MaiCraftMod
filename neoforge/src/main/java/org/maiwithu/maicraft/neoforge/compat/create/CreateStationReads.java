@@ -62,13 +62,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 读机械动力看得见的东西的读写端：置物台台面那一叠是置物台行为的公开取值，加工多出的产物在同步包的 OutputBuffer 里；
+ * 读机械动力看得见的东西的读写实现：置物台台面那一叠是置物台行为的公开取值，加工多出的产物在同步包的 OutputBuffer 里；
  * 工作盆的输入、输出两份物品栏、传送带控制格上整条带的货物、库存请求器上次收到的现货摘要，都是 Create 同步给客户端画出来的。
  * 只翻译，不判断。
  *
  * <p>机械手手里拿着的东西：Create 同步给客户端画在手上，但只存在非公开字段 DeployerBlockEntity.heldItem 里，
  * 客户端的更新包里没有（客户端没有假玩家）。这是"不用反射"的例外，只在这里反射读这一个字段；
- * 字段在创建读写端时取一次，取不到（Create 改了名）就给空物品，模式照读。字段名登记在机器联动模组事实清单里。
+ * 字段在创建读写实现时取一次，取不到（Create 改了名）就给空物品，模式照读。字段名登记在机器联动模组事实清单里。
  */
 public final class CreateStationReads implements CreateStations {
 

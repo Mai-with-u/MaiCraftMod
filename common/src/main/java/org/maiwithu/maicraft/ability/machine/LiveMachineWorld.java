@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
 
 /**
- * 机器现场视图的生产读端：角色在哪、一格是什么、地上躺着什么，都从当刻的角色上下文读。
+ * 机器现场视图的生产读取实现：角色在哪、一格是什么、地上躺着什么，都从当刻的角色上下文读。
  * 不在世界里、上下文过期、格子没加载都如实给空，不猜。
  */
 final class LiveMachineWorld implements MachineWorldView {

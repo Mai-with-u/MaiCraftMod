@@ -15,7 +15,7 @@ import net.minecraft.core.Direction;
  * 读 ME 网络设备的模组读写接口（客户端）：一格是不是 AE2 的网格设备、线缆往哪几面连着、
  * 各面装着什么部件、亮没亮（有电、有频道）、控制器是什么状态。这些都是 AE2 同步给客户端画出来的，看得见。
  * 网络本身的汇总（频道用量、能量、存储）客户端读不到，要经服务端问。
- * 只用 Minecraft 与 Java 的类型；直接看 AE2 方块实体的读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；直接看 AE2 方块实体的读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface Ae2Grid {
 

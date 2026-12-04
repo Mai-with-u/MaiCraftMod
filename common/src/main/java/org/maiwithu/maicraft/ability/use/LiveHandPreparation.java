@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 手上准备的生产实现：把要用的东西分刻换到主手，像真人一样先做界面搬运再选中快捷栏。
  *
  * <p>标签（# 开头）认身上任意一件挂着这个标签的东西，主手上已经是就不换。
- * 换东西交给换手读端（背包界面与副手交换的原生操作），它分刻推进、每步等游戏确认；
+ * 换东西交给换手读取接口（背包界面与副手交换的原生操作），它分刻推进、每步等游戏确认；
  * 空手就选中一个空着的快捷栏格。身上没有就如实说没有，去拿是任务找拿到物品引擎的事。
  */
 final class LiveHandPreparation implements UseApi.PreparesHand {
@@ -80,8 +80,8 @@ final class LiveHandPreparation implements UseApi.PreparesHand {
                         carried.get() + " 在身上却换不到主手", null)));
     }
 
-    // 要空手：主手已空就成了；不然交给换手读端腾空手（切到空快捷栏格，没有就把主手的东西收进背包），
-    // 背包也满了才按腾不出交代。腾空手的办法全仓只有换手读端这一份。
+    // 要空手：主手已空就成了；不然交给换手读取接口腾空手（切到空快捷栏格，没有就把主手的东西收进背包），
+    // 背包也满了才按腾不出交代。腾空手的办法全仓只有换手读取接口这一份。
     private static UseApi.HandPlan emptyHand(Player player, ClientMovesToMainhand toMainhand) {
         if (player.getMainHandItem().isEmpty()) {
             return new UseApi.HandPlan.Ready();

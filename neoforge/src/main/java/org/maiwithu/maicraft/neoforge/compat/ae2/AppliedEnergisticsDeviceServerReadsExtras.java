@@ -35,7 +35,7 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2NetworkServerExtras;
 
 /**
- * AE2 服务端网络扩展明细的 NeoForge 读写端：零反射直接调用 AE2 公开接口
+ * AE2 服务端网络扩展明细的 NeoForge 读写实现：零反射直接调用 AE2 公开接口
  * （{@link NetworkStatus#fromGrid}、{@link CraftingCPUCluster}、{@link PatternContainer}），
  * 为 ae2.network 补充电网收支与分组耗电、各台合成 CPU 在途/待产物料明细及全网样板容器分组清单。
  */

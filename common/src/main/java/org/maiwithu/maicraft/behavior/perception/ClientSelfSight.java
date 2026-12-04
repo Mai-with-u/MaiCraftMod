@@ -14,7 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 角色自身观察的读端：每刻从当刻的角色上下文里读一次位置、视角、生命、饥饿、氧气、
+ * 角色自身观察的读取接口：每刻从当刻的角色上下文里读一次位置、视角、生命、饥饿、氧气、
  * 手持、护甲、状态效果、落地与入水，以及装备与手里东西自己画的那条，交给感知的场景整理。
  *
  * <p>只在控制循环的刻内调用（上下文只在当刻有效）；没有角色上下文时返回 null，

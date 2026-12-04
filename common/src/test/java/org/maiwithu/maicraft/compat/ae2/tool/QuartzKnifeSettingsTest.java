@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
  * AE2 石英切割刀设置离线测试：
- * 验证两种切割刀识别、engrave_name 设置键暴露、金属锭标签与读端判定、非法键拒收。
+ * 验证两种切割刀识别、engrave_name 设置键暴露、金属锭标签与读取接口判定、非法键拒收。
  */
 class QuartzKnifeSettingsTest {
 

@@ -6,7 +6,7 @@ import java.util.List;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 
 /**
- * EMI 的模组读写接口：EMI 加载完配方没有，以及按物品查它显示的配方。读写端把 EMI 的配方原样翻成项目的配方记录：
+ * EMI 的模组读写接口：EMI 加载完配方没有，以及按物品查它显示的配方。读写实现把 EMI 的配方原样翻成项目的配方记录：
  * 类别、工作站、原料（是标签就写标签）、催化剂、产出（EMI 标的几率）、背后游戏配方的原始定义。
  * 只在客户端线程上调用。
  */

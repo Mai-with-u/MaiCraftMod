@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.game.serverlink.ReceivedConfirmations;
 import org.maiwithu.maicraft.game.serverlink.ServerLinkSession;
 
 /**
- * 方块归属的读端：按区块向服务端 MaiCraft 问"这个区块里哪些格是谁放的"，问到的整块记下来。
+ * 方块归属的读取接口：按区块向服务端 MaiCraft 问"这个区块里哪些格是谁放的"，问到的整块记下来。
  *
  * <p>角色走到哪，就先把周围几个区块问好；任务或寻路问到还没问过的区块，记下要问，下一刻补问。
  * 一个区块问过了才算"知道"：问过的格子没有记录就是没人放的；还没问过就说不知道，

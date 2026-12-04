@@ -155,7 +155,7 @@ public final class CompatRegistry {
             decide(mod, skip.get());
             return;
         }
-        // 创建与交接可能抛 LinkageError（读写端一碰模组类就对不上），也一并当作这一行出错，不让它炸掉启动。
+        // 创建与交接可能抛 LinkageError（读写实现一碰模组类就对不上），也一并当作这一行出错，不让它炸掉启动。
         // 槽集合由槽字段自举：每个槽都在这里撤，没有哪个槽能漏在回滚外面。
         int[] before = allSlots.stream().mapToInt(Slot::size).toArray();
         CompatModule module;
@@ -422,7 +422,7 @@ public final class CompatRegistry {
 
     /**
      * 进世界时建联动模组的物品来源，拿到物品的引擎把它们排在自带来源之后。
-     * 停用了的模组不建；建的时候出错（模组接口对不上、读写端自己出错）只少这一个来源，写一行日志说明。
+     * 停用了的模组不建；建的时候出错（模组接口对不上、读写实现自己出错）只少这一个来源，写一行日志说明。
      *
      * @param services 这个世界里的玩家行为；不用它的来源不会碰它
      */

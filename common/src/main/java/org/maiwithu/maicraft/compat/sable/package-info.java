@@ -10,6 +10,6 @@
  * 车与船（GroundPilot）、用逐字打字遥控器或舵轮这类控制件开载具（TypewriterDriver），上下结构与船上走的步子（DeckLeg）共用；
  * 落点挑选、受力换算、蜂蜜胶补胶这些纯函数算在起飞与组装之前。其余创建登记、操控、开关细节都是包内私件，只指向入口。
  *
- * <p>读写接口只用 Minecraft 与 Java 的类型描述要读什么、点什么；直接调用 Sable 类的读写端在 NeoForge 模块里。
+ * <p>读写接口只用 Minecraft 与 Java 的类型描述要读什么、点什么；直接调用 Sable 类的读写实现在 NeoForge 模块里。
  */
 package org.maiwithu.maicraft.compat.sable;

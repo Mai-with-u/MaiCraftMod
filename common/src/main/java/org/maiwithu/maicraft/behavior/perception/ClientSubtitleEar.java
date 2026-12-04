@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.game.SubtitleFeed;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 字幕观察的读端：把游戏接口层记下的原版字幕声音转成感知的声音事件。
+ * 字幕观察的读取接口：把游戏接口层记下的原版字幕声音转成感知的声音事件。
  *
  * <p>只传字幕文字与大致来源，来源位置仅用于换算方位与远近，观察视图不对外报坐标；
  * 保留窗口内的事件整批给出，由场景统一整理。

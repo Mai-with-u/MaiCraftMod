@@ -46,7 +46,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.maiwithu.maicraft.compat.create.CreateTools;
 
 /**
- * 读机械动力手持工具的读写端：能不能用扳手拆看方块是不是 Create 的可调方块；
+ * 读机械动力手持工具的读写实现：能不能用扳手拆看方块是不是 Create 的可调方块；
  * 砂纸配方从当前世界的配方管理器里按 Create 的砂纸打磨类型取，原料取配方唯一那一格能放的全部物品；
  * 铺轨读轨道物品记着的起点与两头轨道方块实体里的连接；工具箱读 Create 自己记着的附近工具箱，
  * 强力胶、工具箱挂格与遥控器按键均经双端派发器执行。只翻译，不判断。

@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
  *
  * <p>探索没有预设终点：不接受目标对象，只认 target 参数里的五种写法；钻洞（cave）交给钻洞任务，
  * 其余交给跑图。乘船、飞行这类
- * 载具归载具域，本能力以"暂不支持"如实说明，不做变通。需要的现场读端、走到、世界记忆
+ * 载具归载具域，本能力以"暂不支持"如实说明，不做变通。需要的现场读取接口、走到、世界记忆
  * 与事件出口都从构造函数传入，本能力不认任何具体的服务实现。
  */
 public final class ExploreAbility implements AbilityModule {
@@ -66,7 +66,7 @@ public final class ExploreAbility implements AbilityModule {
     /** 钻洞走过的地方：几次钻洞之间留着，再钻一次不重走；换维度自己清空。 */
     private final WalkedArea walked = new WalkedArea();
 
-    /** 生产用：读端在这里接上真实客户端与扫描服务，能力包内可见的实现类不出包。 */
+    /** 生产用：读取接口在这里接上真实客户端与扫描服务，能力包内可见的实现类不出包。 */
     public static ExploreAbility live(Supplier<PlayerContext> context, BlockScanService scans,
             WalkTo walks, WorldMemory memory, TaskEventSink events,
             Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround) {

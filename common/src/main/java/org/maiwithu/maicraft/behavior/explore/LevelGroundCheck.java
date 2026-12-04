@@ -16,7 +16,7 @@ public final class LevelGroundCheck {
 
     /**
      * 脚下这一格算不算站上了平台：脚下踩得住，且东西南北四邻至少三格也在同一高度踩得住。
-     * 各方向的支撑事实由现场读端按"那一格的下面同高且稳固"给出。
+     * 各方向的支撑事实由现场读取接口按"那一格的下面同高且稳固"给出。
      */
     public static boolean holds(boolean feetSupported, boolean northSupported, boolean eastSupported,
             boolean southSupported, boolean westSupported) {

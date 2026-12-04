@@ -955,7 +955,7 @@ class RecipeSourceTest {
         backpack.add("minecraft:magenta_wool", 1);
         WorldMemory memory = memory();
         memory.rememberWorkstationUsed(TABLE_AT, "minecraft:crafting_table", NOW);
-        // 染床配方排在读端给出的第一位，排序要能把直配翻到前面。
+        // 染床配方排在读取接口给出的第一位，排序要能把直配翻到前面。
         SourceQuote quote = source(memory, wanted -> List.of(dye, direct), new CapturingNeeds())
                 .quote(new ItemRequest(WantedItem.ofItem("minecraft:magenta_bed"), 1, "睡觉"), CONTEXT);
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, quote);

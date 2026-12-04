@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 读、改机械动力方块上设置框的模组读写接口：过滤格（放了什么、限多少件）与滚轮数值、选项（转速、阈值、
  * 计时、工作方式）。改数值与选项发的是 Create 设置界面关上时发的那一包；
- * 过滤格没有这一包，要角色手持东西真去点那一格。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
+ * 过滤格没有这一包，要角色手持东西真去点那一格。只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里。
  */
 public interface CreateValues {
 

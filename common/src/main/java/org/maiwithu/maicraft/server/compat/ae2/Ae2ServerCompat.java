@@ -30,7 +30,7 @@ public final class Ae2ServerCompat extends ServerCompatModule {
     private final Ae2NetworkServerExtras networkExtras;
     private final Ae2DeviceServerReads.Reader deviceReads;
 
-    /** 没有扩展网络明细与单格设备读端时：只答基础网络摘要，ae2.device 回答未找到。 */
+    /** 没有扩展网络明细与单格设备读取接口时：只答基础网络摘要，ae2.device 回答未找到。 */
     public Ae2ServerCompat(Ae2GridReads reads) {
         this(reads, Ae2NetworkServerExtras.NONE, Ae2DeviceServerReads.Reader.NONE);
     }

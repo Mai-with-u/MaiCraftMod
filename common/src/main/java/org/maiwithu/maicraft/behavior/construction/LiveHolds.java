@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 
 /**
- * 备手的生产实现：要放的方块已经在主手就直接用；在身上就经换手读端分刻换到主手（像真人先搬进快捷栏再选中）；
+ * 备手的生产实现：要放的方块已经在主手就直接用；在身上就经换手读取接口分刻换到主手（像真人先搬进快捷栏再选中）；
  * 身上没有就如实说没有，缺的去拿是备料阶段的事。
  */
 public final class LiveHolds implements ConstructionApi.HoldsItem {

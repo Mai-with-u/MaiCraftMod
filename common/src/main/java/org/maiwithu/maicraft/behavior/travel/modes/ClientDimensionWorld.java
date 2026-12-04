@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.EndExitPortal;
 
 /**
- * 跨维度现场的生产读端：每刻从角色上下文读维度与脚下，找门交给找活门，
+ * 跨维度现场的生产读取实现：每刻从角色上下文读维度与脚下，找门交给找活门，
  * 扫黑曜石与末地门框架交给方块扫描服务，出口门按出口门那一份游戏事实读；只读不写，
  * 只有终末之诗交给游戏接口层关掉。
  * 启动时建一份交给跨维度任务；替身测试不经过它。

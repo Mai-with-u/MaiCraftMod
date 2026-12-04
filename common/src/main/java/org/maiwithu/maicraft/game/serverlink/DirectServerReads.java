@@ -69,7 +69,7 @@ public final class DirectServerReads implements ServerReads {
     }
 
     @Override public Optional<UUID> ask(String operationId, JsonObject arguments) {
-        // 先核对操作是否开放，未开放时直接返回空，避免白跑服务端读端。
+        // 先核对操作是否开放，未开放时直接返回空，避免白跑服务端读取实现。
         if (!available(operationId)) return Optional.empty();
         UUID requestId = UUID.randomUUID();
         JsonObject requestCopy = arguments == null ? new JsonObject() : arguments.deepCopy();

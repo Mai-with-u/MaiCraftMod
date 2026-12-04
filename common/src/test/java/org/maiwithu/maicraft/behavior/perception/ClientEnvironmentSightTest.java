@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 /**
- * 环境观察读端的状态换算：时间说法与天气词都从数值换出来，不构造世界对象。
+ * 环境观察读取接口的状态换算：时间说法与天气词都从数值换出来，不构造世界对象。
  */
 class ClientEnvironmentSightTest {
 

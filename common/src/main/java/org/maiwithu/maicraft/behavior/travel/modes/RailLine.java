@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.properties.RailShape;
  */
 public final class RailLine {
 
-    /** 一格方块状态的读端：没加载的格没有证据，给空。 */
+    /** 一格方块状态的读取接口：没加载的格没有证据，给空。 */
     public interface ReadsCells {
         Optional<BlockState> stateAt(BlockPos cell);
     }

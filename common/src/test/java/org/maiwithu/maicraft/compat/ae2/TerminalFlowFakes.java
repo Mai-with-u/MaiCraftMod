@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 终端界面会话各段离线测试共用的替身：一份能像原版那样点格子与快速移动的界面、
- * 一份可配置网络读数的 ME 终端读写端、到跟前的办法与每刻的角色。
+ * 一份可配置网络读数的 ME 终端读写实现、到跟前的办法与每刻的角色。
  */
 final class TerminalFlowFakes {
 
@@ -260,7 +260,7 @@ final class TerminalFlowFakes {
         }
     }
 
-    /** 可配置网络读数的 ME 终端读写端：连没连上、存货、没连上的原因、自己下的作业都在测试手里。 */
+    /** 可配置网络读数的 ME 终端读写实现：连没连上、存货、没连上的原因、自己下的作业都在测试手里。 */
     static final class Reads implements Ae2TerminalMenu {
 
         /** 网络读数：null 演还没同步过来。 */
@@ -286,7 +286,7 @@ final class TerminalFlowFakes {
             return pageMenu != null ? pageMenu : terminal;
         }
 
-        /** 让读写端认替身界面的那一份原界面：界面会话与读数对着同一个对象。 */
+        /** 让读写实现认替身界面的那一份原界面：界面会话与读数对着同一个对象。 */
         void sharePage(AbstractContainerMenu raw) {
             this.pageMenu = raw;
         }

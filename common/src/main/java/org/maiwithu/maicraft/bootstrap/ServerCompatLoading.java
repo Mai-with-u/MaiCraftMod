@@ -32,7 +32,7 @@ final class ServerCompatLoading {
     private static String check(SupportedMod<ServerCompatModule> mod, LoaderEnvironment loader,
             ServerCompatRegistry registry) {
         Optional<String> skip = mod.skipReason(loader);
-        // 创建与交接可能抛 LinkageError（读写端一碰模组类就对不上），也一并当作这一行出错，不让它炸掉服务器启动。
+        // 创建与交接可能抛 LinkageError（读写实现一碰模组类就对不上），也一并当作这一行出错，不让它炸掉服务器启动。
         String conclusion;
         if (skip.isPresent()) {
             conclusion = skip.get();

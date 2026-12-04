@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.behavior.combat.WeaponCarriedReader;
 import org.maiwithu.maicraft.behavior.combat.WeaponChoice;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-/** 读客户端：身上的近战武器按随身物品读端认；剑、斧按注册表与标签找，武器分和打不打得过用的是同一个分。 */
+/** 读客户端：身上的近战武器按随身物品读取接口认；剑、斧按注册表与标签找，武器分和打不打得过用的是同一个分。 */
 public final class LiveMeleeWeapons implements ReadsMeleeWeapons {
 
     @Override public boolean carryingMelee(TickContext context) {

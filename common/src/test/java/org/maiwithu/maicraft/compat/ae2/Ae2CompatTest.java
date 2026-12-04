@@ -31,7 +31,7 @@ import org.maiwithu.maicraft.compat.ae2.machine.Ae2SkyChestLayout;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 
-/** AE2 的联动入口：装了且版本在范围内才登记；碰读写端的每一下都经联动入口，对不上就整个停用。 */
+/** AE2 的联动入口：装了且版本在范围内才登记；碰读写实现的每一下都经联动入口，对不上就整个停用。 */
 class Ae2CompatTest {
 
     private static final Ae2Terminals.Terminal WALL_TERMINAL = new Ae2Terminals.Terminal(

@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 场景刷新的顺序与策略：替身读端按脚本回答，钉住十几步看的顺序一字不动、没自身基准不整理、
- * 目标推进中到期的编号还留着（东西不在了照常失效）、洞口扫完一圈才换、设施读端每刻拿到的是当刻上下文。
+ * 场景刷新的顺序与策略：替身读取接口按脚本回答，钉住十几步看的顺序一字不动、没自身基准不整理、
+ * 目标推进中到期的编号还留着（东西不在了照常失效）、洞口扫完一圈才换、设施读取接口每刻拿到的是当刻上下文。
  */
 class SceneRefresherTest {
 
@@ -52,7 +52,7 @@ class SceneRefresherTest {
         };
     }
 
-    /** 自身读端替身：第几步被问到记进轨迹，回答按测试摆。 */
+    /** 自身读取接口替身：第几步被问到记进轨迹，回答按测试摆。 */
     private final class ScriptedSelfSight implements SelfSight {
         private Facts answer;
 
@@ -71,7 +71,7 @@ class SceneRefresherTest {
         }
     }
 
-    /** 实体读端替身：每次刷新按脚本给一批实体，默认没有。 */
+    /** 实体读取接口替身：每次刷新按脚本给一批实体，默认没有。 */
     private final class ScriptedEntitySight implements EntitySight {
         private final List<List<Observation>> script = new ArrayList<>();
 
@@ -83,7 +83,7 @@ class SceneRefresherTest {
         }
     }
 
-    /** 设施读端替身：读的时候把感知入口给的当刻现场一并记下。 */
+    /** 设施读取接口替身：读的时候把感知入口给的当刻现场一并记下。 */
     private final class ScriptedFacilitySight implements NearbyBlocksSight {
         Supplier<PlayerContext> observingSource;
         final List<PlayerContext> seenAtRead = new ArrayList<>();
@@ -107,7 +107,7 @@ class SceneRefresherTest {
         }
     }
 
-    /** 洞口读端替身：按脚本逐刻回答，没扫完一圈给空。 */
+    /** 洞口读取接口替身：按脚本逐刻回答，没扫完一圈给空。 */
     private final class ScriptedOpeningSight extends ClientCaveOpeningSight {
         private final List<Optional<List<CaveOpenings.Opening>>> script = new ArrayList<>();
 
@@ -155,7 +155,7 @@ class SceneRefresherTest {
         SceneRefresher refresher = new SceneRefresher(scene, new FacilityKinds(FakeBlockTags.vanilla()),
                 selfSight, environmentSight, entitySight, facilitySight, subtitleEar,
                 gridViews(), openingSight, campPitSight, rareSightings, List.of());
-        // 设施读端的当刻现场接在感知入口上，和启动侧接上读端的方式一样。
+        // 设施读取接口的当刻现场接在感知入口上，和启动侧接上读取接口的方式一样。
         facilitySight.observingSource = refresher::observingContext;
         return refresher;
     }

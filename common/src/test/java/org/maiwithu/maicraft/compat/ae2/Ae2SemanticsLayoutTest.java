@@ -206,7 +206,7 @@ class Ae2SemanticsLayoutTest {
         assertTrue(compat.returnToParentMenu());
         assertEquals(10, sent.size());
 
-        // 读写端抛 LinkageError 时联动入口收住并停用整个 AE2 模块。
+        // 读写实现抛 LinkageError 时联动入口收住并停用整个 AE2 模块。
         Ae2MenuSlots broken = new Ae2MenuSlots() {
             @Override public boolean isAe2MenuOpen() { throw new NoSuchMethodError("AEBaseMenu.getSlots"); }
             @Override public List<Integer> slotsOf(String semanticId) { return List.of(); }

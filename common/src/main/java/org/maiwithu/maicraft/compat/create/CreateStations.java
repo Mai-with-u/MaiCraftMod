@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 /**
  * 读机械动力"看得见的东西"的模组读写接口：置物台台面上放着什么、工作盆里装着什么、传送带上在送什么、
  * 库存请求器上次读到的现货、机械手手里拿着什么与是"使用"还是"击打"。这些都是 Create 呈现给玩家可见的现场，不算透视。
- * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateStations {
 

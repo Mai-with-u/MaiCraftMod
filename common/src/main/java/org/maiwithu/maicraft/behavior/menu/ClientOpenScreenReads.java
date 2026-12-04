@@ -20,8 +20,8 @@ import org.maiwithu.maicraft.game.menu.ScreenOpening;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 看角色此刻开着的界面的读端：界面种类按菜单类型认，两侧怎么分交给认得出的界面（原版加联动模组的证明），
- * 容器那一侧读界面内容读端；眼前是哪个界面、谁开的、同步到没有，看游戏接口层的界面打开记录。只读，不点、不关。
+ * 看角色此刻开着的界面的读取接口：界面种类按菜单类型认，两侧怎么分交给认得出的界面（原版加联动模组的证明），
+ * 容器那一侧读界面内容读取接口；眼前是哪个界面、谁开的、同步到没有，看游戏接口层的界面打开记录。只读，不点、不关。
  *
  * <p>认不出两侧的界面不列格子，不照着普通箱子的样子猜；刚打开、服务端的格子还没到时也不列，
  * 写明是还没同步，免得把没同步的箱子说成空的。
@@ -68,7 +68,7 @@ public final class ClientOpenScreenReads implements ReadsOpenScreen {
                     : "认不出这种界面两侧怎么分，不列里面的东西";
             return Optional.of(new OpenScreen(kind, menuType, title, unsupported.reason(), null, unread, cursor, openedBy));
         }
-        // 同步从界面出现那一刻起算；说不清哪一刻开的版本号记的是 -1，界面内容读端看到版本"变过"就给读数。
+        // 同步从界面出现那一刻起算；说不清哪一刻开的版本号记的是 -1，界面内容读取接口看到版本"变过"就给读数。
         Optional<MenuContent.Reading> reading = ClientMenuContent.openedAt(contexts, layouts, opening).current();
         if (reading.isEmpty()) {
             return Optional.of(new OpenScreen(kind, menuType, title, null, null,

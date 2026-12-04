@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeReads;
 
 /**
- * 高级 AE（AdvancedAE）双端读写端（NeoForge）：
+ * 高级 AE（AdvancedAE）双端读写实现（NeoForge）：
  * 零反射直接读取反应仓方块实体（工作态、供电态、双流体槽与输入输出物品槽）、
  * 按 AE2 公开槽位语义表读取当前菜单槽位、读取反应仓主菜单与输出方向子菜单状态，
  * 并将发包/直调动作委托给 {@link AdvancedAeMenuActions}。

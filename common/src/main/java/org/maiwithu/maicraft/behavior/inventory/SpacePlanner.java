@@ -165,7 +165,7 @@ final class SpacePlanner {
     }
 
     // 模拟合并的执行，数能省出几格：每次挑最小的一堆，并进装得下它的最大一堆；并不动了就停。
-    // 模拟按同一种物品算（执行读端还比对物品组件，组件不同的散堆并不了，实际会比这里少并）。
+    // 模拟按同一种物品算（执行读取实现还比对物品组件，组件不同的散堆并不了，实际会比这里少并）。
     private static int achievableMerges(List<Integer> counts, int maxStackSize) {
         List<Integer> piles = new ArrayList<>(counts);
         int saved = 0;

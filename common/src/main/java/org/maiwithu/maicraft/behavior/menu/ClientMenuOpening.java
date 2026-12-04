@@ -29,9 +29,9 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 打开一只容器的生产实现：走到够得着的地方 → 右键点开（界面编号变了才算点开）→
- * 认领点开的那一份界面，新建读端绑上它 → 等内容同步完。
+ * 认领点开的那一份界面，新建读取接口绑上它 → 等内容同步完。
  *
- * <p>读端每次点开都新建：读端只在第一次读时绑一次界面，复用上一次的会一直读旧的那份。
+ * <p>读取接口每次点开都新建：读取接口只在第一次读时绑一次界面，复用上一次的会一直读旧的那份。
  * 点不开（锁着、盖子被压住、坐着猫、被服务器拒绝）如实按游戏拒绝失败；界面认不出两侧怎么分
  * 就一格都不点，按不支持失败；内容一直没同步完按卡住失败。失败时已经点开的界面请游戏关上。
  *
@@ -96,7 +96,7 @@ public final class ClientMenuOpening implements MenuOpening {
     /**
      * 打开方块上一个部件的界面（例如挂在线缆上的 ME 终端）：靠近按部件框判够不够得着、看不看得见，右键也只点框里。
      *
-     * @param part 部件框，世界坐标；读写端按模组的模型给出。为 null 时就是整格方块
+     * @param part 部件框，世界坐标；读写实现按模组的模型给出。为 null 时就是整格方块
      */
     public ClientMenuOpening(BlockPos at, AABB part, Permissions permissions, MenuLayouts layouts,
             BringsPlayerClose close, Interactions interactions, Supplier<PlayerContext> contexts) {

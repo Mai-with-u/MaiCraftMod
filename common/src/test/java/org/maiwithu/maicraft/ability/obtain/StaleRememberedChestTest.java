@@ -89,8 +89,8 @@ class StaleRememberedChestTest {
     }
 
     /**
-     * 找容器读端替身，记忆那一半与生产同一套现场核对（StandingContainers）：
-     * 现场对不上的记忆不再成为候选，这正是生产端找容器读端的并法。
+     * 找容器读取接口替身，记忆那一半与生产同一套现场核对（StandingContainers）：
+     * 现场对不上的记忆不再成为候选，这正是生产端找容器读取接口的并法。
      */
     private SpotsContainers spots(WorldMemory memory, Map<WorldPosition, String> loaded) {
         StandingContainers standing = new StandingContainers(memory, cellsAt(loaded), "minecraft:chest"::equals);

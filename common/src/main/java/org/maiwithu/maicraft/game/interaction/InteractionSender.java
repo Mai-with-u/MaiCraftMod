@@ -123,7 +123,7 @@ public interface InteractionSender extends BoundaryLifecycle {
     /**
      * 从床上起来：给服务器发"离开床"，起身是几刻的游戏结算（服务器把人传回床边）。
      * 确认条件核对"已经不在睡"；服务器本来就要叫醒所有睡着的人时（跳夜、床被拆），
-     * 人已经不在睡，确认即刻成立。不接这个入口的读写端按不支持原样抛出。
+     * 人已经不在睡，确认即刻成立。不接这个入口的读写实现按不支持原样抛出。
      */
     default PendingInteraction wakeFromBed(
             PlayerContext context,

@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 
 /**
  * 寻死出路的生产实现：读这个世界的死亡不掉落规则与角色此刻的游戏模式。
- * 规则读端和 observe(self) 共用一份、每刻读着，走投无路要提的那一刻就有现成的值，不会碰上"还在读"。
+ * 规则读取接口和 observe(self) 共用一份、每刻读着，走投无路要提的那一刻就有现成的值，不会碰上"还在读"。
  */
 public final class LiveSuicideWayOut implements SuicideWayOut {
 

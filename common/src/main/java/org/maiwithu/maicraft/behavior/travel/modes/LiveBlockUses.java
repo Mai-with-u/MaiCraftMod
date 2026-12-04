@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 用一格方块的生产读端：包住交互动作入口的右键一格，和朝一格扔主手里的东西。
+ * 用一格方块的生产读取实现：包住交互动作入口的右键一格，和朝一格扔主手里的东西。
  * 启动时建一份交给跨维度任务；替身测试不经过它。
  */
 public final class LiveBlockUses implements UsesBlocks {

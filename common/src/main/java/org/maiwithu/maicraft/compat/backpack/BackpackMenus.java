@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * 精妙背包的界面与随身栏位读写接口：扫出身上全部栏位的背包、认点开的背包界面、读主存储、发打开请求。
  * 只用 Minecraft 与 Java 的类型描述，不出现模组的类；真正看模组菜单、发模组打开请求的
- * 读写端在 NeoForge 模块里，测试用替身。
+ * 读写实现在 NeoForge 模块里，测试用替身。
  */
 public interface BackpackMenus {
 

@@ -66,7 +66,7 @@ public final class SuicideModule implements AbilityModule {
     private final DeathCommands commands;
 
     /**
-     * @param worlds 按这次目标的许可建看地形的读端（放火、倒岩浆按许可过放方块的检查）
+     * @param worlds 按这次目标的许可建看地形的读取接口（放火、倒岩浆按许可过放方块的检查）
      */
     SuicideModule(SuicidePlayer player, Function<Permissions, SuicideWorld> worlds, SuicideMoves moves,
             GearChanges gear) {

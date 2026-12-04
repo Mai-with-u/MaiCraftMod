@@ -6,7 +6,7 @@ import net.minecraft.world.level.block.entity.SignBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** 告示牌编辑界面的读端：行缓冲、正反面与方块实体从界面里读出来。 */
+/** 告示牌编辑界面的读取接口：行缓冲、正反面与方块实体从界面里读出来。 */
 @Mixin(AbstractSignEditScreen.class)
 public interface AbstractSignEditScreenAccessor {
 

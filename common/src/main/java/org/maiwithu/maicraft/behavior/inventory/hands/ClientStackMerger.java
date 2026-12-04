@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 合并接口的读端：在背包界面里把同一种物品散在两格的东西并成一堆，腾出一格。
+ * 合并接口的读取实现：在背包界面里把同一种物品散在两格的东西并成一堆，腾出一格。
  *
  * <p>一个动作并一对：把数量小的那堆拿起（整份到光标上），点在还有余量的那堆上并进去，
  * 每下点击都等游戏确认（光标拿到的、源格空了的）才走下一步，并完把界面关上。

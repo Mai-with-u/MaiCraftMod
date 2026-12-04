@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
 
 /**
- * 身上有什么的读端合集：副手、物品标签、角色位置、物品注册表与工具要求，
+ * 身上有什么的读取接口合集：副手、物品标签、角色位置、物品注册表与工具要求，
  * 都从当刻的角色与游戏的注册表里读。清点身上、按标签点名、挑工具都认这一份，
  * 同一条游戏事实不在这包之外再读一遍游戏。
  */

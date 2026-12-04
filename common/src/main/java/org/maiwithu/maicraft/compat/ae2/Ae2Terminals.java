@@ -13,7 +13,7 @@ import net.minecraft.world.phys.AABB;
 /**
  * 找 ME 终端的模组读写接口：角色周围哪一格的哪一面装着 ME 终端，终端面板占着方块里的哪一块。
  * ME 终端不是一整格方块，而是装在线缆方块某一面上的一块面板；同一格的另外几面可能还有别的部件或线缆芯，
- * 所以要点开它得点在面板上。只用 Minecraft 与 Java 的类型描述；真正看模组方块实体的读写端在 NeoForge 模块里，测试里用替身。
+ * 所以要点开它得点在面板上。只用 Minecraft 与 Java 的类型描述；真正看模组方块实体的读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface Ae2Terminals {
 

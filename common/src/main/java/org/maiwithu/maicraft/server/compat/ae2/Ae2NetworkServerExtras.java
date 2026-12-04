@@ -20,7 +20,7 @@ import net.minecraft.server.level.ServerLevel;
  */
 public interface Ae2NetworkServerExtras {
 
-    /** 没接扩展读写端时的空实现：不向 ae2.network 回答里追加扩展字段。 */
+    /** 没接扩展读写实现时的空实现：不向 ae2.network 回答里追加扩展字段。 */
     Ae2NetworkServerExtras NONE = (level, at) -> Optional.empty();
     /** ae2.network 中 stored_chemicals[] 最多列出的化学品条目数（按存量降序），另附 chemical_types 总种类数。 */
     int MAX_LISTED_CHEMICALS = 32;

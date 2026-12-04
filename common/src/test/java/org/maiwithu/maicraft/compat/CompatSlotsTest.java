@@ -177,7 +177,7 @@ class CompatSlotsTest {
 
     @Test
     void 读写时碰到接口对不上就收住_不往外抛() {
-        // 读写端经联动入口碰模组时对不上：包装那一层收住，汇总如实说读不到并带上在做什么。
+        // 读写实现经联动入口碰模组时对不上：包装那一层收住，汇总如实说读不到并带上在做什么。
         final class Fragile extends Contributing {
             @Override public void contribute(CompatRegistry registry) {
                 registry.networkReader(this, services -> new Kinetic() {

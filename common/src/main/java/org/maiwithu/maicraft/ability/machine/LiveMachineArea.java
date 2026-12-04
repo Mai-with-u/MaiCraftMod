@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 读一片范围格子的生产读端：以给定的格为中心读一个球形范围里的非空方块，
+ * 读一片范围格子的生产读取实现：以给定的格为中心读一个球形范围里的非空方块，
  * 一刻只花一小笔预算，没读完的下一刻接着读。同一轮扫描（维度、中心、半径都没变）接着上次的位置，
  * 范围变了从头再来；读的期间换了世界，如实报告这一轮作废。
  *

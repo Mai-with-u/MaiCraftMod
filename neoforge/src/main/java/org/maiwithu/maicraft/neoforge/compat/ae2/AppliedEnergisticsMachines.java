@@ -59,7 +59,7 @@ import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.ae2.machine.Ae2MachineReads;
 
 /**
- * AE2 工作方块与自动合成闭环的 NeoForge 读写端：
+ * AE2 工作方块与自动合成闭环的 NeoForge 读写实现：
  * 直接调用 AE2 公开接口与公开方块实体字段读取世界状态、部件包围盒、充能配方、带电物品电量与合成终端位置；
  * 菜单读数与专有网络发包委托给同包 {@link AppliedEnergisticsMachinesMenus}，全程零反射。
  */

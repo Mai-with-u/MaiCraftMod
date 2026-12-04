@@ -13,7 +13,7 @@ import net.minecraft.world.inventory.EnchantmentMenu;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 附魔事实的生产读端：从角色上下文读身上逐格与附魔台菜单此刻的样子。
+ * 附魔事实的生产读取实现：从角色上下文读身上逐格与附魔台菜单此刻的样子。
  *
  * <p>三档报价、随机种子与两格工作槽都读自原版 {@code EnchantmentMenu} 同步下来的公开读数，
  * 线索附魔的序号经注册表换算成 ID；这里只翻译现场，不算报价、不发点击。

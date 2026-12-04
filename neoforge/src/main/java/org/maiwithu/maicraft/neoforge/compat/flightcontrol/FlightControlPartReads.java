@@ -46,7 +46,7 @@ import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.compat.flightcontrol.StabilizerParts;
 
 /**
- * Flight Control 稳定器的读写端：物理结构的地块里挑出高度稳定器、智能姿态稳定器、线速度耦合器、飞控红石代理，
+ * Flight Control 稳定器的读写实现：物理结构的地块里挑出高度稳定器、智能姿态稳定器、线速度耦合器、飞控红石代理，
  * 读服务器同步下来的开关、动力、出力方式、模式、目标与当前高度、六个分方向最大目标速度；代理接了动作的物理面与
  * 内置无线红石频道各自读出监听频率。改设置发它们界面保存时发的包，P、D、捕获延迟与步进等原样带上。只翻译，不判断。
  */

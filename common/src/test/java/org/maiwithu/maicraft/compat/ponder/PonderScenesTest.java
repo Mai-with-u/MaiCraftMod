@@ -153,7 +153,7 @@ class PonderScenesTest {
     }
 
     /**
-     * 替身读写端：三个场景；每次播放 6 刻，第 1 刻一段旁白，第 3 刻过关键帧并出一段旁白，第 4 刻一个操作提示、
+     * 替身读写实现：三个场景；每次播放 6 刻，第 1 刻一段旁白，第 3 刻过关键帧并出一段旁白，第 4 刻一个操作提示、
      * 把一格换成石头并拆掉一格。
      */
     private static final class FakeReads implements PonderReads {

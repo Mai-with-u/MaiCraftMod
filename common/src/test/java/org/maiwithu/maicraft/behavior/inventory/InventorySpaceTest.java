@@ -75,7 +75,7 @@ class InventorySpaceTest {
         }
     }
 
-    /** 合并替身：并一对就把那种散着的物品拿掉一格，变化照真读端的样子记一笔。 */
+    /** 合并替身：并一对就把那种散着的物品拿掉一格，变化照真读取接口的样子记一笔。 */
     private static final class FakeMerger implements StackMerger {
         final List<String> merged = new ArrayList<>();
         private final FakeBackpack backpack;

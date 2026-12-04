@@ -39,12 +39,12 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-/** 车万女仆联动测试的替身：读写端、聊天栏、玩家服务与一只不在世界里的"女仆"。 */
+/** 车万女仆联动测试的替身：读写实现、聊天栏、玩家服务与一只不在世界里的"女仆"。 */
 final class MaidFakes {
 
     private MaidFakes() {}
 
-    /** 一只女仆的状态，测试按需改字段再交给读端。 */
+    /** 一只女仆的状态，测试按需改字段再交给读取接口。 */
     static MaidState maid(int id, String name, List<MaidState.Bubble> bubbles) {
         return new MaidState(id, name, "geckolib:winefox", "酒狐", "touhou_little_maid:idle", "空闲",
                 MaidState.Shift.DAY, MaidState.ShiftNow.WORK, false, BlockPos.ZERO, 12, true, true, 70, 10,
@@ -67,7 +67,7 @@ final class MaidFakes {
                 s.begging(), s.invulnerable(), s.backpackId(), s.bubbles());
     }
 
-    /** 读端替身：女仆状态、眼前的对话框、工作列表、日程点确认屏都由测试摆。 */
+    /** 读取接口替身：女仆状态、眼前的对话框、工作列表、日程点确认屏都由测试摆。 */
     static final class Reads implements MaidReads {
         final Map<Integer, MaidState> states = new HashMap<>();
         final Map<Integer, Component> tombstones = new HashMap<>();
@@ -157,7 +157,7 @@ final class MaidFakes {
         return new int[GomokuState.SIZE][GomokuState.SIZE];
     }
 
-    /** 写端替身：开框、打字、回车照真人的效果改读端；回车时的反应由测试摆。 */
+    /** 写端替身：开框、打字、回车照真人的效果改读取接口；回车时的反应由测试摆。 */
     static final class Actions implements MaidActions {
         final Reads reads;
         /** 发了开框的包，对话框弹不弹出来。 */

@@ -17,12 +17,12 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * AE2 手持工具、便携存储元件、石英扳手、陨石罗盘与内置手册的模组读写接口。
- * 全部只用 Minecraft 与 Java 类型描述，由 NeoForge 读写端直接调用 AE2 公开接口实现，
+ * 全部只用 Minecraft 与 Java 类型描述，由 NeoForge 读写实现直接调用 AE2 公开接口实现，
  * 离线单元测试可直接用替身替换。
  */
 public interface Ae2ToolReads {
 
-    /** 未接入 NeoForge 读写端时的空实现：所有读数返回空、动作返回未发出。 */
+    /** 未接入 NeoForge 读写实现时的空实现：所有读数返回空、动作返回未发出。 */
     Ae2ToolReads NONE = new Ae2ToolReads() {};
 
     /** 这块方块能不能用石英扳手或网络工具潜行右键整块拆解（显式排除陨石箱子）。 */

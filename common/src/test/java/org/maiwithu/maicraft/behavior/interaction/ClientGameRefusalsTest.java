@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 
 /**
- * 游戏拒绝读端的聊天过滤测试：成就与进度达成播报、玩家进出与死亡播报不属于拒绝交互，
+ * 游戏拒绝读取接口的聊天过滤测试：成就与进度达成播报、玩家进出与死亡播报不属于拒绝交互，
  * 真正的模组或插件拒绝提示照常保留。
  */
 class ClientGameRefusalsTest {

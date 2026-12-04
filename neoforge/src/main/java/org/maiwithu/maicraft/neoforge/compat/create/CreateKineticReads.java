@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.compat.create.CreateKinetics;
 
 /**
- * 读机械动力动力方块的读写端：方块实体给转速、网络编号与过载，应力网的容量、当前应力与成员数
+ * 读机械动力动力方块的读写实现：方块实体给转速、网络编号与过载，应力网的容量、当前应力与成员数
  * 从方块实体同步数据里读（Create 没有公开这三项的取值方法，但它们就写在同步标签里）；
  * 方块自己回答哪几面接轴、要多快才干活，应力表回答每转吃多少、给多少。只翻译，不判断。
  */

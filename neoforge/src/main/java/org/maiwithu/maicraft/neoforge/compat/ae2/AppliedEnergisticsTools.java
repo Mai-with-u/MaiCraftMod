@@ -77,7 +77,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.maiwithu.maicraft.compat.ae2.tool.Ae2ToolReads;
 
 /**
- * AE2 手持工具、便携存储元件、石英扳手、陨石罗盘与指南资源的 NeoForge 读写端：
+ * AE2 手持工具、便携存储元件、石英扳手、陨石罗盘与指南资源的 NeoForge 读写实现：
  * 全部直接调用 AE2 19.2.17 公开接口与网络包，只翻译不判断，严禁使用反射。
  */
 public final class AppliedEnergisticsTools implements Ae2ToolReads {

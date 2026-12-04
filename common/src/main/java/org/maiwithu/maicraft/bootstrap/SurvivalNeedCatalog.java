@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.interrupt.DeathDecisionHost;
 
 /**
- * 生存需求清单：控制循环按急迫程度登记的生存需求，每项需求的读端与动手部件在这里拼好。
+ * 生存需求清单：控制循环按急迫程度登记的生存需求，每项需求的读取接口与动手部件在这里拼好。
  * 新增一项生存需求在清单里加一行，不做类路径扫描。
  */
 final class SurvivalNeedCatalog {
@@ -54,7 +54,7 @@ final class SurvivalNeedCatalog {
 
     /**
      * 控制循环的生存需求清单：按急迫程度登记，必须立刻处理的先登记，同样急时先插进来。
-     * 出手、自卫与处境读端按组传入（{@link SurvivalHands}、{@link SurvivalBattle}、{@link SurvivalReads}），
+     * 出手、自卫与处境读取接口按组传入（{@link SurvivalHands}、{@link SurvivalBattle}、{@link SurvivalReads}），
      * 吃随身食物的搬运、落地防护与各项只会用一次的接口单独传。
      * 夜晚的"今晚有没有床"与夜间休息由睡觉能力进世界时接上桥，接上前按弄不到床对待。
      * 太暗只在两个动作之间插（LATER）：走到暗处、包里有火把，就在眼前顺手插一支火把。

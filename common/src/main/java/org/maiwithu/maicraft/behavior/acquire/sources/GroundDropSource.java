@@ -50,7 +50,7 @@ public final class GroundDropSource implements ItemSource {
     /** 不指定半径时默认在角色周围多大范围（格）里找看得见的地上掉落物。 */
     public static final int SEARCH_RADIUS_BLOCKS = 32;
 
-    /** 地面可见掉落物的读端接口：生产扫客户端世界并做视线检查，单元测试直接给候选表。 */
+    /** 地面可见掉落物的读取接口：生产扫客户端世界并做视线检查，单元测试直接给候选表。 */
     public interface ScansDrops {
 
         /** 半径内此刻看得见的地面掉落物，按离角色由近到远排列。 */
@@ -88,7 +88,7 @@ public final class GroundDropSource implements ItemSource {
         this.backpack = Objects.requireNonNull(backpack, "backpack");
     }
 
-    /** 生产读端：扫描渲染范围内未移除的非空掉落物实体，只保留半径内且通过角色视线遮挡检查的条目。 */
+    /** 生产读取实现：扫描渲染范围内未移除的非空掉落物实体，只保留半径内且通过角色视线遮挡检查的条目。 */
     public static ScansDrops clientScans(Supplier<PlayerContext> contexts) {
         Objects.requireNonNull(contexts, "contexts");
         return radiusBlocks -> {

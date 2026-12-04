@@ -9,7 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 服务端的联动入口：一个模组在服务端要读什么，经这里登记只读操作；碰模组读写端的每一下都包一层，
+ * 服务端的联动入口：一个模组在服务端要读什么，经这里登记只读操作；碰模组读写实现的每一下都包一层，
  * 装的模组和编译时用的版本不一样时（LinkageError）转成 ServerModApiMismatch、写日志，并停用这个模组的服务端联动。
  *
  * <p>和客户端的联动入口 compat.CompatModule 做的是同一件事。分层不许服务端依赖客户端联动的包，
@@ -56,7 +56,7 @@ public abstract class ServerCompatModule {
     }
 
     /**
-     * 经模组读写端做一次读。读写端里碰到 LinkageError 就停用并抛 ServerModApiMismatch；已经停用的直接抛。
+     * 经模组读写实现做一次读。读写实现里碰到 LinkageError 就停用并抛 ServerModApiMismatch；已经停用的直接抛。
      *
      * @param what 在做什么，例如"读 ME 网络摘要"；写进日志与异常
      * @param call 真正碰模组的那一下

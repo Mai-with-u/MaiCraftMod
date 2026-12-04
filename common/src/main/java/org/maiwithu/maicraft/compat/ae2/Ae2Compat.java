@@ -89,29 +89,29 @@ public final class Ae2Compat extends CompatModule {
      */
     private final SeenNetworkStock seen = new SeenNetworkStock();
 
-    /** 没有样板读写端时：认不出样板，样板供应器的界面也不认。 */
+    /** 没有样板读写实现时：认不出样板，样板供应器的界面也不认。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid) {
         this(terminals, menus, grid, Ae2Patterns.NONE);
     }
 
-    /** 没有转化配方读写端时：往水里扔料这条途径给不了。 */
+    /** 没有转化配方读写实现时：往水里扔料这条途径给不了。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid, Ae2Patterns patterns) {
         this(terminals, menus, grid, patterns, Ae2Transforms.NONE);
     }
 
-    /** 没有压印器读写端时：读不出压印器的输出槽。 */
+    /** 没有压印器读写实现时：读不出压印器的输出槽。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid, Ae2Patterns patterns,
             Ae2Transforms transforms) {
         this(terminals, menus, grid, patterns, transforms, Ae2Inscribers.NONE);
     }
 
-    /** 没有界面语义读写端时：压印器退回固定 8 槽判定，通用语义查槽与发包为空实现。 */
+    /** 没有界面语义读写实现时：压印器退回固定 8 槽判定，通用语义查槽与发包为空实现。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid, Ae2Patterns patterns,
             Ae2Transforms transforms, Ae2Inscribers inscribers) {
         this(terminals, menus, grid, patterns, transforms, inscribers, Ae2MenuSlots.NONE);
     }
 
-    /** 没有工作方块、线缆部件、手持工具与高级机制读写端时，默认回落各自空实现。 */
+    /** 没有工作方块、线缆部件、手持工具与高级机制读写实现时，默认回落各自空实现。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid, Ae2Patterns patterns,
             Ae2Transforms transforms, Ae2Inscribers inscribers, Ae2MenuSlots menuSlots) {
         this(terminals, menus, grid, patterns, transforms, inscribers, menuSlots,
@@ -285,7 +285,7 @@ public final class Ae2Compat extends CompatModule {
         return call("读压印器的四个工作格", () -> inscribers.slots(level, at));
     }
 
-    /** 读写端直接提供的附近压印器位置（供测试替身注入）；见 {@link Ae2Inscribers#near}。 */
+    /** 读写实现直接提供的附近压印器位置（供测试替身注入）；见 {@link Ae2Inscribers#near}。 */
     public List<BlockPos> inscribersNear(Level level, BlockPos center, int radius) {
         return call("找附近的压印器", () -> inscribers.near(level, center, radius));
     }

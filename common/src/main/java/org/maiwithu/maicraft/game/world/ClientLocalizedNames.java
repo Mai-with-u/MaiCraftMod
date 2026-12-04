@@ -24,7 +24,7 @@ public final class ClientLocalizedNames implements ReadsLocalizedNames {
 
     private ClientLocalizedNames() {}
 
-    /** 创建只读内置注册表的本地化名称读端。 */
+    /** 创建只读内置注册表的本地化名称读取接口。 */
     public static ClientLocalizedNames builtIn() {
         return new ClientLocalizedNames();
     }

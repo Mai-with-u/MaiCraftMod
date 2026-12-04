@@ -81,7 +81,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     protected final BringsPlayerClose approaches;
     private final UsesBeds usesBed;
     /**
-     * 动作栏的读端：原版拒绝入睡时把为什么写在这里。读到的带着还要显示几刻，
+     * 动作栏的读取接口：原版拒绝入睡时把为什么写在这里。读到的带着还要显示几刻，
      * 认得出是不是点床之后新冒出来的；没在显示时给 null。
      */
     private final Supplier<OverlayMessages.Shown> actionBar;
@@ -457,7 +457,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         return enteredSleep;
     }
 
-    /** 给子类用的找床读端：夜休收回自己放的床时要把它从记忆里忘掉。 */
+    /** 给子类用的找床读取接口：夜休收回自己放的床时要把它从记忆里忘掉。 */
     protected final BedScanner scanner() {
         return scanner;
     }

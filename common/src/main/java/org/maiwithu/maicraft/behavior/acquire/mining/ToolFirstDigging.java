@@ -274,7 +274,7 @@ public final class ToolFirstDigging implements DigsBlocks {
         }
     }
 
-    /** 生产现场读端：从客户端玩家、目标格方块状态与注册表读出现做工具要的事实。 */
+    /** 生产现场读取接口：从客户端玩家、目标格方块状态与注册表读出现做工具要的事实。 */
     private static final class LiveSite implements Site {
         private final LiveDigToolRule tools;
         private final ItemsToKeep kept;

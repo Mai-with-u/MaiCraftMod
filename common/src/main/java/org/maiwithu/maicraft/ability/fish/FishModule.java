@@ -69,7 +69,7 @@ public final class FishModule implements AbilityModule {
                       WalkTo walks, PicksUpDrops pickups, InventorySpace space, FishingHookFacts hooks,
                       Consumer<Map<String, Integer>> protectLoot) {
         this.context = Objects.requireNonNull(context, "context");
-        // 受保护的格暂无生产读端：钓位判断按"没有格子受保护"处理，保护判断接上后在清单里补一行。
+        // 受保护的格暂无生产读取实现：钓位判断按"没有格子受保护"处理，保护判断接上后在清单里补一行。
         this.services = new FishServices(obtain, toMainhand, walks, pickups, space, hooks,
                 FishServices.nothingProtected(), Objects.requireNonNull(protectLoot, "protectLoot"));
     }

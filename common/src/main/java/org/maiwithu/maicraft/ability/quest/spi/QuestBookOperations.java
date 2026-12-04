@@ -8,7 +8,7 @@ import java.util.Optional;
  * quest 能力只认这个接口；FTB 任务的联动入口实现它（读用知识检索那一层的任务书读取接口，发包用自己的动作接口）。
  *
  * <p>发送只发一次原生请求，不等结果：发出去之后任务书与背包变没变，由能力逐刻观察、如实结算，不补发。
- * 调用方在本刻有交互机会时才调发送；只用 Java 的类型，模组的类只出现在 NeoForge 模块的读写端。
+ * 调用方在本刻有交互机会时才调发送；只用 Java 的类型，模组的类只出现在 NeoForge 模块的读写实现。
  */
 public interface QuestBookOperations {
 

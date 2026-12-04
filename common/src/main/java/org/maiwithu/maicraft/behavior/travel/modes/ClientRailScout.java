@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 
 /**
- * 铁轨扫描的生产读端：四种铁轨一起登记进方块扫描服务，分刻推进；换世界时重新登记。
+ * 铁轨扫描的生产读取实现：四种铁轨一起登记进方块扫描服务，分刻推进；换世界时重新登记。
  * 与找门的扫描共用同一份方块扫描服务，不另起一套。
  */
 public final class ClientRailScout implements RailScout {

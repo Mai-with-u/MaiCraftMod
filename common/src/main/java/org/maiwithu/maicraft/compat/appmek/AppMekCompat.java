@@ -56,7 +56,7 @@ public final class AppMekCompat extends CompatModule {
     }
 
     /**
-     * 经模组读写端将指定化学品 ID 与数量包装成可发给界面的 {@link ItemStack}。
+     * 经模组读写实现将指定化学品 ID 与数量包装成可发给界面的 {@link ItemStack}。
      * 运行期碰到模组接口对不上时自动停用本联动、撤销外部键登记并返回空，避免连带打断 AE2 操作。
      */
     public Optional<ItemStack> wrapChemical(String chemicalId, long amount) {
@@ -69,12 +69,12 @@ public final class AppMekCompat extends CompatModule {
         }
     }
 
-    /** 经模组读写端免开窗读取便携化学品元件状态。 */
+    /** 经模组读写实现免开窗读取便携化学品元件状态。 */
     public Optional<AppMekReads.PortableChemicalCellSnapshot> readPortableChemicalCell(ItemStack stack) {
         return call("读取便携化学品元件状态", () -> reads.readPortableChemicalCell(stack));
     }
 
-    /** 经模组读写端判定打开的界面是否为便携化学品元件界面。 */
+    /** 经模组读写实现判定打开的界面是否为便携化学品元件界面。 */
     public boolean isPortableChemicalCellMenu(AbstractContainerMenu menu) {
         return call("核对便携化学品元件界面", () -> reads.isPortableChemicalCellMenu(menu));
     }

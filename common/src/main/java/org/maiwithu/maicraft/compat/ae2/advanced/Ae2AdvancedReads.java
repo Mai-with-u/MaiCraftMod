@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public interface Ae2AdvancedReads {
 
-    /** 没接读写端时的空实现：所有读数均返回空。 */
+    /** 没接读写实现时的空实现：所有读数均返回空。 */
     Ae2AdvancedReads NONE = new Ae2AdvancedReads() {
         @Override public Optional<QuantumCell> quantum(Level level, BlockPos at) { return Optional.empty(); }
         @Override public Optional<Long> entangledSingularityId(ItemStack stack) { return Optional.empty(); }

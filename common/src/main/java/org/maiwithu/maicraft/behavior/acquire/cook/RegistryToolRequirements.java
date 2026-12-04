@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 工具要求读端的注册表实现：挖掉一种方块需要什么工具、手上这件够不够格，
+ * 工具要求读取接口的注册表实现：挖掉一种方块需要什么工具、手上这件够不够格，
  * 都按游戏自己的规则从真实的方块与物品注册表读。
  *
  * <p>需要工具的方块按挖掘分组标签（可镐挖、可斧挖……）找到那一类工具（镐、斧……）。这一类每把都够格的

@@ -19,7 +19,7 @@ import net.minecraft.server.level.ServerLevel;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2GridReads;
 
 /**
- * 在服务端读 ME 网络的读写端：找到这一格上的网格节点（线缆格取中间的线缆、设备取任一面），
+ * 在服务端读 ME 网络的读写实现：找到这一格上的网格节点（线缆格取中间的线缆、设备取任一面），
  * 从它所在那张网的寻路、能量、存储、合成服务里读汇总。存储只数有几种、一共多少，不列是什么。只翻译，不判断。
  */
 public final class AppliedEnergisticsGridReads implements Ae2GridReads {

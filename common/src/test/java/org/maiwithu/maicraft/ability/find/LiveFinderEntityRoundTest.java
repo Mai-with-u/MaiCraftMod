@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 /**
  * 找实体的筛选：命中的收成、被挡住的线索、半径外的忽略、别人的带保护事实。
- * 观察直接从感知读端的实体观察来（与 observe 同一份），这里摆的是
+ * 观察直接从感知读取接口的实体观察来（与 observe 同一份），这里摆的是
  * "observe 列得出、find 却说没有"的反面——看得见的羊必须进命中。
  */
 class LiveFinderEntityRoundTest {

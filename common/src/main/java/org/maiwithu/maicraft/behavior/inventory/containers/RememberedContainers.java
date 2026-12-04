@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 
 /**
- * 已知容器读端：把世界记忆里记过的容器读成腾地方能用的候选。
+ * 已知容器读取实现：把世界记忆里记过的容器读成腾地方能用的候选。
  *
  * <p>每次挑候选时先经 {@link StandingContainers} 核对已加载区块的现场方块：
  * 若箱子已被敲掉变成空气或换成其他方块，当场从世界记忆里划掉并不再选作腾包目标；
@@ -54,7 +54,7 @@ public final class RememberedContainers implements KnownContainers {
         return new KnownContainer(describe(record), record.position(), blockTypeOf(record));
     }
 
-    // 容器的一句话说法与找容器读端一致：方块种类加坐标，例如"chest（120, 64, -8）"。
+    // 容器的一句话说法与找容器读取接口一致：方块种类加坐标，例如"chest（120, 64, -8）"。
     private static String describe(MemoryRecord record) {
         String blockType = blockTypeOf(record);
         String kind = blockType.substring(blockType.indexOf(':') + 1);

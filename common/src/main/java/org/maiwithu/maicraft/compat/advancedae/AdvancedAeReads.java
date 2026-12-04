@@ -31,7 +31,7 @@ public interface AdvancedAeReads {
     /** 反应仓升级卡槽位数。F 游戏事实。 */
     int UPGRADE_SLOT_COUNT = 4;
 
-    /** 无 NeoForge 读写端时的空实现：读不出任何状态，也不发包。 */
+    /** 无 NeoForge 读写实现时的空实现：读不出任何状态，也不发包。 */
     AdvancedAeReads NONE = new AdvancedAeReads() {
         @Override public Optional<ChamberView> chamberAt(Level level, BlockPos at) {
             return Optional.empty();

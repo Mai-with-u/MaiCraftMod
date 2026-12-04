@@ -78,14 +78,14 @@ public final class Ae2Advanced {
         return Map.copyOf(rules);
     }
 
-    /** 本组提供的物品来源列表：带客户端高级读端的奇点爆炸转化来源。 */
+    /** 本组提供的物品来源列表：带客户端高级读取接口的奇点爆炸转化来源。 */
     public static List<ItemSource> itemSources(Ae2AdvancedReads reads, PlayerServices services) {
         Objects.requireNonNull(reads, "reads");
         Objects.requireNonNull(services, "services");
         return List.of(new Ae2ExplosionTransformSource(reads, services));
     }
 
-    /** 仅传入玩家服务时的便捷重载（无客户端高级读端替身时默认使用 {@link Ae2AdvancedReads#NONE}）。 */
+    /** 仅传入玩家服务时的便捷重载（无客户端高级读取接口替身时默认使用 {@link Ae2AdvancedReads#NONE}）。 */
     public static List<ItemSource> itemSources(PlayerServices services) {
         return itemSources(Ae2AdvancedReads.NONE, services);
     }

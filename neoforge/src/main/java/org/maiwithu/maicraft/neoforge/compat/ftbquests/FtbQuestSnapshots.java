@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.compat.ftbquests.QuestBook;
 
 /**
  * FTB 任务书双端共享的快照翻译器：把 {@link BaseQuestFile} 与 {@link TeamData} 里的章节、条目、要求与奖励
- * 原样翻译为 {@link QuestBook.Chapter} 列表。仅依赖双端通用的 FTB 模型类，供客户端与服务端读端共用。
+ * 原样翻译为 {@link QuestBook.Chapter} 列表。仅依赖双端通用的 FTB 模型类，供客户端与服务端读取实现共用。
  */
 final class FtbQuestSnapshots {
 

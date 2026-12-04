@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.behavior.perception.SeenRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 采集目标的观察读端：观察编号最后看到的方位与种类，从感知的场景表与当前世界实体里查。
+ * 采集目标的观察读取接口：观察编号最后看到的方位与种类，从感知的场景表与当前世界实体里查。
  *
  * <p>编号已失效、场景还没建好都查不到，采集按"目标不在了"如实收场。
  * 实体编号先核对是不是展示框（是就改成打一下取出框里物品），再核对是不是真正的地上掉落物（{@code ItemEntity}），

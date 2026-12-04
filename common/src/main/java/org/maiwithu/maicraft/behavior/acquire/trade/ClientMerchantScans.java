@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 商人扫描的读端：把角色周围认得的村民逐只读一遍，只留下点开会有交易界面的那些。
+ * 商人扫描的读取接口：把角色周围认得的村民逐只读一遍，只留下点开会有交易界面的那些。
  *
  * <p>右键能不能开出交易界面是游戏事实：幼年村民、无业的村民和傻子（一生不干活的那个职业）
  * 都开不出界面，只有成年、有业的村民与流浪商人能交易。职业数据随实体同步到客户端，读得到。

@@ -386,7 +386,7 @@ class Ae2CraftPageSwapFlowTest {
         };
     }
 
-    /** 模拟真实 AE2 换页的终端读写端：支持从终端 -> craftamount -> craftconfirm -> 退回终端，以及缺料/意外关窗。 */
+    /** 模拟真实 AE2 换页的终端读写实现：支持从终端 -> craftamount -> craftconfirm -> 退回终端，以及缺料/意外关窗。 */
     private static final class ScriptedPages implements Ae2TerminalMenu {
         final AbstractContainerMenu terminal = dummyMenu(1);
         final AbstractContainerMenu amount = dummyMenu(2);

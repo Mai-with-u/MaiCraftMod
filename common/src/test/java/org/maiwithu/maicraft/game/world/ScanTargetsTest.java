@@ -19,7 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * 登记账本与索引的核对：换世界时索引整体清空，账本却跟着读端活下来，
+ * 登记账本与索引的核对：换世界时索引整体清空，账本却跟着读取接口活下来，
  * 账本说登记过而索引不认得的方块要补登记，find 才不会把"没登记"报成"附近没有"。
  */
 class ScanTargetsTest {
@@ -38,7 +38,7 @@ class ScanTargetsTest {
         final Set<Block> known = new HashSet<>();
         final List<Set<Block>> submitted = new ArrayList<>();
 
-        /** 模拟离开世界：索引整体清空，读端的账本不知情。 */
+        /** 模拟离开世界：索引整体清空，读取接口的账本不知情。 */
         void dropAll() {
             known.clear();
         }

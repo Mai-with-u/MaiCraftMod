@@ -35,7 +35,7 @@ import org.maiwithu.maicraft.game.world.TargetIndex;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 钻洞现场的生产读端：量路读客户端世界的方块与天空光，看矿走方块扫描服务按 #c:ores 标签找露在外面的矿，
+ * 钻洞现场的生产读取实现：量路读客户端世界的方块与天空光，看矿走方块扫描服务按 #c:ores 标签找露在外面的矿，
  * 再一格一格过视线闸——索引里有、但被墙挡着的不算看见——并带上那一块有多亮。只读，不动身体、不改方块。
  */
 public final class ClientCaveWorld implements CaveWorld {

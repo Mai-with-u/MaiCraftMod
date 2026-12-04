@@ -166,9 +166,9 @@ public final class AbilityCatalog {
 
     /**
      * 一份清单需要的全部依赖：进世界时创建，原样递进各模块。按领域用途分成几组——
-     * 当刻角色读端、物品事实读端、世界与观察读端、战斗感观、动手部件、走到与出行、
+     * 当刻角色读取接口、物品事实读取接口、世界与观察读取接口、战斗感观、动手部件、走到与出行、
      * 许可与保护、对外通道、存放位置，外加几样只属于一件事的接口；
-     * 加一个读端就是往所在组加一个字段，再在进世界的那一处传进那个组。
+     * 加一个读取接口就是往所在组加一个字段，再在进世界的那一处传进那个组。
      */
     public record Deps(
             CharacterReads character,
@@ -263,7 +263,7 @@ public final class AbilityCatalog {
         // 寻死：脱甲收图腾、挑死法走过去、重生后按原件穿回，见 registerSuicide。
         registerSuicide(registry, deps, shared);
         // 拿到物品：身上的不算来源（引擎开场就清点），已实现的途径都登记，见 obtainModule。
-        // 从记得的箱子与现场容器拿东西的来源：候选由找容器的读端给出（现场扫描与世界记忆并成一份），
+        // 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份），
         // 刚摆下、记忆里还没有的箱子也接得住；拿到物品的引擎与附魔的受限补齐共用同一份。
         ContainerSource containerSource = containerSource(deps, shared);
         registry.register(obtainModule(deps, shared, containerSource));
@@ -301,7 +301,7 @@ public final class AbilityCatalog {
 
     /**
      * 清单里好几处共用的现场部件：靠近与换手、挖一格与捡掉落物、拿到物品的内需入口、
-     * 游戏拒绝读端、许可检查点、联动能用的那份玩家行为、丢东西与存放的现场部件，以及腾地方。
+     * 游戏拒绝读取接口、许可检查点、联动能用的那份玩家行为、丢东西与存放的现场部件，以及腾地方。
      */
     record Shared(LiveApproaches bringClose, ClientMovesToMainhand toMainhand, DigsBlocks digging,
             ClientDropPickup drops, ClientCollectsBlocks collects, DeferredInnerNeeds innerNeeds,
@@ -320,12 +320,12 @@ public final class AbilityCatalog {
                 new LiveApproachWorld(deps.character().context()), deps.travel().walks(), permission,
                 deps.hands().digTools(), deps.travel().unreachable(),
                 deps.guards().othersNotice(), deps.channels().session()::serverReachPadding);
-        // 换手读端提前建好：用东西的备手、进食的换手、装备的穿卸共用同一套界面搬运。
+        // 换手读取接口提前建好：用东西的备手、进食的换手、装备的穿卸共用同一套界面搬运。
         ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(deps.character().context());
         // 拿到物品引擎的内需入口先建好：用东西缺了要用的东西去拿一件、来源备料缺原料缺工具，都回到同一个引擎，
         // 引擎在登记拿到物品时建好再接上。
         DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
-        // 游戏拒绝读端：用东西与睡觉共一份（动作栏提示语同出一个来源）。
+        // 游戏拒绝读取接口：用东西与睡觉共一份（动作栏提示语同出一个来源）。
         ClientGameRefusals refusals = new ClientGameRefusals(new OverlayMessages(),
                 () -> deps.channels().session().confirmations().recent(), deps.channels().clientTicks(),
                 deps.channels().chatEvents());
@@ -349,7 +349,7 @@ public final class AbilityCatalog {
         ClientDropPickup drops = new ClientDropPickup(deps.character().context(), deps.travel().walks(),
                 deps.dropConfirmations());
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
-        // 丢弃落点避让与走开读端：丢弃能力用这一份，谁丢的都登记进同一本账，
+        // 丢弃落点避让与走开读取接口：丢弃能力用这一份，谁丢的都登记进同一本账，
         // 走路时一并绕开，不把刚丢出去的又吸回来。
         DropAvoidance dropAvoidance = new DropAvoidance();
         ClientStepsAside stepsAside = new ClientStepsAside(deps.hands().inputs(), dropAvoidance);
@@ -391,7 +391,7 @@ public final class AbilityCatalog {
     }
 
     /**
-     * 从记得的箱子与现场容器拿东西的来源：候选由找容器的读端给出（现场扫描与世界记忆并成一份）。
+     * 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份）。
      * 谁放的箱子都能翻，只有地标旁与记住的区域里的跳过。
      */
     private static ContainerSource containerSource(Deps deps, Shared shared) {
@@ -742,7 +742,7 @@ public final class AbilityCatalog {
                 deps.items().itemTags(), deps.items().itemRegistry());
     }
 
-    /** 用东西能力的一份：游戏拒绝读端看动作栏与服务端确认流，与睡觉能力共用一份；线缆终端面板对准与终端存货查看接联动网络存储。 */
+    /** 用东西能力的一份：游戏拒绝读取接口看动作栏与服务端确认流，与睡觉能力共用一份；线缆终端面板对准与终端存货查看接联动网络存储。 */
     private static UseModule useModule(Deps deps, Shared shared) {
         // 要空手却腾不出格子时，用和拿东西同一份背包空间先腾一格。
         return UseModule.live(deps.character().context(), deps.hands().interactions(), shared.bringClose(),

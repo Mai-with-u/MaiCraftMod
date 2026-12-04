@@ -32,7 +32,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import org.maiwithu.maicraft.compat.create.CreateLogistics;
 
 /**
- * 读写机械动力物流网络的读写端：按区块翻方块实体找请求器与包裹端口；库存管理员照 Create 的
+ * 读写机械动力物流网络的读写实现：按区块翻方块实体找请求器与包裹端口；库存管理员照 Create 的
  * getStockTickerPosition 认（坐在座位上、旁边恰好一台请求器）；上次用的地址读同步数据 PreviousAddress；
  * 客户端现货读 getLastClientsideStockSnapshotAsSummary、服务端直读 getAccurateSummary（去掉合成预览）；
  * 下单经双端派发器走 PackageOrderRequestPacket。只翻译，不判断。

@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ObservationVisibility;
 
 /**
- * 洞口观察的读端：每刻推进一小段"扫一圈"，扫完一圈交出这一圈看到的洞口与峡谷，接着从角色此刻脚下再扫下一圈。
+ * 洞口观察的读取接口：每刻推进一小段"扫一圈"，扫完一圈交出这一圈看到的洞口与峡谷，接着从角色此刻脚下再扫下一圈。
  * 只读客户端已加载的区块，不动身体、不改方块。
  *
  * <p>能进人按碰撞外形为空、不是液体算：门（关着开着都一样）挡住往里量，有门的房子不会被当成洞；

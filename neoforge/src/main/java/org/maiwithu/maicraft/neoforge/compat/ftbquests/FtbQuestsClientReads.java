@@ -14,7 +14,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.maiwithu.maicraft.compat.ftbquests.QuestBook;
 
 /**
- * FTB 任务的客户端读写端：直接调用 FTB 任务的公开接口，把客户端同步到的任务书与自己队伍的进度原样翻出来；只翻译，不判断。
+ * FTB 任务的客户端读写实现：直接调用 FTB 任务的公开接口，把客户端同步到的任务书与自己队伍的进度原样翻出来；只翻译，不判断。
  *
  * <p>FTB 退出服务器时不清空客户端的任务书对象：进了一个没有任务书的服务器，读到的会是上一个服务器的书。
  * 所以在 NeoForge 的客户端登录事件里记下当时的任务书对象（登录事件早于服务器发来新书），

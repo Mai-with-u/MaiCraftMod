@@ -31,7 +31,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 探索现场的生产读端：逐列抽样问客户端世界的区块高度图与群系，视线闸走观察共用的
+ * 探索现场的生产读取实现：逐列抽样问客户端世界的区块高度图与群系，视线闸走观察共用的
  * 遮挡判断，留意实体看一遍渲染范围，结构线索走方块扫描服务按证据组合评估。
  *
  * <p>只读，不动身体、不改方块；未加载的列如实给未加载样本，不猜群系也不判露天。
@@ -39,7 +39,7 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  */
 public final class ClientExplorationWorld implements ExplorationWorld {
 
-    /** 结构线索扫描的预算：与寻找读端同一套分刻节奏。 */
+    /** 结构线索扫描的预算：与寻找读取接口同一套分刻节奏。 */
     private static final int CLUE_SCAN_CHUNK_RADIUS = 8;
     private static final int CLUE_SCAN_BUDGET = 4096;
     private static final int CLUE_SCAN_WANT = 64;

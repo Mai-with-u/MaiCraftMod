@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.compat.ftbquests;
 
 /**
  * FTB 任务书的发包接口：把一次提交、勾选、领取发给服务器。只用 Java 类型；
- * 读写端直接发 FTB 自己的网络包，不判断该不该发——该不该发由 quest 能力按任务书的样子决定，
+ * 读写实现直接发 FTB 自己的网络包，不判断该不该发——该不该发由 quest 能力按任务书的样子决定，
  * 本刻的交互机会由联动入口在发包前占用。FTB 对这些包没有专门的回应，发出去就算发出去了。
  */
 public interface QuestBookActions {

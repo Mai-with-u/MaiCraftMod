@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 找容器的读端：现场扫描出这一片的容器方块，再把世界记忆里记过、现场还没扫到的并进来，
+ * 找容器的读取接口：现场扫描出这一片的容器方块，再把世界记忆里记过、现场还没扫到的并进来，
  * 按存东西挑选需要的事实（盖子上方、有没有猫坐着、开过没有）把每只候选读好。
  *
  * <p>方块索引按维度补登记容器方块，之后每刻只花小预算；没扫完如实标出，"没扫完"不冒充"没有"。
@@ -133,7 +133,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
         return remembered(level).at(position).map(record -> candidateFromMemory(record, at));
     }
 
-    // 记得的容器与现场核对的读端：每刻按当刻加载的格子读，记忆与现场对不上的当场划掉。
+    // 记得的容器与现场核对的读取接口：每刻按当刻加载的格子读，记忆与现场对不上的当场划掉。
     private StandingContainers remembered(Level level) {
         return new StandingContainers(memory, cellsOf(level), kinds::isContainer);
     }

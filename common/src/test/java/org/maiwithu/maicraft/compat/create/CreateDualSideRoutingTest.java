@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 验证机械动力（Create）双端派发与客户端类加载隔离：
- * 确认 {@link CreateCompat} 将所有发包与设置框读取统一经带角色参数的重载派发到底层读写端，
+ * 确认 {@link CreateCompat} 将所有发包与设置框读取统一经带角色参数的重载派发到底层读写实现，
  * 且除客户端隔离类外全模块不引用任何 Minecraft 客户端类或 Create 客户端专属类。
  */
 class CreateDualSideRoutingTest {

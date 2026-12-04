@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads;
 import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads.DeviceSnapshot;
 
 /**
- * 高级 AE 服务端只读操作（advanced_ae.device）的 NeoForge 读写端：
+ * 高级 AE 服务端只读操作（advanced_ae.device）的 NeoForge 读写实现：
  * 零反射直接读取 ReactionChamberEntity 的双流体槽（槽 1 输入、槽 0 输出）、
  * 输入输出物品槽快照、加工进度、缓冲电量、自动输出开关、允许输出面、升级卡与缺电/输出告警。
  */

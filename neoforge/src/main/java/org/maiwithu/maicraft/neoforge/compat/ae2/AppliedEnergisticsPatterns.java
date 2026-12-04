@@ -20,7 +20,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.compat.ae2.machine.Ae2Patterns;
 
 /**
- * AE2 样板的双端读写端：样板主要产出什么用 AE2 公开的样板解码，样板供应器界面里哪几格放样板
+ * AE2 样板的双端读写实现：样板主要产出什么用 AE2 公开的样板解码，样板供应器界面里哪几格放样板
  * 按 AE2 给界面槽位标的用途（编码样板格）认，零客户端类型直接引用。
  */
 public final class AppliedEnergisticsPatterns implements Ae2Patterns {

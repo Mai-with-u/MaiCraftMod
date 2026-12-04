@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.game.world.SimilarIds;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 游戏类型目录的生产读端：方块与实体问原版注册表，群系与结构是数据包注册表，
+ * 游戏类型目录的生产读取实现：方块与实体问原版注册表，群系与结构是数据包注册表，
  * 从当刻世界拿。只读；不在世界里答不了群系与结构，写岔的写法按不存在处理。
  */
 final class LiveExploreTypes implements ReadsExploreTypes {

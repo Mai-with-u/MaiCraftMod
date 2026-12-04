@@ -41,10 +41,10 @@ public final class SableCompat extends CompatModule implements StructureReads {
     }
 
     /**
-     * 完整客户端构造入口：额外接入 Sable 载具外视角读写端，供拍照能力在乘骑物理载具时切换子世界视角。
+     * 完整客户端构造入口：额外接入 Sable 载具外视角读写实现，供拍照能力在乘骑物理载具时切换子世界视角。
      *
      * @param scans   逐格读的记事本，和 Simulated 的入口共用一本
-     * @param cameras Sable 载具镜头读写端；离线或不切视角时传 {@link SableCameras#NONE}
+     * @param cameras Sable 载具镜头读写实现；离线或不切视角时传 {@link SableCameras#NONE}
      */
     public SableCompat(SableStructures structures, StructureScans scans, SableCameras cameras) {
         super(MOD_ID, "Sable 物理结构");

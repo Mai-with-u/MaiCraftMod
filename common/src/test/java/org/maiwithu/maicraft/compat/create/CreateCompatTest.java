@@ -179,7 +179,7 @@ class CreateCompatTest {
                 CreateCompatTest::compat);
     }
 
-    /** 读写端的替身：哪一格都不是动力方块，什么都读不到；这里只看联动入口交了什么、怎么认方块。 */
+    /** 读写实现的替身：哪一格都不是动力方块，什么都读不到；这里只看联动入口交了什么、怎么认方块。 */
     private static CreateCompat compat() {
         CreateKinetics kinetics = new CreateKinetics() {
             @Override public Optional<Reading> reading(Level level, BlockPos at) { return Optional.empty(); }

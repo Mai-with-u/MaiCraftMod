@@ -88,7 +88,7 @@ class Ae2PatternsTest {
         @Override public void putBack(AbstractContainerMenu menu) { }
     }
 
-    /** 读写端替身：按测试给的格号回答，不认样板。 */
+    /** 读写实现替身：按测试给的格号回答，不认样板。 */
     private static final class StubPatterns implements Ae2Patterns {
         Set<Integer> slots = Set.of();
 

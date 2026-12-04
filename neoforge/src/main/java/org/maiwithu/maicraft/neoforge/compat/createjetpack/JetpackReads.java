@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.compat.createjetpack.JetpackControls;
 
 /**
- * 读喷气背包的读写端：胸甲槽或背包里的 Create 喷气背包；两个开关读 FlightLib 记在角色身上的开关状态；
+ * 读喷气背包的读写实现：胸甲槽或背包里的 Create 喷气背包；两个开关读 FlightLib 记在角色身上的开关状态；
  * 气按 Create 背罐的取气顺序（穿着时是优先用的那罐，在背包里看这件自己的气）与服务器同步下来的耗气设置算能飞多久；
  * 按开关键和玩家按下 G、H 一样：把那个键按下，让 FlightLib 自己的按键检查发开关包，再松开。只翻译，不判断。
  */

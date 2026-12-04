@@ -44,7 +44,7 @@ final class MekanismMachineLayout implements MenuLayoutProof {
         return MACHINE_MENUS;
     }
 
-    // 机器那一侧按读写端认出的真机器格筛：界面里的其余格不进容器侧，一个真机器格都没有就证明不了。
+    // 机器那一侧按读写实现认出的真机器格筛：界面里的其余格不进容器侧，一个真机器格都没有就证明不了。
     @Override public MenuLayout.Layout classify(MenuSlots slots, List<Integer> playerSlots, List<Integer> otherSlots) {
         // 分拣器的界面没有物品格：认得它、一格都不点，规则与开关经 Mekanism 自己的包改。
         if (SORTER_MENU.equals(slots.menuTypeId())) {

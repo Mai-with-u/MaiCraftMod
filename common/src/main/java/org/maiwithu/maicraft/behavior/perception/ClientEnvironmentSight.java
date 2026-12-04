@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.WorldTime;
 
 /**
- * 环境观察的读端：读角色所在位置的时间、天气、光照与生物群系。
+ * 环境观察的读取接口：读角色所在位置的时间、天气、光照与生物群系。
  *
  * <p>时间按世界时间规则给出相位与离天亮多久；光照取角色所在格的合成亮度；
  * 生物群系给注册 ID。没有角色上下文时返回 null，调用方这一刻跳过环境观察。

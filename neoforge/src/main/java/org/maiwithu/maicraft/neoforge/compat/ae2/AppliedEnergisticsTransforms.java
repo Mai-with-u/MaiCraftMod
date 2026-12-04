@@ -18,7 +18,7 @@ import net.minecraft.world.level.material.Fluid;
 import org.maiwithu.maicraft.compat.ae2.Ae2Transforms;
 
 /**
- * AE2 转化配方的读写端：读这个世界的配方表里 AE2 的转化配方（客户端同步过来的那一份），
+ * AE2 转化配方的读写实现：读这个世界的配方表里 AE2 的转化配方（客户端同步过来的那一份），
  * 只留"泡在流体里"的，料按配方顺序换成物品 ID，流体按 AE2 给画面用的那份流体表换成流体 ID。只翻译、不判断。
  */
 public final class AppliedEnergisticsTransforms implements Ae2Transforms {

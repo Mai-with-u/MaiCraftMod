@@ -43,7 +43,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 搜刮现场读端的生产实现：复用全仓找容器读端、归属与保护判断、打开容器界面动作及稀罕战利品通报器。
+ * 搜刮现场读取接口的生产实现：复用全仓找容器读取接口、归属与保护判断、打开容器界面动作及稀罕战利品通报器。
  */
 final class LiveLootWorld implements LootApi.World {
 

@@ -18,7 +18,7 @@ import net.minecraft.world.phys.AABB;
  * 强力胶粘一片（照 Create 两下选区确认时发的那一包）与那一片粘上没有，铺轨的起点与两端铺上没有，
  * 附近的工具箱里有什么、照工具箱轮盘那样把一格挂到快捷栏上。
  * 砂纸的配方是游戏配方表里的一类（Create 自己的类型），双端配方管理器里都有。
- * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateTools {
 

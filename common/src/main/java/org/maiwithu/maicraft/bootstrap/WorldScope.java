@@ -123,7 +123,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>世界身份由握手认出（存档自己的世界编号，服务器没报时按存档目录或服务器地址算），记忆按身份分开存；连到另一个世界时这份现场整体丢弃，
  * 不把上一个世界的东西带过来。每刻由启动侧先刷新保护侧快照、再调感知入口把周围看一遍、最后冲刷连拆通报
- * （见 {@link #observe}），各路读端读当刻的观察事实，交给场景整理。
+ * （见 {@link #observe}），各路读取接口读当刻的观察事实，交给场景整理。
  */
 public final class WorldScope {
     private static final Logger LOG = LoggerFactory.getLogger(WorldScope.class);
@@ -155,19 +155,19 @@ public final class WorldScope {
     /** 设施分类：容器与工作设施按这个世界同步过来的方块标签认。 */
     private final FacilityKinds kinds;
     private final Scene scene;
-    /** 每刻看一眼周围的感知入口：看的顺序、到期失效与稀有撞见都在它里面，构造时接上各路读端。 */
+    /** 每刻看一眼周围的感知入口：看的顺序、到期失效与稀有撞见都在它里面，构造时接上各路读取接口。 */
     private SceneRefresher sceneRefresh;
     /**
-     * 设施观察的读端：只建一个。每刻新建会每刻重新遍历整张方块注册表找床（大型整合包里几万种方块），
+     * 设施观察的读取接口：只建一个。每刻新建会每刻重新遍历整张方块注册表找床（大型整合包里几万种方块），
      * 还会每刻重复登记同一批方块，扫描索引的引用计数只增不减。告示牌也由它读，牌子上的字按画面上显示的读：
      * 客户端开着文字过滤时读过滤后的那一份。当刻的现场由感知入口每刻在读设施前换上。
      */
     private final ClientNearbyBlocksSight facilitySight;
-    /** 洞口观察的读端：扫一圈要两秒上下，跨刻接着扫，只建一个。 */
+    /** 洞口观察的读取接口：扫一圈要两秒上下，跨刻接着扫，只建一个。 */
     private final ClientCaveOpeningSight openingSight = new ClientCaveOpeningSight();
-    /** 营地地面坑的读端：每两秒扫一轮营地内的地面竖坑与爆炸弹坑，填坑能力也复用同一份。 */
+    /** 营地地面坑的读取接口：每两秒扫一轮营地内的地面竖坑与爆炸弹坑，填坑能力也复用同一份。 */
     private ClientCampPitSight campPitSight;
-    /** 看见罕见目标的读端：每刻看有没有 Boss 进入前方视野，每半秒看有没有天然稀有矿脉进入视野，去重后发事件。 */
+    /** 看见罕见目标的读取接口：每刻看有没有 Boss 进入前方视野，每半秒看有没有天然稀有矿脉进入视野，去重后发事件。 */
     private final ClientRareSightingWatch rareSightings;
     private final TravelProgressListener travelProgress = new LatestTravelProgress();
     /** 闲时看：闲着时像人一样看看；看什么从这个世界的场景来，开箱看到的记进这个世界的记忆。 */
@@ -186,7 +186,7 @@ public final class WorldScope {
     /** observe(self) 读的死亡不掉落与重生点：本机服务端上要交给服务端线程读，读到的记在这一份里，换世界跟着换。 */
     private final KeepInventoryRule keepInventory;
     private final RespawnPoint respawnPoint = new RespawnPoint();
-    /** 走投无路时提的那句寻死出路：能力从角色读端拿，寻路与吃饭经启动一侧转到当前世界这一份。 */
+    /** 走投无路时提的那句寻死出路：能力从角色读取接口拿，寻路与吃饭经启动一侧转到当前世界这一份。 */
     private final SuicideWayOut suicideWayOut;
     private final CompatRegistry compat;
     /** 当前世界的随身背包、挖掘加速与连锁统计账本，供自身观察直接读取。 */
@@ -280,8 +280,8 @@ public final class WorldScope {
         reserved.attach(new StoredReservations(documents, identity.key()));
         this.kinds = new FacilityKinds(new RegistryBlockTags());
         this.scene = new Scene(memory, kinds);
-        // 设施读端跨刻复用一个；当刻的现场供给接在感知入口上（它在读设施前先换上这一刻的角色）。
-        // 这行先建读端、感知入口后建：供给的取数在每刻读设施时才发生，那时入口已经建好。
+        // 设施读取接口跨刻复用一个；当刻的现场供给接在感知入口上（它在读设施前先换上这一刻的角色）。
+        // 这行先建读取接口、感知入口后建：供给的取数在每刻读设施时才发生，那时入口已经建好。
         this.facilitySight = new ClientNearbyBlocksSight(blockScans, () -> sceneRefresh.observingContext(), kinds, minecraft::isTextFilteringEnabled);
         // 保护判断：归属记录按区块问服务端，区域读每刻抄一份的快照，地标问世界记忆。
         this.ownership = new OwnershipMap(session, minecraft.player.getUUID().toString());
@@ -357,7 +357,7 @@ public final class WorldScope {
                 || memory.recordsNear(pos, 2.5).stream().anyMatch(rec -> rec.kind() == MemoryKind.MACHINE));
     }
 
-    // 感知侧的跨刻读端在这里接齐：营地坑读端与填坑能力共用一份，感知入口把各路读端接成每刻一遍的扫描。
+    // 感知侧的跨刻读取接口在这里接齐：营地坑读取接口与填坑能力共用一份，感知入口把各路读取接口接成每刻一遍的扫描。
     // 俯视网格读当刻的角色上下文，以角色所在方块为中心画一张。
     private ClientCreatureSituations assemblePerceptionReads(Supplier<PlayerContext> now) {
         ClientCreatureSituations creatures = new ClientCreatureSituations(now, trusted);
@@ -374,7 +374,7 @@ public final class WorldScope {
         return creatures;
     }
 
-    // 当刻角色全身读端按同一份角色供给者组装：背包、副手、饱食、口粮、装备、状态效果、合身度、坐标与寻死出路。
+    // 当刻角色全身读取接口按同一份角色供给者组装：背包、副手、饱食、口粮、装备、状态效果、合身度、坐标与寻死出路。
     private static CharacterReads characterReads(Supplier<PlayerContext> now, SuicideWayOut suicideWayOut) {
         return new CharacterReads(now, PlayerViews.backpack(now), LiveCarryReads.offhand(now),
                 PlayerViews.hunger(now), PlayerViews.foods(now), PlayerViews.equipment(now),

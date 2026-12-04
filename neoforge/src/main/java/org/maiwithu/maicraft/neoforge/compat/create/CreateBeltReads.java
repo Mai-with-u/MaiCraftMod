@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.compat.create.CreateBelts;
 
 /**
- * 读机械动力传送带的读写端：带的控制格、长度、序号在传送带方块实体的公开字段上，
+ * 读机械动力传送带的读写实现：带的控制格、长度、序号在传送带方块实体的公开字段上，
  * 这一格是带头带尾还是带轮在方块状态的 part 上；手里传送带记着的第一根轴是物品上的一个数据组件；
  * 能不能连、最长几格问传送带物品自己的静态方法（读服务器配置）。只翻译，不判断。
  */

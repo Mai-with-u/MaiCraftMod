@@ -184,7 +184,7 @@ final class ServerBotTravelWiring {
                 () -> null);
     }
 
-    /** 构造纯服务端睡觉能力并挂接夜晚生存需求的床可用读端与夜间休息入口。 */
+    /** 构造纯服务端睡觉能力并挂接夜晚生存需求的床可用读取接口与夜间休息入口。 */
     static SleepModule sleepModule(
             ServerBotAbilities.Parts parts,
             LiveApproaches bringsClose,

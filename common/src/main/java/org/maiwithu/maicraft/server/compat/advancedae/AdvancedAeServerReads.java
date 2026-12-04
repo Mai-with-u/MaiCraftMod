@@ -43,7 +43,7 @@ public final class AdvancedAeServerReads {
      */
     public interface Reader {
 
-        /** 没接读写端时的空实现：任何格子均返回空。 */
+        /** 没接读写实现时的空实现：任何格子均返回空。 */
         Reader NONE = (level, at) -> Optional.empty();
 
         /** 读取指定已加载格的高级 AE 设备快照；非高级 AE 设备返回空。 */

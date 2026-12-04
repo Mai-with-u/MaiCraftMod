@@ -51,7 +51,7 @@ public final class FillPitModule implements AbilityModule {
         this.site = Objects.requireNonNull(site, "site");
     }
 
-    /** 生产入口：复用场景的营地地面坑扫描读端与玩家行为层的垫块放置积木。 */
+    /** 生产入口：复用场景的营地地面坑扫描读取接口与玩家行为层的垫块放置积木。 */
     public static FillPitModule live(Supplier<Scene> scene, WorldMemory memory, Protection protection,
                                      ClientCampPitSight campPits, WalkTo walks, Interactions interactions,
                                      ClientMovesToMainhand toMainhand, ItemsToKeep kept) {

@@ -22,7 +22,7 @@ public interface ExtendedAeReads {
     /** 无线集线器固定通道总数。F 游戏事实。 */
     int WIRELESS_HUB_SLOTS = 8;
 
-    /** 无读写端时的空实现：所有读数给空，所有发包返回假。 */
+    /** 无读写实现时的空实现：所有读数给空，所有发包返回假。 */
     ExtendedAeReads NONE = new ExtendedAeReads() {};
 
     /** 当前角色是否正打开着 AE2 或 ExtendedAE 菜单（客户端无参兜底）。 */

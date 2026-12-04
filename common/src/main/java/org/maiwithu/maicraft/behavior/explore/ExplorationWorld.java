@@ -6,7 +6,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
  * 探索现场：观察推进与走行段要用的只读世界事实，逐列抽样、视线闸、支撑与
- * 留意命中都读这里。实现在本包的读端，测试用替身；每刻的读数只代表本刻。
+ * 留意命中都读这里。读取接口实现在本包，测试用替身；每刻的读数只代表本刻。
  */
 public interface ExplorationWorld {
 
@@ -22,7 +22,7 @@ public interface ExplorationWorld {
     /** 采一列：加载、群系、忽略树叶的顶盖。未加载的列给未加载样本，不猜。 */
     ColumnSample sampleColumn(int x, int z);
 
-    /** 一个注册 ID 命中任一选择器：整 ID 相等，或它挂在该选择器的 # 标签下；读端查注册表。 */
+    /** 一个注册 ID 命中任一选择器：整 ID 相等，或它挂在该选择器的 # 标签下；读取接口查注册表。 */
     boolean matches(String registeredId, List<String> selectors);
 
     /** 视线闸：角色此刻能不能直接看见那一格。已加载不等于看得见，远望样本必须过这道闸。 */

@@ -45,7 +45,7 @@ public final class ServerOperationRegistry {
         return operations.containsKey(operation) && policy.test(player, operation);
     }
 
-    /** 判断指定操作是否已登记、为只读（非修改型）且对当前玩家开放；进程内直通读端调用前先按此核验。 */
+    /** 判断指定操作是否已登记、为只读（非修改型）且对当前玩家开放；进程内直通读取接口调用前先按此核验。 */
     public boolean readOnlyAllowed(ServerPlayer player, String operationId) {
         if (player == null || operationId == null || operationId.isBlank()) return false;
         Operation operation = operations.get(operationId);

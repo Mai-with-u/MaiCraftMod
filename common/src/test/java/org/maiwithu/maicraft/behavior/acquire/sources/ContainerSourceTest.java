@@ -65,7 +65,7 @@ class ContainerSourceTest {
     }
 
     /**
-     * 找容器读端的替身：只做世界记忆那一半的合并（现场扫到的候选由用例直接摆），
+     * 找容器读取接口的替身：只做世界记忆那一半的合并（现场扫到的候选由用例直接摆），
      * 开过没开过、离多远、归属都按接口的能力说明读好，替 ContainerSource 挡住真扫描。
      */
     private SpotsContainers memorySpots(WorldMemory memory) {
@@ -108,7 +108,7 @@ class ContainerSourceTest {
                 false, true, ContainerChooser.Lid.CLEAR, false);
     }
 
-    /** 只有一只现场候选的读端替身；scanIncomplete 控制扫描完没完。 */
+    /** 只有一只现场候选的读取接口替身；scanIncomplete 控制扫描完没完。 */
     private SpotsContainers liveSpots(List<ContainerChooser.Candidate> candidates, boolean scanIncomplete) {
         return new SpotsContainers() {
             @Override public List<ContainerChooser.Candidate> around(BlockPos center, int radius) {

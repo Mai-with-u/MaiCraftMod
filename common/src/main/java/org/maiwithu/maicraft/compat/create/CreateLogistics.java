@@ -15,7 +15,7 @@ import net.minecraft.world.level.Level;
 /**
  * 机械动力物流网络（6.0）的模组读写接口：附近的库存请求器（旁边坐没坐着库存管理员、上次用过的地址、
  * 同步过来的现货）、收包裹的端口（青蛙港、邮筒：地址、收不收、里面的包裹）、一件包裹里装着什么，
- * 以及请求界面开着时照"发送"那样下单。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
+ * 以及请求界面开着时照"发送"那样下单。只用 Minecraft 与 Java 的类型；读写实现在 NeoForge 模块里。
  */
 public interface CreateLogistics {
 

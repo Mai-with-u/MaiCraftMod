@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 寻死看地形与敌对生物的读端：每次都读当刻的客户端世界。没加载的格子一律答"不知道"那一边：
+ * 寻死看地形与敌对生物的读取接口：每次都读当刻的客户端世界。没加载的格子一律答"不知道"那一边：
  * 不能站、进不去、不是岩浆；受保护与放方块的许可交给保护判断与许可检查点，全仓同一份。
  */
 final class LiveSuicideWorld implements SuicideWorld {

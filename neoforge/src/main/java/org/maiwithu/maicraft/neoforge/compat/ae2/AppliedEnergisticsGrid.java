@@ -33,7 +33,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 import org.maiwithu.maicraft.compat.ae2.Ae2Grid;
 
 /**
- * 读 ME 网络设备的读写端（客户端）：线缆格是装部件的方块实体，中间的线缆往哪几面连着、各面的部件亮没亮，
+ * 读 ME 网络设备的读写实现（客户端）：线缆格是装部件的方块实体，中间的线缆往哪几面连着、各面的部件亮没亮，
  * AE2 都同步给客户端画出来；设备方块的有没有电读它自己报的电与频道状态，或方块状态上的 powered，
  * 控制器的状态在方块状态上。只翻译，不判断。
  */

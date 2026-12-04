@@ -48,7 +48,7 @@ class ClientNearbyBlocksSightTest {
                 .setValue(BedBlock.FACING, FACING);
     }
 
-    /** 用一张格子到状态的表当世界：没摆的格子是空气，和真实世界读端的语义一致。 */
+    /** 用一张格子到状态的表当世界：没摆的格子是空气，和真实世界读取接口的语义一致。 */
     private static Function<BlockPos, BlockState> world(Map<BlockPos, BlockState> states) {
         return p -> states.getOrDefault(p, Blocks.AIR.defaultBlockState());
     }

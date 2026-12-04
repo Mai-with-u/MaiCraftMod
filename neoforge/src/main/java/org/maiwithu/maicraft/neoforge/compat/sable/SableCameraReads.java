@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import org.maiwithu.maicraft.compat.sable.SableCameras;
 
 /**
- * Sable 载具镜头的 NeoForge 客户端读写端：判断角色坐骑是否处在客户端物理子世界内，并按需切换到 Sable 的子世界视角。
+ * Sable 载具镜头的 NeoForge 客户端读写实现：判断角色坐骑是否处在客户端物理子世界内，并按需切换到 Sable 的子世界视角。
  *
  * <p>仅负责把 Sable 的枚举常量与子世界查询翻译为 {@link SableCameras}，不含构图与回退决策。
  */

@@ -37,7 +37,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
  *
  * <p>薄皮：做决定时把参数整成一次寻找（block/blocks、entity、structure 三选一，
  * 写岔的 ID 一次报全），再把找什么、要几个、在多大范围里找交给寻找任务；
- * 扫描、视线闸、计数与结算都是任务与读端的事。里程碑一只扫已加载区：
+ * 扫描、视线闸、计数与结算都是任务与读取接口的事。里程碑一只扫已加载区：
  * 要搜更远由 LLM 组合出行与寻找；群系给不了，以"暂不支持"如实说明（群系发现归勘察）。
  * 要塞是例外：附近没有线索时扔末影之眼指路，一路走过去，那一趟在玩家行为层。
  */
@@ -57,12 +57,12 @@ public final class FindModule implements AbilityModule {
 
     /**
      * @param worldTypes 游戏类型目录：开局校验写岔的方块与实体 ID
-     * @param finder     附近寻找的读端：每刻给一轮扫描的收成
+     * @param finder     附近寻找的读取接口：每刻给一轮扫描的收成
      * @param scene      感知场景：命中从这里领观察编号，方位说法按角色朝向整理
      * @param memory     世界记忆：视线验证过的方块命中写进来，来源标"亲眼看到"
      * @param eyes       扔末影之眼找要塞的现场：附近没有要塞线索时扔眼指路
      */
-    /** 生产用：读端在这里接上真实客户端，能力包内可见的实现类不出包。实体的类型、可见与特征读感知的同一份实体观察。 */
+    /** 生产用：读取接口在这里接上真实客户端，能力包内可见的实现类不出包。实体的类型、可见与特征读感知的同一份实体观察。 */
     public static FindModule live(Supplier<PlayerContext> context, BlockScanService scans,
             EntitySight entities, ReadsCreatureSituation creatures, WorldMemory memory, Scene scene,
             FollowsEnderEyes eyes, Supplier<Action> lookWhileScanning) {

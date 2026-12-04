@@ -33,7 +33,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.maiwithu.maicraft.compat.create.CreateElevators;
 
 /**
- * 读机械动力电梯的读写端：轿厢实体上的电梯装置（楼层名表、到站、目标层、触点那一列、触点偏移），
+ * 读机械动力电梯的读写实现：轿厢实体上的电梯装置（楼层名表、到站、目标层、触点那一列、触点偏移），
  * 轿厢里哪几格有地板能站、装置控制器在哪（按装置的本地→世界换算），角色是不是在轿厢里；
  * 要楼层表、选层在客户端发 Create 原生包，在服务端直调 Create 服务端处理逻辑。只翻译，不判断。
  */

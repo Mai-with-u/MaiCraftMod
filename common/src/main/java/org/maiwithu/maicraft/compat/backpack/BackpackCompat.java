@@ -68,7 +68,7 @@ public final class BackpackCompat extends CompatModule {
         return call("认背包物品", () -> items.isBackpack(itemId));
     }
 
-    /** 角色主背包视图里放着精妙背包的物品堆；认物品经读写端，接口对不上时停用联动。 */
+    /** 角色主背包视图里放着精妙背包的物品堆；认物品经读写实现，接口对不上时停用联动。 */
     public List<BackpackStack> carriedBackpacks(BackpackView backpack) {
         List<BackpackStack> found = new ArrayList<>();
         for (BackpackStack stack : backpack.stacks()) {

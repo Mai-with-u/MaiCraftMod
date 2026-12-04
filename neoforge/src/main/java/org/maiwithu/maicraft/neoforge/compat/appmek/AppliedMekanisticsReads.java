@@ -29,7 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.compat.appmek.AppMekReads;
 
 /**
- * 应用机械（Applied Mekanistics）的 NeoForge 客户端读写端：
+ * 应用机械（Applied Mekanistics）的 NeoForge 客户端读写实现：
  * 零反射直接调用 {@link MekanismKey}、{@link MekanismKeyType}、{@link MekanismAPI#CHEMICAL_REGISTRY}、
  * {@link AMMenus#PORTABLE_CHEMICAL_CELL_TYPE}、{@link StorageCells} 与 {@link PortableCellItem}，
  * 负责将化学品注册 ID 包装成 AE2 通用堆叠物品及免开窗读取便携化学品元件电量与盘内化学品存量。

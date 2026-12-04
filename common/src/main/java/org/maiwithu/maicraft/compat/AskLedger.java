@@ -63,7 +63,7 @@ final class AskLedger<K> {
 
     /**
      * 收回答：问话的请求结算了（答了、被拒、退场）就记下来并腾出问话位。
-     * 没答上且重问次数没到上限时不算完——返回 true 让读端马上重问，没答上的原因照留作交代。
+     * 没答上且重问次数没到上限时不算完——返回 true 让读取接口马上重问，没答上的原因照留作交代。
      */
     boolean settled(K key, Optional<ClientRequest.Snapshot> snapshot, long now, int maxRetries) {
         UUID request = asking.get(key);
@@ -92,7 +92,7 @@ final class AskLedger<K> {
         retries.remove(key);
     }
 
-    // 答上了抄结果，没答上把原因写成回答，读端照实转述。
+    // 答上了抄结果，没答上把原因写成回答，读取接口照实转述。
     private static JsonObject replyOf(Optional<ClientRequest.Snapshot> snapshot) {
         if (snapshot.isPresent() && snapshot.get().status() == ClientRequest.Status.SUCCEEDED) {
             return snapshot.get().result();

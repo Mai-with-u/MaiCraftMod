@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 往水里扔料要看的现场的生产读端：配方按当刻角色的客户端世界读；水格按方块扫描找认的那种流体的方块，
+ * 往水里扔料要看的现场的生产读取实现：配方按当刻角色的客户端世界读；水格按方块扫描找认的那种流体的方块，
  * 再一格格看是不是能扔料的静水源格，旁边一格半里漂着掉落物的往后排。
  */
 public final class LiveTransformSites implements TransformSites {

@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 
 /**
- * 跨维度世界读端在纯服务端环境下的安全性测试：
+ * 跨维度世界读取接口在纯服务端环境下的安全性测试：
  * 验证无客户端世界上下文时，检查与关闭终末之诗不触发客户端界面类加载。
  */
 class ClientDimensionWorldTest {

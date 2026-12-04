@@ -36,18 +36,18 @@ import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 附近寻找的生产读端：方块走扫描服务的分刻索引，实体读感知的实体观察（与 observe 同一份），
+ * 附近寻找的生产读取实现：方块走扫描服务的分刻索引，实体读感知的实体观察（与 observe 同一份），
  * 结构查世界记忆里记过的产地线索。只读，不动身体、不改方块。
  *
  * <p>命中先复核实际方块状态（索引可能过时），再过视线闸——墙后的、埋着的不算找到；
  * 刚放下的方块经"最近方块变化"通道补查，不能刚放下就找不到。实体的类型、可见与特征
- * 全部来自感知读端的同一份实体观察：找东西说"没有看得见的"与 observe 列得出同一只，
+ * 全部来自感知读取接口的同一份实体观察：找东西说"没有看得见的"与 observe 列得出同一只，
  * 是同一条事实一个实现，两边永远不会各说各话。有名字、被驯服、拴着绳、圈养着的实体
  * 照常报告，但带保护事实，不冒充"无主的找到了"。
  */
 final class LiveFinder implements FindsAround {
 
-    // 与感知读端同一套预算：一刻扫不完就分刻扫；半径换算成区块圈数封顶。
+    // 与感知读取接口同一套预算：一刻扫不完就分刻扫；半径换算成区块圈数封顶。
     private static final int MAX_CHUNK_RADIUS = 8;
     private static final int BUILD_BUDGET = 4096;
     /**
@@ -197,7 +197,7 @@ final class LiveFinder implements FindsAround {
     /** 地上掉落物的实体类型。 */
     static final String DROPPED_ITEM = "minecraft:item";
 
-    /** 找实体：读感知的实体观察（与 observe 同一份），按类型与半径筛，多部件折叠已在读端做过。 */
+    /** 找实体：读感知的实体观察（与 observe 同一份），按类型与半径筛，多部件折叠已在读取接口做过。 */
     private Round scanEntities(FindInput input, BlockPos center) {
         Set<String> wanted = new HashSet<>();
         for (String selector : input.selectors()) {
@@ -212,7 +212,7 @@ final class LiveFinder implements FindsAround {
 
     /**
      * 把一轮实体观察筛成寻找的收成：类型与半径对得上、看得见的算命中，看不见的记进被挡住的线索。
-     * 纯计算，离线可测；观察从感知读端来，找东西说"没有看得见的"时它看到的清单与 observe 同一份。
+     * 纯计算，离线可测；观察从感知读取接口来，找东西说"没有看得见的"时它看到的清单与 observe 同一份。
      */
     static Round entityRound(List<EntitySight.Observation> nearby, Set<String> wanted, BlockPos center,
             int radius, Function<String, Optional<ReadsCreatureSituation.CreatureSituation>> situations) {

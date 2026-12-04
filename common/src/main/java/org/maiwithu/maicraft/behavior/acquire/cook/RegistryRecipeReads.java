@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.recipe.RecipeDefinitions;
 
 /**
- * 配方与燃料读端的注册表实现：能做出一种东西的有哪些做法、一件东西能烧多久，
+ * 配方与燃料读取接口的注册表实现：能做出一种东西的有哪些做法、一件东西能烧多久，
  * 都从角色所在世界真实的配方管理器与燃料表读（服务端同步给客户端的数据，含模组配方）。
  *
  * <p>配方按设施种类分开问：合成一条（含石切台）、烧炼一条（熔炉、高炉、烟熏炉）、锻造台升级一条，

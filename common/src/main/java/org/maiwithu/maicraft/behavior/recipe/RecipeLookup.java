@@ -57,7 +57,7 @@ public final class RecipeLookup {
         return ask(itemId, viewer -> viewer.atWorkstation(itemId));
     }
 
-    // 按顺序找第一个能回答的查看器；问的时候出错（读写端坏了、模组接口对不上）也算这一个不能回答，
+    // 按顺序找第一个能回答的查看器；问的时候出错（读写实现坏了、模组接口对不上）也算这一个不能回答，
     // 记一句原因换下一个，查配方不因为一个模组出问题而报内部错误。
     private Answer ask(String itemId, Function<RecipeViewer, List<ShownRecipe>> question) {
         Objects.requireNonNull(itemId, "itemId");

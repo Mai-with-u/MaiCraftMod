@@ -75,7 +75,7 @@ class UnreachableContainerShortageTest {
         return all;
     }
 
-    // 找容器的读端：只有一只没开过的箱子，扫完了。
+    // 找容器的读取接口：只有一只没开过的箱子，扫完了。
     private static SpotsContainers oneUnopenedChest() {
         ContainerChooser.Candidate chest = new ContainerChooser.Candidate("chest（10, 20, 5）", "minecraft:chest",
                 CHEST_AT, null, true, 45, false, true, ContainerChooser.Lid.CLEAR, false);

@@ -17,11 +17,11 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 点开后的一份容器界面的生产实现：读数经点开时新建的读端，点击与关闭经认领时绑定的通道，
+ * 点开后的一份容器界面的生产实现：读数经点开时新建的读取接口，点击与关闭经认领时绑定的通道，
  * 关闭走一份界面会话从头用到尾（到期限没关上时重认领会话再请游戏关一次，补试也只有一次）。
  *
  * <p>打开者声明过服务端换页的换法（{@link PageSwaps}）时，认领的那一页被服务端换成声明认的一页，
- * 每次用之前先把通道与读端换绑过去，会话也跟着接管；请游戏关过以后不再跟，免得关的路上又认领一页。
+ * 每次用之前先把通道与读取接口换绑过去，会话也跟着接管；请游戏关过以后不再跟，免得关的路上又认领一页。
  */
 public final class ClientOpenedMenu implements OpenedMenu {
 
@@ -58,7 +58,7 @@ public final class ClientOpenedMenu implements OpenedMenu {
         this.swaps = Objects.requireNonNull(swaps, "swaps");
     }
 
-    // 服务端在这次交互里换了页、换上来的是打开者声明接着用的那种：通道与读端换绑到新的一页，会话跟着接管。
+    // 服务端在这次交互里换了页、换上来的是打开者声明接着用的那种：通道与读取接口换绑到新的一页，会话跟着接管。
     // 换上来的是别的界面、界面被关上了（回到背包界面）、或已经请游戏关过，都不跟，照旧当成这份界面不在了。
     private void followSwap() {
         if (swaps == PageSwaps.NONE || closeAsked || channel.stillOpen()) return;

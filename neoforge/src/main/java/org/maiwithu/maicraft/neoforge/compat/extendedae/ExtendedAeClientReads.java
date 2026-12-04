@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.extendedae.ExtendedAeReads;
 
 /**
- * ExtendedAE 客户端世界与方块实体读写端（NeoForge {@code compileOnly} 零反射实现）：
+ * ExtendedAE 客户端世界与方块实体读写实现（NeoForge {@code compileOnly} 零反射实现）：
  * 直接调用 ExtendedAE 与 AE2 公开方块实体接口读取水晶组装器、电路切片器、扩展压印器、
  * 扩展充能器、水晶修复器、扩展驱动器、扩展分子组装室、装罐机与组装矩阵的客户端同步状态；
  * 菜单读数与网络包发送委托给同包 {@link ExtendedAeMenuActions}。

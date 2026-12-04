@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 一只容器是谁的、角色亲手开过没有：观察视图、点开容器的结果与找容器读端共用这一份事实。
+ * 一只容器是谁的、角色亲手开过没有：观察视图、点开容器的结果与找容器读取接口共用这一份事实。
  *
  * <p>五个来源取值互斥：方块挂着自然战利品标签（Lootr）时恒为 {@link Kind#NATURAL_LOOT}；
  * 否则看服务端方块归属记录是否已经问到——没问到为 {@link Kind#UNKNOWN}，问到了按记录分角色自己放的
@@ -47,7 +47,7 @@ public record ContainerWhose(Kind whose, String lastModifiedBy, boolean openedBy
      *
      * @param position     容器所在格（带维度才能查准区块归属）
      * @param naturalLoot  方块是否挂着自然战利品容器标签
-     * @param protection   这个世界的保护与归属读端；不在世界里或未接上时传 null
+     * @param protection   这个世界的保护与归属读取接口；不在世界里或未接上时传 null
      * @param openedBySelf 世界记忆里是否已有打开过它的记录
      */
     public static ContainerWhose of(WorldPosition position, boolean naturalLoot, Protection protection,

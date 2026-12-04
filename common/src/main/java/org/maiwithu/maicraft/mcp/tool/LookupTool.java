@@ -73,7 +73,7 @@ public final class LookupTool implements McpTool {
     private final WikiTopic wiki;
     /** 查完配方告诉闲时看：角色闲着时翻开那一页给观众看，查到的内容不变。 */
     private final LooksAfterReading looks;
-    /** 当前游戏语言的名称读端：topic=recipe / knowledge 的 id 写了中文名时反查标准英文 ID。 */
+    /** 当前游戏语言的名称读取接口：topic=recipe / knowledge 的 id 写了中文名时反查标准英文 ID。 */
     private final ReadsLocalizedNames localizedNames;
 
     /**
@@ -99,7 +99,7 @@ public final class LookupTool implements McpTool {
                 ReadsLocalizedNames.NONE);
     }
 
-    /** @param localizedNames 当前游戏语言的名称读端：id 写了中文名时反查标准英文 ID */
+    /** @param localizedNames 当前游戏语言的名称读取接口：id 写了中文名时反查标准英文 ID */
     public LookupTool(AbilityRegistry registry, KnowledgeLibrary knowledge, RecipeLookup recipes,
                       ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
                       Supplier<List<String>> installedMods, WebKnowledgeService web, LooksAfterReading looks,

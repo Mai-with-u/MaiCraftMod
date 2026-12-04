@@ -54,7 +54,7 @@ public final class Interactions {
      * 右键方块上的一个部件（例如挂在线缆上的终端面板）：瞄准点只在部件框里找，准星必须落在框里才提交；
      * 同一格上的线缆或别的面板挡在前面时按"点到了别的"重新找瞄准点，找不到就是站位问题。
      *
-     * @param part 部件框，世界坐标；读写端按模组的模型给出
+     * @param part 部件框，世界坐标；读写实现按模组的模型给出
      */
     public AimAndInteract useBlockPart(BlockPos target, AABB part, InteractionConfirmation confirmation) {
         return new AimAndInteract(new InteractionTarget.BlockTarget(target, part), confirmation,

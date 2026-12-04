@@ -46,7 +46,7 @@ final class VehicleReading implements VehicleReader {
         this.services = Objects.requireNonNull(services, "services");
     }
 
-    /** 离线测试与实机共用的读端视图，避免构造完整客户端世界即可完整验证回路与座位逻辑。 */
+    /** 离线测试与实机共用的读取接口视图，避免构造完整客户端世界即可完整验证回路与座位逻辑。 */
     record ReadSource(
             Function<BlockPos, BlockState> block,
             Function<BlockPos, String> blockId,

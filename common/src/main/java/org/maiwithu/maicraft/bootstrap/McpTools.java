@@ -43,7 +43,7 @@ final class McpTools {
         // 拍画面：取画面的观察口全程一份；转头交给当前世界的闲时看，建筑档案读当前世界的那一份。
         ObserveTool.Pictures pictures = new ObserveTool.Pictures(cameraPictures,
                 inWorld(worldScope, WorldScope::idleLooking), inWorld(worldScope, WorldScope::buildingArchives));
-        // 当前游戏语言的名称读端：observe 尾部附非原版模组词表，execute 参数支持中文名反查。
+        // 当前游戏语言的名称读取接口：observe 尾部附非原版模组词表，execute 参数支持中文名反查。
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
         return new ToolDispatcher(List.of(
                 new ObserveTool(inWorld(worldScope, WorldScope::scene),

@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 
 /**
- * 纯服务端角色的聊天收发与回显读端：
+ * 纯服务端角色的聊天收发与回显读取接口：
  * <ul>
  *   <li>普通聊天向同服全部玩家广播并写入本地 {@link ChatLog}（确认自己那条回显）；</li>
  *   <li>以 {@code /} 开头的命令按服务端角色自身权限交由服务端命令分发器执行，命令反馈经反馈监听回流；</li>
@@ -104,7 +104,7 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
         return new OverlayMessages.Shown(entry.text(), remaining);
     }
 
-    /** 动作栏提示提供器：供游戏拒绝读端与睡觉任务直接订阅。 */
+    /** 动作栏提示提供器：供游戏拒绝读取接口与睡觉任务直接订阅。 */
     Supplier<OverlayMessages.Shown> actionBarSupplier() {
         return this::shownActionBar;
     }

@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * 这张网的应力容量与当前应力，以及方块哪几面接轴、每转吃多少应力。
  *
  * <p>Create 在双端方块实体上都维护应力网的容量、当前应力与成员数。
- * 只用 Minecraft 与 Java 的类型描述；直接看 Create 方块实体的读写端在 NeoForge 模块里，测试里用替身。
+ * 只用 Minecraft 与 Java 的类型描述；直接看 Create 方块实体的读写实现在 NeoForge 模块里，测试里用替身。
  */
 public interface CreateKinetics {
 

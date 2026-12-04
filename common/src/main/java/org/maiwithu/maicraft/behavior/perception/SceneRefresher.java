@@ -19,15 +19,15 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 
 /**
- * 场景刷新：每刻看一眼周围的感知入口。各路读端读当刻的观察事实，交给场景整理并发观察编号。
+ * 场景刷新：每刻看一眼周围的感知入口。各路读取接口读当刻的观察事实，交给场景整理并发观察编号。
  *
  * <p>看的顺序在这里定死：先自身（没有角色基准时整理不出方位，别的什么都不整理），
  * 再环境、实体、声音、在线玩家、俯视网格、设施与告示牌、洞口、营地坑、模组的东西，
- * 最后到期失效与稀有撞见。设施、洞口、营地坑、稀有撞见四路读端跨刻复用一份，构造时传进来：
- * 洞口扫一圈要两秒上下，营地坑两秒或挪过六格一轮，都靠读端自己跨刻接着推进，每刻新建会丢掉扫到一半的进度。
+ * 最后到期失效与稀有撞见。设施、洞口、营地坑、稀有撞见四路读取接口跨刻复用一份，构造时传进来：
+ * 洞口扫一圈要两秒上下，营地坑两秒或挪过六格一轮，都靠读取接口自己跨刻接着推进，每刻新建会丢掉扫到一半的进度。
  *
  * <p>没有角色（还没进世界、人接管中）时启动侧这一刻不会调进来；设施观察用的当刻角色现场
- * 也由这里在每刻读设施前先换上（{@link #observingContext}），读端构造时接走这个供给者。
+ * 也由这里在每刻读设施前先换上（{@link #observingContext}），读取接口构造时接走这个供给者。
  */
 public final class SceneRefresher {
 
@@ -47,7 +47,7 @@ public final class SceneRefresher {
     private final ClientCampPitSight campPitSight;
     private final ClientRareSightingWatch rareSightings;
     private final List<ModSight> modSights;
-    /** 这一刻在看的玩家现场：设施观察的读端跨刻复用一个，每刻在读设施前从这里换上现场。 */
+    /** 这一刻在看的玩家现场：设施观察的读取接口跨刻复用一个，每刻在读设施前从这里换上现场。 */
     private PlayerContext observing;
     private long lastEntityNanos;
     private long lastGridNanos;
@@ -77,7 +77,7 @@ public final class SceneRefresher {
         this.modSights = List.copyOf(modSights);
     }
 
-    /** 设施观察读端的当刻现场供给：启动侧把设施读端的现场供给接到这里，每刻先换上这一刻的再用。 */
+    /** 设施观察读取接口的当刻现场供给：启动侧把设施读取接口的现场供给接到这里，每刻先换上这一刻的再用。 */
     public PlayerContext observingContext() {
         return observing;
     }
@@ -115,7 +115,7 @@ public final class SceneRefresher {
         lastGridNanos = facilityStart - gridMeasureStart;
         // 设施观察：容器、工作设施与床三类都查——容器与工作设施按方块标签认（模组的箱子、损坏的铁砧都算），
         // 床按方块类型名认；三类都报观察编号，只有容器与工作设施写进世界记忆。
-        // 读端跨刻复用一份，先换上当刻的现场再读。
+        // 读取接口跨刻复用一份，先换上当刻的现场再读。
         observing = current;
         List<BlockSighting> facilities = facilitySight.nearby(kinds.facilityBlockTypes());
         long facilityMemoryStart = System.nanoTime();

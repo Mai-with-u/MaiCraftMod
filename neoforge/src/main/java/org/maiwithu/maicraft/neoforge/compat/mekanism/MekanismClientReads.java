@@ -63,7 +63,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.compat.mekanism.MekanismReads;
 
 /**
- * 通用机械的双端读写端：侧面配置、固定进出面、管道连接与化学品转化配方均直接按 {@link Level} 读取；
+ * 通用机械的双端读写实现：侧面配置、固定进出面、管道连接与化学品转化配方均直接按 {@link Level} 读取；
  * 涉及角色当前打开界面与写操作（换配置器模式、开关分拣器自动弹出、修改分拣器过滤规则）时，
  * 服务端角色直接经 Mekanism 公开服务端 API 校验距离与权限后执行权威修改，客户端角色仍按原网络包发送。
  */

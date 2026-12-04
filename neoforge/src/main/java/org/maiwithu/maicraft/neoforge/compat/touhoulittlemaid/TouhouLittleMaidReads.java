@@ -54,7 +54,7 @@ import org.maiwithu.maicraft.compat.touhoulittlemaid.MaidReads;
 import org.maiwithu.maicraft.compat.touhoulittlemaid.MaidState;
 
 /**
- * 车万女仆的双端读端：读女仆实体状态（皮肤、工作、班次、跟随或驻守、好感、气泡）、模型表、五子棋盘状态；
+ * 车万女仆的双端读取实现：读女仆实体状态（皮肤、工作、班次、跟随或驻守、好感、气泡）、模型表、五子棋盘状态；
  * 客户端模式下经惰性内部类读本机模型表与当前屏幕对话框，纯服务端模式下读服务端模型表并安全降级客户端屏幕查询。
  */
 public final class TouhouLittleMaidReads implements MaidReads {
@@ -78,12 +78,12 @@ public final class TouhouLittleMaidReads implements MaidReads {
         this(false);
     }
 
-    /** 按运行端构造读端：纯服务端模式绝不加载任何客户端屏幕与客户端资源包类。 */
+    /** 按运行端构造读取接口：纯服务端模式绝不加载任何客户端屏幕与客户端资源包类。 */
     public TouhouLittleMaidReads(boolean serverSide) {
         this.serverSide = serverSide;
     }
 
-    /** 构造纯服务端模式专用的车万女仆读端。 */
+    /** 构造纯服务端模式专用的车万女仆读取实现。 */
     public static TouhouLittleMaidReads forServer() {
         return new TouhouLittleMaidReads(true);
     }

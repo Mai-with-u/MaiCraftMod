@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.game.player.ReadsEffects;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 
 /**
- * 寻死看角色自己的读端：每次都读当刻的本地玩家，不缓存。不在世界里时一律答"不知道"那一边（没血、没带东西）。
+ * 寻死看角色自己的读取接口：每次都读当刻的本地玩家，不缓存。不在世界里时一律答"不知道"那一边（没血、没带东西）。
  */
 final class LiveSuicidePlayer implements SuicidePlayer {
 

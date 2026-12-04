@@ -28,7 +28,7 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.compat.ae2.Ae2MenuSlots;
 
 /**
- * AE2 界面槽位语义查询与双端通用交互派发的 NeoForge 读写端：全部调用 AE2 公开接口与公开网络包，
+ * AE2 界面槽位语义查询与双端通用交互派发的 NeoForge 读写实现：全部调用 AE2 公开接口与公开网络包，
  * 按 SlotSemantics 读当前打开菜单的真实槽位编号，并经 {@link AppliedEnergisticsPackets} 双端派发
  * 配置、过滤、界面动作与子界面切换包（服务端直调 {@code handleOnServer}，客户端走网络发包）。
  */

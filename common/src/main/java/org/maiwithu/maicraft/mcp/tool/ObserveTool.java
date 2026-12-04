@@ -109,7 +109,7 @@ public final class ObserveTool implements McpTool {
     private final Supplier<SelfView.AfterDeath> afterDeath;
     /** 拍画面要用的东西。 */
     private final Pictures pictures;
-    /** 归属读端：容器的"最后由谁放下"从这来；不在世界里时给 null。 */
+    /** 归属读取接口：容器的"最后由谁放下"从这来；不在世界里时给 null。 */
     private final Supplier<Protection> protection;
     /** 角色身上背着或揣着的随身背包（含 Curios 等饰品栏）；不在世界里或没带时为空列表。 */
     private final Supplier<List<CarriedBackpack.CarriedPack>> carriedBackpacks;
@@ -119,7 +119,7 @@ public final class ObserveTool implements McpTool {
     private final Supplier<ChainMiningLedger.Summary> lastChainMining;
     /** 最近五分钟内点开终端记下的 ME 网络存货快照；没有时为空列表。 */
     private final Supplier<List<NetworkStorage.RememberedNetwork>> rememberedNetworks;
-    /** 当前游戏语言的名称读端：各视图响应尾部按它附加去重的非原版模组短词表 mod_labels。 */
+    /** 当前游戏语言的名称读取接口：各视图响应尾部按它附加去重的非原版模组短词表 mod_labels。 */
     private final ReadsLocalizedNames localizedNames;
 
     /**
@@ -173,7 +173,7 @@ public final class ObserveTool implements McpTool {
 
     /**
      * @param pictures   拍画面要用的东西；不拍画面的给 {@link Pictures#NONE}
-     * @param protection 归属读端：容器记录的"最后由谁放下"从这来；不在世界里时给 null
+     * @param protection 归属读取接口：容器记录的"最后由谁放下"从这来；不在世界里时给 null
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
                        GameThread gameThread, Supplier<List<Reminder>> reminders,
@@ -235,7 +235,7 @@ public final class ObserveTool implements McpTool {
     }
 
     /**
-     * @param localizedNames 当前游戏语言的名称读端：各视图响应尾部附去重非原版模组短词表 mod_labels
+     * @param localizedNames 当前游戏语言的名称读取接口：各视图响应尾部附去重非原版模组短词表 mod_labels
      */
     public ObserveTool(Supplier<Scene> scene, Supplier<WorldMemory> memory, GoalRunTable table,
                        GameThread gameThread, Supplier<List<Reminder>> reminders,
@@ -619,7 +619,7 @@ public final class ObserveTool implements McpTool {
         };
     }
 
-    // 此刻开着的界面：在游戏主线程上当场读，读不到界面读端说明不在世界里。
+    // 此刻开着的界面：在游戏主线程上当场读，读不到界面读取接口说明不在世界里。
     private JsonObject menu() {
         MenuView.Reads reads = menus.get();
         if (reads == null) throw new GameThread.NotInWorld();

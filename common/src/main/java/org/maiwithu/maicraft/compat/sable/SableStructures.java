@@ -91,7 +91,7 @@ public interface SableStructures {
 
     /**
      * 这块方块装在物理结构上产生升力时，升力沿结构自己的哪个方向（Sable 升力面的法线：机械动力的风帆、风帆框架
-     * 是 facing 的反面）；不产生升力（对称风帆只产生阻力、普通方块）为空。认机翼用；读写端不会认的当不产生。
+     * 是 facing 的反面）；不产生升力（对称风帆只产生阻力、普通方块）为空。认机翼用；读写实现不会认的当不产生。
      */
     default Optional<Direction> liftDirection(BlockState state) {
         return Optional.empty();

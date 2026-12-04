@@ -7,7 +7,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 /**
  * 合并接口：把主背包里同一种物品的散堆并成整堆。合并不丢东西，只是把格子腾出来。
  *
- * <p>实现在背包界面里做原生点击搬运（读端 {@link ClientStackMerger}）；
+ * <p>实现在背包界面里做原生点击搬运（读取实现 {@link ClientStackMerger}）；
  * 接口没接上（传 {@code Optional.empty()}）时腾地方跳过这一步。
  */
 public interface StackMerger {

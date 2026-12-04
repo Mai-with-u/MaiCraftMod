@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 界面槽位布局的读端：把当前打开的容器界面读成布局判定要的只读输入。
+ * 界面槽位布局的读取接口：把当前打开的容器界面读成布局判定要的只读输入。
  *
  * <p>菜单类型取注册 ID，槽位总数与每个槽背后装的是谁的物品格都从当刻的菜单对象读；
  * 没有当刻的角色上下文时按"界面不在"处理（类型给空串、零个槽位），布局判定自然给不出两侧。

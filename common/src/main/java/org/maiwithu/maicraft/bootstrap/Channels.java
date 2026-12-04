@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.event.TaskEventSink;
  */
 record Channels(
         ChatChannel chat,
-        /** 客户端刻号跟着所在世界走；没进世界读不到，按 0 兜底（只在读端内部量时长用）。 */
+        /** 客户端刻号跟着所在世界走；没进世界读不到，按 0 兜底（只在读取接口内部量时长用）。 */
         LongSupplier clientTicks,
         TaskEventSink events,
         Timers timers,

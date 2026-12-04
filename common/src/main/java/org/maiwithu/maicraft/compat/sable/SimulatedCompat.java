@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.compat.CompatRegistry;
 /**
  * Simulated（Create Aeronautics 一套里的载具部件：物理组装器、无线红石打字机、舵轮、油门拉杆）的联动入口。
  * 交给登记表：用物理组装器组装与拆回载具的办法，接管无线红石打字机试按的驾驶办法，读载具的座位、回路与姿态。
- * 组装出来的是 Sable 的子世界，所以这里也读 Sable 的结构（和 Sable 的联动用同一个读端，读写端放在一起）。
+ * 组装出来的是 Sable 的子世界，所以这里也读 Sable 的结构（和 Sable 的联动用同一个读取接口，读写实现放在一起）。
  * 每一下都经联动入口包一层。
  */
 public final class SimulatedCompat extends CompatModule implements StructureReads {

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.kernel.goal.Target;
 
 /**
- * 出行现场读端的朝向换算：游戏视角角（0 朝南，顺时针增大）换成东南西北。
+ * 出行现场读取接口的朝向换算：游戏视角角（0 朝南，顺时针增大）换成东南西北。
  */
 class ClientTravelWorldViewTest {
 

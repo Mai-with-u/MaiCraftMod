@@ -26,7 +26,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.maiwithu.maicraft.compat.create.CreateSchematics;
 
 /**
- * 读写机械动力蓝图桌与蓝图加农炮的读写端：文件检查照蓝图桌规矩（schematics 目录下、gzip 魔数、
+ * 读写机械动力蓝图桌与蓝图加农炮的读写实现：文件检查照蓝图桌规矩（schematics 目录下、gzip 魔数、
  * 不超过服务器的 maxTotalSchematicSize），开传仅在客户端经隔离类调上传器，摆蓝图与加农炮按钮经双端派发器处理，
  * 读数读方块实体的公开字段。只翻译，不判断。
  */
@@ -127,7 +127,7 @@ public final class CreateSchematicReads implements CreateSchematics {
         }
     }
 
-    // 写好的蓝图按注册 ID 认（Create 的物品表在 Registrate 里，读写端不碰它）。
+    // 写好的蓝图按注册 ID 认（Create 的物品表在 Registrate 里，读写实现不碰它）。
     private static boolean schematic(ItemStack stack) {
         return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals("create:schematic");
     }

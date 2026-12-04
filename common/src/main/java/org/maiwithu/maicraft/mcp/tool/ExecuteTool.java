@@ -72,7 +72,7 @@ public final class ExecuteTool implements McpTool {
         this(registry, table, gameThread, looks, ReadsLocalizedNames.NONE);
     }
 
-    /** @param localizedNames 当前游戏语言的名称读端：入参里写了中文名时自动反查标准英文 ID */
+    /** @param localizedNames 当前游戏语言的名称读取接口：入参里写了中文名时自动反查标准英文 ID */
     public ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread,
                        LooksAfterReading looks, ReadsLocalizedNames localizedNames) {
         this(registry, table, gameThread, looks, localizedNames, ASIDE_WAIT_MILLIS, ASIDE_POLL_MILLIS);

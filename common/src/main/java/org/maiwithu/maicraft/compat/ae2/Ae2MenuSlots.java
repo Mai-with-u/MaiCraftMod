@@ -9,11 +9,11 @@ import net.minecraft.world.item.ItemStack;
 /**
  * AE2 界面的槽位语义查询与通用发包接口：按 AE2 的 SlotSemantic 名称查当前打开菜单的槽位编号
  * （彻底规避携带网络工具箱时动态插入 9 个 TOOLBOX 槽造成的格号偏移），并统一发送配置按钮、
- * 幽灵过滤槽、界面动作与子界面切换包。实现类在 NeoForge 读写端，直接调 AE2 公开接口。
+ * 幽灵过滤槽、界面动作与子界面切换包。实现类在 NeoForge 读写实现，直接调 AE2 公开接口。
  */
 public interface Ae2MenuSlots {
 
-    /** 没接读写端时的空实现：查不到任何语义槽位，也不向服务端发包。 */
+    /** 没接读写实现时的空实现：查不到任何语义槽位，也不向服务端发包。 */
     Ae2MenuSlots NONE = new Ae2MenuSlots() {
         @Override public boolean isAe2MenuOpen() { return false; }
         @Override public List<Integer> slotsOf(String semanticId) { return List.of(); }

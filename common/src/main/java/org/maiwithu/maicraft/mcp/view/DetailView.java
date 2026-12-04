@@ -44,7 +44,7 @@ public final class DetailView {
         return of(scene, memory, id, null, WorldMemoryView.fromLegacyModifier(lastModifier));
     }
 
-    /** 生产观察入口：按当前维度与保护读端给容器详情及记忆记录补齐容器来源五态。 */
+    /** 生产观察入口：按当前维度与保护读取接口给容器详情及记忆记录补齐容器来源五态。 */
     public static Optional<JsonObject> of(Scene scene, WorldMemory memory, String id,
             String dimension, Protection protection) {
         return of(scene, memory, id, dimension, protection, ReadsLocalizedNames.NONE);
