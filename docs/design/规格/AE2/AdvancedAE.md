@@ -1,6 +1,6 @@
 # 领域规格：高级 AE（AdvancedAE）适配
 
-> 依据：实测与开发实例 `[高级AE] AdvancedAE-1.6.11-1.21.1.jar`（含内嵌 `ae2addonlib-1.0.3-1.21.1.jar`）全量字节码核查、[机器联动模组事实清单](../../机器联动模组事实清单.md)第 15 节、[联动模组需求总表](../../联动模组需求总表.md)第 3.11 节与第 4 节（A7）、[机器](../机器.md)。
+> 依据：实测与开发实例 `[高级AE] AdvancedAE-1.6.11-1.21.1.jar`（含内嵌 `ae2addonlib-1.0.3-1.21.1.jar`）全量字节码核查、[机器联动模组事实清单](../../机器联动模组事实清单.md)第 15 节、[联动模组需求总表](../../联动模组需求总表.md)第 3.11 节与第 4 节（A7）、[机器](../机器/机器.md)。
 > 范围：以独立联动模组包（`compat.advancedae` + `neoforge.compat.advancedae` + `server.compat.advancedae`，`compileOnly` 零反射）接入 AdvancedAE 的核心批量加工机器——**反应仓（`advanced_ae:reaction_chamber`）**，打通 64 颗批量合成福鲁伊克斯水晶、恩特罗水晶、赛特斯石英水晶、恩特罗注入锭与量子灌注液的完整自动化闭环，并附中文知识页。
 > 边界：本规格不新增任何顶层 MCP 工具或独立能力，不修改既有参数名表；全部能力挂接回既有机器与知识能力（`machine_inspect` / `machine_configure` / `machine_run` / `machine_connect` / `use` / `lookup`）。`compat.advancedae` 与 `compat.ae2`、`compat.extendedae` 互不依赖；未安装 AdvancedAE 或版本不在验证范围 `[1.6.11, 1.7)` 时零类加载风险。AdvancedAE 的高级定向样板供应器、量子合成器、量子计算机多方块与量子盔甲/升级卡系统规模独立，留待后续需要时再按本规格扩期。
 

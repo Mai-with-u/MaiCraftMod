@@ -1,6 +1,6 @@
 # 领域规格：AE2 扩展（ExtendedAE）适配
 
-> 依据：实测与开发实例 `[AE2扩展] ExtendedAE-1.21-2.2.33-neoforge.jar` 与 `Glodium-1.21-2.2-neoforge.jar` 全量字节码核查（已逐类比对编译依赖 `maven.modrinth:extended-ae:1.21-2.2.35-neoforge` 的 131 个类签名，涉及客户端/服务端接口零破坏性变更）、[机器联动模组事实清单](../../机器联动模组事实清单.md)第 14 节、[联动模组需求总表](../../联动模组需求总表.md)第 3.10 节与第 4 节（A6）、[机器](../机器.md)。
+> 依据：实测与开发实例 `[AE2扩展] ExtendedAE-1.21-2.2.33-neoforge.jar` 与 `Glodium-1.21-2.2-neoforge.jar` 全量字节码核查（已逐类比对编译依赖 `maven.modrinth:extended-ae:1.21-2.2.35-neoforge` 的 131 个类签名，涉及客户端/服务端接口零破坏性变更）、[机器联动模组事实清单](../../机器联动模组事实清单.md)第 14 节、[联动模组需求总表](../../联动模组需求总表.md)第 3.10 节与第 4 节（A6）、[机器](../机器/机器.md)。
 > 范围：以独立联动模组包（`compat.extendedae` + `neoforge.compat.extendedae` + `server.compat.extendedae`，`compileOnly` 零反射）完整接入 ExtendedAE 的全部核心加工与维护机、高频扩展网络设备、设施与装配矩阵多方块，并补齐扩展线缆部件菜单布局证明与专属中文知识页。
 > 边界：本规格不新增任何顶层 MCP 工具或独立能力，不修改既有参数名表；所有交互全部挂接回既有能力（`machine_inspect` / `machine_review` / `machine_build` / `machine_connect` / `machine_configure` / `machine_run` / `obtain` / `deposit` / `use` / `lookup`）。遵循分层规则，`compat.extendedae` 与 `compat.ae2`、`compat.advancedae` 互不依赖；`server.compat.extendedae` 与其他服务端联动包互不依赖；未安装 ExtendedAE 或版本不在验证范围 `[1.21-2.2.33, 1.21-2.3)` 时零类加载风险。
 
