@@ -283,9 +283,14 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             return Next.stay();
         }
         ActionStatus status = runAction(context);
-        // 走路报"已停下"不是走到了：被叫先到安全处再停、落地了就站着等外层停下；暂停过后这一段从原地接着走。
-        if (status instanceof ActionStatus.Running || leg.walk.report().state() == WalkReport.State.STOPPED
-                && (stopping() || leg.walk.resume())) {
+        // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
+        // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
+        WalkReport walkReport = leg.walk.report();
+        if (status instanceof ActionStatus.Running) return Next.stay();
+        if (walkReport.state() == WalkReport.State.STOPPED) {
+            if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
+            if (!leg.walk.resume()) return settleLeg(status);
             return Next.stay();
         }
         return settleLeg(status);

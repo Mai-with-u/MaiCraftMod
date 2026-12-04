@@ -175,6 +175,11 @@ public final class ExploreFakes {
                 return idle ? ActionStatus.running() : ActionStatus.progressed();
             }
             WalkReport next = reports.remove();
+            // 没人请求过的停是寻路自己停的（被暂停或让路）：按被暂停的停演，与真实引擎一致。
+            if (next.state() == WalkReport.State.STOPPED && next.stopCause() == WalkReport.StopCause.REQUESTED
+                    && safeStops == 0 && stopRequests == 0) {
+                next = next.withStopCause(WalkReport.StopCause.PAUSED);
+            }
             last = next;
             return switch (next.state()) {
                 case ARRIVED, STOPPED -> ActionStatus.done();
@@ -193,7 +198,12 @@ public final class ExploreFakes {
             return answer == null || answer;
         }
 
-        @Override public void pause() { }
+        /** 被生存需求打断：停稳之后又被暂停的，停下原因改记被暂停的停，恢复后调用方才从原地接着走。 */
+        @Override public void pause() {
+            if (last.state() == WalkReport.State.STOPPED && last.stopCause() != WalkReport.StopCause.PAUSED) {
+                last = last.withStopCause(WalkReport.StopCause.PAUSED);
+            }
+        }
 
         /** 续得上的才续：从停下的地方接着演后面的报告；续不上的按收掉重开一路对待。 */
         @Override public boolean resume() {

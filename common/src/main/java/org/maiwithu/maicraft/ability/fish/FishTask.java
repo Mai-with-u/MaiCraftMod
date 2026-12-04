@@ -210,10 +210,12 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private Next<Phase> approach(TickContext context) {
         ActionStatus status = runAction(context);
         if (status instanceof ActionStatus.Running) return Next.stay();
-        // 走路报"已停下"不是到了钓位：被叫先到安全处再停、落地了就站着等外层停下；
-        // 被打断过回来就从原地接着走到钓位，不在半路瞄准下竿。
+        // 走路报"已停下"不是到了钓位：收尾叫的停、落地了就站着等外层停下；
+        // 被暂停、被让路的停让同一趟运行从原地接着走到钓位，不在半路瞄准下竿，也不重开一趟丢账本。
         if (approachWalk.report().state() == WalkReport.State.STOPPED) {
-            return stopping() ? Next.stay() : Next.go(Phase.APPROACH, "停在半路，从原地接着走到钓位");
+            if (approachWalk.report().stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            approachWalk.resume();
+            return Next.stay();
         }
         if (status instanceof ActionStatus.Done) return Next.go(Phase.AIM, "到钓位了");
         // 走不到这个钓位：换下一个候选（不撞同一条路），找不到就按钓位搜索的三分流如实结束。

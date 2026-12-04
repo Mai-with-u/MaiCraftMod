@@ -99,7 +99,9 @@ final class StubMoves implements WalkTo {
                 return noRouteFromHere ? WalkReport.failedNoRoute(failed.problem(), BlockPos.ZERO, false)
                         : WalkReport.failed(failed.problem(), BlockPos.ZERO, false);
             }
-            return paused || landed() ? WalkReport.stopped(BlockPos.ZERO, false)
+            // 被打断的停报被暂停的停；收尾（先停稳）落地的停报自己叫的停，与真实引擎一致。
+            if (paused) return WalkReport.stopped(BlockPos.ZERO, false, WalkReport.StopCause.PAUSED);
+            return landed() ? WalkReport.stopped(BlockPos.ZERO, false)
                     : WalkReport.onTheWay(BlockPos.ZERO, false);
         }
 

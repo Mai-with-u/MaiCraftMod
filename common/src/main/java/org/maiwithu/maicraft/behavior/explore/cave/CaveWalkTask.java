@@ -391,8 +391,17 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private Next<Phase> tickWalking(TickContext context, Supplier<Next<Phase>> arrived,
             Function<Problem, Next<Phase>> failed) {
         ActionStatus status = runAction(context);
-        if (status instanceof ActionStatus.Running
-                || leg.walk.report().state() == WalkReport.State.STOPPED && (stopping() || leg.walk.resume())) {
+        // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
+        // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
+        WalkReport walkReport = leg.walk.report();
+        if (status instanceof ActionStatus.Running) return Next.stay();
+        if (walkReport.state() == WalkReport.State.STOPPED) {
+            if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
+            if (!leg.walk.resume()) {
+                if (status instanceof ActionStatus.Failed failure) return failed.apply(failure.problem());
+                return arrived.get();
+            }
             return Next.stay();
         }
         if (status instanceof ActionStatus.Failed failure) {

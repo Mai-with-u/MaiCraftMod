@@ -86,8 +86,6 @@ public final class Approach implements Action {
     private WalkRun walk;
     /** 手上这一趟的直走；没有在直走时为 null。直走不持有走路运行，被停就整趟作废。 */
     private Action stroll;
-    /** 已叫这趟安全停、还在等落地：落地站稳前原地等着，不把停稳当作到了，也不重新上路。 */
-    private boolean holdingStop;
     /** 本次靠近已累计在走向站位上推进了多少刻（仅计非收尾的走步推进刻，暂停不计）。 */
     private int walkTicks;
 
@@ -160,7 +158,6 @@ public final class Approach implements Action {
     // 被生存需求打断：直走整趟作废（三五格的路，回来重新挑站位更省事，也不接着用半路的状态）；
     // 走到那趟转给走到停下、记着去处，回来时接着走，不把这一趟丢了干等。
     @Override public void pause() {
-        holdingStop = false;
         if (stroll != null) {
             stroll.close();
             stroll = null;
@@ -177,9 +174,8 @@ public final class Approach implements Action {
 
     // 被叫先到安全处再停：手上这趟转给走到，悬空的先落地、落地后原地等着；挑站位、核对时现在就能停。
     @Override public boolean stopSafely() {
-        if (stage != Stage.WALKING || walk == null || !walk.stopSafely()) return false;
-        holdingStop = true;
-        return true;
+        // 停下原因由走到运行自己记：收尾叫的停落地停稳后报自己请求的停，这里不用另留记号。
+        return stage == Stage.WALKING && walk != null && walk.stopSafely();
     }
 
     @Override public boolean stoppedSafely() {
@@ -304,22 +300,24 @@ public final class Approach implements Action {
             walk.close();
             walk = null;
         }
-        holdingStop = false;
     }
 
     private ActionStatus walkStep(TickContext context) {
         if (walk == null) return ActionStatus.running();
-        // 被打断时走到停稳了、报的是"已停下"：不是到了，恢复推进时从原地接着走完剩下的路。
-        if (!holdingStop && walk.report().state() == WalkReport.State.STOPPED) {
+        // 被暂停或让路时走到停稳了、报的是"已停下"：不是到了，恢复推进时从原地接着走完剩下的路。
+        if (walk.report().state() == WalkReport.State.STOPPED) {
+            // 收尾叫的停落地停稳了：原地等外层停下，不把停稳当作到了，也不重新上路。
+            if (walk.report().stopCause() == WalkReport.StopCause.REQUESTED) return ActionStatus.running();
             walk.resume();
             return ActionStatus.running();
         }
-        if (!holdingStop && walkBudgetTicks < UNBOUNDED_WALK_BUDGET && ++walkTicks > walkBudgetTicks) {
+        // 收尾途中（停已请求、还没停稳）不数预算：等着落地就行，不把收尾等落地算成走不到。
+        if (walk.stoppedSafely() && walkBudgetTicks < UNBOUNDED_WALK_BUDGET && ++walkTicks > walkBudgetTicks) {
             return walkBudgetExhausted();
         }
         ActionStatus status = walk.tick(context);
-        // 收尾途中落地停稳了：原地等外层停下，不把停稳当作到了，也不重新上路。
-        if (holdingStop && walk.report().state() == WalkReport.State.STOPPED) return ActionStatus.running();
+        // 推进这一刻里落地停稳了：报"已停下"不是到了，不进到达核对；收尾叫的停原地等，被暂停或让路的停下一刻从原地续。
+        if (walk.report().state() == WalkReport.State.STOPPED) return ActionStatus.running();
         return switch (status) {
             case ActionStatus.Running running -> running;
             // 到了再核对一次：路走完了不等于位置还能用，世界可能在这几刻里变了。
