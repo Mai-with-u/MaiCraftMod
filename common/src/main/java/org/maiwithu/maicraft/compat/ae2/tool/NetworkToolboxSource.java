@@ -72,7 +72,7 @@ public final class NetworkToolboxSource implements ItemSource {
         if (tools.isEmpty()) {
             return new SourceQuote.Unavailable(describe(), "身上没有携带 AE2 网络工具");
         }
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         int available = 0;
         for (CarriedTool tool : tools) {
             available += matchingCount(tool.contents(), wanted);
@@ -87,7 +87,7 @@ public final class NetworkToolboxSource implements ItemSource {
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         List<CarriedTool> matching = carriedTools().stream()
                 .filter(tool -> matchingCount(tool.contents(), wanted) > 0)
                 .toList();

@@ -66,7 +66,7 @@ final class StockTickerSource implements ItemSource {
         WorldPosition here = context.characterAt();
         BlockPos at = new BlockPos(here.x(), here.y(), here.z());
         int radius = context.radiusBlocks() == null ? SEARCH_RADIUS : context.radiusBlocks();
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         Choice choice = choose(level, at, radius, wanted, context.permissions());
         return switch (choice) {
             case Choice.None none -> new SourceQuote.Unavailable(describe(), none.reason());
@@ -96,7 +96,7 @@ final class StockTickerSource implements ItemSource {
         PlayerContext player = services.context().get();
         if (player == null || player.gameLevel() == null) return Optional.empty();
         WorldPosition here = context.characterAt();
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         // 问价与动手之间现场可能变了：重新挑一遍，挑不出交回空，引擎换别的路。
         Choice choice = choose(player.gameLevel(), new BlockPos(here.x(), here.y(), here.z()),
                 context.radiusBlocks() == null ? SEARCH_RADIUS : context.radiusBlocks(), wanted, context.permissions());

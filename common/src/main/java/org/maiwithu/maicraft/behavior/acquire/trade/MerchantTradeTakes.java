@@ -291,8 +291,7 @@ public final class MerchantTradeTakes implements TradesWithMerchants {
                 // 说清这个村民到底卖什么：卖不卖要的东西，结果里一眼看得出来。卖的话再分开说是没货，
                 // 还是有货但付款要稀有消耗品而许可没开：前者等村民补货或换人，后者放开 use_rare_items 就能买。
                 List<String> sells = offers.get().stream().map(TradeOffers.View::resultItemId).distinct().toList();
-                boolean sellsIt = offers.get().stream()
-                        .anyMatch(offer -> request.wanted().matches(offer.resultItemId(), tags.tagsOf(offer.resultItemId())));
+                boolean sellsIt = sells.stream().anyMatch(tags.matching(request.wanted()));
                 String why = "不卖" + request.wanted().describe();
                 if (sellsIt) {
                     TradeOffers.Unbuyable unbuyable = TradeOffers.whyUnbuyable(offers.get(), request.wanted(), tags,

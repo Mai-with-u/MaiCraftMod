@@ -2,6 +2,9 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import java.util.Set;
+import java.util.function.Predicate;
+
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 /**
  * 读物品标签的只读接口：一个物品在游戏里挂着哪些标签。真正的标签数据在游戏的注册表里，
@@ -11,4 +14,9 @@ public interface ReadsItemTags {
 
     /** 这个物品挂着的全部标签，例如 minecraft:oak_log 挂着 minecraft:logs。 */
     Set<String> tagsOf(String itemId);
+
+    /** 想要的东西按物品 ID 问的口：标签由这份读取接口查好。问价挑货、身上清点都经它，不再各处自建一遍。 */
+    default Predicate<String> matching(WantedItem wanted) {
+        return itemId -> wanted.matches(itemId, tagsOf(itemId));
+    }
 }

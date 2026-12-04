@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.ae2.tool;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,6 +19,8 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.acquire.sources.OneByOne;
+import org.maiwithu.maicraft.behavior.acquire.sources.SeenStockQuotes;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuContent;
 import org.maiwithu.maicraft.behavior.menu.ClientOpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
@@ -80,7 +79,7 @@ public final class PortableCellSource implements ItemSource {
         if (cells.isEmpty()) {
             return new SourceQuote.Unavailable(describe(), "身上没有携带便携存储元件");
         }
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         long poweredCount = 0L;
         boolean needsBucket = false;
         Ae2ToolReads.PortableCellSnapshot unpoweredMatch = null;
@@ -102,7 +101,7 @@ public final class PortableCellSource implements ItemSource {
             return new SourceQuote.Unavailable(describe(),
                     "身上的便携存储元件里没有" + request.wanted().describe());
         }
-        int offerCount = (int) Math.min(request.count(), Math.min(Integer.MAX_VALUE, poweredCount));
+        int offerCount = SeenStockQuotes.withinRequest(poweredCount, request);
         String note = needsBucket
                 ? "客户端直读便携流体元件存货（需携带空桶在界面内灌装），动手时以现场为准"
                 : "客户端直读便携存储元件存货，动手时以现场为准";
@@ -112,7 +111,7 @@ public final class PortableCellSource implements ItemSource {
     // 流体便携元件装桶时需要身上有空桶，估算缺料时主动汇报所需空桶。
     @Override public List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer,
             SourceContext context) {
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         boolean needsBucket = carriedCells().stream()
                 .anyMatch(cell -> cell.snapshot().fluidCell()
                         && cell.snapshot().currentEnergy() > 0.0
@@ -125,7 +124,7 @@ public final class PortableCellSource implements ItemSource {
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         List<PortableCellCatalog.CarriedCell> matched = carriedCells().stream()
                 .filter(cell -> matchingCount(cell.snapshot(), wanted) > 0L)
                 .toList();
@@ -181,15 +180,15 @@ public final class PortableCellSource implements ItemSource {
     /**
      * 打开便携存储元件并取货/装桶的动作：换到主手（确保不潜行）→ 普通右键打开对应 MEStorageMenu →
      * 核实电量并等存货表同步 → 逐笔发 takeStack/takeOne 或抓空桶发 fillBucket → 放回光标残留并关窗。
+     * 身上不止一只元件有时一只一只来：这只打不开、没电或取不够就记一句原因换下一只，不卡在一只上。
      */
     private final class TakeAction implements Action {
 
         private enum Stage { HAND, OPEN, SYNC, TAKE, RETURN_CURSOR, CLOSE, DONE }
 
         private final ItemRequest request;
-        private final Deque<PortableCellCatalog.CarriedCell> candidates;
+        private final OneByOne<PortableCellCatalog.CarriedCell> queue;
         private final Predicate<String> wanted;
-        private final List<String> deadEnds = new ArrayList<>();
 
         private PortableCellCatalog.CarriedCell currentCell;
         private Stage stage = Stage.HAND;
@@ -209,9 +208,9 @@ public final class PortableCellSource implements ItemSource {
 
         TakeAction(ItemRequest request, List<PortableCellCatalog.CarriedCell> powered, Predicate<String> wanted) {
             this.request = request;
-            this.candidates = new ArrayDeque<>(powered);
+            this.queue = new OneByOne<>(powered.getFirst(), powered.subList(1, powered.size()));
             this.wanted = wanted;
-            this.currentCell = this.candidates.poll();
+            this.currentCell = queue.current();
         }
 
         @Override public ActionStatus tick(TickContext tick) {
@@ -463,11 +462,11 @@ public final class PortableCellSource implements ItemSource {
         }
 
         private ActionStatus afterClosed() {
-            if (obtained() >= request.count() || candidates.isEmpty()) {
+            if (obtained() >= request.count() || !queue.advance()) {
                 stage = Stage.DONE;
                 return obtained() > 0 ? ActionStatus.done() : finishFailure();
             }
-            currentCell = candidates.poll();
+            currentCell = queue.current();
             opening = null;
             handStep = null;
             unsneakTicks = 0;
@@ -476,9 +475,9 @@ public final class PortableCellSource implements ItemSource {
         }
 
         private ActionStatus nextCellOrFail(String reason) {
-            deadEnds.add(reason);
-            if (!candidates.isEmpty()) {
-                currentCell = candidates.poll();
+            queue.deadEnd(reason);
+            if (queue.advance()) {
+                currentCell = queue.current();
                 opening = null;
                 handStep = null;
                 unsneakTicks = 0;
@@ -490,15 +489,15 @@ public final class PortableCellSource implements ItemSource {
         }
 
         private ActionStatus wrapUp(String reason) {
-            deadEnds.add(reason);
+            queue.deadEnd(reason);
             stage = menu == null ? Stage.DONE : Stage.RETURN_CURSOR;
             return ActionStatus.progressed();
         }
 
         private ActionStatus finishFailure() {
-            String message = deadEnds.isEmpty()
+            String message = queue.deadEnds().isEmpty()
                     ? "未能从便携存储元件取出" + request.wanted().describe()
-                    : String.join("；", deadEnds);
+                    : queue.joinedDeadEnds();
             return ActionStatus.failed(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, message, null));
         }
 
@@ -556,12 +555,9 @@ public final class PortableCellSource implements ItemSource {
             return Math.max(0, carriedWanted() - startCarried);
         }
 
+        // 身上清点全仓一份：与引擎"拿到了没"同一个数法（这一侧没有副手读数，不计副手）。
         private int carriedWanted() {
-            int total = 0;
-            for (BackpackStack stack : services.backpack().stacks()) {
-                if (wanted.test(stack.itemId())) total += stack.count();
-            }
-            return total;
+            return services.carriedMatching(request.wanted());
         }
 
         @Override public void pause() {

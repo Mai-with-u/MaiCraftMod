@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.backpack;
 
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +18,8 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.sources.OneByOne;
+import org.maiwithu.maicraft.behavior.acquire.sources.SeenStockQuotes;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
@@ -104,13 +102,12 @@ public final class SophisticatedBackpackSource implements ItemSource {
                     new AcquisitionCost(0, ACTIONS_PER_VISIT * carried),
                     "包里可能有，还没开过或读数过时，不知道有多少", "");
         }
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId,
-                services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         int count = stock.get().count(wanted);
         // 身上不止一只包、有的还没看过：看过的不够，没看过的那几只里可能还有。
         int unseen = Math.max(0, carried - seenCount);
         if (count <= 0 && unseen == 0) {
-            return new SourceQuote.Unavailable(describe(), "上次开包（" + ago(stock.get().seenAt(), now)
+            return new SourceQuote.Unavailable(describe(), "上次开包（" + SeenStockQuotes.ago(stock.get().seenAt(), now)
                     + "）时里面没有" + request.wanted().describe());
         }
         if (count < request.count() && unseen > 0) {
@@ -118,9 +115,9 @@ public final class SophisticatedBackpackSource implements ItemSource {
                     new AcquisitionCost(0, ACTIONS_PER_VISIT * carried),
                     "看过的包里有 " + count + " 件，另有 " + unseen + " 只包还没开过，不知道有多少", "");
         }
-        return new SourceQuote.Offer(describe(), Math.min(count, request.count()),
+        return new SourceQuote.Offer(describe(), SeenStockQuotes.withinRequest(count, request),
                 new AcquisitionCost(0, ACTIONS_PER_VISIT),
-                "记的是" + ago(stock.get().seenAt(), now) + "开包看到的数，开包取货时以现场为准", "");
+                "记的是" + SeenStockQuotes.ago(stock.get().seenAt(), now) + "开包看到的数，开包取货时以现场为准", "");
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
@@ -150,12 +147,11 @@ public final class SophisticatedBackpackSource implements ItemSource {
         private int waited;
         private int totalTicks;
         private int quietTicks;
-        /** 还没开的几只随身背包定位。 */
-        private final Deque<BackpackSlot.Location> toOpen = new ArrayDeque<>();
+        /** 逐只换着开的几只随身背包；第一刻按身上认到的包排好。 */
+        private OneByOne<BackpackSlot.Location> queue;
         private boolean slotsKnown;
         private BackpackSlot.Location opening = BackpackSlot.Location.FIRST_CARRIED;
         private boolean openRequested;
-        private final List<String> deadEnds = new ArrayList<>();
         private int carriedAtStart = -1;
 
         TakeAction(ItemRequest request) {
@@ -166,13 +162,13 @@ public final class SophisticatedBackpackSource implements ItemSource {
             if (carriedAtStart < 0) carriedAtStart = carriedWanted();
             if (!slotsKnown) {
                 slotsKnown = true;
-                for (BackpackSlot pack : compat.carriedSlots(services.context(), services.backpack())) {
-                    toOpen.add(pack.location());
-                }
-                if (toOpen.isEmpty()) {
+                List<BackpackSlot> packs = compat.carriedSlots(services.context(), services.backpack());
+                if (packs.isEmpty()) {
                     return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "身上已经没有随身背包了", null));
                 }
-                opening = toOpen.poll();
+                queue = new OneByOne<>(packs.getFirst().location(),
+                        packs.stream().skip(1).map(BackpackSlot::location).toList());
+                opening = queue.current();
             }
             if (closingUnread != null) {
                 ActionStatus closeStatus = closingUnread.tick(tick);
@@ -187,7 +183,7 @@ public final class SophisticatedBackpackSource implements ItemSource {
                 if (menu == null) return ActionStatus.done();
                 return round.tick(tick, menu.reading());
             }
-            if (++totalTicks > GIVE_UP_TICKS * (toOpen.size() + 1)) {
+            if (++totalTicks > GIVE_UP_TICKS * (queue.waitingCount() + 1)) {
                 if (round != null) round.abandonAndNote("总期限到了");
                 return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "开包取货超时", null));
             }
@@ -226,7 +222,7 @@ public final class SophisticatedBackpackSource implements ItemSource {
                 if (slots.isEmpty()) {
                     // 带无限格升级的背包读数超常理：记为不可读并先把已打开的界面关干净，再换下一只。
                     seen.markUnreadable(opening, clock.get());
-                    deadEnds.add(opening.describe() + "读数对不上（多半带着无限格升级），取不了货");
+                    queue.deadEnd(opening.describe() + "读数对不上（多半带着无限格升级），取不了货");
                     closingUnread = new ClaimedBackpackMenu(compat, services.context(), channel, List.of()).closing();
                     return ActionStatus.progressed();
                 }
@@ -242,9 +238,9 @@ public final class SophisticatedBackpackSource implements ItemSource {
         }
 
         private ActionStatus nextBackpackOr(Problem problem) {
-            deadEnds.add(opening.describe() + "：" + problem.message());
-            if (toOpen.isEmpty()) {
-                return ActionStatus.failed(Problem.of(problem.kind(), String.join("；", deadEnds), null));
+            queue.deadEnd(opening.describe() + "：" + problem.message());
+            if (!queue.advance()) {
+                return ActionStatus.failed(Problem.of(problem.kind(), queue.joinedDeadEnds(), null));
             }
             startNextBackpack();
             return ActionStatus.progressed();
@@ -256,11 +252,11 @@ public final class SophisticatedBackpackSource implements ItemSource {
             quietTicks = 0;
             waited = 0;
             openRequested = false;
-            opening = toOpen.poll();
+            opening = queue.current();
         }
 
         private ActionStatus afterClosed() {
-            if (enough() || toOpen.isEmpty()) {
+            if (enough() || !queue.advance()) {
                 return ActionStatus.done();
             }
             startNextBackpack();
@@ -285,14 +281,9 @@ public final class SophisticatedBackpackSource implements ItemSource {
             return request.wanted().matches(stack.itemId(), services.itemTags().tagsOf(stack.itemId()));
         }
 
+        // 身上清点全仓一份：与引擎"拿到了没"同一个数法（这一侧没有副手读数，不计副手）。
         private int carriedWanted() {
-            int total = 0;
-            for (BackpackStack stack : services.backpack().stacks()) {
-                if (request.wanted().matches(stack.itemId(), services.itemTags().tagsOf(stack.itemId()))) {
-                    total += stack.count();
-                }
-            }
-            return total;
+            return services.carriedMatching(request.wanted());
         }
 
         @Override public void pause() {
@@ -365,11 +356,5 @@ public final class SophisticatedBackpackSource implements ItemSource {
                 return true;
             }
         }
-    }
-
-    /** 多久以前：给 LLM 看的粗略说法。 */
-    private static String ago(Instant seenAt, Instant now) {
-        long seconds = Math.max(0, Duration.between(seenAt, now).getSeconds());
-        return seconds < 60 ? " " + seconds + " 秒前" : " " + seconds / 60 + " 分钟前";
     }
 }

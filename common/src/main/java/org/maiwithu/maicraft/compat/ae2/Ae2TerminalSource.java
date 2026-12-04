@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.ae2;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +16,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
+import org.maiwithu.maicraft.behavior.acquire.sources.SeenStockQuotes;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -89,7 +89,7 @@ public final class Ae2TerminalSource implements ItemSource {
         // 没绑的才需要找访问点：绑好的不需要再去绑。
         Optional<Ae2Terminals.AccessPoint> point = unbound.isPresent()
                 ? terminals.accessPointNear(feet, radius) : Optional.empty();
-        Predicate<String> wanted = itemId -> request.wanted().matches(itemId, services.itemTags().tagsOf(itemId));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         List<TerminalChooser.Candidate> candidates = terminals.around(feet, radius, context.permissions());
         return quoteGiven(new CarriedWireless(bound, unbound, point),
                 TerminalChooser.choose(candidates, wanted, request.wanted().describe(), radius),
@@ -155,10 +155,10 @@ public final class Ae2TerminalSource implements ItemSource {
     static SourceQuote quoteFrom(TerminalChooser.Choice choice, ItemRequest request, String source, Instant now) {
         return switch (choice) {
             case TerminalChooser.Known known -> new SourceQuote.Offer(source,
-                    known.craftable() ? request.count() : (int) Math.min(known.count(), request.count()),
+                    known.craftable() ? request.count() : SeenStockQuotes.withinRequest(known.count(), request),
                     new AcquisitionCost(known.candidate().distance(), ACTIONS_PER_VISIT)
                             .withWait(orderWait(known.craftable(), known.count(), request)),
-                    "记的是" + ago(known.candidate().seen().orElseThrow().seenAt(), now) + "在终端里看到的"
+                    "记的是" + SeenStockQuotes.ago(known.candidate().seen().orElseThrow().seenAt(), now) + "在终端里看到的"
                             + (known.craftable() ? "：现货 " + known.count() + " 件，不够的在网络里下单合成" : "数")
                             + "，到了以终端里为准",
                     hint(known.candidate().terminal()));
@@ -274,7 +274,7 @@ public final class Ae2TerminalSource implements ItemSource {
                     "用身上的无线终端取，上次打开时现货 " + seen.count(wanted) + " 件，不够的在网络里下单合成", hint);
         }
         if (seen.count(wanted) > 0) {
-            return new SourceQuote.Offer(source, (int) Math.min(seen.count(wanted), request.count()), cost,
+            return new SourceQuote.Offer(source, SeenStockQuotes.withinRequest(seen.count(wanted), request), cost,
                     "用身上的无线终端取，记的是上次打开时看到的数，打开后以界面里为准", hint);
         }
         if (seen.craftable(wanted)) {
@@ -296,14 +296,8 @@ public final class Ae2TerminalSource implements ItemSource {
     }
 
     private SourceQuote wirelessQuote(String itemId, ItemRequest request, Instant now) {
-        Predicate<String> wanted = id -> request.wanted().matches(id, services.itemTags().tagsOf(id));
+        Predicate<String> wanted = services.itemTags().matching(request.wanted());
         return wirelessQuote(itemId, request, seen.lastSeenWireless(now), wanted);
-    }
-
-    // 多久以前：给 LLM 看的粗略说法。
-    private static String ago(Instant seenAt, Instant now) {
-        long seconds = Math.max(0, Duration.between(seenAt, now).getSeconds());
-        return seconds < 60 ? " " + seconds + " 秒前" : " " + seconds / 60 + " 分钟前";
     }
 
     // 报价线索的写法：引擎不解读，动手时原样带回来。

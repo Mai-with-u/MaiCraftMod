@@ -7,7 +7,9 @@ import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.game.interaction.DigToolRule;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
+import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
@@ -69,6 +71,11 @@ public record PlayerServices(Supplier<PlayerContext> context, BringsPlayerClose 
         Objects.requireNonNull(digTools, "digTools");
         Objects.requireNonNull(refusals, "refusals");
         obstacles = obstacles == null ? new NavigationObstacles() : obstacles;
+    }
+
+    /** 身上有多少件想要的东西：与引擎"拿到了没"同一个数法（这一侧没有副手读数，不计副手）。 */
+    public int carriedMatching(WantedItem wanted) {
+        return CarriedItems.matching(backpack, null, wanted, itemTags);
     }
 
     /** 不读游戏回应的一份（离线测试）：动作栏与聊天栏都当什么也没收到。 */
