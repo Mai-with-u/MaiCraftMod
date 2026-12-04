@@ -162,7 +162,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
             int port = config.port() + attempt;
             if (port > 65_535) break;
             EmbeddedMcpService candidate = new EmbeddedMcpService(new McpConfig(
-                    config.host(), port, config.bearerToken(), config.maxRequestBytes(), config.requestTimeout()),
+                    config.host(), port, config.bearerToken(), config.maxRequestBytes(), config.requestTimeout(),
+                    config.versionIdentifier()),
                     DEFAULT_SESSION_TTL_NANOS, tools, resources);
             try {
                 candidate.start();
@@ -413,7 +414,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
 
         JsonObject serverInfo = new JsonObject();
         serverInfo.addProperty("name", "maicraft");
-        serverInfo.addProperty("version", "1.0.0-rc1");
+        // 自报构建版本标识（发布版本 + 构建提交短哈希）：宿主拿它定位问题反馈记录发生时跑的是哪一份代码。
+        serverInfo.addProperty("version", config.versionIdentifier());
 
         JsonObject result = new JsonObject();
         result.addProperty("protocolVersion", negotiated);

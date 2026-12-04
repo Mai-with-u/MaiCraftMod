@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 客户端主动断开 MCP 连接的处理测试：断流异常识别为常态调试事件，且不在已关闭或已发头通道上二次写回 500。 */
@@ -150,6 +151,12 @@ class McpClientDisconnectTest {
             assertEquals(200, response.statusCode());
             JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
             assertEquals("maicraft", body.getAsJsonObject("result").getAsJsonObject("serverInfo").get("name").getAsString());
+            // 握手自报构建版本标识（发布版本 + 构建提交短哈希），不再是写死的旧字面量。
+            String expectedVersion = BuildVersionIdentifier.fromClasspath().identifier();
+            assertEquals(expectedVersion, body.getAsJsonObject("result").getAsJsonObject("serverInfo")
+                    .get("version").getAsString(), "serverInfo.version 报构建版本标识");
+            assertNotEquals("1.0.0-rc1",
+                    body.getAsJsonObject("result").getAsJsonObject("serverInfo").get("version").getAsString());
         }
     }
 }

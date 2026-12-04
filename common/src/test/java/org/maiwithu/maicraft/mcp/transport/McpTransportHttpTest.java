@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.mcp.transport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,6 +69,11 @@ class McpTransportHttpTest {
         assertEquals(LATEST_VERSION, latest.result().get("protocolVersion").getAsString(),
                 "没写版本请求时按最新受支持版本协商");
         assertEquals("maicraft", latest.result().getAsJsonObject("serverInfo").get("name").getAsString());
+        // 握手自报构建版本标识（发布版本 + 构建提交短哈希），不再是写死的旧字面量。
+        String expectedVersion = BuildVersionIdentifier.fromClasspath().identifier();
+        assertEquals(expectedVersion, latest.result().getAsJsonObject("serverInfo").get("version").getAsString(),
+                "serverInfo.version 报构建版本标识");
+        assertNotEquals("1.0.0-rc1", latest.result().getAsJsonObject("serverInfo").get("version").getAsString());
         assertNotNull(latest.capabilities().getAsJsonObject("tools"), "能力声明报告工具");
         assertNull(latest.capabilities().get("resources"), "还没有可订阅的资源");
 

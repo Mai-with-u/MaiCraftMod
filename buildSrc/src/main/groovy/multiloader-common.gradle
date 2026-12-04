@@ -83,6 +83,29 @@ jar {
     }
 }
 
+// 构建时取当前提交：MCP 握手自报的构建版本标识带提交短哈希，运行中的游戏手里只有 jar，哈希只能在构建时取。
+// git 不可用（没有 git、不是 git 仓库、源码压缩包）时留空，资源里就只剩发布版本，构建不因此失败；CI 的浅检出同样取得到 HEAD。
+def gitOutput = { List<String> arguments ->
+    def command = ['git'] + arguments
+    try {
+        // 环境传 null 让子进程继承父进程的 PATH 等变量；传空表会把 git 从"找不到命令"误判成环境问题以外的失败。
+        def process = command.execute(null, rootProject.projectDir)
+        def output = process.inputStream.text
+        process.waitFor()
+        if (process.exitValue() != 0) {
+            logger.info("构建版本标识取不到（git {} 退出码 {}）：构建版本标识将只含发布版本", command.join(' '), process.exitValue())
+            return ''
+        }
+        return output.trim()
+    } catch (IOException failure) {
+        logger.info("构建版本标识取不到（git {} 执行失败：{}）：构建版本标识将只含发布版本", command.join(' '), failure.getMessage())
+        return ''
+    }
+}
+def buildCommit = gitOutput(['rev-parse', '--short', 'HEAD'])
+// 只看已跟踪文件的改动；取不到提交的环境连 status 也跑不了，直接按干净处理。
+def buildDirty = buildCommit.isEmpty() ? false : !gitOutput(['status', '--porcelain', '--untracked-files=no']).isEmpty()
+
 // 资源文件里的版本和 Mod 信息占位符在这里展开；新增用于资源的属性要加入这张表。
 processResources {
     var expandProps = [
@@ -100,10 +123,13 @@ processResources {
             'neoforge_version'             : neoforge_version,
             'neoforge_loader_version_range': neoforge_loader_version_range,
             'credits'                      : credits,
-            'java_version'                 : java_version
+            'java_version'                 : java_version,
+            'build_commit'                 : buildCommit,
+            'build_dirty'                  : buildDirty
     ]
 
-    filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/neoforge.mods.toml', '*.mixins.json']) {
+    filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/neoforge.mods.toml', '*.mixins.json',
+                   'maicraft-build.properties']) {
         expand expandProps
     }
     inputs.properties(expandProps)

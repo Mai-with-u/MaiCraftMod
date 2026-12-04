@@ -6,13 +6,14 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.Objects;
 
-/** 内嵌 MCP 服务的监听地址、端口、可选口令、请求大小上限与等待回复时限。 */
+/** 内嵌 MCP 服务的监听地址、端口、可选口令、请求大小上限、等待回复时限与握手自报的构建版本标识。 */
 public record McpConfig(
         String host,
         int port,
         String bearerToken,
         int maxRequestBytes,
-        Duration requestTimeout
+        Duration requestTimeout,
+        String versionIdentifier
 ) {
     /** 一次请求能送进来的最大字节数；长观察与蓝图都应完整送达，不暗中截断。 */
     public static final int DEFAULT_MAX_REQUEST_BYTES = 64 * 1024 * 1024;
@@ -38,6 +39,11 @@ public record McpConfig(
         if (requestTimeout.isNegative() || requestTimeout.isZero()) {
             throw new IllegalArgumentException("requestTimeout must be positive");
         }
+        // 握手里 serverInfo.version 必报：标识为空会让宿主的问题反馈记录缺失版本定位信息。
+        Objects.requireNonNull(versionIdentifier, "versionIdentifier");
+        if (versionIdentifier.isBlank()) {
+            throw new IllegalArgumentException("versionIdentifier must not be blank");
+        }
         try {
             if (!InetAddress.getByName(host).isLoopbackAddress() && bearerToken.isBlank()) {
                 throw new IllegalArgumentException(
@@ -46,6 +52,11 @@ public record McpConfig(
         } catch (UnknownHostException exception) {
             throw new IllegalArgumentException("invalid MCP bind host", exception);
         }
+    }
+
+    /** 不带构建版本标识的构造器：标识从随包资源读，让与标识无关的调用方和测试不必自己取。 */
+    public McpConfig(String host, int port, String bearerToken, int maxRequestBytes, Duration requestTimeout) {
+        this(host, port, bearerToken, maxRequestBytes, requestTimeout, BuildVersionIdentifier.fromClasspath().identifier());
     }
 
     /**
