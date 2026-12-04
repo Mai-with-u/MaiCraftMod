@@ -160,7 +160,7 @@ class ServerBotAbilitiesTest {
         Bootstrap.bootStrap();
     }
 
-    private record TestFixture(ServerBotAbilities.Parts parts, ServerBotNavigation navigation) implements AutoCloseable {
+    record TestFixture(ServerBotAbilities.Parts parts, ServerBotNavigation navigation) implements AutoCloseable {
         @Override public void close() {
             navigation.close();
         }
@@ -173,7 +173,7 @@ class ServerBotAbilitiesTest {
 
         // 未安装联动模组时，33 项原版能力全部就绪，5 项联动能力记入缺模组清单。
         AbilityRegistry vanillaOnly = AbilityRegistry.forServer(new TaskFactories(), mod -> false);
-        try (TestFixture fixture = buildTestFixture(documents, survivalWiring)) {
+        try (TestFixture fixture = buildTestFixture(tempDir, documents, survivalWiring)) {
             ModFeatures.WorldAbilities worldAbilities = ServerBotAbilities.registerAll(vanillaOnly, fixture.parts());
             assertNotNull(worldAbilities);
             assertTrue(survivalWiring.food().isPresent(), "登记 obtain 后必须自动接通饥饿寻粮引擎");
@@ -191,7 +191,7 @@ class ServerBotAbilitiesTest {
         // 安装全部联动模组时，33 项原版与 5 项联动（含 quest）共 38 项全部就绪，且独立 CLIENT_ONLY 能力桩被拦截。
         DocumentStore modDocs = new DocumentStore(tempDir.resolve("mods-" + DocumentStore.FILE_NAME));
         AbilityRegistry allMods = AbilityRegistry.forServer(new TaskFactories(), mod -> true);
-        try (TestFixture fixture = buildTestFixture(modDocs, new SurvivalWiring())) {
+        try (TestFixture fixture = buildTestFixture(tempDir, modDocs, new SurvivalWiring())) {
             ServerBotAbilities.registerAll(allMods, fixture.parts());
             allMods.register(clientOnlyStubAbility());
 
@@ -216,7 +216,7 @@ class ServerBotAbilitiesTest {
     void 纯服务端接线类与放置预测字节码零客户端与零Baritone依赖() {
         JavaClasses imported = new ClassFileImporter().importClasses(
                 ServerBotAbilities.class,
-                ServerBotAcquisitionWiring.class,
+                AcquisitionWiring.class,
                 ServerBotWorkWiring.class,
                 ServerBotWorldScope.class,
                 ServerBotNavigation.class,
@@ -349,7 +349,7 @@ class ServerBotAbilitiesTest {
         assertTrue(screenReads.current().isEmpty());
     }
 
-    private TestFixture buildTestFixture(DocumentStore documents, SurvivalWiring survivalWiring) {
+    static TestFixture buildTestFixture(Path tempDir, DocumentStore documents, SurvivalWiring survivalWiring) {
         WorldMemory memory = new WorldMemory(documents, WORLD_KEY);
         ReadsBlockTags emptyTags = new ReadsBlockTags() {
             @Override public Set<String> tagsOf(String blockType) { return Set.of(); }
