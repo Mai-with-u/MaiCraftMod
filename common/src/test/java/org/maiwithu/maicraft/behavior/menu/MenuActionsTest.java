@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -195,7 +196,7 @@ class MenuActionsTest {
     void 配置转满圈数仍不达标就如实失败() {
         ScriptedMenu menu = new ScriptedMenu();
         // 读数按脚本轮转：目标值之外换着变（no → a → b），切了但一直切不到目标值。
-        java.util.Iterator<String> values = List.of("no", "a", "a", "b", "b").iterator();
+        Iterator<String> values = List.of("no", "a", "a", "b", "b").iterator();
         ScriptedSetting setting = new ScriptedSetting(() -> Optional.of(values.hasNext() ? values.next() : "b"));
         ConfigCycleAction work = new ConfigCycleAction(openingOf(menu), setting, "yes", 2,
                 () -> { }, "测试机器阻挡模式");
