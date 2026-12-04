@@ -18,6 +18,7 @@ import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import static org.maiwithu.maicraft.behavior.explore.ExploreTaskTestDoubles.NATURAL;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
@@ -63,8 +64,6 @@ class ExploreTaskTest {
         return new ExploreTask(objective, interests, direction, angle, minDistance, maxDistance,
                 0, permit, world, walks, memory, events);
     }
-
-    private static final TerrainPermit NATURAL = TerrainPermit.NATURAL;
 
     /** 推进到出结果为止（观察一圈约五十多刻，留足余量）。 */
     private TaskResult runToFinish(ExploreTask task) {

@@ -6,6 +6,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 
 import org.junit.jupiter.api.Test;
+import static org.maiwithu.maicraft.behavior.approach.ApproachTestDoubles.REACH;
+import static org.maiwithu.maicraft.behavior.approach.ApproachTestDoubles.目标;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -34,9 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 补救也不行就按到不了结束，问题里带着试过哪些站位、败在哪；走向站位途中能不能打断、先停稳都按走路说。
  */
 class ApproachTest {
-
-    private static final ReachRules REACH = new ReachRules(4.5, 3.0, 3, 1.62);
-    private static final BlockPos 目标 = new BlockPos(3, 64, 0);
 
     private final StubWorld world = new StubWorld();
     private final StubWalkCost walking = new StubWalkCost();

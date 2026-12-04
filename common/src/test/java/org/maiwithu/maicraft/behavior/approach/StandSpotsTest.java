@@ -6,6 +6,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.Test;
+import static org.maiwithu.maicraft.behavior.approach.StandSpotsTestDoubles.REACH;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 站位判断：按能到、够得着、看得见、站得稳筛候选并排序；被拒的位置记着败在哪一项。 */
 class StandSpotsTest {
-
-    private static final ReachRules REACH = new ReachRules(4.5, 3.0, 3, 1.62);
 
     private final StubWorld world = new StubWorld();
     private final StubWalkCost walking = new StubWalkCost();
