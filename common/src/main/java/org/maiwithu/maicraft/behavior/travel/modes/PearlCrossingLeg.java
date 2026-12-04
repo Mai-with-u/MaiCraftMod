@@ -123,7 +123,10 @@ final class PearlCrossingLeg implements TravelLeg {
     private ActionStatus runCurrent(TickContext context, BlockPos feet) {
         ActionStatus status = current.tick(context);
         if (status instanceof ActionStatus.Running) {
-            if (current == walk && walk.report().state() == WalkReport.State.STOPPED) dropCurrent();
+            if (current == walk && walk.report().state() == WalkReport.State.STOPPED) {
+                // 被暂停或让路停稳了：不收掉这趟运行（留着垫块账本与障碍记忆），回到走这一步时从原地接着走。
+                current = null;
+            }
             return status;
         }
         dropCurrent();
@@ -172,6 +175,8 @@ final class PearlCrossingLeg implements TravelLeg {
                             + " 悬在半空，旁边没有现成站得住、能对着门洞扔珍珠的地方；这次 change_blocks=none 不能垫方块上去",
                             "把 change_blocks 提到 natural，好垫几格方块站到门边");
         }
+        if (resumeStoppedWalk(GoalCompiler.interactionStances(gate,
+                spots.stream().map(PearlThrowSpots.Spot::feet).toList()))) return ActionStatus.progressed();
         walk = services.walks().start(GoalCompiler.interactionStances(gate,
                 spots.stream().map(PearlThrowSpots.Spot::feet).toList()), TerrainPermit.of(permissions));
         current = walk;
@@ -274,6 +279,16 @@ final class PearlCrossingLeg implements TravelLeg {
         return ActionStatus.progressed();
     }
 
+
+    // 上一趟走到被停稳过：从原地接着走，目标变了就带着新目标续；不重开一趟——重开会丢掉垫块账本与障碍记忆。
+    private boolean resumeStoppedWalk(GoalCompiler.Compiled target) {
+        if (walk == null || walk.report().state() != WalkReport.State.STOPPED) return false;
+        if (walk.report().stopCause() == WalkReport.StopCause.REQUESTED) return false;
+        walk.resumeWith(target);
+        current = walk;
+        return true;
+    }
+
     private void dropCurrent() {
         if (current != null) current.close();
         current = null;
@@ -312,11 +327,17 @@ final class PearlCrossingLeg implements TravelLeg {
         if (current != null) current.stopSafely();
     }
 
-    // 让给生存需求：手上的动作收掉，回来从这一步重新开始；正在扔、已经交出去的那一下就只等结果，不重扔。
+    // 让给生存需求：手上的走到请它自己停稳（停下原因记被暂停的停），回来从原地接着走；
+    // 别的一下当场收掉；正在扔、已经交出去的那一下就只等结果，不重扔。
     @Override public void pause() {
         if (current == null) return;
         boolean thrownAway = step == Step.THROW && current.interruptibility() == Interruptibility.UNSAFE_TO_STOP;
-        dropCurrent();
+        if (current == walk) {
+            current = null;
+            walk.pause();
+        } else {
+            dropCurrent();
+        }
         if (thrownAway) startWaiting();
     }
 

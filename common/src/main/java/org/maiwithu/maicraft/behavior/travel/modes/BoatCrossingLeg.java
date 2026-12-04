@@ -155,8 +155,9 @@ final class BoatCrossingLeg implements TravelLeg {
         }
         // 推进手上的动作（换主手、走到、坐上船、下船）；做完按步骤接下一步，走不到如实失败。
         ActionStatus status = current.tick(context);
-        // 走到被停下（让给生存需求）：先把手松开，回来让停稳的运行从原地接着走。
-        if (current == walk && walk.report().state() == WalkReport.State.STOPPED) current = null;
+        // 走到被停下（暂停或让路）：先把手松开，回来让停稳的运行从原地接着走；收尾叫的停不在此列。
+        if (current == walk && walk.report().state() == WalkReport.State.STOPPED
+                && walk.report().stopCause() != WalkReport.StopCause.REQUESTED) current = null;
         if (status instanceof ActionStatus.Running) return status;
         dropCurrent();
         Problem problem = status instanceof ActionStatus.Failed failed ? failed.problem() : null;
@@ -232,10 +233,11 @@ final class BoatCrossingLeg implements TravelLeg {
         return ActionStatus.progressed();
     }
 
-    // 走到被让路（饿、被打）后回来：停稳的运行从原地接着走；还没来得及停的重新接上手上的运行照旧走。
+    // 走到被暂停或让路后回来：停稳的运行从原地接着走（收尾叫的停不续）；还没来得及停的重新接上手上的运行照旧走。
     private ActionStatus resumeWalk() {
         if (current != null) return ActionStatus.running();
-        if (walk != null && walk.report().state() == WalkReport.State.STOPPED) walk.resume();
+        if (walk != null && walk.report().state() == WalkReport.State.STOPPED
+                && walk.report().stopCause() != WalkReport.StopCause.REQUESTED) walk.resume();
         current = walk;
         return ActionStatus.progressed();
     }

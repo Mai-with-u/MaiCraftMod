@@ -290,9 +290,13 @@ public final class TravelFakes {
         public int safeStops;
         public int closes;
 
-        /** 被生存需求打断：只记请求；停下的过程由测试用报告脚本演出来。 */
+        /** 被生存需求打断：只记请求；停下的过程由测试用报告脚本演出来。
+         *  停稳之后又被暂停的，停下原因改记被暂停的停，恢复后调用方才会从原地接着走。 */
         @Override public void pause() {
             pauseRequests++;
+            if (last.state() == WalkReport.State.STOPPED && last.stopCause() != WalkReport.StopCause.PAUSED) {
+                last = last.withStopCause(WalkReport.StopCause.PAUSED);
+            }
         }
 
         /** 只有报过"已停下"才续得上：续走后回到正在算路，后面的脚本接着演。 */
@@ -334,6 +338,11 @@ public final class TravelFakes {
                 return ActionStatus.running();
             }
             WalkReport next = reports.remove();
+            // 没人请求过的停是寻路自己停的（被暂停或让路）：按被暂停的停演，与真实引擎一致。
+            if (next.state() == WalkReport.State.STOPPED && next.stopCause() == WalkReport.StopCause.REQUESTED
+                    && safeStops == 0 && stopRequests == 0) {
+                next = next.withStopCause(WalkReport.StopCause.PAUSED);
+            }
             last = next;
             // 真实的走到运行在路上不逐刻自报进展（进展由出行任务按剩余距离记），替身同样只报"还在做"。
             return switch (next.state()) {

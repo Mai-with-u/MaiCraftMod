@@ -229,18 +229,19 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         ActionStatus status = runAction(context);
         WalkReport report = walk.report();
         observe(context, report);
-        // 生存需求打断时请求过停；停稳了就让同一趟运行从原地接着走，不收掉重开。
-        // 被叫先到安全处再停、走路落地停稳了：站着等外层停下，暂停过后接着做时再续走。
+        // 停稳了看停下原因：自己叫的停（收尾、取消）落地停稳了站着等外层结算；
+        // 被暂停、被让路的停让同一趟运行从原地接着走，不收掉重开一趟丢掉垫块与障碍记忆。
         if (report.state() == WalkReport.State.STOPPED) {
-            if (stopping()) return Next.stay();
-            // 地表小段被停下过：按现在站的地方重新截一段落点再续，不朝身后的旧落点往回走；
+            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            // 地表小段被停下过：按现在站的地方重新截一段落点，带着新目标接着走，不朝身后的旧落点往回走；
             // 截不出（那一列没加载、或已经离得近了）就按目的地直接走，与分段走不通时的改法一致。
             if (onSurfaceLeg) {
                 NavGoal refreshed = surfaceLeg();
-                walk.retarget(new GoalCompiler.Compiled(
+                walk.resumeWith(new GoalCompiler.Compiled(
                         refreshed != null ? refreshed : destination.navGoal(), LongSets.emptySet()));
+            } else {
+                walk.resume();
             }
-            walk.resume();
             recordProgress("从原地接着走");
             return Next.stay();
         }

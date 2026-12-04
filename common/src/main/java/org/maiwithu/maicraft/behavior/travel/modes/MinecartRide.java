@@ -135,7 +135,10 @@ final class MinecartRide implements TravelLeg {
     private ActionStatus runCurrent(PlayerContext context, TickContext tick) {
         ActionStatus status = current.tick(tick);
         if (status instanceof ActionStatus.Running) {
-            if (current == walk && walk.report().state() == WalkReport.State.STOPPED) dropCurrent();
+            if (current == walk && walk.report().state() == WalkReport.State.STOPPED) {
+                // 被暂停或让路停稳了：不收掉这趟运行（留着垫块账本与障碍记忆），回到走这一步时从原地接着走。
+                current = null;
+            }
             return status;
         }
         dropCurrent();
@@ -182,10 +185,21 @@ final class MinecartRide implements TravelLeg {
                 ? player.getEyePosition().distanceTo(cart.getBoundingBox().getCenter()) <= InteractionRange.entityReach(player)
                 : player.blockPosition().distSqr(startCell) <= 3 * 3;
         if (closeEnough) return next(cart != null ? Step.BOARD : Step.PLACE);
+        if (resumeStoppedWalk(GoalCompiler.near(target, 1.5))) return ActionStatus.progressed();
         dropCurrent();
         walk = services.walks().start(GoalCompiler.near(target, 1.5), TerrainPermit.of(permissions));
         current = walk;
         return ActionStatus.progressed();
+    }
+
+
+    // 上一趟走到被停稳过：从原地接着走，目标变了就带着新目标续；不重开一趟——重开会丢掉垫块账本与障碍记忆。
+    private boolean resumeStoppedWalk(GoalCompiler.Compiled target) {
+        if (walk == null || walk.report().state() != WalkReport.State.STOPPED) return false;
+        if (walk.report().stopCause() == WalkReport.StopCause.REQUESTED) return false;
+        walk.resumeWith(target);
+        current = walk;
+        return true;
     }
 
     // 放车：对着起点轨道格右键，以轨道旁恰好新出现一辆普通矿车为准（同时冒出两辆说不清是哪辆，按没放上算）。
@@ -235,6 +249,8 @@ final class MinecartRide implements TravelLeg {
         // 站到车尾（线路方向的反侧）再顶：从侧面或车头推只会把车推反。
         BlockPos behind = cart.blockPosition().relative(opposite(direction));
         if (player.blockPosition().distSqr(behind) > 2 * 2) {
+            // 车挪了要绕到新的车尾：带着新目标从原地接着走。
+            if (resumeStoppedWalk(GoalCompiler.near(behind, 1.0))) return ActionStatus.progressed();
             dropCurrent();
             walk = services.walks().start(GoalCompiler.near(behind, 1.0), TerrainPermit.of(permissions));
             current = walk;
@@ -422,13 +438,19 @@ final class MinecartRide implements TravelLeg {
         if (current != null) current.stopSafely();
     }
 
-    // 让给生存需求：手上的动作收掉、松开按键；回来从这一步重新开始（车停着等，人挪了按现场再看）。
+    // 让给生存需求：松开按键，手上的走到请它自己停稳（停下原因记被暂停的停），回来从原地接着走；
+    // 别的一下当场收掉，回来从这一步重新开始（车停着等，人挪了按现场再看）。
     @Override public void pause() {
         PlayerContext context = services.context().get();
         if (context != null && context.input() != null && context.player() != null) {
             context.input().halt(context.player());
         }
-        dropCurrent();
+        if (current == walk) {
+            current = null;
+            walk.pause();
+        } else {
+            dropCurrent();
+        }
     }
 
     @Override public void close() {

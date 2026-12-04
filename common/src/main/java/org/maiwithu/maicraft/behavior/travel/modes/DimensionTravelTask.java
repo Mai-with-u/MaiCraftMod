@@ -399,7 +399,11 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         ActionStatus status = runAction(context);
         WalkReport report = walk.report();
         if (report.state() == WalkReport.State.STOPPED) {
-            return Next.go(Phase.APPROACH, "上一段走到已停稳，从原地接着走向门口");
+            // 收尾叫的停落地停稳了：原地等外层停下；被暂停、被让路的停让同一趟运行从原地接着走，
+            // 不重开一趟——重开会丢掉这段路垫块的账本与绕行的障碍记忆。
+            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            walk.resume();
+            return Next.stay();
         }
         return switch (status) {
             case ActionStatus.Running running -> Next.stay();
@@ -509,7 +513,11 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         ActionStatus status = runAction(context);
         WalkReport report = walk.report();
         if (report.state() == WalkReport.State.STOPPED) {
-            return Next.go(Phase.WALK_OUT, "从原地接着离门");
+            // 收尾叫的停落地停稳了：原地等外层停下；被暂停、被让路的停让同一趟运行从原地接着走，
+            // 不重开一趟——重开会丢掉这段路垫块的账本与绕行的障碍记忆。
+            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            walk.resume();
+            return Next.stay();
         }
         return switch (status) {
             case ActionStatus.Running running -> Next.stay();
