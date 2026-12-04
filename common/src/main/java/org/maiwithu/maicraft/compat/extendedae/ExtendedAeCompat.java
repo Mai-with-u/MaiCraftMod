@@ -13,7 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -48,7 +47,7 @@ public final class ExtendedAeCompat extends CompatModule {
                 ExtendedAeDeviceReadings deviceReadings = new ExtendedAeDeviceReadings(
                         services == null ? ServerReads.NONE : services.serverReads());
                 Map<String, ExtendedAeDeviceOps> opsById = createDeviceOps(deviceReadings);
-                return new ExtendedAeMachineType(kind, this, services, BlockIds.blocksOf(kind.blocks()),
+                return new ExtendedAeMachineType(kind, this, services, kind.blocks(),
                         opsById.get(kind.id()));
             });
         }

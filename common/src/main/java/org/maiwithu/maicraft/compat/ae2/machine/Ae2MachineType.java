@@ -19,7 +19,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
@@ -48,6 +47,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 import org.maiwithu.maicraft.compat.ae2.Ae2Grid;
@@ -73,7 +73,8 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     private final Ae2Compat compat;
     private final Ae2Inscribers inscribers;
     private final PlayerServices services;
-    private final Set<Block> blocks;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
+    private final MachineKind machineKind;
     private final MeCables cables;
     /** 每台样板供应器上次打开界面时样板格里样板的产出：样板格只在开着界面时同步。 */
     private final Map<BlockPos, List<String>> patternsSeen = new HashMap<>();
@@ -84,52 +85,53 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     private final Ae2DeviceOps ops;
 
     public Ae2MachineType(Ae2MachineCatalog.Kind kind, Ae2Compat compat, Ae2Inscribers inscribers, PlayerServices services,
-            Set<Block> blocks) {
-        this(kind, compat, inscribers, services, blocks, Map.of());
+            List<String> blockIds) {
+        this(kind, compat, inscribers, services, blockIds, Map.of());
     }
 
     public Ae2MachineType(Ae2MachineCatalog.Kind kind, Ae2Compat compat, Ae2Inscribers inscribers, PlayerServices services,
-            Set<Block> blocks, Map<String, Ae2DeviceOps> deviceOps) {
-        this(kind, compat, inscribers, services, blocks,
+            List<String> blockIds, Map<String, Ae2DeviceOps> deviceOps) {
+        this(kind, compat, inscribers, services, blockIds,
                 (at, permissions) -> new ClientMenuOpening(at, permissions, services.menuLayouts(),
                         services.approach(), services.interactions(), services.context()),
                 deviceOps);
     }
 
     public Ae2MachineType(Ae2MachineCatalog.Kind kind, Ae2Compat compat, Ae2Inscribers inscribers, PlayerServices services,
-            Set<Block> blocks, BiFunction<BlockPos, Permissions, MenuOpening> menuOpenings) {
-        this(kind, compat, inscribers, services, blocks, menuOpenings, Map.of());
+            List<String> blockIds, BiFunction<BlockPos, Permissions, MenuOpening> menuOpenings) {
+        this(kind, compat, inscribers, services, blockIds, menuOpenings, Map.of());
     }
 
     public Ae2MachineType(Ae2MachineCatalog.Kind kind, Ae2Compat compat, Ae2Inscribers inscribers, PlayerServices services,
-            Set<Block> blocks, BiFunction<BlockPos, Permissions, MenuOpening> menuOpenings,
+            List<String> blockIds, BiFunction<BlockPos, Permissions, MenuOpening> menuOpenings,
             Map<String, Ae2DeviceOps> deviceOps) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.compat = Objects.requireNonNull(compat, "compat");
         this.inscribers = Objects.requireNonNull(inscribers, "inscribers");
         this.services = Objects.requireNonNull(services, "services");
-        this.blocks = Set.copyOf(blocks);
+        this.machineKind = new MachineKind(kind.id(), kind.name(), Ae2Compat.MOD_ID,
+                kind.role(), blockIds, services);
         this.cables = new MeCables(compat, services);
         this.menuOpenings = Objects.requireNonNull(menuOpenings, "menuOpenings");
         this.ops = deviceOps == null ? null : deviceOps.get(kind.id());
     }
 
-    @Override public String id() { return kind.id(); }
+    @Override public String id() { return machineKind.id(); }
 
-    @Override public String name() { return kind.name(); }
+    @Override public String name() { return machineKind.name(); }
 
-    @Override public String modId() { return Ae2Compat.MOD_ID; }
+    @Override public String modId() { return machineKind.modId(); }
 
-    @Override public MachineRole role() { return kind.role(); }
+    @Override public MachineRole role() { return machineKind.role(); }
 
     @Override public boolean covers(BlockState state) {
-        return blocks.contains(state.getBlock());
+        return machineKind.covers(state);
     }
 
     // 设备委托给出了专属连接口（如充能器非正面五面、水晶催生器前后两面、量子环非四角四面）时优先采用；
     // 否则按通用规则：单机打开界面放料取货，挂在 ME 网上的设备六面都能接线缆（线缆格跳过已装部件的面）。
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (ops != null) {
             Optional<List<ExchangePoint>> custom = ops.exchangePoints(state, at, level);
             if (custom.isPresent()) return List.copyOf(custom.get());
@@ -149,7 +151,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public MachineState state(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (ops != null) {
             Optional<MachineState> custom = ops.state(at, level);
             if (custom.isPresent()) return custom.get();
@@ -190,7 +192,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 线缆格各面装着的总线、终端：看机器时它们各自单列成设备，线缆本身合进 ME 网；不是线缆格或读不到给空。
     @Override public List<MountedPart> mountedParts(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null || !isCableBus()) return List.of();
         return compat.gridCell(level, at).map(Ae2Readings::parts).orElse(List.of());
     }
@@ -227,7 +229,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     @Override public boolean installed(Installation installation) {
         Optional<MachineInstallations> custom = customInstallations();
         if (custom.isPresent()) return custom.get().installed(installation);
-        Level level = level();
+        Level level = machineKind.level();
         return level != null && isCableBus() && compat.cableItem(installation.kind())
                 && cables.installed(level, installation);
     }
@@ -242,7 +244,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 读现场：线缆格不写成方块，同种线缆连着的写成一段段线缆、各面的部件写进部件；别的 ME 设备照抄方块。
     @Override public Optional<MachineCopy> copy(Map<BlockPos, BlockState> cells) {
-        Level level = level();
+        Level level = machineKind.level();
         if (!isCableBus() || level == null) return Optional.empty();
         Map<BlockPos, Ae2Grid.GridCell> read = new LinkedHashMap<>();
         for (BlockPos at : cells.keySet()) {
@@ -258,7 +260,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public boolean mounted(PartCell part) {
-        Level level = level();
+        Level level = machineKind.level();
         return level != null && isCableBus() && cables.mounted(level, part);
     }
 
@@ -316,7 +318,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
         if (delegated.isPresent()) return delegated.get().plan(at, recipe, batches, permissions);
         if (!isInscriber()) return MachineFeeding.super.plan(at, recipe, batches, permissions);
         BlockPos pos = at.immutable();
-        Optional<Ae2Inscribers.Slots> fourSlots = compat.inscriberSlots(level(), pos);
+        Optional<Ae2Inscribers.Slots> fourSlots = compat.inscriberSlots(machineKind.level(), pos);
         Ae2InscriberPlates.MachinePlan computed = Ae2InscriberPlates.plan(recipe, batches, fourSlots);
         // 有冲突才给腾空动作：打开界面把占槽的不兼容物取回背包；腾空后重算计划，冲突自然消失。
         Optional<Action> clearing = computed.conflict().isEmpty() ? Optional.empty()
@@ -334,7 +336,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
         Set<String> platesBefore = new LinkedHashSet<>();
         return Optional.of(new MenuFeed(services, kind.name(), pos, kind.id(), item.item(), item.count(),
                 permissions, null, new MenuFeed.Hooks(
-                        () -> compat.inscriberInputs(level(), pos).ifPresent(slots -> platesBefore.addAll(slots.plates())),
+                        () -> compat.inscriberInputs(machineKind.level(), pos).ifPresent(slots -> platesBefore.addAll(slots.plates())),
                         () -> recordPlacedPlate(pos, item, platesBefore),
                         problem -> enrichFeedFailure(pos, item.item(), problem))));
     }
@@ -362,7 +364,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
             placedPlates.computeIfAbsent(pos, key -> new LinkedHashSet<>()).add(item.item());
             return;
         }
-        compat.inscriberInputs(level(), pos).ifPresent(after -> {
+        compat.inscriberInputs(machineKind.level(), pos).ifPresent(after -> {
             for (String plate : after.plates()) {
                 if (!platesBefore.contains(plate) && Ae2InscriberPlates.isPressItemId(plate)) {
                     placedPlates.computeIfAbsent(pos, key -> new LinkedHashSet<>()).add(plate);
@@ -372,7 +374,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
     }
 
     private Problem enrichFeedFailure(BlockPos pos, String itemId, Problem problem) {
-        List<String> occupied = compat.inscriberSlots(level(), pos)
+        List<String> occupied = compat.inscriberSlots(machineKind.level(), pos)
                 .map(Ae2Inscribers.Slots::occupiedIds)
                 .orElse(List.of());
         if (occupied.isEmpty()) return problem;
@@ -384,7 +386,7 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
 
     // 出口：有设备委托且给出了出口展示物先走委托；压印器的产物格随方块实体同步，站在外面读得到。
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (ops != null) {
             List<MachineState.Shown> custom = ops.output(at, level);
             if (!custom.isEmpty()) return custom;
@@ -439,10 +441,6 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
         return kind.id().equals("ae2:drive");
     }
 
-    private Level level() {
-        PlayerContext current = services.context().get();
-        return current == null ? null : current.gameLevel();
-    }
 
     /** 一格设备的读数换成运行状态，纯函数。 */
     static final class Ae2Readings {

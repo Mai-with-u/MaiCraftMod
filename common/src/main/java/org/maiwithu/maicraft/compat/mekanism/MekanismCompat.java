@@ -11,11 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
-import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
@@ -45,10 +43,7 @@ public final class MekanismCompat extends CompatModule {
 
     @Override public void contribute(CompatRegistry registry) {
         for (MekanismMachineCatalog.Kind kind : MekanismMachineCatalog.kinds()) {
-            registry.machineType(this, services -> {
-                Set<Block> blocks = BlockIds.blocksOf(kind.blocks());
-                return new MekanismMachineType(kind, this, services, state -> blocks.contains(state.getBlock()));
-            });
+            registry.machineType(this, services -> new MekanismMachineType(kind, this, services, kind.blocks()));
         }
         registry.machineType(this, services -> new MekanismMachineType(OTHER, this, services, this::configurable));
         // 管网：几段管道、连着几台机器在客户端数，网里存着多少经服务端只读操作 mekanism.network 问。

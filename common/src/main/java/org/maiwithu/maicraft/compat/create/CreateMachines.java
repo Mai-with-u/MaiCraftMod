@@ -3,19 +3,15 @@ package org.maiwithu.maicraft.compat.create;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-
-import net.minecraft.world.level.block.Block;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
 /**
  * 机械动力交给登记表的东西：目录里每一种机器、兜住附属模组动力方块的两种"其他"、应力网的网络读取器。
- * 机器类型要用进了世界才有的玩家行为，所以交的是建法；建的时候按注册 ID 找到方块，认方块只比方块对象，
- * 扫一片几万格时不用每格查注册表。
+ * 机器类型要用进了世界才有的玩家行为，所以交的是建法；认哪些方块写的是注册 ID 名单，
+ * 由机器种类进世界时换成方块对象，扫一片几万格时不用每格查注册表。
  */
 final class CreateMachines {
 
@@ -54,7 +50,6 @@ final class CreateMachines {
     // 目录里的一种：按注册 ID 找方块（装的版本里没有的跳过），传送带与链条输送机带上各自的安装段。
     private static CreateMachineType listed(CreateMachineCatalog.Kind kind, CreateCompat compat,
             PlayerServices services) {
-        Set<Block> blocks = BlockIds.blocksOf(kind.blocks());
         Optional<CreateInstallation> installation = switch (kind.work()) {
             case BELT -> Optional.of(new BeltInstallation(compat, services));
             case CHAIN_CONVEYOR -> Optional.of(new ChainConveyorInstallation(compat, services));
@@ -66,7 +61,7 @@ final class CreateMachines {
             case RAIL -> Optional.of(new TrackInstallation(compat, services));
             default -> Optional.empty();
         };
-        return new CreateMachineType(kind, compat, services, state -> blocks.contains(state.getBlock()),
+        return new CreateMachineType(kind, compat, services, kind.blocks(),
                 new StationHandling(compat, services), installation);
     }
 

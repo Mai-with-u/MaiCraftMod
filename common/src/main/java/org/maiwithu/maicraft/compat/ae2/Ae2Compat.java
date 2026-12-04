@@ -24,7 +24,6 @@ import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.survival.defense.spi.RangedWeapon;
-import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
@@ -193,7 +192,7 @@ public final class Ae2Compat extends CompatModule {
     private void contributeMachinesAndNetwork(CompatRegistry registry, Ae2Machines machines) {
         for (Ae2MachineCatalog.Kind kind : Ae2DeviceOpsRouter.allKinds(machines)) {
             registry.machineType(this, services -> new Ae2MachineType(kind, this, inscribers, remember(services),
-                    BlockIds.blocksOf(kind.blocks()), router.deviceOpsFor(services)));
+                    kind.blocks(), router.deviceOpsFor(services)));
         }
         registry.networkReader(this, services -> new MeNetworkReader(this, remember(services)));
         registry.serverRead(this, NETWORK_OPERATION, 1);

@@ -6,12 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
@@ -30,7 +28,7 @@ import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 
@@ -43,30 +41,32 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
     private final ExtendedAeMachineCatalog.Kind kind;
     private final ExtendedAeCompat compat;
     private final PlayerServices services;
-    private final Set<Block> blocks;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
+    private final MachineKind machineKind;
     private final ExtendedAeDeviceOps ops;
 
     ExtendedAeMachineType(ExtendedAeMachineCatalog.Kind kind, ExtendedAeCompat compat, PlayerServices services,
-            Set<Block> blocks, ExtendedAeDeviceOps ops) {
+            List<String> blockIds, ExtendedAeDeviceOps ops) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
-        this.blocks = Set.copyOf(Objects.requireNonNull(blocks, "blocks"));
+        this.machineKind = new MachineKind(kind.id(), kind.name(), ExtendedAeCompat.MOD_ID,
+                kind.role(), blockIds, services);
         this.ops = ops;
     }
 
-    @Override public String id() { return kind.id(); }
+    @Override public String id() { return machineKind.id(); }
 
-    @Override public String name() { return kind.name(); }
+    @Override public String name() { return machineKind.name(); }
 
-    @Override public String modId() { return ExtendedAeCompat.MOD_ID; }
+    @Override public String modId() { return machineKind.modId(); }
 
-    @Override public MachineRole role() { return kind.role(); }
+    @Override public MachineRole role() { return machineKind.role(); }
 
-    @Override public boolean covers(BlockState state) { return blocks.contains(state.getBlock()); }
+    @Override public boolean covers(BlockState state) { return machineKind.covers(state); }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (ops != null) {
             Optional<List<ExchangePoint>> custom = ops.exchangePoints(state, at, level);
             if (custom.isPresent()) return List.copyOf(custom.get());
@@ -84,7 +84,7 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public MachineState state(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (ops != null) {
             Optional<MachineState> custom = ops.state(at, level);
             if (custom.isPresent()) return custom.get();
@@ -102,7 +102,7 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
     }
 
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        return ops == null ? List.of() : ops.output(at, level());
+        return ops == null ? List.of() : ops.output(at, machineKind.level());
     }
 
     @Override public boolean outputVisible(BlockPos at) {
@@ -160,8 +160,4 @@ final class ExtendedAeMachineType implements MachineType, MachineFeeding, Machin
         return ops == null ? Optional.empty() : ops.settings(at, services);
     }
 
-    private Level level() {
-        PlayerContext current = services.context().get();
-        return current == null ? null : current.gameLevel();
-    }
 }

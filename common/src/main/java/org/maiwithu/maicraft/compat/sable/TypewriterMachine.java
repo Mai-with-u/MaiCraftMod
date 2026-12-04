@@ -26,6 +26,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.behavior.interaction.StepsInOrder;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -48,30 +49,34 @@ final class TypewriterMachine implements MachineType, MachineSettings {
 
     private final SimulatedCompat compat;
     private final PlayerServices services;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪格方块；认方块由它回答。 */
+    private final MachineKind machineKind;
 
     TypewriterMachine(SimulatedCompat compat, PlayerServices services) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
+        this.machineKind = new MachineKind(StructureGeometry.TYPEWRITER, "无线红石打字机", SimulatedCompat.MOD_ID,
+                MachineRole.CONTROL, List.of(StructureGeometry.TYPEWRITER), services);
     }
 
     @Override public String id() {
-        return StructureGeometry.TYPEWRITER;
+        return machineKind.id();
     }
 
     @Override public String name() {
-        return "无线红石打字机";
+        return machineKind.name();
     }
 
     @Override public String modId() {
-        return SimulatedCompat.MOD_ID;
+        return machineKind.modId();
     }
 
     @Override public boolean covers(BlockState state) {
-        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals(StructureGeometry.TYPEWRITER);
+        return machineKind.covers(state);
     }
 
     @Override public MachineRole role() {
-        return MachineRole.CONTROL;
+        return machineKind.role();
     }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {

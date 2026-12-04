@@ -5,12 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
@@ -23,8 +21,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.compat.BlockIds;
-import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 
@@ -39,7 +36,8 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
     private final FarmersDelightCompat compat;
     private final FarmersDelightReads reads;
     private final PlayerServices services;
-    private final Set<Block> blocks;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
+    private final MachineKind machineKind;
 
     FarmersDelightMachineType(FarmersDelightMachineCatalog.Kind kind, FarmersDelightCompat compat,
             FarmersDelightReads reads, PlayerServices services) {
@@ -47,19 +45,20 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.reads = Objects.requireNonNull(reads, "reads");
         this.services = Objects.requireNonNull(services, "services");
-        this.blocks = BlockIds.blocksOf(kind.blocks());
+        this.machineKind = new MachineKind(kind.id(), kind.name(), FarmersDelightCompat.MOD_ID,
+                kind.role(), kind.blocks(), services);
     }
 
-    @Override public String id() { return kind.id(); }
+    @Override public String id() { return machineKind.id(); }
 
-    @Override public String name() { return kind.name(); }
+    @Override public String name() { return machineKind.name(); }
 
-    @Override public String modId() { return FarmersDelightCompat.MOD_ID; }
+    @Override public String modId() { return machineKind.modId(); }
 
-    @Override public MachineRole role() { return kind.role(); }
+    @Override public MachineRole role() { return machineKind.role(); }
 
     @Override public boolean covers(BlockState state) {
-        return blocks.contains(state.getBlock());
+        return machineKind.covers(state);
     }
 
     // 进出口：上方自动进食材、下方抽成品与送碗（漏斗类的接法）；角色自己投料取餐点开界面。
@@ -73,7 +72,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
 
     // 运行状态只说供热：锅有没有在煮要看进度条（点开界面），这里只给"能不能煮"。
     @Override public MachineState state(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到厨锅");
         Optional<Boolean> heated = compat.potHeated(level, at);
         if (heated.isEmpty()) return MachineState.unknown("这一格读不到厨锅（没加载，或已经不是厨锅）");
@@ -96,7 +95,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
 
     // 出口：做好的餐在餐品显示格与成品输出格里，随方块实体同步，站外面读得到。
     @Override public List<MachineState.Shown> output(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null) return List.of();
         return compat.potMeal(level, at).orElse(List.of());
     }
@@ -109,8 +108,4 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
                 services.context()));
     }
 
-    private Level level() {
-        PlayerContext current = services.context().get();
-        return current == null ? null : current.gameLevel();
-    }
 }

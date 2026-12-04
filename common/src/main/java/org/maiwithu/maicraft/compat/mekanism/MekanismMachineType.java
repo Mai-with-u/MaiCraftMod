@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.List;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
@@ -32,6 +33,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -48,7 +50,8 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     private final MekanismMachineCatalog.Kind kind;
     private final MekanismCompat compat;
     private final PlayerServices services;
-    private final Predicate<BlockState> covers;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
+    private final MachineKind machineKind;
     private final ConfiguratorClicks configurator;
     /** 每台分拣器上次打开界面时看见的规则与开关：规则只在开着界面时同步。 */
     private final Map<BlockPos, MekanismReads.SorterState> sorterSeen = new HashMap<>();
@@ -59,29 +62,42 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     private record ConversionAt(BlockPos at, String itemId) {
     }
 
+    /** 按方块注册 ID 名单认领的目录机器。 */
+    MekanismMachineType(MekanismMachineCatalog.Kind kind, MekanismCompat compat, PlayerServices services,
+            List<String> blockIds) {
+        this.kind = Objects.requireNonNull(kind, "kind");
+        this.compat = Objects.requireNonNull(compat, "compat");
+        this.services = Objects.requireNonNull(services, "services");
+        this.machineKind = new MachineKind(kind.id(), kind.name(), MekanismCompat.MOD_ID,
+                kind.role(), blockIds, services);
+        this.configurator = new ConfiguratorClicks(compat, services);
+    }
+
+    /** 按方块性质认领的兜底机器（别的能配侧面的 Mekanism 机器）：给一句它自己怎么认的办法，不写方块名单。 */
     MekanismMachineType(MekanismMachineCatalog.Kind kind, MekanismCompat compat, PlayerServices services,
             Predicate<BlockState> covers) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
-        this.covers = Objects.requireNonNull(covers, "covers");
+        this.machineKind = new MachineKind(kind.id(), kind.name(), MekanismCompat.MOD_ID,
+                kind.role(), covers, services);
         this.configurator = new ConfiguratorClicks(compat, services);
     }
 
-    @Override public String id() { return kind.id(); }
+    @Override public String id() { return machineKind.id(); }
 
-    @Override public String name() { return kind.name(); }
+    @Override public String name() { return machineKind.name(); }
 
-    @Override public String modId() { return MekanismCompat.MOD_ID; }
+    @Override public String modId() { return machineKind.modId(); }
 
-    @Override public MachineRole role() { return kind.role(); }
+    @Override public MachineRole role() { return machineKind.role(); }
 
     @Override public boolean covers(BlockState state) {
-        return covers.test(state);
+        return machineKind.covers(state);
     }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null) return List.of();
         Optional<MekanismReads.Transmitter> pipe = compat.transmitter(level, at);
         if (pipe.isPresent()) return pipePoints(pipe.get(), at);
@@ -109,7 +125,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     }
 
     @Override public MachineState state(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到机器");
         Optional<MekanismReads.Transmitter> pipe = compat.transmitter(level, at);
         if (pipe.isPresent()) {
@@ -150,7 +166,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
 
     // 侧面配置随同步包下发，随时读得到；分拣器的规则与开关只在开着界面时同步，读的是上次打开时看见的。
     @Override public List<MachineSetting> settings(BlockPos at) {
-        Level level = level();
+        Level level = machineKind.level();
         if (level == null) return List.of();
         List<MachineSetting> settings = new ArrayList<>(compat.sideConfig(level, at).map(SideSettings::of)
                 .orElse(List.of()));
@@ -181,7 +197,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 投料：走过去点开机器的界面，把料从背包搬进去，机器自己把它放进收它的格；发电机的燃料也这样投进燃料格。
     // 能量立方、管道、太阳能这类不加工也不烧燃料的不收料。
     @Override public Optional<Action> feed(BlockPos at, FeedPlan.Entry item, Permissions permissions) {
-        Level level = level();
+        Level level = machineKind.level();
         boolean takesFeed = kind.role() == MachineRole.PROCESSING || kind.fuel().kind() == FuelUse.Kind.FUEL;
         if (level == null || !takesFeed) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()).toString();
@@ -201,7 +217,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 身上带够的先用；记下这一样，投的时候扣掉机器里已有的。查看器把化学品列成"别的东西"，挨个试能不能换。
     @Override public Optional<IngredientFeed> ingredientFeed(BlockPos at, ShownIngredient ingredient, long amount) {
         if (kind.role() != MachineRole.PROCESSING) return Optional.empty();
-        Level level = level();
+        Level level = machineKind.level();
         Map<String, Integer> carried = new HashMap<>();
         for (BackpackStack stack : services.backpack().stacks()) carried.merge(stack.itemId(), stack.count(), Integer::sum);
         for (ShownStack option : ingredient.options()) {
@@ -234,11 +250,6 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
 
     @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
         return Optional.empty();
-    }
-
-    private Level level() {
-        PlayerContext current = services.context().get();
-        return current == null ? null : current.gameLevel();
     }
 
     private Player player() {

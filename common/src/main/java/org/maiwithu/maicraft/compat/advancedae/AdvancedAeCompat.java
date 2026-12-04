@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
-import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -46,7 +45,7 @@ public final class AdvancedAeCompat extends CompatModule {
         for (AdvancedAeMachineCatalog.Kind kind : AdvancedAeMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
                 activeContext = services.context();
-                return new AdvancedAeMachineType(kind, this, services, BlockIds.blocksOf(kind.blocks()));
+                return new AdvancedAeMachineType(kind, this, services, kind.blocks());
             });
         }
         // 声明服务端只读操作 advanced_ae.device（版本 1），用于不开窗读取反应仓进度、电量、配置与允许输出面。

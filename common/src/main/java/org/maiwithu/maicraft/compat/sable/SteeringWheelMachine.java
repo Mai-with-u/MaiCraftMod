@@ -9,7 +9,6 @@ import java.util.Optional;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,6 +21,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -50,30 +50,34 @@ final class SteeringWheelMachine implements MachineType, MachineSettings {
 
     private final SimulatedCompat compat;
     private final PlayerServices services;
+    /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪格方块；认方块由它回答。 */
+    private final MachineKind machineKind;
 
     SteeringWheelMachine(SimulatedCompat compat, PlayerServices services) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
+        this.machineKind = new MachineKind(StructureGeometry.STEERING_WHEEL, "舵轮", SimulatedCompat.MOD_ID,
+                MachineRole.CONTROL, List.of(StructureGeometry.STEERING_WHEEL), services);
     }
 
     @Override public String id() {
-        return StructureGeometry.STEERING_WHEEL;
+        return machineKind.id();
     }
 
     @Override public String name() {
-        return "舵轮";
+        return machineKind.name();
     }
 
     @Override public String modId() {
-        return SimulatedCompat.MOD_ID;
+        return machineKind.modId();
     }
 
     @Override public boolean covers(BlockState state) {
-        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals(StructureGeometry.STEERING_WHEEL);
+        return machineKind.covers(state);
     }
 
     @Override public MachineRole role() {
-        return MachineRole.CONTROL;
+        return machineKind.role();
     }
 
     @Override public List<ExchangePoint> exchangePoints(BlockState state, BlockPos at) {
