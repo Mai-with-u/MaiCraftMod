@@ -465,7 +465,7 @@ class GoalRunTableTest {
         // 实机 10-16：角色死亡退出后，对面的任务台账还在按 goal_id 查这条目标，
         // 表已清空，查询落成"没有编号为 N 的目标"，它永远等不到这条目标的下文。
         // 现在表里没有时到存盘里找，如实回答它停在暂停。
-        table.enterWorld(new GoalRunnerTest.TestMemory(), store);
+        table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         ability.shared().keepRunning("挖矿");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("挖矿")));
         long id = table.launch(GOAL, null).runner().run().id();
@@ -480,7 +480,7 @@ class GoalRunTableTest {
     @Test
     void rememberingFollowsTheWorldItIsInAndStopsAfterLeaving() {
         // 进了世界，记地点落到这个世界的记忆；离开之后同一种决定按程序错误收场，不悄悄丢掉。
-        GoalRunnerTest.TestMemory attached = new GoalRunnerTest.TestMemory();
+        GoalRunnerTestDoubles.TestMemory attached = new GoalRunnerTestDoubles.TestMemory();
         table.enterWorld(attached, store);
         ability.next(new StepDecision.Remember("家门口", WorldPosition.here(12, 64, -8)));
         ability.next(new StepDecision.Finish(TaskResult.done("记好了")));
@@ -499,7 +499,7 @@ class GoalRunTableTest {
     @Test
     void leavingTheWorldParksTheMainGoalAndComingBackRestoresItPaused() {
         // 角色正在干活时退出到标题：任务停手，目标不结束、存成暂停，控制循环空下来，不跟进下一个世界。
-        table.enterWorld(new GoalRunnerTest.TestMemory(), store);
+        table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         ability.shared().keepRunning("挖矿");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("挖矿")));
         long id = table.launch(GOAL, null).runner().run().id();
@@ -515,7 +515,7 @@ class GoalRunTableTest {
         assertEquals(GoalRunState.PAUSED, parked.state());
 
         // 再进同一个世界：目标恢复为暂停，等 LLM 解除暂停才重新成为主任务。
-        table.enterWorld(new GoalRunnerTest.TestMemory(), store);
+        table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         assertEquals(GoalRunState.PAUSED, table.find(id).orElseThrow().state());
         assertNull(loop.currentTask());
         table.resume(id);
@@ -525,7 +525,7 @@ class GoalRunTableTest {
     @Test
     void asideGoalWaitingAcrossRealTicksCompletesViaTickAsideInsteadOfCancelling() {
         // 模拟机器查看等待 ME 整网汇总回包：需要跨越多个真实游戏刻才能拿到回包，runAside 不得在第 1 刻强杀取消。
-        table.enterWorld(new GoalRunnerTest.TestMemory(), store);
+        table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         ability.shared().keepRunning("等网汇总");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("等网汇总")));
 

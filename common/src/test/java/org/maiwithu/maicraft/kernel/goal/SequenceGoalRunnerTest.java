@@ -47,7 +47,7 @@ class SequenceGoalRunnerTest {
         for (GoalTestAbility ability : abilities) {
             registry.register(ability);
         }
-        return GoalRunner.launch(goal, registry, store, new GoalRunnerTest.TestMemory());
+        return GoalRunner.launch(goal, registry, store, new GoalRunnerTestDoubles.TestMemory());
     }
 
     private static List<String> labels(List<TaskInput> started) {
@@ -150,7 +150,7 @@ class SequenceGoalRunnerTest {
         registry.register(second);
         GoalRun restoredSequence = store.unfinished().stream()
                 .filter(run -> run.parentRunId() == -1).findFirst().orElseThrow();
-        GoalRunner revived = GoalRunner.restore(restoredSequence, registry, store, new GoalRunnerTest.TestMemory());
+        GoalRunner revived = GoalRunner.restore(restoredSequence, registry, store, new GoalRunnerTestDoubles.TestMemory());
         revived.resumeGoal();
         revived.answer("w");
         // 第一步的问题由子目标接着回答，第二步照常跑。
@@ -276,7 +276,7 @@ class SequenceGoalRunnerTest {
         }
         GoalRun parent = store.unfinished().stream()
                 .filter(run -> run.parentRunId() == GoalRun.NO_PARENT).findFirst().orElseThrow();
-        return GoalRunner.restore(parent, registry, store, new GoalRunnerTest.TestMemory());
+        return GoalRunner.restore(parent, registry, store, new GoalRunnerTestDoubles.TestMemory());
     }
 
     private static TaskResult resultOf(GoalRunner runner, int maxTicks) {
@@ -303,7 +303,7 @@ class SequenceGoalRunnerTest {
         registry.register(build);
         InMemoryGoalRunStore store = new InMemoryGoalRunStore();
         GoalRunner runner = GoalRunner.launch(sequenceOf(stepOf("maicraft:dig"), stepOf("maicraft:build")),
-                registry, store, new GoalRunnerTest.TestMemory());
+                registry, store, new GoalRunnerTestDoubles.TestMemory());
         runner.start(TICK0);
         for (long tick = 101; tick < 106; tick++) runner.tick(new GoalTestTick(tick));
         assertEquals(List.of("挖坑", "搭房"), labels(tasks.started));
@@ -315,7 +315,7 @@ class SequenceGoalRunnerTest {
         assertEquals(2, parked.size(), "整件事和正在跑的那一步都留在存盘里");
         assertTrue(parked.stream().allMatch(run -> run.state() == GoalRunState.PAUSED));
 
-        GoalRunner restored = GoalRunner.restore(runner.run(), registry, store, new GoalRunnerTest.TestMemory());
+        GoalRunner restored = GoalRunner.restore(runner.run(), registry, store, new GoalRunnerTestDoubles.TestMemory());
         restored.resumeGoal();
         TaskResult result = drive(restored, 10);
 

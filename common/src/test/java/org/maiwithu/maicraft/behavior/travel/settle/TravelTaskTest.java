@@ -43,6 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.HOME;
+import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.Stairs;
+import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.StairsDownLeg;
 import org.maiwithu.maicraft.behavior.travel.planning.DestinationResolver;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelDestination;
 import org.maiwithu.maicraft.behavior.travel.planning.WaterArrival;
@@ -50,8 +53,6 @@ import org.maiwithu.maicraft.behavior.travel.TravelFakes;
 
 /** 出行任务：拿着解析好的目的地上路，到达、中途停下、先到安全处再停、失败与打断后的接续都按现场如实结算。 */
 class TravelTaskTest {
-
-    private static final BlockPos HOME = new BlockPos(12, 64, -2);
 
     private final FakeWorld world = new FakeWorld();
     private final FakePlaces places = new FakePlaces();
@@ -72,33 +73,7 @@ class TravelTaskTest {
         return new TravelTask(ready.destination(), 0, taskPermit, walks, placed, progress);
     }
 
-    /** 往上挖楼梯替身：爬到摆好的落脚点（或按给的问题挖不下去），记下被叫了几次。 */
-    private final class Stairs implements DigsStairsUp {
-        int calls;
-        /** 这一段爬升爬到的落脚点；爬升的停点判断在这一点上算，真就算爬完了。 */
-        BlockPos climbedTo = new BlockPos(0, 105, 0);
-        /** 摆了就是楼梯挖不下去，如实报这个失败。 */
-        Problem stops;
-
-        @Override public Action digUp(Predicate<BlockPos> outside, Permissions permissions, TaskRecords records) {
-            calls++;
-            return new Action() {
-                @Override public ActionStatus tick(TickContext context) {
-                    if (stops != null) return ActionStatus.failed(stops);
-                    // 楼梯挖掉的方块经记账口进变化，替身摆一格石头的账。
-                    records.change(new Change(Change.Kind.BLOCK_BROKEN, "minecraft:stone", 61, "往上挖楼梯挖掉的"));
-                    world.spot = WorldPosition.here(climbedTo.getX(), climbedTo.getY(), climbedTo.getZ());
-                    return outside.test(climbedTo) ? ActionStatus.done() : ActionStatus.running();
-                }
-
-                @Override public String describe() {
-                    return "往上挖楼梯";
-                }
-            };
-        }
-    }
-
-    private final Stairs stairs = new Stairs();
+    private final Stairs stairs = new Stairs(world);
 
     /** 接上挖楼梯的出行任务：给全 y 的台地坐标当目的地，角色摆在坑底。 */
     private TravelTask taskWithStairs(Target target, Permissions permissions) {
@@ -121,38 +96,7 @@ class TravelTaskTest {
         return new TravelTask(ready.destination(), 0, permit, walks, placed, progress, world, null, stairsDownLeg, permissions);
     }
 
-    /** 往下挖台阶替身：挖到摆好的落脚点（或按给的问题挖不下去），记下被叫了几次。 */
-    private final class StairsDownLeg implements DigsStairsDown {
-        int calls;
-        /** 这一段下掘挖到的落脚点；下掘的停点判断在这一点上算，真就算挖够了。 */
-        BlockPos dugTo = new BlockPos(12, 58, -2);
-        /** 摆了就是台阶挖不下去，如实报这个失败。 */
-        Problem stops;
-
-        @Override public Action digDown(Predicate<String> yields, int wantedCells, Permissions permissions) {
-            throw new AssertionError("出行的下掘段不该用按格数停的挖法");
-        }
-
-        @Override public Optional<Action> digDown(Predicate<BlockPos> reached, int plannedCells,
-                Permissions permissions, TaskRecords records) {
-            calls++;
-            return Optional.of(new Action() {
-                @Override public ActionStatus tick(TickContext context) {
-                    if (stops != null) return ActionStatus.failed(stops);
-                    // 台阶挖掉的方块经记账口进变化，替身摆一条石头的账。
-                    records.change(new Change(Change.Kind.BLOCK_BROKEN, "minecraft:stone", 66, "往下挖台阶挖掉的"));
-                    world.spot = WorldPosition.here(dugTo.getX(), dugTo.getY(), dugTo.getZ());
-                    return reached.test(dugTo) ? ActionStatus.done() : ActionStatus.running();
-                }
-
-                @Override public String describe() {
-                    return "往下挖台阶";
-                }
-            });
-        }
-    }
-
-    private final StairsDownLeg stairsDownLeg = new StairsDownLeg();
+    private final StairsDownLeg stairsDownLeg = new StairsDownLeg(world);
 
     /** 演一段一直走不动的路：报告取完后留在原地，空转计时到点就判卡住。 */
     private void stallAt(BlockPos feet) {

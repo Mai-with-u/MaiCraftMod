@@ -179,13 +179,13 @@ class MachineBuildOnStructureTest {
 
     /** 结构上的工地替身：读写和地上那份同一张世界表，动没动、在不在按测试给的脚本答。 */
     private static final class FakeWorksite implements StructureWorksites.Worksite {
-        final MachineBuildTaskTest.FakeSite site;
+        final MachineBuildTaskTestDoubles.FakeSite site;
         final long[] now;
         LongPredicate moving = tick -> false;
         BooleanSupplier present = () -> true;
         boolean forgot;
 
-        FakeWorksite(MachineBuildTaskTest.FakeSite site, long[] now) {
+        FakeWorksite(MachineBuildTaskTestDoubles.FakeSite site, long[] now) {
             this.site = site;
             this.now = now;
         }
@@ -211,7 +211,7 @@ class MachineBuildOnStructureTest {
         final MachineTestDoubles.FakeMachineType type = new MachineTestDoubles.FakeMachineType("test:press", "测试压机",
                 MachineRole.PROCESSING, state -> state.is(Blocks.FURNACE));
         final MachineTestDoubles.FakeWorld world = new MachineTestDoubles.FakeWorld();
-        final MachineBuildTaskTest.FakeSite site = new MachineBuildTaskTest.FakeSite(world.blocks);
+        final MachineBuildTaskTestDoubles.FakeSite site = new MachineBuildTaskTestDoubles.FakeSite(world.blocks);
         final long[] now = {0};
         final FakeWorksite worksite = new FakeWorksite(site, now);
         final MachineArchives archives;

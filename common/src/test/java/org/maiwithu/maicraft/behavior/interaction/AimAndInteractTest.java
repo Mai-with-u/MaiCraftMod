@@ -6,6 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.PANEL;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.TARGET;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.blockAction;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.failedKind;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.failedMessage;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.fakeBoat;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.fakeRidingBoat;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.hitAt;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.partAction;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.runProtocolUntil;
+import static org.maiwithu.maicraft.behavior.interaction.AimAndInteractTestDoubles.runUntilSubmitted;
 
 import java.util.function.Function;
 
@@ -47,25 +58,6 @@ class AimAndInteractTest {
     static {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-    }
-
-    private static final BlockPos TARGET = new BlockPos(2, 64, 2);
-
-    private static BlockHitResult hitAt(BlockPos pos) {
-        return new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-    }
-
-    private static AimAndInteract blockAction(InteractionTestFakes.FakeScene scene, InteractionConfirmation confirmation) {
-        return new AimAndInteract(new InteractionTarget.BlockTarget(TARGET), confirmation, context -> scene);
-    }
-
-    /** 推进到动作提交为止（转头替身让第二刻就到位）；返回提交那刻的状态。 */
-    private static ActionStatus runUntilSubmitted(AimAndInteract action, InteractionTestFakes.FakeContext context) {
-        ActionStatus status = action.tick(context.asTickContext());
-        context.advance();
-        status = action.tick(context.asTickContext());
-        context.advance();
-        return status;
     }
 
     @Test
@@ -336,13 +328,6 @@ class AimAndInteractTest {
         assertNull(sender.submissions.getFirst().hit(), "使用手里物品不带方块命中");
     }
 
-    private static String failedMessage(ActionStatus status) {
-        return ((ActionStatus.Failed) status).problem().message();
-    }
-
-    private static String failedKind(ActionStatus status) {
-        return ((ActionStatus.Failed) status).problem().kind().name();
-    }
     @Test
     void aHiddenBlockWithinReachConstructsDirectHitWhileOutOfReachFailsImmediately() {
         // 站位在服务端放行距离内但目标表面全被草叶遮挡：构造朝向眼睛最近面的精确命中转头提交。
@@ -368,14 +353,6 @@ class AimAndInteractTest {
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(farContext.input.lookRequests.isEmpty(), "超出服务端放行距离时不白转头");
         assertTrue(farSender.submissions.isEmpty());
-    }
-
-    /** 挂在目标格北面的终端面板：12×12 像素、厚 2 像素，贴着这一格的北侧。 */
-    private static final AABB PANEL = new AABB(2 + 2 / 16.0, 64 + 2 / 16.0, 2, 2 + 14 / 16.0, 64 + 14 / 16.0, 2 + 2 / 16.0);
-
-    private static AimAndInteract partAction(InteractionTestFakes.FakeScene scene) {
-        return new AimAndInteract(new InteractionTarget.BlockTarget(TARGET, PANEL),
-                c -> InteractionConfirmation.Outcome.PENDING, context -> scene);
     }
 
     @Test
@@ -566,46 +543,6 @@ class AimAndInteractTest {
                 c -> InteractionConfirmation.Outcome.PENDING, player -> farScene).tick(farContext.asTickContext());
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(farSender.submissions.isEmpty());
-    }
-
-    /** 离线替身的载具：只为拿一只活着、有包围盒的实体，不接触真实世界（ItemEntity 这类要在世界里出生）。 */
-    private static Entity fakeBoat() {
-        Entity boat = new Entity(EntityType.BOAT, null) {
-            @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {}
-            @Override protected void readAdditionalSaveData(CompoundTag tag) {}
-            @Override protected void addAdditionalSaveData(CompoundTag tag) {}
-        };
-        boat.setPos(2.0, 64.0, 2.0);
-        return boat;
-    }
-
-    /** 声明坐在替身载具上的乘客：只让根载具指向那条船，凑出"同一载具链"的判断。 */
-    private static Entity fakeRidingBoat(Entity boat) {
-        Entity passenger = new Entity(EntityType.BOAT, null) {
-            @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {}
-            @Override protected void readAdditionalSaveData(CompoundTag tag) {}
-            @Override protected void addAdditionalSaveData(CompoundTag tag) {}
-            @Override public Entity getRootVehicle() {
-                return boat;
-            }
-        };
-        passenger.setPos(2.0, 64.0, 2.0);
-        return passenger;
-    }
-
-    // ---- 替模组发一次性提交：转到位、准星落在它身上、门槛放行才发那一下 ----
-
-    /** 推进模组协议动作直到提交或结束（转头替身要几刻才让替身视线对准目标）；返回最后一刻的状态。 */
-    private static ActionStatus runProtocolUntil(AimAndInteract action, InteractionTestFakes.FakeContext context,
-                                                 ScriptedInteractionSender sender, int ticks) {
-        ActionStatus status = ActionStatus.running();
-        for (int i = 0; i < ticks; i++) {
-            status = action.tick(context.asTickContext());
-            context.advance();
-            if (status instanceof ActionStatus.Failed || status instanceof ActionStatus.Done) break;
-            if (!sender.submissions.isEmpty()) break;
-        }
-        return status;
     }
 
     @Test

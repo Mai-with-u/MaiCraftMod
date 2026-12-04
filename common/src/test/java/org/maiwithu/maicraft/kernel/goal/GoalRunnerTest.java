@@ -28,6 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.TICK0;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.TestMemory;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.doneWith;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.drive;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.flyingGoal;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.launch;
+import static org.maiwithu.maicraft.kernel.goal.GoalRunnerTestDoubles.resultOfDrive;
 
 /**
  * 目标推进器：下达后逐步推进到完成、失败传播、提问挂起与应答后继续、记住地点、等条件、
@@ -35,17 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 失败后能回来换办法，钩子在每个任务开始前都被问到，出错与启动失败都如实收场，暂停与恢复。
  */
 class GoalRunnerTest {
-
-    private static final GoalTestTick TICK0 = new GoalTestTick(100);
-
-    /** 替身的世界记忆：记下要记的地点。 */
-    static final class TestMemory implements RemembersPlaces {
-        final List<String> remembered = new ArrayList<>();
-
-        @Override public void remember(String name, WorldPosition position) {
-            remembered.add(name + "@" + position.x() + "," + position.y() + "," + position.z());
-        }
-    }
 
     /** 等待条件的替身：按给定的成立与否回答。 */
     private static WaitCondition condition(boolean satisfied) {
@@ -58,35 +54,6 @@ class GoalRunnerTest {
                 return satisfied ? "条件已成立" : "条件还没成立";
             }
         };
-    }
-
-    private static GoalRunner launch(Goal goal, GoalTestAbility ability, GoalRunStore store, RemembersPlaces memory) {
-        TaskFactories factories = new TaskFactories();
-        AbilityRegistry registry = new AbilityRegistry(factories);
-        registry.register(ability);
-        return GoalRunner.launch(goal, registry, store, memory);
-    }
-
-    /** 下达后逐刻推进到结束，返回目标的结果；刻数用完还没结束就让断言失败。 */
-    private static TaskResult drive(GoalRunner runner, int maxTicks) {
-        return resultOfDrive(runner, maxTicks, true);
-    }
-
-    /** 从当前处境接着推进，不重新 start；恢复的目标用这个。 */
-    private static TaskResult resultOfDrive(GoalRunner runner) {
-        return resultOfDrive(runner, 10, false);
-    }
-
-    private static TaskResult resultOfDrive(GoalRunner runner, int maxTicks, boolean start) {
-        long tick = start ? 100 : 200;
-        if (start) {
-            runner.start(new GoalTestTick(tick++));
-        }
-        TickResult tickResult = TickResult.RUNNING;
-        for (int i = 0; i < maxTicks && tickResult instanceof TickResult.Running; i++) {
-            tickResult = runner.tick(new GoalTestTick(tick++));
-        }
-        return assertInstanceOf(TickResult.Finished.class, tickResult).result();
     }
 
     @Test
@@ -414,11 +381,6 @@ class GoalRunnerTest {
     /** 测试用的结果细节：只带一句现场。 */
     private record StopSpot(String spot) implements ResultDetails {}
 
-    private static TaskResult doneWith(String summary, String item) {
-        return TaskResult.builder(TaskResult.Status.DONE, summary)
-                .change(Change.of(Change.Kind.ITEM_GAINED, item, 1)).build();
-    }
-
     private static AbilityRegistry registryOf(GoalTestAbility ability) {
         AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
         registry.register(ability);
@@ -597,17 +559,6 @@ class GoalRunnerTest {
         runner.resumeGoal();
         assertEquals(GoalRunState.RUNNING, runner.run().state());
         assertEquals(1, ability.startedInputs().size(), "恢复后接着原来的任务，不重新开始");
-    }
-
-    /** 起一个一直在飞、停下要先落地的目标，推进过一刻。 */
-    private static GoalRunner flyingGoal(GoalTestAbility ability, InMemoryGoalRunStore store) {
-        ability.shared().keepRunning("飞过去");
-        ability.next(new StepDecision.Run(new TestInput("飞过去")));
-        GoalRunner runner = launch(Goal.of("maicraft:test", null, null), ability, store, new TestMemory());
-        runner.start(TICK0);
-        runner.tick(new GoalTestTick(101));
-        ability.shared().created.get("飞过去").needsSafeStop = true;
-        return runner;
     }
 
     @Test
