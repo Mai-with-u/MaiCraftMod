@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.behavior.travel.settle;
 
 import org.maiwithu.maicraft.behavior.navigation.OthersBlockBroken;
-import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
 import org.maiwithu.maicraft.behavior.explore.cave.CaveEntrances;
@@ -132,7 +131,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
     // 交给走到：这几处露天落脚处哪一处走得到就去哪一处，走到按这次的许可动地形。
     private WalkRun startWalk() {
         List<NavGoal> goals = spots.stream().map(NavGoal::exact).toList();
-        walk = walks.start(new GoalCompiler.Compiled(NavGoal.composite(goals), LongSets.emptySet()), permit);
+        walk = walks.start(GoalCompiler.of(NavGoal.composite(goals)), permit);
         return walk;
     }
 

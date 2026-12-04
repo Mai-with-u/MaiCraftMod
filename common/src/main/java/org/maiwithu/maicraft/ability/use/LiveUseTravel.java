@@ -4,7 +4,6 @@ package org.maiwithu.maicraft.ability.use;
 import java.util.Objects;
 import java.util.Optional;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
@@ -35,7 +34,7 @@ final class LiveUseTravel implements UseApi.TravelsTo {
         TravelDestination destination = heightKnown
                 ? TravelDestination.confirmed(where, NEAR_ENOUGH)
                 : TravelDestination.anyHeight(where.x(), where.z(), NEAR_ENOUGH, where.dimension());
-        return Optional.of(walks.start(new GoalCompiler.Compiled(destination.navGoal(), LongSets.emptySet()),
+        return Optional.of(walks.start(GoalCompiler.of(destination.navGoal()),
                 TerrainPermit.of(permissions)));
     }
 }

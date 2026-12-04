@@ -3,7 +3,6 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
 
 import java.util.List;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -35,14 +34,14 @@ class NavGoalsAndPlannerTest {
 
         // Column（无视 Y 高度）。
         NavPlan column = planner.plan(flat, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.column(8, 6), LongSets.emptySet()), start, TerrainPermit.WALK_ONLY));
+                GoalCompiler.of(NavGoal.column(8, 6)), start, TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, column.status());
         assertEquals(8, column.end().getX());
         assertEquals(6, column.end().getZ());
 
         // Near 与 NearGround。
         NavPlan near = planner.plan(flat, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.near(new BlockPos(10, 1, 2), 2.0), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.near(new BlockPos(10, 1, 2), 2.0)),
                 start, TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, near.status());
         assertTrue(near.end().distSqr(new BlockPos(10, 1, 2)) <= 4.0);
@@ -53,7 +52,7 @@ class NavGoalsAndPlannerTest {
 
         // Ring：起点离中心太近（距离 1）时向外退到 [4, 6] 环带内。
         NavPlan ring = planner.plan(flat, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.ring(new BlockPos(6, 1, 6), 4.0, 6.0), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.ring(new BlockPos(6, 1, 6), 4.0, 6.0)),
                 new BlockPos(6, 1, 5), TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, ring.status());
         double dist = Math.hypot(ring.end().getX() - 6, ring.end().getZ() - 6);
@@ -73,7 +72,7 @@ class NavGoalsAndPlannerTest {
                 .setSolid(4, 1, 1).setSolid(4, 2, 1)
                 .build();
         NavPlan yLevel = planner.plan(stairs, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.yLevel(3), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.yLevel(3)),
                 new BlockPos(1, 1, 1), TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, yLevel.status());
         assertEquals(3, yLevel.end().getY());
@@ -101,14 +100,14 @@ class NavGoalsAndPlannerTest {
 
         // MineStance：不允许踩在矿石正上方。
         NavPlan mineStance = planner.plan(world, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.mineStance(new BlockPos(6, 1, 5)), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.mineStance(new BlockPos(6, 1, 5))),
                 start, TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, mineStance.status());
         assertFalse(mineStance.end().equals(new BlockPos(6, 2, 5)));
 
         // MineColumn：站到头顶矿石 (6,3,2) 正下方 (6,1,2)。
         NavPlan mineCol = planner.plan(world, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.mineColumn(new BlockPos(6, 3, 2), 2), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.mineColumn(new BlockPos(6, 3, 2), 2)),
                 start, TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.COMPLETE, mineCol.status());
         assertEquals(new BlockPos(6, 1, 2), mineCol.end());
@@ -134,7 +133,7 @@ class NavGoalsAndPlannerTest {
 
         // RunAway：永不判到达，沿当前高度向外走出最远部分路径。
         NavPlan runAway = planner.plan(arena, NavPlanRequest.of(
-                new GoalCompiler.Compiled(NavGoal.runAway(new BlockPos(8, 1, 8), 1), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.runAway(new BlockPos(8, 1, 8), 1)),
                 new BlockPos(8, 1, 8), TerrainPermit.WALK_ONLY));
         assertEquals(NavPlan.Status.PARTIAL, runAway.status());
         assertTrue(runAway.end().distSqr(new BlockPos(8, 1, 8)) >= 25.0);
@@ -165,7 +164,7 @@ class NavGoalsAndPlannerTest {
                 .build();
         NavGoal dryGoal = new StandingDry(NavGoal.near(new BlockPos(3, 1, 1), 3.0));
         NavPlan plan = planner.plan(shore, NavPlanRequest.of(
-                new GoalCompiler.Compiled(dryGoal, LongSets.emptySet()),
+                GoalCompiler.of(dryGoal),
                 new BlockPos(2, 1, 1), TerrainPermit.WALK_ONLY));
 
         assertEquals(NavPlan.Status.COMPLETE, plan.status());

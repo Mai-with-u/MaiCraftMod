@@ -22,7 +22,6 @@ import org.maiwithu.maicraft.behavior.combat.MeleeStrike;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.navigation.GroundSteering;
 import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
-import it.unimi.dsi.fastutil.longs.LongSets;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.game.menu.MenuActions;
@@ -135,8 +134,8 @@ public final class LiveHuntMoves implements HuntMoves {
             @Override public ActionStatus tick(TickContext context) {
                 if (walk == null) {
                     // 到那一列附近（四格内）哪个高度都算；可以临时垫块翻过小坎，事后收回。
-                    walk = walks.start(new GoalCompiler.Compiled(NavGoal.column((int) Math.floor(x), (int) Math.floor(z),
-                            AREA_RADIUS), LongSets.emptySet()), TerrainPermit.TEMPORARY);
+                    walk = walks.start(GoalCompiler.of(NavGoal.column((int) Math.floor(x), (int) Math.floor(z),
+                            AREA_RADIUS)), TerrainPermit.TEMPORARY);
                 }
                 return walk.tick(context);
             }

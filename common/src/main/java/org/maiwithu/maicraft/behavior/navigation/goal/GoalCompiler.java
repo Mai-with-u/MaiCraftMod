@@ -27,18 +27,38 @@ public final class GoalCompiler {
     private GoalCompiler() {}
 
     /**
-     * 编译后的导航约定。
-     *
-     * @param goal           搜索目标，表示在移动图节点域中的到达条件。
-     * @param sacred         路线不得破坏或掩埋的格子键（{@link BlockPos#asLong()}）；属于 {@code CalculationContext} 的检查范围，无方块目标时为空。
+     * 编译后的导航约定。只由本类的各意图工厂构造：要不要保护哪些格子是寻路的内部安排，
+     * 调用方只表达"走到哪"，不碰格子键集合。
      */
-    public record Compiled(NavGoal goal, LongSet sacred) {
+    public static final class Compiled {
+        private final NavGoal goal;
+        private final LongSet sacred;
+
+        private Compiled(NavGoal goal, LongSet sacred) {
+            this.goal = goal;
+            this.sacred = sacred;
+        }
+
+        /** 搜索目标，表示在移动图节点域中的到达条件。 */
+        public NavGoal goal() { return goal; }
+
+        /** 路线不得破坏或掩埋的格子键（{@link BlockPos#asLong()}）；属于 {@code CalculationContext} 的检查范围，无方块目标时为空。 */
+        public LongSet sacred() { return sacred; }
+
         /**
          * 用于比较实时目标的冻结值键。复制基础类型构成的 sacred 集合，避免调用方在寻路器背后修改先前 tick 的基线。
          */
         public CompiledFingerprint semanticFingerprint() {
             return new CompiledFingerprint(goal.semanticFingerprint(), sacred);
         }
+    }
+
+    /**
+     * 走向一个已经拼好的目标，途中不保护任何格：目标可能是单个柱列、组合目标或脱身圈，
+     * 调用方只知道"要走到这"，没有途中要保住不被挖掉的方块。
+     */
+    public static Compiled of(NavGoal goal) {
+        return new Compiled(goal, LongSets.emptySet());
     }
 
     public record CompiledFingerprint(

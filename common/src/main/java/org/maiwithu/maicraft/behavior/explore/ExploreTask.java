@@ -27,7 +27,6 @@ import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 
 /**
  * 探索任务：朝某个方向把外面的地形跑一遍。观察（逐列抽样）→ 选航点 → 走一段 → 再观察，
@@ -541,9 +540,8 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
 
     /** 把目的柱交给走到：目标探测本身永不改方块，能不能挖垫由许可决定。 */
     private WalkRun startWalk() {
-        return walks.start(new GoalCompiler.Compiled(
-                NavGoal.column(leg.destination.getX(), leg.destination.getZ()), LongSets.emptySet()),
-                permit);
+        return walks.start(GoalCompiler.of(
+                NavGoal.column(leg.destination.getX(), leg.destination.getZ())), permit);
     }
 
     private void markTried(BlockPos column) {

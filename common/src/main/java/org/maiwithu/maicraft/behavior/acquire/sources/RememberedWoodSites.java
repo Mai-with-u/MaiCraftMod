@@ -3,7 +3,6 @@ package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.Optional;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
@@ -89,7 +88,7 @@ public final class RememberedWoodSites implements ItemSource {
         // 引擎清点后一件没拿到就把这条划掉换别的路，不围着空地反复走。
         WorldPosition site = parsePosition(offer.hint());
         return Optional.of(walks.start(
-                new GoalCompiler.Compiled(NavGoal.column(site.x(), site.z(), ARRIVE_RADIUS_BLOCKS), LongSets.emptySet()),
+                GoalCompiler.of(NavGoal.column(site.x(), site.z(), ARRIVE_RADIUS_BLOCKS)),
                 TerrainPermit.of(context.permissions())));
     }
 

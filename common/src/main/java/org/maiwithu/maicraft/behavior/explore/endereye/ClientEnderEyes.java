@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
@@ -108,7 +107,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
     @Override
     public WalkRun walkToward(int x, int z, TerrainPermit permit) {
         // 眼指的那一段只约束柱列：高度到了附近再找能站的格子，不拿出手时的高度去硬凑。
-        return walks.start(new GoalCompiler.Compiled(NavGoal.column(x, z, LEG_ARRIVAL), LongSets.emptySet()), permit);
+        return walks.start(GoalCompiler.of(NavGoal.column(x, z, LEG_ARRIVAL)), permit);
     }
 
     private Player player() {

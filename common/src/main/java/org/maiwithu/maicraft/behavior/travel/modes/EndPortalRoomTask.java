@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
@@ -328,7 +327,7 @@ public final class EndPortalRoomTask extends PhasedTask<EndPortalRoomTask.Phase>
     private Action startTravel() {
         // 线索是大致位置：高度没核实，先走到那一柱列，到了附近再找门房间。
         TravelDestination spot = TravelDestination.anyHeight(lead.x(), lead.z(), 16, lead.dimension());
-        walk = services.walks().start(new GoalCompiler.Compiled(spot.navGoal(), LongSets.emptySet()),
+        walk = services.walks().start(GoalCompiler.of(spot.navGoal()),
                 TerrainPermit.of(permissions));
         return walk;
     }

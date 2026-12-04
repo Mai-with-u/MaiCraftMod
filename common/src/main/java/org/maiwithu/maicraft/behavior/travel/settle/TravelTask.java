@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.settle;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
@@ -178,7 +177,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         // 出行没有途中要保护的方块：目的地是去站的地方，不是要去动的东西。
         NavGoal leg = surfaceLeg();
         onSurfaceLeg = leg != null;
-        walk = walks.start(new GoalCompiler.Compiled(leg != null ? leg : destination.navGoal(), LongSets.emptySet()),
+        walk = walks.start(GoalCompiler.of(leg != null ? leg : destination.navGoal()),
                 permit);
         return walk;
     }
@@ -237,8 +236,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             // 截不出（那一列没加载、或已经离得近了）就按目的地直接走，与分段走不通时的改法一致。
             if (onSurfaceLeg) {
                 NavGoal refreshed = surfaceLeg();
-                walk.resumeWith(new GoalCompiler.Compiled(
-                        refreshed != null ? refreshed : destination.navGoal(), LongSets.emptySet()));
+                walk.resumeWith(GoalCompiler.of(
+                        refreshed != null ? refreshed : destination.navGoal()));
             } else {
                 walk.resume();
             }

@@ -4,7 +4,6 @@ package org.maiwithu.maicraft.behavior.construction;
 import java.util.Objects;
 import java.util.Optional;
 
-import it.unimi.dsi.fastutil.longs.LongSets;
 
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
@@ -33,7 +32,7 @@ public final class LiveTravels implements ConstructionApi.Travels {
     public Optional<Action> toward(WorldPosition where, Permissions permissions) {
         TravelDestination destination = TravelDestination.confirmed(where, NEAR_ENOUGH);
         // 施工交给走到的那几段不许跑酷跳：脚手架、刚砌的墙头上几格也跳容易从高处掉下去，一步一步挪。
-        return Optional.of(walks.start(new GoalCompiler.Compiled(destination.navGoal(), LongSets.emptySet()),
+        return Optional.of(walks.start(GoalCompiler.of(destination.navGoal()),
                 TerrainPermit.of(permissions).withoutParkour()));
     }
 }
