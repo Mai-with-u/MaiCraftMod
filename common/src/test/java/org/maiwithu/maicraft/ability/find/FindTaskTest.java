@@ -179,7 +179,7 @@ class FindTaskTest {
     }
 
     @Test
-    void 读端重复给的命中只数一次() {
+    void 读取接口重复给的命中只数一次() {
         FindsAround.Hit same = block(0, 64, -8, "minecraft:coal_ore");
         finder.script.add(new FindsAround.Round(List.of(same), false, false));
         finder.script.add(new FindsAround.Round(List.of(same), true, false));

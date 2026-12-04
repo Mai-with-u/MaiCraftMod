@@ -171,7 +171,7 @@ class SophisticatedCarriedBackpackTest {
     }
 
     @Test
-    void 读写端碰到签名不兼容时随身背包包装层安全退回零空槽() {
+    void 读写实现碰到签名不兼容时随身背包包装层安全退回零空槽() {
         BackpackMenus brokenMenus = new BackpackMenus() {
             @Override public boolean isBackpackMenu(AbstractContainerMenu menu) { return false; }
             @Override public Optional<List<Integer>> mainStorageSlotIds(AbstractContainerMenu menu) {

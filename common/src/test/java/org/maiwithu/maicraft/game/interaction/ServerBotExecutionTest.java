@@ -67,7 +67,7 @@ class ServerBotExecutionTest {
     }
 
     @Test
-    void 服务端死亡不掉落读端实时反映世界规则开关() {
+    void 服务端死亡不掉落读取实现实时反映世界规则开关() {
         AtomicBoolean keepInventoryEnabled = new AtomicBoolean(false);
         KeepInventoryRule rule = KeepInventoryRule.forServer(keepInventoryEnabled::get);
 

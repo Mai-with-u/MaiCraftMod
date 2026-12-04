@@ -51,7 +51,7 @@ class ServerCompatRegistryTest {
         assertThrows(IllegalStateException.class, () -> registry.add(new Contributing() {
             @Override public void contribute(ServerCompatRegistry registry) {
                 registry.readOperation(this, "ae2.network", 1, ANSWER);
-                throw new IllegalStateException("读写端建不起来");
+                throw new IllegalStateException("读写实现建不起来");
             }
         }));
         assertThrows(IllegalStateException.class, () -> registry.add(new Contributing() {

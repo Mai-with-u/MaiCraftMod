@@ -130,7 +130,7 @@ class BackpackCompatTest {
     }
 
     @Test
-    void 读写端的类对不上时停用并抛模组接口对不上() {
+    void 读写实现的类对不上时停用并抛模组接口对不上() {
         BackpackCompat compat = new BackpackCompat(itemId -> { throw new NoClassDefFoundError("BackpackItem"); },
                 menus, Instant::now);
         assertThrows(ModApiMismatch.class, () -> compat.carriedBackpacks(carrying("minecraft:torch")));

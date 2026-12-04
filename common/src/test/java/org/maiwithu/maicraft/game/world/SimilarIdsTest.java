@@ -72,7 +72,7 @@ class SimilarIdsTest {
     }
 
     @Test
-    void 注册ID读端按种类挑候选_标签说成某某标签() {
+    void 注册ID读取接口按种类挑候选_标签说成某某标签() {
         ReadsRegisteredIds registered = new ReadsRegisteredIds() {
             @Override public List<String> ids(IdKind kind) {
                 return switch (kind) {

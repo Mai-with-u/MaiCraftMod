@@ -111,7 +111,7 @@ class CompatSlotsTest {
             @Override public void contribute(CompatRegistry registry) {
                 registry.machineType(this, services -> new Press());
                 registry.networkReader(this, services -> new Kinetic());
-                throw new IllegalStateException("任务书读写端建不起来");
+                throw new IllegalStateException("任务书读写实现建不起来");
             }
         });
         assertTrue(registry.modules().isEmpty());

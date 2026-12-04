@@ -51,13 +51,13 @@ class Ae2FluidTransformsTest {
     }
 
     @Test
-    void 读写端对不上_停用后一条配方都不给() {
+    void 读写实现对不上_停用后一条配方都不给() {
         CompatRegistry registry = CompatRegistry.load(List.of(supported(level -> {
             throw new NoSuchMethodError("appeng.recipes.AERecipeTypes.TRANSFORM");
         })), loader());
         FluidTransforms table = registry.fluidTransforms().getFirst();
         assertTrue(table.recipes(null).isEmpty());
-        assertTrue(table.recipes(null).isEmpty(), "停用以后照样给空，不再碰读写端");
+        assertTrue(table.recipes(null).isEmpty(), "停用以后照样给空，不再碰读写实现");
         assertTrue(registry.modules().stream().noneMatch(CompatModule::active));
     }
 

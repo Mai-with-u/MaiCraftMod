@@ -93,7 +93,7 @@ class Ae2CompatTest {
     }
 
     @Test
-    void 读写端的类对不上时停用并抛模组接口对不上() {
+    void 读写实现的类对不上时停用并抛模组接口对不上() {
         Ae2Terminals broken = new Ae2Terminals() {
             @Override public List<Ae2Terminals.Terminal> near(Level level, BlockPos center, int radius) {
                 throw new NoSuchMethodError("IPartHost.getPart");

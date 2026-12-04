@@ -158,7 +158,7 @@ class Ae2DeviceServerReadsTest {
     }
 
     @Test
-    void 空读端返回空快照() {
+    void 空读取实现返回空快照() {
         assertEquals(Optional.empty(), Ae2DeviceServerReads.Reader.NONE.read(null, BlockPos.ZERO, null));
     }
 

@@ -334,7 +334,7 @@ class ServerBotAbilitiesTest {
     }
 
     @Test
-    void 清空视角目标时保留当前移动输入且无玩家上下文时界面读端返回空() {
+    void 清空视角目标时保留当前移动输入且无玩家上下文时界面读取接口返回空() {
         ServerBotMoveInput moveInput = new ServerBotMoveInput();
         moveInput.setMovement(1.0F, 0.0F, false, false, false, 5);
         moveInput.setLookTarget(90.0F, 15.0F);

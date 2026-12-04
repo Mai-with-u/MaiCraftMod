@@ -149,7 +149,7 @@ class AdvancedAeSemanticsLayoutTest {
     }
 
     @Test
-    void 验证版本范围匹配实测版本且读写端接口错配时自动停用() {
+    void 验证版本范围匹配实测版本且读写实现接口错配时自动停用() {
         VerifiedVersions versions = new VerifiedVersions("1.6.11", "1.7");
         assertTrue(versions.contains("1.6.11-1.21.1"));
         assertTrue(versions.contains("1.6.12"));

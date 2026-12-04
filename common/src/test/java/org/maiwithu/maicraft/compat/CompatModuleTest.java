@@ -45,7 +45,7 @@ class CompatModuleTest {
     }
 
     @Test
-    void 读写端抛类对不上的错误时转成模组接口对不上并停用() {
+    void 读写实现抛类对不上的错误时转成模组接口对不上并停用() {
         BareModule module = new BareModule();
         ModApiMismatch mismatch = assertThrows(ModApiMismatch.class,
                 () -> module.call("认背包物品", () -> { throw new NoSuchMethodError("BackpackItem.isBackpack"); }));
@@ -56,19 +56,19 @@ class CompatModuleTest {
     }
 
     @Test
-    void 停用之后不再碰读写端() {
+    void 停用之后不再碰读写实现() {
         BareModule module = new BareModule();
         assertThrows(ModApiMismatch.class, () -> module.run("认背包物品", () -> { throw new NoClassDefFoundError("BackpackItem"); }));
         AtomicInteger touched = new AtomicInteger();
         ModApiMismatch again = assertThrows(ModApiMismatch.class,
                 () -> module.call("数空格", () -> touched.incrementAndGet()));
-        assertEquals(0, touched.get(), "停用后读写端一下都不该再被调用");
+        assertEquals(0, touched.get(), "停用后读写实现一下都不该再被调用");
         assertTrue(again.getMessage().contains("已停用"), again.getMessage());
         assertTrue(again.getMessage().contains("数空格"), again.getMessage());
     }
 
     @Test
-    void 正常时原样返回读写端的结果() {
+    void 正常时原样返回读写实现的结果() {
         BareModule module = new BareModule();
         assertEquals(3, module.call("数空格", () -> 3));
         assertTrue(module.active());

@@ -67,7 +67,7 @@ class ScanTargetsTest {
         ScanTargets targets = new ScanTargets(scans);
         targets.ensure(OVERWORLD, List.of(Blocks.WATER));
         targets.ensure(OVERWORLD, List.of(Blocks.WATER));
-        assertEquals(1, scans.submitted.size(), "登记是计数式的，同一读端不重复提交");
+        assertEquals(1, scans.submitted.size(), "登记是计数式的，同一读取接口不重复提交");
     }
 
     @Test

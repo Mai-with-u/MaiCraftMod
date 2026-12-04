@@ -270,14 +270,14 @@ class SourceRulesTest {
                 String imported = matcher.group(1);
                 if (NEOFORGE_ALLOWED_IMPORTS.stream().noneMatch(imported::startsWith)) {
                     problems.add(relative(source.path) + ":" + (i + 1) + " import 了 " + imported
-                            + "；模组的类只能在 neoforge.compat 的读写端里用，别的地方只认本项目、Minecraft、NeoForge 与 JDK");
+                            + "；模组的类只能在 neoforge.compat 的读写实现里用，别的地方只认本项目、Minecraft、NeoForge 与 JDK");
                 } else if (NEOFORGE_MOD_READER.matcher(imported).find()) {
-                    problems.add(relative(source.path) + ":" + (i + 1) + " import 了读写端 " + imported
-                            + "；读写端只能由联动清单在 lambda 体里创建，别处 import 会在没装模组时把它提前加载");
+                    problems.add(relative(source.path) + ":" + (i + 1) + " import 了读写实现 " + imported
+                            + "；读写实现只能由联动清单在 lambda 体里创建，别处 import 会在没装模组时把它提前加载");
                 }
             }
         }
-        report("NeoForge 模块在联动读写端之外碰了模组", problems);
+        report("NeoForge 模块在联动读写实现之外碰了模组", problems);
     }
 
     @Test

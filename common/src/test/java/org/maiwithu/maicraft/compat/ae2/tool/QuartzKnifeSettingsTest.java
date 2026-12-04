@@ -61,7 +61,7 @@ class QuartzKnifeSettingsTest {
     }
 
     @Test
-    void 金属锭判定同时兼容物品标签与模组读端且未知设置键被拒() {
+    void 金属锭判定同时兼容物品标签与模组读取实现且未知设置键被拒() {
         Ae2ToolReads reads = new Ae2ToolReads() {
             @Override public boolean isMetalIngot(ItemStack stack) {
                 return stack.is(Items.GOLD_INGOT);
@@ -75,7 +75,7 @@ class QuartzKnifeSettingsTest {
                         List.of()));
 
         assertTrue(settings.isMetalIngot(new ItemStack(Items.IRON_INGOT)), "标签命中的铁锭应认作金属锭");
-        assertTrue(settings.isMetalIngot(new ItemStack(Items.GOLD_INGOT)), "模组读端命中的金锭应认作金属锭");
+        assertTrue(settings.isMetalIngot(new ItemStack(Items.GOLD_INGOT)), "模组读取实现命中的金锭应认作金属锭");
         assertFalse(settings.isMetalIngot(new ItemStack(Items.COBBLESTONE)));
 
         assertTrue(settings.change(0, Map.of("unknown", "abc"), Permissions.DEFAULT).isEmpty());

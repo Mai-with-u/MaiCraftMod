@@ -30,7 +30,7 @@ class ClientFishingHookFactsTest {
     void 纯服务端上下文读取鱼钩事实不触发本地玩家访问() {
         PlayerContext serverStyle = new PlayerContext() {
             @Override public LocalPlayer localPlayer() {
-                throw new AssertionError("双端鱼钩读端不应回落调用 localPlayer()");
+                throw new AssertionError("双端鱼钩读取实现不应回落调用 localPlayer()");
             }
 
             @Override public Player player() { return null; }

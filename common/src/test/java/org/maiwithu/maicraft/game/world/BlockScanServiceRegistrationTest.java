@@ -31,7 +31,7 @@ class BlockScanServiceRegistrationTest {
     private static final ResourceKey<Level> NETHER = Level.NETHER;
 
     @Test
-    void 读端登记过的方块索引就认得() {
+    void 读取接口登记过的方块索引就认得() {
         BlockScanService scans = new BlockScanService();
         ScanTargets targets = new ScanTargets(scans);
         assertFalse(scans.registered(OVERWORLD, Blocks.WATER), "还没登记过，索引不该认得");

@@ -115,7 +115,7 @@ class CompatRegistryTest {
     void 创建出错的不登记别的模组照常登记() {
         AtomicInteger created = new AtomicInteger();
         SupportedMod<CompatModule> broken = new SupportedMod<>("broken", "坏模组", TESTED, () -> {
-            throw new IllegalStateException("读写端建不起来");
+            throw new IllegalStateException("读写实现建不起来");
         });
         SupportedMod<CompatModule> linkage = new SupportedMod<>("linkage", "类对不上的模组", TESTED, () -> {
             throw new NoSuchMethodError("SomeMod.someMethod");
@@ -233,7 +233,7 @@ class CompatRegistryTest {
             @Override public void contribute(CompatRegistry registry) {
                 registry.itemSource(this, services -> source("终端"));
                 registry.itemSource(this, services -> {
-                    throw new IllegalStateException("读写端出错");
+                    throw new IllegalStateException("读写实现出错");
                 });
             }
         });
