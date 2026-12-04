@@ -34,8 +34,8 @@ word Descriptor 已改名：能力的静态信息用 AbilitySpec
 word Gateway 会被读成 API 网关；MCP 入口在 mcp 包
 word Integration 会被读成集成测试；联动模组在 compat 包
 word Platform 在多加载器模板里专指加载器抽象；和游戏打交道的代码在 game 包
-word Bridge 会被读成反射桥或网桥；直接调用模组类的那一层叫模组读写端，放在 NeoForge 模块的 neoforge.compat.<模组>；搭方块走过空当的游戏动作起名用 Bridging（搭桥）
-word Reflection 联动不用反射：要调用的类和方法以事实清单为准，在模组读写端直接写
+word Bridge 会被读成反射桥或网桥；直接调用模组类的那一层叫模组读写实现，放在 NeoForge 模块的 neoforge.compat.<模组>；搭方块走过空当的游戏动作起名用 Bridging（搭桥）
+word Reflection 联动不用反射：要调用的类和方法以事实清单为准，在模组读写实现里直接写
 
 term 回执 说清是哪一种：任务的"结果"，或游戏对交互的"确认"
 term 卡点 改说"问题"（Problem）
@@ -70,6 +70,10 @@ term 扇区 已改名：探索候选的范围约束叫扇形（ExplorationSector
 term 前沿腿 已改名：探索里一段一段的走路叫航点与走行段
 term 航段 已改名：探索里一段一段的走路叫走行段
 term 换锚 已改名：探索走不动时横移重来叫换出发点
+term 读端 已改名：读某样东西的入口叫“读……的接口”，实现那一侧叫“读取实现”
+term 读写端 已改名：直接调用模组类读与写的实现叫“读写实现”
+term 接缝 已改名：一个包收拢对外窄接口的容器叫“接口”，类名用 XxxApi
+term 判定 已改名：说“判断”；一次判断的多状态结论按实义叫 Outcome / Decision / Finding
 
 # 成员名里词的本义正好就是要说的，逐个放行（MemberNamesTest 读）
 allow mcp.transport.McpConfig.port MCP 服务真的在监听这个网络端口
