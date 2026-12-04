@@ -270,7 +270,7 @@ final class UseTaskTestDoubles {
         }
 
         private void script(InteractionResult result, Runnable onEnd, UseApi.ReadsWorld.Held heldBefore) {
-            ActionStatus end = result.verdict() == InteractionOutcome.APPLIED
+            ActionStatus end = result.outcome() == InteractionOutcome.APPLIED
                     ? ActionStatus.done() : ActionStatus.failed(Problem.of(Problem.Kind.STUCK, result.scene(), null));
             InteractionResult[] settled = {null};
             Scripted action = new Scripted(2, end, () -> {
