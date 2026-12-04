@@ -93,12 +93,8 @@ final class CompatTravelMode implements TravelMode {
         }
 
         @Override public void requestSafeStop() {
-            if (!module.active()) return;
-            try {
-                leg.requestSafeStop();
-            } catch (ModApiMismatch ignored) {
-                // 已经停用，下一刻推进时按不支持收场。
-            }
+            // 已经停用就不做；做的时候对不上收住，下一刻推进时按不支持收场。
+            DegradedAnswer.run(module, leg::requestSafeStop);
         }
 
         @Override public List<Change> changes() {

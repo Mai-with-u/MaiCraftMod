@@ -55,13 +55,9 @@ final class CompatMachineType implements MachineType {
         return DegradedAnswer.ask(module, () -> type.exchangePoints(state, at), List.of());
     }
 
+    // 停用了或对不上都答读不到：原因照共用降级回答的说法（停用给标准说法，对不上给对不上环节自己的说明）。
     @Override public MachineState state(BlockPos at) {
-        if (!module.active()) return MachineState.unknown(DegradedAnswer.reason(module));
-        try {
-            return type.state(at);
-        } catch (ModApiMismatch broken) {
-            return MachineState.unknown(broken.getMessage());
-        }
+        return DegradedAnswer.ask(module, () -> type.state(at), MachineState::unknown);
     }
 
     @Override public Optional<NetworkLoad> load(BlockState state) {
