@@ -158,7 +158,7 @@ class StaleRememberedChestTest {
                 () -> WorldPosition.here(0, 63, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH);
         ObtainItems input = new ObtainItems(WantedItem.ofItem("minecraft:wheat"), 1, new ItemAcquisition.Scope(Set.of(), null, 200),
                 Permissions.DEFAULT, "按需要拿取", "再拿 1 个 minecraft:wheat");
-        return new ObtainTask(input, engine, backpack, null, tags);
+        return new ObtainTask(input, engine, backpack, null, tags, ObtainLedgers.none());
     }
 
     private TaskResult runToFinish(ObtainTask task) {

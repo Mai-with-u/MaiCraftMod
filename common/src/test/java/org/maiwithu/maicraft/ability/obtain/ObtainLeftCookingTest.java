@@ -114,7 +114,9 @@ class ObtainLeftCookingTest {
         ObtainItems input = new ObtainItems(WantedItem.ofItem(KELP), 231,
                 new ItemAcquisition.Scope(Set.of("smelt"), null, null, true), Permissions.DEFAULT, "按需要拿取",
                 "再拿 231 个 " + KELP);
-        TaskResult result = run(new ObtainTask(input, new LeavesAFurnace(), backpack, null, itemId -> Set.of(), left));
+        TaskResult result = run(new ObtainTask(input, new LeavesAFurnace(), backpack, null, itemId -> Set.of(),
+                new ObtainLedgers(left, new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                        new DugPits(), new ChainMiningLedger())));
 
         assertEquals(TaskResult.Status.PARTIAL, result.status());
         assertTrue(result.summary().startsWith("还没拿到；一炉留在熔炉里烧，约 11 分钟后回来取"), result.summary());
@@ -177,7 +179,7 @@ class ObtainLeftCookingTest {
         ObtainItems input = new ObtainItems(WantedItem.ofItem("minecraft:iron_ingot"), 16,
                 new ItemAcquisition.Scope(Set.of("smelt"), null, null, true), Permissions.DEFAULT, "按需要拿取", "烧铁");
         TaskResult result = run(new ObtainTask(input, leavesStation, new ObtainTaskTest.FakeBackpack(), null,
-                itemId -> Set.of(), left, new DugPits(), new ChainMiningLedger(), stationsLeft));
+                itemId -> Set.of(), new ObtainLedgers(left, stationsLeft, new DugPits(), new ChainMiningLedger())));
 
         assertEquals(TaskResult.Status.PARTIAL, result.status());
         assertEquals(Problem.Kind.WRONG_TIME, result.problem().kind());
@@ -223,7 +225,7 @@ class ObtainLeftCookingTest {
                 new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 16, "烧铁")),
                 new ItemAcquisition.Scope(Set.of("smelt"), null, null, true), Permissions.DEFAULT, "多物品烧炼", "多物品");
         TaskResult result = run(new ObtainTask(input, leavesBoth, new ObtainTaskTest.FakeBackpack(), null,
-                itemId -> Set.of(), left, new DugPits(), new ChainMiningLedger(), stationsLeft));
+                itemId -> Set.of(), new ObtainLedgers(left, stationsLeft, new DugPits(), new ChainMiningLedger())));
 
         assertEquals(TaskResult.Status.PARTIAL, result.status());
         assertEquals(Problem.Kind.WRONG_TIME, result.problem().kind());

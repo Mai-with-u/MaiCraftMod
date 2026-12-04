@@ -320,7 +320,7 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
 
     @Override public void registerTasks(TaskFactories factories) {
         factories.register(ObtainItems.class, input -> new ObtainTask(input, acquisition, backpack, offhand, tags,
-                leftCooking, dugPits, chainLedger, leftStations));
+                new ObtainLedgers(leftCooking, leftStations, dugPits, chainLedger)));
     }
 
     /** 每条途径一句说明，写进参数表：craft 工作台上做出来（含石切台）；smelt 熔炉里烧出来…… */

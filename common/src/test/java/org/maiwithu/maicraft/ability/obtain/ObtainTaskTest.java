@@ -17,6 +17,7 @@ import com.google.gson.JsonObject;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.cook.FurnacesLeftCooking;
+import org.maiwithu.maicraft.behavior.acquire.cook.StationsLeftCooking;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.mining.DugPits;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
@@ -166,7 +167,7 @@ class ObtainTaskTest {
         acquisition.deliverPerTick = 8;
         acquisition.deliveredVia = "craft";
         ObtainTask task = new ObtainTask(input(8, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TaskResult finished = runTask(task);
         assertEquals(TaskResult.Status.DONE, finished.status());
@@ -182,7 +183,7 @@ class ObtainTaskTest {
         acquisition.deliverPerTick = 8;
         acquisition.deliveredVia = "craft";
         ObtainTask task = new ObtainTask(input(8, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TaskResult finished = runTask(task);
         assertEquals(TaskResult.Status.DONE, finished.status());
@@ -208,7 +209,7 @@ class ObtainTaskTest {
         acquisition.deliveredVia = "container";
         acquisition.failure = Problem.of(Problem.Kind.NEED_ITEM, "附近没有会掉出火把的方块了");
         ObtainTask task = new ObtainTask(input(8, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TaskResult finished = runTask(task);
         assertEquals(TaskResult.Status.PARTIAL, finished.status());
@@ -225,7 +226,7 @@ class ObtainTaskTest {
         acquisition.backpack = backpack;
         acquisition.failure = Problem.of(Problem.Kind.NEED_ITEM, "问过各来源都拿不到");
         ObtainTask task = new ObtainTask(input(4, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TaskResult finished = runTask(task);
         assertEquals(TaskResult.Status.FAILED, finished.status());
@@ -239,7 +240,7 @@ class ObtainTaskTest {
         acquisition.backpack = backpack;
         acquisition.failure = Problem.of(Problem.Kind.NEED_ITEM, "问过各来源都拿不到");
         ObtainTask task = new ObtainTask(input(4, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         // 第一刻清点完走进 ACQUIRE，引擎动作才建出来，交回的口子跟着就位。
         task.tick(tick(1));
@@ -264,7 +265,7 @@ class ObtainTaskTest {
         acquisition.deliverPerTick = 1;
         acquisition.deliveredVia = "mine";
         ItemAcquisition.Scope scope = new ItemAcquisition.Scope(Set.of("mine"), 30.0, 12);
-        ObtainTask task = new ObtainTask(input(1, scope), acquisition, backpack, null, itemId -> Set.of());
+        ObtainTask task = new ObtainTask(input(1, scope), acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         runTask(task);
         assertEquals(Set.of("mine"), acquisition.lastScope.vias());
@@ -334,7 +335,8 @@ class ObtainTaskTest {
         };
         ItemAcquisition engine = new ItemAcquisition(List.of(ordering), backpack, null, itemId -> Set.of(),
                 () -> WorldPosition.here(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH);
-        ObtainTask task = new ObtainTask(input(4, ItemAcquisition.Scope.ALL), engine, backpack, null, itemId -> Set.of());
+        ObtainTask task = new ObtainTask(input(4, ItemAcquisition.Scope.ALL), engine, backpack, null, itemId -> Set.of(),
+                ObtainLedgers.none());
         task.start(tick(0));
         List<Interruptibility> reported = new ArrayList<>();
         TaskResult finished = null;
@@ -379,7 +381,7 @@ class ObtainTaskTest {
         ItemRequest coal = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 4, "烧炼");
         ObtainItems input = new ObtainItems(List.of(torch, coal), ItemAcquisition.Scope.ALL,
                 Permissions.DEFAULT, "按需要拿取", "再拿 8 个火把、4 个煤");
-        ObtainTask task = new ObtainTask(input, acquisition, backpack, null, itemId -> Set.of());
+        ObtainTask task = new ObtainTask(input, acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TaskResult finished = runTask(task);
 
@@ -405,7 +407,8 @@ class ObtainTaskTest {
         noPit.deliverPerTick = 2;
         noPit.deliveredVia = "mine";
         ObtainTask cleanTask = new ObtainTask(input(2, ItemAcquisition.Scope.ALL), noPit, backpack, null,
-                itemId -> Set.of(), new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), dugPits);
+                itemId -> Set.of(), new ObtainLedgers(new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                        new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), dugPits, new ChainMiningLedger()));
         cleanTask.start(tick(0));
         TaskResult cleanDone = runTask(cleanTask);
         JsonObject cleanJson = ResultJson.result(cleanDone);
@@ -440,7 +443,8 @@ class ObtainTaskTest {
                 List.of(new ItemRequest(WantedItem.ofItem("minecraft:cobblestone"), 3, "取材")),
                 ItemAcquisition.Scope.ALL, Permissions.DEFAULT, "取材", "再拿 3 个圆石", null);
         ObtainTask pitTask = new ObtainTask(cobbleInput, withPit, backpack, null, itemId -> Set.of(),
-                new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), dugPits);
+                new ObtainLedgers(new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                        new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), dugPits, new ChainMiningLedger()));
         pitTask.start(tick(0));
         TaskResult pitDone = runTask(pitTask);
         JsonObject details = ResultJson.result(pitDone).getAsJsonObject("details");
@@ -466,8 +470,8 @@ class ObtainTaskTest {
         craftOnly.deliverPerTick = 2;
         craftOnly.deliveredVia = "craft";
         ObtainTask craftTask = new ObtainTask(input(2, ItemAcquisition.Scope.ALL), craftOnly, backpack, null,
-                itemId -> Set.of(), new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), new DugPits(),
-                chainLedger);
+                itemId -> Set.of(), new ObtainLedgers(new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                        new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), new DugPits(), chainLedger));
         craftTask.start(tick(0));
         JsonObject craftDetails = ResultJson.result(runTask(craftTask)).getAsJsonObject("details");
         assertFalse(craftDetails.has("chain_mining"), "没动过挖掘时不输出 chain_mining：" + craftDetails);
@@ -496,7 +500,8 @@ class ObtainTaskTest {
                 List.of(new ItemRequest(WantedItem.ofItem("minecraft:cobblestone"), 16, "取材")),
                 ItemAcquisition.Scope.ALL, Permissions.DEFAULT, "取材", "再拿 16 个圆石", null);
         ObtainTask mineTask = new ObtainTask(cobbleInput, withMining, backpack, null, itemId -> Set.of(),
-                new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), new DugPits(), chainLedger);
+                new ObtainLedgers(new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                        new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), new DugPits(), chainLedger));
         mineTask.start(tick(0));
         JsonObject chainMining = ResultJson.result(runTask(mineTask))
                 .getAsJsonObject("details").getAsJsonObject("chain_mining");
@@ -530,7 +535,7 @@ class ObtainTaskTest {
         acquisition.neverFinishes = true;
         acquisition.tried = "试过记得的箱子（做完了，但一件都没拿到）；自己做：原料没备齐（缺bamboo×1），一份都做不了";
         ObtainTask task = new ObtainTask(input(1, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TickResult result = TickResult.RUNNING;
         for (int i = 1; i <= ObtainTask_STUCK_TICKS + 10; i++) {
@@ -559,7 +564,7 @@ class ObtainTaskTest {
         acquisition.backpack = backpack;
         acquisition.neverFinishes = true;
         ObtainTask task = new ObtainTask(input(1, ItemAcquisition.Scope.ALL),
-                acquisition, backpack, null, itemId -> Set.of());
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
         task.start(tick(0));
         TickResult result = TickResult.RUNNING;
         for (int i = 1; i <= ObtainTask_STUCK_TICKS + 10; i++) {

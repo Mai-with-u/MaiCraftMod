@@ -75,41 +75,14 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
     private boolean chainSettled;
     private ChainMiningLedger.Summary settledChainMining;
 
-    /** 不接装炉就走与坑位账本的记录。 */
+    /** 只收一份构造：开场记账的四张账本一起经 ObtainLedgers 传入，调用方不再挑哪几张可以不传。 */
     ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
-            OffhandContents offhand, ReadsItemTags tags) {
-        this(input, acquisition, backpack, offhand, tags,
-                new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), new DugPits(), new ChainMiningLedger(),
-                new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE));
-    }
-
-    ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
-            OffhandContents offhand, ReadsItemTags tags, FurnacesLeftCooking leftCooking) {
-        this(input, acquisition, backpack, offhand, tags, leftCooking, new DugPits(), new ChainMiningLedger(),
-                new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE));
-    }
-
-    ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
-            OffhandContents offhand, ReadsItemTags tags, FurnacesLeftCooking leftCooking, DugPits dugPits) {
-        this(input, acquisition, backpack, offhand, tags, leftCooking, dugPits, new ChainMiningLedger(),
-                new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE));
-    }
-
-    ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
-            OffhandContents offhand, ReadsItemTags tags, FurnacesLeftCooking leftCooking, DugPits dugPits,
-            ChainMiningLedger chainLedger) {
-        this(input, acquisition, backpack, offhand, tags, leftCooking, dugPits, chainLedger,
-                new StationsLeftCooking(FurnacesLeftCooking.SetsTimers.NONE));
-    }
-
-    ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
-            OffhandContents offhand, ReadsItemTags tags, FurnacesLeftCooking leftCooking, DugPits dugPits,
-            ChainMiningLedger chainLedger, StationsLeftCooking leftStations) {
+            OffhandContents offhand, ReadsItemTags tags, ObtainLedgers ledgers) {
         super("拿东西", Phase.COUNT, new ProgressTracker(STUCK_AFTER_TICKS, MAX_TICKS));
-        this.leftCooking = leftCooking;
-        this.leftStations = leftStations;
-        this.dugPits = dugPits;
-        this.chainLedger = chainLedger;
+        this.leftCooking = ledgers.leftCooking();
+        this.leftStations = ledgers.leftStations();
+        this.dugPits = ledgers.dugPits();
+        this.chainLedger = ledgers.chainLedger();
         this.input = input;
         this.acquisition = acquisition;
         this.backpack = backpack;
