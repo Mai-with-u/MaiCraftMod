@@ -138,6 +138,9 @@ public final class DismountsBeforeWalks implements WalkTo {
 
         @Override public boolean resume() { return inner.resume(); }
 
+        // 带着新目标从原地接着走：原样转给里面的运行，先下车这一段不在续走里掺一脚。
+        @Override public boolean resumeWith(GoalCompiler.Compiled target) { return inner.resumeWith(target); }
+
         @Override public boolean stop() { return inner.stop(); }
 
         @Override public boolean retarget(GoalCompiler.Compiled target) { return inner.retarget(target); }

@@ -307,6 +307,52 @@ class ServerWalkDriverTest {
         assertEquals(WalkReport.StopCause.YIELDED, run.report().stopCause(), "让出身体不是谁对这一趟叫的停");
     }
 
+    @Test
+    void 停稳后带新目标续走从原地重算走向新目标() {
+        NavWorldSnapshot flat = NavWorldSnapshot.builder(0, 0, 0, 12, 5, 8)
+                .fillAir().fillFloor(0).build();
+        TestRig rig = new TestRig(new BlockPos(1, 1, 1), (center, sacred, obstacles) -> flat);
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(10, 1, 1)), TerrainPermit.WALK_ONLY);
+        rig.tick(run);
+        assertTrue(run.stop());
+
+        // 带新目标续走：不收掉重开，从停稳的地方按新目标重新算路并走到。
+        assertTrue(run.resumeWith(GoalCompiler.standOn(new BlockPos(4, 1, 4))));
+        assertEquals(WalkReport.State.PLANNING, run.report().state());
+        for (int i = 0; i < 30 && run.report().state() != WalkReport.State.ARRIVED; i++) {
+            rig.tick(run);
+        }
+        assertEquals(WalkReport.State.ARRIVED, run.report().state());
+        assertEquals(new BlockPos(4, 1, 4), run.report().feet());
+
+        // 已经到达的运行续不上：带新目标续走也返回 false，调用方另开一趟。
+        assertFalse(run.resumeWith(GoalCompiler.standOn(new BlockPos(6, 1, 1))));
+    }
+
+    @Test
+    void 停稳续走保留这一趟垫下的方块账本() {
+        // 垫块账本跟着运行走：被停下后续走不收账，收掉重开一趟两样全丢——这正是换续走要保住的东西。
+        BlockPos placedExample = new BlockPos(5, 0, 5);
+        NavWorldSnapshot flat = NavWorldSnapshot.builder(0, 0, 0, 12, 5, 8)
+                .fillAir().fillFloor(0).build();
+        TestRig rig = new TestRig(new BlockPos(1, 1, 1), (center, sacred, obstacles) -> flat);
+        rig.extraPlaceOnStep = placedExample;
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(10, 1, 1)), TerrainPermit.TEMPORARY);
+        // 第 1 刻算路完成，第 2 刻迈出第一步垫上这块。
+        rig.tick(run);
+        rig.tick(run);
+        assertTrue(rig.driver.placedDuringCurrentWalk().contains(placedExample));
+
+        // 中途被停下再从原地续走：停稳前垫的方块还在账上，直到这趟走完照旧报给结算。
+        assertTrue(run.stop());
+        assertTrue(run.resume());
+        for (int i = 0; i < 40 && run.report().state() != WalkReport.State.ARRIVED; i++) {
+            rig.tick(run);
+        }
+        assertEquals(WalkReport.State.ARRIVED, run.report().state());
+        assertTrue(rig.driver.placedDuringCurrentWalk().contains(placedExample), "续走不清垫块账本");
+    }
+
     /** 离线驱动测试台：用同步算路调度与可控步进替身精确驱动 ServerWalkDriver 状态机。 */
     private static final class TestRig {
         final StubInput input = new StubInput();

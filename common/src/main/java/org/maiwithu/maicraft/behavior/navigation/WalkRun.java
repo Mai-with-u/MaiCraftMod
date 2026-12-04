@@ -27,6 +27,15 @@ public interface WalkRun extends Action {
     boolean resume();
 
     /**
+     * 已停稳的运行换个目标从原地接着走：先换目标再原地续，一次完成——留着垫块账本与障碍记忆，
+     * 不收掉重开一趟。地表小段被停下后按新落点接着走这一类用它。
+     * 只有走到情况是已停下时续得上，续上后走到情况回到正在算路；续不上返回 false，调用方另开一趟。
+     */
+    default boolean resumeWith(GoalCompiler.Compiled target) {
+        return retarget(target) && resume();
+    }
+
+    /**
      * 请求中途停下。返回本刻是否已经完全停住；返回 false 表示已接受请求，
      * 要等安全边界（落地、走完正在跨的一步），停稳后走到情况变为已停下。
      */
