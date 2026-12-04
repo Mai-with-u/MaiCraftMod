@@ -77,6 +77,12 @@ final class WalkRunProgress {
 
     /** 请求中途停下；到达或失败后请求不再改变结果。 */
     void requestStop() {
+        if (report.state() == WalkReport.State.STOPPED) {
+            // 已停稳的运行又被叫停：这次停的归属改记自己叫的停，调用方据此按取消结算。
+            stopCause = WalkReport.StopCause.REQUESTED;
+            report = report.withStopCause(WalkReport.StopCause.REQUESTED);
+            return;
+        }
         stopRequested = true;
         stopCause = WalkReport.StopCause.REQUESTED;
     }
@@ -107,6 +113,12 @@ final class WalkRunProgress {
      * 换完气接着走（{@link #resume()}）还是同一段，次数接着数。
      */
     void pause(boolean outOfBreath) {
+        if (report.state() == WalkReport.State.STOPPED) {
+            // 已停稳的运行又被暂停（收尾途中目标让位）：这次停改记被暂停的停，恢复后从原地接着走。
+            stopCause = WalkReport.StopCause.PAUSED;
+            report = report.withStopCause(WalkReport.StopCause.PAUSED);
+            return;
+        }
         if (!done()) breaths.stopped(outOfBreath);
         // 目标被暂停的停与调用方自己叫的停分开记：恢复后调用方看到被暂停的停才知道要从原地接着走。
         stopRequested = true;

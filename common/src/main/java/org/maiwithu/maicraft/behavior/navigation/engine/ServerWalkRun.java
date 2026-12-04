@@ -112,7 +112,13 @@ final class ServerWalkRun implements WalkRun {
     @Override
     public boolean stop() {
         if (isTerminal()) {
-            return report.state() == WalkReport.State.STOPPED;
+            // 已停稳的运行又被叫停：这次停的归属改记自己叫的停，调用方据此按取消结算。
+            if (report.state() == WalkReport.State.STOPPED) {
+                stopCause = WalkReport.StopCause.REQUESTED;
+                report = report.withStopCause(WalkReport.StopCause.REQUESTED);
+                return true;
+            }
+            return false;
         }
         requestStop(WalkReport.StopCause.REQUESTED);
         // 正在空中跨越或柱跳半空时返回 false，留待后续刻落回安全边界后再真正停稳。
@@ -207,6 +213,12 @@ final class ServerWalkRun implements WalkRun {
     @Override
     public void pause() {
         // 目标被暂停的停与调用方自己叫的停分开记：恢复后调用方看到被暂停的停才知道要从原地接着走。
+        if (report.state() == WalkReport.State.STOPPED) {
+            // 已停稳的运行又被暂停（收尾途中目标让位）：这次停改记被暂停的停，恢复后从原地接着走。
+            stopCause = WalkReport.StopCause.PAUSED;
+            report = report.withStopCause(WalkReport.StopCause.PAUSED);
+            return;
+        }
         if (isTerminal()) {
             return;
         }

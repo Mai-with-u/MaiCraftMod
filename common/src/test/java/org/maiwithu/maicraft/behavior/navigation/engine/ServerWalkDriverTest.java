@@ -291,6 +291,13 @@ class ServerWalkDriverTest {
         assertEquals(WalkReport.State.STOPPED, run.report().state());
         assertEquals(WalkReport.StopCause.REQUESTED, run.report().stopCause());
 
+        // 已停稳的运行又被暂停：这次停的归属改记被暂停的停，恢复后调用方才从原地接着走。
+        run.pause();
+        assertEquals(WalkReport.StopCause.PAUSED, run.report().stopCause());
+        // 暂停过的停稳运行又被叫停：归属改回自己叫的停，调用方按取消结算。
+        assertTrue(run.stop());
+        assertEquals(WalkReport.StopCause.REQUESTED, run.report().stopCause());
+
         // 被暂停的停：目标被暂停（生存需求插进来、GoalRunner 暂停）走的停，与取消分开报。
         assertTrue(run.resume());
         run.pause();

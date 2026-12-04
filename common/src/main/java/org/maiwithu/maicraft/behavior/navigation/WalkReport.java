@@ -106,4 +106,9 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
     public WalkReport withProblem(Problem next) {
         return new WalkReport(state, feet, crossedWater, next, noRouteFromHere, stopCause);
     }
+
+    /** 已停下的情况换一个停下原因：停稳之后又被暂停或又被叫停时，这次停的归属跟着变。 */
+    public WalkReport withStopCause(StopCause next) {
+        return new WalkReport(state, feet, crossedWater, problem, noRouteFromHere, next);
+    }
 }

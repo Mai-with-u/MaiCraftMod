@@ -279,6 +279,12 @@ class WalkRunProgressTest {
         assertEquals(WalkReport.State.STOPPED, pausedStop.report().state());
         assertEquals(WalkReport.StopCause.PAUSED, pausedStop.report().stopCause(), "生存需求打断的停报被暂停的停");
 
+        // 已停稳的运行又被暂停：改记被暂停的停；又被叫停：改回自己叫的停。
+        paused.requestStop();
+        assertEquals(WalkReport.StopCause.REQUESTED, paused.report().stopCause());
+        paused.pause(false);
+        assertEquals(WalkReport.StopCause.PAUSED, paused.report().stopCause());
+
         var yielded = progressExact();
         yielded.observe(seen(ELSEWHERE, true, false, true, false));
         yielded.stopWhereLastSeen(ELSEWHERE.north());
