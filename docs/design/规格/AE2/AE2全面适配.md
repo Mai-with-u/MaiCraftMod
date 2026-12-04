@@ -39,7 +39,7 @@
 
 **既有能力衔接**：
 - 既有 `compat.ae2` 包根保留共享入口 `Ae2Compat`、设备目录 `Ae2MachineCatalog`、终端取存与缺口合成、无线绑定与转化配方；机器类型路由 `Ae2MachineType`、ME 网络读取器、线缆施工、样板供应器、驱动器十槽读数与陨石箱布局在 `compat.ae2.machine`；压印器一族在 `compat.ae2.inscriber`。
-- 本轮新增模块按领域落入 `compat.ae2.machine`、`compat.ae2.part`、`compat.ae2.tool`、`compat.ae2.advanced` 四个子包，单向依赖包根，互不形成环；服务端扩展落入 `server.compat.ae2`；NeoForge 读写端按同样边界分文件放在 `neoforge.compat.ae2`。
+- 本轮新增模块按领域落入 `compat.ae2.machine`、`compat.ae2.part`、`compat.ae2.tool`、`compat.ae2.advanced` 四个子包，单向依赖包根，互不形成环；服务端扩展落入 `server.compat.ae2`；NeoForge 读写实现按同样边界分文件放在 `neoforge.compat.ae2`。
 
 ## 2 真人怎么玩
 
@@ -51,16 +51,16 @@
 
 #### 3.1.1 通用语义布局证明（`Ae2SemanticsLayout`）
 
-所有继承 `UpgradeableMenu` 与 `MEStorageMenu` 的 AE2 界面在玩家背包带有 `ae2:network_tool` 时，会在界面最前面动态插入 9 个 `SlotSemantics.TOOLBOX` 槽，导致按固定下标或固定总槽数判定必然失效。
+所有继承 `UpgradeableMenu` 与 `MEStorageMenu` 的 AE2 界面在玩家背包带有 `ae2:network_tool` 时，会在界面最前面动态插入 9 个 `SlotSemantics.TOOLBOX` 槽，导致按固定下标或固定总槽数判断必然失效。
 
-- 新增读写接缝 `compat.ae2.Ae2MenuSlots`（附 `NONE` 空实现，由 NeoForge 读写端 `AppliedEnergisticsMenuSlots` 实现）：
+- 新增读写接口 `compat.ae2.Ae2MenuSlots`（附 `NONE` 空实现，由 NeoForge 读写实现 `AppliedEnergisticsMenuSlots` 实现）：
   - 查询当前打开的 AE2 菜单中指定 `SlotSemantic` ID（如 `"UPGRADE"`、`"CONFIG"`、`"STORAGE"`、`"STORAGE_CELL"`、`"MACHINE_INPUT"`、`"MACHINE_OUTPUT"`、`"MACHINE_CRAFTING_GRID"`、`"ENCODED_PATTERN"`、`"BLANK_PATTERN"`、`"CRAFTING_GRID"`、`"CRAFTING_RESULT"`、`"PROCESSING_INPUTS"`、`"PROCESSING_OUTPUTS"`、`"STONECUTTING_INPUT"`、`"SMITHING_TABLE_TEMPLATE"`、`"SMITHING_TABLE_BASE"`、`"SMITHING_TABLE_ADDITION"`、`"INSCRIBER_PLATE_TOP"`、`"INSCRIBER_PLATE_BOTTOM"`、`"TOOLBOX"`）对应的槽位索引列表（经 `SlotSemantics.get(id)` 与 `AEBaseMenu.getSlots(semantic)` 读取）；
   - 提供通用 AE2 菜单发包动作：`sendConfigButton`、`sendSetFilter`、`sendGuiAction`（含强类型封装）、`openSubMenu`、`returnToParentMenu`。
 - 新增通用布局证明 `compat.ae2.Ae2SemanticsLayout`（实现 `MenuLayoutProof`）：按菜单注册 ID 接受声明式规则 `Rule(List<String> containerSemantics, Set<String> machineSemantics)`：
   - 绝不把 `CONFIG` / `CRAFTING_GRID` 等幽灵槽列进 `containerSlots` 或 `machineSlots`；
   - 绝不把动态 `TOOLBOX` 槽混入机器或容器存储槽；纯配置界面支持双空集合返回 `Supported(playerSlots, List.of(), Set.of())`；
-  - 仅对包含恰好 36 个玩家槽的菜单给出 `MenuLayout.Supported`；不含 36 格玩家背包的子菜单（`ae2:priority`、`ae2:set_stock_amount`、`ae2:craftingcpu`、`ae2:craftingstatus`、`ae2:networkstatus`、`ae2:controller_networkstatus`、`ae2:spatialanchor`）不走 `MenuLayout`，由对应读写端直连收发包；
-  - 严禁与既有 6 个已登记证明重复注册同一菜单 ID；既有 `Ae2InscriberLayout` 加固为优先经 `Ae2MenuSlots` 按语义识别 4 工作格与 4 升级格（无读写端替身时回退兼容原 8 槽逻辑）。
+  - 仅对包含恰好 36 个玩家槽的菜单给出 `MenuLayout.Supported`；不含 36 格玩家背包的子菜单（`ae2:priority`、`ae2:set_stock_amount`、`ae2:craftingcpu`、`ae2:craftingstatus`、`ae2:networkstatus`、`ae2:controller_networkstatus`、`ae2:spatialanchor`）不走 `MenuLayout`，由对应读写实现直连收发包；
+  - 严禁与既有 6 个已登记证明重复注册同一菜单 ID；既有 `Ae2InscriberLayout` 加固为优先经 `Ae2MenuSlots` 按语义识别 4 工作格与 4 升级格（无读写实现替身时回退兼容原 8 槽逻辑）。
 
 #### 3.1.2 设备操作委托与目录扩展
 
@@ -84,7 +84,7 @@
 
 ### 3.2 四处公共 SPI 极小扩展
 
-本轮对跨模组公共接缝做 4 处极小、完全向后兼容的扩展，均不改变 MCP 协议：
+本轮对跨模组公共接口做 4 处极小、完全向后兼容的扩展，均不改变 MCP 协议：
 
 | 编号 | 所在包与接口 | 扩展内容 | 解决的问题 |
 | --- | --- | --- | --- |
@@ -147,12 +147,12 @@
 | `behavior.inventory`、`ability.machine.spi`、`behavior.survival.defense.spi` | 4 处公共 SPI 极小补丁（`CombinedCarriedBackpacks`、`MachineSettings.partSettings`、`ItemSettings.holds(..., Player, ...)`、`RangedWeapon.shotFired`） |
 | `compat.ae2`（包根） | 共享入口 `Ae2Compat`、设备目录 `Ae2MachineCatalog`、内部委托 `Ae2DeviceOps`、语义布局 `Ae2SemanticsLayout` / `Ae2MenuSlots`，以及终端取存、无线绑定、转化配方 |
 | `compat.ae2.machine` | 机器类型 `Ae2MachineType`、设备目录资料、ME 网络读数（`MeNetworkReader` / `MeComponents` / `MeLines`）、线缆施工（`MeCables` / `MeCableCopies` / `CableGeometry`）、样板供应器（`PatternChange` / `PatternSettings` / `Ae2Patterns` / `Ae2PatternProviderLayout`）、驱动器与陨石箱布局，加上充能器含曲柄 `FullRun`、振动室 `FuelUse`、物质聚合器、ME 箱子、陨石储罐、水晶催生器、样板编码终端、样板管理终端、样板供应器全设置、分子组装室、压印器设置补全、合成 CPU 控制、合成终端 3×3 手搓 |
-| `compat.ae2.inscriber` | 压印器一族：读写接缝 `Ae2Inscribers`、界面布局证明 `Ae2InscriberLayout`、投料判断 `Ae2InscriberPlates`、投料前清理 `Ae2InscriberClear`、收产物 `Ae2InscriberTake`、工作格单取来源 `Ae2InscriberSource` |
+| `compat.ae2.inscriber` | 压印器一族：读写接口 `Ae2Inscribers`、界面布局证明 `Ae2InscriberLayout`、投料判断 `Ae2InscriberPlates`、投料前清理 `Ae2InscriberClear`、收产物 `Ae2InscriberTake`、工作格单取来源 `Ae2InscriberSource` |
 | `compat.ae2.part` | 全线缆部件按面配置（输入/输出/存储总线、ME 接口、成型/破坏面板、标准/能量发信器、存储/转换监视器、6 种 P2P）、元件工作台、ME IO 传输站（`CellTransfer`）、无线访问点增幅卡与公式 |
 | `compat.ae2.tool` | 石英扳手（`DismantleTool` / `PlacementRules`）、10 种便携存储元件（`PortableCellBackpack` / `PortableCellSource`）、石英切割刀、上色器、内存卡、网络工具箱、物质炮（`MatterCannonWeapon`）、熵变仪、充能法杖、陨石罗盘（`MeteoriteCompassSight`）、GuideME 知识源（`Ae2GuideKnowledge`） |
 | `compat.ae2.advanced` | 量子环与量子链接仓（`QuantumRing` / `QuantumLink`）、奇点爆炸转化来源（`Ae2ExplosionTransformSource`）、空间存储（`SpatialPylons` / `SpatialTransfer` / `SpatialAnchor`） |
 | `server.compat.ae2` | 扩展 `ae2.network`（耗电分组、CPU 在途明细、样板容器总览），新增 `ae2.device`（`Ae2DeviceServerReads`），全部经 `AskedCell.nearPlayer` 限视距已加载格 |
-| `neoforge.compat.ae2` | 直接调用 `appeng.*` 的读写端，按同样四路拆分（`AppliedEnergisticsMachines`、`AppliedEnergisticsParts`、`AppliedEnergisticsTools`、`AppliedEnergisticsAdvanced`、`AppliedEnergisticsDeviceServerReads`），只翻译不判断，禁用反射 |
+| `neoforge.compat.ae2` | 直接调用 `appeng.*` 的读写实现，按同样四路拆分（`AppliedEnergisticsMachines`、`AppliedEnergisticsParts`、`AppliedEnergisticsTools`、`AppliedEnergisticsAdvanced`、`AppliedEnergisticsDeviceServerReads`），只翻译不判断，禁用反射 |
 
 ## 8 不做的事
 
@@ -169,7 +169,7 @@
 1. **前置公共 SPI 与基础（Stage 0）**：
    - `CombinedCarriedBackpacksTest`：精妙背包 + AE2 便携元件共存时 `freeSlots()` 求和、`store()` 第一只拒收自动回落第二只、`carried()` 合并两家摘要；
    - `MachineAreaReportPartSettingsTest`：`MachineSettings.partSettings` 返回值正确填入 `DeviceView(role="part").settings`，不影响方块设备设置；
-   - `ItemSettingsTaskPlayerHoldsTest`：调用 `holds(ItemStack, Player, key, wanted)` 重载按背包产出物判定完成；
+   - `ItemSettingsTaskPlayerHoldsTest`：调用 `holds(ItemStack, Player, key, wanted)` 重载按背包产出物判断完成；
    - `ModShotFiredCallbackTest`：背包弹药不变且无冷却时，`RangedWeapon.shotFired` 返回 true 可确认发射，返回 false 保持等待；
    - `Ae2SemanticsLayoutTest`：覆盖携带/不带 `ae2:network_tool`（多出 9 个 `TOOLBOX` 槽）的 `UpgradeableMenu` 与 `MEStorageMenu` 布局识别、幽灵槽隔离、无 36 格玩家槽菜单返回 `Unsupported`、全表菜单 ID 无冲突。
 2. **工作方块与自动合成（Worker A，`compat.ae2.machine`）**：

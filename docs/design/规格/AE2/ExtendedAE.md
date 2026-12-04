@@ -46,14 +46,14 @@
 - **包布局与依赖隔离**：
   - `common`：`org.maiwithu.maicraft.compat.extendedae`（入口 `ExtendedAeCompat`、目录 `ExtendedAeMachineCatalog`、主类型 `ExtendedAeMachineType`、语义布局证明 `ExtendedAeSemanticsLayout`、各设备操作类与知识来源 `ExtendedAeKnowledge`）；
   - `common` 服务端：`org.maiwithu.maicraft.server.compat.extendedae`（入口 `ExtendedAeServerCompat`，注册只读操作 `extendedae.device` 版本 1）；
-  - `neoforge`：`org.maiwithu.maicraft.neoforge.compat.extendedae`（客户端读写端 `ExtendedAeClientReads` / `ExtendedAeMenuActions`、服务端只读端 `ExtendedAeDeviceServerReads`）；
+  - `neoforge`：`org.maiwithu.maicraft.neoforge.compat.extendedae`（客户端读写实现 `ExtendedAeClientReads` / `ExtendedAeMenuActions`、服务端只读实现 `ExtendedAeDeviceServerReads`）；
   - `ModFeatures` 新增 `"extendedae" -> "extendedae"`。
 
 ### 3.2 通用语义界面布局证明（`ExtendedAeSemanticsLayout`）
 
 ExtendedAE 的所有容器都继承自 AE2 的 `AEBaseMenu` / `UpgradeableMenu`，当角色携带 `ae2:network_tool` 时同样会在前方动态插入 9 个 `TOOLBOX` 槽。
 
-- 读写端按 `SlotSemantics.get(id)`（同时覆盖 AE2 原生语义和 ExtendedAE 注册的 `EX_1`～`EX_12`）查出当前打开菜单里指定语义的槽位索引，并检查 `!(slot instanceof AppEngSlot ae) || ae.isSlotEnabled()`（分页菜单中仅当前启用页的槽位才参与普通搬运）。
+- 读写实现按 `SlotSemantics.get(id)`（同时覆盖 AE2 原生语义和 ExtendedAE 注册的 `EX_1`～`EX_12`）查出当前打开菜单里指定语义的槽位索引，并检查 `!(slot instanceof AppEngSlot ae) || ae.isSlotEnabled()`（分页菜单中仅当前启用页的槽位才参与普通搬运）。
 - 强制规则：
   - 必须包含恰好 36 个角色背包槽；
   - 严禁把 `TOOLBOX`、`CONFIG` 以及流体储罐槽（`crystal_assembler` 的 `STORAGE` 槽、`caner` 的 `EX_1` 流体槽）暴露给通用物品搬运 `containerSlots` / `machineSlots`；
