@@ -28,8 +28,6 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
-import org.maiwithu.maicraft.kernel.task.Interruptibility;
-import org.maiwithu.maicraft.kernel.task.ReportsUnconfirmed;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
@@ -181,7 +179,7 @@ public final class ContainerSource implements ItemSource {
         if (tier.known != null) {
             int count = countWanted(tier.known, request);
             if (count > 0) {
-                return new SourceQuote.Offer(describe(), Math.min(count, request.count()),
+                return new SourceQuote.Offer(describe(), SeenStockQuotes.withinRequest(count, request),
                         new AcquisitionCost(reachableCost(tier.known, context), 4),
                         depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known));
             }
@@ -281,7 +279,7 @@ public final class ContainerSource implements ItemSource {
     }
 
     /** 没开过的箱子开完已经写进记忆却没有要的东西时，按单点落空交回，不把其余还没试的箱子一棍子划掉。 */
-    private final class UnopenedProbe implements Action, ReportsUnconfirmed, FailedOnlyAtSpots {
+    private final class UnopenedProbe extends ForwardingAction implements FailedOnlyAtSpots {
         private final Action take;
         private final ContainerChooser.Candidate probed;
         private final ItemRequest request;
@@ -292,6 +290,8 @@ public final class ContainerSource implements ItemSource {
             this.probed = probed;
             this.request = request;
         }
+
+        @Override protected Action wrapped() { return take; }
 
         @Override public ActionStatus tick(TickContext context) {
             ActionStatus status = take.tick(context);
@@ -308,16 +308,6 @@ public final class ContainerSource implements ItemSource {
         }
 
         @Override public boolean onlyThoseSpotsFailed() { return emptySpot; }
-        @Override public List<String> unconfirmedFacts() {
-            return take instanceof ReportsUnconfirmed reporting ? reporting.unconfirmedFacts() : List.of();
-        }
-        @Override public void pause() { take.pause(); }
-        @Override public void close() { take.close(); }
-        @Override public boolean stopSafely() { return take.stopSafely(); }
-        @Override public boolean stoppedSafely() { return take.stoppedSafely(); }
-        @Override public Interruptibility interruptibility() { return take.interruptibility(); }
-        @Override public Interruptibility interruptibility(TickContext context) { return take.interruptibility(context); }
-        @Override public String describe() { return take.describe(); }
     }
 
     /**
@@ -325,7 +315,7 @@ public final class ContainerSource implements ItemSource {
      * 点开后界面认不出布局（UNSUPPORTED）时同时记进会话级负缓存与这一次的跳过记录，
      * 确保不认识的模组容器在同场递归备料与后续取货中都不再重复无效点击，且不误伤同场里其他正常箱子。
      */
-    private final class NotesUnreachable implements Action, ReportsUnconfirmed, FailedOnlyAtSpots {
+    private final class NotesUnreachable extends ForwardingAction implements FailedOnlyAtSpots {
         private final Action take;
         private final UnreachablePlaces unreachable;
         private final WorldPosition at;
@@ -343,6 +333,8 @@ public final class ContainerSource implements ItemSource {
             this.asking = asking;
             this.unsupportedKey = unsupportedKey;
         }
+
+        @Override protected Action wrapped() { return take; }
 
         @Override public boolean onlyThoseSpotsFailed() {
             return unsupportedSpot || (take instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed());
@@ -363,18 +355,6 @@ public final class ContainerSource implements ItemSource {
             }
             return status;
         }
-
-        @Override public List<String> unconfirmedFacts() {
-            return take instanceof ReportsUnconfirmed reporting ? reporting.unconfirmedFacts() : List.of();
-        }
-
-        @Override public void pause() { take.pause(); }
-        @Override public void close() { take.close(); }
-        @Override public boolean stopSafely() { return take.stopSafely(); }
-        @Override public boolean stoppedSafely() { return take.stoppedSafely(); }
-        @Override public Interruptibility interruptibility() { return take.interruptibility(); }
-        @Override public Interruptibility interruptibility(TickContext context) { return take.interruptibility(context); }
-        @Override public String describe() { return take.describe(); }
     }
 
     private String spotLabel(WorldPosition at) {

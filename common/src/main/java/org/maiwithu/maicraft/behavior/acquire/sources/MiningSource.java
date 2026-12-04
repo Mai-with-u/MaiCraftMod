@@ -437,7 +437,7 @@ public final class MiningSource implements ItemSource {
      * 采掘的一串动作：挖的那一步里跳过的格记一阵；整串失败时只坏在这几格（一格都没挖下来、都记下了），
      * 就告诉引擎换别处还能接着拿。备工具、往下挖楼梯这些失败不是哪一格的事，照旧按整个来源走不通算。
      */
-    private final class SpotWork implements Action, FailedOnlyAtSpots {
+    private final class SpotWork extends ForwardingAction implements FailedOnlyAtSpots {
         private final Action inner;
         /** 碰运气挖自己判断是不是只坏在几处；为 null 时按记下过几格判断。 */
         private final FailedOnlyAtSpots judge;
@@ -452,6 +452,10 @@ public final class MiningSource implements ItemSource {
             this.judge = judge;
         }
 
+        @Override protected Action wrapped() {
+            return inner;
+        }
+
         // 一格做不成：记进这一阵不挑的格里，也记在这一串上。
         void note(String dimension, BlockPos cell) {
             failedSpots.note(dimension, cell);
@@ -464,22 +468,6 @@ public final class MiningSource implements ItemSource {
 
         @Override public ActionStatus tick(TickContext context) {
             return inner.tick(context);
-        }
-
-        @Override public void pause() {
-            inner.pause();
-        }
-
-        @Override public void close() {
-            inner.close();
-        }
-
-        @Override public Interruptibility interruptibility() {
-            return inner.interruptibility();
-        }
-
-        @Override public String describe() {
-            return inner.describe();
         }
     }
 
