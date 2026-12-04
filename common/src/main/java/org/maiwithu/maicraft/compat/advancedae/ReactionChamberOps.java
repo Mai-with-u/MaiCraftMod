@@ -24,6 +24,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
@@ -407,7 +409,8 @@ public final class ReactionChamberOps {
     private AdvancedAeReads.TankSlot knownInputTank(BlockPos at) {
         Optional<JsonObject> server = serverReadings.latest(at).reply();
         if (server.isPresent()) {
-            return tankFromServer(server.get(), "input_fluid", "input_fluid_mb", "input_fluid_capacity_mb");
+            return tankFromServer(server.get(), AdvancedAeReplyFields.INPUT_FLUID, AdvancedAeReplyFields.INPUT_FLUID_MB,
+                    AdvancedAeReplyFields.INPUT_FLUID_CAPACITY_MB);
         }
         Optional<AdvancedAeReads.ChamberView> client = currentChamberView(at);
         if (client.isPresent()) return client.get().inputFluid();
@@ -419,7 +422,8 @@ public final class ReactionChamberOps {
     private AdvancedAeReads.TankSlot knownOutputTank(BlockPos at) {
         Optional<JsonObject> server = serverReadings.latest(at).reply();
         if (server.isPresent()) {
-            return tankFromServer(server.get(), "output_fluid", "output_fluid_mb", "output_fluid_capacity_mb");
+            return tankFromServer(server.get(), AdvancedAeReplyFields.OUTPUT_FLUID, AdvancedAeReplyFields.OUTPUT_FLUID_MB,
+                    AdvancedAeReplyFields.OUTPUT_FLUID_CAPACITY_MB);
         }
         Optional<AdvancedAeReads.ChamberView> client = currentChamberView(at);
         if (client.isPresent()) return client.get().outputFluid();
@@ -430,16 +434,18 @@ public final class ReactionChamberOps {
 
     private Optional<AdvancedAeReads.TankSlot> serverTankOf(BlockPos pos, boolean inputTank) {
         return serverReadings.latest(pos).reply().map(reply -> inputTank
-                ? tankFromServer(reply, "input_fluid", "input_fluid_mb", "input_fluid_capacity_mb")
-                : tankFromServer(reply, "output_fluid", "output_fluid_mb", "output_fluid_capacity_mb"));
+                ? tankFromServer(reply, AdvancedAeReplyFields.INPUT_FLUID, AdvancedAeReplyFields.INPUT_FLUID_MB,
+                        AdvancedAeReplyFields.INPUT_FLUID_CAPACITY_MB)
+                : tankFromServer(reply, AdvancedAeReplyFields.OUTPUT_FLUID, AdvancedAeReplyFields.OUTPUT_FLUID_MB,
+                        AdvancedAeReplyFields.OUTPUT_FLUID_CAPACITY_MB));
     }
 
-    private static AdvancedAeReads.TankSlot tankFromServer(JsonObject reply, String idKey,
-                                                           String mbKey, String capKey) {
-        String id = AdvancedAeDeviceReadings.readString(reply, idKey).orElse("");
+    private static AdvancedAeReads.TankSlot tankFromServer(JsonObject reply, ServerReplyField idKey,
+                                                           ServerReplyField mbKey, ServerReplyField capKey) {
+        String id = ServerDeviceReply.text(reply, idKey).orElse("");
         if ("empty".equals(id)) id = "";
-        long mb = AdvancedAeDeviceReadings.readLong(reply, mbKey).orElse(0L);
-        long cap = AdvancedAeDeviceReadings.readLong(reply, capKey).orElse((long) AdvancedAeReads.TANK_CAPACITY_MB);
+        long mb = ServerDeviceReply.integer(reply, mbKey).orElse(0L);
+        long cap = ServerDeviceReply.integer(reply, capKey).orElse((long) AdvancedAeReads.TANK_CAPACITY_MB);
         return new AdvancedAeReads.TankSlot(id, mb, cap);
     }
 
@@ -487,18 +493,18 @@ public final class ReactionChamberOps {
 
     private static boolean resolveWorking(Optional<AdvancedAeReads.ChamberView> client, Optional<JsonObject> server) {
         if (client.isPresent()) return client.get().working();
-        return server.flatMap(r -> AdvancedAeDeviceReadings.readBoolean(r, "working")).orElse(false);
+        return server.flatMap(r -> ServerDeviceReply.flag(r, AdvancedAeReplyFields.WORKING)).orElse(false);
     }
 
     // 供电与在线态优先取服务端权威读数；客户端 ManagedGridNode 无 node 时返回 null，避免假 false 误判未通电。
     private static Boolean resolvePowered(Optional<AdvancedAeReads.ChamberView> client, Optional<JsonObject> server) {
-        Optional<Boolean> fromServer = server.flatMap(r -> AdvancedAeDeviceReadings.readBoolean(r, "powered"));
+        Optional<Boolean> fromServer = server.flatMap(r -> ServerDeviceReply.flag(r, AdvancedAeReplyFields.POWERED));
         if (fromServer.isPresent()) return fromServer.get();
         return client.map(AdvancedAeReads.ChamberView::powered).orElse(null);
     }
 
     private static Boolean resolveActive(Optional<AdvancedAeReads.ChamberView> client, Optional<JsonObject> server) {
-        Optional<Boolean> fromServer = server.flatMap(r -> AdvancedAeDeviceReadings.readBoolean(r, "active"));
+        Optional<Boolean> fromServer = server.flatMap(r -> ServerDeviceReply.flag(r, AdvancedAeReplyFields.ACTIVE));
         if (fromServer.isPresent()) return fromServer.get();
         return client.map(AdvancedAeReads.ChamberView::active).orElse(null);
     }
@@ -508,12 +514,14 @@ public final class ReactionChamberOps {
                                           Optional<AdvancedAeReads.ChamberView> client,
                                           Optional<JsonObject> server, ChamberCache cache) {
         AdvancedAeReads.TankSlot in = server
-                .map(r -> tankFromServer(r, "input_fluid", "input_fluid_mb", "input_fluid_capacity_mb"))
+                .map(r -> tankFromServer(r, AdvancedAeReplyFields.INPUT_FLUID, AdvancedAeReplyFields.INPUT_FLUID_MB,
+                        AdvancedAeReplyFields.INPUT_FLUID_CAPACITY_MB))
                 .or(() -> client.map(AdvancedAeReads.ChamberView::inputFluid))
                 .or(() -> cache != null && cache.menuView != null ? Optional.of(cache.menuView.inputFluid()) : Optional.empty())
                 .orElse(AdvancedAeReads.TankSlot.EMPTY);
         AdvancedAeReads.TankSlot out = server
-                .map(r -> tankFromServer(r, "output_fluid", "output_fluid_mb", "output_fluid_capacity_mb"))
+                .map(r -> tankFromServer(r, AdvancedAeReplyFields.OUTPUT_FLUID, AdvancedAeReplyFields.OUTPUT_FLUID_MB,
+                        AdvancedAeReplyFields.OUTPUT_FLUID_CAPACITY_MB))
                 .or(() -> client.map(AdvancedAeReads.ChamberView::outputFluid))
                 .or(() -> cache != null && cache.menuView != null ? Optional.of(cache.menuView.outputFluid()) : Optional.empty())
                 .orElse(AdvancedAeReads.TankSlot.EMPTY);
@@ -527,10 +535,10 @@ public final class ReactionChamberOps {
 
     private static Double fillProgressAndEnergy(Map<String, Object> readings,
                                                 Optional<JsonObject> server, ChamberCache cache) {
-        Long proc = server.flatMap(r -> AdvancedAeDeviceReadings.readLong(r, "processing_time"))
+        Long proc = server.flatMap(r -> ServerDeviceReply.integer(r, AdvancedAeReplyFields.PROCESSING_TIME))
                 .or(() -> cache != null && cache.menuView != null ? Optional.of((long) cache.menuView.processingTime()) : Optional.empty())
                 .orElse(null);
-        Long maxProc = server.flatMap(r -> AdvancedAeDeviceReadings.readLong(r, "max_processing_time"))
+        Long maxProc = server.flatMap(r -> ServerDeviceReply.integer(r, AdvancedAeReplyFields.MAX_PROCESSING_TIME))
                 .or(() -> cache != null && cache.menuView != null && cache.menuView.maxProcessingTime() > 0
                         ? Optional.of((long) cache.menuView.maxProcessingTime()) : Optional.empty())
                 .orElse((long) AdvancedAeReads.MAX_PROCESSING_STEPS);
@@ -542,11 +550,11 @@ public final class ReactionChamberOps {
                 progress = Math.min(1.0, (double) proc / maxProc);
             }
         }
-        server.flatMap(r -> AdvancedAeDeviceReadings.readDouble(r, "energy_stored"))
+        server.flatMap(r -> ServerDeviceReply.decimal(r, AdvancedAeReplyFields.ENERGY_STORED))
                 .ifPresent(v -> readings.put("energy_stored", v));
-        server.flatMap(r -> AdvancedAeDeviceReadings.readDouble(r, "energy_capacity"))
+        server.flatMap(r -> ServerDeviceReply.decimal(r, AdvancedAeReplyFields.ENERGY_CAPACITY))
                 .ifPresent(v -> readings.put("energy_capacity", v));
-        Boolean warning = server.flatMap(r -> AdvancedAeDeviceReadings.readBoolean(r, "show_warning"))
+        Boolean warning = server.flatMap(r -> ServerDeviceReply.flag(r, AdvancedAeReplyFields.SHOW_WARNING))
                 .or(() -> cache != null && cache.menuView != null ? Optional.of(cache.menuView.showWarning()) : Optional.empty())
                 .orElse(null);
         if (warning != null) readings.put("show_warning", warning);
@@ -579,8 +587,8 @@ public final class ReactionChamberOps {
             return shown;
         }
         server.ifPresent(reply -> {
-            List<String> inList = AdvancedAeDeviceReadings.readStringList(reply, "input_items");
-            List<String> outList = AdvancedAeDeviceReadings.readStringList(reply, "output_items");
+            List<String> inList = ServerDeviceReply.textListOrEmpty(reply, AdvancedAeReplyFields.INPUT_ITEMS);
+            List<String> outList = ServerDeviceReply.textListOrEmpty(reply, AdvancedAeReplyFields.OUTPUT_ITEMS);
             readings.put("input_items", inList.isEmpty() ? "empty" : String.join(", ", inList));
             readings.put("output_items", outList.isEmpty() ? "empty" : String.join(", ", outList));
         });
@@ -588,8 +596,8 @@ public final class ReactionChamberOps {
     }
 
     private static String resolveAutoExport(Optional<JsonObject> server, ChamberCache cache) {
-        Optional<String> fromServer = server.flatMap(r -> AdvancedAeDeviceReadings.readSetting(r, "auto_export")
-                .or(() -> AdvancedAeDeviceReadings.readString(r, "auto_export")));
+        Optional<String> fromServer = server.flatMap(r -> ServerDeviceReply.setting(r, AdvancedAeReplyFields.SETTING_AUTO_EXPORT)
+                .or(() -> ServerDeviceReply.text(r, ServerReplyField.text(AdvancedAeReplyFields.SETTING_AUTO_EXPORT))));
         if (fromServer.isPresent()) return fromServer.get();
         if (cache != null && cache.menuView != null) return cache.menuView.autoExport();
         return "unknown";
@@ -598,7 +606,7 @@ public final class ReactionChamberOps {
     private static Optional<Set<String>> resolveOutputSides(Optional<JsonObject> server, ChamberCache cache) {
         if (server.isPresent() && server.get().has("readings")
                 && server.get().getAsJsonObject("readings").has("output_sides")) {
-            return Optional.of(AdvancedAeDeviceReadings.readStringSet(server.get(), "output_sides"));
+            return Optional.of(ServerDeviceReply.textSet(server.get(), AdvancedAeReplyFields.OUTPUT_SIDES));
         }
         if (cache != null && cache.outputSides != null) return Optional.of(cache.outputSides);
         return Optional.empty();
@@ -606,7 +614,7 @@ public final class ReactionChamberOps {
 
     private static List<String> resolveUpgrades(Optional<JsonObject> server, ChamberCache cache) {
         if (server.isPresent()) {
-            List<String> fromServer = AdvancedAeDeviceReadings.readUpgrades(server.get());
+            List<String> fromServer = ServerDeviceReply.upgrades(server.get());
             if (!fromServer.isEmpty()) return fromServer;
         }
         if (cache != null && cache.menuView != null && !cache.menuView.upgrades().isEmpty()) {

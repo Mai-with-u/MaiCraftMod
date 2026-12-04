@@ -14,6 +14,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -93,17 +94,17 @@ final class ExtendedAeNetworkOps {
         static List<MachineSetting> providerSettings(Optional<ExtendedAeReads.PatternProviderMenuView> cached,
                 Optional<Integer> cachedPriority, Optional<JsonObject> serverReply) {
             String blocking = cached.map(ExtendedAeReads.PatternProviderMenuView::blockingMode)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "blocking_mode")))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_BLOCKING_MODE)))
                     .orElse("unknown");
             String lock = cached.map(ExtendedAeReads.PatternProviderMenuView::lockCraftingMode)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "lock_crafting_mode")))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_LOCK_CRAFTING_MODE)))
                     .orElse("unknown");
             String show = cached.map(ExtendedAeReads.PatternProviderMenuView::showInAccessTerminal)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r,
-                            "pattern_access_terminal")))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r,
+                            ExtendedAeReplyFields.SETTING_PATTERN_ACCESS_TERMINAL)))
                     .orElse("unknown");
             String prio = cachedPriority.map(String::valueOf)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readLong(r, "priority"))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.integer(r, ExtendedAeReplyFields.PRIORITY))
                             .map(String::valueOf))
                     .orElse("unknown");
             return List.of(
@@ -275,7 +276,7 @@ final class ExtendedAeNetworkOps {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
                     List<String> upgrades = readings.latest(at).reply()
-                            .map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of());
+                            .map(ServerDeviceReply::upgrades).orElse(List.of());
                     List<MachineSetting> list = new ArrayList<>(UPGRADE_SLOTS);
                     for (int i = 0; i < UPGRADE_SLOTS; i++) {
                         String cur = i < upgrades.size() ? upgrades.get(i) : "unknown";
@@ -356,17 +357,17 @@ final class ExtendedAeNetworkOps {
                 Optional<JsonObject> serverReply) {
             List<MachineSetting> list = new ArrayList<>(2 + UPGRADE_SLOTS);
             String full = cached.map(ExtendedAeReads.CellTransferMenuView::fullnessMode)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "fullness_mode")))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_FULLNESS_MODE)))
                     .orElse("unknown");
             String op = cached.map(ExtendedAeReads.CellTransferMenuView::operationMode)
-                    .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "operation_mode")))
+                    .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_OPERATION_MODE)))
                     .orElse("unknown");
             list.add(new MachineSetting("fullness_mode", full, FULLNESS_MODES,
                     "移盘触发满度：empty / half / full"));
             list.add(new MachineSetting("operation_mode", op, OPERATION_MODES,
                     "倒盘方向：empty（元件倒进网络）/ fill（网络倒进元件）"));
             List<String> upgrades = cached.map(ExtendedAeReads.CellTransferMenuView::upgrades)
-                    .orElseGet(() -> serverReply.map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of()));
+                    .orElseGet(() -> serverReply.map(ServerDeviceReply::upgrades).orElse(List.of()));
             for (int i = 0; i < UPGRADE_SLOTS; i++) {
                 String cur = i < upgrades.size() ? upgrades.get(i) : (cached.isPresent() ? "empty" : "unknown");
                 list.add(new MachineSetting("upgrade." + i, cur, TRANSFER_UPGRADE_CHOICES,

@@ -10,11 +10,11 @@ import org.maiwithu.maicraft.compat.ServerReplyField;
  */
 public final class ExtendedAeReplyFields {
 
-    /** 晶体装配器储罐当前流体 ID，空罐为 empty。 */
+    /** 晶体组装器储罐当前流体 ID，空罐为 empty。 */
     public static final ServerReplyField TANK_FLUID = ServerReplyField.text("tank_fluid");
-    /** 晶体装配器储罐流体存量（毫桶）。 */
+    /** 晶体组装器储罐流体存量（毫桶）。 */
     public static final ServerReplyField TANK_AMOUNT_MB = ServerReplyField.integer("tank_amount_mb");
-    /** 晶体装配器储罐容量（毫桶）。 */
+    /** 晶体组装器储罐容量（毫桶）。 */
     public static final ServerReplyField TANK_CAPACITY_MB = ServerReplyField.integer("tank_capacity_mb");
     /** 设备在网络里的投递优先级。 */
     public static final ServerReplyField PRIORITY = ServerReplyField.integer("priority");
@@ -27,7 +27,7 @@ public final class ExtendedAeReplyFields {
 
     /** 设置键：加工完是否自动输出。 */
     public static final String SETTING_AUTO_EXPORT = "auto_export";
-    /** 设置键：分子装配室满载时的处理方式。 */
+    /** 设置键：分子组装室满载时的处理方式。 */
     public static final String SETTING_BLOCKING_MODE = "blocking_mode";
     /** 设置键：配料缓冲满时的处理方式。 */
     public static final String SETTING_FULLNESS_MODE = "fullness_mode";
@@ -37,6 +37,8 @@ public final class ExtendedAeReplyFields {
     public static final String SETTING_LOCK_CRAFTING_MODE = "lock_crafting_mode";
     /** 设置键：设备运行模式。 */
     public static final String SETTING_OPERATION_MODE = "operation_mode";
+    /** 设置键：是否在样板访问终端里显示。 */
+    public static final String SETTING_PATTERN_ACCESS_TERMINAL = "pattern_access_terminal";
 
     private ExtendedAeReplyFields() {
     }

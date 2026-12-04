@@ -16,6 +16,8 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.ae2.advanced.Ae2AdvancedReads.QuantumCell;
@@ -139,17 +141,17 @@ class QuantumRingTest {
         assertEquals(1, askCount[0]);
         // 下一刻收回第一次回答并在保质期内复用，不重问，也不带时刻说明。
         Ae2DeviceReadings.Latest fresh = readings.latest(pos, null);
-        assertEquals(101L, Ae2DeviceReadings.readLong(fresh.reply().orElseThrow(), "frequency").orElse(0L));
+        assertEquals(101L, ServerDeviceReply.integer(fresh.reply().orElseThrow(), Ae2DeviceReplyFields.FREQUENCY).orElse(0L));
         assertEquals("", fresh.staleness());
         assertEquals(1, askCount[0]);
         // 超过保质期后重问，手里还是上一答并写明数据时刻。
         clock.addAndGet(5_100L);
         Ae2DeviceReadings.Latest refreshing = readings.latest(pos, null);
-        assertEquals(101L, Ae2DeviceReadings.readLong(refreshing.reply().orElseThrow(), "frequency").orElse(0L));
+        assertEquals(101L, ServerDeviceReply.integer(refreshing.reply().orElseThrow(), Ae2DeviceReplyFields.FREQUENCY).orElse(0L));
         assertTrue(refreshing.staleness().contains("秒前"));
         assertEquals(2, askCount[0]);
         // 下一刻收回新值。
-        assertEquals(202L, Ae2DeviceReadings.readLong(readings.latest(pos, null).reply().orElseThrow(), "frequency").orElse(0L));
+        assertEquals(202L, ServerDeviceReply.integer(readings.latest(pos, null).reply().orElseThrow(), Ae2DeviceReplyFields.FREQUENCY).orElse(0L));
     }
 
     private static JsonObject deviceReply(long frequency) {

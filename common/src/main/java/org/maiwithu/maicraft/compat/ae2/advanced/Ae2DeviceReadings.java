@@ -5,11 +5,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerNetworkReadings;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
@@ -57,8 +57,8 @@ public final class Ae2DeviceReadings {
      */
     public Latest latest(BlockPos at, Direction side) {
         if (!available() || at == null) return new Latest(Optional.empty(), "");
-        ServerNetworkReadings.Latest answer = server.latest(new Key(at.immutable(), side), requestOf(at, side));
-        return new Latest(usable(answer.reply()), answer.staleness());
+        ServerNetworkReadings.Latest answer = server.latest(new Key(at.immutable(), side), ServerDeviceReply.requestOf(at, side));
+        return new Latest(ServerDeviceReply.usable(answer.reply()), answer.staleness());
     }
 
     /**
@@ -68,57 +68,5 @@ public final class Ae2DeviceReadings {
      * @param staleness 这一答不是当拍的时候接在说明后面的那半句（几秒前的、正在重读、正在重问）；当拍的为空字符串
      */
     public record Latest(Optional<JsonObject> reply, String staleness) {
-    }
-
-    /** 答上且说这格有设备的回答才算读数；没答上的回答里写的是原因，不冒充读数。 */
-    static Optional<JsonObject> usable(JsonObject reply) {
-        if (reply == null || !reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
-        return Optional.of(reply);
-    }
-
-    /** 从服务端设备回答的 readings 子对象读取布尔字段。 */
-    public static Optional<Boolean> readBoolean(JsonObject reply, String field) {
-        JsonElement element = readingElement(reply, field);
-        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean()
-                ? Optional.of(element.getAsBoolean()) : Optional.empty();
-    }
-
-    /** 从服务端设备回答的 readings 子对象读取长整型字段。 */
-    public static Optional<Long> readLong(JsonObject reply, String field) {
-        JsonElement element = readingElement(reply, field);
-        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()
-                ? Optional.of(element.getAsLong()) : Optional.empty();
-    }
-
-    /** 从服务端设备回答的 readings 子对象读取浮点字段。 */
-    public static Optional<Double> readDouble(JsonObject reply, String field) {
-        JsonElement element = readingElement(reply, field);
-        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()
-                ? Optional.of(element.getAsDouble()) : Optional.empty();
-    }
-
-    /** 从服务端设备回答的 readings 子对象读取字符串字段。 */
-    public static Optional<String> readString(JsonObject reply, String field) {
-        JsonElement element = readingElement(reply, field);
-        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
-                ? Optional.of(element.getAsString()) : Optional.empty();
-    }
-
-    private static JsonElement readingElement(JsonObject reply, String field) {
-        if (reply == null || !reply.has("readings") || !reply.get("readings").isJsonObject()) return null;
-        JsonObject readings = reply.getAsJsonObject("readings");
-        return readings.has(field) ? readings.get(field) : null;
-    }
-
-    /** 问服务端要这台设备读数的请求体：报坐标，部件再报装在哪一面。 */
-    static JsonObject requestOf(BlockPos at, Direction side) {
-        JsonObject req = new JsonObject();
-        req.addProperty("x", at.getX());
-        req.addProperty("y", at.getY());
-        req.addProperty("z", at.getZ());
-        if (side != null) {
-            req.addProperty("side", side.getSerializedName());
-        }
-        return req;
     }
 }

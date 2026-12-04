@@ -19,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
@@ -195,13 +196,13 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
             Optional<JsonObject> serverReply) {
         List<MachineSetting> list = new ArrayList<>(3 + UPGRADE_SLOTS);
         String separate = cached.map(ExtendedAeReads.ExInscriberMenuView::separateSides)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "inscriber_separate_sides")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_INSCRIBER_SEPARATE_SIDES)))
                 .orElse("unknown");
         String autoExport = cached.map(ExtendedAeReads.ExInscriberMenuView::autoExport)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "auto_export")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_AUTO_EXPORT)))
                 .orElse("unknown");
         String cap = cached.map(ExtendedAeReads.ExInscriberMenuView::inputCapacity)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readString(r, "input_capacity")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.text(r, ExtendedAeReplyFields.INPUT_CAPACITY)))
                 .orElse("unknown");
         list.add(new MachineSetting("separate_sides", separate, YES_NO,
                 "分离面输入：yes 时顶底与四周分槽接入，no 时任意面互通"));
@@ -210,7 +211,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         list.add(new MachineSetting("input_capacity", cap, CAPACITIES,
                 "单槽输入堆叠上限：1 / 4 / 64"));
         List<String> upgrades = cached.map(ExtendedAeReads.ExInscriberMenuView::upgrades)
-                .orElseGet(() -> serverReply.map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of()));
+                .orElseGet(() -> serverReply.map(ServerDeviceReply::upgrades).orElse(List.of()));
         for (int i = 0; i < UPGRADE_SLOTS; i++) {
             String card = i < upgrades.size() ? upgrades.get(i) : (cached.isPresent() ? "empty" : "unknown");
             list.add(new MachineSetting("upgrade." + i, card, UPGRADE_CHOICES,

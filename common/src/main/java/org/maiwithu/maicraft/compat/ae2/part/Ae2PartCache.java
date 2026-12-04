@@ -17,6 +17,8 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.game.serverlink.ClientRequest;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
@@ -129,6 +131,7 @@ public final class Ae2PartCache {
     /** 接纳服务端 ae2.device 返回的权威读数（可由异步轮询触发，也可由外部直接注入）。 */
     public void acceptServerDevice(BlockPos pos, Direction side, JsonObject payload) {
         if (payload == null) return;
+        // 外部直接注入的读数可能不带 found 键，只在明确说这格没有设备时拒收，不冒充读数。
         if (payload.has("found") && !payload.get("found").getAsBoolean()) return;
         TargetKey key = new TargetKey(pos, side);
         Entry entry = entries.computeIfAbsent(key, ignored -> new Entry());
@@ -160,12 +163,8 @@ public final class Ae2PartCache {
             }
         }
         if (entry.serverReceivedAt > 0 && now - entry.serverReceivedAt < SERVER_FRESH_MILLIS) return;
-        JsonObject body = new JsonObject();
-        body.addProperty("x", key.pos().getX());
-        body.addProperty("y", key.pos().getY());
-        body.addProperty("z", key.pos().getZ());
-        if (key.side() != null) body.addProperty("side", Ae2PartKeys.sideName(key.side()));
-        serverReads.ask(DEVICE_OPERATION, body).ifPresent(id -> entry.inFlightRequest = id);
+        serverReads.ask(DEVICE_OPERATION, ServerDeviceReply.requestOf(key.pos(), key.side()))
+                .ifPresent(id -> entry.inFlightRequest = id);
     }
 
     // 把服务端 ae2.device 的 JSON 字段翻译进设置缓存与额外读数表，同时兼容顶层扁平字段与嵌套 {settings, upgrades, readings} 结构。
@@ -200,13 +199,14 @@ public final class Ae2PartCache {
 
     private static void mergeArraysAndScalars(Entry entry, JsonObject source, boolean isInterface,
                                               boolean overwriteSettings) {
-        mergeIndexedArray(entry, source, "filters", "filter.", overwriteSettings);
-        mergeIndexedArray(entry, source, "upgrades", "upgrade.", overwriteSettings);
-        mergeIndexedArray(entry, source, "stock", "stock.", overwriteSettings);
-        if (source.has("config_slots") && source.get("config_slots").isJsonObject()) {
-            JsonObject slotTypes = source.has("config_slot_types") && source.get("config_slot_types").isJsonObject()
-                    ? source.getAsJsonObject("config_slot_types") : null;
-            mergeConfigSlotsObject(entry, source.getAsJsonObject("config_slots"), slotTypes, isInterface,
+        mergeIndexedArray(entry, source, Ae2DeviceReplyFields.FILTERS.name(), "filter.", overwriteSettings);
+        mergeIndexedArray(entry, source, Ae2DeviceReplyFields.UPGRADES.name(), "upgrade.", overwriteSettings);
+        mergeIndexedArray(entry, source, Ae2DeviceReplyFields.STOCK.name(), "stock.", overwriteSettings);
+        if (source.has(Ae2DeviceReplyFields.CONFIG_SLOTS.name()) && source.get(Ae2DeviceReplyFields.CONFIG_SLOTS.name()).isJsonObject()) {
+            JsonObject slotTypes = source.has(Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name())
+                    && source.get(Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name()).isJsonObject()
+                    ? source.getAsJsonObject(Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name()) : null;
+            mergeConfigSlotsObject(entry, source.getAsJsonObject(Ae2DeviceReplyFields.CONFIG_SLOTS.name()), slotTypes, isInterface,
                     overwriteSettings);
         }
         mergeScalars(entry, source, overwriteSettings);
@@ -263,35 +263,35 @@ public final class Ae2PartCache {
     }
 
     private static void mergeScalars(Entry entry, JsonObject payload, boolean overwriteSettings) {
-        if (payload.has("priority") && payload.get("priority").isJsonPrimitive()) {
-            String value = Long.toString(payload.get("priority").getAsLong());
+        if (payload.has(Ae2DeviceReplyFields.PRIORITY.name()) && payload.get(Ae2DeviceReplyFields.PRIORITY.name()).isJsonPrimitive()) {
+            String value = Long.toString(payload.get(Ae2DeviceReplyFields.PRIORITY.name()).getAsLong());
             putSetting(entry, "priority", value, overwriteSettings);
-            entry.readings.put("priority", payload.get("priority").getAsLong());
+            entry.readings.put("priority", payload.get(Ae2DeviceReplyFields.PRIORITY.name()).getAsLong());
         }
-        if (payload.has("reporting_value") && payload.get("reporting_value").isJsonPrimitive()) {
-            String value = Long.toString(payload.get("reporting_value").getAsLong());
+        if (payload.has(Ae2DeviceReplyFields.REPORTING_VALUE.name()) && payload.get(Ae2DeviceReplyFields.REPORTING_VALUE.name()).isJsonPrimitive()) {
+            String value = Long.toString(payload.get(Ae2DeviceReplyFields.REPORTING_VALUE.name()).getAsLong());
             putSetting(entry, "reporting_value", value, overwriteSettings);
-            entry.readings.put("reporting_value", payload.get("reporting_value").getAsLong());
+            entry.readings.put("reporting_value", payload.get(Ae2DeviceReplyFields.REPORTING_VALUE.name()).getAsLong());
         }
         mergeP2pScalars(entry, payload, overwriteSettings);
-        if (payload.has("boosters") && payload.get("boosters").isJsonPrimitive()) {
-            int boosters = payload.get("boosters").getAsInt();
+        if (payload.has(Ae2DeviceReplyFields.BOOSTERS.name()) && payload.get(Ae2DeviceReplyFields.BOOSTERS.name()).isJsonPrimitive()) {
+            int boosters = payload.get(Ae2DeviceReplyFields.BOOSTERS.name()).getAsInt();
             putSetting(entry, "boosters", Integer.toString(boosters), overwriteSettings);
             entry.readings.put("boosters", boosters);
         }
-        if (payload.has("connected_to") && payload.get("connected_to").isJsonPrimitive()) {
-            entry.readings.put("connected_to", payload.get("connected_to").getAsString());
+        if (payload.has(Ae2DeviceReplyFields.CONNECTED_TO.name()) && payload.get(Ae2DeviceReplyFields.CONNECTED_TO.name()).isJsonPrimitive()) {
+            entry.readings.put("connected_to", payload.get(Ae2DeviceReplyFields.CONNECTED_TO.name()).getAsString());
         }
-        if (payload.has("has_redstone_card") && payload.get("has_redstone_card").isJsonPrimitive()) {
-            entry.readings.put("has_redstone_card", payload.get("has_redstone_card").getAsBoolean());
+        if (payload.has(Ae2DeviceReplyFields.HAS_REDSTONE_CARD.name()) && payload.get(Ae2DeviceReplyFields.HAS_REDSTONE_CARD.name()).isJsonPrimitive()) {
+            entry.readings.put("has_redstone_card", payload.get(Ae2DeviceReplyFields.HAS_REDSTONE_CARD.name()).getAsBoolean());
         }
-        if (payload.has("copy_mode") && payload.get("copy_mode").isJsonPrimitive()) {
-            String mode = payload.get("copy_mode").getAsString().toLowerCase(Locale.ROOT);
+        if (payload.has(Ae2DeviceReplyFields.COPY_MODE.name()) && payload.get(Ae2DeviceReplyFields.COPY_MODE.name()).isJsonPrimitive()) {
+            String mode = payload.get(Ae2DeviceReplyFields.COPY_MODE.name()).getAsString().toLowerCase(Locale.ROOT);
             putSetting(entry, "copy_mode", mode, overwriteSettings);
             entry.readings.put("copy_mode", mode);
         }
-        if (payload.has("fuzzy_mode") && payload.get("fuzzy_mode").isJsonPrimitive()) {
-            String mode = payload.get("fuzzy_mode").getAsString().toLowerCase(Locale.ROOT);
+        if (payload.has(Ae2DeviceReplyFields.FUZZY_MODE.name()) && payload.get(Ae2DeviceReplyFields.FUZZY_MODE.name()).isJsonPrimitive()) {
+            String mode = payload.get(Ae2DeviceReplyFields.FUZZY_MODE.name()).getAsString().toLowerCase(Locale.ROOT);
             putSetting(entry, "fuzzy_mode", mode, overwriteSettings);
             entry.readings.put("fuzzy_mode", mode);
         }
@@ -301,27 +301,27 @@ public final class Ae2PartCache {
 
     private static void mergeP2pScalars(Entry entry, JsonObject payload, boolean overwriteSettings) {
         Boolean isOutput = null;
-        if (payload.has("p2p_output") && payload.get("p2p_output").isJsonPrimitive()) {
-            isOutput = payload.get("p2p_output").getAsBoolean();
-        } else if (payload.has("is_output") && payload.get("is_output").isJsonPrimitive()) {
-            isOutput = payload.get("is_output").getAsBoolean();
-        } else if (payload.has("p2p_is_output") && payload.get("p2p_is_output").isJsonPrimitive()) {
-            isOutput = payload.get("p2p_is_output").getAsBoolean();
+        if (payload.has(Ae2DeviceReplyFields.P2P_OUTPUT.name()) && payload.get(Ae2DeviceReplyFields.P2P_OUTPUT.name()).isJsonPrimitive()) {
+            isOutput = payload.get(Ae2DeviceReplyFields.P2P_OUTPUT.name()).getAsBoolean();
+        } else if (payload.has(Ae2DeviceReplyFields.IS_OUTPUT.name()) && payload.get(Ae2DeviceReplyFields.IS_OUTPUT.name()).isJsonPrimitive()) {
+            isOutput = payload.get(Ae2DeviceReplyFields.IS_OUTPUT.name()).getAsBoolean();
+        } else if (payload.has(Ae2DeviceReplyFields.P2P_IS_OUTPUT.name()) && payload.get(Ae2DeviceReplyFields.P2P_IS_OUTPUT.name()).isJsonPrimitive()) {
+            isOutput = payload.get(Ae2DeviceReplyFields.P2P_IS_OUTPUT.name()).getAsBoolean();
         }
         if (isOutput != null) {
             putSetting(entry, "p2p_role", isOutput ? "output" : "input", overwriteSettings);
             entry.readings.put("p2p_is_output", isOutput);
         }
-        if (payload.has("p2p_frequency") && payload.get("p2p_frequency").isJsonPrimitive()) {
-            int freq = payload.get("p2p_frequency").getAsInt() & 0xFFFF;
+        if (payload.has(Ae2DeviceReplyFields.P2P_FREQUENCY.name()) && payload.get(Ae2DeviceReplyFields.P2P_FREQUENCY.name()).isJsonPrimitive()) {
+            int freq = payload.get(Ae2DeviceReplyFields.P2P_FREQUENCY.name()).getAsInt() & 0xFFFF;
             entry.readings.put("p2p_frequency", freq);
         }
     }
 
     // 破坏面板附魔同时兼容服务端对象格式 {"minecraft:silk_touch": 1} 与旧数组格式。
     private static void mergeEnchantments(Entry entry, JsonObject payload) {
-        if (!payload.has("enchantments")) return;
-        JsonElement raw = payload.get("enchantments");
+        if (!payload.has(Ae2DeviceReplyFields.ENCHANTMENTS.name())) return;
+        JsonElement raw = payload.get(Ae2DeviceReplyFields.ENCHANTMENTS.name());
         StringBuilder joined = new StringBuilder();
         if (raw.isJsonObject()) {
             for (Map.Entry<String, JsonElement> item : raw.getAsJsonObject().entrySet()) {
@@ -343,10 +343,10 @@ public final class Ae2PartCache {
     // 元件工作台元件槽同时兼容 readings.cell_item 与扁平 cell 字段。
     private static void mergeCellItem(Entry entry, JsonObject payload, boolean overwriteSettings) {
         String cell = null;
-        if (payload.has("cell_item") && payload.get("cell_item").isJsonPrimitive()) {
-            cell = payload.get("cell_item").getAsString();
-        } else if (payload.has("cell") && payload.get("cell").isJsonPrimitive()) {
-            cell = payload.get("cell").getAsString();
+        if (payload.has(Ae2DeviceReplyFields.CELL_ITEM.name()) && payload.get(Ae2DeviceReplyFields.CELL_ITEM.name()).isJsonPrimitive()) {
+            cell = payload.get(Ae2DeviceReplyFields.CELL_ITEM.name()).getAsString();
+        } else if (payload.has(Ae2DeviceReplyFields.CELL.name()) && payload.get(Ae2DeviceReplyFields.CELL.name()).isJsonPrimitive()) {
+            cell = payload.get(Ae2DeviceReplyFields.CELL.name()).getAsString();
         }
         if (cell == null) return;
         boolean empty = cell.isEmpty() || cell.equalsIgnoreCase(Ae2PartKeys.EMPTY);

@@ -11,6 +11,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 
@@ -100,18 +103,18 @@ public final class SpatialPylons implements Ae2DeviceOps {
         StringBuilder note = new StringBuilder();
         if (serverReply.isPresent()) {
             JsonObject reply = serverReply.get();
-            Ae2DeviceReadings.readBoolean(reply, "valid_region").ifPresent(v -> readings.put("valid_region", v));
-            long xSize = Ae2DeviceReadings.readLong(reply, "x_size").orElse(0L);
-            long ySize = Ae2DeviceReadings.readLong(reply, "y_size").orElse(0L);
-            long zSize = Ae2DeviceReadings.readLong(reply, "z_size").orElse(0L);
+            ServerDeviceReply.flag(reply, Ae2DeviceReplyFields.VALID_REGION).ifPresent(v -> readings.put("valid_region", v));
+            long xSize = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.X_SIZE).orElse(0L);
+            long ySize = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.Y_SIZE).orElse(0L);
+            long zSize = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.Z_SIZE).orElse(0L);
             readings.put("x_size", xSize);
             readings.put("y_size", ySize);
             readings.put("z_size", zSize);
-            Ae2DeviceReadings.readLong(reply, "pylon_blocks").ifPresent(v -> readings.put("pylon_blocks", v));
-            Ae2DeviceReadings.readLong(reply, "required_pylon_blocks")
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.PYLON_BLOCKS).ifPresent(v -> readings.put("pylon_blocks", v));
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.REQUIRED_PYLON_BLOCKS)
                     .ifPresent(v -> readings.put("required_pylon_blocks", v));
-            Ae2DeviceReadings.readDouble(reply, "efficiency").ifPresent(v -> readings.put("efficiency", v));
-            Ae2DeviceReadings.readLong(reply, "required_power").ifPresent(v -> readings.put("required_power", v));
+            ServerDeviceReply.decimal(reply, Ae2DeviceReplyFields.EFFICIENCY).ifPresent(v -> readings.put("efficiency", v));
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.REQUIRED_POWER).ifPresent(v -> readings.put("required_power", v));
             if (xSize > 0 && ySize > 0 && zSize > 0) {
                 note.append("有效内腔 ").append(xSize).append("×").append(ySize).append("×").append(zSize);
             } else {

@@ -13,6 +13,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -97,18 +100,18 @@ public final class SpatialAnchor implements Ae2DeviceOps {
 
         if (serverReply.isPresent()) {
             JsonObject reply = serverReply.get();
-            long chunks = Ae2DeviceReadings.readLong(reply, "loaded_chunks").orElse(0L);
-            long power = Ae2DeviceReadings.readLong(reply, "power_consumption")
+            long chunks = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.LOADED_CHUNKS).orElse(0L);
+            long power = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.POWER_CONSUMPTION)
                     .orElse(powerConsumption((int) chunks));
             readings.put("loaded_chunks", chunks);
             readings.put("power_consumption", power);
-            readings.put("overlay_mode", Ae2DeviceReadings.readString(reply, "overlay_mode").orElse("unknown"));
-            Ae2DeviceReadings.readLong(reply, "all_loaded_worlds")
+            readings.put("overlay_mode", ServerDeviceReply.text(reply, Ae2DeviceReplyFields.OVERLAY_MODE).orElse("unknown"));
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.ALL_LOADED_WORLDS)
                     .ifPresent(v -> readings.put("all_loaded_worlds", v));
-            Ae2DeviceReadings.readLong(reply, "all_loaded_chunks")
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.ALL_LOADED_CHUNKS)
                     .ifPresent(v -> readings.put("all_loaded_chunks", v));
-            Ae2DeviceReadings.readLong(reply, "all_worlds").ifPresent(v -> readings.put("all_worlds", v));
-            Ae2DeviceReadings.readLong(reply, "all_chunks").ifPresent(v -> readings.put("all_chunks", v));
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.ALL_WORLDS).ifPresent(v -> readings.put("all_worlds", v));
+            ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.ALL_CHUNKS).ifPresent(v -> readings.put("all_chunks", v));
         } else if (cachedMenu.isPresent()) {
             Ae2AdvancedReads.SpatialAnchorMenuStatus status = cachedMenu.get();
             readings.put("loaded_chunks", (long) status.loadedChunks());
@@ -165,7 +168,7 @@ public final class SpatialAnchor implements Ae2DeviceOps {
             if (cached != null) return cached.overlayMode();
             Optional<JsonObject> serverReply = serverReadings.latest(at, null).reply();
             if (serverReply.isPresent()) {
-                Optional<String> fromServer = Ae2DeviceReadings.readString(serverReply.get(), "overlay_mode");
+                Optional<String> fromServer = ServerDeviceReply.text(serverReply.get(), Ae2DeviceReplyFields.OVERLAY_MODE);
                 if (fromServer.isPresent()) return fromServer.get();
             }
             PlayerContext current = services.context().get();

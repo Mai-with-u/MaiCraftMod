@@ -14,6 +14,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
@@ -154,33 +157,34 @@ public final class SpatialTransfer implements Ae2DeviceOps {
 
     private static void applyServerReadings(Map<String, Object> readings, List<MachineState.Shown> shown,
                                             JsonObject reply) {
-        long x = Ae2DeviceReadings.readLong(reply, "x_size").orElse(0L);
-        long y = Ae2DeviceReadings.readLong(reply, "y_size").orElse(0L);
-        long z = Ae2DeviceReadings.readLong(reply, "z_size").orElse(0L);
+        long x = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.X_SIZE).orElse(0L);
+        long y = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.Y_SIZE).orElse(0L);
+        long z = ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.Z_SIZE).orElse(0L);
         readings.put("x_size", x);
         readings.put("y_size", y);
         readings.put("z_size", z);
         readings.put("region_size", x + "x" + y + "x" + z);
-        Ae2DeviceReadings.readDouble(reply, "efficiency").ifPresent(v -> readings.put("efficiency", v));
-        Ae2DeviceReadings.readDouble(reply, "current_power").ifPresent(v -> readings.put("current_power", v));
-        Ae2DeviceReadings.readDouble(reply, "max_power").ifPresent(v -> readings.put("max_power", v));
-        Ae2DeviceReadings.readLong(reply, "required_power").ifPresent(v -> readings.put("required_power", v));
-        Ae2DeviceReadings.readBoolean(reply, "redstone_powered").ifPresent(v -> readings.put("redstone_powered", v));
+        ServerDeviceReply.decimal(reply, Ae2DeviceReplyFields.EFFICIENCY).ifPresent(v -> readings.put("efficiency", v));
+        ServerDeviceReply.decimal(reply, Ae2DeviceReplyFields.CURRENT_POWER).ifPresent(v -> readings.put("current_power", v));
+        ServerDeviceReply.decimal(reply, Ae2DeviceReplyFields.MAX_POWER).ifPresent(v -> readings.put("max_power", v));
+        ServerDeviceReply.integer(reply, Ae2DeviceReplyFields.REQUIRED_POWER).ifPresent(v -> readings.put("required_power", v));
+        ServerDeviceReply.flag(reply, Ae2DeviceReplyFields.REDSTONE_POWERED).ifPresent(v -> readings.put("redstone_powered", v));
         copyCellFromServer(readings, shown, reply, "input");
         copyCellFromServer(readings, shown, reply, "output");
     }
 
     private static void copyCellFromServer(Map<String, Object> readings, List<MachineState.Shown> shown,
                                            JsonObject reply, String prefix) {
-        String cellId = Ae2DeviceReadings.readString(reply, prefix + "_cell").orElse("");
+        ServerReplyField cellField = ServerReplyField.text(prefix + "_cell");
+        String cellId = ServerDeviceReply.text(reply, cellField).orElse("");
         readings.put(prefix + "_cell", cellId.isEmpty() ? "empty" : cellId);
         if (!cellId.isEmpty()) {
             shown.add(new MachineState.Shown(cellId, 1));
-            Ae2DeviceReadings.readLong(reply, prefix + "_cell_max_dim")
+            ServerDeviceReply.integer(reply, ServerReplyField.integer(prefix + "_cell_max_dim"))
                     .ifPresent(v -> readings.put(prefix + "_cell_max_dim", v));
-            Ae2DeviceReadings.readLong(reply, prefix + "_plot_id")
+            ServerDeviceReply.integer(reply, ServerReplyField.integer(prefix + "_plot_id"))
                     .ifPresent(v -> readings.put(prefix + "_plot_id", v));
-            Ae2DeviceReadings.readString(reply, prefix + "_plot_size")
+            ServerDeviceReply.text(reply, ServerReplyField.text(prefix + "_plot_size"))
                     .filter(s -> !s.isEmpty())
                     .ifPresent(v -> readings.put(prefix + "_plot_size", v));
         }

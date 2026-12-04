@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
@@ -118,7 +119,7 @@ final class ExtendedAeFacilityOps {
                 @Override public List<MachineSetting> settings(BlockPos at) {
                     String mode = readings.caner(at).map(ExtendedAeReads.CanerMenuView::mode)
                             .or(() -> readings.latest(at).reply()
-                                    .flatMap(r -> ExtendedAeDeviceReadings.readString(r, "mode")))
+                                    .flatMap(r -> ServerDeviceReply.text(r, ExtendedAeReplyFields.MODE)))
                             .orElse("unknown");
                     return List.of(new MachineSetting("mode", mode, CANER_MODES,
                             "装罐模式：fill（向容器灌入）或 empty（从容器抽出）"));
@@ -192,7 +193,7 @@ final class ExtendedAeFacilityOps {
             return Optional.of(new MachineSettings() {
                 @Override public List<MachineSetting> settings(BlockPos at) {
                     List<String> upgrades = readings.latest(at).reply()
-                            .map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of());
+                            .map(ServerDeviceReply::upgrades).orElse(List.of());
                     List<MachineSetting> list = new ArrayList<>(UPGRADE_SLOTS + (hub ? 1 : 0));
                     for (int i = 0; i < UPGRADE_SLOTS; i++) {
                         String cur = i < upgrades.size() ? upgrades.get(i) : "unknown";

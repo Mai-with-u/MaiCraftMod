@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.IngredientFeed;
@@ -276,12 +277,12 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
             Optional<JsonObject> serverReply) {
         List<MachineSetting> list = new ArrayList<>(1 + Direction.values().length + UPGRADE_SLOTS);
         String autoExport = cached.map(ExtendedAeReads.CrystalAssemblerMenuView::autoExport)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "auto_export")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_AUTO_EXPORT)))
                 .orElse("unknown");
         list.add(new MachineSetting("auto_export", autoExport, YES_NO,
                 "自动输出：yes 时产物自动推送至已勾选的输出面"));
         List<String> enabledSides = cached.map(ExtendedAeReads.CrystalAssemblerMenuView::outputSides)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readStringList(r, "output_sides")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.textList(r, ExtendedAeReplyFields.OUTPUT_SIDES)))
                 .orElse(null);
         for (Direction dir : Direction.values()) {
             String dirName = dir.getSerializedName();
@@ -291,7 +292,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
                     "自动输出方向 " + dirName + " 开关（true/false）"));
         }
         List<String> upgrades = cached.map(ExtendedAeReads.CrystalAssemblerMenuView::upgrades)
-                .orElseGet(() -> serverReply.map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of()));
+                .orElseGet(() -> serverReply.map(ServerDeviceReply::upgrades).orElse(List.of()));
         for (int i = 0; i < UPGRADE_SLOTS; i++) {
             String card = i < upgrades.size() ? upgrades.get(i) : (cached.isPresent() ? "empty" : "unknown");
             list.add(new MachineSetting("upgrade." + i, card, UPGRADE_CHOICES,
@@ -344,12 +345,12 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
     private TankStatus currentTankStatus(BlockPos at) {
         Optional<JsonObject> reply = readings.latest(at).reply();
         if (reply.isPresent()
-                && (ExtendedAeDeviceReadings.readString(reply.get(), "tank_fluid").isPresent()
-                || ExtendedAeDeviceReadings.readLong(reply.get(), "tank_amount_mb").isPresent())) {
-            String fluid = ExtendedAeDeviceReadings.readString(reply.get(), "tank_fluid").orElse("");
+                && (ServerDeviceReply.text(reply.get(), ExtendedAeReplyFields.TANK_FLUID).isPresent()
+                || ServerDeviceReply.integer(reply.get(), ExtendedAeReplyFields.TANK_AMOUNT_MB).isPresent())) {
+            String fluid = ServerDeviceReply.text(reply.get(), ExtendedAeReplyFields.TANK_FLUID).orElse("");
             if ("empty".equals(fluid)) fluid = "";
-            long amount = ExtendedAeDeviceReadings.readLong(reply.get(), "tank_amount_mb").orElse(0L);
-            long cap = ExtendedAeDeviceReadings.readLong(reply.get(), "tank_capacity_mb").orElse(TANK_CAPACITY_MB);
+            long amount = ServerDeviceReply.integer(reply.get(), ExtendedAeReplyFields.TANK_AMOUNT_MB).orElse(0L);
+            long cap = ServerDeviceReply.integer(reply.get(), ExtendedAeReplyFields.TANK_CAPACITY_MB).orElse(TANK_CAPACITY_MB);
             return new TankStatus(fluid, amount, cap);
         }
         Optional<ExtendedAeReads.CrystalAssemblerMenuView> cached = readings.crystalAssembler(at);

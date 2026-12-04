@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
@@ -159,12 +160,12 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
             Optional<JsonObject> serverReply) {
         List<MachineSetting> list = new ArrayList<>(1 + Direction.values().length + UPGRADE_SLOTS);
         String autoExport = cached.map(ExtendedAeReads.CircuitCutterMenuView::autoExport)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readSetting(r, "auto_export")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.setting(r, ExtendedAeReplyFields.SETTING_AUTO_EXPORT)))
                 .orElse("unknown");
         list.add(new MachineSetting("auto_export", autoExport, YES_NO,
                 "自动输出：yes 时成品自动推送至已勾选输出面"));
         List<String> enabledSides = cached.map(ExtendedAeReads.CircuitCutterMenuView::outputSides)
-                .or(() -> serverReply.flatMap(r -> ExtendedAeDeviceReadings.readStringList(r, "output_sides")))
+                .or(() -> serverReply.flatMap(r -> ServerDeviceReply.textList(r, ExtendedAeReplyFields.OUTPUT_SIDES)))
                 .orElse(null);
         for (Direction dir : Direction.values()) {
             String dirName = dir.getSerializedName();
@@ -174,7 +175,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
                     "自动输出方向 " + dirName + " 开关（true/false）"));
         }
         List<String> upgrades = cached.map(ExtendedAeReads.CircuitCutterMenuView::upgrades)
-                .orElseGet(() -> serverReply.map(ExtendedAeDeviceReadings::readUpgrades).orElse(List.of()));
+                .orElseGet(() -> serverReply.map(ServerDeviceReply::upgrades).orElse(List.of()));
         for (int i = 0; i < UPGRADE_SLOTS; i++) {
             String card = i < upgrades.size() ? upgrades.get(i) : (cached.isPresent() ? "empty" : "unknown");
             list.add(new MachineSetting("upgrade." + i, card, UPGRADE_CHOICES,

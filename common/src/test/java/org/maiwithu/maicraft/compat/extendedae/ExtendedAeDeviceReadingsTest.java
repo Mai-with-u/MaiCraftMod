@@ -13,6 +13,8 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.game.serverlink.ClientRequest;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
@@ -77,12 +79,12 @@ class ExtendedAeDeviceReadingsTest {
         ExtendedAeDeviceReadings readings = new ExtendedAeDeviceReadings(reads, clock::get);
 
         assertTrue(readings.latest(POS).reply().isEmpty());
-        assertEquals(120L, ExtendedAeDeviceReadings.readLong(readings.latest(POS).reply().orElseThrow(),
-                "crafting_time_mb").orElse(0L));
+        assertEquals(120L, ServerDeviceReply.integer(readings.latest(POS).reply().orElseThrow(),
+                ServerReplyField.integer("crafting_time_mb")).orElse(0L));
         // 过了保质期：先交手里这份旧读数，并写明它是几秒前的、正在重读。
         clock.addAndGet(FRESH_MILLIS + 1_000L);
         ExtendedAeDeviceReadings.Latest stale = readings.latest(POS);
-        assertEquals(120L, ExtendedAeDeviceReadings.readLong(stale.reply().orElseThrow(), "crafting_time_mb").orElse(0L));
+        assertEquals(120L, ServerDeviceReply.integer(stale.reply().orElseThrow(), ServerReplyField.integer("crafting_time_mb")).orElse(0L));
         assertTrue(stale.staleness().contains("秒前"));
         assertTrue(stale.staleness().contains("正在重读"));
         assertTrue(askCount.get() >= 2);

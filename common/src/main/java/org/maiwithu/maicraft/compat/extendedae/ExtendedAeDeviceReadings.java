@@ -14,6 +14,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerNetworkReadings;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
@@ -21,6 +22,7 @@ import org.maiwithu.maicraft.game.serverlink.ServerReads;
  * 客户端向服务端只读操作 {@code extendedae.device}（版本 1）询问单格设备权威读数的缓存封装，
  * 同时维护开窗读回的本地菜单缓存。问、收、保质期、失败重问与数据时刻说明交给 {@link ServerNetworkReadings}：
  * 问话按设备坐标区分，每台设备在短保质期内复用回答。服务端未开放只读操作时安静返回空，不阻塞离线与纯客户端模式。
+ * 回答里各键的读法见 {@link ServerDeviceReply}，键名登记在 {@link ExtendedAeReplyFields}。
  */
 public final class ExtendedAeDeviceReadings {
 
@@ -57,8 +59,8 @@ public final class ExtendedAeDeviceReadings {
      */
     public Latest latest(BlockPos at) {
         if (!available() || at == null) return new Latest(Optional.empty(), "");
-        ServerNetworkReadings.Latest answer = server.latest(at.immutable(), requestOf(at));
-        return new Latest(usable(answer.reply()), answer.staleness());
+        ServerNetworkReadings.Latest answer = server.latest(at.immutable(), ServerDeviceReply.requestOf(at));
+        return new Latest(ServerDeviceReply.usable(answer.reply()), answer.staleness());
     }
 
     /**
@@ -68,12 +70,6 @@ public final class ExtendedAeDeviceReadings {
      * @param staleness 这一答不是当拍的时候接在说明后面的那半句（几秒前的、正在重读、正在重问）；当拍的为空字符串
      */
     public record Latest(Optional<JsonObject> reply, String staleness) {
-    }
-
-    /** 答上且说这格有设备的回答才算读数；没答上的回答里写的是原因，不冒充读数。 */
-    static Optional<JsonObject> usable(JsonObject reply) {
-        if (reply == null || !reply.has("found") || !reply.get("found").getAsBoolean()) return Optional.empty();
-        return Optional.of(reply);
     }
 
     public void putCrystalAssembler(BlockPos at, ExtendedAeReads.CrystalAssemblerMenuView view) {
@@ -167,54 +163,6 @@ public final class ExtendedAeDeviceReadings {
         }
     }
 
-    public static Optional<String> readString(JsonObject reply, String field) {
-        JsonElement el = readingElement(reply, field);
-        return el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()
-                ? Optional.of(el.getAsString()) : Optional.empty();
-    }
-
-    public static Optional<Long> readLong(JsonObject reply, String field) {
-        JsonElement el = readingElement(reply, field);
-        return el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()
-                ? Optional.of(el.getAsLong()) : Optional.empty();
-    }
-
-    /** 从服务端设备读数的 readings 字段读取字符串列表（字段缺失或非数组时返回空）。 */
-    public static Optional<List<String>> readStringList(JsonObject reply, String field) {
-        JsonElement el = readingElement(reply, field);
-        if (el == null || !el.isJsonArray()) return Optional.empty();
-        JsonArray arr = el.getAsJsonArray();
-        List<String> list = new ArrayList<>(arr.size());
-        for (JsonElement child : arr) {
-            if (child.isJsonPrimitive()) list.add(child.getAsString());
-        }
-        return Optional.of(List.copyOf(list));
-    }
-
-    public static Optional<String> readSetting(JsonObject reply, String key) {
-        if (reply == null || !reply.has("settings") || !reply.get("settings").isJsonObject()) return Optional.empty();
-        JsonObject settings = reply.getAsJsonObject("settings");
-        if (!settings.has(key) || !settings.get(key).isJsonPrimitive()) return Optional.empty();
-        return Optional.of(settings.get(key).getAsString());
-    }
-
-    public static List<String> readUpgrades(JsonObject reply) {
-        if (reply == null || !reply.has("upgrades") || !reply.get("upgrades").isJsonArray()) return List.of();
-        JsonArray arr = reply.getAsJsonArray("upgrades");
-        List<String> list = new ArrayList<>(arr.size());
-        for (JsonElement el : arr) {
-            String raw = el.isJsonPrimitive() ? el.getAsString() : "";
-            list.add(raw.isEmpty() ? "empty" : raw);
-        }
-        return List.copyOf(list);
-    }
-
-    private static JsonElement readingElement(JsonObject reply, String field) {
-        if (reply == null || !reply.has("readings") || !reply.get("readings").isJsonObject()) return null;
-        JsonObject readings = reply.getAsJsonObject("readings");
-        return readings.has(field) ? readings.get(field) : null;
-    }
-
     private static Object fromJson(JsonElement el) {
         if (el == null || el.isJsonNull()) return null;
         if (el.isJsonPrimitive()) {
@@ -242,12 +190,4 @@ public final class ExtendedAeDeviceReadings {
         return null;
     }
 
-    /** 问服务端要这台设备读数的请求体：报坐标。 */
-    static JsonObject requestOf(BlockPos at) {
-        JsonObject req = new JsonObject();
-        req.addProperty("x", at.getX());
-        req.addProperty("y", at.getY());
-        req.addProperty("z", at.getZ());
-        return req;
-    }
 }

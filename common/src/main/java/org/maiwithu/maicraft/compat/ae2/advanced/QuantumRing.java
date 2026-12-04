@@ -12,6 +12,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkKind;
@@ -134,11 +137,11 @@ public final class QuantumRing {
         } else if (cell.hasSingularity()) {
             readings.put("frequency", "unknown");
         }
-        serverReply.flatMap(reply -> Ae2DeviceReadings.readBoolean(reply, "peer_connected"))
+        serverReply.flatMap(reply -> ServerDeviceReply.flag(reply, Ae2DeviceReplyFields.PEER_CONNECTED))
                 .ifPresent(connected -> readings.put("peer_connected", connected));
-        serverReply.flatMap(reply -> Ae2DeviceReadings.readBoolean(reply, "peer_cross_dimension"))
+        serverReply.flatMap(reply -> ServerDeviceReply.flag(reply, Ae2DeviceReplyFields.PEER_CROSS_DIMENSION))
                 .ifPresent(cross -> readings.put("peer_cross_dimension", cross));
-        serverReply.flatMap(reply -> Ae2DeviceReadings.readString(reply, "peer_dimension"))
+        serverReply.flatMap(reply -> ServerDeviceReply.text(reply, Ae2DeviceReplyFields.PEER_DIMENSION))
                 .filter(text -> !text.isEmpty())
                 .ifPresent(dim -> readings.put("peer_dimension", dim));
 
@@ -157,7 +160,7 @@ public final class QuantumRing {
         } else if (frequency == 0L) {
             notes.add("客户端不同步奇点频率：打开中心链接仓或启用服务端 ae2.device 可读出频率与对端连通态");
         }
-        Boolean peerConnected = serverReply.flatMap(reply -> Ae2DeviceReadings.readBoolean(reply, "peer_connected"))
+        Boolean peerConnected = serverReply.flatMap(reply -> ServerDeviceReply.flag(reply, Ae2DeviceReplyFields.PEER_CONNECTED))
                 .orElse(null);
         if (Boolean.TRUE.equals(peerConnected)) {
             notes.add("已与对端量子环建立跨区连通");
@@ -172,7 +175,7 @@ public final class QuantumRing {
     private static long resolveFrequency(Ae2AdvancedReads.QuantumCell cell, Optional<JsonObject> serverReply,
                                          Optional<Long> cachedFrequency) {
         if (serverReply.isPresent()) {
-            long fromServer = Ae2DeviceReadings.readLong(serverReply.get(), "frequency").orElse(0L);
+            long fromServer = ServerDeviceReply.integer(serverReply.get(), Ae2DeviceReplyFields.FREQUENCY).orElse(0L);
             if (fromServer != 0L) return fromServer;
         }
         if (cell.frequency() != 0L) return cell.frequency();

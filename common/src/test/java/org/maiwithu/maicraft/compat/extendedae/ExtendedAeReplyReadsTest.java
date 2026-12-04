@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerReplyField;
 
 /**
- * 读一份 extendedae.device 服务端回答的基线：标量与列表读法在 found、缺键、类型不符时按现行为交空；
+ * 读一份 extendedae.device 服务端回答的基线：标量与列表读法在 found、缺键、类型不符时交空；
  * mergeServerReply 把 readings/settings/upgrades 并进机器读数表并保持现行为；请求体保持 {x,y,z} 原样。
  */
 class ExtendedAeReplyReadsTest {
@@ -27,39 +27,42 @@ class ExtendedAeReplyReadsTest {
     @Test
     void 答上且有读数的回答_按键取到各类型标量与列表() {
         JsonObject reply = assemblerReply();
-        assertEquals(Optional.of("lava"), ExtendedAeDeviceReadings.readString(reply, "tank_fluid"));
-        assertEquals(Optional.of(4000L), ExtendedAeDeviceReadings.readLong(reply, "tank_amount_mb"));
-        assertEquals(Optional.of("yes"), ExtendedAeDeviceReadings.readSetting(reply, "auto_export"));
+        assertEquals(Optional.of("lava"), ServerDeviceReply.text(reply, ExtendedAeReplyFields.TANK_FLUID));
+        assertEquals(Optional.of(4000L), ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_AMOUNT_MB));
+        assertEquals(Optional.of("yes"),
+                ServerDeviceReply.setting(reply, ExtendedAeReplyFields.SETTING_AUTO_EXPORT));
         assertEquals(Optional.of(List.of("north", "up")),
-                ExtendedAeDeviceReadings.readStringList(reply, "output_sides"));
-        assertEquals(List.of("ae2:speed_card", "empty"), ExtendedAeDeviceReadings.readUpgrades(reply));
+                ServerDeviceReply.textList(reply, ExtendedAeReplyFields.OUTPUT_SIDES));
+        assertEquals(List.of("ae2:speed_card", "empty"), ServerDeviceReply.upgrades(reply));
     }
 
     @Test
     void 说这格没有设备_usable不给读数() {
         JsonObject notFound = new JsonObject();
         notFound.addProperty("found", false);
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.usable(notFound));
-        assertEquals(Optional.of(assemblerReply()), ExtendedAeDeviceReadings.usable(assemblerReply()));
+        assertEquals(Optional.empty(), ServerDeviceReply.usable(notFound));
+        assertEquals(Optional.of(assemblerReply()), ServerDeviceReply.usable(assemblerReply()));
     }
 
     @Test
     void 键缺失或类型不符_读不到() {
         JsonObject reply = assemblerReply();
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.readString(reply, "missing_key"));
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.readLong(reply, "tank_fluid"));
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.readString(reply, "tank_amount_mb"));
+        assertEquals(Optional.empty(), ServerDeviceReply.text(reply, ServerReplyField.text("missing_key")));
+        assertEquals(Optional.empty(),
+                ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_FLUID));
+        assertEquals(Optional.empty(), ServerDeviceReply.text(reply, ExtendedAeReplyFields.TANK_AMOUNT_MB));
         // 列表键缺失交空，不是 null。
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.readStringList(reply, "missing_list"));
+        assertEquals(Optional.empty(),
+                ServerDeviceReply.textList(reply, ServerReplyField.textList("missing_list")));
         // 列表里的非字符串项跳过。
         assertEquals(Optional.of(List.of("north")),
-                ExtendedAeDeviceReadings.readStringList(reply, "mixed_list"));
+                ServerDeviceReply.textList(reply, ServerReplyField.textList("mixed_list")));
         // 设置键缺失交空。
-        assertEquals(Optional.empty(), ExtendedAeDeviceReadings.readSetting(reply, "missing_setting"));
+        assertEquals(Optional.empty(), ServerDeviceReply.setting(reply, "missing_setting"));
         // 升级卡数组缺失交空列表。
         JsonObject noUpgrades = new JsonObject();
         noUpgrades.addProperty("found", true);
-        assertEquals(List.of(), ExtendedAeDeviceReadings.readUpgrades(noUpgrades));
+        assertEquals(List.of(), ServerDeviceReply.upgrades(noUpgrades));
     }
 
     @Test
@@ -91,36 +94,9 @@ class ExtendedAeReplyReadsTest {
     }
 
     @Test
-    void 值类型与旧读法对同一份回答读出同样的答案() {
-        JsonObject reply = assemblerReply();
-        JsonObject notFound = new JsonObject();
-        notFound.addProperty("found", false);
-        BlockPos at = new BlockPos(3, 64, 7);
-        // 答上、说这格没设备、键缺失、类型不符四条路径，旧读法与值类型答案一致。
-        assertEquals(ExtendedAeDeviceReadings.usable(reply), ServerDeviceReply.usable(reply));
-        assertEquals(ExtendedAeDeviceReadings.usable(notFound), ServerDeviceReply.usable(notFound));
-        assertEquals(ExtendedAeDeviceReadings.readString(reply, "tank_fluid"),
-                ServerDeviceReply.text(reply, ExtendedAeReplyFields.TANK_FLUID));
-        assertEquals(ExtendedAeDeviceReadings.readLong(reply, "tank_amount_mb"),
-                ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_AMOUNT_MB));
-        assertEquals(ExtendedAeDeviceReadings.readStringList(reply, "output_sides"),
-                ServerDeviceReply.textList(reply, ExtendedAeReplyFields.OUTPUT_SIDES));
-        assertEquals(ExtendedAeDeviceReadings.readUpgrades(reply), ServerDeviceReply.upgrades(reply));
-        assertEquals(ExtendedAeDeviceReadings.readSetting(reply, "auto_export"),
-                ServerDeviceReply.setting(reply, ExtendedAeReplyFields.SETTING_AUTO_EXPORT));
-        assertEquals(ExtendedAeDeviceReadings.readString(reply, "missing_key"),
-                ServerDeviceReply.text(reply, ServerReplyField.text("missing_key")));
-        assertEquals(ExtendedAeDeviceReadings.readLong(reply, "tank_fluid"),
-                ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_FLUID));
-        // 请求体逐字节一致。
-        assertEquals(ExtendedAeDeviceReadings.requestOf(at).toString(),
-                ServerDeviceReply.requestOf(at).toString());
-    }
-
-    @Test
     void 请求体只报坐标() {
         assertEquals("{\"x\":3,\"y\":64,\"z\":7}",
-                ExtendedAeDeviceReadings.requestOf(new BlockPos(3, 64, 7)).toString());
+                ServerDeviceReply.requestOf(new BlockPos(3, 64, 7)).toString());
     }
 
     /** 往目标对象里加一个字符串数组字段。 */
@@ -132,7 +108,7 @@ class ExtendedAeReplyReadsTest {
         target.add(field, array);
     }
 
-    /** 一份答上的晶体装配器回答：标量、小数、布尔、列表、设置与升级卡。 */
+    /** 一份答上的晶体组装器回答：标量、小数、布尔、列表、设置与升级卡。 */
     private static JsonObject assemblerReply() {
         JsonObject reply = new JsonObject();
         reply.addProperty("found", true);
