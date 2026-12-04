@@ -43,18 +43,18 @@ final class PainCulprit {
      *
      * @param certain 名字和伤害类型对得上（荆棘扎的伤叫荆棘），一次就记；只是唯一碰着的那种算嫌疑，再疼一次才记
      */
-    record Verdict(String blockId, boolean certain) {
+    record Finding(String blockId, boolean certain) {
     }
 
     /** @param damageType 伤害类型的注册 ID，例如 biomesoplenty:bramble */
-    static Optional<Verdict> judge(String damageType, List<Touched> touched) {
+    static Optional<Finding> judge(String damageType, List<Touched> touched) {
         if (!contactDamage(damageType)) return Optional.empty();
         String damageName = name(damageType);
         // 先看名字：伤害叫荆棘、碰着的方块也叫荆棘，就是它（脚下的也算，模组的烫脚地板这类）。
         for (Touched cell : touched) {
             if (cell.ruledOut()) continue;
             String blockName = name(cell.blockId());
-            if (matches(blockName, damageName)) return Optional.of(new Verdict(cell.blockId(), true));
+            if (matches(blockName, damageName)) return Optional.of(new Finding(cell.blockId(), true));
         }
         // 名字对不上：除掉脚下的地面、墙、草，只剩一种碰着的才算嫌疑；两种以上说不清是谁，不记。
         Set<String> suspects = new LinkedHashSet<>();
@@ -62,7 +62,7 @@ final class PainCulprit {
             if (cell.ruledOut() || cell.underFoot() || cell.fullCube() || cell.replaceable()) continue;
             suspects.add(cell.blockId());
         }
-        return suspects.size() == 1 ? Optional.of(new Verdict(suspects.iterator().next(), false)) : Optional.empty();
+        return suspects.size() == 1 ? Optional.of(new Finding(suspects.iterator().next(), false)) : Optional.empty();
     }
 
     // 模组自己的伤害类型多半就是碰着它的方块扎的；原版只认那几种碰着才疼的。

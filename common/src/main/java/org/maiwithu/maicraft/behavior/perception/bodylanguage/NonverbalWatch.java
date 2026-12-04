@@ -351,8 +351,8 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
             float lost = hit.healthBefore < 0 ? 0 : Math.max(0, hit.healthBefore - me.getHealth() - lostSoFar);
             lostSoFar += lost;
             double effective = ThreatAssessment.effectiveHealth(me.getHealth(), me.getArmorValue());
-            PlayerHitTally.Verdict verdict = tally.hit(hit.who.uuid, hit.tick, lost, effective, hit.missile && lost > 0);
-            if (verdict == PlayerHitTally.Verdict.POKE) {
+            PlayerHitTally.Finding finding = tally.hit(hit.who.uuid, hit.tick, lost, effective, hit.missile && lost > 0);
+            if (finding == PlayerHitTally.Finding.POKE) {
                 poked(hit.who, poke(hit.tick, hit.hand, lost));
             } else {
                 beatings.accept(new Beating(hit.who.uuid, hit.who.entityId, hit.who.called(seenIdOf), hit.tick,

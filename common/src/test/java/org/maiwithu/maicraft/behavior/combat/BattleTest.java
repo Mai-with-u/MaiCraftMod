@@ -258,7 +258,7 @@ class BattleTest {
     @Test
     void targetOverheadThatPathingCannotGetUnderIsReportedOutOfReachAtOnce() {
         // 实机：尸壳在头顶三格，空着手自卫选了近身打；寻路到它正下方就报"到站"，人却够不着，
-        // 每刻重新寻路再"到站"，六百刻一点进展没有，直到停滞判定才收场。
+        // 每刻重新寻路再"到站"，六百刻一点进展没有，直到停滞判断才收场。
         // 到站了还够不着就当场记成够不着，带上现场（在高处、差几格），不再原地空耗。
         Senses senses = new Senses();
         senses.threats.add(new CombatSenses.Threat(1, UUID.randomUUID(), "minecraft:husk", 0.3, 67, 0, 3.1,
@@ -270,7 +270,7 @@ class BattleTest {
 
         assertEquals(1, moves.walks.size(), "不在同一层：先交给寻路");
         assertEquals(0, moves.strikes, "够不着不挥空拳");
-        assertTrue(fight.unreachable().contains(1), "到站了还够不着：当场记成够不着，不等停滞判定");
+        assertTrue(fight.unreachable().contains(1), "到站了还够不着：当场记成够不着，不等停滞判断");
         String scene = fight.outOfReachScenes().get(1);
         assertTrue(scene != null && scene.contains("minecraft:husk") && scene.contains("在高处，高出 3.0 格")
                 && scene.contains("还差 0.4 格"), String.valueOf(scene));

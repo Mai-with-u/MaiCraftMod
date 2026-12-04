@@ -48,7 +48,7 @@ class ConvexMeshTest {
     void 八面体用它的八个斜面() {
         var octahedron = shape(octahedron());
         assertTrue(octahedron.faces().size() == 8 && octahedron.edges().size() == 12, "八面体保持八个真实斜面和十二条棱");
-        assertTrue(octahedron.contains(new Vec3(1, 1, 1)) && !octahedron.contains(new Vec3(2, 3, 4)), "凸体判定必须按各斜面，不能只按包围盒");
+        assertTrue(octahedron.contains(new Vec3(1, 1, 1)) && !octahedron.contains(new Vec3(2, 3, 4)), "凸体判断必须按各斜面，不能只按包围盒");
         for (var edge : octahedron.edges()) {
             for (String name : edge.faces()) {
                 var face = octahedron.faces().stream().filter(value -> value.id().equals(name)).findFirst().orElseThrow();

@@ -62,7 +62,7 @@ class ModShotConfirmTest {
         assertEquals(0.0, byTime.y, 1.0e-6);
         assertEquals(0.0, byTime.z, 1.0e-6);
 
-        // 瞬发直线射线判定：零重力、无阻力且射程覆盖瞄准上限时为 true，弓箭与慢速弹为 false。
+        // 瞬发直线射线判断：零重力、无阻力且射程覆盖瞄准上限时为 true，弓箭与慢速弹为 false。
         assertTrue(ArrowAim.isInstantRay(straight, 255.0, 32.0));
         assertFalse(ArrowAim.isInstantRay(straight, 5.0, 32.0));
         assertFalse(ArrowAim.isInstantRay(ArrowAim.ARROW, 255.0, 32.0));

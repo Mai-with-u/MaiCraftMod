@@ -391,7 +391,7 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
                 "采集完成：" + gainedText(gained) + " 进了背包").details(details()).build());
     }
 
-    // 判定调用方声明的预期物品是否与该功能设施本身或其已知挖掉掉落物一致（一致说明明确要拆设施，照常放行）。
+    // 判断调用方声明的预期物品是否与该功能设施本身或其已知挖掉掉落物一致（一致说明明确要拆设施，照常放行）。
     static boolean expectedMatchesFacility(String blockType, String expectedItem) {
         if (blockType == null || expectedItem == null) return false;
         if (expectedItem.equals(blockType)) return true;

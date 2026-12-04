@@ -71,7 +71,7 @@ final class CrafterLinkInstallation implements CreateInstallation {
                 () -> holdingWrench() ? Optional.empty()
                         : services.toMainhand().moveToMainhand(WRENCH).or(() -> Optional.of(failing("身上没有扳手"))),
                 () -> context -> compat.craftersConnected(context.gameLevel(), first, second)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     @Override public boolean installed(Level level, Installation installation) {

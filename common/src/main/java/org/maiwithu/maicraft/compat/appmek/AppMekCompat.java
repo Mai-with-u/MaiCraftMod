@@ -74,7 +74,7 @@ public final class AppMekCompat extends CompatModule {
         return call("读取便携化学品元件状态", () -> reads.readPortableChemicalCell(stack));
     }
 
-    /** 经模组读写实现判定打开的界面是否为便携化学品元件界面。 */
+    /** 经模组读写实现判断打开的界面是否为便携化学品元件界面。 */
     public boolean isPortableChemicalCellMenu(AbstractContainerMenu menu) {
         return call("核对便携化学品元件界面", () -> reads.isPortableChemicalCellMenu(menu));
     }

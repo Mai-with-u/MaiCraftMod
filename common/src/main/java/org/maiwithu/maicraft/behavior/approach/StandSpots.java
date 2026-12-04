@@ -266,7 +266,7 @@ public final class StandSpots {
 
     /**
      * 到了站位之后的核对；{@code mayStandOnTarget} 为真时允许站在要挖的那格上（就地挖的兜底用，
-     * 那时下面是实地或摔不坏才放行）。其余判定与公开重载一致。
+     * 那时下面是实地或摔不坏才放行）。其余判断与公开重载一致。
      */
     static Optional<String> checkArrival(ApproachTarget target, ReachRules reach,
                                          ApproachWorldView world, ProtectedCells guarded,
@@ -458,7 +458,7 @@ public final class StandSpots {
     private static String reachFailure(ApproachTarget target, ReachRules reach, Vec3 standing, double bedSlack,
                                        double rangeDelta, boolean strictLess, Vec3 eye) {
         return switch (target.kind()) {
-            // 方块与实体：从眼睛到目标边缘的直线距离与当次上限比；带服务端余量时对齐原版严格小于判定。
+            // 方块与实体：从眼睛到目标边缘的直线距离与当次上限比；带服务端余量时对齐原版严格小于判断。
             case BLOCK -> outOfReach(target.bounds(), eye, Math.max(0.0, reach.blockRange() + rangeDelta), strictLess)
                     ? "够不着" : null;
             case ENTITY -> outOfReach(target.bounds(), eye, Math.max(0.0, reach.entityRange() + rangeDelta), strictLess)
@@ -473,7 +473,7 @@ public final class StandSpots {
     /**
      * 够得着的距离尺：眼睛到目标包围盒最近点的直线距离与上限比。
      * 与"看得见"的射线尺是两把各自的尺（射线尺在 {@code LiveApproachWorld.visibleFrom}，
-     * 沿视线真的点中目标才过）；这里的距离尺回答"服务端的距离判定放不放行"。
+     * 沿视线真的点中目标才过）；这里的距离尺回答"服务端的距离判断放不放行"。
      */
     private static boolean outOfReach(AABB bounds, Vec3 eye, double limit, boolean strictLess) {
         double distance = eye.distanceTo(nearestPoint(bounds, eye));

@@ -130,13 +130,13 @@ public final class MemoryCardSettings implements ItemSettings {
 
     private InteractionConfirmation cardClearedConfirmation() {
         return ctx -> {
-            if (ctx.player() == null) return InteractionConfirmation.Verdict.PENDING;
+            if (ctx.player() == null) return InteractionConfirmation.Outcome.PENDING;
             ItemStack main = ctx.player().getMainHandItem();
-            if (!covers(main)) return InteractionConfirmation.Verdict.DIVERGED;
+            if (!covers(main)) return InteractionConfirmation.Outcome.DIVERGED;
             boolean cleared = compat.call("核对内存卡清空结果", () -> reads.readMemoryCard(main))
                     .map(snapshot -> !snapshot.hasAnyExported())
                     .orElse(false);
-            return cleared ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+            return cleared ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         };
     }
 

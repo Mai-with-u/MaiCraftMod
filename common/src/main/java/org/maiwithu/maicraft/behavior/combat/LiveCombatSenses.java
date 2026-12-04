@@ -46,7 +46,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  *
  * <p>"正在追我"在客户端拿不到怪物的心里想法（AI 目标不同步），按游戏事实的替代征兆判断：
  * 十秒内真打过她、或正在朝她射投射物的，都按正在追处理；只看见但没动手的按没追处理。
- * 引信判定只认客户端看得到的：苦力怕已经膨胀或开始闪白才算点了引信。
+ * 引信判断只认客户端看得到的：苦力怕已经膨胀或开始闪白才算点了引信。
  *
  * <p>末影龙不算普通威胁：拿剑追一条飞着的龙、按普通怪撤离都没用，打龙另读一份龙场（{@link #dragonArena}），
  * 由龙的打法管；自卫也就不会为撞过角色的龙插进来。
@@ -256,7 +256,7 @@ public final class LiveCombatSenses implements CombatSenses {
     }
 
     private static boolean armed(Entity entity) {
-        // 引信已点的判定：苦力怕正在膨胀、已经闪白（isIgnited），或膨胀还没完全退回——
+        // 引信已点的判断：苦力怕正在膨胀、已经闪白（isIgnited），或膨胀还没完全退回——
         // 刚开始缩回就贴上去，它会接着上次的膨胀续上引信，所以退回到零之前都按点着算。
         return entity instanceof Creeper creeper
                 && (creeper.isIgnited() || creeper.getSwellDir() > 0 || creeper.getSwelling(1.0F) > 0.0F);

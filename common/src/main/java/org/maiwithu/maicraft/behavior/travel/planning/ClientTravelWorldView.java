@@ -150,7 +150,7 @@ public final class ClientTravelWorldView implements TravelWorldView {
         int playerY = spot == null ? sample.topY() + 1 : spot.y();
         boolean underCover = spot != null && OpenSky.judge(
                 ClientExplorationWorld.sample(current.gameLevel(), spot.x(), spot.z()), spot.y())
-                instanceof OpenSky.Verdict.Buried;
+                instanceof OpenSky.Decision.Buried;
         return ColumnLanding.feet(sample,
                 y -> BlockPassability.isDryStandable(current.gameLevel(), new BlockPos(x, y, z)),
                 playerY, underCover);

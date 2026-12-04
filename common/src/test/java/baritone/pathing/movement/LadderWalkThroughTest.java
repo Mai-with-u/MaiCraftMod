@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 
 /**
  * 梯子与藤蔓穿行回归测试：确保 Baritone 规划与执行期沿梯井上下时不再因贴墙碰撞箱试图破坏梯子，
- * 同时保持脚手架、含水梯子、显式避开名单的原有约束以及 BlockPassability 共享判定不被放宽。
+ * 同时保持脚手架、含水梯子、显式避开名单的原有约束以及 BlockPassability 共享判断不被放宽。
  */
 class LadderWalkThroughTest {
 
@@ -67,7 +67,7 @@ class LadderWalkThroughTest {
     }
 
     @Test
-    void 含水梯子仍走流体判定而非干梯子直通() {
+    void 含水梯子仍走流体判断而非干梯子直通() {
         BlockState waterloggedLadder = Blocks.LADDER.defaultBlockState()
                 .setValue(LadderBlock.WATERLOGGED, true);
         assertEquals(Ternary.MAYBE, MovementHelper.canWalkThroughBlockState(waterloggedLadder, List.of()),

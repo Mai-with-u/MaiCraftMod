@@ -113,7 +113,7 @@ public final class AfterFight implements Action {
         return BackStep.WALKING;
     }
 
-    // 长回程的进展从走到运行的脚位读：走到在路上不逐刻自报进展，不读的话走得好好的也会被停滞判定按卡住收掉。
+    // 长回程的进展从走到运行的脚位读：走到在路上不逐刻自报进展，不读的话走得好好的也会被停滞判断按卡住收掉。
     // 测试里的替身动作不是走到运行，退回按动作状态记进展。
     private void noteWalkProgress(ActionStatus status, String label, Supplier<String> stubProgress) {
         if (walk instanceof WalkRun run) {

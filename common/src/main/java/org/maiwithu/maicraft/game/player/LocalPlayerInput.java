@@ -699,6 +699,6 @@ public final class LocalPlayerInput implements PlayerInput {
     /** 大转角的缓入/缓出加速度上限(度/秒²):240°/s 巡航在 ~0.12s 内爬升,90° 转角全程 ~0.45s。 */
     private static final float ANGULAR_ACCELERATION = 2000.0f;
     private static final float MAX_LOOK_DELTA_SECONDS = 0.05f;
-    /** 余差小到肉眼不可分辨时直接吸附到目标(度)；否则阻尼只会无限接近，调用方的"已对准"判定永远不成立。 */
+    /** 余差小到肉眼不可分辨时直接吸附到目标(度)；否则阻尼只会无限接近，调用方的"已对准"判断永远不成立。 */
     private static final float SETTLE_TOLERANCE_DEGREES = 0.3f;
 }

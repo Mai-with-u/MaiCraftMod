@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.ae2;
 import java.util.List;
 
 import org.maiwithu.maicraft.behavior.menu.MoveConfirmation;
-import org.maiwithu.maicraft.behavior.menu.MoveConfirmation.Verdict;
+import org.maiwithu.maicraft.behavior.menu.MoveConfirmation.Outcome;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 
 /**
@@ -22,16 +22,16 @@ public final class NetworkTakeConfirmation {
     /**
      * 一次核对的结论。
      *
-     * @param verdict 结算了 / 还没到 / 对不上
+     * @param outcome 结算了 / 还没到 / 对不上
      * @param amount  结算了时进背包（或上了光标）的件数；其余为 0
      */
-    public record Result(Verdict verdict, int amount) {
+    public record Result(Outcome outcome, int amount) {
         static Result waiting() {
-            return new Result(Verdict.WAITING, 0);
+            return new Result(Outcome.WAITING, 0);
         }
 
         static Result diverged() {
-            return new Result(Verdict.DIVERGED, 0);
+            return new Result(Outcome.DIVERGED, 0);
         }
     }
 
@@ -49,7 +49,7 @@ public final class NetworkTakeConfirmation {
         if (!cursorNow.isEmpty()) return Result.diverged();
         if (gained == 0) return Result.waiting();
         int stackSize = sample.stack().getMaxStackSize();
-        return gained > 0 && gained <= stackSize ? new Result(Verdict.CONFIRMED, gained) : Result.diverged();
+        return gained > 0 && gained <= stackSize ? new Result(Outcome.CONFIRMED, gained) : Result.diverged();
     }
 
     /**
@@ -62,7 +62,7 @@ public final class NetworkTakeConfirmation {
     public static Result oneTaken(SlotSnapshot sample, SlotSnapshot cursorBefore, SlotSnapshot cursorNow) {
         int before = cursorBefore.isEmpty() ? 0 : cursorBefore.count();
         if (!cursorNow.isEmpty() && cursorNow.sameIdentity(sample) && cursorNow.count() == before + 1) {
-            return new Result(Verdict.CONFIRMED, 1);
+            return new Result(Outcome.CONFIRMED, 1);
         }
         boolean untouched = cursorNow.sameIdentity(cursorBefore) && cursorNow.count() == cursorBefore.count();
         return untouched ? Result.waiting() : Result.diverged();
@@ -77,11 +77,11 @@ public final class NetworkTakeConfirmation {
      */
     public static Result putBack(SlotSnapshot cursorBefore, SlotSnapshot cursorNow) {
         if (cursorBefore.isEmpty()) throw new IllegalArgumentException("光标上没有东西，谈不上放回网络");
-        if (cursorNow.isEmpty()) return new Result(Verdict.CONFIRMED, cursorBefore.count());
+        if (cursorNow.isEmpty()) return new Result(Outcome.CONFIRMED, cursorBefore.count());
         if (!cursorNow.sameIdentity(cursorBefore)) return Result.diverged();
         int returned = cursorBefore.count() - cursorNow.count();
         if (returned == 0) return Result.waiting();
-        return returned > 0 ? new Result(Verdict.CONFIRMED, returned) : Result.diverged();
+        return returned > 0 ? new Result(Outcome.CONFIRMED, returned) : Result.diverged();
     }
 
     // 角色那一侧这种东西一共几件：同一种物品同一副组件才算。

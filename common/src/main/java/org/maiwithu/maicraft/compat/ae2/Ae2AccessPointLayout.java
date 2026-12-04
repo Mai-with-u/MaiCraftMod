@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 /**
  * 无线访问点界面的布局证明：角色背包那一侧是普通的 36 格；容器那一侧是三格工作格
  * （信号增强格、绑定格、产出格）。把终端放进绑定格后它会从原格消失、以绑定副本的样子出现在产出格，
- * 三格都按机器格核对（源格确切减少才算数，不按放置回显）。增强格不是绑定用的，点击判定照机器格走，不主动点它。
+ * 三格都按机器格核对（源格确切减少才算数，不按放置回显）。增强格不是绑定用的，点击判断照机器格走，不主动点它。
  */
 public final class Ae2AccessPointLayout implements MenuLayoutProof {
 

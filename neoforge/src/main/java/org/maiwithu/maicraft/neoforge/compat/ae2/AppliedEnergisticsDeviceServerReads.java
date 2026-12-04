@@ -288,7 +288,7 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         readings.put("formed", quantum.isFormed());
         readings.put("corner", quantum.isCorner());
         readings.put("powered", quantum.isPowered());
-        // 服务端 constructed 字节不含 hasSingularity 位，直接按中心链接仓槽 0 是否非空判定。
+        // 服务端 constructed 字节不含 hasSingularity 位，直接按中心链接仓槽 0 是否非空判断。
         readings.put("has_singularity", !center.getInternalInventory().getStackInSlot(0).isEmpty());
         readings.put("frequency", frequency);
         readings.put("peer_connected", peerConnected);

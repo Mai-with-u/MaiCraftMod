@@ -283,7 +283,7 @@ class FightTaskTest {
                 "够得着却打不到：准星打到的是 方块 0, 65, 2，眼睛离瞄点 2.27 格"));
         TaskResult result = run(30);
 
-        assertNotNull(result, "出手连着没打出去就当场收场，不等停滞判定");
+        assertNotNull(result, "出手连着没打出去就当场收场，不等停滞判断");
         assertEquals(TaskResult.Status.FAILED, result.status(), result.summary());
         assertEquals(Problem.Kind.UNREACHABLE, result.problem().kind());
         assertTrue(result.problem().message().contains("出手连着 3 次没打出去，最后一次：够得着却打不到：准星打到的是 方块 0, 65, 2"),
@@ -294,7 +294,7 @@ class FightTaskTest {
     @Test
     void namedTargetOverheadIsReportedOutOfReachWithTheSceneInsteadOfStalling() {
         // 点名打一只在头顶三格的僵尸：寻路到它正下方就"到站"，人够不着；当场按够不着收场，
-        // 问题里写清它在高处、高出几格、还差几格，不空耗半分钟等停滞判定。
+        // 问题里写清它在高处、高出几格、还差几格，不空耗半分钟等停滞判断。
         targets.now = new SeenTargets.Observed(0.5, 67, 0.5, 3.6, false);
         moves.walkStatus = ActionStatus.done();
         TaskResult result = run(10);
@@ -501,7 +501,7 @@ class FightTaskTest {
     @Test
     void longWalkBackToTheKillSpotKeepsProgressWhileItIsMoving() {
         // 角色先在近处命中过目标，随后目标在几十格外倒下：走回去是一趟长路。走到在路上不逐刻自报进展（只说「还在走」），
-        // 进展要从脚位挪格读——不读的话走得好好的也会半路被停滞判定按卡住收掉，捡回就此作废。
+        // 进展要从脚位挪格读——不读的话走得好好的也会半路被停滞判断按卡住收掉，捡回就此作废。
         targets.now = new SeenTargets.Observed(1, 64, 1, 1.5, false, true);
         task.start(new Tick(0));
         for (long t = 0; t < 3; t++) task.tick(new Tick(t));

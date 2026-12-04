@@ -78,11 +78,11 @@ public final class LavaPoolSurvey {
         }
     }
 
-    /** 一套模板的判定：合规给候选，不合规给原因与首个不符的格。 */
-    public sealed interface Verdict {
-        record Ok(Candidate candidate) implements Verdict {}
+    /** 一套模板的判断：合规给候选，不合规给原因与首个不符的格。 */
+    public sealed interface Finding {
+        record Ok(Candidate candidate) implements Finding {}
 
-        record Rejected(Rejection why, BlockPos at) implements Verdict {}
+        record Rejected(Rejection why, BlockPos at) implements Finding {}
     }
 
     /**
@@ -138,8 +138,8 @@ public final class LavaPoolSurvey {
             for (PortalCastingLayout layout : PortalCastingLayout.around(seed)) {
                 layouts++;
                 switch (judge(layout, read, mayChange, feet)) {
-                    case Verdict.Ok ok -> candidates.add(ok.candidate());
-                    case Verdict.Rejected rejected -> rejections.merge(rejected.why(), 1, Integer::sum);
+                    case Finding.Ok ok -> candidates.add(ok.candidate());
+                    case Finding.Rejected rejected -> rejections.merge(rejected.why(), 1, Integer::sum);
                 }
             }
         }
@@ -154,7 +154,7 @@ public final class LavaPoolSurvey {
         for (BlockPos origin : List.of(frame.cell(0, 0), frame.cell(1, 0))) {
             for (PortalCastingLayout layout : PortalCastingLayout.around(origin)) {
                 if (!layout.frame().equals(frame)) continue;
-                if (judge(layout, read, mayChange, feet) instanceof Verdict.Ok ok) {
+                if (judge(layout, read, mayChange, feet) instanceof Finding.Ok ok) {
                     return Optional.of(ok.candidate());
                 }
             }
@@ -163,12 +163,12 @@ public final class LavaPoolSurvey {
     }
 
     /** 判一套模板：起手行、模板格、站台要填的格、余量、站位。 */
-    public static Verdict judge(PortalCastingLayout layout, Function<BlockPos, Optional<BlockState>> read,
+    public static Finding judge(PortalCastingLayout layout, Function<BlockPos, Optional<BlockState>> read,
             Predicate<BlockPos> mayChange, BlockPos feet) {
         Set<BlockPos> interior = Set.copyOf(layout.startInterior());
         for (BlockPos at : layout.startRow()) {
             Optional<BlockState> state = read.apply(at);
-            if (state.isEmpty()) return new Verdict.Rejected(Rejection.UNLOADED, at);
+            if (state.isEmpty()) return new Finding.Rejected(Rejection.UNLOADED, at);
             if (lavaSource(state.get()) || state.get().is(Blocks.OBSIDIAN)) continue;
             // 上次浇了一半：门内两格的岩浆已被水替掉，空着或有水，底下那格已是黑曜石，也算起手行。
             if (interior.contains(at) && (state.get().isAir() || state.get().getFluidState().isSourceOfType(Fluids.WATER)
@@ -176,22 +176,22 @@ public final class LavaPoolSurvey {
                     && read.apply(at.below()).map(below -> below.is(Blocks.OBSIDIAN)).orElse(false)) {
                 continue;
             }
-            return new Verdict.Rejected(Rejection.START_ROW_NOT_LAVA, at);
+            return new Finding.Rejected(Rejection.START_ROW_NOT_LAVA, at);
         }
         SiteView view = new SiteView(read);
         for (BlockPos at : layout.footprint()) {
             Optional<BlockState> state = read.apply(at);
-            if (state.isEmpty()) return new Verdict.Rejected(Rejection.UNLOADED, at);
-            if (state.get().hasBlockEntity()) return new Verdict.Rejected(Rejection.BLOCK_ENTITY, at);
-            if (state.get().getDestroySpeed(view, at) < 0) return new Verdict.Rejected(Rejection.UNBREAKABLE, at);
-            if (!mayChange.test(at)) return new Verdict.Rejected(Rejection.PROTECTED, at);
+            if (state.isEmpty()) return new Finding.Rejected(Rejection.UNLOADED, at);
+            if (state.get().hasBlockEntity()) return new Finding.Rejected(Rejection.BLOCK_ENTITY, at);
+            if (state.get().getDestroySpeed(view, at) < 0) return new Finding.Rejected(Rejection.UNBREAKABLE, at);
+            if (!mayChange.test(at)) return new Finding.Rejected(Rejection.PROTECTED, at);
         }
         List<BlockPos> fill = bankFill(layout, read);
         int needed = Math.min(PortalCastingLayout.MIN_REMAINING_SOURCES,
                 layout.frame().missing(read).size() + LOSS_MARGIN);
         int remaining = connectedSources(layout, read, Set.copyOf(fill), needed);
         if (remaining < needed) {
-            return new Verdict.Rejected(Rejection.RESERVE_SHORT, layout.origin());
+            return new Finding.Rejected(Rejection.RESERVE_SHORT, layout.origin());
         }
         boolean standable = false;
         for (BlockPos floor : layout.bank()) {
@@ -201,7 +201,7 @@ public final class LavaPoolSurvey {
             }
         }
         double distance = feet == null ? 0 : Math.sqrt(layout.origin().distSqr(feet));
-        return new Verdict.Ok(new Candidate(layout, fill, remaining, standable, distance));
+        return new Finding.Ok(new Candidate(layout, fill, remaining, standable, distance));
     }
 
     /** 站台里现在站不住的格：有流体、顶面不坚实的都要填。 */

@@ -31,9 +31,9 @@ public final class SettledConfirmations {
     /** 能离线走到的每一种收场的那句话，一种一条。 */
     public static List<String> all() {
         List<String> details = new ArrayList<>();
-        details.add(settledAs(InteractionConfirmation.Verdict.APPLIED));
-        details.add(settledAs(InteractionConfirmation.Verdict.NOT_APPLIED));
-        details.add(settledAs(InteractionConfirmation.Verdict.DIVERGED));
+        details.add(settledAs(InteractionConfirmation.Outcome.APPLIED));
+        details.add(settledAs(InteractionConfirmation.Outcome.NOT_APPLIED));
+        details.add(settledAs(InteractionConfirmation.Outcome.DIVERGED));
         details.add(expiredWithoutChange());
         // 拿不准的手势到期：原版结论没有、当场接受、当场拒了（带命中的拒收条件）三种都要过一遍。
         details.add(expire(InteractionConfirmation.pending(), null, null));
@@ -50,10 +50,10 @@ public final class SettledConfirmations {
     }
 
     // 确认条件第一刻就给出结论：生效、没生效、出乎预料各走一次真实的逐刻确认。
-    private static String settledAs(InteractionConfirmation.Verdict verdict) {
+    private static String settledAs(InteractionConfirmation.Outcome outcome) {
         DefaultInteractionSender sender = new DefaultInteractionSender(null);
         FakePlayerContext context = new FakePlayerContext(null);
-        PendingInteraction pending = installed(sender, context, PendingInteraction.Kind.USE_BLOCK, c -> verdict);
+        PendingInteraction pending = installed(sender, context, PendingInteraction.Kind.USE_BLOCK, c -> outcome);
         sender.poll(context, pending);
         return pending.detail();
     }
@@ -159,8 +159,8 @@ public final class SettledConfirmations {
     // 放置类手势的确认：等不到证据，过期即没生效。
     private static InteractionConfirmation placement() {
         return new InteractionConfirmation() {
-            @Override public Verdict observe(PlayerContext context) {
-                return Verdict.PENDING;
+            @Override public Outcome observe(PlayerContext context) {
+                return Outcome.PENDING;
             }
             @Override public boolean expiryMeansNotApplied() { return true; }
         };

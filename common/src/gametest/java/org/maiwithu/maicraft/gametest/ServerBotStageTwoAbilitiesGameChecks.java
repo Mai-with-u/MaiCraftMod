@@ -326,7 +326,7 @@ public final class ServerBotStageTwoAbilitiesGameChecks {
     public static void serverBotFightAndSelfDefenseAgainstHostile(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         fillFloor(helper, 15, 1);
-        // 搭围墙与实心顶棚遮阳，避免白天日光把僵尸烧死干扰击杀归属与自卫判定。
+        // 搭围墙与实心顶棚遮阳，避免白天日光把僵尸烧死干扰击杀归属与自卫判断。
         for (int x = 1; x <= 13; x++) {
             for (int z = 1; z <= 13; z++) {
                 helper.setBlock(x, 6, z, Blocks.STONE);

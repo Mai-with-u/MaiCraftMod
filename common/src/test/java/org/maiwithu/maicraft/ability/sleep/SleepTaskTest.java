@@ -691,7 +691,7 @@ class SleepTaskTest {
 
     @Test
     void givingUpAfterSleepingReportsTheNightAsSlept() {
-        // 实机 10-21：睡是睡成了（夜里时间跳到次日），卡住判定却把整夜改判成
+        // 实机 10-21：睡是睡成了（夜里时间跳到次日），卡住判断却把整夜改判成
         // "睡觉没有完成：走向站位 600 刻无进展"，调用方误以为没睡成。收尾途中卡住时，
         // 觉已睡成的按"睡了、收尾没做完"收场；还没睡上的照常按失败交代。
         FakeScanner scanner = new FakeScanner();

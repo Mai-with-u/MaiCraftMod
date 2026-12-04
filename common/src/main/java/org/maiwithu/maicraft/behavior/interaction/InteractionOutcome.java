@@ -5,7 +5,7 @@ package org.maiwithu.maicraft.behavior.interaction;
  * 一次原生交互的最终结论。生效与没生效分开判断，提交了却说不清结果的单独一类，
  * 因为涉及消耗的交互在没能确认时绝不能盲目重做。
  */
-public enum InteractionVerdict {
+public enum InteractionOutcome {
     /** 游戏确认这次交互生效了。 */
     APPLIED,
     /** 游戏明确没让它生效，现场事实随交互结果一起给出。 */

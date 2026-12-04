@@ -167,7 +167,7 @@ public final class FtbQuestBookOperations implements QuestBookOperations {
             case "ftbquests:gamestage" -> "拿到那个阶段";
             case "ftbquests:fluid" -> "交流体";
             case "ftbquests:forge_energy" -> "交能量";
-            case "ftbquests:custom" -> "由服务器按作者写的脚本判定";
+            case "ftbquests:custom" -> "由服务器按作者写的脚本判断";
             default -> "按类型 " + requirement.type() + " 的规矩完成";
         };
     }

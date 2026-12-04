@@ -65,7 +65,7 @@ public interface NavGoal {
 
     /**
      * 要求到达 {@code (x, z)} 柱列中的任意高度。估价只使用水平八方向距离，不计垂直差，
-     * 因此搜索会朝该柱列前进，并在实际存在的地面处停止。这是“前往某地点”目标，调用方给出的 Y 不参与判定，猜错高度也不会导致目标不可达。
+     * 因此搜索会朝该柱列前进，并在实际存在的地面处停止。这是“前往某地点”目标，调用方给出的 Y 不参与判断，猜错高度也不会导致目标不可达。
      */
     static NavGoal column(int x, int z) {
         return new Column(x, z);
@@ -126,7 +126,7 @@ public interface NavGoal {
     /**
      * 拾取地面掉落物的水平接近目标：要求脚位进入掉落物所在格水平 {@code radius} 范围内，
      * 且脚底不高于掉落物所在格（允许与掉落物同高，或站在低一格处贴着高台吸取），
-     * 防止掉落物落在低一格台阶时角色站在上层唇沿就原地判定到达、空等超时。
+     * 防止掉落物落在低一格台阶时角色站在上层唇沿就原地判断到达、空等超时。
      */
     static NavGoal nearPickup(BlockPos pos, double radius) {
         return new NearGround(pos, radius, 1.0, 0.0);
@@ -683,7 +683,7 @@ public interface NavGoal {
         }
 
         @Override public boolean isAt(BlockPos feet) {
-            return false;   // 永不判定到达，以便继续向外探索。
+            return false;   // 永不判断到达，以便继续向外探索。
         }
 
         @Override public boolean acceptsWaterArrival() {

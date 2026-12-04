@@ -99,10 +99,10 @@ public final class ProjectileReturn implements Action {
         int id = projectile.getId();
         return context -> {
             Entity now = context.gameLevel().getEntity(id);
-            if (now == null) return InteractionConfirmation.Verdict.PENDING;
+            if (now == null) return InteractionConfirmation.Outcome.PENDING;
             Vec3 toMe = self.getBoundingBox().getCenter().subtract(now.position());
             return now.getDeltaMovement().dot(toMe) < 0
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         };
     }
 

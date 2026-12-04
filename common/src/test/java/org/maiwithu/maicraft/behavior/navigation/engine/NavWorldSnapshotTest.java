@@ -37,7 +37,7 @@ class NavWorldSnapshotTest {
     }
 
     @Test
-    void 门与栅栏门按朝向轴与开闭状态准确判定通行() {
+    void 门与栅栏门按朝向轴与开闭状态准确判断通行() {
         NavWorldSnapshot snapshot = NavWorldSnapshot.builder(0, 0, 0, 6, 4, 6)
                 .fillAir()
                 .setDoor(2, 1, 2, true, false)

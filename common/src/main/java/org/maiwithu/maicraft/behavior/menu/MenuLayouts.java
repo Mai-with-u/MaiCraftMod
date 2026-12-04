@@ -27,7 +27,7 @@ public final class MenuLayouts {
         for (MenuLayoutProof proof : proofs) {
             for (String type : proof.menuTypes()) {
                 String id = type.toLowerCase(Locale.ROOT);
-                // 原版界面的判定是游戏事实，不让模组的证明改写；两个证明抢同一种界面说明登记错了。
+                // 原版界面的判断是游戏事实，不让模组的证明改写；两个证明抢同一种界面说明登记错了。
                 if (id.startsWith("minecraft:")) {
                     throw new IllegalArgumentException("模组的布局证明不能改写原版界面 " + id);
                 }
@@ -38,7 +38,7 @@ public final class MenuLayouts {
         }
     }
 
-    /** 判定这个界面两侧怎么分：原版界面按原版的样子，模组界面按登记的证明，都没有就是证明不了。 */
+    /** 判断这个界面两侧怎么分：原版界面按原版的样子，模组界面按登记的证明，都没有就是证明不了。 */
     public MenuLayout.Layout classify(MenuSlots slots) {
         return MenuLayout.classify(slots, proofs::get);
     }

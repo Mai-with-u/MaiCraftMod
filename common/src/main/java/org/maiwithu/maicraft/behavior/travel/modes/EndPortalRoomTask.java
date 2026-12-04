@@ -307,12 +307,12 @@ public final class EndPortalRoomTask extends PhasedTask<EndPortalRoomTask.Phase>
     private InteractionConfirmation eyeConfirmation(BlockPos cell) {
         return new InteractionConfirmation() {
             @Override
-            public Verdict observe(PlayerContext moment) {
+            public Outcome observe(PlayerContext moment) {
                 Optional<BlockState> state = moment == null ? Optional.empty()
                         : services.world().stateAt(cell);
                 return state.isPresent() && state.get().is(Blocks.END_PORTAL_FRAME)
                         && state.get().getValue(EndPortalFrameBlock.HAS_EYE)
-                        ? Verdict.APPLIED : Verdict.PENDING;
+                        ? Outcome.APPLIED : Outcome.PENDING;
             }
         };
     }

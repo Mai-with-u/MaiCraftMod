@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 问话账的判定：什么时候要问、读数算不算在路上、没答上时重问几次。 */
+/** 问话账的判断：什么时候要问、读数算不算在路上、没答上时重问几次。 */
 class AskLedgerTest {
 
     private static final long NOW = 1_000_000L;

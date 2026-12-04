@@ -78,7 +78,7 @@ class MaidTalkTest {
                     submission.run();
                     return ActionStatus.progressed();
                 }
-                if (confirmation.observe(null) == InteractionConfirmation.Verdict.APPLIED) return ActionStatus.done();
+                if (confirmation.observe(null) == InteractionConfirmation.Outcome.APPLIED) return ActionStatus.done();
                 if (++waited >= confirmTicks) {
                     return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME, doing + "，游戏没有反应", null));
                 }

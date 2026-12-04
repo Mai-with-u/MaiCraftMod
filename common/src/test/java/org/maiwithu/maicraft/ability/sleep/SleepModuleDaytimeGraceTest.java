@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** 白天结论宽限的判定：/time 改动刚交服务端时客户端的日子同步晚一拍，首次评估先不结论。 */
+/** 白天结论宽限的判断：/time 改动刚交服务端时客户端的日子同步晚一拍，首次评估先不结论。 */
 class SleepModuleDaytimeGraceTest {
 
     @Test

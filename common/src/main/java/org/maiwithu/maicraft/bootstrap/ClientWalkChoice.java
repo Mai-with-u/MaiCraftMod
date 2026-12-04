@@ -36,7 +36,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 客户端寻路二选一适配器：按启动开关在 {@link BaritoneInternals} 与 {@link ClientWalkDriver} 之间统一转发
- * 寻路入口、垫块与挖路账本、联动装备接口、调试路线快照、人工接管切换以及坠落防护互斥判定。
+ * 寻路入口、垫块与挖路账本、联动装备接口、调试路线快照、人工接管切换以及坠落防护互斥判断。
  */
 final class ClientWalkChoice implements WalkTo, ReadsPlacedBlocks, AutoCloseable {
 

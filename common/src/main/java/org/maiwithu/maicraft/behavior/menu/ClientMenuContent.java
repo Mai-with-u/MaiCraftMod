@@ -15,9 +15,9 @@ import org.maiwithu.maicraft.game.menu.ScreenOpening;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 界面内容读取的读取接口：把当前打开的容器界面按布局分侧，读成搬运判定要的分侧读数。
+ * 界面内容读取的读取接口：把当前打开的容器界面按布局分侧，读成搬运判断要的分侧读数。
  *
- * <p>两侧怎么分交给布局判定：证明不了的模组界面给空，不照着普通箱子的样子报两侧。
+ * <p>两侧怎么分交给布局判断：证明不了的模组界面给空，不照着普通箱子的样子报两侧。
  * 界面刚打开、格子还没同步完时也给空——服务端的槽位同步还没到，读到的是本地预测的旧样子，
  * 不能把没同步的界面当成"空的容器"报出去；等过一次往返窗口或看到版本变过才给读数。
  */
@@ -47,7 +47,7 @@ public final class ClientMenuContent implements MenuContent {
         this(contexts, MenuLayouts.VANILLA);
     }
 
-    /** 按给定的一份布局判定读两侧：要开模组界面的地方带上联动模组的证明。 */
+    /** 按给定的一份布局判断读两侧：要开模组界面的地方带上联动模组的证明。 */
     public ClientMenuContent(Supplier<PlayerContext> contexts, MenuLayouts layouts) {
         this(contexts, layouts, null);
     }
@@ -129,7 +129,7 @@ public final class ClientMenuContent implements MenuContent {
                 MenuSynchronization.immediatelySynced(context) ? 0 : MenuSynchronization.windowTicks(context));
     }
 
-    /** 容器界面内容同步判定纯函数：服务端权威端直接返回真，客户端要求版本变化或超过往返等待窗口。 */
+    /** 容器界面内容同步判断纯函数：服务端权威端直接返回真，客户端要求版本变化或超过往返等待窗口。 */
     static boolean isSynced(boolean immediatelySynced, int boundStateId, int currentStateId,
                             long boundTick, long currentTick, int windowTicks) {
         if (immediatelySynced) return true;
@@ -138,7 +138,7 @@ public final class ClientMenuContent implements MenuContent {
     }
 
     /**
-     * 从布局判定与逐槽快照拼一次分侧读数；纯函数，离线测试用替身摆布局与内容。
+     * 从布局判断与逐槽快照拼一次分侧读数；纯函数，离线测试用替身摆布局与内容。
      * 布局证明不了时给空：读数只报证明得了两侧的界面。
      */
     static Optional<Reading> reading(MenuSlots slots, MenuChannel channel, IntFunction<SlotSnapshot> snapshotAt) {

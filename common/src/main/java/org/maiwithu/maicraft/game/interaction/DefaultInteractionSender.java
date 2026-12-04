@@ -401,9 +401,9 @@ public final class DefaultInteractionSender implements InteractionSender {
         mainHandStop.drop();
         // 切槽和本地停止是同步动作；这里确认的是已提交的取消操作，不是箭命中或服务器确认。
         InteractionConfirmation stopped = new InteractionConfirmation() {
-            public Verdict observe(PlayerContext c) {
+            public Outcome observe(PlayerContext c) {
                 return !c.localPlayer().isUsingItem() && c.localPlayer().getInventory().selected == replacement
-                        ? Verdict.APPLIED : Verdict.PENDING;
+                        ? Outcome.APPLIED : Outcome.PENDING;
             }
             public int stableTicksRequired() { return 1; }
         };
@@ -514,13 +514,13 @@ public final class DefaultInteractionSender implements InteractionSender {
             pending.finish(PendingInteraction.Status.UNCERTAIN, "等确认时角色换了或控制权换了手，这一下的结果不再算数");
             return pending;
         }
-        InteractionConfirmation.Verdict verdict;
+        InteractionConfirmation.Outcome outcome;
         try {
-            verdict = pending.confirmation().observe(context);
+            outcome = pending.confirmation().observe(context);
         } catch (RuntimeException observationFailure) {
-            verdict = InteractionConfirmation.Verdict.PENDING;
+            outcome = InteractionConfirmation.Outcome.PENDING;
         }
-        switch (verdict) {
+        switch (outcome) {
             case APPLIED -> {
                 if (pending.countStable(context.clientTick())) pending.finish(
                         PendingInteraction.Status.CONFIRMED_APPLIED, "游戏确认这一下生效了");

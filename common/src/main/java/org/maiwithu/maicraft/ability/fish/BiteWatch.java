@@ -30,19 +30,19 @@ final class BiteWatch {
     static final int LIFETIME_TICKS = 60 * 20;
 
     /** 判断的结论：怎么走，报废时水面要不要进排除集（久等不咬不怪水面）。 */
-    record Verdict(Step step, boolean rejectsLanding) {}
+    record Decision(Step step, boolean rejectsLanding) {}
 
     private BiteWatch() {}
 
     /** 判断这一刻怎么走。 */
-    static Verdict judge(BiteFacts facts) {
-        if (!facts.hasHook()) return new Verdict(Step.SCRAP_GONE, false);
+    static Decision judge(BiteFacts facts) {
+        if (!facts.hasHook()) return new Decision(Step.SCRAP_GONE, false);
         // 咬钩优先：等了多久都立刻收。
-        if (facts.biting()) return new Verdict(Step.REEL_IN, false);
-        if (facts.hookedEntity()) return new Verdict(Step.REEL_AND_SCRAP, true);
-        if (!facts.inWater() && facts.waitedTicks() >= SETTLE_TICKS) return new Verdict(Step.REEL_AND_SCRAP, true);
-        if (facts.waitedTicks() >= LIFETIME_TICKS) return new Verdict(Step.REEL_AND_SCRAP, false);
-        return new Verdict(Step.WAIT, false);
+        if (facts.biting()) return new Decision(Step.REEL_IN, false);
+        if (facts.hookedEntity()) return new Decision(Step.REEL_AND_SCRAP, true);
+        if (!facts.inWater() && facts.waitedTicks() >= SETTLE_TICKS) return new Decision(Step.REEL_AND_SCRAP, true);
+        if (facts.waitedTicks() >= LIFETIME_TICKS) return new Decision(Step.REEL_AND_SCRAP, false);
+        return new Decision(Step.WAIT, false);
     }
 
     /** 报废的一句话原因，与判断同一张表，话术不会分岔。 */

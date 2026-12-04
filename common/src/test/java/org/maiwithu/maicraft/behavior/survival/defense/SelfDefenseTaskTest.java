@@ -219,7 +219,7 @@ class SelfDefenseTaskTest {
 
     @Test
     void husksOverheadAreGivenUpAtOnceAndTheSceneIsInTheFinishNote() {
-        // 实机：尸壳在头顶三格，空着手自卫选了近身打，六百刻挥不到一下直到停滞判定收场。
+        // 实机：尸壳在头顶三格，空着手自卫选了近身打，六百刻挥不到一下直到停滞判断收场。
         // 寻路到它正下方就"到站"而人够不着：当场记成够不着，收场的话里说清它在高处、差几格。
         Senses senses = new Senses();
         senses.threats.add(new CombatSenses.Threat(1, UUID.randomUUID(), "minecraft:husk", 0.3, 67, 0, 3.1,
@@ -442,7 +442,7 @@ class SelfDefenseTaskTest {
     @Test
     void approachingAWayOffFoeKeepsProgressWhileItIsMoving() {
         // 追一只够不着的远怪是一趟长路：逼近交给寻路走，走到在路上不逐刻自报进展（只说「还在走」），
-        // 进展要从脚位挪格读——不读的话追得好好的也会半路被停滞判定按卡住收掉，交还身体后接着重开自卫。
+        // 进展要从脚位挪格读——不读的话追得好好的也会半路被停滞判断按卡住收掉，交还身体后接着重开自卫。
         Senses senses = new Senses();
         senses.threats.add(zombie(1, 12, 12));
         Moves moves = new Moves();
@@ -488,7 +488,7 @@ class SelfDefenseTaskTest {
     @Test
     void longWalkBackFeedsProgressWhileItIsMoving() {
         // 撤离被甩到几十格外，走回打点是一趟长路：走到在路上不逐刻自报进展（只说「还在走」），
-        // 进展要从脚位挪格读——不读的话走得好好的也会在半路被停滞判定按
+        // 进展要从脚位挪格读——不读的话走得好好的也会在半路被停滞判断按
         // 「自『观察期还剩 1 刻』没有新进展」收掉，交还身体后接着重开自卫。
         Senses senses = new Senses();
         senses.threats.add(zombie(1, 6, 6));

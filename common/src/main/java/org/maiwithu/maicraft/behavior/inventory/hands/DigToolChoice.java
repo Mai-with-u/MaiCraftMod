@@ -102,18 +102,18 @@ public final class DigToolChoice {
     /**
      * 结论四态：主手已是合适的、该换哪一格、该腾空手用空手挖、没有够格的（空手挖一格要多久）。
      */
-    public sealed interface Verdict {
+    public sealed interface Decision {
         /** 主手已是合适的：不动。空手最划算而手正空着时同样是它。 */
-        record Keep() implements Verdict {}
+        record Keep() implements Decision {}
 
         /** 换到这一格。 */
-        record Swap(int slot) implements Verdict {}
+        record Swap(int slot) implements Decision {}
 
         /** 空手最划算：把手里的东西收起来，腾空主手再挖。 */
-        record BareHand() implements Verdict {}
+        record BareHand() implements Decision {}
 
         /** 没有够格的：身上没有一样挖得下来它（要掉落时）的，附上空手挖一格多少刻，现做一把划不划算由调用方算。 */
-        record None(int handTicks) implements Verdict {}
+        record None(int handTicks) implements Decision {}
     }
 
     /**
@@ -125,7 +125,7 @@ public final class DigToolChoice {
      * @param expectedBlocks 这一趟预计还要挖几格同样的（估不出给 1）
      * @param wantsDrop    这一趟挖下来的东西要不要：只要路通的挖法给 false，挖不到掉落的候选也能参与
      */
-    public static Verdict choose(List<Candidate> slots, int selected, Block block, int expectedBlocks,
+    public static Decision choose(List<Candidate> slots, int selected, Block block, int expectedBlocks,
             boolean wantsDrop) {
         Candidate main = selected >= 0 && selected < slots.size() ? slots.get(selected) : Candidate.emptySlot(selected);
         // 要掉落、又要对的工具才掉的方块：挖不到掉落的候选不算数。
@@ -133,7 +133,7 @@ public final class DigToolChoice {
         // 主手带着改掉落的那把、对路且这一格不会挖碎它：握着它的人就是要这个效果，不换走。
         if (block.dropSensitive() && main.silkOrFortune() && !main.wornOut() && !main.savingBeforeBreak()
                 && dropsWith(main, block)) {
-            return new Verdict.Keep();
+            return new Decision.Keep();
         }
         List<Candidate> pool = new ArrayList<>();
         for (Candidate candidate : slots) {
@@ -150,18 +150,18 @@ public final class DigToolChoice {
         Trial heldTool = mainUsable ? trial(main, false, 0, block) : null;
         Trial best = better(bareHand, heldTool);
         for (Candidate candidate : pool) best = better(best, trial(candidate, false, 2, block));
-        if (best == null) return new Verdict.None(ticksPerBlock(block, 1.0f, !block.needsCorrectTool()));
+        if (best == null) return new Decision.None(ticksPerBlock(block, 1.0f, !block.needsCorrectTool()));
         // 主手拿着的最便宜、或者手正空着而空手最便宜：不动。
-        if (heldTool != null && best == heldTool || best.bareHand() && !mainOccupied) return new Verdict.Keep();
+        if (heldTool != null && best == heldTool || best.bareHand() && !mainOccupied) return new Decision.Keep();
         // 换手的账：当前手上的方式本来就能满足要求时，这一趟省下的超过换手代价才换；
         // 主手拿着低速工具而背包/快捷栏已有速度翻倍以上的同类型更高阶工具时，采用更合理的升级切换门槛；
         // 主手或空手挖不到掉落、或主手握着即将碎裂的珍贵工具必须换下时，不看省多少直接换。
         Trial baseline = mainOccupied ? heldTool : bareHand;
         if (baseline != null
                 && (baseline.cost() - best.cost()) * Math.max(1, expectedBlocks) <= swapThreshold(baseline, best)) {
-            return new Verdict.Keep();
+            return new Decision.Keep();
         }
-        return best.bareHand() ? new Verdict.BareHand() : new Verdict.Swap(best.slot());
+        return best.bareHand() ? new Decision.BareHand() : new Decision.Swap(best.slot());
     }
 
     // 换手门槛分层：当主手是可用工具且候选是速度至少翻倍的同类型更高阶工具（如木级升石级/铁级）时，

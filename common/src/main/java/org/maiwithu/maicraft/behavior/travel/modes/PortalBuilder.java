@@ -403,8 +403,8 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
     private InteractionConfirmation litConfirmation() {
         return new InteractionConfirmation() {
             @Override
-            public Verdict observe(PlayerContext moment) {
-                return frame.active(services.world()::stateAt) ? Verdict.APPLIED : Verdict.PENDING;
+            public Outcome observe(PlayerContext moment) {
+                return frame.active(services.world()::stateAt) ? Outcome.APPLIED : Outcome.PENDING;
             }
         };
     }

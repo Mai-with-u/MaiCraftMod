@@ -59,7 +59,7 @@ public final class ServerBotInteractionSender implements InteractionSender {
     }
 
     /**
-     * 服务端判定本次原版交互是否应向周围广播第三人称挥手动画：
+     * 服务端判断本次原版交互是否应向周围广播第三人称挥手动画：
      * 原版 {@code InteractionResult.sidedSuccess(false)} 在服务端返回 {@code CONSUME}（{@code shouldSwing()} 为假），
      * 正常玩家由客户端补发挥手包；纯服务端角色无客户端，因此凡消费了动作且未进入持续持用（进食、拉弓、举盾、刷子）时主动挥手。
      */
@@ -641,17 +641,17 @@ public final class ServerBotInteractionSender implements InteractionSender {
             return pending;
         }
         InteractionConfirmation confirmation = pending.confirmation();
-        InteractionConfirmation.Verdict verdict = confirmation == null
-                ? InteractionConfirmation.Verdict.APPLIED
+        InteractionConfirmation.Outcome outcome = confirmation == null
+                ? InteractionConfirmation.Outcome.APPLIED
                 : confirmation.observe(context);
-        settleVerdict(context, pending, confirmation, verdict);
+        settleOutcome(context, pending, confirmation, outcome);
         return pending;
     }
 
-    private void settleVerdict(PlayerContext context, PendingInteraction pending,
+    private void settleOutcome(PlayerContext context, PendingInteraction pending,
                                InteractionConfirmation confirmation,
-                               InteractionConfirmation.Verdict verdict) {
-        switch (verdict) {
+                               InteractionConfirmation.Outcome outcome) {
+        switch (outcome) {
             case APPLIED -> {
                 // 服务端本身为权威结算端，确认条件成立即可当刻直接终结，避免同刻前序 poll 置位稳定刻号引发竞态。
                 pending.finish(PendingInteraction.Status.CONFIRMED_APPLIED, "服务端已确认操作生效");

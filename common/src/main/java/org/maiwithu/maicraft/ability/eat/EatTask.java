@@ -176,11 +176,11 @@ final class EatTask extends PhasedTask<EatTask.Phase> {
     }
 
     // 确认条件：按住期间身上这种食物只要低过基准，就证明吃进去了一口以上。
-    private InteractionConfirmation.Verdict consumed(PlayerContext context) {
+    private InteractionConfirmation.Outcome consumed(PlayerContext context) {
         lowestSeen = Math.min(lowestSeen, carried());
         return lowestSeen < baseline
-                ? InteractionConfirmation.Verdict.APPLIED
-                : InteractionConfirmation.Verdict.PENDING;
+                ? InteractionConfirmation.Outcome.APPLIED
+                : InteractionConfirmation.Outcome.PENDING;
     }
 
     private int unitsLeft() {

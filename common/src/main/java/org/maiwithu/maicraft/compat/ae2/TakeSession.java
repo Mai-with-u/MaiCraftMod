@@ -107,7 +107,7 @@ class TakeSession extends TerminalSession {
         AbstractContainerMenu page = rawPage(player);
         return menu().submitModAction(what, send,
                 (now, ignored) -> rawPage(now) != page
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING,
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING,
                 PAGE_CONFIRM_TICKS, true).isPresent();
     }
 

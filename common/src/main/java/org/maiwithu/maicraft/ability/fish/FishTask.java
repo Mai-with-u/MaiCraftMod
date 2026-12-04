@@ -276,10 +276,10 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         // 中间被别的事插过队、错过了一口，不用收竿重抛：原版鱼跑了会再来咬，钩还在水里就接着等，像人一样。
         // 原先按世界时间隔了一截就当"让位期间咬了没收"，收竿重抛；服务器同步时间一跳就误判，
         // 实机 10-14 一竿刚抛下就收、收了又抛，像右键连点器，连着五次就判抛竿失败收场。
-        BiteWatch.Verdict verdict = BiteWatch.judge(new BiteWatch.BiteFacts(cast.hookSeen,
+        BiteWatch.Decision decision = BiteWatch.judge(new BiteWatch.BiteFacts(cast.hookSeen,
                 services.hooks().isBiting(), services.hooks().hookedEntity(),
                 cast.hookInWater, cast.waitTicks));
-        return switch (verdict.step()) {
+        return switch (decision.step()) {
             case WAIT -> {
                 // 浮漂确实落水且在正常等咬钩窗口内：每 10 秒记一次等待态进展，避免正当钓鱼 33-55 秒被站桩看门狗误判无进展唤醒。
                 if (cast.hookSeen && cast.hookInWater && cast.waitTicks % WAIT_BITE_PROGRESS_STEP_TICKS == 0) {
@@ -292,8 +292,8 @@ class FishTask extends PhasedTask<FishTask.Phase> {
                 yield beginReel(ReelReason.KEEP, null, false);
             }
             case REEL_AND_SCRAP -> beginReel(ReelReason.ABANDON,
-                    BiteWatch.reason(verdict.step(), cast.waitTicks), verdict.rejectsLanding());
-            case SCRAP_GONE -> scrapCast(context, BiteWatch.reason(verdict.step(), cast.waitTicks), false);
+                    BiteWatch.reason(decision.step(), cast.waitTicks), decision.rejectsLanding());
+            case SCRAP_GONE -> scrapCast(context, BiteWatch.reason(decision.step(), cast.waitTicks), false);
         };
     }
 
@@ -556,8 +556,8 @@ class FishTask extends PhasedTask<FishTask.Phase> {
 
     /** 抛出后钩要挂上、收线后钩要消失：以角色关联的鱼钩出现与消失确认这两下交互。 */
     private record HookConfirmation(BooleanSupplier expected) implements InteractionConfirmation {
-        @Override public Verdict observe(PlayerContext context) {
-            return expected.getAsBoolean() ? Verdict.APPLIED : Verdict.PENDING;
+        @Override public Outcome observe(PlayerContext context) {
+            return expected.getAsBoolean() ? Outcome.APPLIED : Outcome.PENDING;
         }
 
         @Override public int stableTicksRequired() {

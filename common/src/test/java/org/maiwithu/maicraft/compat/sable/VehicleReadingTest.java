@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 
-/** 载具控制回路读取：油门拉杆直连、经实心附着块传导、经无线红石链路两跳，以及静态接线与驾驶座判定。 */
+/** 载具控制回路读取：油门拉杆直连、经实心附着块传导、经无线红石链路两跳，以及静态接线与驾驶座判断。 */
 class VehicleReadingTest {
 
     private static final BlockPos ORIGIN = new BlockPos(1000, 64, 1000);

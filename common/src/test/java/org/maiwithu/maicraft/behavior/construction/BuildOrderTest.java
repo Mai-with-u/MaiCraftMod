@@ -45,7 +45,7 @@ class BuildOrderTest {
     }
 
     @Test
-    void 依附件的判定() {
+    void 依附件的判断() {
         assertTrue(BuildOrder.needsSupport(Blocks.LADDER.defaultBlockState()));
         assertTrue(BuildOrder.needsSupport(Blocks.OAK_DOOR.defaultBlockState()));
         assertTrue(BuildOrder.needsSupport(Blocks.LANTERN.defaultBlockState()));

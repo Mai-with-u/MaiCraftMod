@@ -52,7 +52,7 @@ class AutoSleepTest {
         AutoSleep autoSleep = new AutoSleep();
         autoSleep.disableForSeconds(0, 60);
         NightfallNeed need = new NightfallNeed(
-                tick -> new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.WINNABLE, 20.0, 0),
+                tick -> new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.WINNABLE, 20.0, 0),
                 tick -> true,
                 tick -> null,
                 tick -> null,

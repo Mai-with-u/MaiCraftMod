@@ -106,7 +106,7 @@ public final class WorldTime {
     }
 
     /** 维度时刻比例的镜像：原版 DimensionType.timeOfDay 把一天的刻数折成天空公式的比例，
-     * 晴朗世界的可睡窗口（约 12542 起）按这个比例判。探等待时间必须与判定用同一个折算。 */
+     * 晴朗世界的可睡窗口（约 12542 起）按这个比例判。探等待时间必须与判断用同一个折算。 */
     private static float timeOfDayFraction(long dayTime) {
         double dayFraction = Math.floorMod(dayTime, 24_000L) / 24_000.0 - 0.25;
         dayFraction -= Math.floor(dayFraction);

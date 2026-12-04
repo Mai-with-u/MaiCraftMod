@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 服务端角色距离容差：白名单里的角色账号、单人主机与管理员在原版 1.0 格余量上再加 1.0 格兜底，
- * 名单外的普通玩家一丝不放宽，边界与原版严格小于判定一致。
+ * 名单外的普通玩家一丝不放宽，边界与原版严格小于判断一致。
  */
 class CharacterReachTest {
 

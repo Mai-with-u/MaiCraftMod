@@ -37,7 +37,7 @@ final class TalkTask extends PhasedTask<TalkTask.Phase> {
     private long quietWaited;
 
     TalkTask(TalkInput input, FindsListener listeners, boolean typewriter) {
-        // 卡住判定：等它想完与等回话都可能一直没有新进展，最长两段各等满 max_seconds，再留走近、开框、打字的余量。
+        // 卡住判断：等它想完与等回话都可能一直没有新进展，最长两段各等满 max_seconds，再留走近、开框、打字的余量。
         super("说话", Phase.FIND, new ProgressTracker(input.maxSeconds() * 20L * 2 + 20L * 60, Long.MAX_VALUE));
         this.input = Objects.requireNonNull(input, "input");
         this.listeners = Objects.requireNonNull(listeners, "listeners");

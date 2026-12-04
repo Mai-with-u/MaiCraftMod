@@ -248,8 +248,8 @@ final class NavStepBlockWork {
         if (activeInteract == null) {
             BlockPos approachFrom = move.from();
             InteractionConfirmation opened = ctx -> isPassageAlreadyClear(ctx.gameLevel(), passagePos, approachFrom)
-                    ? InteractionConfirmation.Verdict.APPLIED
-                    : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED
+                    : InteractionConfirmation.Outcome.PENDING;
             activeInteract = tools.interactions().useBlock(passagePos, opened);
         }
         ActionStatus status = activeInteract.tick(tick);
@@ -435,9 +435,9 @@ final class NavStepBlockWork {
 
     private static InteractionConfirmation filledConfirmation(BlockPos placePos) {
         return ctx -> !ctx.gameLevel().isLoaded(placePos)
-                ? InteractionConfirmation.Verdict.PENDING
+                ? InteractionConfirmation.Outcome.PENDING
                 : (BlockPassability.isReplaceableForPlacement(ctx.gameLevel(), placePos)
-                ? InteractionConfirmation.Verdict.PENDING : InteractionConfirmation.Verdict.APPLIED);
+                ? InteractionConfirmation.Outcome.PENDING : InteractionConfirmation.Outcome.APPLIED);
     }
 
     private void clearInteract() {

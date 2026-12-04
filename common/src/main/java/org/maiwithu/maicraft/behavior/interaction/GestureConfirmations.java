@@ -101,19 +101,19 @@ public final class GestureConfirmations {
         }
         return context -> {
             BlockState live = customReader.apply(context);
-            if (live == null) return InteractionConfirmation.Verdict.PENDING;
-            return live.equals(before) ? InteractionConfirmation.Verdict.PENDING
-                    : InteractionConfirmation.Verdict.APPLIED;
+            if (live == null) return InteractionConfirmation.Outcome.PENDING;
+            return live.equals(before) ? InteractionConfirmation.Outcome.PENDING
+                    : InteractionConfirmation.Outcome.APPLIED;
         };
     }
 
     // 右键座具类方块后服务端下发乘骑关系：当前坐骑存在且不同于出手前坐骑即确认坐上。
     private static InteractionConfirmation mountedNewVehicle(Integer vehicleIdBefore) {
         return context -> {
-            if (context.player() == null) return InteractionConfirmation.Verdict.PENDING;
+            if (context.player() == null) return InteractionConfirmation.Outcome.PENDING;
             Entity vehicle = context.player().getVehicle();
             return vehicle != null && !Objects.equals(vehicle.getId(), vehicleIdBefore)
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         };
     }
 }

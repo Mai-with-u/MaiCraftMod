@@ -12,7 +12,7 @@ import java.util.function.BiPredicate;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 
 /**
- * 存什么的判定：这次存哪些、各存几件，哪些留在身上。
+ * 存什么的判断：这次存哪些、各存几件，哪些留在身上。
  *
  * <p>LLM 点名 items 时存匹配的物品，点名的照存（点名的算允许，食物装备也不例外）；
  * 不点名时随身要留的东西以外的全部存掉：工具、武器、护甲与盾牌、食物、火把、

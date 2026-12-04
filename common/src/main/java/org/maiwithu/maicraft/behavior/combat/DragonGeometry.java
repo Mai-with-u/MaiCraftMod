@@ -33,7 +33,7 @@ public final class DragonGeometry {
     /** 主岛的水晶都在出口门这么远内（格）：外岛的不归这一仗。 */
     public static final double ISLAND_RADIUS = 160.0;
 
-    /** 站进龙息云的判定，水平多留这么多（一刻能走的距离）。 */
+    /** 站进龙息云的判断，水平多留这么多（一刻能走的距离）。 */
     public static final double CLOUD_MARGIN = 1.0;
     /** 云那一层有多厚：原版药水云的碰撞箱只有半格高。 */
     static final double CLOUD_LAYER = 0.5;

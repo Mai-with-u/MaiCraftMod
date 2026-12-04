@@ -24,16 +24,16 @@ class PainCulpritTest {
 
     @Test
     void modDamageNamedAfterTheBlockIsCertain() {
-        Optional<PainCulprit.Verdict> verdict = PainCulprit.judge("biomesoplenty:bramble", List.of(GROUND, GRASS, BRAMBLE));
-        assertEquals("biomesoplenty:bramble", verdict.orElseThrow().blockId());
-        assertTrue(verdict.orElseThrow().certain());
+        Optional<PainCulprit.Finding> finding = PainCulprit.judge("biomesoplenty:bramble", List.of(GROUND, GRASS, BRAMBLE));
+        assertEquals("biomesoplenty:bramble", finding.orElseThrow().blockId());
+        assertTrue(finding.orElseThrow().certain());
     }
 
     @Test
     void onlyTouchedOddBlockIsASuspect() {
-        Optional<PainCulprit.Verdict> verdict = PainCulprit.judge("othermod:thorns", List.of(GROUND, GRASS, BRAMBLE));
-        assertEquals("biomesoplenty:bramble", verdict.orElseThrow().blockId());
-        assertFalse(verdict.orElseThrow().certain());
+        Optional<PainCulprit.Finding> finding = PainCulprit.judge("othermod:thorns", List.of(GROUND, GRASS, BRAMBLE));
+        assertEquals("biomesoplenty:bramble", finding.orElseThrow().blockId());
+        assertFalse(finding.orElseThrow().certain());
     }
 
     @Test

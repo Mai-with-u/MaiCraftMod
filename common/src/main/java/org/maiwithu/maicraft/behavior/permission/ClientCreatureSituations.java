@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  *
  * <p>"在围栏里"是客户端能看到的粗看法：生物四周与脚下的小范围里有没有栅栏、墙、
  * 栏门这类圈养方块（见 {@link #enclosedBy}）。它回答的是"这像是别人圈的牲畜"，
- * 不是精确的圈养判定；认不出处境时整条返回空，调用方按受保护处理。
+ * 不是精确的圈养判断；认不出处境时整条返回空，调用方按受保护处理。
  */
 public final class ClientCreatureSituations implements ReadsCreatureSituation {
 

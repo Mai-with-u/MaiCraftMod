@@ -198,15 +198,15 @@ final class MinecartRide implements TravelLeg {
         current = services.uses().useBlock(rail, ctx -> {
             List<AbstractMinecart> fresh = nearbyCarts(ctx, rail, 1.5).stream()
                     .filter(newCart -> !before.contains(newCart.getUUID())).toList();
-            if (fresh.size() > 1) return InteractionConfirmation.Verdict.DIVERGED;
-            if (fresh.isEmpty()) return InteractionConfirmation.Verdict.PENDING;
+            if (fresh.size() > 1) return InteractionConfirmation.Outcome.DIVERGED;
+            if (fresh.isEmpty()) return InteractionConfirmation.Outcome.PENDING;
             cartId = fresh.getFirst().getUUID();
             // 背包里那种车少了一辆才算自己放的：放置成功记一笔消耗。
             if (carriedCount() < itemsBefore) {
                 facts.change(Change.of(Change.Kind.ITEM_CONSUMED,
                         MinecartMode.CART_ITEM + "（放到 " + rail.toShortString() + " 的轨道上）", 1));
             }
-            return InteractionConfirmation.Verdict.APPLIED;
+            return InteractionConfirmation.Outcome.APPLIED;
         });
         if (current == null) {
             return failed(Problem.Kind.INTERNAL_ERROR, "右键一格方块的接口没接上，放不了矿车", null);

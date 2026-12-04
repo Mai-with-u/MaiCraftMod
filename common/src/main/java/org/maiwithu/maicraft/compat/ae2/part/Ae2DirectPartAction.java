@@ -82,7 +82,7 @@ final class Ae2DirectPartAction implements Action {
         this.permissions = Objects.requireNonNull(permissions, "permissions");
     }
 
-    /** 离线测试用入口：预设已完成前置判定后的锁定监视器解锁路径，验证先空手再靠近部件盒再解锁的顺序。 */
+    /** 离线测试用入口：预设已完成前置判断后的锁定监视器解锁路径，验证先空手再靠近部件盒再解锁的顺序。 */
     static Ae2DirectPartAction forLockedUnlockTest(Ae2Compat compat, Ae2PartControl control, Ae2PartCache cache,
                                                    PlayerServices services, BlockPos host, Direction side,
                                                    AABB partBox, String wanted, String itemToHold,
@@ -215,7 +215,7 @@ final class Ae2DirectPartAction implements Action {
         return ActionStatus.progressed();
     }
 
-    /** 纯函数判定 P2P 配对的前置条件：副手内存卡必报 NEED_ITEM，同频覆盖 output 明确拒绝，避免假确认。 */
+    /** 纯函数判断 P2P 配对的前置条件：副手内存卡必报 NEED_ITEM，同频覆盖 output 明确拒绝，避免假确认。 */
     static P2pRolePlan decideP2pRole(Ae2PartControl control, String role, ItemStack mainHand, ItemStack offHand,
                                      ItemStack invCard, String invCardId, int freqBefore, boolean wasOutput) {
         boolean mainIsCard = control.isMemoryCard(mainHand);
@@ -249,7 +249,7 @@ final class Ae2DirectPartAction implements Action {
         return new P2pRolePlan(null, mainIsCard ? null : invCardId, true, freqBefore, expectNew);
     }
 
-    /** 纯函数判定监视器设置展示物的执行步骤（已匹配 / 先解锁 / 样本直接右键 / 流体或化学品容器二次右键）。 */
+    /** 纯函数判断监视器设置展示物的执行步骤（已匹配 / 先解锁 / 样本直接右键 / 流体或化学品容器二次右键）。 */
     static MonitorDisplayPlan decideMonitorDisplay(Ae2PartControl.ClientPartReading reading, String wanted,
                                                    Optional<String> directItem, Optional<String> fluidContainer) {
         String current = reading != null && reading.hasMonitor() ? reading.displayed() : null;
@@ -324,9 +324,9 @@ final class Ae2DirectPartAction implements Action {
             InteractionConfirmation unlocked = InteractionConfirmation.expiresAsNotApplied(
                     ctx -> control.readClientPart(ctx.gameLevel(), host, side)
                             .filter(Ae2PartControl.ClientPartReading::hasMonitor)
-                            .map(r -> !r.locked() ? InteractionConfirmation.Verdict.APPLIED
-                                    : InteractionConfirmation.Verdict.PENDING)
-                            .orElse(InteractionConfirmation.Verdict.PENDING));
+                            .map(r -> !r.locked() ? InteractionConfirmation.Outcome.APPLIED
+                                    : InteractionConfirmation.Outcome.PENDING)
+                            .orElse(InteractionConfirmation.Outcome.PENDING));
             step = services.sneak().sneaking(services.interactions().useBlockPart(host, partBox, unlocked));
         }
         ActionStatus status = step.tick(context);
@@ -397,9 +397,9 @@ final class Ae2DirectPartAction implements Action {
                 boolean wantLocked = Boolean.parseBoolean(wanted);
                 yield ctx -> control.readClientPart(ctx.gameLevel(), host, side)
                         .filter(Ae2PartControl.ClientPartReading::hasMonitor)
-                        .map(r -> r.locked() == wantLocked ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING)
-                        .orElse(InteractionConfirmation.Verdict.PENDING);
+                        .map(r -> r.locked() == wantLocked ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING)
+                        .orElse(InteractionConfirmation.Outcome.PENDING);
             }
             case MONITOR_DISPLAY -> {
                 boolean awaitingContainer = !secondPass && needSecondFluidClick;
@@ -409,15 +409,15 @@ final class Ae2DirectPartAction implements Action {
                             boolean matched = awaitingContainer
                                     ? itemToHold.equals(r.displayed())
                                     : matchesMonitorDisplay(r.displayed(), wanted);
-                            return matched ? InteractionConfirmation.Verdict.APPLIED
-                                    : InteractionConfirmation.Verdict.PENDING;
+                            return matched ? InteractionConfirmation.Outcome.APPLIED
+                                    : InteractionConfirmation.Outcome.PENDING;
                         })
-                        .orElse(InteractionConfirmation.Verdict.PENDING);
+                        .orElse(InteractionConfirmation.Outcome.PENDING);
             }
             case P2P_ATTUNEMENT -> {
                 String targetPartId = Ae2PartKeys.p2pItemOf(wanted).orElse("");
                 yield ctx -> currentPartId(ctx.gameLevel()).filter(targetPartId::equals).isPresent()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
             }
             case P2P_ROLE -> {
                 boolean asOutput = wanted.equals("output");
@@ -426,11 +426,11 @@ final class Ae2DirectPartAction implements Action {
         });
     }
 
-    private InteractionConfirmation.Verdict confirmP2pRole(PlayerContext ctx, boolean asOutput) {
+    private InteractionConfirmation.Outcome confirmP2pRole(PlayerContext ctx, boolean asOutput) {
         ItemStack mainHand = ctx.player().getMainHandItem();
         OptionalInt cardFreq = control.memoryCardP2pFrequency(mainHand);
         Optional<Ae2PartControl.ClientPartReading> part = control.readClientPart(ctx.gameLevel(), host, side);
-        if (part.isEmpty() || !part.get().hasP2p()) return InteractionConfirmation.Verdict.PENDING;
+        if (part.isEmpty() || !part.get().hasP2p()) return InteractionConfirmation.Outcome.PENDING;
         return verifyP2pRole(asOutput, p2pFreqBefore, p2pExpectNewFreq, part.get().p2pFrequency(), cardFreq);
     }
 
@@ -439,19 +439,19 @@ final class Ae2DirectPartAction implements Action {
      * output 要求通道频率更新为内存卡频率且异于点击前频率；
      * input 在原为同频 output 时要求通道分配出新频率并与内存卡一致，杜绝未等回包就假确认。
      */
-    static InteractionConfirmation.Verdict verifyP2pRole(boolean asOutput, int freqBefore, boolean expectNewFreq,
+    static InteractionConfirmation.Outcome verifyP2pRole(boolean asOutput, int freqBefore, boolean expectNewFreq,
                                                          int partFreq, OptionalInt cardFreq) {
-        if (partFreq == 0 || cardFreq.isEmpty()) return InteractionConfirmation.Verdict.PENDING;
+        if (partFreq == 0 || cardFreq.isEmpty()) return InteractionConfirmation.Outcome.PENDING;
         int card = cardFreq.getAsInt();
         if (asOutput) {
             return partFreq == card && partFreq != freqBefore
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         }
         if (expectNewFreq) {
             return partFreq != freqBefore && card == partFreq
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         }
-        return card == partFreq ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+        return card == partFreq ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
     }
 
     private void recordSuccess() {

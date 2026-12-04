@@ -24,7 +24,7 @@ public record ExploreDetails(List<Item> findings, WorldPosition reached, StopRea
 
     /** 怎么收的尾。 */
     public enum StopReason {
-        /** 到达探索半径的判定带。 */
+        /** 到达探索半径的判断带。 */
         RADIUS_REACHED,
         /** 能走到的外围都走过了，预算耗尽。 */
         FRONTIERS_EXHAUSTED,

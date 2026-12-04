@@ -50,7 +50,7 @@ final class WalkSurvivalGuards {
      */
     static boolean outOfBreath(PlayerContext context) {
         if (context == null || context.localPlayer() == null || context.level() == null) return false;
-        return UnderwaterWalkBudget.judge(SurvivalSituation.read(context)) == UnderwaterWalkBudget.Verdict.GIVE_UP_AND_SURFACE;
+        return UnderwaterWalkBudget.judge(SurvivalSituation.read(context)) == UnderwaterWalkBudget.Decision.GIVE_UP_AND_SURFACE;
     }
 
     // 这一刻是不是潜泳路线段在带着身体走：那段路自己按氧气上浮换气，呼吸预算不抢它的活。
@@ -75,7 +75,7 @@ final class WalkSurvivalGuards {
         }
         if (headInWater && !passenger && !submergedTravelActive) {
             SurvivalSituation read = situation.get();
-            if (UnderwaterWalkBudget.judge(read) == UnderwaterWalkBudget.Verdict.GIVE_UP_AND_SURFACE) {
+            if (UnderwaterWalkBudget.judge(read) == UnderwaterWalkBudget.Decision.GIVE_UP_AND_SURFACE) {
                 // 头在水里、氧气落到放弃线：这段路就此判死，身体交给换气链；记一行，实机能对上是哪道闸收的场。
                 // 走到这里说明换气没能先插进来把走路停下（这一步停下不安全、换气刚失败在缓着、主任务把生存需求全关了）：
                 // 没有换气接着，一口气不够就是不够，不用数够 3 次，这一次就标成从这里到不了，靠近把剩下的站位合起来只再算一次。

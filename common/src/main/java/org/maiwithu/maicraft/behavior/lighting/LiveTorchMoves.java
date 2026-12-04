@@ -83,12 +83,12 @@ public final class LiveTorchMoves implements DarknessNeed.TorchMoves {
             return true;
         }
 
-        @Override public Verdict observe(PlayerContext context) {
-            if (!context.gameLevel().isLoaded(lamp)) return Verdict.PENDING;
+        @Override public Outcome observe(PlayerContext context) {
+            if (!context.gameLevel().isLoaded(lamp)) return Outcome.PENDING;
             var live = context.gameLevel().getBlockState(lamp);
-            if (live.getBlock() == torch) return Verdict.APPLIED;
-            if (live.isAir()) return Verdict.PENDING;
-            return Verdict.DIVERGED;
+            if (live.getBlock() == torch) return Outcome.APPLIED;
+            if (live.isAir()) return Outcome.PENDING;
+            return Outcome.DIVERGED;
         }
     }
 }

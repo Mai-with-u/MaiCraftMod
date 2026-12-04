@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuSlots;
  * 一个模组界面的布局证明：联动模组说明自己的界面两侧怎么分、哪些格子能点。
  * 没有证明的模组界面一格都不点（按不支持结束），有了证明才和原版界面一样读两侧、搬东西。
  *
- * <p>只证明模组自己的界面类型，不能改写原版界面的判定。
+ * <p>只证明模组自己的界面类型，不能改写原版界面的判断。
  */
 public interface MenuLayoutProof {
 

@@ -50,7 +50,7 @@ class MaidGomokuTest {
                 onClick.run();
                 return ActionStatus.progressed();
             }
-            if (confirmation.observe(null) == InteractionConfirmation.Verdict.APPLIED) return ActionStatus.done();
+            if (confirmation.observe(null) == InteractionConfirmation.Outcome.APPLIED) return ActionStatus.done();
             if (ticks > 10) return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, what + "，没能确认", null));
             return ActionStatus.running();
         }

@@ -323,7 +323,7 @@ final class LiveUseInteractions implements UseApi.BuildsInteraction {
         };
     }
 
-    // 目标格此刻的样子归成手势判定要问的四类。
+    // 目标格此刻的样子归成手势判断要问的四类。
     private static ItemUseAim.CellNature natureOf(BlockState state) {
         if (!state.getFluidState().isEmpty()) {
             return state.getFluidState().isSource() ? ItemUseAim.CellNature.FLUID_SOURCE

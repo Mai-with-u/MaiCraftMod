@@ -59,7 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClientWalkDriverTest {
 
     @Test
-    void 柱跳识别安全下挖居中阈值与空中停稳红线准确判定() {
+    void 柱跳识别安全下挖居中阈值与空中停稳红线准确判断() {
         BlockPos from = new BlockPos(4, 5, 4);
         NavMove pillarMove = new NavMove(NavMove.Kind.PILLAR_UP, from, from.above(),
                 26.0, 0, List.of(), List.of(from), List.of(), false);

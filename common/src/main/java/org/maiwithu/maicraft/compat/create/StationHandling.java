@@ -136,7 +136,7 @@ final class StationHandling {
     }
 
     /**
-     * 纯函数判定现场摆法为什么接不了散料或台面投喂：区分"朝向或配套台位不对"与"机器本身不收料"，
+     * 纯函数判断现场摆法为什么接不了散料或台面投喂：区分"朝向或配套台位不对"与"机器本身不收料"，
      * 避免水平放着砍树的动力锯或底下漏放工作盆的搅拌器被误报成"不收这种物品"。
      */
     static Optional<String> whyCannotFeed(CreateMachineCatalog.Work work, BlockState state, BlockPos at,
@@ -321,7 +321,7 @@ final class StationHandling {
                             : services.toMainhand().moveToMainhand(value).or(() -> Optional.of(needItem(value))),
                     () -> context -> compat.deployer(context.gameLevel(), at)
                             .filter(reading -> DeployerSettings.heldValue(reading.held()).equals(value)).isPresent()
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
         }
         if (key.equals(DeployerSettings.MODE) && (value.equals("use") || value.equals("punch"))) {
             return Optional.of(new HandThenClick(services, "用扳手把机械手换成 " + value, at, front, permissions,
@@ -330,7 +330,7 @@ final class StationHandling {
                                     .or(() -> Optional.of(needItem(DeployerSettings.WRENCH))),
                     () -> context -> compat.deployer(context.gameLevel(), at)
                             .filter(reading -> reading.mode().equals(value)).isPresent()
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
         }
         return Optional.empty();
     }
@@ -352,7 +352,7 @@ final class StationHandling {
                         String before = compat.crafter(level, at).map(CreateStations.CrafterReading::pointing).orElse("");
                         return context -> compat.crafter(context.gameLevel(), at)
                                 .filter(now -> !now.pointing().equals(before)).isPresent()
-                                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
                     }));
         }
         if (!key.equals(CrafterSettings.SLOT)) return Optional.empty();
@@ -363,7 +363,7 @@ final class StationHandling {
                     "从机械合成器取出东西", at, front, permissions,
                     () -> mainhandEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand(),
                     () -> context -> compat.crafter(context.gameLevel(), at).filter(now -> now.slot().isEmpty()).isPresent()
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING)));
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING)));
         }
         if (!value.equals(CrafterSettings.EMPTY)) {
             steps.add(new StepsInOrder.Step("手持 " + value + " 放进格里", () -> new HandThenClick(services,
@@ -372,7 +372,7 @@ final class StationHandling {
                             : services.toMainhand().moveToMainhand(value).or(() -> Optional.of(needItem(value))),
                     () -> context -> compat.crafter(context.gameLevel(), at)
                             .filter(now -> CrafterSettings.slotValue(now.slot()).equals(value)).isPresent()
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING)));
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING)));
         }
         return Optional.of(new StepsInOrder("把机械合成器格里换成 " + value, steps));
     }
@@ -438,8 +438,8 @@ final class StationHandling {
                     boolean onDepot = compat.depotItems(context.gameLevel(), depot).orElse(List.of()).stream()
                             .anyMatch(stack -> idOf(stack).equals(itemId));
                     boolean leftHand = !idOf(context.player().getMainHandItem()).equals(itemId);
-                    return onDepot && leftHand ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING;
+                    return onDepot && leftHand ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING;
                 });
         return new DepotFeed(place, itemId, count, () -> compat.depotItems(level, depot).orElse(List.of()).stream()
                 .filter(stack -> idOf(stack).equals(itemId)).mapToInt(ItemStack::getCount).sum());
@@ -506,8 +506,8 @@ final class StationHandling {
                 () -> mainhandEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand(),
                 () -> {
                     int before = total(contents.get());
-                    return context -> total(contents.get()) < before ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING;
+                    return context -> total(contents.get()) < before ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING;
                 });
     }
 

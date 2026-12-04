@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -68,7 +68,7 @@ final class AdjustingWork extends ConstructionWork {
 
     private ActionStatus settle() {
         var result = click.result() == null ? null : click.result().get();
-        if (result != null && result.verdict() == InteractionVerdict.APPLIED) {
+        if (result != null && result.outcome() == InteractionOutcome.APPLIED) {
             records.change(new Change(Change.Kind.BLOCK_CHANGED, cell.state().getBlock().getName().getString(), 1,
                     "按了一下 " + cell.pos().toShortString() + " 的开关"));
         } else {

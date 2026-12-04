@@ -60,9 +60,9 @@ final class TerrainProbe {
      * @param others 要挖的格里有多少是别人放的普通方块，按放的人（玩家编号）分开数；
      *               只在 change_blocks=none 又困在坑里、按"假如放开别人的普通方块"复算时才有
      */
-    record Verdict(PathCalculationResult.Type type, Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
+    record Finding(PathCalculationResult.Type type, Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
                    Set<String> outsideWhitelist, Map<String, Integer> others) {
-        Verdict(PathCalculationResult.Type type, Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
+        Finding(PathCalculationResult.Type type, Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
                 Set<String> outsideWhitelist) {
             this(type, breaks, places, outsideWhitelist, Map.of());
         }
@@ -78,13 +78,13 @@ final class TerrainProbe {
 
     private final MaiCraftGoalAdapter goal;
     private final TerrainPermit permit;
-    private CompletableFuture<Verdict> pending;
+    private CompletableFuture<Finding> pending;
     private AbstractNodeCostSearch search;
     private BlockPos origin;
     private long startedTick;
     private int restarts;
     /** 最近一次复算的结论；没复算或没给出结论为 null。 */
-    private Verdict verdict;
+    private Finding finding;
     /** 复算没给出结论的原因（超时、出错）；有结论或没复算为 null。 */
     private String unanswered;
 
@@ -123,14 +123,14 @@ final class TerrainProbe {
             unanswered = "等了 " + WAIT_LIMIT_TICKS / 20 + " 秒没算完";
             return Step.CONCLUDED;
         }
-        Verdict result = collect();
+        Finding result = collect();
         if (result == null) return Step.CONCLUDED;
         // 不改地形也有完整路线：在原任务里重新算路接着走；重算够次数还是走不起来，就按走不通如实说。
         if (result.reachesGoal() && result.changesNothing() && restarts < RESTART_LIMIT) {
             restarts++;
             return Step.RESTART;
         }
-        verdict = result;
+        finding = result;
         return Step.CONCLUDED;
     }
 
@@ -150,35 +150,35 @@ final class TerrainProbe {
      * @param names           玩家编号换成名字：说明里写四周是谁放的方块
      */
     Problem explain(Problem problem, boolean carriesScaffold, Function<String, String> names) {
-        return explain(problem, verdict, unanswered, permit.changes(), carriesScaffold, restarts, names);
+        return explain(problem, finding, unanswered, permit.changes(), carriesScaffold, restarts, names);
     }
 
     /** 同上，结论与许可都摊开传进来：离线测试直接喂一份结论；玩家编号原样写。 */
-    static Problem explain(Problem problem, Verdict verdict, String unanswered, Permissions.BlockChanges changes,
+    static Problem explain(Problem problem, Finding finding, String unanswered, Permissions.BlockChanges changes,
                            boolean carriesScaffold, int restarts) {
-        return explain(problem, verdict, unanswered, changes, carriesScaffold, restarts, Function.identity());
+        return explain(problem, finding, unanswered, changes, carriesScaffold, restarts, Function.identity());
     }
 
-    static Problem explain(Problem problem, Verdict verdict, String unanswered, Permissions.BlockChanges changes,
+    static Problem explain(Problem problem, Finding finding, String unanswered, Permissions.BlockChanges changes,
                            boolean carriesScaffold, int restarts, Function<String, String> names) {
-        if (verdict == null && unanswered == null) return problem;
+        if (finding == null && unanswered == null) return problem;
         if (unanswered != null) {
             return Problem.of(problem.kind(), problem.message() + "；允许挖垫的只读复算没给出结论：" + unanswered,
                     problem.suggestion());
         }
-        if (!verdict.reachesGoal()) {
+        if (!finding.reachesGoal()) {
             return Problem.of(problem.kind(), problem.message() + "；就算允许挖开、垫方块，只读复算也"
-                    + unreached(verdict.type()) + "，什么都没动", problem.suggestion());
+                    + unreached(finding.type()) + "，什么都没动", problem.suggestion());
         }
-        if (verdict.changesNothing()) {
+        if (finding.changesNothing()) {
             return Problem.of(problem.kind(), problem.message() + "；只读复算找到了不用改地形的完整路线，但在原任务里重算 "
                     + restarts + " 次仍没走起来", problem.suggestion());
         }
-        String message = problem.message() + "；只读复算：允许挖开、垫方块就有到目标的完整路线，" + bill(verdict)
-                + othersText(verdict, names)
+        String message = problem.message() + "；只读复算：允许挖开、垫方块就有到目标的完整路线，" + bill(finding)
+                + othersText(finding, names)
                 + (changes == Permissions.BlockChanges.NONE ? "；这次任务的 change_blocks=none，没有动土" : "")
                 + "；这次什么都没动";
-        String suggestion = verdict.others().isEmpty() ? suggestion(verdict, changes, carriesScaffold)
+        String suggestion = finding.others().isEmpty() ? suggestion(finding, changes, carriesScaffold)
                 : "被别人放的方块封在坑里：把 change_blocks 放到 temporary 以上，角色就会挖开别人放的普通方块出来"
                         + "（功能方块不碰，结果里写明挖了谁的）；不想动别人的方块就喊人帮忙或回城";
         return Problem.of(problem.kind(), message, suggestion);
@@ -187,7 +187,7 @@ final class TerrainProbe {
     // 后台按冻结的保护格与身体禁入格算一次允许动土的 A*；算出的路线只拿来数要挖、要垫的格子。
     // change_blocks=none 又困在封死的坑里：按"假如放开别人放的普通方块"算，说明里好写清四周是谁的方块、要挖哪几格。
     private void start(IBaritone engine, BlockPos feet, long tick, BooleanSupplier trapped) {
-        verdict = null;
+        finding = null;
         unanswered = null;
         origin = feet.immutable();
         startedTick = tick;
@@ -203,11 +203,11 @@ final class TerrainProbe {
         long primaryTimeout = Baritone.settings().primaryTimeoutMS.value;
         long failureTimeout = Baritone.settings().failureTimeoutMS.value;
         search = probe;
-        pending = PathPlannerPool.submit(() -> verdictOf(probe.calculate(primaryTimeout, failureTimeout), context));
+        pending = PathPlannerPool.submit(() -> findingOf(probe.calculate(primaryTimeout, failureTimeout), context));
     }
 
     // 在算路线程上把路线摊成要挖、要垫的格子；读的是复算冻结时的方块。
-    private static Verdict verdictOf(PathCalculationResult calculation, CalculationContext context) {
+    private static Finding findingOf(PathCalculationResult calculation, CalculationContext context) {
         Map<String, List<BlockPos>> breaks = new LinkedHashMap<>();
         Set<BlockPos> places = new LinkedHashSet<>();
         Set<String> outside = new LinkedHashSet<>();
@@ -233,10 +233,10 @@ final class TerrainProbe {
                 PathPlannerPool.madeProgress("terrain_probe_movement");
             }
         }
-        return new Verdict(calculation.getType(), breaks, places, outside, others);
+        return new Finding(calculation.getType(), breaks, places, outside, others);
     }
 
-    private Verdict collect() {
+    private Finding collect() {
         try {
             return pending.join();
         } catch (CompletionException failed) {
@@ -255,35 +255,35 @@ final class TerrainProbe {
     }
 
     // 要挖哪些格（按方块分组，不在可挖名单的标出来）、要垫哪些格，全部列出。
-    private static String bill(Verdict verdict) {
+    private static String bill(Finding finding) {
         List<String> parts = new ArrayList<>();
-        int breakCount = verdict.breaks().values().stream().mapToInt(List::size).sum();
+        int breakCount = finding.breaks().values().stream().mapToInt(List::size).sum();
         if (breakCount > 0) {
             List<String> groups = new ArrayList<>();
-            verdict.breaks().forEach((block, cells) -> groups.add(block + "×" + cells.size()
-                    + (verdict.outsideWhitelist().contains(block) ? "（不在可挖名单）" : "") + " " + cellsText(cells)));
+            finding.breaks().forEach((block, cells) -> groups.add(block + "×" + cells.size()
+                    + (finding.outsideWhitelist().contains(block) ? "（不在可挖名单）" : "") + " " + cellsText(cells)));
             parts.add("要挖 " + breakCount + " 格：" + String.join("；", groups));
         }
-        if (!verdict.places().isEmpty()) {
-            parts.add("要垫 " + verdict.places().size() + " 格：" + cellsText(verdict.places()));
+        if (!finding.places().isEmpty()) {
+            parts.add("要垫 " + finding.places().size() + " 格：" + cellsText(finding.places()));
         }
         return String.join("，", parts);
     }
 
     // 要挖的格里有别人放的方块：按放的人分开数，写进说明。
-    private static String othersText(Verdict verdict, Function<String, String> names) {
-        if (verdict.others().isEmpty()) return "";
+    private static String othersText(Finding finding, Function<String, String> names) {
+        if (finding.others().isEmpty()) return "";
         List<String> parts = new ArrayList<>();
-        verdict.others().forEach((owner, count) -> parts.add(names.apply(owner) + " 放的 " + count + " 格"));
+        finding.others().forEach((owner, count) -> parts.add(names.apply(owner) + " 放的 " + count + " 格"));
         return "；四周是别人放的方块，要挖的格里有" + String.join("、", parts);
     }
 
     // 有路可走时放宽到哪一档：要挖的放到 natural（有不在可挖名单的方块得 any），只要垫的放到 temporary；没料要先带料。
-    private static String suggestion(Verdict verdict, Permissions.BlockChanges changes, boolean carriesScaffold) {
-        boolean needsScaffold = !verdict.places().isEmpty() && !carriesScaffold;
+    private static String suggestion(Finding finding, Permissions.BlockChanges changes, boolean carriesScaffold) {
+        boolean needsScaffold = !finding.places().isEmpty() && !carriesScaffold;
         String scaffold = needsScaffold ? "，身上还没有能垫的料，得先带些泥土、圆石这类垫脚料" : "";
-        if (!verdict.breaks().isEmpty()) {
-            String tier = verdict.outsideWhitelist().isEmpty() ? "natural" : "any（要挖的有不在可挖名单里的方块）";
+        if (!finding.breaks().isEmpty()) {
+            String tier = finding.outsideWhitelist().isEmpty() ? "natural" : "any（要挖的有不在可挖名单里的方块）";
             return "要走这条路就把 change_blocks 提到 " + tier + scaffold + "；不想动地形就换个目标点";
         }
         if (changes == Permissions.BlockChanges.NONE) {

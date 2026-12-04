@@ -53,7 +53,7 @@ final class UseConfirmations {
                 InteractionConfirmation.heldItemChanged(usedHand, heldBefore),
                 InteractionConfirmation.menuChanged(beforeMenu),
                 c -> c.localPlayer().isUsingItem()
-                        ? InteractionConfirmation.Verdict.APPLIED
-                        : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED
+                        : InteractionConfirmation.Outcome.PENDING);
     }
 }

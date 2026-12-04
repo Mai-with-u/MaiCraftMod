@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * 靠近时的世界只读视图的生产实现：站位判断要问的每一件事，从当刻的角色与真实世界读出来。
  *
  * <p>只在控制循环的刻内调用；没有角色上下文时脚下给空由站位判断自行放弃，
- * 其余判定照常按"没加载、不成立"回答，不冒充看得见站得稳。
+ * 其余判断照常按"没加载、不成立"回答，不冒充看得见站得稳。
  */
 public final class LiveApproachWorld implements ApproachWorldView {
 

@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.interaction.SignEditor;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
@@ -270,7 +270,7 @@ final class UseTaskTestDoubles {
         }
 
         private void script(InteractionResult result, Runnable onEnd, UseApi.ReadsWorld.Held heldBefore) {
-            ActionStatus end = result.verdict() == InteractionVerdict.APPLIED
+            ActionStatus end = result.verdict() == InteractionOutcome.APPLIED
                     ? ActionStatus.done() : ActionStatus.failed(Problem.of(Problem.Kind.STUCK, result.scene(), null));
             InteractionResult[] settled = {null};
             Scripted action = new Scripted(2, end, () -> {

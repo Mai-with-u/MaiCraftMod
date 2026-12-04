@@ -124,7 +124,7 @@ public final class RareLootNotice {
         report(at, blockId, origin.whose(), previouslySeen, found);
     }
 
-    /** 已知容器来源五态时直接判定：只对 natural_loot 与 no_record 战利品容器通报新发现的稀罕物。 */
+    /** 已知容器来源五态时直接判断：只对 natural_loot 与 no_record 战利品容器通报新发现的稀罕物。 */
     public void report(WorldPosition at, String blockId, ContainerWhose.Kind whose, Set<String> previouslySeen,
             List<SeenPrecious> found) {
         if (at == null || blockId == null || found == null || found.isEmpty()) return;

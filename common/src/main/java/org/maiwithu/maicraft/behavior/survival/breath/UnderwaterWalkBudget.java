@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 public final class UnderwaterWalkBudget {
 
     /** 预算的结论，直接回答"这段水下路还能不能继续走"。 */
-    public enum Verdict {
+    public enum Decision {
         /** 氧气还够，继续走。 */
         KEEP_WALKING,
         /** 氧气见底，放弃这段路，浮上水面换气。 */
@@ -27,16 +27,16 @@ public final class UnderwaterWalkBudget {
     private UnderwaterWalkBudget() {}
 
     /** 这段水下路此刻还能不能继续走；处境按溺水判断的同一份读法取。 */
-    public static Verdict judge(DrowningDanger.View situation) {
+    public static Decision judge(DrowningDanger.View situation) {
         if (!situation.headInWater() || situation.canBreatheUnderwater()) {
-            return Verdict.KEEP_WALKING;
+            return Decision.KEEP_WALKING;
         }
         int air = situation.airTicks();
         // 浮不上去是底线；氧气不到三分之一是换气需求要插空的线，潜走不该越过它。
         if (air <= situation.airNeededToSurface() || air * 3 < situation.maxAirTicks()) {
-            return Verdict.GIVE_UP_AND_SURFACE;
+            return Decision.GIVE_UP_AND_SURFACE;
         }
-        return Verdict.KEEP_WALKING;
+        return Decision.KEEP_WALKING;
     }
 
     /** 放弃上浮时的收场问题：写明氧气还剩多少、停在哪，调用方照原样交给收场结算。 */

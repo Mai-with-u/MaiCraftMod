@@ -39,7 +39,7 @@ final class QuestTask extends PhasedTask<QuestTask.Phase> {
     /** 发出后多久一点动静都没有就收尾：FTB 没有专门的回应，这只是等待窗口。F 游戏事实；初值 3 秒，实机不合适再调。 */
     private static final long WINDOW_TICKS_AFTER_SEND = 60;
 
-    // 卡住判定比最长的等待窗口长：等不到反应由本任务自己按没能确认收场，轮不到卡住判定。
+    // 卡住判断比最长的等待窗口长：等不到反应由本任务自己按没能确认收场，轮不到卡住判断。
     private static final long STUCK_AFTER_TICKS = WINDOW_TICKS_AFTER_SEND + QUIET_TICKS_AFTER_CHANGE + 40;
 
     private final QuestInput input;

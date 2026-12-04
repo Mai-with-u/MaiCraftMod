@@ -47,7 +47,7 @@ public final class ServerControlRoutes {
         this(host, Clock.systemUTC());
     }
 
-    /** 注入时钟以便离线测试精确验证时间窗口与超时判定。 */
+    /** 注入时钟以便离线测试精确验证时间窗口与超时判断。 */
     public ServerControlRoutes(ServerBotControlHost host, Clock clock) {
         this.host = Objects.requireNonNull(host, "host");
         this.clock = Objects.requireNonNull(clock, "clock");

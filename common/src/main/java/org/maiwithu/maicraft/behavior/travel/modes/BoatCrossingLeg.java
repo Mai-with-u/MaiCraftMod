@@ -299,17 +299,17 @@ final class BoatCrossingLeg implements TravelLeg {
     }
 
     // 放下去的船：放的位置附近恰好新出现一条普通船就是它；同时冒出两条说不清是哪条，按对不上收场。
-    private InteractionConfirmation.Verdict observePlacement(PlayerContext live) {
+    private InteractionConfirmation.Outcome observePlacement(PlayerContext live) {
         List<UUID> fresh = new ArrayList<>();
         for (Boat boat : live.gameLevel().getEntitiesOfClass(Boat.class, new AABB(plan.launchWater()).inflate(0.5))) {
             if (!boatsBefore.contains(boat.getUUID())) fresh.add(boat.getUUID());
         }
         if (fresh.size() != 1) {
-            return fresh.size() > 1 ? InteractionConfirmation.Verdict.DIVERGED : InteractionConfirmation.Verdict.PENDING;
+            return fresh.size() > 1 ? InteractionConfirmation.Outcome.DIVERGED : InteractionConfirmation.Outcome.PENDING;
         }
         boatId = fresh.getFirst();
         boatPlaced |= countBoatItems(live) < boatItemsBefore;
-        return InteractionConfirmation.Verdict.APPLIED;
+        return InteractionConfirmation.Outcome.APPLIED;
     }
 
     // 上船：先认出是哪条船、上面还有没有人；坐上去交给共有的那份"成为乘客"——走近、对准、右键，

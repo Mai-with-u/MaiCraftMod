@@ -36,7 +36,7 @@ class DynamicBlockEntityPassabilityTest {
     /**
      * 模拟末影接口管道（ConduitBundleBlock）这类依赖方块实体计算碰撞箱的模组方块状态：
      * 离线视图 getBlockEntity 为 null 时回退返回 Shapes.empty()，真实存在方块实体时才返回实心碰撞箱；
-     * 同时 isPathfindable(LAND) 为 true，完整复现落入位置碰撞判定的路径。
+     * 同时 isPathfindable(LAND) 为 true，完整复现落入位置碰撞判断的路径。
      */
     private static final class ConduitLikeBlockState extends BlockState {
         ConduitLikeBlockState() {
@@ -114,7 +114,7 @@ class DynamicBlockEntityPassabilityTest {
         assertFalse(MovementHelper.canWalkThroughCollision(offline, pos.getX(), pos.getY(), pos.getZ(), conduit),
                 "缺少方块实体的动态碰撞方块不可穿过");
         assertFalse(BlockPassability.canWalkThrough(offline, pos),
-                "导航共用的通行判定同样拦截缺少方块实体的动态碰撞块");
+                "导航共用的通行判断同样拦截缺少方块实体的动态碰撞块");
 
         // 原版 MovingPistonBlock 同样在 getBlockEntity 为 null 时返回 Shapes.empty()，一样必须判不可穿过。
         BlockState movingPiston = Blocks.MOVING_PISTON.defaultBlockState();

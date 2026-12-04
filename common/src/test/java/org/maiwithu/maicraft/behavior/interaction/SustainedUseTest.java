@@ -45,7 +45,7 @@ class SustainedUseTest {
     private static final BlockPos TARGET_CELL = new BlockPos(2, 64, -2);
 
     private static final InteractionConfirmation NEVER_DONE =
-            c -> InteractionConfirmation.Verdict.PENDING;
+            c -> InteractionConfirmation.Outcome.PENDING;
 
     private record Rig(ScriptedInteractionSender sender, InteractionTestFakes.FakeContext context,
                        InteractionTestFakes.FakeScene scene, InteractionTestFakes.RecordingProjection projection) {
@@ -118,8 +118,8 @@ class SustainedUseTest {
         return context -> {
             var live = scene.blocks.get(TARGET_CELL);
             return live != null && !live.isAir()
-                    ? InteractionConfirmation.Verdict.APPLIED
-                    : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED
+                    : InteractionConfirmation.Outcome.PENDING;
         };
     }
 
@@ -167,8 +167,8 @@ class SustainedUseTest {
         // 确认条件按测试开关翻转：翻真那一刻松手，松开确认后再如实记生效。
         class Done implements InteractionConfirmation {
             boolean reached;
-            @Override public Verdict observe(PlayerContext context) {
-                return reached ? Verdict.APPLIED : Verdict.PENDING;
+            @Override public Outcome observe(PlayerContext context) {
+                return reached ? Outcome.APPLIED : Outcome.PENDING;
             }
         }
         Done done = new Done();
@@ -181,7 +181,7 @@ class SustainedUseTest {
         rig.context.advance();
         assertTrue(action.tick(rig.context.asTickContext()) instanceof ActionStatus.Done);
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
     }
 
     @Test
@@ -198,7 +198,7 @@ class SustainedUseTest {
         ActionStatus status = action.tick(rig.context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed, "到期松手但确认没达成不该算成功");
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.UNCONFIRMED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
         assertEquals(1, rig.sender.releaseCalls);
     }
 
@@ -212,7 +212,7 @@ class SustainedUseTest {
         ActionStatus status = action.tick(rig.context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed);
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.UNEXPECTED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNEXPECTED, action.result().outcome());
         assertEquals(1, rig.projection.releaseCalls);
     }
 
@@ -230,7 +230,7 @@ class SustainedUseTest {
         ActionStatus status = action.tick(rig.context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed failed
                 && "REFUSED_BY_GAME".equals(failed.problem().kind().name()), "使用没开始按没生效上报");
-        assertEquals(InteractionVerdict.NOT_APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.NOT_APPLIED, action.result().outcome());
         assertEquals(0, rig.sender.releaseCalls, "没开始的使用不需要松手");
     }
 
@@ -243,7 +243,7 @@ class SustainedUseTest {
         assertEquals(1, rig.projection.releaseCalls, "收尾必须交还投影");
         assertEquals(1, rig.sender.releaseCalls, "收尾必须原生松手");
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.UNCONFIRMED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
     }
 
     @Test
@@ -278,7 +278,7 @@ class SustainedUseTest {
         rig.sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
         rig.context.advance();
         assertTrue(action.tick(rig.context.asTickContext()) instanceof ActionStatus.Done);
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
     }
 
     @Test
@@ -317,7 +317,7 @@ class SustainedUseTest {
         assertTrue(status instanceof ActionStatus.Failed failed && "STUCK".equals(failed.problem().kind().name()),
                 "反复接不上按卡住收场");
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.UNCONFIRMED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
         assertEquals(1, rig.projection.releaseCalls, "收场要交还投影");
     }
 
@@ -355,7 +355,7 @@ class SustainedUseTest {
         // 恢复时虽然"主手不再是原来的腐肉"让 done 返回 APPLIED，必须先认出归属已丢并退出，绝不能调 releaseUsingItem 抛异常。
         Rig rig = Rig.create();
         rig.scene.held = new ItemStack(Items.ROTTEN_FLESH, 6);
-        SustainedUse action = rig.action(context -> InteractionConfirmation.Verdict.APPLIED, 0);
+        SustainedUse action = rig.action(context -> InteractionConfirmation.Outcome.APPLIED, 0);
         // 第 1 刻提交后先设 using=true，模拟进入按住阶段。
         assertTrue(action.tick(rig.context.asTickContext()) instanceof ActionStatus.Running);
         rig.context.using = true;

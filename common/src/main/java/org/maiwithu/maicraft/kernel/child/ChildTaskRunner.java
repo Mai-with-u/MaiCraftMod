@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * 调用方在 {@code begin} 之后看 {@link #finished()} 就能拿到结果。子任务结算后本实例不可再用，
  * 重复结算直接抛异常——那说明调用方写错了，不是游戏里发生了什么。
  *
- * <p>子任务卡住不在这里判定：分阶段任务自己带进度跟踪，多久没进展算卡住由它按自己的节奏判断，
+ * <p>子任务卡住不在这里判断：分阶段任务自己带进度跟踪，多久没进展算卡住由它按自己的节奏判断，
  * 判出的失败结果原样向上传播。这里只检查父任务交给子任务的时限，超时按卡住收尾；
  * 常驻任务（等待、跟随）等的就是时间本身，对这份兜底时限豁免。
  * 父任务被暂停的时间不计时：暂停期间 {@code tick} 本来就不会被调用。
@@ -177,7 +177,7 @@ public final class ChildTaskRunner {
 
     /**
      * 子任务这一刻有没有真实进展：有就给出它最后一次进展的说法，没有为空。
-     * 父任务据此续自己的卡住判定——子任务在干活，父任务不能按"自开始之后没进展"把它掐掉。
+     * 父任务据此续自己的卡住判断——子任务在干活，父任务不能按"自开始之后没进展"把它掐掉。
      */
     public Optional<String> progressedNow() {
         return currentProgress().filter(progress -> progress.ticksSinceProgress() == 0).map(TaskProgress::lastProgress);

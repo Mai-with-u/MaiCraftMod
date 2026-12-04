@@ -304,10 +304,10 @@ final class NavLandingCoordinator {
     }
 
     private void conclude() {
-        String verdict = rescue.failed() ? "落地救援没成" : "落地救援";
+        String rescueResult = rescue.failed() ? "落地救援没成" : "落地救援";
         BlockPos feet = rescue.landingFeet();
         String where = feet == null ? "未知" : feet.toShortString();
-        notes.add(verdict + "（" + rescue.itemId() + "，落点 " + where + "）：" + rescue.detail());
+        notes.add(rescueResult + "（" + rescue.itemId() + "，落点 " + where + "）：" + rescue.detail());
         // 同一格先放后收：第二次出现表示已收回，从留在原地的清单中抵消。
         List<BlockPos> placed = new ArrayList<>();
         for (CatchesFall.Change change : rescue.drainChanges()) {

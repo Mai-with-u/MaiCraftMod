@@ -44,13 +44,13 @@ final class NavRunCoordinators {
         REPLAN
     }
 
-    /** 前置协调判定。 */
-    record PreStepVerdict(PreStepAction action, String reason) {
-        static final PreStepVerdict PROCEED = new PreStepVerdict(PreStepAction.PROCEED, null);
-        static final PreStepVerdict HOLD = new PreStepVerdict(PreStepAction.HOLD, null);
+    /** 前置协调判断。 */
+    record PreStepDecision(PreStepAction action, String reason) {
+        static final PreStepDecision PROCEED = new PreStepDecision(PreStepAction.PROCEED, null);
+        static final PreStepDecision HOLD = new PreStepDecision(PreStepAction.HOLD, null);
 
-        static PreStepVerdict replan(String reason) {
-            return new PreStepVerdict(PreStepAction.REPLAN, reason);
+        static PreStepDecision replan(String reason) {
+            return new PreStepDecision(PreStepAction.REPLAN, reason);
         }
     }
 
@@ -153,12 +153,12 @@ final class NavRunCoordinators {
     /**
      * 每刻步进器推进前按顺序协调装备界面、高空落地救援与动态障碍通行等待。
      */
-    PreStepVerdict beforeMoveStep(PlayerContext context, NavPlan activePlan, int stepIndex,
+    PreStepDecision beforeMoveStep(PlayerContext context, NavPlan activePlan, int stepIndex,
                                   TerrainPermit permit, LongSet sacred,
                                   boolean onGround, boolean safeToPause,
                                   boolean busyWithHandSwap, List<BlockPos> placedSink) {
         if (!enabled || context == null || activePlan == null || stepIndex >= activePlan.moves().size()) {
-            return PreStepVerdict.PROCEED;
+            return PreStepDecision.PROCEED;
         }
         NavMove current = activePlan.moves().get(stepIndex);
         NavMove next = stepIndex + 1 < activePlan.moves().size() ? activePlan.moves().get(stepIndex + 1) : null;
@@ -170,11 +170,11 @@ final class NavRunCoordinators {
         if (!landing.inProgress()) {
             NavGearCoordinator.State gearState = gear.tick(context, currentIsFlyUp, nextIsFlyUp, busyWithHandSwap);
             if (gearState == NavGearCoordinator.State.BUSY || gearState == NavGearCoordinator.State.FINISHED) {
-                return PreStepVerdict.HOLD;
+                return PreStepDecision.HOLD;
             }
             if (gearState == NavGearCoordinator.State.FAILED) {
                 String reason = gear.problem() != null ? gear.problem().message() : "飞升装备开启失败";
-                return PreStepVerdict.replan(reason);
+                return PreStepDecision.replan(reason);
             }
         }
 
@@ -187,11 +187,11 @@ final class NavRunCoordinators {
                 sacred);
         syncLandingPlacements(placedSink);
         if (landingStep == NavLandingCoordinator.Step.HOLD) {
-            return PreStepVerdict.HOLD;
+            return PreStepDecision.HOLD;
         }
         if (landingStep == NavLandingCoordinator.Step.BLOCKED) {
             String reason = landing.blockedReason() != null ? landing.blockedReason() : "高空下落缺少可用救援";
-            return PreStepVerdict.replan(reason);
+            return PreStepDecision.replan(reason);
         }
 
         if (onGround && safeToPause && !landing.inProgress()) {
@@ -199,14 +199,14 @@ final class NavRunCoordinators {
             int startIdx = Math.clamp(stepIndex, 0, Math.max(0, waypoints.size() - 1));
             List<BlockPos> ahead = waypoints.subList(startIdx, waypoints.size());
             if (movingObstacle.holdsRoute(context, obstacleSources.get(), ahead)) {
-                return PreStepVerdict.HOLD;
+                return PreStepDecision.HOLD;
             }
             if (movingObstacle.timedOutNeedReplan()) {
                 movingObstacle.reset();
-                return PreStepVerdict.replan("前方动态障碍等待超时，改算绕行路线");
+                return PreStepDecision.replan("前方动态障碍等待超时，改算绕行路线");
             }
         }
-        return PreStepVerdict.PROCEED;
+        return PreStepDecision.PROCEED;
     }
 
     /** 将落地救援放下后未能收回、留在原地的方块坐标合并到本趟垫块账本（自动去重）。 */

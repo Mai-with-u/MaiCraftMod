@@ -37,19 +37,19 @@ public final class EyeBearings {
     private EyeBearings() {}
 
     /** 这一扔说明了什么。 */
-    public sealed interface Verdict {
+    public sealed interface Decision {
         /** 找到了：要塞大概在 (x, z)，{@code how} 是凭什么说的。 */
-        record Found(int x, int z, String how) implements Verdict {}
+        record Found(int x, int z, String how) implements Decision {}
 
         /**
          * 接着往眼指的方向走：水平单位方向 (dx, dz)，这一段走多远（格）。
          *
          * @param overshot 走过头过（眼掉过头）：要塞已经夹在走过的路上，之后每段都收短
          */
-        record Walk(double dx, double dz, int leg, boolean overshot) implements Verdict {}
+        record Walk(double dx, double dz, int leg, boolean overshot) implements Decision {}
 
         /** 眼几乎没横着挪也没往下钻，读不出方向：从原地再扔一只。 */
-        record Unreadable() implements Verdict {}
+        record Unreadable() implements Decision {}
     }
 
     /**
@@ -59,33 +59,33 @@ public final class EyeBearings {
      * @param latest   刚扔的这一只
      * @param overshot 之前走过头过（上一个判断给的）
      */
-    public static Verdict judge(EyeFlight earlier, EyeFlight latest, boolean overshot) {
+    public static Decision judge(EyeFlight earlier, EyeFlight latest, boolean overshot) {
         if (dives(latest)) {
-            return new Verdict.Found((int) Math.floor(latest.toX()), (int) Math.floor(latest.toZ()),
+            return new Decision.Found((int) Math.floor(latest.toX()), (int) Math.floor(latest.toZ()),
                     "眼往下钻，要塞就在脚下附近");
         }
         Optional<double[]> heading = heading(latest);
         if (heading.isEmpty()) {
-            return new Verdict.Unreadable();
+            return new Decision.Unreadable();
         }
         double[] now = heading.get();
         Optional<double[]> before = earlier == null || dives(earlier) ? Optional.empty() : heading(earlier);
         if (before.isEmpty()) {
-            return new Verdict.Walk(now[0], now[1], overshot ? MIN_LEG : FIRST_LEG, overshot);
+            return new Decision.Walk(now[0], now[1], overshot ? MIN_LEG : FIRST_LEG, overshot);
         }
         double turn = turnDegrees(before.get(), now);
-        Optional<Verdict.Found> crossed = crossing(earlier, before.get(), latest, now, turn);
+        Optional<Decision.Found> crossed = crossing(earlier, before.get(), latest, now, turn);
         if (crossed.isPresent()) {
             return crossed.get();
         }
         double baseline = Math.hypot(latest.fromX() - earlier.fromX(), latest.fromZ() - earlier.fromZ());
         // 掉头了而两次出手点只隔最短一段：要塞就夹在两次出手点之间，再扔也只是来回指，取中点收工。
         if (turn > MAX_CROSS_DEGREES && baseline <= MIN_LEG * 1.5) {
-            return new Verdict.Found((int) Math.floor((earlier.fromX() + latest.fromX()) / 2),
+            return new Decision.Found((int) Math.floor((earlier.fromX() + latest.fromX()) / 2),
                     (int) Math.floor((earlier.fromZ() + latest.fromZ()) / 2), "走过头眼又往回指，要塞在两次出手点之间");
         }
         boolean bracketed = overshot || turn > 90;
-        return new Verdict.Walk(now[0], now[1], nextLeg(baseline, turn, bracketed), bracketed);
+        return new Decision.Walk(now[0], now[1], nextLeg(baseline, turn, bracketed), bracketed);
     }
 
     /** 这一扔往下钻了：最后看到它时比飞起时低出好几格。 */
@@ -113,7 +113,7 @@ public final class EyeBearings {
     }
 
     // 两条飞向线交在哪：夹角要够大、交点要在两次出手点的前方、离后一次出手点不太远，才算交出了要塞的位置。
-    private static Optional<Verdict.Found> crossing(EyeFlight earlier, double[] a, EyeFlight latest, double[] b,
+    private static Optional<Decision.Found> crossing(EyeFlight earlier, double[] a, EyeFlight latest, double[] b,
             double turn) {
         if (turn < MIN_CROSS_DEGREES || turn > MAX_CROSS_DEGREES) {
             return Optional.empty();
@@ -126,7 +126,7 @@ public final class EyeBearings {
         if (alongEarlier <= 0 || alongLatest <= 0 || alongLatest > MAX_CROSS_REACH) {
             return Optional.empty();
         }
-        return Optional.of(new Verdict.Found((int) Math.floor(earlier.fromX() + a[0] * alongEarlier),
+        return Optional.of(new Decision.Found((int) Math.floor(earlier.fromX() + a[0] * alongEarlier),
                 (int) Math.floor(earlier.fromZ() + a[1] * alongEarlier), "两次飞向交在这里"));
     }
 

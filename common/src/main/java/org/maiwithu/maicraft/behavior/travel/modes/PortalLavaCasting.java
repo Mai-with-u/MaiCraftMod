@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.behavior.construction.ConstructionInput;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.ConstructionTask;
 import org.maiwithu.maicraft.behavior.construction.PlannedCell;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.child.ChildTaskAction;
@@ -467,7 +467,7 @@ final class PortalLavaCasting extends PhasedTask<PortalLavaCasting.Phase> {
     /** 倒岩浆之后看现场：成了黑曜石记一笔进展；成了别的如实记变化，这格不再倒第二桶。 */
     private void settlePour(BlockPos at) {
         BlockState now = read(at).orElse(before);
-        InteractionVerdict verdict = use == null || use.interaction() == null ? null : use.interaction().verdict();
+        InteractionOutcome outcome = use == null || use.interaction() == null ? null : use.interaction().outcome();
         if (now.is(Blocks.OBSIDIAN)) {
             obsidianCast++;
             recordChange(new Change(Change.Kind.BLOCK_CHANGED, "minecraft:obsidian", 1,
@@ -481,8 +481,8 @@ final class PortalLavaCasting extends PhasedTask<PortalLavaCasting.Phase> {
                             + "；这格不再倒第二桶，留给验框"));
             return;
         }
-        if (verdict == InteractionVerdict.APPLIED || verdict == InteractionVerdict.NOT_APPLIED || verdict == null) {
-            recordAttempt("浇 " + at.toShortString(), "倒了一下那格没变（" + (verdict == null ? "没有结论" : use.interaction().scene())
+        if (outcome == InteractionOutcome.APPLIED || outcome == InteractionOutcome.NOT_APPLIED || outcome == null) {
+            recordAttempt("浇 " + at.toShortString(), "倒了一下那格没变（" + (outcome == null ? "没有结论" : use.interaction().scene())
                     + "），不再倒第二桶，留给验框");
         } else {
             recordUnconfirmed(new Change(Change.Kind.ITEM_CONSUMED, LAVA_BUCKET, 1,
@@ -728,15 +728,15 @@ final class PortalLavaCasting extends PhasedTask<PortalLavaCasting.Phase> {
     /** 倒岩浆的确认：那格变成黑曜石才算浇成；成了别的或没变由收尾看现场。 */
     private static InteractionConfirmation becomesObsidian(BlockPos at) {
         BlockPos frozen = at.immutable();
-        return context -> !context.gameLevel().isLoaded(frozen) ? InteractionConfirmation.Verdict.PENDING
+        return context -> !context.gameLevel().isLoaded(frozen) ? InteractionConfirmation.Outcome.PENDING
                 : context.gameLevel().getBlockState(frozen).is(Blocks.OBSIDIAN)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
     }
 
     /** 舀与倒回的确认：主手变成这种桶。 */
     private static InteractionConfirmation handBecomes(Item bucket) {
         return context -> context.player().getMainHandItem().is(bucket)
-                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
     }
 
     @Override

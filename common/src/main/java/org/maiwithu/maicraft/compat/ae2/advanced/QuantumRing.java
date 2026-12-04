@@ -60,7 +60,7 @@ public final class QuantumRing {
 
     /**
      * 按中心量子链接仓位置校验 3×3×1 平面结构：分别核对 XY、YZ、XZ 三个平面，
-     * 任一平面周围 8 格全是量子环且中心为量子链接仓即判定结构完整。
+     * 任一平面周围 8 格全是量子环且中心为量子链接仓即判断结构完整。
      */
     public static StructureReview reviewStructure(BlockPos center, Predicate<BlockPos> isRing,
                                                   Predicate<BlockPos> isLink) {

@@ -136,11 +136,11 @@ public final class PlacementConfirmation implements InteractionConfirmation {
         return property.getName(state.getValue(property));
     }
 
-    @Override public Verdict observe(PlayerContext context) {
+    @Override public Outcome observe(PlayerContext context) {
         return withMaterial(context, observe(pos -> context.gameLevel().isLoaded(pos), pos -> context.gameLevel().getBlockState(pos), false));
     }
 
-    @Override public Verdict observeAcknowledged(PlayerContext context) {
+    @Override public Outcome observeAcknowledged(PlayerContext context) {
         return withMaterial(context, observe(pos -> context.gameLevel().isLoaded(pos), pos -> context.gameLevel().getBlockState(pos), true));
     }
 
@@ -157,12 +157,12 @@ public final class PlacementConfirmation implements InteractionConfirmation {
      * 出手前试算的不一样，这仍是放好了。两格方块的主格只核对方块种类和上下半（门下半、床脚），
      * 另一半按主格此刻的样子去找、去比。
      */
-    public Verdict observe(Predicate<BlockPos> loaded, Function<BlockPos, BlockState> states, boolean acknowledged) {
-        if (!loaded.test(cell.pos())) return Verdict.PENDING;
+    public Outcome observe(Predicate<BlockPos> loaded, Function<BlockPos, BlockState> states, boolean acknowledged) {
+        if (!loaded.test(cell.pos())) return Outcome.PENDING;
         BlockState old = before.get(cell.pos());
         BlockState live = states.apply(cell.pos());
         List<PlacementPrediction.GeneratedCell> effects = effectsOf(live);
-        if (effects.stream().anyMatch(effect -> !loaded.test(effect.pos()))) return Verdict.PENDING;
+        if (effects.stream().anyMatch(effect -> !loaded.test(effect.pos()))) return Outcome.PENDING;
         boolean unchanged = live.equals(old);
         boolean complete = PlacementPrediction.complete(cell, live) || PlacementPrediction.isProgress(cell, old, live);
         if (!effects.isEmpty() && predicted != null) complete &= sameBlockAndHalf(live, predicted);
@@ -177,10 +177,10 @@ public final class PlacementConfirmation implements InteractionConfirmation {
             unchanged &= untouched;
             diverged |= !matches && !untouched;
         }
-        if (unchanged) return acknowledged ? Verdict.NOT_APPLIED : Verdict.PENDING;
-        if (complete) return Verdict.APPLIED;
+        if (unchanged) return acknowledged ? Outcome.NOT_APPLIED : Outcome.PENDING;
+        if (complete) return Outcome.APPLIED;
         // 门的上半可能晚一刻才同步：它还没变时继续等，不因为确认号到了就判错。
-        return diverged ? Verdict.DIVERGED : Verdict.PENDING;
+        return diverged ? Outcome.DIVERGED : Outcome.PENDING;
     }
 
     // 另一半该在哪、该是什么样：主格已经落成同一种方块时按它此刻的朝向与铰链推（床头跟着床脚朝向走），
@@ -193,15 +193,15 @@ public final class PlacementConfirmation implements InteractionConfirmation {
     }
 
     /** 加上耗材这一证据：方块变了但一件都没扣就继续等；扣了却说没生效也要等同一单，不换角度再点。 */
-    public Verdict withMaterial(Verdict world, int carriedNow) {
+    public Outcome withMaterial(Outcome world, int carriedNow) {
         if (materialBefore < 0) return world;
         int consumed = materialBefore - carriedNow;
-        if (world == Verdict.NOT_APPLIED && consumed > 0) return Verdict.PENDING;
-        if (world == Verdict.APPLIED && consumed == 0) return Verdict.PENDING;
+        if (world == Outcome.NOT_APPLIED && consumed > 0) return Outcome.PENDING;
+        if (world == Outcome.APPLIED && consumed == 0) return Outcome.PENDING;
         return world;
     }
 
-    private Verdict withMaterial(PlayerContext context, Verdict world) {
+    private Outcome withMaterial(PlayerContext context, Outcome world) {
         if (materialBefore < 0 || context.backpack() == null) return world;
         return withMaterial(world, carried(context.backpack(), itemId));
     }

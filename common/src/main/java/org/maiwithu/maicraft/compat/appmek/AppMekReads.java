@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public interface AppMekReads {
 
-    /** 未接入模组读写实现时的空实现：所有包装与读数为空，菜单判定为否。 */
+    /** 未接入模组读写实现时的空实现：所有包装与读数为空，菜单判断为否。 */
     AppMekReads NONE = new AppMekReads() {
         @Override public Optional<ItemStack> wrapChemical(String chemicalId, long amount) {
             return Optional.empty();
@@ -73,6 +73,6 @@ public interface AppMekReads {
     /** 免开窗读取便携化学品元件的电量、字节/种类容量与盘内化学品存量；不是便携化学品元件时为空。 */
     Optional<PortableChemicalCellSnapshot> readPortableChemicalCell(ItemStack stack);
 
-    /** 判定已打开的容器界面是否为应用机械便携化学品元件界面。 */
+    /** 判断已打开的容器界面是否为应用机械便携化学品元件界面。 */
     boolean isPortableChemicalCellMenu(AbstractContainerMenu menu);
 }

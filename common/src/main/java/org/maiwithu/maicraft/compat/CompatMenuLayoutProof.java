@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 
 /**
  * 联动模组交来的界面布局证明，登记表给它包的一层：模组停用后一律回答证明不了并写明原因，
- * 判定时碰到模组接口对不上也在这里收住——界面一格都不点，按不支持结束，不让它变成内部错误。
+ * 判断时碰到模组接口对不上也在这里收住——界面一格都不点，按不支持结束，不让它变成内部错误。
  */
 final class CompatMenuLayoutProof implements MenuLayoutProof {
 
@@ -38,7 +38,7 @@ final class CompatMenuLayoutProof implements MenuLayoutProof {
     }
 
     @Override public MenuLayout.Layout classify(MenuSlots slots, List<Integer> playerSlots, List<Integer> otherSlots) {
-        return DegradedAnswer.ask(module, () -> module.call("判定界面两侧", () -> proof.classify(slots, playerSlots, otherSlots)),
+        return DegradedAnswer.ask(module, () -> module.call("判断界面两侧", () -> proof.classify(slots, playerSlots, otherSlots)),
                 why -> new MenuLayout.Unsupported(why + "，这个界面一格都不点"));
     }
 }

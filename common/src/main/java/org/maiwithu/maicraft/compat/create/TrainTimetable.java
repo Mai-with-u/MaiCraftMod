@@ -154,7 +154,7 @@ final class TrainTimetable implements TrainScheduler {
             int before = count(player);
             current = services.interactions().useEntity(conductor,
                     context -> context.player() != null && count(context.player()) < before
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
             return ActionStatus.progressed();
         }
 
@@ -172,7 +172,7 @@ final class TrainTimetable implements TrainScheduler {
             int before = count(player);
             current = services.interactions().useEntity(conductor,
                     context -> context.player() != null && count(context.player()) > before
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
             return ActionStatus.progressed();
         }
 

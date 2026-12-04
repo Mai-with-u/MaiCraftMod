@@ -35,7 +35,7 @@ public final class ChatTask extends PhasedTask<ChatTask.Phase> {
     /** 屏幕上开着别的界面（残留容器界面、配方查看器等）时最多等半秒让位，仍占着就跳过打草稿直接发出。 */
     static final long OCCUPIED_SCREEN_WAIT_TICKS = 10L;
 
-    // 卡住判定是"多久没有真实进展"，不是"最多做多久"：等框最长 10 刻、等回显最长 100 刻，
+    // 卡住判断是"多久没有真实进展"，不是"最多做多久"：等框最长 10 刻、等回显最长 100 刻，
     // 打字每 2 刻就报一次进展，所以 120 刻没有进展才算卡住，轮得到等回显的自己收场。
     private static final long STUCK_AFTER_TICKS = CONFIRM_TICKS + 20L;
 

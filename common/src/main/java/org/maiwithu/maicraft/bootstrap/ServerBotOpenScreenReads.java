@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 /**
  * 纯服务端角色的当前界面只读的读取接口：直接读 {@link ServerPlayer#containerMenu} 与光标物品，零客户端界面依赖。
  * 常规背包且光标为空时返回空（{@code observe(what="menu")} 报 {@code open=false}），
- * 打开外部容器菜单时按联动登记的 {@link MenuLayouts} 判定两侧并汇总容器侧槽位内容。
+ * 打开外部容器菜单时按联动登记的 {@link MenuLayouts} 判断两侧并汇总容器侧槽位内容。
  */
 final class ServerBotOpenScreenReads implements ReadsOpenScreen {
 

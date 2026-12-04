@@ -53,9 +53,9 @@ class ExpirySceneWordingTest {
         List<String> texts = new ArrayList<>();
         for (InteractionHand hand : InteractionHand.values()) texts.add(UseOnTrace.handName(hand));
         for (Direction face : Direction.values()) texts.add(UseOnTrace.faceName(face) + "面");
-        for (InteractionResult result : InteractionResult.values()) texts.add(UseOnTrace.nativeVerdict(result));
+        for (InteractionResult result : InteractionResult.values()) texts.add(UseOnTrace.nativeAnswer(result));
         RawTextLeaks.assertNoneIn(texts);
-        assertEquals("拒绝了这一下", UseOnTrace.nativeVerdict(InteractionResult.FAIL));
-        assertEquals("接受了这一下", UseOnTrace.nativeVerdict(InteractionResult.CONSUME));
+        assertEquals("拒绝了这一下", UseOnTrace.nativeAnswer(InteractionResult.FAIL));
+        assertEquals("接受了这一下", UseOnTrace.nativeAnswer(InteractionResult.CONSUME));
     }
 }

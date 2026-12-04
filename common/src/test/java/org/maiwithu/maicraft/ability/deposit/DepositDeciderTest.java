@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** 存什么的判定：点名照存，不点名按随身要留的清单留。 */
+/** 存什么的判断：点名照存，不点名按随身要留的清单留。 */
 class DepositDeciderTest {
     private static final boolean NEVER_TAGGED = false;
     private static final ToIntFunction<String> NOTHING_KEPT = itemId -> 0;

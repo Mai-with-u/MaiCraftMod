@@ -69,7 +69,7 @@ public final class DesignSampling {
                 throw bad(leaf.name() + "：" + invalid.getMessage());
             }
             if (model.cutterLeaves.contains(leaf.name())) continue;
-            // 图元内部判定也逐面比，和空腔、涂装、切割一起计费，大空心模型的第一轮检查不能漏算。
+            // 图元内部判断也逐面比，和空腔、涂装、切割一起计费，大空心模型的第一轮检查不能漏算。
             var cutters = model.cutters(leaf);
             long cost = 1L + leaf.shape().faces().size() + paint.sampleCost();
             for (var cutter : cutters) cost += cutter.shape().faces().size();

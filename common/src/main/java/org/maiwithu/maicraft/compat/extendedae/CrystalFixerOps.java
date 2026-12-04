@@ -192,9 +192,9 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
                         .map(ExtendedAeReads.CrystalFixerView::fuelCount).orElse(0);
                 InteractionConfirmation added = ctx -> compat.crystalFixerAt(ctx.gameLevel(), at)
                         .map(v -> v.fuelCount() > fuelBefore
-                                ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING)
-                        .orElse(InteractionConfirmation.Verdict.PENDING);
+                                ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING)
+                        .orElse(InteractionConfirmation.Outcome.PENDING);
                 step = services.interactions().useBlock(at, added);
             }
             ActionStatus status = step.tick(tick);

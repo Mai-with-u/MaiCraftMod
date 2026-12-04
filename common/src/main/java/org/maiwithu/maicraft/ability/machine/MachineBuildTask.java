@@ -232,7 +232,7 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
                     input.permissions(), purpose()), construction()), childRecords());
             return Next.go(Phase.CONSTRUCT, later ? "装完安装段，再放压在上面的格" : "交施工引擎放普通格与流体");
         }
-        // 施工引擎在干活：它有真实进展（放下一格、挖掉一格）由动作报给整台机器，不被一分钟没进展的卡住判定掐掉。
+        // 施工引擎在干活：它有真实进展（放下一格、挖掉一格）由动作报给整台机器，不被一分钟没进展的卡住判断掐掉。
         if (runAction(context) instanceof ActionStatus.Running) {
             return Next.stay();
         }

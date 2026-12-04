@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 用东西手势的判定：手上是什么决定点哪、效果落在哪、怎样算生效。 */
+/** 用东西手势的判断：手上是什么决定点哪、效果落在哪、怎样算生效。 */
 class ItemUseAimTest {
     private final BlockPos target = new BlockPos(10, 64, 10);
     private final BlockPos feet = new BlockPos(12, 64, 12);

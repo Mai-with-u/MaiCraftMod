@@ -98,7 +98,7 @@ final class FixedWingFlight {
     /**
      * @param keys      操纵表里走无线红石打字机的角色 → 键码
      * @param throttles 操纵表里走油门拉杆的角色 → 拉杆地块格
-     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键或油门拉杆），用于舵面检测与可用性判定
+     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键或油门拉杆），用于舵面检测与可用性判断
      * @param forward   车头朝结构自己的哪根水平轴
      * @param start     接手这一刻的样本
      * @param cruise    巡航高度（船底的世界 y）
@@ -114,7 +114,7 @@ final class FixedWingFlight {
      * @param keys      操纵表里走无线红石打字机的角色 → 键码
      * @param throttles 操纵表里走油门拉杆的角色 → 拉杆地块格
      * @param wheels    操纵表里走舵轮的角色 → 舵轮地块格与左右侧
-     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键、油门拉杆或舵轮），用于舵面检测与可用性判定
+     * @param roles     操纵表里的全部角色 → 输入（无线红石打字机键、油门拉杆或舵轮），用于舵面检测与可用性判断
      */
     FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles,
             Map<String, SteeringWheelOutputs.Binding> wheels, Map<String, String> roles,
@@ -128,7 +128,7 @@ final class FixedWingFlight {
      * @param throttles   操纵表里走油门拉杆的角色 → 拉杆地块格
      * @param wheels      操纵表里走舵轮的角色 → 舵轮地块格与左右侧
      * @param controllers 操纵表里走讲台遥控器或手持遥控器的角色 → 绑定
-     * @param roles       操纵表里的全部角色 → 输入，用于舵面检测与可用性判定
+     * @param roles       操纵表里的全部角色 → 输入，用于舵面检测与可用性判断
      */
     FixedWingFlight(Map<String, Integer> keys, Map<String, BlockPos> throttles,
             Map<String, SteeringWheelOutputs.Binding> wheels, Map<String, ControllerControls.Binding> controllers,

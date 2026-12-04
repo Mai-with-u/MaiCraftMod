@@ -84,7 +84,7 @@ public final class LiveSpotReads implements ReadsSpot {
         if (level == null || !level.isLoaded(pos)) {
             return false;
         }
-        // 复用全仓统一的功能方块判定，覆盖营火、箱子、木桶、熔炉、厨锅与各类带方块实体的模组加工台，不另造重复名单。
+        // 复用全仓统一的功能方块判断，覆盖营火、箱子、木桶、熔炉、厨锅与各类带方块实体的模组加工台，不另造重复名单。
         return FunctionalBlocks.functional(level.getBlockState(pos));
     }
 

@@ -34,7 +34,7 @@ public final class ReleaseWindow {
     }
 
     /** 结论带上这一刻的射线命中：放的时候交给提交那一下，对不准时它说明点到了哪里。 */
-    public record Verdict(Step step, BlockHitResult hit) {}
+    public record Decision(Step step, BlockHitResult hit) {}
 
     private ReleaseWindow() {}
 
@@ -55,19 +55,19 @@ public final class ReleaseWindow {
      * 这一刻放不放：能活、东西在手上、方块类按住了潜行、落点还放得下，才看射线；
      * 射线正点在要点的那一格那一面就放，够得着却点偏算对不准，还够不着就再等一刻。
      */
-    public static Verdict judge(LandingScene scene, LandingPlan plan, boolean itemReady,
+    public static Decision judge(LandingScene scene, LandingPlan plan, boolean itemReady,
                                 Predicate<BlockPos> protectedCell) {
-        if (!survivesHay(scene, plan)) return new Verdict(Step.SURVIVAL_REFUSED, null);
-        if (!itemReady) return new Verdict(Step.ITEM_NOT_IN_HAND, null);
-        if (plan.aid() != LandingAid.WATER && !scene.sneaking()) return new Verdict(Step.WAIT_FOR_SNEAK, null);
+        if (!survivesHay(scene, plan)) return new Decision(Step.SURVIVAL_REFUSED, null);
+        if (!itemReady) return new Decision(Step.ITEM_NOT_IN_HAND, null);
+        if (plan.aid() != LandingAid.WATER && !scene.sneaking()) return new Decision(Step.WAIT_FOR_SNEAK, null);
         if (protectedCell.test(plan.cell()) || !scene.canPlaceAid(plan.aid(), plan.cell())) {
-            return new Verdict(Step.CELL_LOST, null);
+            return new Decision(Step.CELL_LOST, null);
         }
         BlockHitResult hit = scene.sightHit();
-        if (plan.aid() == LandingAid.WATER) return new Verdict(Step.RELEASE, hit);
+        if (plan.aid() == LandingAid.WATER) return new Decision(Step.RELEASE, hit);
         boolean onTarget = hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(plan.clicked())
                 && hit.getDirection() == plan.face();
-        if (onTarget) return new Verdict(Step.RELEASE, hit);
-        return new Verdict(inReach(scene, plan) ? Step.MISALIGNED : Step.OUT_OF_REACH, hit);
+        if (onTarget) return new Decision(Step.RELEASE, hit);
+        return new Decision(inReach(scene, plan) ? Step.MISALIGNED : Step.OUT_OF_REACH, hit);
     }
 }

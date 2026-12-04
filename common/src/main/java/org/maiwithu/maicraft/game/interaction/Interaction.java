@@ -228,8 +228,8 @@ public final class Interaction {
                     InteractionConfirmation.heldItemChanged(hand, before),
                     InteractionConfirmation.menuChanged(beforeMenu),
                     c -> c.usingItem()
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING);
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING);
             PendingInteraction submitted = sender.useItem(
                     context, hand, confirmation, timing.hold
                             ? Math.max(CONFIRM_TIMEOUT_TICKS, (int) Math.min(1200L,
@@ -325,7 +325,7 @@ public final class Interaction {
             if (plants.clear(context, aimed)) return attackWait("先砍掉挡在前面的草叶");
             String blocked = MeleeAim.aimBlockedBy(aimed, player.getEyePosition().distanceTo(aimPoint));
             // 镜头到位了准星还落不到它身上（它站在柱顶、台沿上被台面挡着，或离得差一点）：等几刻给镜头收尾，
-            // 还不行就按打不到收场交回去，让走位换个方位或记成够不着——不在这儿无限等，等到任务的停滞判定来收。
+            // 还不行就按打不到收场交回去，让走位换个方位或记成够不着——不在这儿无限等，等到任务的停滞判断来收。
             if (++aimBlockedTicks >= AIM_BLOCKED_GIVE_UP_TICKS) {
                 failReason = "够得着却打不到：" + blocked;
                 hardFail = true;

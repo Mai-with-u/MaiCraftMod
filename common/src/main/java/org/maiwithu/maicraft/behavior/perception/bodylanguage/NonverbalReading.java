@@ -46,7 +46,7 @@ final class NonverbalReading {
     static final double TOSS_TOWARD_MIN_COS = 0.5;
     /** 朝角色扔时若物品有明显水平初速，初速方向与指向角色方向的最小点积，过滤背向弹出后撞墙回弹的垃圾。 */
     static final double TOSS_VELOCITY_MIN_COS = 0.25;
-    /** 起抛时双方几乎重合（格），水平方向不稳定，按贴身落点判定。 */
+    /** 起抛时双方几乎重合（格），水平方向不稳定，按贴身落点判断。 */
     static final double TOSS_OVERLAP_BLOCKS = 0.35;
     /** 垂直低头往自己脚下丢时，仅在双方极贴近且落到脚边才视为递给角色，防止旁边低头丢垃圾被误判赠礼。 */
     static final double TOSS_DOWNWARD_CLOSE_BLOCKS = 0.8;

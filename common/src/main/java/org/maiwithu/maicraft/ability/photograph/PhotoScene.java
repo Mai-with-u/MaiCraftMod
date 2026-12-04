@@ -100,7 +100,7 @@ interface PhotoScene {
     /** 还原切视角前记下的原视角。 */
     void restorePerspective();
 
-    /** 当前单调时钟（纳秒），供取帧冷却判定使用。 */
+    /** 当前单调时钟（纳秒），供取帧冷却判断使用。 */
     long nowNanos();
 
     /** 向渲染层提交一帧取图请求。 */

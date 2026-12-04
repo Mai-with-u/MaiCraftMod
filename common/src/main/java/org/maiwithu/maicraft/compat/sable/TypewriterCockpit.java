@@ -262,7 +262,7 @@ final class TypewriterCockpit {
         }
         current = new StructureBlockUse(compat, structureId, station.seat(),
                 context -> context.localPlayer() != null && context.localPlayer().isPassenger()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING,
                 "座位", SIT_TICKS);
         return ActionStatus.progressed();
     }
@@ -282,8 +282,8 @@ final class TypewriterCockpit {
             return ActionStatus.progressed();
         }
         current = new StructureBlockUse(compat, structureId, station.typewriter(),
-                context -> lit(context.level()) ? InteractionConfirmation.Verdict.APPLIED
-                        : InteractionConfirmation.Verdict.PENDING, "无线红石打字机", CONNECT_TICKS);
+                context -> lit(context.level()) ? InteractionConfirmation.Outcome.APPLIED
+                        : InteractionConfirmation.Outcome.PENDING, "无线红石打字机", CONNECT_TICKS);
         return ActionStatus.progressed();
     }
 
@@ -317,7 +317,7 @@ final class TypewriterCockpit {
         current = new StructureBlockUse(compat, structureId, activeLectern,
                 context -> context.localPlayer() != null
                         && compat.lecternUsedBy(context.level(), structureId, activeLectern, context.localPlayer())
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING,
                 "讲台遥控器", CONNECT_TICKS);
         return ActionStatus.progressed();
     }

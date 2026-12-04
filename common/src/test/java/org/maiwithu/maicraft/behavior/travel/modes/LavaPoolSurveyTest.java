@@ -45,9 +45,9 @@ class LavaPoolSurveyTest {
     @Test
     void straightShoreIsAcceptedWithNothingToFill() {
         Map<BlockPos, BlockState> world = CastingFakes.straightShore(LAYOUT, 2);
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Ok, verdict.toString());
-        LavaPoolSurvey.Candidate candidate = ((LavaPoolSurvey.Verdict.Ok) verdict).candidate();
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Ok, finding.toString());
+        LavaPoolSurvey.Candidate candidate = ((LavaPoolSurvey.Finding.Ok) finding).candidate();
         assertTrue(candidate.bankFill().isEmpty(), "直岸不用填");
         assertTrue(candidate.standable(), "岸上站得住");
         assertTrue(candidate.remainingSources() >= PortalCastingLayout.MIN_REMAINING_SOURCES);
@@ -59,9 +59,9 @@ class LavaPoolSurveyTest {
         // 岸是弯的：站台右后角两格还是岩浆，要填掉；填掉的源格不算余量。
         List<BlockPos> bay = List.of(LAYOUT.cell(3, 0, 1), LAYOUT.cell(3, 0, 2));
         for (BlockPos at : bay) world.put(at, Blocks.LAVA.defaultBlockState());
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Ok, verdict.toString());
-        LavaPoolSurvey.Candidate candidate = ((LavaPoolSurvey.Verdict.Ok) verdict).candidate();
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Ok, finding.toString());
+        LavaPoolSurvey.Candidate candidate = ((LavaPoolSurvey.Finding.Ok) finding).candidate();
         assertEquals(new HashSet<>(bay), new HashSet<>(candidate.bankFill()));
         int enough = PortalCastingLayout.MIN_REMAINING_SOURCES;
         assertEquals(enough, LavaPoolSurvey.connectedSources(LAYOUT, readOf(world), Set.copyOf(bay), enough));
@@ -78,18 +78,18 @@ class LavaPoolSurveyTest {
                 if (!keep) world.put(at, Blocks.STONE.defaultBlockState());
             }
         }
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Rejected rejected
-                && rejected.why() == LavaPoolSurvey.Rejection.RESERVE_SHORT, verdict.toString());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Rejected rejected
+                && rejected.why() == LavaPoolSurvey.Rejection.RESERVE_SHORT, finding.toString());
     }
 
     @Test
     void unloadedCellInTemplateIsNotTakenAsNoPool() {
         Map<BlockPos, BlockState> world = CastingFakes.straightShore(LAYOUT, 2);
         world.remove(LAYOUT.cell(2, 2, 1));
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Rejected rejected
-                && rejected.why() == LavaPoolSurvey.Rejection.UNLOADED, verdict.toString());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Rejected rejected
+                && rejected.why() == LavaPoolSurvey.Rejection.UNLOADED, finding.toString());
         LavaPoolSurvey.Report report = LavaPoolSurvey.survey(List.of(LAYOUT.origin()), readOf(world), at -> true,
                 LAYOUT.cell(0, 1, 2));
         assertTrue(report.describe().contains("没加载"), report.describe());
@@ -99,9 +99,9 @@ class LavaPoolSurveyTest {
     void protectedCellRejectsTheTemplate() {
         Map<BlockPos, BlockState> world = CastingFakes.straightShore(LAYOUT, 2);
         BlockPos chest = LAYOUT.cell(1, 0, 3);
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> !at.equals(chest), LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Rejected rejected
-                && rejected.why() == LavaPoolSurvey.Rejection.PROTECTED, verdict.toString());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> !at.equals(chest), LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Rejected rejected
+                && rejected.why() == LavaPoolSurvey.Rejection.PROTECTED, finding.toString());
     }
 
     @Test
@@ -128,8 +128,8 @@ class LavaPoolSurveyTest {
         // 上次浇了一半：两侧底脚与底行已是黑曜石，门内两格的岩浆被水替掉、水又收走了。
         for (BlockPos at : LAYOUT.startFrameCells()) world.put(at, Blocks.OBSIDIAN.defaultBlockState());
         for (BlockPos at : LAYOUT.startInterior()) world.put(at, Blocks.AIR.defaultBlockState());
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Ok, verdict.toString());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(world), at -> true, LAYOUT.cell(0, 1, 2));
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Ok, finding.toString());
         Optional<LavaPoolSurvey.Candidate> fitting = LavaPoolSurvey.fitting(LAYOUT.frame(), readOf(world), at -> true,
                 LAYOUT.cell(0, 1, 2));
         assertTrue(fitting.isPresent(), "残缺框认回同一套模板");

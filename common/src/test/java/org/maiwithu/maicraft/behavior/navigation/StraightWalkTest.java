@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** 直线行走登高起跳判定测试：覆盖斜停或宽边载具距目标 1.8 格处被边缘挡住时的起跳时机。 */
+/** 直线行走登高起跳判断测试：覆盖斜停或宽边载具距目标 1.8 格处被边缘挡住时的起跳时机。 */
 class StraightWalkTest {
 
     @Test

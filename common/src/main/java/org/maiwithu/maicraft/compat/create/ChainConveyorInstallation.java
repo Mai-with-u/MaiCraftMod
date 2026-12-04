@@ -148,10 +148,10 @@ final class ChainConveyorInstallation implements CreateInstallation {
         OverlayMessages overlay = new OverlayMessages();
         OverlayMessages.Shown before = overlay.shown();
         return new InteractionConfirmation() {
-            @Override public Verdict observe(PlayerContext context) {
+            @Override public Outcome observe(PlayerContext context) {
                 OverlayMessages.Shown now = overlay.shown();
                 return now != null && now.text().equals(cleared) && now.newerThan(before)
-                        ? Verdict.APPLIED : Verdict.PENDING;
+                        ? Outcome.APPLIED : Outcome.PENDING;
             }
 
             @Override public int stableTicksRequired() {
@@ -186,7 +186,7 @@ final class ChainConveyorInstallation implements CreateInstallation {
     // 第一下只在客户端记下起点，没有看得见的痕迹：游戏接下这一下右键就算点上，等第二下见分晓。
     private Action clickFirst(BlockPos from, Permissions permissions) {
         return new HandThenClick(services, "用锁链点第一台链条输送机", from, new AABB(from), permissions,
-                this::chainToHand, () -> context -> InteractionConfirmation.Verdict.APPLIED);
+                this::chainToHand, () -> context -> InteractionConfirmation.Outcome.APPLIED);
     }
 
     // 第二下：两台上都出现这条连接才算装上；没出现（起点没记上、锁链不够、Create 不认）如实交回。
@@ -195,7 +195,7 @@ final class ChainConveyorInstallation implements CreateInstallation {
         return new HandThenClick(services, "用锁链点第二台链条输送机", to, new AABB(to), permissions,
                 this::chainToHand,
                 () -> context -> installed(context.gameLevel(), installation)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     // 一台链条输送机此刻记着的连接（相对位置）；读不到当作没有。

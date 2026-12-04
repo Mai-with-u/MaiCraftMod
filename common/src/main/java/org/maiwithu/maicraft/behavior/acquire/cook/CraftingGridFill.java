@@ -173,13 +173,13 @@ final class CraftingGridFill {
     private static MenuConfirmation confirmation(PlayerContext player, Click click) {
         return switch (click.expect()) {
             case CURSOR_FILLED -> (who, sent) -> who.player().containerMenu.getCarried().isEmpty()
-                    ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
+                    ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.APPLIED;
             case CURSOR_EMPTIED -> (who, sent) -> who.player().containerMenu.getCarried().isEmpty()
-                    ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                    ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
             case SLOT_GREW -> {
                 int before = player.player().containerMenu.getSlot(click.slot()).getItem().getCount();
                 yield (who, sent) -> who.player().containerMenu.getSlot(click.slot()).getItem().getCount() > before
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
             }
         };
     }

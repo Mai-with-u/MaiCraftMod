@@ -391,8 +391,8 @@ public final class LandingRescue implements CatchesFall {
     // 射线点没点对，这些读现场的判断由出手窗口一次给结论，这里只按结论推进与计数。
     private void trySubmit(PlayerContext context, Player player) {
         if (plan.existing() || submitted || player.onGround() || !context.canInteractThisTick()) return;
-        var verdict = ReleaseWindow.judge(LandingScene.of(context), plan, item != null && item.ready(), protectedCell);
-        switch (verdict.step()) {
+        var decision = ReleaseWindow.judge(LandingScene.of(context), plan, item != null && item.ready(), protectedCell);
+        switch (decision.step()) {
             case SURVIVAL_REFUSED -> fail("掉得太高，落在干草上也会摔死");
             case ITEM_NOT_IN_HAND -> fail(name(plan.aid()) + "没能在出手前拿到手上");
             case CELL_LOST -> fail("掉的途中落点变了，放不下" + name(plan.aid()) + "，不再放");
@@ -400,7 +400,7 @@ public final class LandingRescue implements CatchesFall {
             case MISALIGNED -> {
                 if (++mismatchTicks >= MISMATCH_TICKS_BEFORE_NEXT) switchToNext(context);
             }
-            case RELEASE -> released(context, player, verdict.hit());
+            case RELEASE -> released(context, player, decision.hit());
         }
     }
 
@@ -432,7 +432,7 @@ public final class LandingRescue implements CatchesFall {
                     ? self.getItemInHand(hand).is(Items.BUCKET)
                     : !self.getItemInHand(hand).is(target.aid().item()) || self.getItemInHand(hand).getCount() < count);
             return target.aid().cushions(c.gameLevel().getBlockState(target.cell())) && consumed
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         };
         try {
             PendingInteraction placed = placement.submit(context, c -> plan.aid() == LandingAid.WATER

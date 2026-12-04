@@ -108,7 +108,7 @@ class DesignShapeTest {
         assertFalse(shape("cube").contains(new Vec3(Double.NaN, 0, 0)), "非有限检测点不能算在建筑内");
         var thin = DesignShape.create("wedge", new JsonObject(), new Vec3(1e-5, 1e5, 2));
         topology(thin, 6, 5, 9);
-        assertTrue(!thin.contains(new Vec3(1e-5, 0, 0)) && thin.contains(new Vec3(-2e-6, 0, 0)), "细长图元的法线和内部判定不能沿用未缩放距离");
+        assertTrue(!thin.contains(new Vec3(1e-5, 0, 0)) && thin.contains(new Vec3(-2e-6, 0, 0)), "细长图元的法线和内部判断不能沿用未缩放距离");
     }
 
     private static void topology(DesignShape shape, int vertices, int faces, int edges) {

@@ -164,18 +164,18 @@ public final class InWorldBlockTransform implements Action {
         BlockPos frozen = cell.immutable();
         return context -> {
             if (context.gameLevel() == null || !context.gameLevel().isLoaded(frozen)) {
-                return InteractionConfirmation.Verdict.PENDING;
+                return InteractionConfirmation.Outcome.PENDING;
             }
             BlockState now = context.gameLevel().getBlockState(frozen);
             if (intoAir) {
                 return now.isAir()
-                        ? InteractionConfirmation.Verdict.APPLIED
-                        : InteractionConfirmation.Verdict.PENDING;
+                        ? InteractionConfirmation.Outcome.APPLIED
+                        : InteractionConfirmation.Outcome.PENDING;
             }
             String blockId = BuiltInRegistries.BLOCK.getKey(now.getBlock()).toString();
             return blockId.equals(resultBlockId)
-                    ? InteractionConfirmation.Verdict.APPLIED
-                    : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED
+                    : InteractionConfirmation.Outcome.PENDING;
         };
     }
 

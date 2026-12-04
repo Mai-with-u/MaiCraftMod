@@ -21,7 +21,7 @@ public final class NightfallNeed implements SurvivalNeed {
 
     /** 夜晚的处境：能不能睡、身在何处、评估结论与自己的血甲。 */
     public record Facts(boolean sleepTime, boolean inShelter,
-                        ThreatAssessment.Verdict verdict, double health, int armorPoints) {}
+                        ThreatAssessment.Decision decision, double health, int armorPoints) {}
 
     /**
      * 夜晚的分流，纯函数：要插什么返回急迫程度，接着干活返回 null。
@@ -42,7 +42,7 @@ public final class NightfallNeed implements SurvivalNeed {
             // 地下矿道、屋里、照明充足：怪物进不来，接着干。
             return null;
         }
-        if (facts.verdict() == ThreatAssessment.Verdict.OUTMATCHED && goesToBed) {
+        if (facts.decision() == ThreatAssessment.Decision.OUTMATCHED && goesToBed) {
             // 露天、打不过、今晚又没床：不再原地熬到天亮，去备一张床来睡（跑路做床）；被打时自卫照插，撤离由战斗引擎做。
             return Urgency.SOON;
         }

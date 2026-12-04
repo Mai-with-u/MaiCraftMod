@@ -235,18 +235,18 @@ public final class BoatRescue implements CatchesFall {
     }
 
     // 落点附近恰好新出现一条普通船就是它；同时冒出两条说不清是哪条，按对不上收场。
-    private InteractionConfirmation.Verdict observePlacement(PlayerContext context) {
+    private InteractionConfirmation.Outcome observePlacement(PlayerContext context) {
         List<UUID> fresh = new ArrayList<>();
         for (Boat boat : context.gameLevel().getEntitiesOfClass(Boat.class, BoatSpace.boatBox(plan.spawn()).inflate(0.5))) {
             if (boat.getType() == EntityType.BOAT && !boatsBefore.contains(boat.getUUID())) fresh.add(boat.getUUID());
         }
         if (fresh.size() != 1) {
-            return fresh.size() > 1 ? InteractionConfirmation.Verdict.DIVERGED : InteractionConfirmation.Verdict.PENDING;
+            return fresh.size() > 1 ? InteractionConfirmation.Outcome.DIVERGED : InteractionConfirmation.Outcome.PENDING;
         }
         boatId = fresh.getFirst();
         Player player = context.player();
         owned |= player.getAbilities().instabuild || count(player) < itemsBefore;
-        return InteractionConfirmation.Verdict.APPLIED;
+        return InteractionConfirmation.Outcome.APPLIED;
     }
 
     // 上船：船还在、停稳、没人坐；伸手够得着、准星正对着它、没按着潜行，才右键它；以真坐在这条船里为准。
@@ -274,7 +274,7 @@ public final class BoatRescue implements CatchesFall {
         PendingInteraction submitted = submission.submit(context, c -> c.interactionSender().interact(c, boat,
                 item == null ? InteractionHand.MAIN_HAND : item.hand(),
                 InteractionConfirmation.serverObservedEntity(live -> target.equals(vehicleId(live.player()))
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING),
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING),
                 CONFIRM_TIMEOUT_TICKS));
         // 提交入口这一刻不收：下一刻原样再点，人还没坐上去就还有机会。
         if (submitted == null) return;

@@ -100,7 +100,7 @@ final class MeCables {
         return services.sneak().sneaking(new HandThenClick(services, "接线缆到 " + cell.toShortString(), from.get(),
                 face, permissions, () -> holding(cable) ? Optional.empty() : services.toMainhand().moveToMainhand(cable),
                 () -> context -> compat.gridCell(context.gameLevel(), cell).flatMap(Ae2Grid.GridCell::cableItem).isPresent()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
     }
 
     // 第一格挨着的、能点的那一格：先找 ME 设备（来源那一头），没有就找任意实心方块。
@@ -150,8 +150,8 @@ final class MeCables {
                         () -> holding(part.itemId()) ? Optional.empty()
                                 : services.toMainhand().moveToMainhand(part.itemId()),
                         () -> context -> mounted(context.gameLevel(), part)
-                                ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING)))));
+                                ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING)))));
     }
 
     private boolean holding(String itemId) {

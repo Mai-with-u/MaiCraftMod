@@ -84,7 +84,7 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     /**
-     * 带脱困上下文的禁挖判定。{@code escape} 非空且生效时，只放行一类例外：
+     * 带脱困上下文的禁挖判断。{@code escape} 非空且生效时，只放行一类例外：
      * 破坏开口比脱困基准身体位置更远离岩浆危险源——起点已在致死邻域内时，
      * 常规的「邻格有岩浆禁挖」会把所有出逃路线全数拒绝；其余规则原样不变。
      */
@@ -187,7 +187,7 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     /**
-     * 按方块状态判定是否可穿行的纯函数重载：把配置避开名单显式传入，便于离线回归测试直接验证
+     * 按方块状态判断是否可穿行的纯函数重载：把配置避开名单显式传入，便于离线回归测试直接验证
      * 梯子/藤蔓/脚手架/含水梯子等方块分类规则而不依赖完整 Minecraft 客户端启动。
      */
     static Ternary canWalkThroughBlockState(BlockState state, Collection<Block> blocksToAvoid) {
@@ -488,7 +488,7 @@ public interface MovementHelper extends ActionCosts, Helper {
                 Baritone.settings().allowWalkOnBottomSlab.value);
     }
 
-    /** 按方块状态判定是否可站立/攀爬支撑的纯函数重载，将配置开关显式传入以便离线测试。 */
+    /** 按方块状态判断是否可站立/攀爬支撑的纯函数重载，将配置开关显式传入以便离线测试。 */
     static Ternary canWalkOnBlockState(BlockState state, boolean allowWalkOnMagmaBlocks,
                                        boolean allowVines, boolean assumeWalkOnLava,
                                        boolean allowWalkOnBottomSlab) {

@@ -29,14 +29,14 @@ final class BlockUseConfirmation implements InteractionConfirmation {
     }
 
     // 发包后必须等对应编号被服务器确认并完成本地校正，再让里面的检查比较目标方块。
-    @Override public Verdict observe(PlayerContext context) {
+    @Override public Outcome observe(PlayerContext context) {
         if (!submitted || acknowledgements.maicraft$acknowledgedBlockSequence() < sequence
-                && sequence != beforeSequence) return Verdict.PENDING;
-        Verdict verdict = evidence.observeAcknowledged(context);
+                && sequence != beforeSequence) return Outcome.PENDING;
+        Outcome outcome = evidence.observeAcknowledged(context);
         // 没产生新编号时，现场没变可以证明本次没生效；若反而看到成功变化，不能把它归给一个没发出的操作。
-        if (sequence == beforeSequence && verdict != Verdict.NOT_APPLIED && verdict != Verdict.PENDING)
-            return Verdict.DIVERGED;
-        return verdict;
+        if (sequence == beforeSequence && outcome != Outcome.NOT_APPLIED && outcome != Outcome.PENDING)
+            return Outcome.DIVERGED;
+        return outcome;
     }
 
     @Override public int stableTicksRequired() { return 1; }

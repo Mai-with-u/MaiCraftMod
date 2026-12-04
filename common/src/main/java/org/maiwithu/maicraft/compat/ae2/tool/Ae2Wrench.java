@@ -208,15 +208,15 @@ public final class Ae2Wrench implements DismantleTool {
                 Ae2ToolReads.TargetKind kind, Direction side) {
             InteractionConfirmation air = InteractionConfirmation.blockBecomesAir(pos, before);
             return ctx -> {
-                if (air.observe(ctx) == InteractionConfirmation.Verdict.APPLIED) {
-                    return InteractionConfirmation.Verdict.APPLIED;
+                if (air.observe(ctx) == InteractionConfirmation.Outcome.APPLIED) {
+                    return InteractionConfirmation.Outcome.APPLIED;
                 }
                 if (ctx.gameLevel() == null || !ctx.gameLevel().isLoaded(pos)) {
-                    return InteractionConfirmation.Verdict.PENDING;
+                    return InteractionConfirmation.Outcome.PENDING;
                 }
                 boolean stillThere = compat.call("核对线缆格目标还在不在",
                         () -> reads.cableTargetPresent(ctx.gameLevel(), pos, kind, side));
-                return stillThere ? InteractionConfirmation.Verdict.PENDING : InteractionConfirmation.Verdict.APPLIED;
+                return stillThere ? InteractionConfirmation.Outcome.PENDING : InteractionConfirmation.Outcome.APPLIED;
             };
         }
 

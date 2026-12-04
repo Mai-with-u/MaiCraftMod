@@ -60,7 +60,7 @@ public final class EnderEyeSearch implements Action {
     private EyeFlight latest;
     /** 走过头过：要塞已经夹在走过的路上，之后每段收短。 */
     private boolean overshot;
-    private EyeBearings.Verdict.Found found;
+    private EyeBearings.Decision.Found found;
     private int targetX;
     private int targetZ;
     private int thrown;
@@ -152,15 +152,15 @@ public final class EnderEyeSearch implements Action {
             shattered++;
             records.change(Change.of(Change.Kind.ITEM_CONSUMED, ENDER_EYE, 1));
         }
-        EyeBearings.Verdict verdict = EyeBearings.judge(earlier, flight, overshot);
-        records.attempt("扔第 " + thrown + " 只末影之眼", describe(flight, verdict));
+        EyeBearings.Decision decision = EyeBearings.judge(earlier, flight, overshot);
+        records.attempt("扔第 " + thrown + " 只末影之眼", describe(flight, decision));
         latest = flight;
-        return switch (verdict) {
-            case EyeBearings.Verdict.Found hit -> {
+        return switch (decision) {
+            case EyeBearings.Decision.Found hit -> {
                 found = hit;
                 yield fetchThen(flight, Stage.FINISHED);
             }
-            case EyeBearings.Verdict.Walk leg -> {
+            case EyeBearings.Decision.Walk leg -> {
                 earlier = flight;
                 overshot = leg.overshot();
                 if (thrown >= MAX_THROWS) yield giveUp(flight);
@@ -168,7 +168,7 @@ public final class EnderEyeSearch implements Action {
                 targetZ = (int) Math.floor(flight.fromZ() + leg.dz() * leg.leg());
                 yield fetchThen(flight, Stage.WALK);
             }
-            case EyeBearings.Verdict.Unreadable unreadable ->
+            case EyeBearings.Decision.Unreadable unreadable ->
                     thrown >= MAX_THROWS ? giveUp(flight) : fetchThen(flight, Stage.THROW);
         };
     }
@@ -273,17 +273,17 @@ public final class EnderEyeSearch implements Action {
     }
 
     // 一扔的经过写成一句：往哪飞、落下还是碎了、这一扔说明了什么。
-    private static String describe(EyeFlight flight, EyeBearings.Verdict verdict) {
+    private static String describe(EyeFlight flight, EyeBearings.Decision decision) {
         String where = EyeBearings.dives(flight) ? "往地下钻" : "往" + EyeBearings.compassOf(flight) + "飞";
         String end = switch (flight.landing()) {
             case DROPPED -> "落下了";
             case SHATTERED -> "碎了";
             case LOST_SIGHT -> "没看到它落在哪";
         };
-        String then = switch (verdict) {
-            case EyeBearings.Verdict.Found hit -> hit.how();
-            case EyeBearings.Verdict.Walk leg -> "接着往那边走 " + leg.leg() + " 格";
-            case EyeBearings.Verdict.Unreadable unreadable -> "看不出方向，原地再扔";
+        String then = switch (decision) {
+            case EyeBearings.Decision.Found hit -> hit.how();
+            case EyeBearings.Decision.Walk leg -> "接着往那边走 " + leg.leg() + " 格";
+            case EyeBearings.Decision.Unreadable unreadable -> "看不出方向，原地再扔";
         };
         return where + "，" + end + "；" + then;
     }

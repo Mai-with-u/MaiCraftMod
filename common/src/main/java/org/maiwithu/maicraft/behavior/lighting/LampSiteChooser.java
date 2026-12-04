@@ -55,7 +55,7 @@ public final class LampSiteChooser {
     public record Selection(List<LampSite> chosen, Set<BlockPos> uncovered, Set<BlockPos> onlyProtected) {}
 
     /** 资格闸的结论：放得了；因保护放不了；因为别的原因放不了。 */
-    private enum Verdict { QUALIFIED, PROTECTED, OTHER }
+    private enum Finding { QUALIFIED, PROTECTED, OTHER }
 
     /** 一个候选灯位：位置、放成什么样子、能盖住的暗格。 */
     private record Candidate(BlockPos pos, BlockState state, Set<BlockPos> covers) {}
@@ -80,10 +80,10 @@ public final class LampSiteChooser {
             Trace trace = traces.computeIfAbsent(cell, ignored -> new Trace());
             for (BlockPos at : spotsAround(cell)) {
                 Form form = formOf(at, world);
-                Verdict verdict = verdictOf(at, form, world, sensitive, protectedAt, near);
+                Finding finding = findingOf(at, form, world, sensitive, protectedAt, near);
                 trace.generated++;
-                if (verdict == Verdict.PROTECTED) trace.protectedOnly++;
-                if (verdict != Verdict.QUALIFIED) continue;
+                if (finding == Finding.PROTECTED) trace.protectedOnly++;
+                if (finding != Finding.QUALIFIED) continue;
                 trace.qualified++;
                 Candidate candidate = candidates.computeIfAbsent(at,
                         ignored -> new Candidate(at, stateOf(at, form, lamp), new HashSet<>()));
@@ -171,16 +171,16 @@ public final class LampSiteChooser {
     }
 
     /** 资格闸：没加载、不是空气草丛、敏感面、受保护、窄道、卡住自己、两种形态都放不了，都过不去。 */
-    private static Verdict verdictOf(BlockPos at, Form form, LightingWorld world, Set<BlockPos> sensitive,
+    private static Finding findingOf(BlockPos at, Form form, LightingWorld world, Set<BlockPos> sensitive,
                                      Predicate<BlockPos> protectedAt, BlockPos near) {
-        if (!world.loaded(at) || !SampleRules.passable(world.state(at))) return Verdict.OTHER;
-        if (sensitive.contains(at) || SampleRules.sensitive(world.state(at))) return Verdict.OTHER;
-        if (protectedAt.test(at)) return Verdict.PROTECTED;
-        if (at.equals(near) || at.equals(near.above())) return Verdict.OTHER;
+        if (!world.loaded(at) || !SampleRules.passable(world.state(at))) return Finding.OTHER;
+        if (sensitive.contains(at) || SampleRules.sensitive(world.state(at))) return Finding.OTHER;
+        if (protectedAt.test(at)) return Finding.PROTECTED;
+        if (at.equals(near) || at.equals(near.above())) return Finding.OTHER;
         // 灯占的是整格的立式才谈挡路：贴墙火把没有碰撞，不挡窄道。
-        if (form.standing() && exitsAround(at, world) <= 2) return Verdict.OTHER;
-        if (!form.standing() && form.wallSide() == null) return Verdict.OTHER;
-        return Verdict.QUALIFIED;
+        if (form.standing() && exitsAround(at, world) <= 2) return Finding.OTHER;
+        if (!form.standing() && form.wallSide() == null) return Finding.OTHER;
+        return Finding.QUALIFIED;
     }
 
     /** 候选格里放成什么状态：有贴墙形态优先贴墙，否则立式；灯笼只有立式（不选悬挂态）。 */

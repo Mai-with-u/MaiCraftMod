@@ -107,10 +107,10 @@ class ReleaseWindowTest {
                 ReleaseWindow.judge(scene, water, false, pos -> false).step());
         // 水到了手上：窗口就开，射线交出去由放水那一步认真实落进哪格。
         scene.sightHit = hitOnTarget();
-        var verdict = ReleaseWindow.judge(scene, water, true, pos -> false);
-        assertEquals(ReleaseWindow.Step.RELEASE, verdict.step());
-        assertEquals(FEET.below(), verdict.hit().getBlockPos());
-        assertEquals(Direction.UP, verdict.hit().getDirection());
+        var decision = ReleaseWindow.judge(scene, water, true, pos -> false);
+        assertEquals(ReleaseWindow.Step.RELEASE, decision.step());
+        assertEquals(FEET.below(), decision.hit().getBlockPos());
+        assertEquals(Direction.UP, decision.hit().getDirection());
     }
 
     @Test
@@ -153,10 +153,10 @@ class ReleaseWindowTest {
     void exactFaceHitReleasesForBlockAids() {
         FakeScene scene = new FakeScene();
         scene.sightHit = hitOnTarget();
-        var verdict = ReleaseWindow.judge(scene, cobwebPlan(), true, pos -> false);
-        assertEquals(ReleaseWindow.Step.RELEASE, verdict.step());
-        assertEquals(FEET.below(), verdict.hit().getBlockPos());
-        assertEquals(Direction.UP, verdict.hit().getDirection());
+        var decision = ReleaseWindow.judge(scene, cobwebPlan(), true, pos -> false);
+        assertEquals(ReleaseWindow.Step.RELEASE, decision.step());
+        assertEquals(FEET.below(), decision.hit().getBlockPos());
+        assertEquals(Direction.UP, decision.hit().getDirection());
     }
 
     @Test

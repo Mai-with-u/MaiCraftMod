@@ -13,9 +13,9 @@ public final class OpenSky {
     private OpenSky() {}
 
     /** 露天判断的结论。 */
-    public sealed interface Verdict {
+    public sealed interface Decision {
         /** 露天：头顶这一列再没有遮挡物。 */
-        record Open() implements Verdict {}
+        record Open() implements Decision {}
 
         /**
          * 被埋：顶盖在脚下之上。
@@ -24,21 +24,21 @@ public final class OpenSky {
          * @param coverFluid 顶盖是液体（水、岩浆）：上掘会灌进来，跳过
          * @param coverSolid 顶盖是实体方块：许可动土就沿这一列竖直上掘
          */
-        record Buried(int coverY, boolean coverFluid, boolean coverSolid) implements Verdict {}
+        record Buried(int coverY, boolean coverFluid, boolean coverSolid) implements Decision {}
 
         /** 这列未加载：既不判露天也不判封闭，先走近加载再采样。 */
-        record Unloaded() implements Verdict {}
+        record Unloaded() implements Decision {}
     }
 
     /** 按脚下列的样本与脚的高度给结论。 */
-    public static Verdict judge(ColumnSample column, int feetY) {
+    public static Decision judge(ColumnSample column, int feetY) {
         if (!column.loaded()) {
-            return new Verdict.Unloaded();
+            return new Decision.Unloaded();
         }
         if (column.topY() >= feetY) {
-            return new Verdict.Buried(column.topY(), column.topFluid(), column.topBlocksMotion());
+            return new Decision.Buried(column.topY(), column.topFluid(), column.topBlocksMotion());
         }
         // 顶盖在脚下（含正好在脚底）：头顶这一列再没有遮挡，就是露天。
-        return new Verdict.Open();
+        return new Decision.Open();
     }
 }

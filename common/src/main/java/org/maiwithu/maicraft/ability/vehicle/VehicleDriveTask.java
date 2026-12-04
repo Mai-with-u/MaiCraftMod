@@ -146,12 +146,12 @@ final class VehicleDriveTask extends PhasedTask<VehicleDriveTask.Phase> {
                 rudders.add(tried.control());
                 continue;
             }
-            TestedRoles.Verdict verdict = TestedRoles.of(tried.effect(), kind, forward);
-            if (!verdict.forward().isEmpty()) {
-                forward = verdict.forward();
-                found = verdict.forward();
+            TestedRoles.Finding finding = TestedRoles.of(tried.effect(), kind, forward);
+            if (!finding.forward().isEmpty()) {
+                forward = finding.forward();
+                found = finding.forward();
             }
-            entries.add(new VehicleControls.Entry(tried.control(), verdict.role(), VehicleControls.TESTED, verdict.note()));
+            entries.add(new VehicleControls.Entry(tried.control(), finding.role(), VehicleControls.TESTED, finding.note()));
         }
         String still = rudders.isEmpty() ? "" : "。" + String.join("、", rudders)
                 + " 没记：固定翼的舵要有速度才起作用，停在地上试不出，照接线用 machine_configure 定 pitch_up、pitch_down、yaw_*、roll_*";

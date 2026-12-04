@@ -146,7 +146,7 @@ final class PlaceTorchTask extends PhasedTask<PlaceTorchTask.Phase> {
         if (result == null) {
             return Next.fail(Problem.of(Problem.Kind.INTERNAL_ERROR, "插火把的交互没有给出结论", null));
         }
-        switch (result.verdict()) {
+        switch (result.outcome()) {
             case APPLIED:
                 recordChange(new Change(Change.Kind.BLOCK_PLACED, TORCH_ID, 1,
                         "顺手插在 " + lamp.toShortString()));

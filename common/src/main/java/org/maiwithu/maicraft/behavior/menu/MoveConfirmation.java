@@ -27,7 +27,7 @@ import java.util.function.Predicate;
 public final class MoveConfirmation {
 
     /** 核对结论：结算了 / 还没到 / 对不上。 */
-    public enum Verdict { CONFIRMED, WAITING, DIVERGED }
+    public enum Outcome { CONFIRMED, WAITING, DIVERGED }
 
     private MoveConfirmation() {}
 
@@ -41,16 +41,16 @@ public final class MoveConfirmation {
      * @param targetNow    此刻目标格的样子
      * @param amount       这一笔要搬的件数
      */
-    public static Verdict normal(SlotSnapshot sourceBefore, SlotSnapshot targetBefore,
+    public static Outcome normal(SlotSnapshot sourceBefore, SlotSnapshot targetBefore,
                                  SlotSnapshot sourceNow, SlotSnapshot targetNow, int amount) {
         requireAmount(amount);
         boolean sourceOk = decreasedExactly(sourceBefore, sourceNow, amount);
         boolean targetOk = increasedExactly(targetBefore, targetNow, sourceBefore, amount);
-        if (sourceOk && targetOk) return Verdict.CONFIRMED;
+        if (sourceOk && targetOk) return Outcome.CONFIRMED;
         boolean untouched = sourceNow.sameIdentity(sourceBefore) && sourceNow.count() == sourceBefore.count()
                 && targetNow.sameIdentity(targetBefore) && targetNow.count() == targetBefore.count();
         // 两侧都没动：同步还没到，再等；动了但没对上：承认对不上，不凑数。
-        return untouched ? Verdict.WAITING : Verdict.DIVERGED;
+        return untouched ? Outcome.WAITING : Outcome.DIVERGED;
     }
 
     /**
@@ -62,15 +62,15 @@ public final class MoveConfirmation {
      * @param cursorEmpty  光标上是否已没有物品
      * @param amount       这一笔要搬的件数
      */
-    public static Verdict machine(SlotSnapshot sourceBefore, SlotSnapshot sourceNow,
+    public static Outcome machine(SlotSnapshot sourceBefore, SlotSnapshot sourceNow,
                                   boolean cursorEmpty, int amount) {
         requireAmount(amount);
         if (decreasedExactly(sourceBefore, sourceNow, amount)) {
             // 光标还拿着东西：可能是放置被原样退回，等它结清再下结论。
-            return cursorEmpty ? Verdict.CONFIRMED : Verdict.WAITING;
+            return cursorEmpty ? Outcome.CONFIRMED : Outcome.WAITING;
         }
         boolean untouched = sourceNow.sameIdentity(sourceBefore) && sourceNow.count() == sourceBefore.count();
-        return untouched ? Verdict.WAITING : Verdict.DIVERGED;
+        return untouched ? Outcome.WAITING : Outcome.DIVERGED;
     }
 
     /**
@@ -84,19 +84,19 @@ public final class MoveConfirmation {
      * @param cursorEmpty 光标上是否已没有物品
      * @param amount      这一笔计划搬的件数
      */
-    public static Verdict intoBackpack(int before, int now, boolean cursorEmpty, int amount) {
+    public static Outcome intoBackpack(int before, int now, boolean cursorEmpty, int amount) {
         requireAmount(amount);
         int grown = now - before;
-        if (grown > amount || grown < 0) return Verdict.DIVERGED;
-        if (grown > 0) return cursorEmpty ? Verdict.CONFIRMED : Verdict.WAITING;
+        if (grown > amount || grown < 0) return Outcome.DIVERGED;
+        if (grown > 0) return cursorEmpty ? Outcome.CONFIRMED : Outcome.WAITING;
         // 纹丝不动：同步还没到，再等；光标还拿着东西也在等它放下来。
-        return Verdict.WAITING;
+        return Outcome.WAITING;
     }
 
     /**
      * 存进容器：容器侧配对总数比动手前多了、光标为空，就算结算；容器侧不核对单格——
      * 整堆快速移动落到哪格由游戏挑，看的是容器那一侧同种东西的总数。
-     * 背包侧少了几件不参与判定：东西一放进去就可能被容器下面的溜槽、漏斗当场抽走，
+     * 背包侧少了几件不参与判断：东西一放进去就可能被容器下面的溜槽、漏斗当场抽走，
      * 背包侧少的与容器侧多的对不齐不说明没存进，结算后由调用方对照前后差额交代去向。
      * 容器侧反而少了，或背包侧没少容器倒多了，是现场出了岔子，对不上。
      *
@@ -106,15 +106,15 @@ public final class MoveConfirmation {
      * @param containerNow    此刻容器侧配对的总件数
      * @param cursorEmpty     光标上是否已没有物品
      */
-    public static Verdict intoContainer(int playerBefore, int playerNow,
+    public static Outcome intoContainer(int playerBefore, int playerNow,
                                         int containerBefore, int containerNow, boolean cursorEmpty) {
         int out = playerBefore - playerNow;
         int in = containerNow - containerBefore;
         // 两侧都没动：同步还没到，再等；光标还拿着东西也在等它放下或退回来。
-        if (out == 0 && in == 0) return Verdict.WAITING;
-        if (!cursorEmpty) return Verdict.WAITING;
-        if (out > 0 && in >= 0 && in <= out) return Verdict.CONFIRMED;
-        return Verdict.DIVERGED;
+        if (out == 0 && in == 0) return Outcome.WAITING;
+        if (!cursorEmpty) return Outcome.WAITING;
+        if (out > 0 && in >= 0 && in <= out) return Outcome.CONFIRMED;
+        return Outcome.DIVERGED;
     }
 
     /**
@@ -131,10 +131,10 @@ public final class MoveConfirmation {
      * @param deserved       结果格装的算不算这条报价应得的成品
      * @param cursorEmpty    光标上是否已拿到货（光标为空就是还没拿到）
      */
-    public static Verdict tradeResult(SlotSnapshot resultBefore, List<SlotSnapshot> paymentsBefore,
+    public static Outcome tradeResult(SlotSnapshot resultBefore, List<SlotSnapshot> paymentsBefore,
                                       List<SlotSnapshot> paymentsNow, List<Integer> amounts,
                                       Predicate<SlotSnapshot> deserved, boolean cursorEmpty) {
-        if (resultBefore.isEmpty() || !deserved.test(resultBefore)) return Verdict.DIVERGED;
+        if (resultBefore.isEmpty() || !deserved.test(resultBefore)) return Outcome.DIVERGED;
         boolean allDeducted = true;
         boolean untouched = true;
         for (int i = 0; i < amounts.size(); i++) {
@@ -143,9 +143,9 @@ public final class MoveConfirmation {
             if (!decreasedExactly(before, now, amounts.get(i))) allDeducted = false;
             if (!now.sameIdentity(before) || now.count() != before.count()) untouched = false;
         }
-        if (allDeducted) return cursorEmpty ? Verdict.WAITING : Verdict.CONFIRMED;
+        if (allDeducted) return cursorEmpty ? Outcome.WAITING : Outcome.CONFIRMED;
         // 输入格纹丝不动：同步还没到，再等；动了但没按报价扣齐：承认对不上。
-        return untouched ? Verdict.WAITING : Verdict.DIVERGED;
+        return untouched ? Outcome.WAITING : Outcome.DIVERGED;
     }
 
     // 源格结算：同一种物品恰好少了 amount 件；整堆搬空后源格成了空格，也算恰好减少。

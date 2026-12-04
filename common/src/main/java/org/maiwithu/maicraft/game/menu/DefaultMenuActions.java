@@ -430,17 +430,17 @@ public final class DefaultMenuActions implements MenuActions {
             pending.finish(PendingMenuAction.Status.UNCERTAIN, "等确认时开着的界面换成了别的，没能确认这一下的结果");
             return pending;
         }
-        MenuConfirmation.Verdict verdict;
+        MenuConfirmation.Outcome outcome;
         try {
             // 先读取具体物品和成本变化；按钮还必须有新同步，普通槽位沿用原确认规则。
             // 网络延迟中仍是旧状态时先等待，不能提前认定附魔被拒绝或物品已经丢失。
-            verdict = pending.confirmation().observe(context, pending);
+            outcome = pending.confirmation().observe(context, pending);
         } catch (RuntimeException observationFailure) {
-            verdict = MenuConfirmation.Verdict.PENDING;
+            outcome = MenuConfirmation.Outcome.PENDING;
         }
         boolean synchronizationObserved = stateChanged
                 || (containerChanged && pending.allowContainerChange());
-        switch (verdict) {
+        switch (outcome) {
             case APPLIED -> {
                 // 附魔按钮会真实花费经验和青金石，必须同时收到新菜单版本；不能借用普通槽位的稳定等待退路。
                 if (synchronizationObserved) {

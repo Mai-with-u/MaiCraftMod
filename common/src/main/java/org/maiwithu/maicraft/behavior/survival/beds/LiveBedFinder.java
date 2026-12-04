@@ -47,7 +47,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     private static final int WANT_BEDS = 8;
     /** 每刻给这次查询的建索引预算（毫秒级的粒度由扫描服务自己掌握）。 */
     private static final int QUERY_BUDGET = 200;
-    /** 床边不许有怪的判定盒：水平八格、垂直五格，与原版拒绝入睡的检查同盒。 */
+    /** 床边不许有怪的判断盒：水平八格、垂直五格，与原版拒绝入睡的检查同盒。 */
     private static final double HOSTILE_HORIZONTAL = 8.0;
     private static final double HOSTILE_VERTICAL = 5.0;
     /**

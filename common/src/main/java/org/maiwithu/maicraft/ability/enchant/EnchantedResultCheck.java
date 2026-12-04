@@ -12,8 +12,8 @@ import java.util.Map;
  */
 final class EnchantedResultCheck {
 
-    /** 判定结论：做成了、还没成（继续等分包抵达）、或变成了预料之外。 */
-    enum Verdict { CONFIRMED, PENDING, DIVERGED }
+    /** 判断结论：做成了、还没成（继续等分包抵达）、或变成了预料之外。 */
+    enum Outcome { CONFIRMED, PENDING, DIVERGED }
 
     private EnchantedResultCheck() {}
 
@@ -24,17 +24,17 @@ final class EnchantedResultCheck {
      * @param slotNow   工作槽第 0 格此刻的样子
      * @param clue      冻结报价里这一档的线索附魔（注册 ID）；没有线索的档无从对证
      */
-    static Verdict judge(ItemFacts original, ItemFacts slotNow, String clue, int clueLevel) {
-        if (slotNow.isEmpty()) return Verdict.PENDING;
+    static Outcome judge(ItemFacts original, ItemFacts slotNow, String clue, int clueLevel) {
+        if (slotNow.isEmpty()) return Outcome.PENDING;
         // 书附成附魔书：附魔写进储存附魔组件，物品本身换了。
         if (original.itemId().equals("minecraft:book")) {
-            if (!slotNow.itemId().equals("minecraft:enchanted_book")) return Verdict.DIVERGED;
-            return cluePresent(slotNow.storedEnchantments(), clue, clueLevel) ? Verdict.CONFIRMED : Verdict.PENDING;
+            if (!slotNow.itemId().equals("minecraft:enchanted_book")) return Outcome.DIVERGED;
+            return cluePresent(slotNow.storedEnchantments(), clue, clueLevel) ? Outcome.CONFIRMED : Outcome.PENDING;
         }
         // 装备与工具：物品不变，只有附魔组件变化，其余组件（损伤、名字等）原样保留。
-        if (!slotNow.itemId().equals(original.itemId())) return Verdict.DIVERGED;
-        if (!slotNow.otherComponents().equals(original.otherComponents())) return Verdict.DIVERGED;
-        return cluePresent(slotNow.enchantments(), clue, clueLevel) ? Verdict.CONFIRMED : Verdict.PENDING;
+        if (!slotNow.itemId().equals(original.itemId())) return Outcome.DIVERGED;
+        if (!slotNow.otherComponents().equals(original.otherComponents())) return Outcome.DIVERGED;
+        return cluePresent(slotNow.enchantments(), clue, clueLevel) ? Outcome.CONFIRMED : Outcome.PENDING;
     }
 
     /** 线索那条附魔必须真的在成品里，等级也要对得上；不在就继续等，等级不一致说明按错了档。 */
@@ -49,14 +49,14 @@ final class EnchantedResultCheck {
      * @param lapisAfter 按钮按下前工作槽的青金石数减去档位数
      * @param levelAfter 按钮按下前的玩家等级减去实扣等级
      */
-    static Verdict judgeWithCost(EnchantMenuFacts.Snapshot now, ItemFacts original, TierOffer offer,
+    static Outcome judgeWithCost(EnchantMenuFacts.Snapshot now, ItemFacts original, TierOffer offer,
                                  int lapisAfter, int levelAfter) {
         var outcome = judge(original, now.itemSlot(), offer.clue(), offer.clueLevel());
-        if (outcome == Verdict.DIVERGED) return Verdict.DIVERGED;
+        if (outcome == Outcome.DIVERGED) return Outcome.DIVERGED;
         int lapisNow = now.lapisSlot().itemId().equals("minecraft:lapis_lazuli") ? now.lapisSlot().count() : 0;
-        if (outcome == Verdict.CONFIRMED && lapisNow == lapisAfter && now.playerLevel() == levelAfter) {
-            return Verdict.CONFIRMED;
+        if (outcome == Outcome.CONFIRMED && lapisNow == lapisAfter && now.playerLevel() == levelAfter) {
+            return Outcome.CONFIRMED;
         }
-        return Verdict.PENDING;
+        return Outcome.PENDING;
     }
 }

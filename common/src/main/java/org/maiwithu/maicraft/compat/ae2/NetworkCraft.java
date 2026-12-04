@@ -167,12 +167,12 @@ final class NetworkCraft {
     // 等成品的一刻：取到了重新计时；两分钟没新的、满五分钟、AE2 报这单结束且网络里没有更多，都收场并说清作业此刻在不在跑。
     private Next waitTick(int taken) {
         boolean pending = compat.craftPending(target.sample());
-        CraftWait.Verdict verdict = wait.tick(taken, pending);
-        if (verdict == CraftWait.Verdict.WAIT) return new Waiting(pending);
+        CraftWait.Decision decision = wait.tick(taken, pending);
+        if (decision == CraftWait.Decision.WAIT) return new Waiting(pending);
         String head = ordered
                 ? orderText() + "，到了 " + wait.arrived() + " 个"
                 : where + " 的网络里还在做之前下单的 " + itemId(target.sample()) + "，这次等到 " + wait.arrived() + " 个";
-        String message = switch (verdict) {
+        String message = switch (decision) {
             case ENDED -> head + "；AE2 报这单已经结束，网络里没有更多的了（可能被取消，或成品被别的机器、玩家拿走）";
             case IDLE -> head + "，两分钟没再出新的" + jobState(pending);
             default -> head + "，等满五分钟没等齐" + jobState(pending);

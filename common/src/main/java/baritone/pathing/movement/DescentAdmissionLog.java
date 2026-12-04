@@ -30,7 +30,7 @@ import java.util.Map;
  */
 public final class DescentAdmissionLog {
 
-    /** 样本上限：A* 会反复评估同一批候选下降，日志只保留判定依据，不保留全量。 */
+    /** 样本上限：A* 会反复评估同一批候选下降，日志只保留判断依据，不保留全量。 */
     private static final int MAX_SAMPLES = 8;
     /** 去重柱上限：超过后新落柱不再记样本，总数计数继续累计。 */
     private static final int MAX_TRACKED_COLUMNS = 256;

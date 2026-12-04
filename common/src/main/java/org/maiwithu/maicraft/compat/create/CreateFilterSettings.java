@@ -234,8 +234,8 @@ final class CreateFilterSettings implements ItemSettings {
         private ActionStatus open(PlayerContext player) {
             if (opening == null) {
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                        c -> compat.filterMenuOpen(c.player()) ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING, OPEN_TIMEOUT_TICKS);
+                        c -> compat.filterMenuOpen(c.player()) ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING, OPEN_TIMEOUT_TICKS);
                 // 提交入口这一刻不收：下一刻原样再点，过滤器还在手上。
                 if (submitted == null) return ActionStatus.running();
                 opening = submitted;

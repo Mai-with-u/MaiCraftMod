@@ -43,7 +43,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
 
     /** 认两端 → 没给来源就扫一片找 → 核对 → 规划线路 → 施工 → 再核对 → 接上了等整网读数。 */
-    enum Phase { RESOLVE, FIND_SOURCE, VERDICT, PLAN, BUILD, CHECK, READ }
+    enum Phase { RESOLVE, FIND_SOURCE, OUTCOME, PLAN, BUILD, CHECK, READ }
 
     /** 铺完再核对时最多等几刻：新放的线材要过几刻服务器才算好连接、同步给客户端，读早了会把接上的读成没接上。 */
     static final int SETTLE_TICKS = 60;
@@ -76,7 +76,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
     /** 铺完开始再核对的那一刻；还没开始为 -1。 */
     private long checkingSince = -1;
     /** 接上那一刻的核对结论：等整网读数时照它交结果；还没接上为 null。 */
-    private MachineJoined.Verdict joined;
+    private MachineJoined.Outcome joined;
     /** 等整网读数已经等了几刻。 */
     private int summaryWaits;
 
@@ -113,7 +113,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         return switch (phase) {
             case RESOLVE -> resolve();
             case FIND_SOURCE -> findSource();
-            case VERDICT -> verdict();
+            case OUTCOME -> outcome();
             case PLAN -> plan();
             case BUILD -> build(context);
             case CHECK -> check(context);
@@ -149,14 +149,14 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
                 return Next.fail(dead.problem());
             }
             sourceCell = ((MachineTargets.Resolution.Found) source).cell();
-            return Next.go(Phase.VERDICT, "两端都认好了，核对网络");
+            return Next.go(Phase.OUTCOME, "两端都认好了，核对网络");
         }
         if (input.sourceNetworkId().isPresent()) {
             String wantedNet = input.sourceNetworkId().get();
             if (reader.membership(targetCell).filter(wantedNet::equals).isPresent()) {
                 // 目标本身已经挂在点名的那张网上了：不用再扫周围，直接去核对运行状态与整网读数。
                 sourceCell = targetCell;
-                return Next.go(Phase.VERDICT, "目标已经在网络 " + wantedNet + " 上，核对状态");
+                return Next.go(Phase.OUTCOME, "目标已经在网络 " + wantedNet + " 上，核对状态");
             }
             return Next.go(Phase.FIND_SOURCE, "在 " + input.radius() + " 格内找网络 " + wantedNet + " 的可接线成员");
         }
@@ -227,7 +227,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
                     "把 radius 调大，或用 source 指一台在网的机器"));
         }
         sourceCell = chosen;
-        return Next.go(Phase.VERDICT, "找到了在网的一格，核对网络");
+        return Next.go(Phase.OUTCOME, "找到了在网的一格，核对网络");
     }
 
     /**
@@ -284,8 +284,8 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
     }
 
     // 核对：已经同一张网就不再动；没接上时这种网会接线就去规划，不会接线的如实说铺不了。
-    private Next<Phase> verdict() {
-        MachineJoined.Verdict outcome = judge();
+    private Next<Phase> outcome() {
+        MachineJoined.Outcome outcome = judge();
         if (outcome.joined()) {
             return askSummary(outcome);
         }
@@ -338,7 +338,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
 
     // 施工：线路写成机器蓝图（目标有档案就并进去），交给按蓝图施工的同一套任务；它的结局原样接过来。
     private Next<Phase> build(TickContext context) {
-        // 铺线路的施工在做：它的真实进展由动作报给接网络，和建机器一样不被一分钟没进展的卡住判定掐掉。
+        // 铺线路的施工在做：它的真实进展由动作报给接网络，和建机器一样不被一分钟没进展的卡住判断掐掉。
         if (runAction(context) instanceof ActionStatus.Running) {
             return Next.stay();
         }
@@ -353,7 +353,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
     // 再核对：同一张网了就算接上（转不转照实说）。还不同网时等一小会儿再看：新放的线材要过几刻服务器才算好连接、
     // 同步给客户端；等够了还不同网就按部分完成交代，已放的线材不拆。
     private Next<Phase> check(TickContext context) {
-        MachineJoined.Verdict outcome = judge();
+        MachineJoined.Outcome outcome = judge();
         if (outcome.joined()) {
             return askSummary(outcome);
         }
@@ -368,12 +368,12 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
                         "machine_inspect 看看线路哪里断了")).build());
     }
 
-    private MachineJoined.Verdict judge() {
+    private MachineJoined.Outcome judge() {
         return MachineJoined.judge(reader.membership(targetCell), reader.membership(sourceCell), machineState());
     }
 
     // 接上了（本来就接着，或铺完核对接上）：先问一遍整网读数，要问服务端的此刻把问话发出去，再去等它。
-    private Next<Phase> askSummary(MachineJoined.Verdict outcome) {
+    private Next<Phase> askSummary(MachineJoined.Outcome outcome) {
         joined = outcome;
         reader.membership(targetCell).ifPresent(reader::summary);
         return Next.go(Phase.READ, "接上了，读一遍整网读数");
@@ -389,7 +389,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         return finishJoined(joined);
     }
 
-    private Next<Phase> finishJoined(MachineJoined.Verdict outcome) {
+    private Next<Phase> finishJoined(MachineJoined.Outcome outcome) {
         Optional<String> network = reader.membership(targetCell);
         NetworkSummary summary = network.map(reader::summary)
                 .orElse(NetworkSummary.unreadable("none", "目标不在这张网上"));
@@ -442,7 +442,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
                 targetDimension);
         WorldPosition source = sourceCell == null ? null
                 : new WorldPosition(sourceCell.getX(), sourceCell.getY(), sourceCell.getZ(), targetDimension);
-        MachineJoined.Verdict outcome = MachineJoined.judge(reader.membership(targetCell),
+        MachineJoined.Outcome outcome = MachineJoined.judge(reader.membership(targetCell),
                 sourceCell == null ? Optional.empty() : reader.membership(sourceCell), machineState());
         NetworkSummary summary = reader.membership(targetCell).map(reader::summary)
                 .orElse(NetworkSummary.unreadable("none", "目标不在这张网上"));
@@ -458,7 +458,7 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         return switch (value) {
             case RESOLVE -> "认两端";
             case FIND_SOURCE -> "找挂着这种网的格子";
-            case VERDICT -> "核对网络";
+            case OUTCOME -> "核对网络";
             case PLAN -> "规划线路";
             case BUILD -> "按线路施工";
             case CHECK -> "铺完再核对";

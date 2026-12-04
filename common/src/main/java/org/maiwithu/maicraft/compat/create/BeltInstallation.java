@@ -173,7 +173,7 @@ final class BeltInstallation implements CreateInstallation {
         return services.sneak().sneaking(new HandThenClick(services, "清掉手里传送带记着的旧轴", first,
                 new AABB(first), permissions, Optional::empty,
                 () -> context -> heldConnector().flatMap(compat::beltFirstShaft).isEmpty()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
     }
 
     // 第一下：手里那件传送带记下这根轴就算点上了；已经记着它就不用再点。
@@ -182,7 +182,7 @@ final class BeltInstallation implements CreateInstallation {
         return new HandThenClick(services, "用传送带点第一根轴", first, new AABB(first), permissions,
                 this::connectorToHand,
                 () -> context -> heldConnector().flatMap(compat::beltFirstShaft).filter(first::equals).isPresent()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     // 第二下：两根轴之间出现整条带才算装上；没出现就是 Create 不认这两根轴，如实交回。
@@ -191,7 +191,7 @@ final class BeltInstallation implements CreateInstallation {
         return new HandThenClick(services, "用传送带点第二根轴", last, new AABB(last), permissions,
                 this::connectorToHand,
                 () -> context -> installed(context.gameLevel(), installation)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     private Optional<Action> connectorToHand() {

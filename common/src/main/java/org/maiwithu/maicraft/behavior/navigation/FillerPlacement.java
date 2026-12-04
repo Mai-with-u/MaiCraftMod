@@ -137,10 +137,10 @@ public final class FillerPlacement implements Action {
     private static InteractionConfirmation filled(BlockPos cell) {
         return new InteractionConfirmation() {
             @Override
-            public Verdict observe(PlayerContext context) {
-                if (!context.gameLevel().isLoaded(cell)) return Verdict.PENDING;
+            public Outcome observe(PlayerContext context) {
+                if (!context.gameLevel().isLoaded(cell)) return Outcome.PENDING;
                 return context.gameLevel().getBlockState(cell).getCollisionShape(context.gameLevel(), cell).isEmpty()
-                        ? Verdict.PENDING : Verdict.APPLIED;
+                        ? Outcome.PENDING : Outcome.APPLIED;
             }
 
             @Override

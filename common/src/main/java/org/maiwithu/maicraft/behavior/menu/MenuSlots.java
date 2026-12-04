@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-/** 界面布局判定的只读输入：菜单类型、槽位总数、每个槽是不是角色背包；实现接在打开的菜单对象上。 */
+/** 界面布局判断的只读输入：菜单类型、槽位总数、每个槽是不是角色背包；实现接在打开的菜单对象上。 */
 public interface MenuSlots {
 
     /** 菜单类型的注册 ID（不是方块 ID），例如大箱子是 minecraft:generic_9x6、熔炉是 minecraft:furnace；模组界面是它自己的 ID。 */

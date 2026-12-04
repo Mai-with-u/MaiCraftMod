@@ -108,7 +108,7 @@ final class CreateModSight implements ModSight {
         });
     }
 
-    // 电梯可见判定：轿厢实体或任一楼层触点在 360° 视线内无遮挡即算看得见。
+    // 电梯可见判断：轿厢实体或任一楼层触点在 360° 视线内无遮挡即算看得见。
     private static boolean elevatorVisible(Level level, Player local, CreateElevators.Elevator elevator) {
         Entity cabinEntity = level.getEntity(elevator.entityId());
         if (cabinEntity != null && ObservationVisibility.entity(local, cabinEntity)) return true;
@@ -119,7 +119,7 @@ final class CreateModSight implements ModSight {
         return false;
     }
 
-    // 列车车厢可见判定：优先按世界实体走 ObservationVisibility.entity，读不到实体时退回检测车厢中心点。
+    // 列车车厢可见判断：优先按世界实体走 ObservationVisibility.entity，读不到实体时退回检测车厢中心点。
     private static boolean carVisible(Level level, Player local, CreateRailways.Car car) {
         Entity entity = level.getEntity(car.entityId());
         if (entity != null) return ObservationVisibility.entity(local, entity);

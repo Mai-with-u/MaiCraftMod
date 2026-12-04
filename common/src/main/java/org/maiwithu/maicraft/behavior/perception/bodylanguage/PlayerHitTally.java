@@ -30,7 +30,7 @@ public final class PlayerHitTally {
     static final float BEATING_LOST = 6f;
 
     /** 这一下归哪类。 */
-    public enum Verdict {
+    public enum Finding {
         /** 拍一下："喂，看我"，回头看他，不退开、不停工。 */
         POKE,
         /** 连打：真打，交给挨打事件与自卫。 */
@@ -46,7 +46,7 @@ public final class PlayerHitTally {
      * @param effectiveAfter   这一下之后角色的有效血量（护甲折算后）
      * @param harmfulMissile   是箭、三叉戟这类投射物且掉了血
      */
-    public Verdict hit(UUID who, long tick, float lost, double effectiveAfter, boolean harmfulMissile) {
+    public Finding hit(UUID who, long tick, float lost, double effectiveAfter, boolean harmfulMissile) {
         Ledger ledger = ledgers.computeIfAbsent(who, key -> new Ledger());
         // 他 10 秒没再打中：连打到此为止，账从这一下重新记。
         if (ledger.beating && tick - ledger.lastHit > WINDOW_TICKS) ledger.beating = false;
@@ -61,7 +61,7 @@ public final class PlayerHitTally {
                 || lost > 0 && effectiveAfter < ThreatAssessment.RETREAT_LINE_EFFECTIVE_HEALTH
                 || ledger.blows.size() >= BEATING_HITS && total >= BEATING_LOST;
         ledger.beating = beating;
-        return beating ? Verdict.BEATING : Verdict.POKE;
+        return beating ? Finding.BEATING : Finding.POKE;
     }
 
     /** 切磋开打、收场时从零记他：切磋里的出手不算，切磋完再打按新的一笔账。 */

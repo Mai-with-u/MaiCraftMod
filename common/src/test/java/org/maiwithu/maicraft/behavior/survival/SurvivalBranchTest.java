@@ -59,37 +59,37 @@ class SurvivalBranchTest {
     void nightBranching() {
         // 不在可睡时段：不插。
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(false, false,
-                ThreatAssessment.Verdict.WINNABLE, 20, 15), true, true));
+                ThreatAssessment.Decision.WINNABLE, 20, 15), true, true));
         // 能弄到床（附近有、或身上带着一张）：找空当去睡（夜间休息），只在两个动作之间插进来。
         assertEquals(Urgency.LATER, NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.WINNABLE, 20, 15), true, true));
+                ThreatAssessment.Decision.WINNABLE, 20, 15), true, true));
         // 身上带着床又露天打不过：照样走夜间休息放下睡，不去备床。
         assertEquals(Urgency.LATER, NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.OUTMATCHED, 20, 15), true, true));
+                ThreatAssessment.Decision.OUTMATCHED, 20, 15), true, true));
         // 弄不到床、安全处（矿道、屋里、照明充足）：接着干。
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(true, true,
-                ThreatAssessment.Verdict.OUTMATCHED, 20, 15), true, false));
+                ThreatAssessment.Decision.OUTMATCHED, 20, 15), true, false));
         // 弄不到床、露天但打得过：接着干。
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.WINNABLE, 20, 15), true, false));
+                ThreatAssessment.Decision.WINNABLE, 20, 15), true, false));
         // 弄不到床、露天又打不过：去备一张床来睡（跑路做床）；不原地挖坑等天亮，被打交给自卫。
         assertEquals(Urgency.SOON, NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.OUTMATCHED, 20, 15), true, false));
+                ThreatAssessment.Decision.OUTMATCHED, 20, 15), true, false));
         // 今晚不去睡（开关关了、陪着醒着的人）：有床也不去睡；露天打不过也不备床，不占身体。
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.WINNABLE, 20, 15), false, true));
+                ThreatAssessment.Decision.WINNABLE, 20, 15), false, true));
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.OUTMATCHED, 20, 15), false, true));
+                ThreatAssessment.Decision.OUTMATCHED, 20, 15), false, true));
         assertNull(NightfallNeed.branch(new NightfallNeed.Facts(true, false,
-                ThreatAssessment.Verdict.OUTMATCHED, 20, 15), false, false));
+                ThreatAssessment.Decision.OUTMATCHED, 20, 15), false, false));
     }
 
     @Test
     void nightWithAutoSleepOffDoesNotGoToBed() {
         // 有人说"晚上别睡"：自动去睡关掉后有床也不去睡；露天打不过也不去备床，挨打交给自卫与战斗引擎。打开后恢复。
         AutoSleep autoSleep = new AutoSleep();
-        NightfallNeed.Facts night = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.WINNABLE, 20, 15);
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 15);
+        NightfallNeed.Facts night = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.WINNABLE, 20, 15);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 15);
         NightfallNeed.Facts[] now = {night};
         NightfallNeed need = new NightfallNeed(context -> now[0], context -> true,
                 context -> null, context -> null, autoSleep);
@@ -147,7 +147,7 @@ class SurvivalBranchTest {
         // 关掉自动去睡后夜里不能再建夜间休息任务（实机关掉后两夜照睡照跳夜），也不建备床；
         // 开着、附近没床又露天打不过建的是备床任务；开着且有床，建的才是夜间休息。
         AutoSleep autoSleep = new AutoSleep();
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 15);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 15);
         Task bed = new Named();
         Task rest = new Named();
         boolean[] restAsked = {false};
@@ -177,7 +177,7 @@ class SurvivalBranchTest {
      */
     @Test
     void notGoingToBedLeavesTheMainTaskAloneThroughTheNight() {
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 15);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 15);
         int[] prepared = {0};
 
         // 开关关了：主任务是普通的活。
@@ -212,7 +212,7 @@ class SurvivalBranchTest {
     @Test
     void outmatchedWithoutABedPreparerHoldsNoTask() {
         // 备床的落地没接上（还没进世界）：不占身体，不建任何任务，不原地等天亮。
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 15);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 15);
         NightfallNeed need = new NightfallNeed(context -> danger, context -> false, context -> null, null);
         TickContext tick = TickContext.of(0, null);
         assertEquals(Urgency.SOON, need.urgency(tick));
@@ -222,8 +222,8 @@ class SurvivalBranchTest {
     @Test
     void nightWhileKeepingCompanyWaitsForTheCompanionToSleep() {
         // 跟着一个人：他还醒着就不自己走开去睡，露天又打不过也不走开去备床；他躺下了才去附近找床睡。
-        NightfallNeed.Facts night = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.WINNABLE, 20, 15);
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 15);
+        NightfallNeed.Facts night = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.WINNABLE, 20, 15);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 15);
         NightfallNeed.Facts[] now = {night};
         NightfallNeed need = new NightfallNeed(context -> now[0], context -> true, context -> null, context -> null);
         TickContext tick = TickContext.of(0, null);
@@ -242,8 +242,8 @@ class SurvivalBranchTest {
     void outmatchedWithoutABedTriesAWeaponFirstOncePerNight() {
         // 露天打不过、今晚没床：先备武器；这一晚只试一次，再插就去备床；天亮以后下一晚又能先备一次。
         // 先备武器那一侧说不备（身上有武器、床在附近、手边做不出）时，照旧去备床。
-        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Verdict.OUTMATCHED, 20, 0);
-        NightfallNeed.Facts day = new NightfallNeed.Facts(false, false, ThreatAssessment.Verdict.WINNABLE, 20, 0);
+        NightfallNeed.Facts danger = new NightfallNeed.Facts(true, false, ThreatAssessment.Decision.OUTMATCHED, 20, 0);
+        NightfallNeed.Facts day = new NightfallNeed.Facts(false, false, ThreatAssessment.Decision.WINNABLE, 20, 0);
         NightfallNeed.Facts[] now = {danger};
         Task bed = new Named();
         Task weapon = new Named();

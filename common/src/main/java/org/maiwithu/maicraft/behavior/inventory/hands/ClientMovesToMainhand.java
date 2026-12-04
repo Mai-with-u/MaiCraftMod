@@ -193,7 +193,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         return -1;
     }
 
-    // 工具或可损耗物品判定：只认原版 TOOL 组件与可损耗属性，不写死任何具体物品 ID。
+    // 工具或可损耗物品判断：只认原版 TOOL 组件与可损耗属性，不写死任何具体物品 ID。
     private static boolean isToolLike(ItemStack stack) {
         return stack.has(DataComponents.TOOL) || stack.isDamageableItem();
     }
@@ -468,10 +468,10 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         // 原先这里无限等，落地备手的十秒总预算被整段烧光，最后只报得出一句笼统的超时。
         private ActionStatus stalled(PlayerContext player, String giveUp) {
             if (stalledSince == Long.MIN_VALUE) stalledSince = player.gameTick();
-            StalledStep.Verdict verdict = StalledStep.decide(player.gameTick() - stalledSince, restarts);
-            if (verdict == StalledStep.Verdict.KEEP_WAITING) return ActionStatus.running();
+            StalledStep.Decision decision = StalledStep.decide(player.gameTick() - stalledSince, restarts);
+            if (decision == StalledStep.Decision.KEEP_WAITING) return ActionStatus.running();
             stalledSince = Long.MIN_VALUE;
-            if (verdict == StalledStep.Verdict.START_OVER) {
+            if (decision == StalledStep.Decision.START_OVER) {
                 Integer now = relocate(player.player().getInventory(), item);
                 if (now == null) return fail(giveUp + "，重新打算时身上已经没有这件东西");
                 restarts++;

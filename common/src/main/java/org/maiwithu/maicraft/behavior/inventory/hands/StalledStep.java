@@ -15,18 +15,18 @@ final class StalledStep {
     static final int MAX_RESTARTS = 1;
 
     /** 这一刻怎么办：接着等、从头再打算、认输。 */
-    enum Verdict { KEEP_WAITING, START_OVER, GIVE_UP }
+    enum Decision { KEEP_WAITING, START_OVER, GIVE_UP }
 
     private StalledStep() {}
 
     /**
-     * 判定卡住的提交前等待该等、该重来还是该认输。
+     * 判断卡住的提交前等待该等、该重来还是该认输。
      *
      * @param waitedTicks 这一步已经卡在提交前多久
      * @param restarts    已经从头重来过几次
      */
-    static Verdict decide(long waitedTicks, int restarts) {
-        if (waitedTicks <= WAIT_LIMIT_TICKS) return Verdict.KEEP_WAITING;
-        return restarts < MAX_RESTARTS ? Verdict.START_OVER : Verdict.GIVE_UP;
+    static Decision decide(long waitedTicks, int restarts) {
+        if (waitedTicks <= WAIT_LIMIT_TICKS) return Decision.KEEP_WAITING;
+        return restarts < MAX_RESTARTS ? Decision.START_OVER : Decision.GIVE_UP;
     }
 }

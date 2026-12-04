@@ -233,11 +233,11 @@ public final class ClientStackMerger implements StackMerger {
         private MenuConfirmation pickedUpConfirmation() {
             return (context, pending) -> {
                 var menu = context.player().containerMenu;
-                if (menu.containerId != pending.containerId()) return MenuConfirmation.Verdict.PENDING;
+                if (menu.containerId != pending.containerId()) return MenuConfirmation.Outcome.PENDING;
                 ItemStack carried = menu.getCarried();
-                if (carried.isEmpty()) return MenuConfirmation.Verdict.PENDING;
+                if (carried.isEmpty()) return MenuConfirmation.Outcome.PENDING;
                 return carried.getCount() == sourceCount && ItemStack.isSameItemSameComponents(carried, sourceBefore)
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.DIVERGED;
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.DIVERGED;
             };
         }
 
@@ -246,16 +246,16 @@ public final class ClientStackMerger implements StackMerger {
             return (context, pending) -> {
                 var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || sourceMenuSlot >= menu.slots.size()) {
-                    return MenuConfirmation.Verdict.PENDING;
+                    return MenuConfirmation.Outcome.PENDING;
                 }
                 if (!menu.getSlot(sourceMenuSlot).getItem().isEmpty()) {
                     // 源格还没空：光标上还是那份就是同步没到，变了别的东西就是点岔了。
                     ItemStack carried = menu.getCarried();
                     return carried.getCount() == sourceCount && ItemStack.isSameItemSameComponents(carried, sourceBefore)
-                            ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.DIVERGED;
+                            ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.DIVERGED;
                 }
                 return menu.getCarried().isEmpty()
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.DIVERGED;
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.DIVERGED;
             };
         }
     }

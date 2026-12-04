@@ -68,7 +68,7 @@ public final class BlockPassability {
     /**
      * 判断角色身体能否占据此格：格内无碰撞，且不是禁止进入的液体。空气、草和花等均可通行。
      *
-     * <p>水面直接纳入通行判定，不另造游泳移动。流动水会把角色推离路线，因此拒绝进入；静水只允许占据水面格，
+     * <p>水面直接纳入通行判断，不另造游泳移动。流动水会把角色推离路线，因此拒绝进入；静水只允许占据水面格，
      * 即其上方没有液体，从而让移动图沿水面通行而不会规划水下走廊。熔岩始终不可通行，因此普通前进、上升和下降路线无需专设游泳边。
      */
     public static boolean canWalkThrough(BlockGetter level, BlockPos pos) {
@@ -128,7 +128,7 @@ public final class BlockPassability {
     }
 
     /**
-     * 原版确认无动态实心碰撞、即使离线缺少方块实体也可安全按碰撞箱判定的方块实体类型：告示牌与旗帜。
+     * 原版确认无动态实心碰撞、即使离线缺少方块实体也可安全按碰撞箱判断的方块实体类型：告示牌与旗帜。
      * 墙挂悬挂告示牌虽属 {@link SignBlock}，但自身顶部横杆碰撞箱非空，仍会被后续碰撞箱检查如实拦下。
      */
     public static boolean isKnownPassableBlockEntity(Block block) {
@@ -158,7 +158,7 @@ public final class BlockPassability {
      * 判断角色能否从相邻的 {@code fromPos} 穿过 {@code doorPos} 上当前形态的门或栅栏门。栅栏门只有打开时可通行；
      * 门还要结合朝向：{@code (facingAxis == approachAxis) == open} 才能通过。打开但门板横挡路线的门仍不可通行，
      * 与接近方向平行的关闭门则可通过。若此处判为不可通行，后续的动作会右键切换门状态，以打开挡路的关闭门或关闭横挡路线的打开门。
-     * 非门类方块一律视为可通过，由其他判定负责。
+     * 非门类方块一律视为可通过，由其他判断负责。
      */
     public static boolean isDoorwayPassable(BlockGetter level, BlockPos doorPos, BlockPos fromPos) {
         BlockState state = level.getBlockState(doorPos);
@@ -197,7 +197,7 @@ public final class BlockPassability {
 
     /**
      * 判断此格是否属于流动水。非水源方块一定在流动；水源若向水平相邻的非水源格供水（池塘边缘）也视为流动，
-     * 因为水流会推开角色。此判定让路线只沿静水区域前进。
+     * 因为水流会推开角色。此判断让路线只沿静水区域前进。
      */
     public static boolean isFlowingWater(BlockGetter level, BlockPos pos) {
         FluidState fluid = level.getBlockState(pos).getFluidState();
@@ -355,7 +355,7 @@ public final class BlockPassability {
     }
 
     /**
-     * 判断是否为真正干燥的站立格。与 {@link #isStandable} 不同，此判定排除普通寻路使用的水面网格：脚部和头部必须无液体且可通行，支撑面也必须稳定。
+     * 判断是否为真正干燥的站立格。与 {@link #isStandable} 不同，此判断排除普通寻路使用的水面网格：脚部和头部必须无液体且可通行，支撑面也必须稳定。
      * 海岸接近点、建筑勘查点、钓鱼站位等明确要求陆地位置的语义目标应使用此谓词，不能把可游泳水域当作陆地。
      */
     public static boolean isDryStandable(BlockGetter level, BlockPos feet) {
@@ -414,7 +414,7 @@ public final class BlockPassability {
         BlockState state = level.getBlockState(pos);
         FluidState fluid = state.getFluidState();
         if (!fluid.isEmpty()) {
-            // 熔岩属于危险液体；水在上方通行判定中已被排除，但本身不是伤害危险。
+            // 熔岩属于危险液体；水在上方通行判断中已被排除，但本身不是伤害危险。
             return fluid.getType().getBucket() == Items.LAVA_BUCKET;
         }
         // 非液体危险方块名单，角色绝不能寻路进入；岩浆块也会因接触造成伤害。吃过亏记下的方块（模组荆棘这类）同样算。
@@ -448,7 +448,7 @@ public final class BlockPassability {
     /**
      * 判断能否瞄准此方块的 {@code face} 并以它为支撑面放置。该面必须坚固，遵循原版判断方块是否获得支撑的规则。
      * 完整方块、玻璃、上半砖顶部、楼梯实心背面和灵魂沙顶部均可支撑；下半砖的顶面位于方块格内部，边界射线无法命中，因此不接受。
-     * 判定针对共享的具体面而非整个方块，所以半高平台可从上方提供支撑，即使其侧面不够坚固。
+     * 判断针对共享的具体面而非整个方块，所以半高平台可从上方提供支撑，即使其侧面不够坚固。
      *
      * <p>少数具有特殊行为的方块无论表面多坚固都拒绝作为放置目标：竹子和滴水石会折断，活塞移动时会改变位置，脚手架会移动，
      * 潜影盒会在点击时开盖，紫水晶簇会碎裂。工作台、箱子和漏斗等界面方块无需在此排除，因为放置总会潜行，潜行点击会贴方块放置而不会打开界面。
@@ -514,7 +514,7 @@ public final class BlockPassability {
      * 判断 {@code inv} 中的工具能否采集 {@code state} 的掉落物，即破坏方块后能否获得物品，而不只是将其摧毁。
      * 方块无需工具即可掉落，或任一背包槽位持有正确工具时才返回 true。对 {@code requiresCorrectToolForDrops} 方块使用错误工具会空手破坏且无掉落，
      * 因此成本模型会拒绝该目标，break/mine 工具也会阻止操作。此处与 {@code switchToBestTool} 共用全背包扫描；后者可把背包里的工具换到手上，
-     * 所以判定、成本和实际执行都检查完整背包，而不只检查快捷栏。
+     * 所以判断、成本和实际执行都检查完整背包，而不只检查快捷栏。
      */
     // 看主背包是否有能正常取得掉落物的可用工具；这里只核对实物，切到主手由后续的动作完成。
     public static boolean canHarvest(Container inv, BlockState state) {
@@ -532,7 +532,7 @@ public final class BlockPassability {
         return false;
     }
 
-    /** 便捷判定：可安全用作脚手架支撑的完整实心方块。 */
+    /** 便捷判断：可安全用作脚手架支撑的完整实心方块。 */
     public static boolean isReplaceableForPlacement(BlockGetter level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return state.isAir() || state.canBeReplaced();

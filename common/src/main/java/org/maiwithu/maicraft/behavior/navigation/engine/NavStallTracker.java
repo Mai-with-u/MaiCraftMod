@@ -28,7 +28,7 @@ final class NavStallTracker {
     static final int MAX_OBSTACLES = 8;
     /** 半截路无进展默认止损刻数（约 12 秒）。 */
     static final int DEFAULT_PARTIAL_LIMIT_TICKS = 240;
-    /** 半截路判定“有实质靠近”的最小启发值降幅。 */
+    /** 半截路判断“有实质靠近”的最小启发值降幅。 */
     static final double PARTIAL_MIN_IMPROVEMENT = 1.5;
     /** 水下为换气被迫中断上浮的最大无进展次数。 */
     static final int MAX_BREATH_STOPS = 3;

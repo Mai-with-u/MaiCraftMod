@@ -310,7 +310,7 @@ final class LightTask extends PhasedTask<LightTask.Phase> implements HandlesOwnL
 
     // 放置：整段交给施工引擎这个子任务；它失败按它的问题结束，已放的不回滚。
     private Next<Phase> place(TickContext context) {
-        // 引擎在干活：它的真实进展由动作报给补光，父任务的卡住判定不被施工时长骗到。
+        // 引擎在干活：它的真实进展由动作报给补光，父任务的卡住判断不被施工时长骗到。
         if (runAction(context) instanceof ActionStatus.Running) {
             return Next.stay();
         }

@@ -293,9 +293,9 @@ final class PatternProviderOps implements Ae2DeviceOps {
             String before = now.get();
             InteractionConfirmation changed = ctx -> reads.patternProviderPushDirection(ctx.gameLevel(), at)
                     .map(cur -> cur.equals(before)
-                            ? InteractionConfirmation.Verdict.PENDING
-                            : InteractionConfirmation.Verdict.APPLIED)
-                    .orElse(InteractionConfirmation.Verdict.APPLIED);
+                            ? InteractionConfirmation.Outcome.PENDING
+                            : InteractionConfirmation.Outcome.APPLIED)
+                    .orElse(InteractionConfirmation.Outcome.APPLIED);
             current = services.interactions().useBlockFace(at, face, changed);
             clicks++;
             return ActionStatus.progressed();

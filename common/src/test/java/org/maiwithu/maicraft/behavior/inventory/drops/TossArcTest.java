@@ -35,7 +35,7 @@ class TossArcTest {
         assertTrue(aim.get().sure(), "每种随机偏差都落进那一格");
         assertTrue(aim.get().spread() < 0.47, "最坏的落点也在那一格里");
         assertTrue(aim.get().pitch() > 0, "往下看着扔");
-        // 镜头真转到挑好的角度时，按实际视线数一遍也全落得进去；转到了的判定也认这条视线。
+        // 镜头真转到挑好的角度时，按实际视线数一遍也全落得进去；转到了的判断也认这条视线。
         Vec3 view = TossArc.direction(aim.get().yaw(), aim.get().pitch());
         assertEquals(TossArc.SAMPLES, TossArc.landed(eye, view, BASIN, flatGround(Set.of())));
         assertTrue(aim.get().turnedTo(view));

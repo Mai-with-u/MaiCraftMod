@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
@@ -131,7 +131,7 @@ class Ae2UseTaskTest {
         UseApi.ReadsWorld.Held[] hand = {new UseApi.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
         UseApi.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
         UseApi.BuildsInteraction interactions = (target, writesSign) -> {
-            InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "潜行右键生效");
+            InteractionResult applied = new InteractionResult(InteractionOutcome.APPLIED, "潜行右键生效");
             Action action = new Action() {
                 @Override public ActionStatus tick(TickContext context) {
                     // 模拟 AE2 空元件拆解：主手元件消失，背包新增外壳与 4K 存储组件。
@@ -176,7 +176,7 @@ class Ae2UseTaskTest {
         UseApi.ReadsWorld.Held[] hand = {new UseApi.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
         UseApi.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
         UseApi.BuildsInteraction interactions = (target, writesSign) -> {
-            InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "打开了驱动器界面");
+            InteractionResult applied = new InteractionResult(InteractionOutcome.APPLIED, "打开了驱动器界面");
             Action action = new Action() {
                 @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                 @Override public String describe() { return "右键驱动器"; }
@@ -354,7 +354,7 @@ class Ae2UseTaskTest {
 
         @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign, boolean sneak) {
             this.lastSneak = sneak;
-            InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "点开了终端界面");
+            InteractionResult applied = new InteractionResult(InteractionOutcome.APPLIED, "点开了终端界面");
             Action click = new Action() {
                 @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                 @Override public String describe() { return "点终端面板"; }

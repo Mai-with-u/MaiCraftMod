@@ -312,10 +312,10 @@ final class TakeMoves {
     private ActionStatus putBack(SlotSnapshot cursor, AbstractContainerMenu raw) {
         MenuConfirmation confirmation = (context, ignored) -> switch (
                 NetworkTakeConfirmation.putBack(cursor, SlotSnapshot.of(session.rawPage(context).getCarried()))
-                        .verdict()) {
-            case CONFIRMED -> MenuConfirmation.Verdict.APPLIED;
-            case WAITING -> MenuConfirmation.Verdict.PENDING;
-            case DIVERGED -> MenuConfirmation.Verdict.DIVERGED;
+                        .outcome()) {
+            case CONFIRMED -> MenuConfirmation.Outcome.APPLIED;
+            case WAITING -> MenuConfirmation.Outcome.PENDING;
+            case DIVERGED -> MenuConfirmation.Outcome.DIVERGED;
         };
         Optional<PendingMenuAction> sent = session.menu().submitModAction("把光标上的东西放回 ME 网络",
                 () -> session.compat().putBack(raw), confirmation, TAKE_TIMEOUT_TICKS);
@@ -395,11 +395,11 @@ final class TakeMoves {
         return snapshots;
     }
 
-    private static MenuConfirmation.Verdict menuVerdict(MoveConfirmation.Verdict verdict) {
-        return switch (verdict) {
-            case CONFIRMED -> MenuConfirmation.Verdict.APPLIED;
-            case WAITING -> MenuConfirmation.Verdict.PENDING;
-            case DIVERGED -> MenuConfirmation.Verdict.DIVERGED;
+    private static MenuConfirmation.Outcome menuOutcome(MoveConfirmation.Outcome outcome) {
+        return switch (outcome) {
+            case CONFIRMED -> MenuConfirmation.Outcome.APPLIED;
+            case WAITING -> MenuConfirmation.Outcome.PENDING;
+            case DIVERGED -> MenuConfirmation.Outcome.DIVERGED;
         };
     }
 
@@ -459,7 +459,7 @@ final class TakeMoves {
                         ? NetworkTakeConfirmation.stackTaken(sample, before, snapshots(now, slotIds),
                                 SlotSnapshot.of(now.getCarried()))
                         : NetworkTakeConfirmation.oneTaken(sample, cursorBefore, SlotSnapshot.of(now.getCarried()));
-                return menuVerdict(result.verdict());
+                return menuOutcome(result.outcome());
             };
             session.menu().submitModAction(what, send, confirmation, TAKE_TIMEOUT_TICKS)
                     .ifPresent(action -> {

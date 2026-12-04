@@ -40,7 +40,7 @@ final class PlacementOrder {
     static final double PLAYER_OCCUPIED_PENALTY = 100.0;
     /** 触发单层远端起手退着铺所需的最小四连通水平格数：零散一两格仍按就近优先。 */
     static final int MIN_CONNECTED_STRIP_CELLS = 3;
-    /** 判定为近距避让移动的距离阈值（格）：目标格离当前脚位不到 3 格时采用短超时。 */
+    /** 判断为近距避让移动的距离阈值（格）：目标格离当前脚位不到 3 格时采用短超时。 */
     static final double SHORT_APPROACH_DISTANCE = 3.0;
     /** 近距避让移动的单次走步超时（刻，4 秒）：超时立刻切下一候选面或延后当前格，杜绝单格卡死。 */
     static final long SHORT_APPROACH_PATIENCE_TICKS = 80L;

@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 
 /**
- * 航点候选：从角色脚下沿扇形射线、或没给方向时按方形螺旋往外找，取已加载、不越半径判定带的落点列，
+ * 航点候选：从角色脚下沿扇形射线、或没给方向时按方形螺旋往外找，取已加载、不越半径判断带的落点列，
  * 带上纯水面、要不要跨水、离原点多远这些打分要用的量，交给航点选择挑一个。只读世界的列样本，不动身体。
  */
 final class WaypointCandidates {
@@ -17,17 +17,17 @@ final class WaypointCandidates {
     static final int RAY_COUNT = 17;
 
     private final ExplorationWorld world;
-    /** 探索原点：离它多远是打分主项，也按它看越没越判定带。 */
+    /** 探索原点：离它多远是打分主项，也按它看越没越判断带。 */
     private final BlockPos origin;
-    private final RadiusVerdict radius;
+    private final ExploreRadius radius;
 
-    WaypointCandidates(ExplorationWorld world, BlockPos origin, RadiusVerdict radius) {
+    WaypointCandidates(ExplorationWorld world, BlockPos origin, ExploreRadius radius) {
         this.world = world;
         this.origin = origin;
         this.radius = radius;
     }
 
-    /** 扇形内沿射线找落点：每条射线从最远往回找第一个已加载且不越判定带的列。 */
+    /** 扇形内沿射线找落点：每条射线从最远往回找第一个已加载且不越判断带的列。 */
     List<WaypointChooser.Candidate> rays(ExplorationSector sector, BlockPos from) {
         double half = sector.angleDegrees() / 2;
         List<WaypointChooser.Candidate> candidates = new ArrayList<>();
@@ -48,7 +48,7 @@ final class WaypointCandidates {
         return candidates;
     }
 
-    /** 无方向时方形螺旋外扩：沿途截取最远 80 格的已加载路段，不越判定带。 */
+    /** 无方向时方形螺旋外扩：沿途截取最远 80 格的已加载路段，不越判断带。 */
     List<WaypointChooser.Candidate> spiral(ExplorationSector sector, BlockPos from) {
         List<WaypointChooser.Candidate> candidates = new ArrayList<>();
         for (int ring = ObservationSampling.COLUMN_STEP; ring <= WAYPOINT_MAX && candidates.size() < RAY_COUNT;

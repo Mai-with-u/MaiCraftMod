@@ -47,7 +47,7 @@ final class UseOnTrace {
                     + "，眼睛离点击点 " + Math.round(player.getEyePosition().distanceTo(hit.getLocation()) * 100) / 100.0
                     + " 格，脚在 " + player.blockPosition().toShortString()
                     + "，" + (player.isShiftKeyDown() ? "按着潜行" : "没按潜行")
-                    + "，原版当场" + nativeVerdict(result)
+                    + "，原版当场" + nativeAnswer(result)
                     + "，要落进的那格 " + describe.apply(placementCell, level.getBlockState(placementCell))
                     + "，" + (sequenceBefore == Integer.MIN_VALUE ? "不知道客户端发没发出预测包"
                             : sequenceAfter > sequenceBefore ? "客户端发出了预测包（服务端收到了这一下）"
@@ -76,7 +76,7 @@ final class UseOnTrace {
     }
 
     /** 原版客户端对这一下右键的当场结算：接受了、拒绝了，还是这样点根本没有用法。 */
-    static String nativeVerdict(InteractionResult result) {
+    static String nativeAnswer(InteractionResult result) {
         if (result.consumesAction()) return "接受了这一下";
         return result == InteractionResult.FAIL ? "拒绝了这一下" : "没接这一下（这样点没有用法）";
     }

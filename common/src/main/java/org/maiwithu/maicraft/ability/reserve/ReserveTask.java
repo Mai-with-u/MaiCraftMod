@@ -28,7 +28,7 @@ final class ReserveTask extends PhasedTask<ReserveTask.Phase> {
     private ReserveDetails details;
 
     ReserveTask(ReserveInput input, ReservedItems reserved) {
-        // 一刻内完成的小事，卡住判定只作兜底，不会真的等到。
+        // 一刻内完成的小事，卡住判断只作兜底，不会真的等到。
         super("预留", Phase.WRITE, new ProgressTracker(20L, Long.MAX_VALUE));
         this.input = input;
         this.reserved = reserved;

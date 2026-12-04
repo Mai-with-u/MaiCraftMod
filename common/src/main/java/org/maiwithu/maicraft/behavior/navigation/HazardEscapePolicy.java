@@ -54,8 +54,8 @@ public final class HazardEscapePolicy {
 
     /**
      * 扫描脚部周围小邻域内的岩浆(源或流动)，发现即进入脱困模式并冻结
-     * 最近危险格。只读取 {@code loaded} 判定为已加载的格子，未加载按空气
-     * 处理——未观察到的范围不参与判定，也不触发同步加载。
+     * 最近危险格。只读取 {@code loaded} 判断为已加载的格子，未加载按空气
+     * 处理——未观察到的范围不参与判断，也不触发同步加载。
      */
     public static HazardEscapePolicy detect(BlockGetter view, BlockPos feet) {
         return detect(view, feet, pos -> true);

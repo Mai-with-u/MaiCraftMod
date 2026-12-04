@@ -64,7 +64,7 @@ final class ClaimedTradeMenu implements OpenedMenu {
     }
 
     // 分侧读数：容器侧固定 0、1、2 三格（付款两格加结果格），角色侧照背包格号排；
-    // 布局判定只证明得了原版箱子一族，交易界面的三格是游戏事实，在这里写明。
+    // 布局判断只证明得了原版箱子一族，交易界面的三格是游戏事实，在这里写明。
     @Override public Optional<MenuContent.Reading> reading() {
         PlayerContext context = contexts.get();
         var menu = context == null || context.player() == null ? null : context.player().containerMenu;

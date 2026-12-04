@@ -39,7 +39,7 @@ public final class Ae2InscriberLayout implements MenuLayoutProof {
 
     private final Function<String, List<Integer>> slotsReader;
 
-    /** 无语义读写实现时构造（用于离线测试回退兼容原 8 槽位置判定）。 */
+    /** 无语义读写实现时构造（用于离线测试回退兼容原 8 槽位置判断）。 */
     public Ae2InscriberLayout() {
         this(semantic -> List.of());
     }
@@ -120,7 +120,7 @@ public final class Ae2InscriberLayout implements MenuLayoutProof {
         return new MenuLayout.Supported(List.copyOf(playerSlots), List.copyOf(ordered), Set.copyOf(unique));
     }
 
-    // 离线无语义读取接口回退：按实机默认 4 升级格在前、36 玩家格在中、4 工作格在后的固定位置判定。
+    // 离线无语义读取接口回退：按实机默认 4 升级格在前、36 玩家格在中、4 工作格在后的固定位置判断。
     private static MenuLayout.Layout classifyByPosition(List<Integer> playerSlots, List<Integer> otherSlots) {
         if (otherSlots.size() != INSCRIBER_SLOTS) {
             return new MenuLayout.Unsupported("压印器界面的容器侧是 " + otherSlots.size() + " 格而不是 "

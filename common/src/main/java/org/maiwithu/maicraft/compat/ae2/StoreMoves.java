@@ -31,7 +31,7 @@ final class StoreMoves {
 
     /** 快速移动发出去后等背包同步过来的宽限（刻）；过了还没少就是网络放不下。 */
     private static final int SETTLE_TICKS = 10;
-    /** 累计多少次快速移动确认零移入即判定 AE2 满盘/类型上限，提前止损不再逐格尝试剩余种类。 */
+    /** 累计多少次快速移动确认零移入即判断 AE2 满盘/类型上限，提前止损不再逐格尝试剩余种类。 */
     static final int REJECT_STOP_LIMIT = 2;
 
     /** 凑尾数的一下普通点击：在哪一格、左键还是右键；takesToCursor 表示这一下把东西拿上了光标。 */

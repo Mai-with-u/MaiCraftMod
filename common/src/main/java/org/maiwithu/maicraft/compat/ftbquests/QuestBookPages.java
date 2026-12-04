@@ -271,7 +271,7 @@ final class QuestBookPages implements KnowledgeSource {
             case "ftbquests:gamestage" -> "拿到阶段";
             case "ftbquests:fluid" -> "交流体";
             case "ftbquests:forge_energy" -> "交能量";
-            case "ftbquests:custom" -> "由服务器判定";
+            case "ftbquests:custom" -> "由服务器判断";
             default -> "类型 " + requirement.type();
         };
         StringBuilder text = new StringBuilder("[").append(requirement.id()).append("] ").append(what).append("：")

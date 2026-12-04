@@ -29,7 +29,7 @@ class ExpiryNativeAnswerClauseTest {
     }
 
     @Test
-    void anUnsentClickCarriesNoVerdict() {
+    void anUnsentClickCarriesNoOutcome() {
         assertEquals("", ExpiryContext.nativeAnswerClause(null));
     }
 

@@ -156,8 +156,8 @@ final class SandpaperSource implements ItemSource {
     private Action polishOnce(String result) {
         int before = carried(result);
         return services.interactions().useHeldItem(InteractionHand.MAIN_HAND,
-                context -> carried(result) > before ? InteractionConfirmation.Verdict.APPLIED
-                        : InteractionConfirmation.Verdict.PENDING, HOLD_TICKS);
+                context -> carried(result) > before ? InteractionConfirmation.Outcome.APPLIED
+                        : InteractionConfirmation.Outcome.PENDING, HOLD_TICKS);
     }
 
     // 身上有几张砂纸（按砂纸标签认，用过几次的也算一张）。

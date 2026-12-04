@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 子任务运行器：正常结算、失败传播、暂停与恢复、卡住判定、继承时限、截停与出错时保留已发生的事、重复结算。 */
+/** 子任务运行器：正常结算、失败传播、暂停与恢复、卡住判断、继承时限、截停与出错时保留已发生的事、重复结算。 */
 class ChildTaskRunnerTest {
 
     private static final ChildTestTick TICK = new ChildTestTick(0);
@@ -50,7 +50,7 @@ class ChildTaskRunnerTest {
         }
 
         @Override protected Action enter(Phase phase) {
-            // 一直推不动的动作：不报告进展，卡住判定完全交给进度跟踪。
+            // 一直推不动的动作：不报告进展，卡住判断完全交给进度跟踪。
             return new IdleAction();
         }
 
@@ -144,7 +144,7 @@ class ChildTaskRunnerTest {
 
     @Test
     void inheritedBudgetTimeoutStopsRunawayChild() {
-        // 子任务自己的任务类型不做卡住判定（永远在做），父任务交给的时限到点就得截停。
+        // 子任务自己的任务类型不做卡住判断（永远在做），父任务交给的时限到点就得截停。
         ScriptedChild child = new ScriptedChild(ScriptedChild.running());
         ChildTaskRunner runner = new ChildTaskRunner(5);
         runner.begin(child, TICK);

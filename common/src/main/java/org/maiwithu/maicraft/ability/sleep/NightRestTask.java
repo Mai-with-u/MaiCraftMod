@@ -52,7 +52,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
 
     /**
      * 醒来后留出的同步时间：醒来的实体包与时间包不同刻到达，等它们对齐再走动。游戏事实。
-     * 时间包每秒一个，两秒够对齐两次；原先等十秒，人醒了在床边干站，而且正好撞上 200 刻的卡住判定。
+     * 时间包每秒一个，两秒够对齐两次；原先等十秒，人醒了在床边干站，而且正好撞上 200 刻的卡住判断。
      */
     private static final int WAKE_SYNC_TICKS = 40;
     /** "家"区域的范围：床离记住的家这么近就当是家里的床，不收。玩家常识。 */
@@ -60,7 +60,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
     /**
      * 回站位的路连续这么多刻没有位移就算走不动，当场收场：走路每刻有位移就报进展，
      * 五秒一步都挪不动是原地沉浮、卡在够不着的岸边这类真走不动的现场，不必等全任务的
-     * 卡住判定（三十秒）慢慢熬——实机一整夜回站位在水里沉浮，收场来得太晚，占着身体。
+     * 卡住判断（三十秒）慢慢熬——实机一整夜回站位在水里沉浮，收场来得太晚，占着身体。
      * 类别：玩家常识（走路节奏）。
      */
     static final int WALK_BACK_NO_PROGRESS_TICKS = 100;

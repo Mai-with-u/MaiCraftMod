@@ -296,12 +296,12 @@ class ExploreTaskTest {
         assertEquals(TaskResult.Status.DONE, result.status(), () -> "problem: " + result.problem());
         ExploreDetails details = assertInstanceOf(ExploreDetails.class, result.details());
         assertEquals(ExploreDetails.StopReason.RADIUS_REACHED, details.stopReason());
-        assertTrue(walks.currentStopRequests() >= 1, "进入判定带要取消在途段");
+        assertTrue(walks.currentStopRequests() >= 1, "进入判断带要取消在途段");
     }
 
     @Test
-    void 进入判定带那一刻恰好走到_照样收工不干站着() {
-        // 实机（全量测试 10-12）：在判定带上恰好走到航点，收段只认"停下"不认"到了"，人在山顶站了五分钟不收工。
+    void 进入判断带那一刻恰好走到_照样收工不干站着() {
+        // 实机（全量测试 10-12）：在判断带上恰好走到航点，收段只认"停下"不认"到了"，人在山顶站了五分钟不收工。
         WorldMemory memory = memory();
         walks.enqueue(new ExploreFakes.ScriptedWalk(
                 WalkReport.planning(),

@@ -302,14 +302,14 @@ public final class ClientGearChanges implements GearChanges {
         private static MenuConfirmation slotFilledWith(int menuSlot, ItemStack expected) {
             ItemStack frozen = expected.copy();
             return (context, pending) -> {
-                if (context.player() == null) return MenuConfirmation.Verdict.PENDING;
+                if (context.player() == null) return MenuConfirmation.Outcome.PENDING;
                 var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || menuSlot >= menu.slots.size()) {
-                    return MenuConfirmation.Verdict.PENDING;
+                    return MenuConfirmation.Outcome.PENDING;
                 }
                 return ItemStack.isSameItemSameComponents(menu.getSlot(menuSlot).getItem(), frozen)
-                        ? MenuConfirmation.Verdict.APPLIED
-                        : MenuConfirmation.Verdict.PENDING;
+                        ? MenuConfirmation.Outcome.APPLIED
+                        : MenuConfirmation.Outcome.PENDING;
             };
         }
 
@@ -481,11 +481,11 @@ public final class ClientGearChanges implements GearChanges {
             return (context, pending) -> {
                 var menu = context.player().containerMenu;
                 if (menu.containerId != pending.containerId() || menuSlot >= menu.slots.size()) {
-                    return MenuConfirmation.Verdict.PENDING;
+                    return MenuConfirmation.Outcome.PENDING;
                 }
                 return menu.getSlot(menuSlot).getItem().isEmpty()
-                        ? MenuConfirmation.Verdict.APPLIED
-                        : MenuConfirmation.Verdict.PENDING;
+                        ? MenuConfirmation.Outcome.APPLIED
+                        : MenuConfirmation.Outcome.PENDING;
             };
         }
 

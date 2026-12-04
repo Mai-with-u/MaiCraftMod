@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 /**
- * 用东西的判定：参数组合行不行、目标会不会炸、交互的结论怎么变成任务结果。
+ * 用东西的判断：参数组合行不行、目标会不会炸、交互的结论怎么变成任务结果。
  *
  * <p>纯判断，不碰游戏：参数组合在计划阶段一次报全；会爆炸的组合（下界与末地的床、
  * 主世界与末地的重生锚）直接按危险结束，一次都不点；交互结论按生效、没生效、
@@ -114,7 +114,7 @@ final class UseDecider {
                 "先用 observe(detail) 查看营火是否点燃及架上食物；未点燃请先用打火石或火焰弹点火，烤熟弹出后走近或用 gather 捡起掉落物");
     }
 
-    /** 按方块 ID 判定是不是原版炉类（熔炉、烟熏炉、高炉）。 */
+    /** 按方块 ID 判断是不是原版炉类（熔炉、烟熏炉、高炉）。 */
     static boolean isVanillaFurnaceId(String blockTypeId) {
         return blockTypeId != null && VANILLA_FURNACE_BLOCKS.contains(lower(blockTypeId));
     }
@@ -270,7 +270,7 @@ final class UseDecider {
         Optional<Problem> chatRefusal = chatMessages.isEmpty() ? Optional.empty()
                 : Optional.of(Problem.of(Problem.Kind.REFUSED_BY_GAME,
                         "游戏没有接这一下，聊天栏里说：" + String.join("；", chatMessages), null));
-        return switch (result.verdict()) {
+        return switch (result.outcome()) {
             case APPLIED -> new Settlement.Applied();
             case UNEXPECTED -> new Settlement.Unexpected(result.scene());
             // 确认等满了却在聊天栏收到了服务端的话：多半是被拒绝了，附原话交回，不再报说不清。

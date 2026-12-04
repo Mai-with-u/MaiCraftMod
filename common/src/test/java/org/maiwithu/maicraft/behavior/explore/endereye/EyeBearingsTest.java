@@ -24,9 +24,9 @@ class EyeBearingsTest {
     @Test
     void 眼往下钻就是要塞在脚下() {
         EyeFlight dive = new EyeFlight(100, 70, 100, 104, 41, 97, EyeFlight.Landing.SHATTERED, -1);
-        EyeBearings.Verdict verdict = EyeBearings.judge(null, dive, false);
+        EyeBearings.Decision decision = EyeBearings.judge(null, dive, false);
 
-        EyeBearings.Verdict.Found found = assertInstanceOf(EyeBearings.Verdict.Found.class, verdict);
+        EyeBearings.Decision.Found found = assertInstanceOf(EyeBearings.Decision.Found.class, decision);
         assertEquals(104, found.x(), "取眼钻下去的落点");
         assertEquals(97, found.z());
         assertTrue(found.how().contains("往下钻"), found.how());
@@ -34,9 +34,9 @@ class EyeBearingsTest {
 
     @Test
     void 第一扔沿飞向走第一段() {
-        EyeBearings.Verdict verdict = EyeBearings.judge(null, flew(0, 0, 0, -12), false);
+        EyeBearings.Decision decision = EyeBearings.judge(null, flew(0, 0, 0, -12), false);
 
-        EyeBearings.Verdict.Walk walk = assertInstanceOf(EyeBearings.Verdict.Walk.class, verdict);
+        EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertEquals(0, walk.dx(), 1e-9);
         assertEquals(-1, walk.dz(), 1e-9, "眼往北飞就往北走");
         assertEquals(EyeBearings.FIRST_LEG, walk.leg());
@@ -47,9 +47,9 @@ class EyeBearingsTest {
         // 要塞在正北一千格开外：走了 80 格再扔，方向几乎不变。
         EyeFlight first = toward(0, 0, 3, -1000);
         EyeFlight second = toward(0, -80, 3, -1000);
-        EyeBearings.Verdict verdict = EyeBearings.judge(first, second, false);
+        EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
-        EyeBearings.Verdict.Walk walk = assertInstanceOf(EyeBearings.Verdict.Walk.class, verdict);
+        EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertEquals(EyeBearings.MAX_LEG, walk.leg(), "离得远交点不作数，放长一段接着走");
     }
 
@@ -58,9 +58,9 @@ class EyeBearingsTest {
         // 要塞在 (60, -100)：第一次在原点扔，往北走 80 格再扔，眼往东北偏得很明显。
         EyeFlight first = toward(0, 0, 60, -100);
         EyeFlight second = toward(0, -80, 60, -100);
-        EyeBearings.Verdict verdict = EyeBearings.judge(first, second, false);
+        EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
-        EyeBearings.Verdict.Found found = assertInstanceOf(EyeBearings.Verdict.Found.class, verdict);
+        EyeBearings.Decision.Found found = assertInstanceOf(EyeBearings.Decision.Found.class, decision);
         assertEquals(60, found.x(), 1);
         assertEquals(-100, found.z(), 1);
         assertTrue(found.how().contains("交"), found.how());
@@ -71,9 +71,9 @@ class EyeBearingsTest {
         // 要塞在 (130, -400)：两次夹角十几度够交了，但交点离第二次出手点四百多格，误差大，先走近再扔。
         EyeFlight first = toward(0, 0, 130, -400);
         EyeFlight second = toward(-100, -40, 130, -400);
-        EyeBearings.Verdict verdict = EyeBearings.judge(first, second, false);
+        EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
-        EyeBearings.Verdict.Walk walk = assertInstanceOf(EyeBearings.Verdict.Walk.class, verdict);
+        EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertTrue(walk.dx() > 0 && walk.dz() < 0, "照第二只眼的方向往东北走");
     }
 
@@ -82,9 +82,9 @@ class EyeBearingsTest {
         // 要塞在 (0, -50)：在 (0, 0) 扔指北，走了 80 格到 (0, -80) 再扔，眼掉头指南。
         EyeFlight first = toward(0, 0, 0.2, -50);
         EyeFlight second = toward(0, -80, 0.2, -50);
-        EyeBearings.Verdict verdict = EyeBearings.judge(first, second, false);
+        EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
-        EyeBearings.Verdict.Walk walk = assertInstanceOf(EyeBearings.Verdict.Walk.class, verdict);
+        EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertTrue(walk.dz() > 0.99, "往回（往南）走");
         assertEquals(40, walk.leg(), "走过头了，下一段收短一半");
     }
@@ -93,9 +93,9 @@ class EyeBearingsTest {
     void 最短一段里还在来回指就取两次出手点的中点() {
         EyeFlight first = toward(0, 0, 0.1, -10);
         EyeFlight second = toward(0, -24, 0.1, -10);
-        EyeBearings.Verdict verdict = EyeBearings.judge(first, second, false);
+        EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
-        EyeBearings.Verdict.Found found = assertInstanceOf(EyeBearings.Verdict.Found.class, verdict);
+        EyeBearings.Decision.Found found = assertInstanceOf(EyeBearings.Decision.Found.class, decision);
         assertEquals(0, found.x());
         assertEquals(-12, found.z());
         assertTrue(found.how().contains("之间"), found.how());
@@ -105,7 +105,7 @@ class EyeBearingsTest {
     void 眼几乎没挪动读不出方向() {
         EyeFlight still = new EyeFlight(0, 70, 0, 0.5, 70.5, 0.5, EyeFlight.Landing.DROPPED, 3);
 
-        assertInstanceOf(EyeBearings.Verdict.Unreadable.class, EyeBearings.judge(null, still, false));
+        assertInstanceOf(EyeBearings.Decision.Unreadable.class, EyeBearings.judge(null, still, false));
     }
 
     @Test
@@ -128,12 +128,12 @@ class EyeBearingsTest {
             EyeFlight flight = Math.abs(gap) <= 12
                     ? new EyeFlight(0, 70, z, 0, 40, strongholdZ, EyeFlight.Landing.DROPPED, 1)
                     : flew(0, z, 0, Math.signum(gap) * 12);
-            EyeBearings.Verdict verdict = EyeBearings.judge(earlier, flight, overshot);
-            if (verdict instanceof EyeBearings.Verdict.Found found) {
+            EyeBearings.Decision decision = EyeBearings.judge(earlier, flight, overshot);
+            if (decision instanceof EyeBearings.Decision.Found found) {
                 assertEquals(strongholdZ, found.z(), 12, "夹到了要塞附近：" + found);
                 return;
             }
-            EyeBearings.Verdict.Walk walk = assertInstanceOf(EyeBearings.Verdict.Walk.class, verdict);
+            EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
             earlier = flight;
             overshot = walk.overshot();
             z += walk.dz() * walk.leg();

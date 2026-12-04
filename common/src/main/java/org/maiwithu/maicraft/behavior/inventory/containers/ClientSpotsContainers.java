@@ -203,7 +203,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
         return lidStatus(protection, positionOf(level, lid), blockTypeIdOf(above));
     }
 
-    /** 判定压住箱盖的实心方块能不能自动挖开：圈地保护或结构保护区（建筑/机器）上的绝不挖。 */
+    /** 判断压住箱盖的实心方块能不能自动挖开：圈地保护或结构保护区（建筑/机器）上的绝不挖。 */
     static ContainerChooser.Lid lidStatus(Protection protection, WorldPosition lidPos, String blockTypeId) {
         return protection.blockProtected(lidPos, blockTypeId, Set.of())
                 || protection.structureBlockAt(lidPos).protects()

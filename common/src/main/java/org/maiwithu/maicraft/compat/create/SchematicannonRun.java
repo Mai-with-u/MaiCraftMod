@@ -263,7 +263,7 @@ final class SchematicannonRun implements FullRun {
             if (pending == null) {
                 MenuConfirmation running = (context, sent) -> compat.cannon(context.gameLevel(), at)
                         .filter(CreateSchematics.CannonReading::running).isPresent()
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
                 Optional<PendingMenuAction> sent = menu.submitModAction("开动蓝图加农炮", () -> compat.pressCannon("play"),
                         running, SYNC_WAIT_TICKS);
                 if (sent.isEmpty()) return ActionStatus.running();

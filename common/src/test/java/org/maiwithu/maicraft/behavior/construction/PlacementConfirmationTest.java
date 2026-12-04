@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.game.interaction.InteractionConfirmation.Verdict;
+import org.maiwithu.maicraft.game.interaction.InteractionConfirmation.Outcome;
 import org.maiwithu.maicraft.kernel.result.RawTextLeaks;
 
 /** 放置确认：主格、另一半与耗材一起看；没变要等服务端确认才算没生效，另一半晚到继续等，变成别的是出乎预料。 */
@@ -42,13 +42,13 @@ class PlacementConfirmationTest {
         var cell = PlannedCell.block(BlockPos.ZERO, Blocks.STONE.defaultBlockState(), Set.of());
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR), Blocks.STONE.defaultBlockState(), -1);
         Map<BlockPos, BlockState> live = new HashMap<>(Map.of(BlockPos.ZERO, AIR));
-        assertEquals(Verdict.PENDING, confirmation.observe(live::containsKey, live::get, false), "没变、确认没到：等");
-        assertEquals(Verdict.NOT_APPLIED, confirmation.observe(live::containsKey, live::get, true), "没变、确认到了：没生效");
+        assertEquals(Outcome.PENDING, confirmation.observe(live::containsKey, live::get, false), "没变、确认没到：等");
+        assertEquals(Outcome.NOT_APPLIED, confirmation.observe(live::containsKey, live::get, true), "没变、确认到了：没生效");
         live.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
-        assertEquals(Verdict.APPLIED, confirmation.observe(live::containsKey, live::get, false));
+        assertEquals(Outcome.APPLIED, confirmation.observe(live::containsKey, live::get, false));
         live.put(BlockPos.ZERO, Blocks.DIRT.defaultBlockState());
-        assertEquals(Verdict.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "放成了别的");
-        assertEquals(Verdict.PENDING, confirmation.observe(pos -> false, live::get, true), "没加载不下结论");
+        assertEquals(Outcome.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "放成了别的");
+        assertEquals(Outcome.PENDING, confirmation.observe(pos -> false, live::get, true), "没加载不下结论");
     }
 
     @Test
@@ -60,11 +60,11 @@ class PlacementConfirmationTest {
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR, BlockPos.ZERO.above(), AIR), predicted, -1);
         assertEquals(1, confirmation.generated().size());
         Map<BlockPos, BlockState> live = new HashMap<>(Map.of(BlockPos.ZERO, predicted, BlockPos.ZERO.above(), AIR));
-        assertEquals(Verdict.PENDING, confirmation.observe(live::containsKey, live::get, true), "下半到了、上半还没同步：继续等");
+        assertEquals(Outcome.PENDING, confirmation.observe(live::containsKey, live::get, true), "下半到了、上半还没同步：继续等");
         live.put(BlockPos.ZERO.above(), predicted.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
-        assertEquals(Verdict.APPLIED, confirmation.observe(live::containsKey, live::get, true), "右铰链是原版落法，不算错");
+        assertEquals(Outcome.APPLIED, confirmation.observe(live::containsKey, live::get, true), "右铰链是原版落法，不算错");
         live.put(BlockPos.ZERO.above(), Blocks.STONE.defaultBlockState());
-        assertEquals(Verdict.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "上半变成了别的东西");
+        assertEquals(Outcome.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "上半变成了别的东西");
     }
 
     @Test
@@ -78,11 +78,11 @@ class PlacementConfirmationTest {
         var cell = PlannedCell.block(BlockPos.ZERO, lower, Set.of());
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR, BlockPos.ZERO.above(), AIR), predicted, -1);
         Map<BlockPos, BlockState> live = new HashMap<>(Map.of(BlockPos.ZERO, landed, BlockPos.ZERO.above(), AIR));
-        assertEquals(Verdict.PENDING, confirmation.observe(live::containsKey, live::get, true), "上半还没同步：等");
+        assertEquals(Outcome.PENDING, confirmation.observe(live::containsKey, live::get, true), "上半还没同步：等");
         live.put(BlockPos.ZERO.above(), landed.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
-        assertEquals(Verdict.APPLIED, confirmation.observe(live::containsKey, live::get, true), "朝向、铰链是原版落法，不算出乎预料");
+        assertEquals(Outcome.APPLIED, confirmation.observe(live::containsKey, live::get, true), "朝向、铰链是原版落法，不算出乎预料");
         live.put(BlockPos.ZERO.above(), Blocks.STONE.defaultBlockState());
-        assertEquals(Verdict.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "上半变成了别的东西仍是出乎预料");
+        assertEquals(Outcome.DIVERGED, confirmation.observe(live::containsKey, live::get, true), "上半变成了别的东西仍是出乎预料");
     }
 
     @Test
@@ -94,7 +94,7 @@ class PlacementConfirmationTest {
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR, BlockPos.ZERO.above(), AIR), north, -1);
         Map<BlockPos, BlockState> live = Map.of(BlockPos.ZERO, east,
                 BlockPos.ZERO.above(), east.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
-        assertEquals(Verdict.DIVERGED, confirmation.observe(live::containsKey, live::get, true));
+        assertEquals(Outcome.DIVERGED, confirmation.observe(live::containsKey, live::get, true));
     }
 
     @Test
@@ -106,9 +106,9 @@ class PlacementConfirmationTest {
         var cell = PlannedCell.block(BlockPos.ZERO, foot, Set.of());
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR, BlockPos.ZERO.north(), AIR), predicted, -1);
         Map<BlockPos, BlockState> live = new HashMap<>(Map.of(BlockPos.ZERO, landed, BlockPos.ZERO.north(), AIR, BlockPos.ZERO.east(), AIR));
-        assertEquals(Verdict.PENDING, confirmation.observe(live::containsKey, live::get, true), "床头还没同步：等");
+        assertEquals(Outcome.PENDING, confirmation.observe(live::containsKey, live::get, true), "床头还没同步：等");
         live.put(BlockPos.ZERO.east(), landed.setValue(BlockStateProperties.BED_PART, BedPart.HEAD));
-        assertEquals(Verdict.APPLIED, confirmation.observe(live::containsKey, live::get, true));
+        assertEquals(Outcome.APPLIED, confirmation.observe(live::containsKey, live::get, true));
     }
 
     @Test
@@ -116,19 +116,19 @@ class PlacementConfirmationTest {
         var cell = PlannedCell.block(BlockPos.ZERO, Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE), Set.of());
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR), Blocks.STONE_SLAB.defaultBlockState(), -1);
         Map<BlockPos, BlockState> live = Map.of(BlockPos.ZERO, Blocks.STONE_SLAB.defaultBlockState());
-        assertEquals(Verdict.APPLIED, confirmation.observe(live::containsKey, live::get, true));
+        assertEquals(Outcome.APPLIED, confirmation.observe(live::containsKey, live::get, true));
     }
 
     @Test
     void 耗材没扣就继续等_扣了却说没生效也等() {
         var cell = PlannedCell.block(BlockPos.ZERO, Blocks.STONE.defaultBlockState(), Set.of());
         var confirmation = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR), Blocks.STONE.defaultBlockState(), 10);
-        assertEquals(Verdict.PENDING, confirmation.withMaterial(Verdict.APPLIED, 10), "方块到了但一件没扣：等库存同步");
-        assertEquals(Verdict.APPLIED, confirmation.withMaterial(Verdict.APPLIED, 9));
-        assertEquals(Verdict.PENDING, confirmation.withMaterial(Verdict.NOT_APPLIED, 9), "扣了却没看到方块：等同一单，不再点");
-        assertEquals(Verdict.NOT_APPLIED, confirmation.withMaterial(Verdict.NOT_APPLIED, 10));
+        assertEquals(Outcome.PENDING, confirmation.withMaterial(Outcome.APPLIED, 10), "方块到了但一件没扣：等库存同步");
+        assertEquals(Outcome.APPLIED, confirmation.withMaterial(Outcome.APPLIED, 9));
+        assertEquals(Outcome.PENDING, confirmation.withMaterial(Outcome.NOT_APPLIED, 9), "扣了却没看到方块：等同一单，不再点");
+        assertEquals(Outcome.NOT_APPLIED, confirmation.withMaterial(Outcome.NOT_APPLIED, 10));
         var creative = new PlacementConfirmation(cell, Map.of(BlockPos.ZERO, AIR), Blocks.STONE.defaultBlockState(), -1);
-        assertEquals(Verdict.APPLIED, creative.withMaterial(Verdict.APPLIED, 10), "不看耗材时照世界的结论");
+        assertEquals(Outcome.APPLIED, creative.withMaterial(Outcome.APPLIED, 10), "不看耗材时照世界的结论");
     }
 
     @Test

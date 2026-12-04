@@ -53,12 +53,12 @@ public final class LiveDigToolRule implements DigToolRule {
                             DigTool wanted) {
         // 点名了只认那一件：空手就腾主手，写了物品就挪到主手；身上的没有就如实说没有，不参与每格代价的账。
         if (wanted != null) return named(player, wanted);
-        return switch (verdict(player, state, expectedBlocks, wantsDrop)) {
-            case DigToolChoice.Verdict.Swap(int slot) -> DigToolPlan.hold(slot);
-            case DigToolChoice.Verdict.BareHand ignored -> DigToolPlan.bareHand();
+        return switch (decision(player, state, expectedBlocks, wantsDrop)) {
+            case DigToolChoice.Decision.Swap(int slot) -> DigToolPlan.hold(slot);
+            case DigToolChoice.Decision.BareHand ignored -> DigToolPlan.bareHand();
             // 主手已是合适的、身上也没有更划算的：都不动手。
-            case DigToolChoice.Verdict.Keep ignored -> DigToolPlan.keep();
-            case DigToolChoice.Verdict.None ignored -> DigToolPlan.keep();
+            case DigToolChoice.Decision.Keep ignored -> DigToolPlan.keep();
+            case DigToolChoice.Decision.None ignored -> DigToolPlan.keep();
         };
     }
 
@@ -115,9 +115,9 @@ public final class LiveDigToolRule implements DigToolRule {
     /**
      * 挑工具的结论；挖不动的（基岩这类）当主手合适、不换，换了也挖不动。
      */
-    public DigToolChoice.Verdict verdict(Player player, BlockState state, int expectedBlocks, boolean wantsDrop) {
+    public DigToolChoice.Decision decision(Player player, BlockState state, int expectedBlocks, boolean wantsDrop) {
         DigToolChoice.Block block = block(player, state);
-        if (block == null) return new DigToolChoice.Verdict.Keep();
+        if (block == null) return new DigToolChoice.Decision.Keep();
         Inventory inventory = player.getInventory();
         return DigToolChoice.choose(candidates(inventory, state), inventory.selected, block, expectedBlocks, wantsDrop);
     }

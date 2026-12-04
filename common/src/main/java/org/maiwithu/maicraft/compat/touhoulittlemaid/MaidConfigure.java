@@ -594,8 +594,8 @@ final class MaidConfigure implements MaidSettings {
                     if (pending == null) {
                         // 本刻发不了（没轮到、上一下没结清）就下一刻再发。
                         Optional<PendingMenuAction> sent = menu.submitModAction(what, send,
-                                (c, p) -> confirmed.getAsBoolean() ? MenuConfirmation.Verdict.APPLIED
-                                        : MenuConfirmation.Verdict.PENDING, timeoutTicks);
+                                (c, p) -> confirmed.getAsBoolean() ? MenuConfirmation.Outcome.APPLIED
+                                        : MenuConfirmation.Outcome.PENDING, timeoutTicks);
                         if (sent.isEmpty()) return ActionStatus.running();
                         pending = sent.get();
                         return ActionStatus.progressed();

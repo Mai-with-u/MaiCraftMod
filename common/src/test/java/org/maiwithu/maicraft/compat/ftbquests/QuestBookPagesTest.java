@@ -62,7 +62,7 @@ class QuestBookPagesTest {
         assertTrue(text.contains("这是整合包作者写的资料"), text);
         assertTrue(text.contains("状态：能做"), text);
         assertTrue(text.contains("[00000000000000E1] 交物品（交的时候会收走）：16x 安山合金（进度 5/16）；能接受：create:andesite_alloy；书里有提交按钮"), text);
-        assertTrue(text.contains("[00000000000000E2] 由服务器判定：脚本要求（进度 0/1）；书里有没有提交按钮读不出来"), text);
+        assertTrue(text.contains("[00000000000000E2] 由服务器判断：脚本要求（进度 0/1）；书里有没有提交按钮读不出来"), text);
         assertTrue(text.contains("[00000000000000F1] 8x 齿轮（还不能领）"), text);
         assertFalse(text.contains("看不见的奖励"), "被屏蔽的奖励不列");
         assertTrue(text.contains("奖池，作者设了不显示内容"), text);

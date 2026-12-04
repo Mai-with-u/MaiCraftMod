@@ -30,35 +30,35 @@ class MachineJoinedTest {
 
     @Test
     void 同网在转_接上且在转() {
-        MachineJoined.Verdict verdict = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
+        MachineJoined.Outcome outcome = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
                 state(MachineState.Activity.RUNNING, 120.0));
-        assertTrue(verdict.joined());
-        assertTrue(verdict.running());
+        assertTrue(outcome.joined());
+        assertTrue(outcome.running());
     }
 
     @Test
     void 同网但过载_接上了没在转() {
-        MachineJoined.Verdict verdict = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
+        MachineJoined.Outcome outcome = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
                 state(MachineState.Activity.OVERLOADED, null));
-        assertTrue(verdict.joined());
-        assertFalse(verdict.running());
-        assertTrue(verdict.note().contains("过载"));
+        assertTrue(outcome.joined());
+        assertFalse(outcome.running());
+        assertTrue(outcome.note().contains("过载"));
     }
 
     @Test
     void 同网转速为零_接上了没在转() {
-        MachineJoined.Verdict verdict = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
+        MachineJoined.Outcome outcome = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
                 state(MachineState.Activity.IDLE, 0.0));
-        assertTrue(verdict.joined());
-        assertFalse(verdict.running());
+        assertTrue(outcome.joined());
+        assertFalse(outcome.running());
     }
 
     @Test
     void 同网读不到运行状态_算接上不硬说转没转() {
-        MachineJoined.Verdict verdict = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
+        MachineJoined.Outcome outcome = MachineJoined.judge(Optional.of("net1"), Optional.of("net1"),
                 MachineState.unknown("读不到"));
-        assertTrue(verdict.joined());
-        assertTrue(verdict.running(), "读不到时不冒充没在转");
+        assertTrue(outcome.joined());
+        assertTrue(outcome.running(), "读不到时不冒充没在转");
     }
 
     @Test

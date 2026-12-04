@@ -70,7 +70,7 @@ final class LiveFinder implements FindsAround {
     private final WorldMemory memory;
     /** 这次要找的方块按维度补登记进扫描索引：没登记的方块索引里查不到。 */
     private final ScanTargets registered;
-    /** 附近索引的视野账安静了没有：补账没停时"没扫到"只是"还没看清"，安静判定喂给任务收束。 */
+    /** 附近索引的视野账安静了没有：补账没停时"没扫到"只是"还没看清"，安静判断喂给任务收束。 */
     private final ScanQuietness quietness = new ScanQuietness();
     /** 被视线闸挡下的候选账本：配额满不冒充扫完，看不见的位置排除后继续外推。 */
     private final BlockedCandidates blocked = new BlockedCandidates();

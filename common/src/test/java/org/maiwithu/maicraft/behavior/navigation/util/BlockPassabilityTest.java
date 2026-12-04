@@ -67,7 +67,7 @@ class BlockPassabilityTest {
         assertFalse(BlockPassability.canWalkThrough(world, new BlockPos(9, 64, 3)),
                 "石头当然不可穿，判断没有顺手放空");
         assertTrue(BlockPassability.canWalkThrough(world, new BlockPos(9, 65, 3)),
-                "门格上方与普通空气的判定不受影响");
+                "门格上方与普通空气的判断不受影响");
     }
 
     @Test

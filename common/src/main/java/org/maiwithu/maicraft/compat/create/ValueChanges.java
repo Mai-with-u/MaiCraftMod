@@ -97,7 +97,7 @@ final class ValueChanges {
         Action toggle = new HandThenClick(services, "把无线红石换成" + (receiver ? "收信号" : "发信号"), at, new AABB(at),
                 permissions, () -> mainhand().isEmpty() ? Optional.empty() : services.toMainhand().emptyMainhand(),
                 () -> context -> compat.link(context.gameLevel(), at).filter(link -> link.receiver() == receiver).isPresent()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
         // 先照常走到跟前，到了再按住潜行点：一路潜行着走太慢，也不是人会做的。
         return Optional.of(new StepsInOrder("把无线红石换成" + (receiver ? "收信号" : "发信号"), List.of(
                 new StepsInOrder.Step("走到终端跟前", () -> services.approach().toward(ApproachTarget.ofBlock(at), permissions)),
@@ -152,7 +152,7 @@ final class ValueChanges {
                         : services.toMainhand().moveToMainhand(value)
                                 .or(() -> Optional.of(failing(Problem.Kind.NEED_ITEM, "身上没有 " + value))),
                 () -> context -> done.test(context.gameLevel())
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     // 同一个过滤格：网络编号一样、每面一格的还要是同一面。

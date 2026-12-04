@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
  * 在服务端被收下的同一刻就地结成产出格里的绑定副本，绑定格随即又空回去——逐步问绑定计划下一步点哪、
  * 按点击后的现场判生效没有，断言「拿起 → 放进 → 副本出现 → 取回 → 放回背包」整条链走得完。
  * 第七轮实机里绑定全程无报文、第六轮里放进绑定格"点了一直没动静"，复演说明断点就在
- * "放进"那一下的生效判定：AE2 即时结算后绑定格空回去，只看绑定格会把结成的生效误判成没动静。
+ * "放进"那一下的生效判断：AE2 即时结算后绑定格空回去，只看绑定格会把结成的生效误判成没动静。
  */
 class WirelessBindingChainTest {
 
@@ -159,7 +159,7 @@ class WirelessBindingChainTest {
     }
 
     @Test
-    void 服务端不收放进的那一下_判定仍是没生效() {
+    void 服务端不收放进的那一下_判断仍是没生效() {
         FakeMenu menu = new FakeMenu(new ItemStack(Items.TORCH));
 
         // 先把终端拿在手上（跳过拿起的结算细节）。
@@ -167,21 +167,21 @@ class WirelessBindingChainTest {
         menu.playerSlots.set(0, SlotSnapshot.empty());
         menu.cursor = SlotSnapshot.of(new ItemStack(Items.TORCH));
 
-        // 服务端不收：现场一动不动（替身不去结算），判定必须仍是没生效。
+        // 服务端不收：现场一动不动（替身不去结算），判断必须仍是没生效。
         BindingPlan.PutIn putIn = assertInstanceOf(BindingPlan.PutIn.class, BindingPlan.next(menu.planInput()));
         assertFalse(clickAndJudge(menu, putIn.slotId(), slotAt(menu, putIn.slotId()), menu.cursor),
                 "光标没空，这一下就是没生效");
     }
 
     @Test
-    void 放进后被结算的现场_按只看绑定格的旧判定会误报没动静() {
+    void 放进后被结算的现场_按只看绑定格的旧判断会误报没动静() {
         // 复演第七轮前 binding 断链的那一幕：放进生效后绑定格与点之前一样是空的、光标也空了，
-        // 旧判定（不看产出格）对这样的现场给不出"生效"；新判定靠产出格里的绑定副本认出它。
+        // 旧判断（不看产出格）对这样的现场给不出"生效"；新判断靠产出格里的绑定副本认出它。
         SlotSnapshot empty = SlotSnapshot.empty();
         SlotSnapshot terminal = SlotSnapshot.of(new ItemStack(Items.TORCH));
         assertFalse(WirelessBinding.clickApplied(empty, terminal, empty, empty, false),
-                "旧判定：绑定格空回去、光标空了，只能算没动静");
+                "旧判断：绑定格空回去、光标空了，只能算没动静");
         assertTrue(WirelessBinding.clickApplied(empty, terminal, empty, empty, true),
-                "新判定：产出格里出现了绑定副本，这一下就是生效了");
+                "新判断：产出格里出现了绑定副本，这一下就是生效了");
     }
 }

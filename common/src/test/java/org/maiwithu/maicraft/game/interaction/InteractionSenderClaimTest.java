@@ -30,9 +30,9 @@ class InteractionSenderClaimTest {
 
         // 本刻没有交互机会：所有提交都交回 null，调用方据此下一刻重试，不再以异常传播。
         assertNull(sender.useBlock(
-                context, InteractionHand.MAIN_HAND, HIT, observed -> InteractionConfirmation.Verdict.APPLIED, 20));
+                context, InteractionHand.MAIN_HAND, HIT, observed -> InteractionConfirmation.Outcome.APPLIED, 20));
         assertNull(sender.useItem(
-                context, InteractionHand.MAIN_HAND, observed -> InteractionConfirmation.Verdict.APPLIED, 20));
+                context, InteractionHand.MAIN_HAND, observed -> InteractionConfirmation.Outcome.APPLIED, 20));
         assertNull(sender.startBreaking(context, HIT, 20));
         assertNull(sender.selectHotbar(context, 1, 20));
     }

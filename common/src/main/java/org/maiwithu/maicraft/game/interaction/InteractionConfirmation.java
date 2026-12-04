@@ -21,13 +21,13 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 /** 操作后如何检查结果：这些回调只读当前客户端事实，本身不会再发点击，也不自动证明服务器已确认。 */
 @FunctionalInterface
 public interface InteractionConfirmation {
-    enum Verdict { PENDING, APPLIED, NOT_APPLIED, DIVERGED }
+    enum Outcome { PENDING, APPLIED, NOT_APPLIED, DIVERGED }
 
-    Verdict observe(PlayerContext context);
+    Outcome observe(PlayerContext context);
     default int stableTicksRequired() { return 2; }
     /** 放置方块后，确认可能还需等待服务端完成本次交互的预测校正。 */
     default boolean requiresBlockAcknowledgement() { return false; }
-    default Verdict observeAcknowledged(PlayerContext context) { return observe(context); }
+    default Outcome observeAcknowledged(PlayerContext context) { return observe(context); }
 
     /**
      * 确认窗等到过期、生效的证据一样都没出现时，能不能凭「手上、目标格、附近都没有净变化」
@@ -46,7 +46,7 @@ public interface InteractionConfirmation {
     /** 调用方已拥有服务器发来的新实体证据时，不再多等一次稳定刻。 */
     static InteractionConfirmation serverObservedEntity(InteractionConfirmation evidence) {
         return new InteractionConfirmation() {
-            public Verdict observe(PlayerContext context) { return evidence.observe(context); }
+            public Outcome observe(PlayerContext context) { return evidence.observe(context); }
             public int stableTicksRequired() { return 1; }
             @Override public BlockPos effectCell() { return evidence.effectCell(); }
             @Override public String describeScene(Function<BlockPos, BlockState> states) {
@@ -60,18 +60,18 @@ public interface InteractionConfirmation {
         BlockPos frozen = target.immutable();
         return context -> {
             Level level = context.gameLevel();
-            if (level == null || !level.isLoaded(frozen)) return Verdict.PENDING;
-            return breakReplacementVerdict(before, level.getBlockState(frozen));
+            if (level == null || !level.isLoaded(frozen)) return Outcome.PENDING;
+            return breakReplacementOutcome(before, level.getBlockState(frozen));
         };
     }
 
     /** 原版挖掉含水方块后会留下原有流体，不能把留下的水误判为破坏失败。 */
-    static Verdict breakReplacementVerdict(BlockState before, BlockState live) {
-        if (live.isAir()) return Verdict.APPLIED;
-        if (live.equals(before)) return Verdict.PENDING;
+    static Outcome breakReplacementOutcome(BlockState before, BlockState live) {
+        if (live.isAir()) return Outcome.APPLIED;
+        if (live.equals(before)) return Outcome.PENDING;
         if (!before.getFluidState().isEmpty()
-                && live.equals(before.getFluidState().createLegacyBlock())) return Verdict.APPLIED;
-        return Verdict.DIVERGED;
+                && live.equals(before.getFluidState().createLegacyBlock())) return Outcome.APPLIED;
+        return Outcome.DIVERGED;
     }
 
     public static InteractionConfirmation blockState(BlockPos target, BlockState before, BlockState expected) {
@@ -79,11 +79,11 @@ public interface InteractionConfirmation {
         BlockPos frozen = target.immutable();
         return context -> {
             Level level = context.gameLevel();
-            if (level == null || !level.isLoaded(frozen)) return Verdict.PENDING;
+            if (level == null || !level.isLoaded(frozen)) return Outcome.PENDING;
             BlockState live = level.getBlockState(frozen);
-            if (live.equals(expected)) return Verdict.APPLIED;
-            if (live.equals(before)) return Verdict.PENDING;
-            return Verdict.DIVERGED;
+            if (live.equals(expected)) return Outcome.APPLIED;
+            if (live.equals(before)) return Outcome.PENDING;
+            return Outcome.DIVERGED;
         };
     }
 
@@ -93,8 +93,8 @@ public interface InteractionConfirmation {
         return context -> {
             Level level = context.gameLevel();
             return level == null || !level.isLoaded(frozen)
-                    ? Verdict.PENDING
-                    : level.getBlockState(frozen).equals(before) ? Verdict.PENDING : Verdict.APPLIED;
+                    ? Outcome.PENDING
+                    : level.getBlockState(frozen).equals(before) ? Outcome.PENDING : Outcome.APPLIED;
         };
     }
 
@@ -107,14 +107,14 @@ public interface InteractionConfirmation {
         BlockPos frozen = target.immutable();
         return context -> {
             Level level = context.gameLevel();
-            return level == null || !level.isLoaded(frozen) ? Verdict.PENDING
-                    : brushedRevealVerdict(before, level.getBlockState(frozen));
+            return level == null || !level.isLoaded(frozen) ? Outcome.PENDING
+                    : brushedRevealOutcome(before, level.getBlockState(frozen));
         };
     }
 
-    /** 刷完判定的判定表（离线可测）：变了且不是变成空气才算刷完。 */
-    static Verdict brushedRevealVerdict(BlockState before, BlockState live) {
-        return live.equals(before) || live.isAir() ? Verdict.PENDING : Verdict.APPLIED;
+    /** 刷完判断的判断表（离线可测）：变了且不是变成空气才算刷完。 */
+    static Outcome brushedRevealOutcome(BlockState before, BlockState live) {
+        return live.equals(before) || live.isAir() ? Outcome.PENDING : Outcome.APPLIED;
     }
 
     public static InteractionConfirmation menuChanged(int beforeContainerId) {
@@ -122,17 +122,17 @@ public interface InteractionConfirmation {
         // 必须等到非玩家默认背包且编号不同于出手前的真实新界面，才确认点击打开生效。
         return context -> {
             Player player = context.player();
-            if (player == null || player.containerMenu == null) return Verdict.PENDING;
+            if (player == null || player.containerMenu == null) return Outcome.PENDING;
             boolean isPlayerInventory = player.containerMenu == player.inventoryMenu
                     || player.containerMenu.containerId == 0;
-            return menuChangedVerdict(beforeContainerId, player.containerMenu.containerId, isPlayerInventory);
+            return menuChangedOutcome(beforeContainerId, player.containerMenu.containerId, isPlayerInventory);
         };
     }
 
-    /** 点开容器的纯判定表：退回玩家自身默认背包或仍停在旧界面编号都继续等，只有打开非玩家背包的新编号才算生效。 */
-    static Verdict menuChangedVerdict(int beforeContainerId, int currentContainerId, boolean isPlayerInventory) {
-        if (isPlayerInventory || currentContainerId == beforeContainerId) return Verdict.PENDING;
-        return Verdict.APPLIED;
+    /** 点开容器的纯判断表：退回玩家自身默认背包或仍停在旧界面编号都继续等，只有打开非玩家背包的新编号才算生效。 */
+    static Outcome menuChangedOutcome(int beforeContainerId, int currentContainerId, boolean isPlayerInventory) {
+        if (isPlayerInventory || currentContainerId == beforeContainerId) return Outcome.PENDING;
+        return Outcome.APPLIED;
     }
 
     /**
@@ -140,7 +140,7 @@ public interface InteractionConfirmation {
      * 双端统一经 {@link SignScreenAccess#current(PlayerContext)} 确认编辑会话是否已经打开。
      */
     public static InteractionConfirmation signEditorScreenOpened() {
-        return context -> SignScreenAccess.current(context).isPresent() ? Verdict.APPLIED : Verdict.PENDING;
+        return context -> SignScreenAccess.current(context).isPresent() ? Outcome.APPLIED : Outcome.PENDING;
     }
 
     /**
@@ -152,12 +152,12 @@ public interface InteractionConfirmation {
         BlockPos frozen = cell.immutable();
         return context -> {
             Level level = context.gameLevel();
-            return level == null || !level.isLoaded(frozen) ? Verdict.PENDING
-                    : ignitionEffect(level.getBlockState(frozen)) ? Verdict.APPLIED : Verdict.PENDING;
+            return level == null || !level.isLoaded(frozen) ? Outcome.PENDING
+                    : ignitionEffect(level.getBlockState(frozen)) ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
-    /** 火与传送门方块共用同一判定口径；点击确认与点火检查都引用它，避免两处各认一半。 */
+    /** 火与传送门方块共用同一判断口径；点击确认与点火检查都引用它，避免两处各认一半。 */
     public static boolean ignitionEffect(BlockState state) {
         return state.getBlock() instanceof BaseFireBlock
                 || state.getBlock() instanceof NetherPortalBlock;
@@ -171,14 +171,14 @@ public interface InteractionConfirmation {
         int id = vehicle.getId();
         return context -> {
             Entity riding = context.player().getVehicle();
-            return riding != null && riding.getId() == id ? Verdict.APPLIED : Verdict.PENDING;
+            return riding != null && riding.getId() == id ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
     public static InteractionConfirmation heldItemChanged(InteractionHand hand, ItemStack before) {
         ItemStack frozen = before.copy();
         return context -> sameStack(context.player().getItemInHand(hand), frozen)
-                ? Verdict.PENDING : Verdict.APPLIED;
+                ? Outcome.PENDING : Outcome.APPLIED;
     }
 
     public static InteractionConfirmation inventorySlot(int slot, ItemStack expected) {
@@ -187,10 +187,10 @@ public interface InteractionConfirmation {
         return context -> {
             Player player = context.player();
             if (slot < 0 || slot >= player.getInventory().getContainerSize()) {
-                return Verdict.DIVERGED;
+                return Outcome.DIVERGED;
             }
             return sameStack(player.getInventory().getItem(slot), frozen)
-                    ? Verdict.APPLIED : Verdict.PENDING;
+                    ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
@@ -210,21 +210,21 @@ public interface InteractionConfirmation {
         return context -> {
             // 目标实体不在了分不清是这次打死的还是别的原因，维持等待由超期如实收场。
             Level level = context.gameLevel();
-            if (level == null || !(level.getEntity(id) instanceof LivingEntity living)) return Verdict.PENDING;
-            return strikeVerdict(living.isAlive(), living.getHealth(), health,
+            if (level == null || !(level.getEntity(id) instanceof LivingEntity living)) return Outcome.PENDING;
+            return strikeOutcome(living.isAlive(), living.getHealth(), health,
                     living.hurtTime, hurtBefore, attacker.getAttackStrengthScale(0.0f));
         };
     }
 
     /**
-     * 近战出手的判定表（离线可测）：命中三证据（死亡、掉血、受击红闪）任一成立即确认；
+     * 近战出手的判断表（离线可测）：命中三证据（死亡、掉血、受击红闪）任一成立即确认；
      * 都没成立而攻击充能低于出手线，说明挥击已发生（充能清零的恢复要十几刻，窗口内回不到出手线以上）。
      */
-    static Verdict strikeVerdict(boolean targetAlive, float liveHealth, float healthBefore,
+    static Outcome strikeOutcome(boolean targetAlive, float liveHealth, float healthBefore,
                                  int hurtTime, int hurtTimeBefore, float attackScale) {
         // 红闪按刻倒数：比出手前更长说明重新闪起来了，是这一刀打中的；还在倒数旧的那段不算。
-        if (!targetAlive || liveHealth < healthBefore || hurtTime > hurtTimeBefore) return Verdict.APPLIED;
-        return attackScale < 0.9f ? Verdict.APPLIED : Verdict.PENDING;
+        if (!targetAlive || liveHealth < healthBefore || hurtTime > hurtTimeBefore) return Outcome.APPLIED;
+        return attackScale < 0.9f ? Outcome.APPLIED : Outcome.PENDING;
     }
 
     /**
@@ -238,13 +238,13 @@ public interface InteractionConfirmation {
             boolean pending = false;
             boolean notApplied = false;
             for (InteractionConfirmation confirmation : frozen) {
-                Verdict verdict = confirmation.observe(context);
-                if (verdict == Verdict.APPLIED) return Verdict.APPLIED;
-                pending |= verdict == Verdict.PENDING;
-                notApplied |= verdict == Verdict.NOT_APPLIED;
+                Outcome outcome = confirmation.observe(context);
+                if (outcome == Outcome.APPLIED) return Outcome.APPLIED;
+                pending |= outcome == Outcome.PENDING;
+                notApplied |= outcome == Outcome.NOT_APPLIED;
             }
-            if (pending) return Verdict.PENDING;
-            return notApplied ? Verdict.NOT_APPLIED : Verdict.DIVERGED;
+            if (pending) return Outcome.PENDING;
+            return notApplied ? Outcome.NOT_APPLIED : Outcome.DIVERGED;
         };
     }
 
@@ -255,10 +255,10 @@ public interface InteractionConfirmation {
      */
     public static InteractionConfirmation expiresAsNotApplied(InteractionConfirmation check) {
         return new InteractionConfirmation() {
-            @Override public Verdict observe(PlayerContext context) { return check.observe(context); }
+            @Override public Outcome observe(PlayerContext context) { return check.observe(context); }
             @Override public int stableTicksRequired() { return check.stableTicksRequired(); }
             @Override public boolean requiresBlockAcknowledgement() { return check.requiresBlockAcknowledgement(); }
-            @Override public Verdict observeAcknowledged(PlayerContext context) { return check.observeAcknowledged(context); }
+            @Override public Outcome observeAcknowledged(PlayerContext context) { return check.observeAcknowledged(context); }
             @Override public boolean expiryMeansNotApplied() { return true; }
             @Override public BlockPos effectCell() { return check.effectCell(); }
             @Override public String describeScene(Function<BlockPos, BlockState> states) {
@@ -273,10 +273,10 @@ public interface InteractionConfirmation {
      */
     public static InteractionConfirmation requiringBlockAcknowledgement(InteractionConfirmation check) {
         return new InteractionConfirmation() {
-            @Override public Verdict observe(PlayerContext context) { return check.observe(context); }
+            @Override public Outcome observe(PlayerContext context) { return check.observe(context); }
             @Override public int stableTicksRequired() { return check.stableTicksRequired(); }
             @Override public boolean requiresBlockAcknowledgement() { return true; }
-            @Override public Verdict observeAcknowledged(PlayerContext context) { return check.observeAcknowledged(context); }
+            @Override public Outcome observeAcknowledged(PlayerContext context) { return check.observeAcknowledged(context); }
             @Override public boolean expiryMeansNotApplied() { return check.expiryMeansNotApplied(); }
             @Override public BlockPos effectCell() { return check.effectCell(); }
             @Override public String describeScene(Function<BlockPos, BlockState> states) {
@@ -286,17 +286,17 @@ public interface InteractionConfirmation {
     }
 
     public static InteractionConfirmation itemUseStopped() {
-        return context -> context.player().isUsingItem() ? Verdict.PENDING : Verdict.APPLIED;
+        return context -> context.player().isUsingItem() ? Outcome.PENDING : Outcome.APPLIED;
     }
 
     public static InteractionConfirmation hotbarSelected(int slot) {
         // 检查角色当前选中的快捷栏编号；两端实现共用这一份确认条件。
         return context -> context.player().getInventory().selected == slot
-                ? Verdict.APPLIED : Verdict.NOT_APPLIED;
+                ? Outcome.APPLIED : Outcome.NOT_APPLIED;
     }
 
     public static InteractionConfirmation pending() {
-        return context -> Verdict.PENDING;
+        return context -> Outcome.PENDING;
     }
 
     private static boolean sameStack(ItemStack left, ItemStack right) {

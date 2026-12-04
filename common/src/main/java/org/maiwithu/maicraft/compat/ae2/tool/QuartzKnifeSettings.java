@@ -264,7 +264,7 @@ public final class QuartzKnifeSettings implements ItemSettings {
                 int beforeId = self.containerMenu.containerId;
                 PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
                         ctx -> ctx.player().containerMenu.containerId != beforeId
-                                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING,
+                                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING,
                         OPEN_WAIT_TICKS);
                 if (submitted == null) return ActionStatus.running();
                 opening = submitted;

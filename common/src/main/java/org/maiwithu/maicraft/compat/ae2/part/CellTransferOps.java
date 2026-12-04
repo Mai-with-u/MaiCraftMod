@@ -73,7 +73,7 @@ public final class CellTransferOps implements Ae2DeviceOps {
         return readings;
     }
 
-    /** 判定当前传输站是否处于「装了红石卡但红石模式设为 ignore」的特殊组合。 */
+    /** 判断当前传输站是否处于「装了红石卡但红石模式设为 ignore」的特殊组合。 */
     static boolean redstoneIgnoreCaveatActive(Map<String, Object> readings, Map<String, String> settings) {
         boolean hasCard = Boolean.TRUE.equals(readings.get("has_redstone_card"))
                 || isRedstoneCardInUpgrades(settings);

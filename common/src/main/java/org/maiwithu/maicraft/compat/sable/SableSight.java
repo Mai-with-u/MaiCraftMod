@@ -73,7 +73,7 @@ final class SableSight implements ModSight {
         }
     }
 
-    // 物理结构世界可见判定：包围盒中心或任一内缩角点在 360° 视线内无遮挡即算看得见。
+    // 物理结构世界可见判断：包围盒中心或任一内缩角点在 360° 视线内无遮挡即算看得见。
     private static boolean structureVisible(LocalPlayer local, AABB bounds) {
         if (bounds == null) return false;
         if (ObservationVisibility.point(local, bounds.getCenter())) return true;

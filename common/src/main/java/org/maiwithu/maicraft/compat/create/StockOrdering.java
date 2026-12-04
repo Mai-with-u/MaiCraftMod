@@ -256,7 +256,7 @@ final class StockOrdering implements Action {
         ItemStack before = self.getMainHandItem().copy();
         current = services.interactions().useHeldItem(InteractionHand.MAIN_HAND,
                 c -> !ItemStack.matches(c.player().getMainHandItem(), before)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING, UNPACK_HOLD_TICKS);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING, UNPACK_HOLD_TICKS);
         return ActionStatus.progressed();
     }
 

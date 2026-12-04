@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 同一目标攻击的重提交幂等等待：前一刀还在等确认时不重复挥手也不拒绝，
- * 判定只认"同一目标、同一角色、还没过期限"的攻击等待；过期或换人按旧账回收，不许蒙混。
+ * 判断只认"同一目标、同一角色、还没过期限"的攻击等待；过期或换人按旧账回收，不许蒙混。
  */
 class AttackResubmissionWaitTest {
 
@@ -57,7 +57,7 @@ class AttackResubmissionWaitTest {
     @Test
     void theWaitIsJudgedOnTheFrozenSubmissionRecordNotTheCaller() {
         // LocalPlayer 无法在离线测试里构造，换人分支由 fromSamePlayer 的冻结引用比较承担
-        //（见 PendingInteractionTest）；这里只验证判定读的是等待记录本身。
+        //（见 PendingInteractionTest）；这里只验证判断读的是等待记录本身。
         FakePlayerContext context = new FakePlayerContext(null);
         PendingInteraction pending = attackPending(context, 42, 20);
         assertTrue(DefaultInteractionSender.sameTargetAttackAwaiting(pending, new FakePlayerContext(null), 42));

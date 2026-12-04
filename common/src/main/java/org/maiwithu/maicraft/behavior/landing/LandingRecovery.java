@@ -72,7 +72,7 @@ final class LandingRecovery {
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(cell)) return;
         InteractionConfirmation scooped = c -> c.player().getItemInHand(hand).is(Items.WATER_BUCKET)
                 && c.gameLevel().getFluidState(cell).isEmpty()
-                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         PendingInteraction scoopedSubmission = context.interactionSender().useItem(context, hand, scooped, 12);
         // 提交入口这一刻不收：水留在这格里，下一刻再收。
         if (scoopedSubmission != null) rescue.beginCleaning(scoopedSubmission);

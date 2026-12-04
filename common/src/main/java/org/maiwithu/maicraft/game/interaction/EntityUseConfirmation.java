@@ -49,10 +49,10 @@ public final class EntityUseConfirmation {
                     Player self = context.player();
                     Entity now = context.gameLevel() == null ? null : context.gameLevel().getEntity(targetId);
                     // 目标当场不在了：被收进魂符、墓碑被取走，都是这一下带来的。
-                    if (now == null || now.isRemoved()) return InteractionConfirmation.Verdict.APPLIED;
-                    if (self == null) return InteractionConfirmation.Verdict.PENDING;
+                    if (now == null || now.isRemoved()) return InteractionConfirmation.Outcome.APPLIED;
+                    if (self == null) return InteractionConfirmation.Outcome.PENDING;
                     return before.differsFrom(Snapshot.of(self, now))
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
                 });
     }
 
@@ -71,10 +71,10 @@ public final class EntityUseConfirmation {
                 InteractionConfirmation.menuChanged(menuBefore),
                 context -> {
                     Player self = context.player();
-                    if (self == null) return InteractionConfirmation.Verdict.PENDING;
+                    if (self == null) return InteractionConfirmation.Outcome.PENDING;
                     return !Objects.equals(vehicleOf(self), vehicleBefore)
                             || !passengers(self).equals(carriedBefore)
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
                 });
     }
 

@@ -24,9 +24,9 @@ class TerrainProbeTest {
 
     private static final Problem NO_ROUTE = Problem.of(Problem.Kind.UNREACHABLE, "没有能走到目标的路线", null);
 
-    private static TerrainProbe.Verdict reached(Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
+    private static TerrainProbe.Finding reached(Map<String, List<BlockPos>> breaks, Set<BlockPos> places,
                                                 Set<String> outside) {
-        return new TerrainProbe.Verdict(PathCalculationResult.Type.SUCCESS_TO_GOAL, breaks, places, outside);
+        return new TerrainProbe.Finding(PathCalculationResult.Type.SUCCESS_TO_GOAL, breaks, places, outside);
     }
 
     @Test
@@ -59,16 +59,16 @@ class TerrainProbeTest {
     @Test
     void placingOnlyUnderNoneSuggestsTemporary_underTemporaryAsksForScaffold() {
         Set<BlockPos> places = Set.of(new BlockPos(5, 64, 5));
-        var verdict = reached(Map.of(), places, Set.of());
-        assertTrue(TerrainProbe.explain(NO_ROUTE, verdict, null, BlockChanges.NONE, true, 0)
+        var finding = reached(Map.of(), places, Set.of());
+        assertTrue(TerrainProbe.explain(NO_ROUTE, finding, null, BlockChanges.NONE, true, 0)
                 .suggestion().contains("提到 temporary"));
-        assertTrue(TerrainProbe.explain(NO_ROUTE, verdict, null, BlockChanges.TEMPORARY, false, 0)
+        assertTrue(TerrainProbe.explain(NO_ROUTE, finding, null, BlockChanges.TEMPORARY, false, 0)
                 .suggestion().startsWith("身上没有能垫的料"));
     }
 
     @Test
     void anUnreachedProbeOrNoProbeKeepsTheOriginalSuggestion() {
-        var failed = new TerrainProbe.Verdict(PathCalculationResult.Type.FAILURE, Map.of(), Set.of(), Set.of());
+        var failed = new TerrainProbe.Finding(PathCalculationResult.Type.FAILURE, Map.of(), Set.of(), Set.of());
         Problem explained = TerrainProbe.explain(NO_ROUTE, failed, null, BlockChanges.NONE, true, 0);
         assertTrue(explained.message().contains("就算允许挖开、垫方块，只读复算也找不到到目标的路"), explained.message());
         assertEquals(null, explained.suggestion());
@@ -82,9 +82,9 @@ class TerrainProbeTest {
         // change_blocks=none 又被别人的方块封在坑里：说明写清四周是谁放的方块，建议放开许可让角色自己挖出来。
         Map<String, List<BlockPos>> breaks = new LinkedHashMap<>();
         breaks.put("minecraft:dirt", List.of(new BlockPos(1, 64, 0), new BlockPos(1, 65, 0)));
-        var verdict = new TerrainProbe.Verdict(PathCalculationResult.Type.SUCCESS_TO_GOAL, breaks, Set.of(), Set.of(),
+        var finding = new TerrainProbe.Finding(PathCalculationResult.Type.SUCCESS_TO_GOAL, breaks, Set.of(), Set.of(),
                 Map.of("11111111-2222-3333-4444-555555555555", 2));
-        Problem explained = TerrainProbe.explain(NO_ROUTE, verdict, null, BlockChanges.NONE, true, 0, owner -> "甲");
+        Problem explained = TerrainProbe.explain(NO_ROUTE, finding, null, BlockChanges.NONE, true, 0, owner -> "甲");
         assertTrue(explained.message().contains("要挖 2 格")
                 && explained.message().contains("四周是别人放的方块，要挖的格里有甲 放的 2 格")
                 && explained.message().contains("change_blocks=none，没有动土"), explained.message());

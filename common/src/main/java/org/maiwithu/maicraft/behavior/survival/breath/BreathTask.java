@@ -165,7 +165,7 @@ public final class BreathTask extends PhasedTask<BreathTask.Phase> {
             // 抬头上游：保持原水平朝向，只把镜头压到向上。
             input.requestLook(situation.facingYaw(), -90.0f, tick);
         }
-        // 往上游了或者氧气涨了都是真实进展；卡住判定由进度跟踪按这个信号统一收口。
+        // 往上游了或者氧气涨了都是真实进展；卡住判断由进度跟踪按这个信号统一收口。
         if (situation.feetY() > lastFeetY + 1.0e-3) {
             recordProgress("上浮了一点");
         } else if (situation.airTicks() > lastAir) {

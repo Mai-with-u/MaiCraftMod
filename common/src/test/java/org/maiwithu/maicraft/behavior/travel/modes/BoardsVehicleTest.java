@@ -95,7 +95,7 @@ class BoardsVehicleTest {
      * 它漂开了一点、潜行还按着，都不另点也不放弃；坐上了、它没了、座满了照常先判。
      */
     @Test
-    void aClickInFlightIsWaitedOutBeforeAnythingElseButTheVerdicts() {
+    void aClickInFlightIsWaitedOutBeforeAnythingElseButTheOutcomes() {
         int limit = BoardsVehicle.MAX_CLICKS;
         assertEquals(BoardsVehicle.Next.KEEP_CLICKING,
                 BoardsVehicle.decide(new BoardsVehicle.Scene(false, false, true, true, false, 0, limit, true)));
@@ -231,13 +231,13 @@ class BoardsVehicleTest {
 
     /** 替身右键：推进满几刻出结论；problem 为空是坐上了（出结论前先让现场变成已坐上），否则按这个原因失败。 */
     private static final class ScriptedClick implements Action {
-        private final int ticksToVerdict;
+        private final int ticksToOutcome;
         private final Problem problem;
         private final Runnable onApplied;
         int ticks;
 
-        ScriptedClick(int ticksToVerdict, Problem problem, Runnable onApplied) {
-            this.ticksToVerdict = ticksToVerdict;
+        ScriptedClick(int ticksToOutcome, Problem problem, Runnable onApplied) {
+            this.ticksToOutcome = ticksToOutcome;
             this.problem = problem;
             this.onApplied = onApplied;
         }
@@ -245,7 +245,7 @@ class BoardsVehicleTest {
         @Override
         public ActionStatus tick(TickContext context) {
             ticks++;
-            if (ticks < ticksToVerdict) return ActionStatus.running();
+            if (ticks < ticksToOutcome) return ActionStatus.running();
             if (problem != null) return ActionStatus.failed(problem);
             onApplied.run();
             return ActionStatus.done();

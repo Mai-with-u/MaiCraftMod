@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.maiwithu.maicraft.behavior.perception.bodylanguage.PlayerHitTally.Verdict.BEATING;
-import static org.maiwithu.maicraft.behavior.perception.bodylanguage.PlayerHitTally.Verdict.POKE;
+import static org.maiwithu.maicraft.behavior.perception.bodylanguage.PlayerHitTally.Finding.BEATING;
+import static org.maiwithu.maicraft.behavior.perception.bodylanguage.PlayerHitTally.Finding.POKE;
 
 /** 拍一下还是连打：拿什么都一样，看 10 秒里几下、掉了多少、有没有掉到拒战线下、是不是射过来的。 */
 class PlayerHitTallyTest {

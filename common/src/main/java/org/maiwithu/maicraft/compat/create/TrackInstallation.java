@@ -110,7 +110,7 @@ final class TrackInstallation implements CreateInstallation {
         if (stale.isEmpty() || stale.get().equals(from)) return null;
         return services.sneak().sneaking(new HandThenClick(services, "清掉手里轨道记着的旧起点", from, top(from), permissions,
                 Optional::empty, () -> context -> heldTrack(from).flatMap(compat::trackStart).isEmpty()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
     }
 
     // 第一下：手里的轨道记下起点就算点上了；已经记着它就不用再点（再点会被当成终点）。
@@ -118,14 +118,14 @@ final class TrackInstallation implements CreateInstallation {
         if (heldTrack(from).flatMap(compat::trackStart).filter(from::equals).isPresent()) return null;
         return new HandThenClick(services, "用轨道点起点", from, top(from), permissions, () -> trackToHand(from),
                 () -> context -> heldTrack(from).flatMap(compat::trackStart).filter(from::equals).isPresent()
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     // 第二下：两头的轨道互相记着对方才算铺上；服务器判不过时没有变化，等不到确认如实交回。
     private Action clickSecond(BlockPos from, BlockPos to, Permissions permissions) {
         return new HandThenClick(services, "用轨道点终点", to, top(to), permissions, () -> trackToHand(from),
                 () -> context -> compat.trackConnected(context.gameLevel(), from, to)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     private Optional<Action> trackToHand(BlockPos from) {

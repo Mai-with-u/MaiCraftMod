@@ -139,7 +139,7 @@ final class ArmInstallation implements CreateInstallation {
     private Action selectPoint(BlockPos point, Permissions permissions) {
         return new HandThenClick(services, "用机械臂点取放点 " + point.toShortString(), point, new AABB(point), permissions,
                 () -> holdingArm() ? Optional.empty() : Optional.of(failing(Problem.Kind.STUCK, "手里的机械臂不见了，选的点作废")),
-                () -> context -> InteractionConfirmation.Verdict.APPLIED);
+                () -> context -> InteractionConfirmation.Outcome.APPLIED);
     }
 
     // 放下机械臂：下面一格有东西就点它的顶面（立在地上），不然点上面一格的底面（倒挂）；那一格变成机械臂才算放下。
@@ -151,7 +151,7 @@ final class ArmInstallation implements CreateInstallation {
         return new HandThenClick(services, "放下机械臂 " + arm.toShortString(), support, face, permissions,
                 () -> holdingArm() ? Optional.empty() : Optional.of(failing(Problem.Kind.STUCK, "手里的机械臂不见了，选的点作废")),
                 () -> context -> blockId(context.gameLevel().getBlockState(arm).getBlock()).equals(ARM_ITEM)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
     }
 
     private static AABB faceOf(BlockPos cell, Direction face) {

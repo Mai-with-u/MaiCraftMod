@@ -34,7 +34,7 @@ final class FishingSpot {
     static final int MAX_STANCE_CHECKS = 256;
     /** 搜索站位时假想的眼睛高度：弹道与瞄准都从站上去之后的眼光出发。 */
     static final double STAND_EYE_HEIGHT = 1.62;
-    /** 无水判定比站位搜得更深一截：干岸下方与低洼处的水面也要扫到，圈没扫够深就不能说"圈内无可钓水面"。 */
+    /** 无水判断比站位搜得更深一截：干岸下方与低洼处的水面也要扫到，圈没扫够深就不能说"圈内无可钓水面"。 */
     static final int WATER_PROBE_VERTICAL = 8;
 
     /** 钓位判断的世界读缝：一格能不能站、是不是可抛的水面、受不受保护、一段射线路径碰不碰方块。 */

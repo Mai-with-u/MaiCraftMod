@@ -167,7 +167,7 @@ public record Battlefield(Me me, List<Foe> foes, DragonArena arena) {
     }
 
     /**
-     * 威胁评估看的对面名单：把看见的威胁一只只折过去，谁在追按战斗感观的追击判定
+     * 威胁评估看的对面名单：把看见的威胁一只只折过去，谁在追按战斗感观的追击判断
      * （{@link CombatSenses#threatening}）认，最后按威胁先后排好。开打前的评估与战场逐刻重估都从这里取，
      * "谁算在追我"全仓只有这一种读法。
      */

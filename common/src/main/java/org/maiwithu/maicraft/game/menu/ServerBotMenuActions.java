@@ -373,10 +373,10 @@ public final class ServerBotMenuActions implements MenuActions {
             clearIfActive(pending);
             return pending;
         }
-        MenuConfirmation.Verdict verdict = pending.confirmation() == null
-                ? MenuConfirmation.Verdict.APPLIED
+        MenuConfirmation.Outcome outcome = pending.confirmation() == null
+                ? MenuConfirmation.Outcome.APPLIED
                 : pending.confirmation().observe(context, pending);
-        switch (verdict) {
+        switch (outcome) {
             case APPLIED -> {
                 pending.finish(PendingMenuAction.Status.CONFIRMED_APPLIED, "服务端已确认菜单操作生效");
                 clearIfActive(pending);

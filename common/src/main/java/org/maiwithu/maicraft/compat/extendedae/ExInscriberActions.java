@@ -81,7 +81,7 @@ final class ExInscriberActions {
             }
             // 依次发送 CUpdatePage(targetPage) 与 CEAEGenericPacket("show") 触发服务端切换并启用目标页槽位。
             MenuConfirmation confirmed = (ctx, pending) -> isOnTargetPage()
-                    ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                    ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
             Optional<PendingMenuAction> sent = menu.submitModAction(
                     "扩展压印器切页至第 " + targetPage + " 页",
                     () -> {

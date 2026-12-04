@@ -360,7 +360,7 @@ public final class AimAndInteract implements Action {
     // 确认有了结论：如实附上现场（目标格提交前后的状态、提交时射线命中了谁）。
     private ActionStatus settle(FirstPersonScene scene) {
         result = InteractionResult.of(pending, sceneFacts(scene));
-        return switch (result.verdict()) {
+        return switch (result.outcome()) {
             case APPLIED -> ActionStatus.done();
             // 游戏明确没让它生效：换站位也救不了被拒绝的点击，如实带原因上报。
             case NOT_APPLIED -> ActionStatus.failed(new Problem(Problem.Kind.REFUSED_BY_GAME,

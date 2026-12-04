@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 用东西的手势判定：参数组合、会炸的组合、交互结论怎么变成任务结果。 */
+/** 用东西的手势判断：参数组合、会炸的组合、交互结论怎么变成任务结果。 */
 class UseDeciderTest {
 
     @Test
@@ -49,7 +49,7 @@ class UseDeciderTest {
     }
 
     @Test
-    void verdictsSettleIntoResultDirections() {
+    void outcomesSettleIntoResultDirections() {
         // 生效：做满次数就完成。
         assertTrue(UseDecider.settle(InteractionResult.applied("生效"), Optional.empty())
                 instanceof UseDecider.Settlement.Applied);

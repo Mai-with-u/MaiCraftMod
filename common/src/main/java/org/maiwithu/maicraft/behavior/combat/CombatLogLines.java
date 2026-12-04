@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.behavior.combat;
 
 /**
  * 战斗引擎写进结果与日志的几句现场话，纯函数：够不着的现场（点名战斗的问题说明与自卫的收场话共用）、
- * 近身打这一刻的判定（只在变化时记一行，实机对得上"站着不挥"卡在哪一项）。
+ * 近身打这一刻的判断（只在变化时记一行，实机对得上"站着不挥"卡在哪一项）。
  */
 final class CombatLogLines {
 
@@ -27,7 +27,7 @@ final class CombatLogLines {
     }
 
     /**
-     * 近身打这一刻的判定：够不够得着（看得见、眼睛到它几格、交互距离几格、高差）、攻击条够不够格、往里走不走、
+     * 近身打这一刻的判断：够不够得着（看得见、眼睛到它几格、交互距离几格、高差）、攻击条够不够格、往里走不走、
      * 跳劈的决定、在不在换武器、这一刻挥不挥。
      */
     static String meleeState(Battlefield.Me me, CombatSenses.Threat threat, boolean inReach, int strikeIn,

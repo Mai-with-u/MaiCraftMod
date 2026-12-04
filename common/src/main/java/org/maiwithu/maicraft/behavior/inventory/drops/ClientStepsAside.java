@@ -59,7 +59,7 @@ public final class ClientStepsAside implements StepsAside {
     }
 
     /**
-     * 仅按落点登记挑方向的重载，障碍判定默认畅通。
+     * 仅按落点登记挑方向的重载，障碍判断默认畅通。
      */
     static Vec3 steppingDirection(double dx, double dz, Predicate<Vec3> stepIntoDrop) {
         return steppingDirection(dx, dz, stepIntoDrop, candidate -> false);
@@ -144,7 +144,7 @@ public final class ClientStepsAside implements StepsAside {
         return !passableHeadroom(level, probe) && canStepUpOnto(level, standing, probe);
     }
 
-    // 逐格判定从 from 迈进 probe 的通行性与落脚后脚高：优先识别危险，再判平走/安全下台阶或跨上一格台阶。
+    // 逐格判断从 from 迈进 probe 的通行性与落脚后脚高：优先识别危险，再判平走/安全下台阶或跨上一格台阶。
     private static StepProbe probeStep(BlockGetter level, BlockPos from, BlockPos probe) {
         if (BlockPassability.isHazard(level, probe) || BlockPassability.isHazard(level, probe.above())) {
             return new StepProbe(PathClearance.HAZARDOUS, probe);

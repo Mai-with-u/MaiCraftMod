@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.network.CharacterReachTolerance;
 /**
  * 交互距离：角色够得着多远，全仓只有这一处实现。
  *
- * <p>方块与实体的交互距离读玩家身上的同名属性，和原版判定同源；
+ * <p>方块与实体的交互距离读玩家身上的同名属性，和原版判断同源；
  * 床的距离另按服务端的床距离消息，消息没接上之前先按原版属性值回答，
  * 并在 {@link ServerBedDistance} 的默认实现里写明原因。
  */

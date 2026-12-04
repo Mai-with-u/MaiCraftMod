@@ -53,11 +53,11 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private final WalkTo walks;
     /** 发现落账：记进发现账，新的落进世界记忆并发一条事件。 */
     private final FindingRecorder recorder;
-    private final RadiusVerdict radius;
+    private final ExploreRadius radius;
     private final ExploreFindings findings = new ExploreFindings();
     private final LegHistory history = new LegHistory();
     private final ObservationSampling sampling = new ObservationSampling();
-    /** 航点候选：沿扇形射线或方形螺旋外扩，取已加载、不越判定带的落点列。 */
+    /** 航点候选：沿扇形射线或方形螺旋外扩，取已加载、不越判断带的落点列。 */
     private final WaypointCandidates waypoints;
     private final BlockPos origin;
 
@@ -83,7 +83,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         this.world = world;
         this.walks = walks;
         this.recorder = new FindingRecorder(findings, world::currentSpot, memory, events);
-        this.radius = new RadiusVerdict(maxDistance);
+        this.radius = new ExploreRadius(maxDistance);
         WorldPosition spot = world.currentSpot();
         this.origin = spot == null ? BlockPos.ZERO : new BlockPos(spot.x(), spot.y(), spot.z());
         this.startDimension = spot == null ? null : spot.dimension();
@@ -218,7 +218,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         WorldPosition spot = world.currentSpot();
         BlockPos feet = new BlockPos(spot.x(), spot.y(), spot.z());
         if (!(OpenSky.judge(world.sampleColumn(feet.getX(), feet.getZ()), spot.y())
-                instanceof OpenSky.Verdict.Buried buried)) {
+                instanceof OpenSky.Decision.Buried buried)) {
             return null;
         }
         if (!permit.mayChangeTerrain()) {
@@ -260,7 +260,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             planLeg(new LegState(LegKind.WAYPOINT, chosen.get().column()));
             return Next.go(Phase.WALK, "朝选出的航点走一段");
         }
-        // 这一圈选不出航点：已走到判定带附近就算跑到头了，不转去别的方向；不然换出发点或换方位，都不行就如实收场。
+        // 这一圈选不出航点：已走到判断带附近就算跑到头了，不转去别的方向；不然换出发点或换方位，都不行就如实收场。
         if (radius.nearlyReached(sampling.maxSelfDistance)) return conclude(SelfConclusion.RADIUS_REACHED);
         return applyEscalation(LegEscalation.nextAfterFailedShift(
                 sector.angleDegrees() < 360, history.originShifts, history.rotations));
@@ -291,12 +291,12 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         return settleLeg(status);
     }
 
-    /** 收段中：等走到落到安全边界，再交出已经判定的结局。 */
+    /** 收段中：等走到落到安全边界，再交出已经判断的结局。 */
     private Next<Phase> tickStopping(TickContext context) {
         boolean settled = leg.walk.stop();
         ActionStatus status = runAction(context);
         // 收段时这一段恰好已经走到了（到达也是站稳了）：同样交出结局。原先只认"停下"，
-        // 走到了的那一段永远等不到"停下"，实机在半径判定带上站了五分钟不收工。
+        // 走到了的那一段永远等不到"停下"，实机在半径判断带上站了五分钟不收工。
         if (settled || leg.walk.report().state() == WalkReport.State.STOPPED
                 || leg.walk.report().state() == WalkReport.State.ARRIVED
                 || status instanceof ActionStatus.Done || status instanceof ActionStatus.Failed) {
@@ -409,7 +409,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
                 "换个方向或加大 max_distance 再下达"));
     }
 
-    /** 换维度如实结束，旧范围作废；角色位置判定照做。 */
+    /** 换维度如实结束，旧范围作废；角色位置判断照做。 */
     private Next<Phase> checkWorldThenSelf() {
         Next<Phase> dimensionChanged = checkDimension();
         if (dimensionChanged != null) {
@@ -430,7 +430,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         return null;
     }
 
-    /** 按角色位置的判定给出收场：目标核实、到达半径、越界截停；没有结论给 null 继续走。 */
+    /** 按角色位置的判断给出收场：目标核实、到达半径、越界截停；没有结论给 null 继续走。 */
     private Next<Phase> conclude(SelfConclusion conclusion) {
         if (conclusion == SelfConclusion.NONE) {
             return null;
@@ -454,7 +454,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         // 到达半径：自由跑图收工；定向探索等于说好的范围查完了，没核实就如实说。
         history.stopReason = ExploreDetails.StopReason.RADIUS_REACHED;
         if (objective.target() == ExploreObjective.Kind.SURVEY) {
-            return Next.done(done("探索：到达探索半径的判定带，收工"));
+            return Next.done(done("探索：到达探索半径的判断带，收工"));
         }
         return Next.fail(Problem.of(Problem.Kind.NOT_FOUND,
                 "到达了探索半径的边界（" + (int) radius.maxDistance() + " 格），没有核实到"
@@ -462,7 +462,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
                 "加大 max_distance，或先出行到更远处再下达探索"));
     }
 
-    /** 每刻的角色位置判定：半径收尾与目标复核都读脚下事实。 */
+    /** 每刻的角色位置判断：半径收尾与目标复核都读脚下事实。 */
     private SelfConclusion assessSelf() {
         WorldPosition spot = world.currentSpot();
         if (spot == null) {
@@ -492,7 +492,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
                     world.supportedAt(spot.x() - 1, spot.y(), spot.z()))
                     ? SelfConclusion.TARGET_CONFIRMED : SelfConclusion.NONE;
             case SURFACE -> OpenSky.judge(world.sampleColumn(spot.x(), spot.z()), spot.y())
-                    instanceof OpenSky.Verdict.Open
+                    instanceof OpenSky.Decision.Open
                     ? SelfConclusion.TARGET_CONFIRMED : SelfConclusion.NONE;
         };
     }
@@ -616,7 +616,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         };
     }
 
-    /** 身体每刻判定的结论。 */
+    /** 身体每刻判断的结论。 */
     private enum SelfConclusion { NONE, TARGET_CONFIRMED, RADIUS_REACHED, LEFT_BOUND }
 
     /** 走行段的种类：航点、目标候选、换出发点、竖直上掘。 */

@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
 /**
  * 纯快照加权 A* 算路器：在只读 {@link NavWorldSnapshot} 上规划满足任意 {@link NavGoal} 目标家族的可行路径。
  *
- * <p>算路全程无状态、可多线程安全复用；到达判定与全仓 {@link WalkArrival#reached} 保持完全一致；
+ * <p>算路全程无状态、可多线程安全复用；到达判断与全仓 {@link WalkArrival#reached} 保持完全一致；
  * 目标超出快照范围或受限于预算时返回推进最优的半截可达路径，周围完全封闭无可推进步时明确报告不可达原因。
  */
 final class NavPlanner {
@@ -50,7 +50,7 @@ final class NavPlanner {
         return state.run();
     }
 
-    // 与全仓 WalkArrival.reached 保持完全一致的到达口径：根据落脚是否站实与是否涉水统一判定。
+    // 与全仓 WalkArrival.reached 保持完全一致的到达口径：根据落脚是否站实与是否涉水统一判断。
     private static boolean reachedAt(NavWorldSnapshot snapshot, NavGoal goal, BlockPos feet, boolean virtualSupport) {
         boolean onGround = NavTerrainRules.isStandingOnGround(snapshot, feet.getX(), feet.getY(), feet.getZ(),
                 virtualSupport);

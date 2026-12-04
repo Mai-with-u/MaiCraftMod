@@ -363,7 +363,7 @@ public final class ExplosionTransformPlan {
         return out;
     }
 
-    /** 判定物品是否满足末影珍珠/粉原料条件（供测试与选料共用）。 */
+    /** 判断物品是否满足末影珍珠/粉原料条件（供测试与选料共用）。 */
     public static boolean isEnderReagent(String itemId, Predicate<String> hasTag) {
         return ENDER_DUST_ITEM.equals(itemId) || ENDER_PEARL_ITEM.equals(itemId)
                 || hasTag.test(ENDER_DUST_TAG) || hasTag.test(ENDER_PEARL_TAG);

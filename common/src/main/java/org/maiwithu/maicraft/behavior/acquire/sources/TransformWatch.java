@@ -15,7 +15,7 @@ final class TransformWatch {
     static final int QUIET_TICKS = 40;
 
     /** 等的结论。 */
-    enum Verdict {
+    enum Decision {
         /** 接着等。 */
         WAITING,
         /** 冒出来的够数了。 */
@@ -37,7 +37,7 @@ final class TransformWatch {
     }
 
     /** 这一刻在那格水附近数到的产物件数（只数扔料以后新冒出来的）。 */
-    Verdict observe(int productsNow) {
+    Decision observe(int productsNow) {
         waited++;
         if (productsNow > seen) {
             seen = productsNow;
@@ -45,10 +45,10 @@ final class TransformWatch {
         } else {
             quiet++;
         }
-        if (seen >= expected) return Verdict.ENOUGH;
-        if (seen > 0 && quiet >= QUIET_TICKS) return Verdict.SETTLED;
-        if (seen == 0 && waited >= GIVE_UP_TICKS) return Verdict.NOTHING;
-        return Verdict.WAITING;
+        if (seen >= expected) return Decision.ENOUGH;
+        if (seen > 0 && quiet >= QUIET_TICKS) return Decision.SETTLED;
+        if (seen == 0 && waited >= GIVE_UP_TICKS) return Decision.NOTHING;
+        return Decision.WAITING;
     }
 
     /** 到目前为止最多数到过几件。 */

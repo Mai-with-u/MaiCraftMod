@@ -28,7 +28,7 @@ public interface ReadsSpot {
 
     /**
      * 这一格是不是功能设施方块（营火、容器、工作站、厨锅、床与模组带方块实体的加工设施）：
-     * 离线替身未重写时默认按已知工作站与床识别，生产实现同时复用全仓功能方块判定。
+     * 离线替身未重写时默认按已知工作站与床识别，生产实现同时复用全仓功能方块判断。
      */
     default boolean isFacilityBlock(WorldPosition at, String blockType) {
         return blockType != null && (FacilityKinds.isWorkstationId(blockType) || FacilityKinds.isBed(blockType));

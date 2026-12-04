@@ -23,7 +23,7 @@ public final class SableCameraReads implements SableCameras {
         if (level == null || player == null) return false;
         Entity vehicle = player.getVehicle();
         if (vehicle == null) return false;
-        // 与 Sable 相机混入保持同一判定：坐骑实体坐标落在客户端物理子世界内时，子世界镜头才接管相机。
+        // 与 Sable 相机混入保持同一判断：坐骑实体坐标落在客户端物理子世界内时，子世界镜头才接管相机。
         return Sable.HELPER.getContaining(level, vehicle.position()) instanceof ClientSubLevel;
     }
 

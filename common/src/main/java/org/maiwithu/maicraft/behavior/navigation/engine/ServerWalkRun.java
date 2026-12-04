@@ -455,7 +455,7 @@ final class ServerWalkRun implements WalkRun {
         if (isTerminal() || activePlan == null) return;
 
         // 步进器推进前先过界面与装备协调、高空落地救援及动态障碍通行等待三道关。
-        NavRunCoordinators.PreStepVerdict pre = coordinators.beforeMoveStep(
+        NavRunCoordinators.PreStepDecision pre = coordinators.beforeMoveStep(
                 context, activePlan, stepIndex, permit, target.sacred(),
                 onGround, safeToPause, stepDriver.isBusyWithHandSwap(), placedBlocks);
         if (pre.action() == NavRunCoordinators.PreStepAction.HOLD) {

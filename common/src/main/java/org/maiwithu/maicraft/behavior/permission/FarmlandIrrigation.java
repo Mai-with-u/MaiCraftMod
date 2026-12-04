@@ -61,7 +61,7 @@ public final class FarmlandIrrigation {
         /** 这一格是否是水源格（纯水方块水源与含水方块均算）。 */
         boolean isWaterSource(BlockPos pos);
 
-        /** 这一格是否含有水体（水源格与流动水均算），供水车斜上方供水判定核对驱动面是否有水。 */
+        /** 这一格是否含有水体（水源格与流动水均算），供水车斜上方供水判断核对驱动面是否有水。 */
         default boolean hasWater(BlockPos pos) {
             return isWaterSource(pos);
         }

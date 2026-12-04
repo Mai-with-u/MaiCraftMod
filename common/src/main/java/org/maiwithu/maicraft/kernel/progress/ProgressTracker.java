@@ -23,7 +23,7 @@ public final class ProgressTracker {
      */
     public ProgressTracker(long stuckAfterTicks, long maxTicks) {
         if (stuckAfterTicks <= 0 || maxTicks <= 0) {
-            throw new IllegalArgumentException("卡住判定的刻数与最多推进的刻数都必须为正");
+            throw new IllegalArgumentException("卡住判断的刻数与最多推进的刻数都必须为正");
         }
         this.stuckAfterTicks = stuckAfterTicks;
         this.maxTicks = maxTicks;

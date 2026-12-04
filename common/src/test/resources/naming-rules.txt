@@ -24,7 +24,6 @@ word Lease 说清占用的是什么，例如本刻的交互机会
 word Handle 说清它是什么，例如一次目标推进的记录是 GoalRun
 word Mandate 已改名：任务的许可用 Permissions
 word Blocker 已改名：任务卡在哪用 Problem
-word Outcome 已改名：任务结果用 TaskResult
 word Intent 已改名：LLM 想要的结果用 Goal，能力对一步的决定用 StepDecision
 word Upkeep 已改名：生存需求用 SurvivalNeed
 word Reflex 会和 Java 反射混淆；生存需求用 SurvivalNeed

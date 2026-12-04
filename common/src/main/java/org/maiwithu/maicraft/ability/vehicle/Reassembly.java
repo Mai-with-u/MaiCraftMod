@@ -63,14 +63,14 @@ final class Reassembly {
      * @param changes 方块清单的增减，一种一句（多了 minecraft:iron_block×4、少了 …），按方块 ID 排
      * @param note    为什么这么认，一句话
      */
-    record Verdict(boolean same, int shared, int before, int after, List<String> changes, String note) {
-        Verdict {
+    record Outcome(boolean same, int shared, int before, int after, List<String> changes, String note) {
+        Outcome {
             changes = List.copyOf(changes);
         }
     }
 
     /** 拿拆前与组装后的方块清单认是不是同一艘；哪边清单是空的（没读全）就认不出。 */
-    static Verdict match(Map<String, Integer> before, Map<String, Integer> after) {
+    static Outcome match(Map<String, Integer> before, Map<String, Integer> after) {
         int beforeTotal = before.values().stream().mapToInt(Integer::intValue).sum();
         int afterTotal = after.values().stream().mapToInt(Integer::intValue).sum();
         Set<String> ids = new TreeSet<>(before.keySet());
@@ -85,14 +85,14 @@ final class Reassembly {
             if (now < was) changes.add("少了 " + id + "×" + (was - now));
         }
         if (beforeTotal == 0 || afterTotal == 0) {
-            return new Verdict(false, shared, beforeTotal, afterTotal, List.of(),
+            return new Outcome(false, shared, beforeTotal, afterTotal, List.of(),
                     (beforeTotal == 0 ? "拆前" : "组装后") + "的方块清单没读到，认不出是不是同一艘");
         }
         double share = shared / (double) Math.max(beforeTotal, afterTotal);
         boolean same = share >= SAME_SHARE;
         String note = "拆前 " + beforeTotal + " 格、组装后 " + afterTotal + " 格，对得上 " + shared + " 格"
                 + (same ? "" : "，不到一半，当成另一艘");
-        return new Verdict(same, shared, beforeTotal, afterTotal, same ? changes : List.of(), note);
+        return new Outcome(same, shared, beforeTotal, afterTotal, same ? changes : List.of(), note);
     }
 
     /**

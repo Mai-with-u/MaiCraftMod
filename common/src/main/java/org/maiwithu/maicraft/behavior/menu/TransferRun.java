@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import org.maiwithu.maicraft.behavior.menu.MoveConfirmation.Verdict;
+import org.maiwithu.maicraft.behavior.menu.MoveConfirmation.Outcome;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 
 /**
@@ -174,12 +174,12 @@ public final class TransferRun {
     private Progress settle() {
         Optional<MenuContent.Reading> reading = menu.reading();
         if (reading.isEmpty()) return menuGone();
-        Verdict verdict = verdict(reading.get());
-        if (verdict == Verdict.CONFIRMED) {
+        Outcome outcome = outcome(reading.get());
+        if (outcome == Outcome.CONFIRMED) {
             stage = Stage.IDLE;
             return new Progress.Settled(new MoveResult.Confirmed(confirmedAmount(reading.get())));
         }
-        if (verdict == Verdict.DIVERGED) {
+        if (outcome == Outcome.DIVERGED) {
             stage = Stage.IDLE;
             return new Progress.Settled(MoveResult.Diverged.DIVERGED);
         }
@@ -203,7 +203,7 @@ public final class TransferRun {
     }
 
     // 按核对式对现场证据下结论。
-    private Verdict verdict(MenuContent.Reading reading) {
+    private Outcome outcome(MenuContent.Reading reading) {
         return switch (move.check()) {
             case Check.Normal(int sourceSlotId, int targetSlotId, int amount) -> MoveConfirmation.normal(
                     before.slot(sourceSlotId), before.slot(targetSlotId),

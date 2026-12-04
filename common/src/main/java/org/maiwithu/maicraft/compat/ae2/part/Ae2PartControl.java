@@ -179,7 +179,7 @@ public interface Ae2PartControl {
     /** 将物品、流体或化学品注册 ID（支持 {@code chemical:<id>} 前缀或 empty）包装成可直接发给幽灵过滤槽的 ItemStack；无法识别时为空。 */
     Optional<ItemStack> filterStackOf(String targetId);
 
-    /** 判定这件物品能把 P2P 通道调谐成哪一种类型（me / redstone / item / fluid / fe / light / chemical）；不能调谐为空。 */
+    /** 判断这件物品能把 P2P 通道调谐成哪一种类型（me / redstone / item / fluid / fe / light / chemical）；不能调谐为空。 */
     Optional<String> p2pAttunementOf(ItemStack stack);
 
     /** 这件物品能不能放进 ME IO 传输站倒盘（存储元件或实现 IBasicCellItem 的物质炮、上色器等工具）。 */
@@ -194,7 +194,7 @@ public interface Ae2PartControl {
     /** 读取内存卡上已导出的 P2P 通道频率（无符号 0..65535）；未存频率时为空。 */
     OptionalInt memoryCardP2pFrequency(ItemStack stack);
 
-    /** 核对这份已打开菜单的注册 ID 是否等于目标菜单 ID（供换页跟随时判定）。 */
+    /** 核对这份已打开菜单的注册 ID 是否等于目标菜单 ID（供换页跟随时判断）。 */
     boolean isMenuType(AbstractContainerMenu menu, String menuTypeId);
 
     /** 判断这件物品是不是盛有指定流体或化学品的容器物品（支持 {@code chemical:<id>} 消歧，供监视器二次右键切换内含物）。 */

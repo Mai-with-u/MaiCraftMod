@@ -14,7 +14,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.ProtectedCells;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.world.LavaFlow;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -159,13 +159,13 @@ final class PouringWork extends ConstructionWork {
         InteractionResult result = click.result() == null ? null : click.result().get();
         BlockPos pos = target();
         String what = stray != null ? EMPTY_BUCKET : BuiltInRegistries.ITEM.getKey(cell.item()).toString();
-        if (result != null && result.verdict() == InteractionVerdict.APPLIED) {
+        if (result != null && result.outcome() == InteractionOutcome.APPLIED) {
             BlockState now = services.site().state(pos);
             records.change(new Change(Change.Kind.BLOCK_CHANGED, BuiltInRegistries.BLOCK.getKey(now.getBlock()).toString(), 1,
                     (stray != null ? "收走了 " : "倒进了 ") + pos.toShortString() + "，现在是 " + now.getBlock().getName().getString()));
             records.change(new Change(Change.Kind.ITEM_CONSUMED, what, 1, null));
             if (cell != null) site.poured(cell);
-        } else if (result == null || result.verdict() == InteractionVerdict.NOT_APPLIED) {
+        } else if (result == null || result.outcome() == InteractionOutcome.NOT_APPLIED) {
             records.attempt((stray != null ? "收走 " : "倒进 ") + pos.toShortString(), result == null ? "没有结论" : "没生效：" + result.scene());
             // 倒下去没生效、结果说不清都算卡住：再倒一次多半还是一样，不是到不了也不是不支持。
             if (cell != null) site.problem(Problem.Kind.STUCK, "倒不进去", pos);

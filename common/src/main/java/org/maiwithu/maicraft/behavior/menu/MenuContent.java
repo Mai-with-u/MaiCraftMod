@@ -29,7 +29,7 @@ public interface MenuContent {
      * 一次分侧读数。
      *
      * @param channel               界面通道，认领与关闭都经它
-     * @param slots                 布局判定的输入
+     * @param slots                 布局判断的输入
      * @param containerSlotIds      容器那一侧的槽位号
      * @param playerSlotIds         角色背包那一侧的槽位号
      * @param playerInventoryIndices 与 playerSlotIds 对齐的角色背包格号（快捷栏 0-8、主背包 9-35）

@@ -207,7 +207,7 @@ public final class WirelessBinding implements Action {
         return linked;
     }
 
-    // 点之前记下那一格和光标各自的样子，生效判定按"点完现场该是什么样"来；本刻点不出去就下一刻再点。
+    // 点之前记下那一格和光标各自的样子，生效判断按"点完现场该是什么样"来；本刻点不出去就下一刻再点。
     private ActionStatus click(int slotId, AbstractContainerMenu raw) {
         SlotSnapshot before = SlotSnapshot.of(raw.getSlot(slotId).getItem());
         SlotSnapshot cursor = SlotSnapshot.of(raw.getCarried());
@@ -234,7 +234,7 @@ public final class WirelessBinding implements Action {
      * 一下点击生效了没有：点之前那格有东西的是拿起——那格空了、光标上拿起的正是原来那份；
      * 点之前那格是空的是放进——光标空了，东西落进了那一格，或者服务端已经把它就地结成了产出格里的
      * 绑定副本（AE2 收下可绑定物品的同一刻就结算，绑定格随即又空了，只看绑定格会把结成的生效
-     * 误判成没动静）。判定只认物品身份：带电的终端电量一路上会变，组件对不上不等于没生效。
+     * 误判成没动静）。判断只认物品身份：带电的终端电量一路上会变，组件对不上不等于没生效。
      */
     static boolean clickApplied(SlotSnapshot slotBefore, SlotSnapshot cursorBefore,
             SlotSnapshot slotAfter, SlotSnapshot cursorAfter, boolean putInSettledToCopy) {

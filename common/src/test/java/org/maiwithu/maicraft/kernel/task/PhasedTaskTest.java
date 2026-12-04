@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 分阶段任务的行为：阶段走向、卡住判定、被打断与收尾、结果组装。 */
+/** 分阶段任务的行为：阶段走向、卡住判断、被打断与收尾、结果组装。 */
 class PhasedTaskTest {
 
     enum Phase { APPROACH, LIE_DOWN, DECIDE }

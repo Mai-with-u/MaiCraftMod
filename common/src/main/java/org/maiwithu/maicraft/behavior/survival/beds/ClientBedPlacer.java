@@ -240,17 +240,17 @@ public final class ClientBedPlacer implements PlacesBed {
         BlockPos frozen = support.immutable();
         return new InteractionConfirmation() {
             @Override
-            public Verdict observe(PlayerContext context) {
+            public Outcome observe(PlayerContext context) {
                 for (Direction face : Direction.values()) {
                     BlockPos cell = frozen.relative(face);
                     if (!context.gameLevel().isLoaded(cell)) {
-                        return Verdict.PENDING;
+                        return Outcome.PENDING;
                     }
                     if (!before.contains(cell) && context.gameLevel().getBlockState(cell).hasProperty(BedBlock.PART)) {
-                        return Verdict.APPLIED;
+                        return Outcome.APPLIED;
                     }
                 }
-                return Verdict.PENDING;
+                return Outcome.PENDING;
             }
 
             @Override

@@ -101,8 +101,8 @@ public interface AdvancedAeReads {
      * 供电与在线状态仅在客户端明确有据时非空，未知时为 {@code null} 以免假值覆盖服务端权威读数）。
      *
      * @param working     是否正在加工
-     * @param powered     是否通电；客户端无法判定时为 {@code null}
-     * @param active      是否已接入 ME 网络并在线；客户端无法判定时为 {@code null}
+     * @param powered     是否通电；客户端无法判断时为 {@code null}
+     * @param active      是否已接入 ME 网络并在线；客户端无法判断时为 {@code null}
      * @param front       方块朝向（用于参考）
      * @param inputFluid  输入流体槽（槽 1）
      * @param outputFluid 输出流体槽（槽 0）

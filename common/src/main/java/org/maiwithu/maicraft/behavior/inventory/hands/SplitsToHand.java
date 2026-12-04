@@ -154,9 +154,9 @@ public final class SplitsToHand implements Action {
             boolean source = count(menu.getSlot(sourceSlot).getItem()) == click.sourceAfter();
             boolean destination = count(menu.getSlot(destinationSlot).getItem()) == click.destinationAfter();
             boolean cursor = count(menu.getCarried()) == click.cursorAfter();
-            if (source && destination && cursor) return MenuConfirmation.Verdict.APPLIED;
-            return menu.getStateId() == pending.beforeStateId() ? MenuConfirmation.Verdict.PENDING
-                    : MenuConfirmation.Verdict.DIVERGED;
+            if (source && destination && cursor) return MenuConfirmation.Outcome.APPLIED;
+            return menu.getStateId() == pending.beforeStateId() ? MenuConfirmation.Outcome.PENDING
+                    : MenuConfirmation.Outcome.DIVERGED;
         };
     }
 

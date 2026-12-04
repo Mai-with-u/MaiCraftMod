@@ -49,7 +49,7 @@ public final class ColumnLanding {
             if (!standable.test(y)) {
                 continue;
             }
-            if (OpenSky.judge(column, y) instanceof OpenSky.Verdict.Open) {
+            if (OpenSky.judge(column, y) instanceof OpenSky.Decision.Open) {
                 // 从上往下扫，第一个露天的就是最高的地表。
                 if (open.isEmpty()) {
                     open = OptionalInt.of(y);

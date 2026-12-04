@@ -101,7 +101,7 @@ class DesignFormatTest {
         var shell = mesh("Shell", "cube", new double[]{2.5, 2.5, 2.5}, new int[]{5, 5, 5}, "Body");
         shell.addProperty("fill", "hollow");
         shell.add("face_materials", json("{\"front\":\"Trim\",\"back\":\"Trim\",\"left\":\"Trim\",\"right\":\"Trim\",\"top\":\"Trim\",\"bottom\":\"Trim\"}"));
-        // 工作量包括图元包含判定、空腔判定和六面涂装三组比较。
+        // 工作量包括图元包含判断、空腔判断和六面涂装三组比较。
         assertEquals(125L * 19, DesignSamples.compile(drawing(shell)).voxelWork());
         shell.add("location", jsonArray("[100,100,100]"));
         shell.add("dimensions", jsonArray("[200,200,200]"));

@@ -64,7 +64,7 @@ abstract class ConstructionWork implements Action {
         // 正在收尾、手上那一下已经落地做完：站着等外层停下，接着做时再开始下一下。
         if (current == null) return stopping ? ActionStatus.running() : advance(context);
         // 一个小动作卡在原地太久（例如收临时方块时人已经不在跟前，挖掘一直"还没开始挖"）：
-        // 收掉它按没做成交给本阶段换下一个，不让整个施工被外层的卡住判定掐掉。
+        // 收掉它按没做成交给本阶段换下一个，不让整个施工被外层的卡住判断掐掉。
         long limit = maxActionTicks(current);
         if (++currentTicks > limit) {
             String stalled = doing;

@@ -142,7 +142,7 @@ final class ModShot implements Action {
         ItemStack weaponBefore = weapon.copy();
         PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
                 c -> confirmedShot(ready.rule(), ammo, before, weaponBefore, c.player())
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING, CONFIRM_TICKS);
         // 提交入口这一刻不收：扳机下一刻再扣，瞄准的账都还在。
         if (submitted == null) return ActionStatus.progressed();
         pending = submitted;

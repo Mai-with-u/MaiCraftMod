@@ -12,9 +12,9 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 /** 描述一次菜单操作预期看到的变化；只读取当前菜单，不在确认过程中再点别的槽位。 */
 @FunctionalInterface
 public interface MenuConfirmation {
-    enum Verdict { PENDING, APPLIED, NOT_APPLIED, DIVERGED }
+    enum Outcome { PENDING, APPLIED, NOT_APPLIED, DIVERGED }
 
-    Verdict observe(PlayerContext context, PendingMenuAction pending);
+    Outcome observe(PlayerContext context, PendingMenuAction pending);
 
     static MenuConfirmation stateChanged() {
         // 只证明同一菜单的版本变过；真正需要某物品出现时，调用方还要核对具体槽位。
@@ -22,7 +22,7 @@ public interface MenuConfirmation {
             var menu = context.player().containerMenu;
             return menu.containerId == pending.containerId()
                     && menu.getStateId() != pending.beforeStateId()
-                    ? Verdict.APPLIED : Verdict.PENDING;
+                    ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
@@ -36,12 +36,12 @@ public interface MenuConfirmation {
         ItemStack frozenCarried = carriedBefore.copy();
         return (context, pending) -> {
             var menu = context.player().containerMenu;
-            if (menu.containerId != pending.containerId()) return Verdict.PENDING;
-            if (menu.getStateId() != pending.beforeStateId()) return Verdict.APPLIED;
+            if (menu.containerId != pending.containerId()) return Outcome.PENDING;
+            if (menu.getStateId() != pending.beforeStateId()) return Outcome.APPLIED;
             boolean slotChanged = slot >= 0 && slot < menu.slots.size()
                     && !ItemStack.matches(menu.getSlot(slot).getItem(), frozenSlot);
             boolean cursorChanged = !ItemStack.matches(menu.getCarried(), frozenCarried);
-            return slotChanged || cursorChanged ? Verdict.APPLIED : Verdict.PENDING;
+            return slotChanged || cursorChanged ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
@@ -63,9 +63,9 @@ public interface MenuConfirmation {
             Player player = context.player();
             ItemStack source = player.getInventory().getItem(sourceInventorySlot);
             ItemStack hotbar = player.getInventory().getItem(hotbarSlot);
-            if (equivalent.test(source, frozenHotbar) && equivalent.test(hotbar, frozenSource)) return Verdict.APPLIED;
-            if (equivalent.test(source, frozenSource) && equivalent.test(hotbar, frozenHotbar)) return Verdict.NOT_APPLIED;
-            return Verdict.DIVERGED;
+            if (equivalent.test(source, frozenHotbar) && equivalent.test(hotbar, frozenSource)) return Outcome.APPLIED;
+            if (equivalent.test(source, frozenSource) && equivalent.test(hotbar, frozenHotbar)) return Outcome.NOT_APPLIED;
+            return Outcome.DIVERGED;
         };
     }
 
@@ -81,7 +81,7 @@ public interface MenuConfirmation {
                     player.inventoryMenu.getCarried().isEmpty(),
                     pending.containerId() == 0,
                     inventoryGridOccupied(player))
-                    ? Verdict.APPLIED : Verdict.PENDING;
+                    ? Outcome.APPLIED : Outcome.PENDING;
         };
     }
 
@@ -109,7 +109,7 @@ public interface MenuConfirmation {
     }
 
     static MenuConfirmation pending() {
-        return (context, pending) -> Verdict.PENDING;
+        return (context, pending) -> Outcome.PENDING;
     }
 
     private static boolean same(ItemStack left, ItemStack right) {

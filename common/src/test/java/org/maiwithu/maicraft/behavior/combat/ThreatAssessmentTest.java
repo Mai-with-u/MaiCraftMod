@@ -22,25 +22,25 @@ class ThreatAssessmentTest {
             new ThreatAssessment.Foe(6, ThreatAssessment.Kind.EXPLOSIVE, false, false);
 
     @Test
-    void sameHealthDifferentVerdictWithArmor() {
+    void sameHealthDifferentDecisionWithArmor() {
         // 裸奔对两只追兵已经悬了；同一条血穿铁甲就还打得过。
-        assertEquals(ThreatAssessment.Verdict.OUTMATCHED, ThreatAssessment.assess(BARE, List.of(ZOMBIE, SKELETON)).verdict());
-        assertEquals(ThreatAssessment.Verdict.WINNABLE, ThreatAssessment.assess(IRON, List.of(ZOMBIE, SKELETON)).verdict());
+        assertEquals(ThreatAssessment.Decision.OUTMATCHED, ThreatAssessment.assess(BARE, List.of(ZOMBIE, SKELETON)).decision());
+        assertEquals(ThreatAssessment.Decision.WINNABLE, ThreatAssessment.assess(IRON, List.of(ZOMBIE, SKELETON)).decision());
     }
 
     @Test
     void bareHandsAgainstRetaliationIsOutmatched() {
         var noWeapon = new ThreatAssessment.MySide(20, 0, 0, 0, true);
-        assertEquals(ThreatAssessment.Verdict.OUTMATCHED, ThreatAssessment.assess(noWeapon, List.of(ZOMBIE)).verdict());
+        assertEquals(ThreatAssessment.Decision.OUTMATCHED, ThreatAssessment.assess(noWeapon, List.of(ZOMBIE)).decision());
         // 空手面前只有个没点引信、没追的苦力怕：不会还手，不算打不过。
-        assertEquals(ThreatAssessment.Verdict.WINNABLE, ThreatAssessment.assess(noWeapon, List.of(IDLE_CREEPER)).verdict());
+        assertEquals(ThreatAssessment.Decision.WINNABLE, ThreatAssessment.assess(noWeapon, List.of(IDLE_CREEPER)).decision());
     }
 
     @Test
     void noEscapeRouteDowngradesToLastStand() {
         var cornered = new ThreatAssessment.MySide(20, 0, 0, 0, false);
         // 退不掉就只好打：空手背水一战按"有风险"处理，不是站着等死。
-        assertEquals(ThreatAssessment.Verdict.RISKY, ThreatAssessment.assess(cornered, List.of(ZOMBIE)).verdict());
+        assertEquals(ThreatAssessment.Decision.RISKY, ThreatAssessment.assess(cornered, List.of(ZOMBIE)).decision());
     }
 
     @Test

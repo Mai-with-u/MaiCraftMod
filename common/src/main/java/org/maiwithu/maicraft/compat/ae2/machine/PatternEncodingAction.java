@@ -205,7 +205,7 @@ final class PatternEncodingAction extends MenuWork {
                 "等待样板编码终端切换模式 " + request.mode() + " 并清空旧网格超时"));
     }
 
-    /** 判定编码终端旧网格是否已被 clear() 清空：四个模式的残留结果/输入均为空才算干净。 */
+    /** 判断编码终端旧网格是否已被 clear() 清空：四个模式的残留结果/输入均为空才算干净。 */
     static boolean isGridCleared(Ae2MachineReads.PatternEncodingMenuView view) {
         if (view == null) return false;
         boolean craftEmpty = view.craftingResultId() == null || view.craftingResultId().isEmpty();

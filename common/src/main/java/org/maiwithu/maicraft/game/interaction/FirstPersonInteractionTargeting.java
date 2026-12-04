@@ -467,7 +467,7 @@ public final class FirstPersonInteractionTargeting {
     }
 
     /**
-     * 在开始移动前和真实镜头收敛后共用的遮挡判定。瞄准空气时有意允许射线穿过。
+     * 在开始移动前和真实镜头收敛后共用的遮挡判断。瞄准空气时有意允许射线穿过。
      * 非桶类液体交互沿用 Fluid.NONE 准星规则；水桶则必须通过自身物品射线的 {@link #acceptsBucketHit} 检查。
      */
     // 空气坐标目前只被当作朝向提示，直接放行，前方即使有别的命中也不会在这里拒绝。
@@ -544,7 +544,7 @@ public final class FirstPersonInteractionTargeting {
         if (!Double.isFinite(maxServerReach) || maxServerReach <= 0.0D) {
             return null;
         }
-        // 原版 Player.canInteractWithBlock 按整格包围盒到眼睛的距离平方严格小于上限平方判定。
+        // 原版 Player.canInteractWithBlock 按整格包围盒到眼睛的距离平方严格小于上限平方判断。
         if (new AABB(target).distanceToSqr(eye) >= maxServerReach * maxServerReach) {
             return null;
         }

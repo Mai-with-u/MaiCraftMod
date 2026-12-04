@@ -25,8 +25,8 @@ public final class GetsOutOfBed implements Action {
     /** 起床确认：不再睡着就是起完了。 */
     private static final InteractionConfirmation NOT_SLEEPING =
             context -> !context.player().isSleeping()
-                    ? InteractionConfirmation.Verdict.APPLIED
-                    : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED
+                    : InteractionConfirmation.Outcome.PENDING;
 
     @Override
     public ActionStatus tick(TickContext context) {

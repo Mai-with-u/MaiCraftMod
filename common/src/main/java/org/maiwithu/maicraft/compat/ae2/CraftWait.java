@@ -22,7 +22,7 @@ final class CraftWait {
     static final int TICKS_PER_ITEM = 10;
 
     /** 这一刻的结论。 */
-    enum Verdict {
+    enum Decision {
         /** 接着等。 */
         WAIT,
         /** 两分钟没再出新的成品。 */
@@ -57,7 +57,7 @@ final class CraftWait {
      * @param taken   这次取货此刻一共取到几件；比上一刻多就是又进来一批成品，重新计时
      * @param pending AE2 此刻还记不记着这一单
      */
-    Verdict tick(int taken, boolean pending) {
+    Decision tick(int taken, boolean pending) {
         totalTicks++;
         if (taken > lastTaken) {
             lastTaken = taken;
@@ -70,11 +70,11 @@ final class CraftWait {
             pendingSeen = true;
             endedTicks = 0;
         } else if (pendingSeen && ++endedTicks > ENDED_SETTLE_TICKS) {
-            return Verdict.ENDED;
+            return Decision.ENDED;
         }
-        if (idleTicks >= IDLE_TICKS) return Verdict.IDLE;
-        if (totalTicks >= TOTAL_TICKS) return Verdict.TOO_LONG;
-        return Verdict.WAIT;
+        if (idleTicks >= IDLE_TICKS) return Decision.IDLE;
+        if (totalTicks >= TOTAL_TICKS) return Decision.TOO_LONG;
+        return Decision.WAIT;
     }
 
     /** 开始等以后到了几件。 */

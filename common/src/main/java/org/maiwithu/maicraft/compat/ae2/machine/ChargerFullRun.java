@@ -188,9 +188,9 @@ final class ChargerFullRun implements FullRun {
         if (step == null) {
             InteractionConfirmation inserted = ctx -> reads.chargerAt(ctx.gameLevel(), at)
                     .map(v -> v.slotEmpty()
-                            ? InteractionConfirmation.Verdict.PENDING
-                            : InteractionConfirmation.Verdict.APPLIED)
-                    .orElse(InteractionConfirmation.Verdict.PENDING);
+                            ? InteractionConfirmation.Outcome.PENDING
+                            : InteractionConfirmation.Outcome.APPLIED)
+                    .orElse(InteractionConfirmation.Outcome.PENDING);
             step = new ApproachThenUse("靠近并右键 " + at.toShortString(), ApproachTarget.ofBlock(at),
                     permissions, services, () -> services.interactions().useBlock(at, inserted));
         }
@@ -258,13 +258,13 @@ final class ChargerFullRun implements FullRun {
         return startCrankTurn(crankPos, player);
     }
 
-    /** 纯判定：给定当前充能器与曲柄快照、节拍冷却与连续拒转次数，这一刻是否允许安全摇动曲柄。 */
+    /** 纯判断：给定当前充能器与曲柄快照、节拍冷却与连续拒转次数，这一刻是否允许安全摇动曲柄。 */
     static boolean shouldTurnCrank(Ae2MachineReads.ChargerView charger, Ae2MachineReads.CrankView crank,
             int crankCooldown) {
         return shouldTurnCrank(charger, crank, crankCooldown, 0);
     }
 
-    /** 纯判定：同时把连续未旋转/拒转次数纳入防毁曲柄红线。 */
+    /** 纯判断：同时把连续未旋转/拒转次数纳入防毁曲柄红线。 */
     static boolean shouldTurnCrank(Ae2MachineReads.ChargerView charger, Ae2MachineReads.CrankView crank,
             int crankCooldown, int consecutiveRefusals) {
         if (charger == null || crank == null || crankCooldown > 0) return false;
@@ -286,9 +286,9 @@ final class ChargerFullRun implements FullRun {
         InteractionConfirmation turned = InteractionConfirmation.expiresAsNotApplied(
                 ctx -> reads.crankAt(ctx.gameLevel(), targetCrank)
                         .map(v -> Math.abs(v.visibleRotation() - rotationBefore) > 0.1f || !v.canTurn()
-                                ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING)
-                        .orElse(InteractionConfirmation.Verdict.APPLIED));
+                                ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING)
+                        .orElse(InteractionConfirmation.Outcome.APPLIED));
         turningCrank = true;
         step = new ApproachThenUse("靠近并右键 " + targetCrank.toShortString(), ApproachTarget.ofBlock(targetCrank),
                 permissions, services, () -> services.interactions().useBlock(targetCrank, turned));
@@ -308,9 +308,9 @@ final class ChargerFullRun implements FullRun {
             }
             InteractionConfirmation ejected = ctx -> reads.chargerAt(ctx.gameLevel(), at)
                     .map(v -> v.slotEmpty()
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING)
-                    .orElse(InteractionConfirmation.Verdict.APPLIED);
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING)
+                    .orElse(InteractionConfirmation.Outcome.APPLIED);
             step = new ApproachThenUse("靠近并右键 " + at.toShortString(), ApproachTarget.ofBlock(at),
                     permissions, services, () -> services.interactions().useBlock(at, ejected));
         }

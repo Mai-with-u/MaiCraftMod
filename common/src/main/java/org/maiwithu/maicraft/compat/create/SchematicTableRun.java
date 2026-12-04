@@ -183,7 +183,7 @@ final class SchematicTableRun implements FullRun {
         private ActionStatus upload(Level level, OpenedMenu menu) {
             if (pending == null) {
                 MenuConfirmation started = (context, sent) -> compat.uploading(context.gameLevel(), at).isPresent()
-                        ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                        ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
                 Optional<PendingMenuAction> sent = menu.submitModAction("上传蓝图 " + file, () -> compat.startUpload(file),
                         started, START_TIMEOUT_TICKS);
                 if (sent.isEmpty()) return ActionStatus.running();

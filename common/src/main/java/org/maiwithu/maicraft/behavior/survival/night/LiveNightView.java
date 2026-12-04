@@ -66,8 +66,8 @@ public final class LiveNightView implements NightfallNeed.ReadsNight {
         if (foes.isEmpty()) foes.addAll(TYPICAL_NIGHT_PACK);
         var mine = new ThreatAssessment.MySide(self.getHealth(), self.getArmorValue(),
                 profile.weapon().map(WeaponChoice::scoreOf).orElse(0), profile.foodCount(), true);
-        ThreatAssessment.Verdict verdict = ThreatAssessment.assess(mine, foes).verdict();
+        ThreatAssessment.Decision decision = ThreatAssessment.assess(mine, foes).decision();
         // 今晚有没有床由睡觉能力的找床读取接口回答，NightfallNeed 把两份处境合起来分流。
-        return new NightfallNeed.Facts(sleepTime, inShelter, verdict, self.getHealth(), self.getArmorValue());
+        return new NightfallNeed.Facts(sleepTime, inShelter, decision, self.getHealth(), self.getArmorValue());
     }
 }

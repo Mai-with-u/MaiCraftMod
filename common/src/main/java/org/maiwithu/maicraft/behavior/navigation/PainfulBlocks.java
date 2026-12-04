@@ -79,12 +79,12 @@ public final class PainfulBlocks implements DamageObserver {
         if (source.getEntity() != null || source.getDirectEntity() != null || player.level() == null) return;
         String damageType = source.typeHolder().unwrapKey().map(key -> key.location().toString())
                 .orElse(source.type().msgId());
-        Optional<PainCulprit.Verdict> verdict = PainCulprit.judge(damageType, touched(player));
-        if (verdict.isEmpty()) return;
-        String blockId = verdict.get().blockId();
+        Optional<PainCulprit.Finding> finding = PainCulprit.judge(damageType, touched(player));
+        if (finding.isEmpty()) return;
+        String blockId = finding.get().blockId();
         lastCulprit.put(source.type().msgId(), blockId);
         if (learned.containsKey(blockId)) return;
-        if (!verdict.get().certain() && suspects.merge(blockId, 1, Integer::sum) < SUSPECT_HITS) return;
+        if (!finding.get().certain() && suspects.merge(blockId, 1, Integer::sum) < SUSPECT_HITS) return;
         learned.put(blockId, damageType);
         suspects.remove(blockId);
         LOG.info("[吃过亏] 碰到 {} 受了 {} 伤，记下来以后寻路绕开", blockId, damageType);

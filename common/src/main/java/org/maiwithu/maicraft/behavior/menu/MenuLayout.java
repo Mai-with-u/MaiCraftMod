@@ -53,7 +53,7 @@ public final class MenuLayout {
     private MenuLayout() {}
 
     /**
-     * 按菜单类型认是哪一种界面，和分侧判定用的是同一份原版菜单类型清单：
+     * 按菜单类型认是哪一种界面，和分侧判断用的是同一份原版菜单类型清单：
      * 原版里不在清单上的（铁砧、酿造台……）算别的原版界面，命名空间不是 minecraft 的算模组界面。
      */
     public static OpenScreen.Kind kindOf(String menuTypeId) {
@@ -67,7 +67,7 @@ public final class MenuLayout {
         return typeId.startsWith("minecraft:") ? OpenScreen.Kind.OTHER_VANILLA : OpenScreen.Kind.MOD;
     }
 
-    /** 判定结论：证明了两侧怎么分，或者承认证明不了。 */
+    /** 判断结论：证明了两侧怎么分，或者承认证明不了。 */
     public sealed interface Layout {
     }
 
@@ -81,7 +81,7 @@ public final class MenuLayout {
     }
 
     /**
-     * 分侧判定：读界面的类型与每个槽位背后装的是谁，给出两侧槽位号。
+     * 分侧判断：读界面的类型与每个槽位背后装的是谁，给出两侧槽位号。
      * 角色侧不是恰好 36 格、或界面类型不在已证明的清单里，都按证明不了处理。
      */
     public static Layout classify(MenuSlots slots) {
@@ -89,7 +89,7 @@ public final class MenuLayout {
     }
 
     /**
-     * 分侧判定，带上联动模组证明过的界面：角色侧先核对 36 格，再按界面类型找原版的样子或模组的证明。
+     * 分侧判断，带上联动模组证明过的界面：角色侧先核对 36 格，再按界面类型找原版的样子或模组的证明。
      *
      * @param modProofs 按界面类型（小写注册 ID）查模组的证明；没有时给 null
      */

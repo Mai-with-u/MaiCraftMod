@@ -42,7 +42,7 @@ final class UseSummary {
                 null);
     }
 
-    /** 记录本次打开方块容器时的来源判定、稀罕战利品通报与世界记忆容器表；非方块目标返回 null。 */
+    /** 记录本次打开方块容器时的来源判断、稀罕战利品通报与世界记忆容器表；非方块目标返回 null。 */
     static ContainerMeta recordContainerOpen(UseServices services, ResolvedTarget target,
             List<String> itemIds, List<RareLootNotice.SeenPrecious> precious) {
         if (target == null || target.isEntity()) return null;

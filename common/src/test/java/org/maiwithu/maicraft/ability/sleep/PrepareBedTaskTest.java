@@ -41,7 +41,7 @@ class PrepareBedTaskTest {
         }
     }
 
-    /** 一直有进展的动作：每刻都报告推进，卡住判定永远不触发，只剩三分钟上限能收场。 */
+    /** 一直有进展的动作：每刻都报告推进，卡住判断永远不触发，只剩三分钟上限能收场。 */
     private static final class EverProgressing implements Action {
         @Override
         public ActionStatus tick(TickContext context) {

@@ -96,7 +96,7 @@ class FollowJudgmentsTest {
         DangerousWater water = new DangerousWater();
         Vec3 shore = new Vec3(-70, 63, -380);
         Vec3 pool = new Vec3(-82, 61, -392);
-        // 目标泡在有溺尸的水里：判定为危险水域，留在岸上不跟下水。
+        // 目标泡在有溺尸的水里：判断为危险水域，留在岸上不跟下水。
         Optional<DangerousWater.Hazard> liveDrowned = water.evaluate("minecraft:overworld", 100,
                 shore, false, pool, true,
                 List.of(new DangerousWater.WaterThreat("minecraft:drowned", new Vec3(-85, 61, -390))));

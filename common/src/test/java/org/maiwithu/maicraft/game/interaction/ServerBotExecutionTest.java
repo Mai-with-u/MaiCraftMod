@@ -50,7 +50,7 @@ class ServerBotExecutionTest {
                 context,
                 10,
                 1,
-                ctx -> InteractionConfirmation.Verdict.APPLIED,
+                ctx -> InteractionConfirmation.Outcome.APPLIED,
                 null,
                 null);
 
@@ -106,7 +106,7 @@ class ServerBotExecutionTest {
                 context,
                 10,
                 1,
-                ctx -> InteractionConfirmation.Verdict.PENDING,
+                ctx -> InteractionConfirmation.Outcome.PENDING,
                 null,
                 null);
         attack.attachAttackTarget(77);
@@ -141,8 +141,8 @@ class ServerBotExecutionTest {
     void 同刻先查询为等待后变为生效时服务端交互立即当刻终结无竞态() {
         AtomicLong tick = new AtomicLong(300L);
         MinimalServerContext context = new MinimalServerContext(tick);
-        AtomicReference<InteractionConfirmation.Verdict> verdict =
-                new AtomicReference<>(InteractionConfirmation.Verdict.PENDING);
+        AtomicReference<InteractionConfirmation.Outcome> outcome =
+                new AtomicReference<>(InteractionConfirmation.Outcome.PENDING);
         ServerBotInteractionSender sender = new ServerBotInteractionSender(new ServerBotMenuActions());
 
         PendingInteraction pending = new PendingInteraction(
@@ -150,7 +150,7 @@ class ServerBotExecutionTest {
                 context,
                 10,
                 1,
-                ctx -> verdict.get(),
+                ctx -> outcome.get(),
                 null,
                 null);
 
@@ -158,7 +158,7 @@ class ServerBotExecutionTest {
         sender.poll(context, pending);
         assertFalse(pending.terminal());
 
-        verdict.set(InteractionConfirmation.Verdict.APPLIED);
+        outcome.set(InteractionConfirmation.Outcome.APPLIED);
         sender.poll(context, pending);
         assertTrue(pending.terminal(), "服务端权威确认成立时必须在当刻直接终结，不受同刻前序 poll 阻塞");
         assertEquals(PendingInteraction.Status.CONFIRMED_APPLIED, pending.status());

@@ -231,13 +231,13 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
                     int liveContainer = ctx != null && ctx.player() != null
                             ? ctx.player().containerMenu.containerId : containerIdReader.getAsInt();
                     if (liveContainer != beforeContainerId) {
-                        return InteractionConfirmation.Verdict.DIVERGED;
+                        return InteractionConfirmation.Outcome.DIVERGED;
                     }
                     String held = ctx != null && ctx.player() != null
                             ? mainHandId(ctx) : mainHandReader.get();
                     return EMPTY_BUCKET_ID.equals(held)
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING;
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING;
                 }));
     }
 
@@ -250,13 +250,13 @@ public final class ReactionChamberBucketFeed implements Action, FeedReport {
                     int liveContainer = ctx != null && ctx.player() != null
                             ? ctx.player().containerMenu.containerId : containerIdReader.getAsInt();
                     if (liveContainer != beforeContainerId) {
-                        return InteractionConfirmation.Verdict.DIVERGED;
+                        return InteractionConfirmation.Outcome.DIVERGED;
                     }
                     String held = ctx != null && ctx.player() != null
                             ? mainHandId(ctx) : mainHandReader.get();
                     return targetBucketId.equals(held)
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING;
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING;
                 }));
     }
 

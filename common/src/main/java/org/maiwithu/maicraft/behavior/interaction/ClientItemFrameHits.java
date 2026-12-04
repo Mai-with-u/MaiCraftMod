@@ -112,7 +112,7 @@ public final class ClientItemFrameHits implements HitsItemFrames {
         // 打成了：框里的东西没了（弹出来了），或框整个没了。
         private InteractionConfirmation emptied() {
             return moment -> frameOf(moment, frame).map(found -> found.getItem().isEmpty()).orElse(true)
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         }
 
         @Override

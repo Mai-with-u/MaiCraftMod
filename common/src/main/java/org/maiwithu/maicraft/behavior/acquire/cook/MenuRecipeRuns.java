@@ -579,7 +579,7 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
             int chosen = index;
             MenuConfirmation selected = (who, click) -> who.player().containerMenu instanceof StonecutterMenu menu
                     && menu.getSelectedRecipeIndex() == chosen && menu.getSlot(1).hasItem()
-                    ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                    ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
             return submit(player.menuActions().pressButton(player, chosen, selected, CLICK_TIMEOUT_TICKS),
                     (status, later) -> status == PendingMenuAction.Status.CONFIRMED_APPLIED ? ActionStatus.progressed()
                             : fail(Problem.Kind.REFUSED_BY_GAME, "石切台没有选上切" + recipe.result().describe() + "的配方"));
@@ -664,10 +664,10 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
         private MenuConfirmation ingredientsPlaced() {
             return (player, click) -> {
                 Optional<MenuContent.Reading> reading = openReading();
-                if (reading.isEmpty()) return MenuConfirmation.Verdict.PENDING;
+                if (reading.isEmpty()) return MenuConfirmation.Outcome.PENDING;
                 List<SlotSnapshot> container = reading.get().containerSnapshots();
                 boolean placed = container.subList(1, container.size()).stream().anyMatch(stack -> !stack.isEmpty());
-                return placed ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                return placed ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
             };
         }
 
@@ -725,19 +725,19 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
     // 这一格比点之前多了才算放进去。
     private static MenuConfirmation slotGrew(int slotId, int before) {
         return (player, click) -> player.player().containerMenu.getSlot(slotId).getItem().getCount() > before
-                ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
     }
 
     // 手上拿起了东西才算拿起。
     private static MenuConfirmation cursorFilled() {
         return (player, click) -> player.player().containerMenu.getCarried().isEmpty()
-                ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
+                ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.APPLIED;
     }
 
     // 手上空了才算放下。
     private static MenuConfirmation cursorEmptied() {
         return (player, click) -> player.player().containerMenu.getCarried().isEmpty()
-                ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
     }
 
     private static String itemId(ItemStack stack) {

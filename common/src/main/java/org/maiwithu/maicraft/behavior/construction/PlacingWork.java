@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.approach.PlacementSpots;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -602,8 +602,8 @@ final class PlacingWork extends ConstructionWork {
         InteractionResult result = click.result() == null ? null : click.result().get();
         PlannedCell cell = attempt.cell;
         String itemId = itemId(cell);
-        if (result == null || result.verdict() == null) return unconfirmed(cell, itemId, "没有结论");
-        return switch (result.verdict()) {
+        if (result == null || result.outcome() == null) return unconfirmed(cell, itemId, "没有结论");
+        return switch (result.outcome()) {
             case APPLIED -> {
                 recordBlockPlaced(cell, itemId);
                 BlockState live = services.site().state(cell.pos());
@@ -707,7 +707,7 @@ final class PlacingWork extends ConstructionWork {
     private ActionStatus settleTurn() {
         InteractionResult result = click.result() == null ? null : click.result().get();
         BlockPos pos = attempt.cell.pos();
-        if (result != null && result.verdict() == InteractionVerdict.APPLIED) {
+        if (result != null && result.outcome() == InteractionOutcome.APPLIED) {
             BlockState now = services.site().state(pos);
             records.change(new Change(Change.Kind.BLOCK_CHANGED, BuiltInRegistries.BLOCK.getKey(now.getBlock()).toString(), 1,
                     "用扳手把 " + pos.toShortString() + " 转成 " + now));
@@ -763,8 +763,8 @@ final class PlacingWork extends ConstructionWork {
         // 点的那一下说视线被挡、够不着（射线先碰上了别的方块）算看不见那一面，别的出岔子算点了没生效。
         if (step == Step.CLICK && attempt.current() != null) {
             InteractionResult result = click == null || click.result() == null ? null : click.result().get();
-            if (result != null && result.verdict() == InteractionVerdict.UNEXPECTED) return settleDiverged(result.scene());
-            if (result != null && result.verdict() == InteractionVerdict.UNCONFIRMED) {
+            if (result != null && result.outcome() == InteractionOutcome.UNEXPECTED) return settleDiverged(result.scene());
+            if (result != null && result.outcome() == InteractionOutcome.UNCONFIRMED) {
                 return unconfirmed(attempt.cell, itemId(attempt.cell), result.scene());
             }
             attempt.missed(failure.problem().kind() == Problem.Kind.UNREACHABLE

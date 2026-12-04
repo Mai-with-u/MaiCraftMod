@@ -21,7 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * 界面内容读取接口的分侧与证明不了给空的判定：用替身摆布局与逐槽内容，离线验证读数的形状。
+ * 界面内容读取接口的分侧与证明不了给空的判断：用替身摆布局与逐槽内容，离线验证读数的形状。
  * 真实客户端的逐刻同步判断留给实机验收。
  */
 class ClientMenuContentTest {

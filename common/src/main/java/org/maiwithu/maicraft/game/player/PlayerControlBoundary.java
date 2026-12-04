@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.game.menu.MenuActions;
  * 读写分开，读世界不受限制，动手的机会每刻只有一次。
  *
  * <p>交互提交与容器界面两个入口在启动时接上来（彼此与交互机会共享构造顺序，接上来之前
- * 上下文交出 {@code null}）；边界本身只保留占用与失效的判定，不认识任何具体交互。
+ * 上下文交出 {@code null}）；边界本身只保留占用与失效的判断，不认识任何具体交互。
  */
 public final class PlayerControlBoundary {
     private static final Logger LOG = LoggerFactory.getLogger(PlayerControlBoundary.class);

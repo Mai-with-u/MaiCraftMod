@@ -74,7 +74,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.APPLIED);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.APPLIED);
         // 第一刻只发出转头请求：发出转头不算转到位，不能出手。
         assertTrue(action.tick(context.asTickContext()) instanceof ActionStatus.Running);
         assertEquals(1, context.input.lookRequests.size(), "每刻都该朝着目标转头");
@@ -87,7 +87,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.APPLIED);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.APPLIED);
         // 提交那一刻交互入口不收（本刻不交回等待记录）：动作留在原地等待，不算失败，也不记提交。
         sender.busyThisTick = true;
         assertTrue(runUntilSubmitted(action, context) instanceof ActionStatus.Running);
@@ -101,7 +101,7 @@ class AimAndInteractTest {
         sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
         context.advance();
         assertTrue(action.tick(context.asTickContext()) instanceof ActionStatus.Done);
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
     }
 
     @Test
@@ -110,7 +110,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "提交本刻算真实进展");
         assertEquals(1, sender.submissions.size());
@@ -126,7 +126,7 @@ class AimAndInteractTest {
         context.advance();
         assertTrue(action.tick(context.asTickContext()) instanceof ActionStatus.Done);
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
         assertTrue(action.result().scene().contains("射线命中方块"), "现场要说明提交时射线命中了谁");
         assertEquals(Interruptibility.WORKING, action.interruptibility());
     }
@@ -138,7 +138,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         // 前景草叶或邻格凸边挡住了准星射线：到站位后的普通方块右键不再换站位，直接交构造好的目标格命中发包。
         scene.ray = hitAt(new BlockPos(3, 64, 2));
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed());
         assertEquals(1, sender.submissions.size());
@@ -154,7 +154,7 @@ class AimAndInteractTest {
         scene.ray = hitAt(new BlockPos(3, 64, 2));
         AimAndInteract action = new AimAndInteract(new InteractionTarget.BlockTarget(TARGET),
                 AimAndInteract.Gesture.USE_HELD_ITEM, InteractionHand.MAIN_HAND,
-                c -> InteractionConfirmation.Verdict.APPLIED, ctx -> scene);
+                c -> InteractionConfirmation.Outcome.APPLIED, ctx -> scene);
         ActionStatus status = null;
         for (int i = 0; i < 40; i++) {
             status = action.tick(context.asTickContext());
@@ -179,7 +179,7 @@ class AimAndInteractTest {
         int expectedBudget = PlayerInput.turnBudgetTicks(
                 sluggishScene.fixedView, sluggishScene.eyePosition(), Vec3.atCenterOf(TARGET));
         assertTrue(expectedBudget >= 22, "近 180 度大转角预算应放宽到平滑全程：" + expectedBudget);
-        AimAndInteract action = blockAction(sluggishScene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(sluggishScene, c -> InteractionConfirmation.Outcome.PENDING);
         for (int i = 1; i < expectedBudget; i++) {
             ActionStatus waiting = action.tick(context.asTickContext());
             assertTrue(waiting instanceof ActionStatus.Running running && !running.progressed(),
@@ -195,28 +195,28 @@ class AimAndInteractTest {
     }
 
     @Test
-    void verdictsAreReportedFaithfully() {
-        assertVerdict(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, InteractionVerdict.NOT_APPLIED);
-        assertVerdict(PendingInteraction.Status.DIVERGED, InteractionVerdict.UNEXPECTED);
-        assertVerdict(PendingInteraction.Status.UNCERTAIN, InteractionVerdict.UNCONFIRMED);
+    void outcomesAreReportedFaithfully() {
+        assertOutcome(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, InteractionOutcome.NOT_APPLIED);
+        assertOutcome(PendingInteraction.Status.DIVERGED, InteractionOutcome.UNEXPECTED);
+        assertOutcome(PendingInteraction.Status.UNCERTAIN, InteractionOutcome.UNCONFIRMED);
     }
 
-    private static void assertVerdict(PendingInteraction.Status scripted, InteractionVerdict expected) {
+    private static void assertOutcome(PendingInteraction.Status scripted, InteractionOutcome expected) {
         ScriptedInteractionSender sender = new ScriptedInteractionSender();
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         runUntilSubmitted(action, context);
         sender.nextStatus = scripted;
         ActionStatus status = action.tick(context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed, scripted + " 不该算成功");
         assertNotNull(action.result());
-        assertEquals(expected, action.result().verdict());
-        if (expected == InteractionVerdict.NOT_APPLIED) {
+        assertEquals(expected, action.result().outcome());
+        if (expected == InteractionOutcome.NOT_APPLIED) {
             assertEquals("REFUSED_BY_GAME", failedKind(status), "没生效按被游戏拒绝上报");
         }
-        if (expected == InteractionVerdict.UNCONFIRMED) {
+        if (expected == InteractionOutcome.UNCONFIRMED) {
             assertEquals(Interruptibility.WORKING, action.interruptibility(), "已经收尾的动作不再挡打断");
         }
     }
@@ -232,7 +232,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
         scene.blocks.put(TARGET, Blocks.STONE.defaultBlockState());
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         runUntilSubmitted(action, context);
         sender.nextStatus = PendingInteraction.Status.CONFIRMED_NOT_APPLIED;
         sender.nextDetail = SettledConfirmations.expiredWithoutChange();
@@ -252,7 +252,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
         scene.blocks.put(TARGET, Blocks.STONE.defaultBlockState());
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         runUntilSubmitted(action, context);
         ActionStatus status = action.tick(context.asTickContext());
         assertEquals("STUCK", failedKind(status));
@@ -266,14 +266,14 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = hitAt(TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         runUntilSubmitted(action, context);
         // 提交了但确认还没等到，任务就结束了：交还等待，结论如实记没能确认。
         assertEquals(Interruptibility.UNSAFE_TO_STOP, action.interruptibility(), "等确认时不能被打断");
         action.close();
         assertTrue(sender.retireCalled);
         assertNotNull(action.result());
-        assertEquals(InteractionVerdict.UNCONFIRMED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
     }
 
     @Test
@@ -287,7 +287,7 @@ class AimAndInteractTest {
         scene.liquidPointsAt.add(TARGET);
         // 原版准星不认流体：对水面的普通射线是未命中。
         scene.ray = BlockHitResult.miss(Vec3.atCenterOf(TARGET), Direction.UP, TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "指到水面就出手");
         assertEquals(1, sender.submissions.size());
@@ -303,7 +303,7 @@ class AimAndInteractTest {
         scene.blocks.put(TARGET, Blocks.WATER.defaultBlockState());
         // 原版准星不认流体：对水面的普通射线是未命中，流体射线也没指到水面。
         scene.ray = BlockHitResult.miss(Vec3.atCenterOf(TARGET), Direction.UP, TARGET);
-        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Verdict.APPLIED);
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.APPLIED);
         ActionStatus status = null;
         for (int i = 0; i < 40 && !(status instanceof ActionStatus.Failed); i++) {
             status = action.tick(context.asTickContext());
@@ -327,7 +327,7 @@ class AimAndInteractTest {
         scene.ray = BlockHitResult.miss(Vec3.atCenterOf(TARGET), Direction.UP, TARGET);
         AimAndInteract action = new AimAndInteract(new InteractionTarget.BlockTarget(TARGET),
                 AimAndInteract.Gesture.USE_HELD_ITEM, InteractionHand.MAIN_HAND,
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "指到水面就出手");
         assertEquals(1, sender.submissions.size());
@@ -350,7 +350,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.hidden.add(TARGET);
-        AimAndInteract withinReach = blockAction(scene, c -> InteractionConfirmation.Verdict.PENDING);
+        AimAndInteract withinReach = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
         ActionStatus submitted = runUntilSubmitted(withinReach, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed());
         assertEquals(1, sender.submissions.size());
@@ -363,7 +363,7 @@ class AimAndInteractTest {
         BlockPos farBlock = new BlockPos(10, 64, 10);
         farScene.hidden.add(farBlock);
         AimAndInteract outOfReach = new AimAndInteract(new InteractionTarget.BlockTarget(farBlock),
-                c -> InteractionConfirmation.Verdict.APPLIED, ctx -> farScene);
+                c -> InteractionConfirmation.Outcome.APPLIED, ctx -> farScene);
         ActionStatus status = outOfReach.tick(farContext.asTickContext());
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(farContext.input.lookRequests.isEmpty(), "超出服务端放行距离时不白转头");
@@ -375,7 +375,7 @@ class AimAndInteractTest {
 
     private static AimAndInteract partAction(InteractionTestFakes.FakeScene scene) {
         return new AimAndInteract(new InteractionTarget.BlockTarget(TARGET, PANEL),
-                c -> InteractionConfirmation.Verdict.PENDING, context -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, context -> scene);
     }
 
     @Test
@@ -423,7 +423,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext farContext = new InteractionTestFakes.FakeContext().withSender(farSender);
         InteractionTestFakes.FakeScene farScene = new InteractionTestFakes.FakeScene(farContext);
         ActionStatus status = new AimAndInteract(new InteractionTarget.BlockTarget(farCell, farPanel),
-                c -> InteractionConfirmation.Verdict.PENDING, ctx -> farScene).tick(farContext.asTickContext());
+                c -> InteractionConfirmation.Outcome.PENDING, ctx -> farScene).tick(farContext.asTickContext());
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(farSender.submissions.isEmpty());
     }
@@ -445,7 +445,7 @@ class AimAndInteractTest {
         scene.visibleAt.put(TARGET, flange);
         scene.ray = new BlockHitResult(flange, Direction.UP, TARGET, false);
         runUntilSubmitted(new AimAndInteract(InteractionTarget.BlockTarget.facing(TARGET, Direction.UP),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene), context);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene), context);
         assertEquals(1, sender.submissions.size());
     }
 
@@ -457,7 +457,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         scene.ray = new BlockHitResult(Vec3.atCenterOf(TARGET), Direction.NORTH, TARGET, false);
         AimAndInteract action = new AimAndInteract(InteractionTarget.BlockTarget.facing(TARGET, Direction.UP),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed());
         assertEquals(1, sender.submissions.size());
@@ -475,7 +475,7 @@ class AimAndInteractTest {
         scene.blocks.put(TARGET, Blocks.SNOW.defaultBlockState());
         scene.ray = new BlockHitResult(Vec3.atCenterOf(TARGET), Direction.NORTH, TARGET, false);
         runUntilSubmitted(new AimAndInteract(InteractionTarget.BlockTarget.facing(TARGET, Direction.UP),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene), context);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene), context);
         assertEquals(1, sender.submissions.size());
         assertEquals(TARGET, sender.submissions.getFirst().hit().getBlockPos(), "提交的就是这一格");
     }
@@ -489,7 +489,7 @@ class AimAndInteractTest {
         scene.ray = new EntityHitResult(boat, boat.getBoundingBox().getCenter());
         // 骑乘的确认就是"角色真成了乘客"：确认条件一直还没满足时等，没界面可开。
         AimAndInteract action = new AimAndInteract(new InteractionTarget.EntityTarget(boat),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "提交本刻算真实进展");
         assertEquals(1, sender.submissions.size());
@@ -499,7 +499,7 @@ class AimAndInteractTest {
         sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
         context.advance();
         assertTrue(action.tick(context.asTickContext()) instanceof ActionStatus.Done);
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
     }
 
     @Test
@@ -510,14 +510,14 @@ class AimAndInteractTest {
         Entity boat = fakeBoat();
         scene.ray = new EntityHitResult(boat, boat.getBoundingBox().getCenter());
         AimAndInteract action = new AimAndInteract(new InteractionTarget.EntityTarget(boat),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         runUntilSubmitted(action, context);
         // 确认窗过期也没坐上去：如实按没能确认上报，不冒充骑上了。
         sender.nextStatus = PendingInteraction.Status.UNCERTAIN;
         sender.nextDetail = "确认时限到了还没看到结果";
         ActionStatus status = action.tick(context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed);
-        assertEquals(InteractionVerdict.UNCONFIRMED, action.result().verdict());
+        assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
         assertTrue(action.result().scene().contains("实体（编号"), "现场要说明目标是哪只实体");
     }
 
@@ -533,7 +533,7 @@ class AimAndInteractTest {
         Entity passenger = fakeRidingBoat(boat);
         scene.ray = new EntityHitResult(passenger, passenger.getBoundingBox().getCenter());
         AimAndInteract action = new AimAndInteract(new InteractionTarget.EntityTarget(boat),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "乘客挡住不算被挡，本刻提交");
         assertEquals(1, sender.submissions.size());
@@ -550,7 +550,7 @@ class AimAndInteractTest {
         Entity stray = fakeBoat();
         scene.ray = new EntityHitResult(stray, stray.getBoundingBox().getCenter());
         AimAndInteract action = new AimAndInteract(new InteractionTarget.EntityTarget(boat),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, player -> scene);
         ActionStatus submitted = runUntilSubmitted(action, context);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed());
         assertEquals(1, sender.submissions.size());
@@ -563,7 +563,7 @@ class AimAndInteractTest {
         InteractionTestFakes.FakeContext farContext = new InteractionTestFakes.FakeContext().withSender(farSender);
         InteractionTestFakes.FakeScene farScene = new InteractionTestFakes.FakeScene(farContext);
         ActionStatus status = new AimAndInteract(new InteractionTarget.EntityTarget(farBoat),
-                c -> InteractionConfirmation.Verdict.PENDING, player -> farScene).tick(farContext.asTickContext());
+                c -> InteractionConfirmation.Outcome.PENDING, player -> farScene).tick(farContext.asTickContext());
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(farSender.submissions.isEmpty());
     }
@@ -616,7 +616,7 @@ class AimAndInteractTest {
         Entity maid = fakeBoat();
         scene.ray = new EntityHitResult(maid, maid.getBoundingBox().getCenter());
         AimAndInteract action = AimAndInteract.modProtocol(maid, "打开她的对话框", () -> { },
-                c -> InteractionConfirmation.Verdict.PENDING, 40, () -> true, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, 40, () -> true, player -> scene);
         ActionStatus submitted = runProtocolUntil(action, context, sender, 20);
         assertTrue(submitted instanceof ActionStatus.Running running && running.progressed(), "提交本刻算真实进展");
         assertEquals(1, sender.submissions.size());
@@ -626,7 +626,7 @@ class AimAndInteractTest {
         sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
         context.advance();
         assertTrue(action.tick(context.asTickContext()) instanceof ActionStatus.Done);
-        assertEquals(InteractionVerdict.APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, action.result().outcome());
     }
 
     @Test
@@ -638,7 +638,7 @@ class AimAndInteractTest {
         // 准星一直落不到它身上（射线什么都没指到）：不硬发，报"到不了"，让人换站位。
         ActionStatus status = runProtocolUntil(
                 AimAndInteract.modProtocol(maid, "打开她的对话框", () -> { },
-                        c -> InteractionConfirmation.Verdict.PENDING, 40, () -> true, player -> scene),
+                        c -> InteractionConfirmation.Outcome.PENDING, 40, () -> true, player -> scene),
                 context, sender, 60);
         assertEquals("UNREACHABLE", failedKind(status));
         assertTrue(sender.submissions.isEmpty());
@@ -654,26 +654,26 @@ class AimAndInteractTest {
         // 准星对准了但眼前一直开着界面：等门槛放行，一直不开就按时机不对收场，不抢在界面前面发包。
         ActionStatus status = runProtocolUntil(
                 AimAndInteract.modProtocol(maid, "打开她的对话框", () -> { },
-                        c -> InteractionConfirmation.Verdict.PENDING, 40, () -> false, player -> scene),
+                        c -> InteractionConfirmation.Outcome.PENDING, 40, () -> false, player -> scene),
                 context, sender, 120);
         assertEquals("WRONG_TIME", failedKind(status));
         assertTrue(sender.submissions.isEmpty());
     }
 
     @Test
-    void aModProtocolRefusalReportsNotAppliedThroughTheSharedVerdicts() {
+    void aModProtocolRefusalReportsNotAppliedThroughTheSharedOutcomes() {
         ScriptedInteractionSender sender = new ScriptedInteractionSender();
         InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
         InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
         Entity maid = fakeBoat();
         scene.ray = new EntityHitResult(maid, maid.getBoundingBox().getCenter());
         AimAndInteract action = AimAndInteract.modProtocol(maid, "打开她的对话框", () -> { },
-                c -> InteractionConfirmation.Verdict.PENDING, 40, () -> true, player -> scene);
+                c -> InteractionConfirmation.Outcome.PENDING, 40, () -> true, player -> scene);
         runProtocolUntil(action, context, sender, 20);
         sender.nextStatus = PendingInteraction.Status.CONFIRMED_NOT_APPLIED;
         ActionStatus status = action.tick(context.asTickContext());
         assertEquals("REFUSED_BY_GAME", failedKind(status));
-        assertEquals(InteractionVerdict.NOT_APPLIED, action.result().verdict());
+        assertEquals(InteractionOutcome.NOT_APPLIED, action.result().outcome());
     }
 
     @Test
@@ -685,7 +685,7 @@ class AimAndInteractTest {
         maid.discard();
         ActionStatus status = runProtocolUntil(
                 AimAndInteract.modProtocol(maid, "打开她的对话框", () -> { },
-                        c -> InteractionConfirmation.Verdict.PENDING, 40, () -> true, player -> scene),
+                        c -> InteractionConfirmation.Outcome.PENDING, 40, () -> true, player -> scene),
                 context, sender, 10);
         assertEquals("TARGET_GONE", failedKind(status));
         assertTrue(sender.submissions.isEmpty());
@@ -706,8 +706,8 @@ class AimAndInteractTest {
         scene.blocks.put(effect, Blocks.AIR.defaultBlockState());
         scene.ray = new BlockHitResult(Vec3.atCenterOf(support), Direction.UP, support, false);
         InteractionConfirmation confirmation = new InteractionConfirmation() {
-            @Override public Verdict observe(PlayerContext c) {
-                return Verdict.PENDING;
+            @Override public Outcome observe(PlayerContext c) {
+                return Outcome.PENDING;
             }
             @Override public BlockPos effectCell() {
                 return effect;

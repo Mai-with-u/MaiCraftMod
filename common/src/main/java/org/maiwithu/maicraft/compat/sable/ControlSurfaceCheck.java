@@ -16,7 +16,7 @@ final class ControlSurfaceCheck {
     enum Axis { PITCH, ROLL, YAW }
 
     /** 一个舵核对到哪了：还没看出来 / 方向对 / 方向反。 */
-    enum Verdict { UNCHECKED, RIGHT, REVERSED }
+    enum Outcome { UNCHECKED, RIGHT, REVERSED }
 
     /** 连着几刻同一个结论才算数。C */
     static final int TICKS = 10;
@@ -25,7 +25,7 @@ final class ControlSurfaceCheck {
     /** 按到多少才算在用这个舵。C */
     static final double PRESS = 0.5;
 
-    private final Map<Axis, Verdict> verdicts = new EnumMap<>(Axis.class);
+    private final Map<Axis, Outcome> outcomes = new EnumMap<>(Axis.class);
     private final Map<Axis, Integer> agree = new EnumMap<>(Axis.class);
     private final Map<Axis, Integer> disagree = new EnumMap<>(Axis.class);
 
@@ -36,7 +36,7 @@ final class ControlSurfaceCheck {
      * @param rate    机身绕这根轴每秒转几度（同样的正负）
      */
     void observe(Axis axis, double command, double rate) {
-        if (verdict(axis) != Verdict.UNCHECKED) return;
+        if (outcome(axis) != Outcome.UNCHECKED) return;
         if (Math.abs(command) < PRESS) {
             agree.put(axis, 0);
             disagree.put(axis, 0);
@@ -46,20 +46,20 @@ final class ControlSurfaceCheck {
         if (command * rate > 0) {
             disagree.put(axis, 0);
             int count = agree.merge(axis, 1, Integer::sum);
-            if (count >= TICKS) verdicts.put(axis, Verdict.RIGHT);
+            if (count >= TICKS) outcomes.put(axis, Outcome.RIGHT);
         } else {
             agree.put(axis, 0);
             int count = disagree.merge(axis, 1, Integer::sum);
-            if (count >= TICKS) verdicts.put(axis, Verdict.REVERSED);
+            if (count >= TICKS) outcomes.put(axis, Outcome.REVERSED);
         }
     }
 
-    Verdict verdict(Axis axis) {
-        return verdicts.getOrDefault(axis, Verdict.UNCHECKED);
+    Outcome outcome(Axis axis) {
+        return outcomes.getOrDefault(axis, Outcome.UNCHECKED);
     }
 
     /** 这个舵是反的：这一趟按它时把正负反过来。 */
     boolean reversed(Axis axis) {
-        return verdict(axis) == Verdict.REVERSED;
+        return outcome(axis) == Outcome.REVERSED;
     }
 }

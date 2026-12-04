@@ -101,7 +101,7 @@ public final class ClientGameRefusals {
     }
 
     /**
-     * 这条系统消息是不是已知的非拒绝类正向或公共播报：只凭游戏原生翻译键特征判定，不按显示文字猜。
+     * 这条系统消息是不是已知的非拒绝类正向或公共播报：只凭游戏原生翻译键特征判断，不按显示文字猜。
      * 成就与进度播报（chat.type.advancement.*）、进出服务器、死亡播报与全服睡眠播报都不可能是拒绝交互的原因。
      */
     public static boolean isNonRefusalBroadcast(ReceivedChat message) {

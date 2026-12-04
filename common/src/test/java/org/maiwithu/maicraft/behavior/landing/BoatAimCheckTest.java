@@ -60,9 +60,9 @@ class BoatAimCheckTest {
 
     @Test
     void aimOnTheFloorTopFaceInsideTheLandingCellIsAimed() {
-        var verdict = BoatAimCheck.judge(scene(ON_TARGET), plan());
-        assertTrue(verdict.aimed());
-        assertEquals(SPAWN, verdict.at());
+        var outcome = BoatAimCheck.judge(scene(ON_TARGET), plan());
+        assertTrue(outcome.aimed());
+        assertEquals(SPAWN, outcome.at());
     }
 
     @Test
@@ -85,8 +85,8 @@ class BoatAimCheckTest {
     void heightOffByMoreThanAHairIsMisaligned() {
         // 点的位置比放船的那一点高出半格：虽然都在落点那一格的顶面方向上，放的点不对。
         var tooHigh = new BlockHitResult(new Vec3(0.5, SPAWN.y + 0.5, 0.5), Direction.UP, LANDING.below(), false);
-        var verdict = BoatAimCheck.judge(scene(tooHigh), plan());
-        assertFalse(verdict.aimed());
-        assertNull(verdict.at());
+        var outcome = BoatAimCheck.judge(scene(tooHigh), plan());
+        assertFalse(outcome.aimed());
+        assertNull(outcome.at());
     }
 }

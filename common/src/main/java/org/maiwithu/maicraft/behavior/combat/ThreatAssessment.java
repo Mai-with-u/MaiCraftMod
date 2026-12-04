@@ -18,7 +18,7 @@ import java.util.List;
 public final class ThreatAssessment {
 
     /** 评估结论。 */
-    public enum Verdict {
+    public enum Decision {
         /** 能赢：正常打。 */
         WINNABLE,
         /** 有风险：打，但保持在远程距离带，别硬凑近战。 */
@@ -54,7 +54,7 @@ public final class ThreatAssessment {
     public static final double RETREAT_LINE_EFFECTIVE_HEALTH = 8.0;
 
     /**
-     * 逃跑判定距离：所有参与追击的都在它之外才算甩掉；必须远大于警戒半径，也要比僵尸、尸壳盯人的 35 格远，
+     * 逃跑判断距离：所有参与追击的都在它之外才算甩掉；必须远大于警戒半径，也要比僵尸、尸壳盯人的 35 格远，
      * 不然它们还盯着我、转眼又追上来。实机 10-14 撤到三十二格外算甩开、站下吃东西，尸壳七秒后追到又打一仗。
      */
     public static final double FLEE_CLEAR_DISTANCE = 40.0;
@@ -65,7 +65,7 @@ public final class ThreatAssessment {
     /** 苦力怕的提前警戒：这个距离内看得见就先动手，等它开始膨胀再反应就来不及躲。 */
     public static final double CREEPER_ALERT_RADIUS = 8.0;
 
-    /** 有没有退路的判定：撤离寻路连续失败这么多次才算退无可退。 */
+    /** 有没有退路的判断：撤离寻路连续失败这么多次才算退无可退。 */
     public static final int ESCAPE_FAILURES_BEFORE_LAST_STAND = 3;
 
     /**
@@ -89,14 +89,14 @@ public final class ThreatAssessment {
             }
         }
         if (threatWeight == 0) {
-            return new Assessment(Verdict.WINNABLE, List.of());
+            return new Assessment(Decision.WINNABLE, List.of());
         }
         // 空着手对面还会还手：不主动凑上去；退无可退才背水一战。
         if (mine.weaponScore() <= 0 && someoneWouldFightBack) {
             if (!mine.hasEscapeRoute()) {
-                return new Assessment(Verdict.RISKY, List.of("退无可退，空手背水一战"));
+                return new Assessment(Decision.RISKY, List.of("退无可退，空手背水一战"));
             }
-            return new Assessment(Verdict.OUTMATCHED, List.of("手里没有任何武器，对面还会还手"));
+            return new Assessment(Decision.OUTMATCHED, List.of("手里没有任何武器，对面还会还手"));
         }
         double strength = effective / 8.0 + mine.weaponScore() / 2.0 + Math.min(mine.foodCount(), 4) * 0.25;
         if (strength < threatWeight) {
@@ -105,14 +105,14 @@ public final class ThreatAssessment {
             if (mine.weaponScore() <= 2) gaps.add("武器太弱");
             if (threatWeight >= 3) gaps.add("对方数量或危险太多");
             if (!mine.hasEscapeRoute()) {
-                return new Assessment(Verdict.RISKY, gaps.isEmpty() ? List.of("退无可退，只好背水一战") : gaps);
+                return new Assessment(Decision.RISKY, gaps.isEmpty() ? List.of("退无可退，只好背水一战") : gaps);
             }
-            return new Assessment(Verdict.OUTMATCHED, gaps);
+            return new Assessment(Decision.OUTMATCHED, gaps);
         }
         if (effective < RETREAT_LINE_EFFECTIVE_HEALTH || armedExplosiveNear || threatWeight >= strength * 0.7) {
-            return new Assessment(Verdict.RISKY, List.of());
+            return new Assessment(Decision.RISKY, List.of());
         }
-        return new Assessment(Verdict.WINNABLE, List.of());
+        return new Assessment(Decision.WINNABLE, List.of());
     }
 
     /**
@@ -157,8 +157,8 @@ public final class ThreatAssessment {
             .thenComparing(foe -> foe.chasingMe() ? 0 : 1)
             .thenComparingDouble(Foe::distance);
 
-    /** 一次评估的结论：判定与打不过时差在哪（空列表表示没有阻拦）。 */
-    public record Assessment(Verdict verdict, List<String> gaps) {
+    /** 一次评估的结论：判断与打不过时差在哪（空列表表示没有阻拦）。 */
+    public record Assessment(Decision decision, List<String> gaps) {
         public Assessment {
             gaps = List.copyOf(gaps);
         }

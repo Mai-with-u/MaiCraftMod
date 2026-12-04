@@ -123,7 +123,7 @@ class Ae2WrenchTest {
     }
 
     @Test
-    void 旋转工具判定显式排除网络工具() {
+    void 旋转工具判断显式排除网络工具() {
         Ae2ToolReads reads = new Ae2ToolReads() {
             @Override public boolean canRotateTool(ItemStack stack) {
                 return stack.is(Items.STICK);

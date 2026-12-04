@@ -73,7 +73,7 @@ public final class ClientEntitySight implements EntitySight {
     private static final TagKey<EntityType<?>> TELEPORTING_NOT_SUPPORTED =
             TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("c", "teleporting_not_supported"));
 
-    /** 屏幕前方视野判定的最大有效距离（格），与挨打片段、玩家视野查询共用同一口径。 */
+    /** 屏幕前方视野判断的最大有效距离（格），与挨打片段、玩家视野查询共用同一口径。 */
     private static final double ENTITY_VIEW_RANGE = 64.0;
     private static final double NEAR_RANGE_SQ = 16.0 * 16.0;
     private static final double MID_RANGE_SQ = 48.0 * 48.0;

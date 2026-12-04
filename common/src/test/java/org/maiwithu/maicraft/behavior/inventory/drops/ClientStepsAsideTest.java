@@ -65,7 +65,7 @@ class ClientStepsAsideTest {
 
     @Test
     void sidestepsAroundSolidWallDirectlyBehindPlayer() {
-        // 窄池边正后方（-Z）是一堵墙：落点不在正后方，但障碍判定拦住正后方时顺偏转表侧绕可走方向。
+        // 窄池边正后方（-Z）是一堵墙：落点不在正后方，但障碍判断拦住正后方时顺偏转表侧绕可走方向。
         Vec3 direction = ClientStepsAside.steppingDirection(0, -1,
                 candidate -> false,
                 candidate -> candidate.z < -0.5);

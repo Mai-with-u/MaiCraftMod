@@ -35,11 +35,11 @@ public final class ClientFishingHookFacts implements FishingHookFacts {
             return false;
         }
         FishingHookAccessor accessor = (FishingHookAccessor) (Object) hook;
-        // 客户端只认 DATA_BITING 同步来的 biting；服务端权威判定认 nibble 倒计时或 biting。
+        // 客户端只认 DATA_BITING 同步来的 biting；服务端权威判断认 nibble 倒计时或 biting。
         return isHookBiting(hook.level().isClientSide, accessor.maicraft$isBiting(), accessor.maicraft$nibble());
     }
 
-    /** 按运行端合并鱼钩咬钩判定的纯函数，便于离线单测覆盖客户端与服务端两种读取口径。 */
+    /** 按运行端合并鱼钩咬钩判断的纯函数，便于离线单测覆盖客户端与服务端两种读取口径。 */
     static boolean isHookBiting(boolean clientSide, boolean bitingFlag, int nibbleTicks) {
         return clientSide ? bitingFlag : (nibbleTicks > 0 || bitingFlag);
     }

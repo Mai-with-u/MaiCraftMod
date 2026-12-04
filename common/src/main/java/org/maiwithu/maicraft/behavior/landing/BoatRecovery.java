@@ -93,7 +93,7 @@ final class BoatRecovery {
         InteractionConfirmation hurt = live -> {
             Boat target = boat(live);
             return target == null || target.getDamage() > damage
-                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING;
+                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING;
         };
         PendingInteraction submitted = context.interactionSender().attack(context, boat, hurt, 20);
         // 提交入口这一刻不收（别的动作没结清）：这一刀下一刻再挥，站位与瞄准都在。

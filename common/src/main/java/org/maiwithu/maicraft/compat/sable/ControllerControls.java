@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 机械动力讲台遥控器（{@code create:lectern_controller}）与手持遥控器（{@code create:linked_controller}）
- * 在载具控制回路与操纵表里的命名、六键别名解析、规范化与有效距离判定（纯函数）。
+ * 在载具控制回路与操纵表里的命名、六键别名解析、规范化与有效距离判断（纯函数）。
  *
  * <p>命名约定：
  * <ul>

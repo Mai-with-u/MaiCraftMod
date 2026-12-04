@@ -170,7 +170,7 @@ final class CrystalAssemblerTankFeed extends MenuWork implements FeedReport {
         }
         tankAmountBeforePour = beforeView.get().tankAmountMb();
         MenuConfirmation confirmation = (ctx, pending) -> isPourConfirmed()
-                ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
         Optional<PendingMenuAction> submitted = menu().submitModAction(
                 "向水晶组装器储罐倒桶 " + bucketItemId,
                 () -> compat.sendEmptyItemToTank(tankSlotIndex),

@@ -64,7 +64,7 @@ final class ConfiguratorClicks {
         return services.sneak().sneaking(new HandThenClick(services, "配置器点 " + key.side().getName() + " 面", at,
                 PlacementSpots.faceBox(at, key.side()), permissions, Optional::empty,
                 () -> context -> current(at, key).map(now -> !now.equals(before)).orElse(false)
-                        ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING));
+                        ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
     }
 
     private Optional<String> current(BlockPos at, SideSettings.Key key) {

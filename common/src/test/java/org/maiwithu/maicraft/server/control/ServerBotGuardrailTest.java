@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.server.control.ServerBotGuardrail.WakeEvaluation;
 class ServerBotGuardrailTest {
 
     @Test
-    void 每日与每周时段白名单及跨午夜窗口判定准确() {
+    void 每日与每周时段白名单及跨午夜窗口判断准确() {
         ServerBotGuardrail guardrail = new ServerBotGuardrail(
                 "UTC",
                 List.of(

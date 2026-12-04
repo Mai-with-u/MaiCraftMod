@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 扫描的安静判定：入账在涨就重新计时，连续不涨满 N 个游戏刻才算安静，入账变少（清账重来）同样算在涨；按刻走、不按喂的次数走。 */
+/** 扫描的安静判断：入账在涨就重新计时，连续不涨满 N 个游戏刻才算安静，入账变少（清账重来）同样算在涨；按刻走、不按喂的次数走。 */
 class ScanQuietnessTest {
 
     @Test

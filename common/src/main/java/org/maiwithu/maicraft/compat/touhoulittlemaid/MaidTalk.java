@@ -400,8 +400,8 @@ final class MaidTalk implements TalkTo {
         // 对话框弹出来了才算开框这一下做成。
         private InteractionConfirmation dialogOpened() {
             return new InteractionConfirmation() {
-                @Override public Verdict observe(PlayerContext context) {
-                    return compat.dialogOpenFor(entityId) ? Verdict.APPLIED : Verdict.PENDING;
+                @Override public Outcome observe(PlayerContext context) {
+                    return compat.dialogOpenFor(entityId) ? Outcome.APPLIED : Outcome.PENDING;
                 }
 
                 @Override public boolean expiryMeansNotApplied() {

@@ -369,9 +369,9 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             private OverlayMessages.Shown lastSeen = beforeClick;
 
             @Override
-            public Verdict observe(PlayerContext context) {
+            public Outcome observe(PlayerContext context) {
                 if (context.player().isSleeping()) {
-                    return Verdict.APPLIED;
+                    return Outcome.APPLIED;
                 }
                 // 原版不让睡时人不会躺下，只在动作栏说一句为什么：认出这句就判没生效，走换站位、换床的分流，
                 // 不干等到超时变成"没能确认结果"。
@@ -379,7 +379,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
                 Optional<String> refused = SleepRefusal.newRefusal(lastSeen, now);
                 if (refused.isPresent()) {
                     refusalAfterClick = refused.get();
-                    return Verdict.NOT_APPLIED;
+                    return Outcome.NOT_APPLIED;
                 }
                 lastSeen = now;
                 long day = WorldTime.dayIndexOf(context.gameLevel().getDayTime());
@@ -387,9 +387,9 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
                     dayAtClick = day;
                 } else if (day != dayAtClick) {
                     nightSkippedBySleep = true;
-                    return Verdict.APPLIED;
+                    return Outcome.APPLIED;
                 }
-                return Verdict.PENDING;
+                return Outcome.PENDING;
             }
         };
     }

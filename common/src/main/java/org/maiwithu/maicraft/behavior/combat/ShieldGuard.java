@@ -86,8 +86,8 @@ final class ShieldGuard {
             if (self.isUsingItem() || !player.canInteractThisTick() || lowering != null && !lowering.terminal()) return;
             shieldAtRaise = self.getOffhandItem().copy();
             PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.OFF_HAND,
-                    c -> c.player().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
+                    c -> c.player().isUsingItem() ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING, CONFIRM_TICKS);
             // 提交入口这一刻不收（别的动作还在等确认）：这一刻不举，下一刻再试。举盾只是锦上添花，
             // 不能因为它把整场自卫掀翻——站在点着引信的苦力怕旁边也得等得起这一刻。
             if (submitted == null) return;

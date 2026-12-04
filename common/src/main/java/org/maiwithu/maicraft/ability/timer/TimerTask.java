@@ -29,7 +29,7 @@ final class TimerTask extends PhasedTask<TimerTask.Phase> {
     private TimerDetails details;
 
     TimerTask(TimerInput input, Timers timers) {
-        // 一刻内完成的小事，卡住判定只作兜底，不会真的等到。
+        // 一刻内完成的小事，卡住判断只作兜底，不会真的等到。
         super("计时", Phase.WRITE, new ProgressTracker(20L, Long.MAX_VALUE));
         this.input = input;
         this.timers = timers;

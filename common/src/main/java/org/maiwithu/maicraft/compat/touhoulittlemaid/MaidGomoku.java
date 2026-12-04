@@ -254,8 +254,8 @@ final class MaidGomoku implements GomokuBoards {
                 int y = point.y();
                 current = click("在 " + written() + " 落子", GomokuNotation.spot(center, point),
                         view -> compat.gomoku(level, center).map(state -> state.stone(x, y) == GomokuState.YOURS)
-                                .orElse(false) ? InteractionConfirmation.Verdict.APPLIED
-                                : InteractionConfirmation.Verdict.PENDING);
+                                .orElse(false) ? InteractionConfirmation.Outcome.APPLIED
+                                : InteractionConfirmation.Outcome.PENDING);
             }
             ActionStatus status = current.tick(context);
             if (status instanceof ActionStatus.Done) {
@@ -339,7 +339,7 @@ final class MaidGomoku implements GomokuBoards {
                 current = click("点棋盒重开一局",
                         GomokuNotation.chessBoxes(center, last.facing(), playerPosition()).getFirst(),
                         view -> compat.gomoku(level, center).map(state -> state.moves() == 0).orElse(false)
-                                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
             }
             ActionStatus status = current.tick(context);
             if (status instanceof ActionStatus.Done) {

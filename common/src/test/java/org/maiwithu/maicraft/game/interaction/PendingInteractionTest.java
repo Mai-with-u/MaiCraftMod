@@ -76,7 +76,7 @@ class PendingInteractionTest {
     @Test
     void submissionIsBoundToThePlayerReferenceItWasMadeWith() {
         // 确认记录记住提交时的角色引用，fromSamePlayer 比较的就是这个冻结引用；
-        // LocalPlayer 无法在离线测试里构造，用空引用验证判定走的是记录本身而非当前上下文。
+        // LocalPlayer 无法在离线测试里构造，用空引用验证判断走的是记录本身而非当前上下文。
         FakePlayerContext context = new FakePlayerContext(null);
         PendingInteraction pending = newPending(context, InteractionConfirmation.pending(), 10, 2);
         assertTrue(pending.fromSamePlayer(new FakePlayerContext(null)));

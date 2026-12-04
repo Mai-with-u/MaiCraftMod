@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
 import org.maiwithu.maicraft.game.menu.MenuActions;
 
-/** 鱼钩事实双端读取与咬钩判定的离线单测：验证客户端与服务端各自按对应权威字段判咬钩且不碰 localPlayer()。 */
+/** 鱼钩事实双端读取与咬钩判断的离线单测：验证客户端与服务端各自按对应权威字段判咬钩且不碰 localPlayer()。 */
 class ClientFishingHookFactsTest {
 
     @Test
-    void 客户端按同步标志判定咬钩而服务端按咬钩倒计时或标志判定() {
+    void 客户端按同步标志判断咬钩而服务端按咬钩倒计时或标志判断() {
         // 客户端路径：只认 DATA_BITING 同步来的 biting，不依赖服务端专用的 nibble 倒计时。
         assertFalse(ClientFishingHookFacts.isHookBiting(true, false, 15));
         assertTrue(ClientFishingHookFacts.isHookBiting(true, true, 0));

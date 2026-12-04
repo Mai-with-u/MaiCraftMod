@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.game.player.PlayerInput;
 final class NavigationCameraCourse {
     /** 走路时偏差超过这个角度立刻转。 */
     static final float WALK_TURN_DEGREES = 25;
-    /** 疾跑时偏差超过这个角度就转：留在原版擦边判定的八度之内。 */
+    /** 疾跑时偏差超过这个角度就转：留在原版擦边判断的八度之内。 */
     static final float SPRINT_TURN_DEGREES = 5;
     /** 偏向同一边超过这个角度开始计时，持续够久也转。 */
     static final float DRIFT_DEGREES = 3;
@@ -52,7 +52,7 @@ final class NavigationCameraCourse {
      * 这一刻镜头该朝哪。
      *
      * @param requestedYaw 路线前方的航向
-     * @param sprinting    引擎这一刻要不要疾跑：疾跑时收紧到原版擦边判定以内
+     * @param sprinting    引擎这一刻要不要疾跑：疾跑时收紧到原版擦边判断以内
      * @param revision     本刻编号；同一刻的多次请求只按最后一次算，转速不叠加
      */
     float target(float requestedYaw, boolean sprinting, long revision) {
@@ -104,7 +104,7 @@ final class NavigationCameraCourse {
     }
 
     // 普通走路的镜头看路线往前约四格的那个点：格子路线斜着走时一格一拐的锯齿被平均掉，长直线上就对着整条线，
-    // 到拐角也像人一样提前一点转头。转法交给本航向（疾跑时对正到原版擦边判定以内，走路时小修正不转、持续偏一边才转），
+    // 到拐角也像人一样提前一点转头。转法交给本航向（疾跑时对正到原版擦边判断以内，走路时小修正不转、持续偏一边才转），
     // 俯仰平地固定略向下，潜泳时跟着实际潜泳方向。
     // 不追引擎每刻给的方块中心瞄点——那会压低视线、随靠近越来越陡、每段交接弹回，逐格点头。
     void alongRoute(PathingBehavior pathing, PlayerInput playerInput, PlayerContext context,

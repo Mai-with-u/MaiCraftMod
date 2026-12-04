@@ -48,7 +48,7 @@ class SneakingUseTest {
         RecordingSneak sneak = new RecordingSneak();
         AimAndInteract inner = new AimAndInteract(
                 new InteractionTarget.BlockTarget(LOG_POS),
-                c -> InteractionConfirmation.Verdict.APPLIED,
+                c -> InteractionConfirmation.Outcome.APPLIED,
                 p -> scene);
         SneakingUse use = new SneakingUse(inner, sneak);
 
@@ -67,7 +67,7 @@ class SneakingUseTest {
         context.advance();
         assertInstanceOf(ActionStatus.Done.class, use.tick(context.asTickContext()));
         assertNotNull(use.result());
-        assertEquals(InteractionVerdict.APPLIED, use.result().verdict());
+        assertEquals(InteractionOutcome.APPLIED, use.result().outcome());
 
         use.close();
         assertFalse(sneak.holding);

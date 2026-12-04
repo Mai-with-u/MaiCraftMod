@@ -63,7 +63,7 @@ final class UseChanges {
                 null, false).placedIntoProcessor();
     }
 
-    /** 一次生效交互的变化判定结论：是否消耗主手、是否塞进未知加工容器、拆解转化说明以及邻格落块说明。 */
+    /** 一次生效交互的变化判断结论：是否消耗主手、是否塞进未知加工容器、拆解转化说明以及邻格落块说明。 */
     record AppliedFinding(boolean consumedHeld, boolean placedIntoProcessor, String disassembledSummary,
             String placedBesideSummary) {}
 

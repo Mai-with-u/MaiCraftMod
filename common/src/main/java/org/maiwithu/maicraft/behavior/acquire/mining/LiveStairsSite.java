@@ -137,7 +137,7 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
         return !level.getEntitiesOfClass(FallingBlockEntity.class, column).isEmpty();
     }
 
-    // 实岩判定：已加载、属于天然可挖实心方块、不是重力方块也不烫脚，排除松散土沙冰雪，靠原版镐掘与基础岩石标签通吃原版与模组岩石。
+    // 实岩判断：已加载、属于天然可挖实心方块、不是重力方块也不烫脚，排除松散土沙冰雪，靠原版镐掘与基础岩石标签通吃原版与模组岩石。
     @Override
     public boolean solidRock(TickContext context, BlockPos cell) {
         Level level = level(context);

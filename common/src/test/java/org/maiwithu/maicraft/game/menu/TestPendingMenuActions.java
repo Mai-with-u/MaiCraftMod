@@ -20,7 +20,7 @@ public final class TestPendingMenuActions {
                 slot,
                 timeoutTicks,
                 false,
-                (current, action) -> MenuConfirmation.Verdict.PENDING);
+                (current, action) -> MenuConfirmation.Outcome.PENDING);
     }
 
     /** 把等待中的菜单操作推进到指定的终态与说明。 */

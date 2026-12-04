@@ -33,13 +33,13 @@ class ReassemblyTest {
     void 方块清单一半以上对得上认作同一艘_增减照实列() {
         Map<String, Integer> before = Map.of("minecraft:oak_planks", 40, "simulated:physics_assembler", 1,
                 "aeronautics:propeller_bearing", 2);
-        Reassembly.Verdict edited = Reassembly.match(before, Map.of("minecraft:oak_planks", 40,
+        Reassembly.Outcome edited = Reassembly.match(before, Map.of("minecraft:oak_planks", 40,
                 "simulated:physics_assembler", 1, "aeronautics:propeller_bearing", 1, "minecraft:iron_block", 4));
         assertTrue(edited.same());
         assertEquals(42, edited.shared());
         assertEquals(List.of("少了 aeronautics:propeller_bearing×1", "多了 minecraft:iron_block×4"), edited.changes());
 
-        Reassembly.Verdict other = Reassembly.match(before, Map.of("minecraft:stone", 50, "simulated:physics_assembler", 1));
+        Reassembly.Outcome other = Reassembly.match(before, Map.of("minecraft:stone", 50, "simulated:physics_assembler", 1));
         assertFalse(other.same(), "只有组装器对得上是另一艘");
         assertTrue(other.changes().isEmpty(), "认不出时不列增减");
 

@@ -205,7 +205,7 @@ final class SorterChange implements Action {
     private MenuConfirmation synced(Predicate<MekanismReads.SorterState> done) {
         return (context, ignored) -> compat.openSorter(context == null ? currentPlayer() : context.player(), at)
                 .filter(done).isPresent()
-                ? MenuConfirmation.Verdict.APPLIED : MenuConfirmation.Verdict.PENDING;
+                ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
     }
 
     private Player currentPlayer() {

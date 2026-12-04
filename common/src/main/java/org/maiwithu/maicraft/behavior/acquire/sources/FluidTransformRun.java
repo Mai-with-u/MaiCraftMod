@@ -151,9 +151,9 @@ public final class FluidTransformRun implements Action {
     // 等：看着那格水，数扔料以后新冒出来的产物；够数、冒出来后两秒不再多、十秒一件没冒，都去捡。
     private ActionStatus waitFor(PlayerContext player) {
         player.input().lookAt(player.player(), Vec3.atCenterOf(pool));
-        TransformWatch.Verdict verdict = watch.observe(productsNear(player.gameLevel()));
-        if (verdict == TransformWatch.Verdict.WAITING) return ActionStatus.running();
-        if (verdict == TransformWatch.Verdict.NOTHING) {
+        TransformWatch.Decision decision = watch.observe(productsNear(player.gameLevel()));
+        if (decision == TransformWatch.Decision.WAITING) return ActionStatus.running();
+        if (decision == TransformWatch.Decision.NOTHING) {
             notes.add("扔下去 " + TransformWatch.GIVE_UP_TICKS / 20 + " 秒没变出 " + plan.recipe().resultId());
         }
         return enter(Stage.COLLECT, drops.pickUpNewSince(before));

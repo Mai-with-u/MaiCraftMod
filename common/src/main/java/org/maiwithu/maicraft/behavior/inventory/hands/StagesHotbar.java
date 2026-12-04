@@ -154,9 +154,9 @@ public final class StagesHotbar implements Action {
             boolean otherOk = otherMenuSlot < 0
                     || countOf(menu.getSlot(otherMenuSlot).getItem(), click.itemId()) == click.otherCountAfter();
             boolean cursorOk = countOf(menu.getCarried(), click.itemId()) == click.cursorCountAfter();
-            if (slotOk && otherOk && cursorOk) return MenuConfirmation.Verdict.APPLIED;
+            if (slotOk && otherOk && cursorOk) return MenuConfirmation.Outcome.APPLIED;
             return menu.getStateId() == pendingAction.beforeStateId()
-                    ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.DIVERGED;
+                    ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.DIVERGED;
         };
     }
 

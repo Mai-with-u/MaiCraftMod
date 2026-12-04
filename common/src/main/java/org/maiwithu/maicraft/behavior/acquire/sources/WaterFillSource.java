@@ -298,7 +298,7 @@ public final class WaterFillSource implements ItemSource {
                     bottlesBefore = waterBottles();
                     yield services.interactions().useHeldItemToward(water, InteractionHand.MAIN_HAND,
                             c -> waterBottles() > bottlesBefore
-                                    ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                                    ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
                 }
             };
         }
@@ -384,7 +384,7 @@ public final class WaterFillSource implements ItemSource {
                 }
                 case SCOOP -> services.interactions().useHeldItemToward(water, InteractionHand.MAIN_HAND,
                         c -> c.player().getMainHandItem().is(Items.WATER_BUCKET)
-                                ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING);
+                                ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING);
             };
         }
 

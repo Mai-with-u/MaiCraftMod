@@ -5,12 +5,12 @@ package org.maiwithu.maicraft.behavior.navigation.baritone;
  * 记录导航最近是否有实际进展：位置累计变化至少四分之一格，或确认完成一次原生操作。首次采样只记起点，不算进展。
  * 同时监视水平小半径原地往返折返：仅在真正持路行走期间跟踪，角色在 2 格半径小圈内滞留超过 8 秒（160 刻，
  * 晚于执行段单步卡住超时以保留切门与列障碍自愈机会）且水平累计走动至少 4 格（不计原地起跳竖直位移），
- * 才判定陷入原地往返折返；走出小圈（含竖直爬升超过 2 格）、算路空档、完成挖垫/切门等原生交互、
+ * 才判断陷入原地往返折返；走出小圈（含竖直爬升超过 2 格）、算路空档、完成挖垫/切门等原生交互、
  * 暂停续走或换目标时均重置折返锚点，不误伤正常绕路长途步行、原地起跳重试或挖硬方块。
  */
 final class NavigationProgress {
     private static final double MIN_DISPLACEMENT_SQUARED = 0.25 * 0.25;
-    /** 判定原地往返折返的小圈半径（格）：正常推进、绕墙或竖直爬升超过 2 格即刷新锚点。 */
+    /** 判断原地往返折返的小圈半径（格）：正常推进、绕墙或竖直爬升超过 2 格即刷新锚点。 */
     static final double PACING_RADIUS = 2.0;
     private static final double PACING_RADIUS_SQUARED = PACING_RADIUS * PACING_RADIUS;
     /** 在同一小圈内水平往返超过这么多游戏刻（8 秒）即判止损：晚于执行段单步超时（约 105–130 刻）避免抢跑切门自愈。 */

@@ -32,7 +32,7 @@ public final class RememberPlaceTask extends PhasedTask<RememberPlaceTask.Phase>
     private WorldMemory.AreaForgotten areaForgotten;
 
     public RememberPlaceTask(RememberPlaceInput input, WorldMemory memory) {
-        // 一刻内完成的小事，卡住判定只作兜底，不会真的等到。
+        // 一刻内完成的小事，卡住判断只作兜底，不会真的等到。
         super("记地点", Phase.WRITE, new ProgressTracker(20L, Long.MAX_VALUE));
         this.input = input;
         this.memory = memory;

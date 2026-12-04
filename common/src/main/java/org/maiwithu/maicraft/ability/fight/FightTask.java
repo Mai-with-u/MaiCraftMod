@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 墙后与地下看不见的不追，这一批打完、身边也没有在打我的就收手。点名时打点名的，途中真打了角色的也还手。
  *
  * <p>先评估再动手：打不过不开打，说清差在血、武器还是数量；打着打着血线破了引擎会撤，甩开所有追击的才算撤成，
- * 撤离了不冒充打赢。击败确认后就地捡一下掉落物，捡不到写进结果，不影响击败判定。
+ * 撤离了不冒充打赢。击败确认后就地捡一下掉落物，捡不到写进结果，不影响击败判断。
  *
  * <p>打末影龙（点名龙，或不点名、身边加载着活龙、没限定别的种类）：开打前不按普通怪评估，改查装备——
  * 近战与能射的都没有、或还有水晶却没有能射的，如实说缺什么；怎么打交给引擎里龙的那一套。看到龙的死亡动画就算击败，
@@ -92,7 +92,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
     /** 拾荒捡到的：物品。 */
     private final List<String> lootGained = new ArrayList<>();
 
-    private ThreatAssessment.Verdict verdict;
+    private ThreatAssessment.Decision decision;
     private String weaponUsed = "空手";
     /** 确认打中的下数（原生攻击得到服务器确认才算）。 */
     private int hits;
@@ -224,8 +224,8 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
         if (dragonEntity >= 0) return assessDragon(context);
         selectAreaBatch(context);
         ThreatAssessment.Assessment assessment = ThreatAssessment.assess(mySide(context), foesOf(context));
-        verdict = assessment.verdict();
-        if (verdict == ThreatAssessment.Verdict.OUTMATCHED) {
+        decision = assessment.decision();
+        if (decision == ThreatAssessment.Decision.OUTMATCHED) {
             // LLM 叫打就照打：评估出的差距只记一句提醒，不拒绝；开打后血线破了引擎照旧先撤，
             // 撤不掉就转身迎战，不再原地等天亮。
             String gaps = assessment.gaps().isEmpty() ? "整体劣势" : String.join("、", assessment.gaps());
@@ -238,7 +238,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
         fightCursor = moves.dropCursor(context);
         // 开打前先数一遍身上的箭：打完拿同一个数对，少了几支就是几支。
         arrows.note(moves.arrowsCarried(context));
-        return Next.go(Phase.FIGHT, switch (verdict) {
+        return Next.go(Phase.FIGHT, switch (decision) {
             case OUTMATCHED -> "看着打不过，照打，盯着血线";
             case RISKY -> "有风险，打的时候盯着血线";
             case WINNABLE -> "评估能赢，开打";
@@ -266,7 +266,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
             recordAttempt("龙趴着时砍龙头", "身上没有近战武器：趴着的龙箭射不动，只能等它飞起来再射");
         }
         selectAreaBatch(context);
-        verdict = ThreatAssessment.assess(mySide(context), foesOf(context)).verdict();
+        decision = ThreatAssessment.assess(mySide(context), foesOf(context)).decision();
         experienceBefore = moves.experience(context);
         battle = new Battle(senses, moves, new Roster(),
                 named.isEmpty() ? input.radius() : ThreatAssessment.VIGILANCE_RADIUS);
@@ -548,7 +548,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
     }
 
     // 拾荒：先回到最后一只倒下的地方，再交给共用的捡掉落物捡这一仗新冒出来的东西（开打前就躺着的不碰），
-    // 收没收进包按服务器的拾取包认；走不到、捡不到的如实写进结果，不影响击败判定，不站着等尸体刷掉落。
+    // 收没收进包按服务器的拾取包认；走不到、捡不到的如实写进结果，不影响击败判断，不站着等尸体刷掉落。
     private Next<Phase> loot(TickContext context) {
         // 最后一箭的扣减服务器要隔一两刻才同步到背包：拾荒这几秒接着记，收场的"箭少了几支"才把它算进去。
         noteArrows(context);
@@ -666,8 +666,8 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
                 .details(details()).build();
     }
 
-    private String verdictName() {
-        return verdict == null ? "未评估" : verdict.name().toLowerCase(Locale.ROOT);
+    private String decisionName() {
+        return decision == null ? "未评估" : decision.name().toLowerCase(Locale.ROOT);
     }
 
     private static String describeOf(SeenTargets.Locked locked) {
@@ -690,7 +690,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
         for (SeenTargets.Locked locked : named) {
             if (battle != null && battle.unreachable().contains(locked.entityId())) unreached.add(describeOf(locked));
         }
-        return new FightDetails(List.copyOf(defeated), List.copyOf(diedOtherwise), lostTrack, fled, verdictName(),
+        return new FightDetails(List.copyOf(defeated), List.copyOf(diedOtherwise), lostTrack, fled, decisionName(),
                 weaponUsed, hits, shots, arrows.spentOrNull(), arrows.pickedUp(), unreached,
                 retreatWhy, lootGained, dragonDetails());
     }

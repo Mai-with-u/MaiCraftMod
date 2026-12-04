@@ -58,7 +58,7 @@ final class CrankPlacementRule implements PlacementRules {
                 .orElse(List.of());
     }
 
-    /** 判断某主机方块某面是否属于支持曲柄附着的有效面（离线纯判定入口）。 */
+    /** 判断某主机方块某面是否属于支持曲柄附着的有效面（离线纯判断入口）。 */
     static boolean isAttachableFace(String hostBlockId, Direction hostFront, Direction hostBack, Direction attachFace) {
         if (hostBlockId == null || attachFace == null) return false;
         return switch (hostBlockId) {

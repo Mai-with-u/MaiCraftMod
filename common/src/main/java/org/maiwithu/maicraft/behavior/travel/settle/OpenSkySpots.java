@@ -41,7 +41,7 @@ public final class OpenSkySpots {
 
     /** 脚下这一列露天了没有：忽略树叶的最高遮挡物就在脚底。那一列没加载不算。 */
     public static boolean underOpenSky(TravelWorldView world, BlockPos feet) {
-        return OpenSky.judge(world.column(feet.getX(), feet.getZ()), feet.getY()) instanceof OpenSky.Verdict.Open;
+        return OpenSky.judge(world.column(feet.getX(), feet.getZ()), feet.getY()) instanceof OpenSky.Decision.Open;
     }
 
     /** 旁边几步的露天落脚处，近的在前。 */

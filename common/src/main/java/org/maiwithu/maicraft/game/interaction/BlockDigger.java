@@ -427,7 +427,7 @@ public final class BlockDigger {
         };
     }
 
-    /** 纯判断：本次挖掘曾看到目标格在客户端消失，而当前又恢复非空，即判定为服务端回弹。 */
+    /** 纯判断：本次挖掘曾看到目标格在客户端消失，而当前又恢复非空，即判断为服务端回弹。 */
     public static boolean rolledBackAfterGone(boolean sawGoneBefore, boolean goneNow) {
         return sawGoneBefore && !goneNow;
     }

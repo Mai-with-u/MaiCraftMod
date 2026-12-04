@@ -405,11 +405,11 @@ final class EnchantMenuWork implements Action {
         int levelAfter = quote.playerLevel() - spentLevels;
         return (context, pending) -> {
             EnchantMenuFacts.Snapshot now = reads.readMenu();
-            if (now == null) return MenuConfirmation.Verdict.DIVERGED;
+            if (now == null) return MenuConfirmation.Outcome.DIVERGED;
             return switch (EnchantedResultCheck.judgeWithCost(now, original, offer, lapisAfter, levelAfter)) {
-                case CONFIRMED -> MenuConfirmation.Verdict.APPLIED;
-                case PENDING -> MenuConfirmation.Verdict.PENDING;
-                case DIVERGED -> MenuConfirmation.Verdict.DIVERGED;
+                case CONFIRMED -> MenuConfirmation.Outcome.APPLIED;
+                case PENDING -> MenuConfirmation.Outcome.PENDING;
+                case DIVERGED -> MenuConfirmation.Outcome.DIVERGED;
             };
         };
     }

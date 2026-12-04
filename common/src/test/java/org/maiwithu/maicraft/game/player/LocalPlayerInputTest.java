@@ -81,7 +81,7 @@ class LocalPlayerInputTest {
 
     @Test
     void smoothDampSettlesExactlyOnTarget() {
-        // 阻尼每帧只收敛一部分；余差小于容差时直接吸附，调用方的“已对准”判定才能成立。
+        // 阻尼每帧只收敛一部分；余差小于容差时直接吸附，调用方的“已对准”判断才能成立。
         LocalPlayerInput.AxisStep far = LocalPlayerInput.smoothDamp(0f, 90f, 0f, 0.11f, 240f, 0.05f);
         assertTrue(far.value() > 0f && far.value() < 90f, "远距离先朝目标推进一段");
         assertTrue(far.velocity() > 0f, "推进时保留角速度供下一帧继续");

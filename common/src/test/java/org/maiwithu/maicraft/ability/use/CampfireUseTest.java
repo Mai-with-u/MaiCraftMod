@@ -36,7 +36,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.GestureConfirmations;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
-import org.maiwithu.maicraft.behavior.interaction.InteractionVerdict;
+import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.interaction.SelfIgnitingBlocks;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
@@ -322,7 +322,7 @@ class CampfireUseTest {
                 @Override public ActionStatus tick(TickContext context) {
                     settled[0] = result;
                     onEnd.run();
-                    return result.verdict() == InteractionVerdict.APPLIED
+                    return result.outcome() == InteractionOutcome.APPLIED
                             ? ActionStatus.done()
                             : ActionStatus.failed(Problem.of(Problem.Kind.STUCK, result.scene(), null));
                 }

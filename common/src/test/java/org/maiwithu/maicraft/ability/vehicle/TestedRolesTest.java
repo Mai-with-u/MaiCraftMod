@@ -26,7 +26,7 @@ class TestedRolesTest {
     void 升降与平着挪() {
         assertEquals("lift", TestedRoles.of(effect(0.1, 1.5, 0, 0, 0, 0), "airship", "").role());
         assertEquals("descend", TestedRoles.of(effect(0, -0.8, 0, 0, 0, 0), "airship", "").role());
-        TestedRoles.Verdict first = TestedRoles.of(effect(0.2, 0, -2.4, 0, 1, 0), "airship", "");
+        TestedRoles.Finding first = TestedRoles.of(effect(0.2, 0, -2.4, 0, 1, 0), "airship", "");
         assertEquals("power", first.role());
         assertEquals("-z", first.forward(), "车头没定时按这一条定");
         assertEquals("reverse", TestedRoles.of(effect(0, 0, 1.2, 0, 0, 0), "airship", "-z").role());

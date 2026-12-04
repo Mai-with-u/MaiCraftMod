@@ -200,7 +200,7 @@ public interface SimulatedParts {
     /**
      * 从随身候选遥控器中选出唯一最佳匹配的一把（绝不跨两把拼键）：
      * 按命中本船键数最多优先，命中数相同时按扫描顺序（主手 → 副手 → 背包靠前格）取先扫到的那把；
-     * 严格按机械动力服务端规则判定 {@code activeInHand}：主手就是该槽，或副手且主手不是遥控器。
+     * 严格按机械动力服务端规则判断 {@code activeInHand}：主手就是该槽，或副手且主手不是遥控器。
      */
     static Optional<RemoteMatch> selectBestRemote(int selectedSlot, boolean mainIsController,
             List<RemoteCandidate> candidates) {

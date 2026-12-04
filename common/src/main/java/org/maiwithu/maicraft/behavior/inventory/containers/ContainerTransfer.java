@@ -140,9 +140,9 @@ final class ContainerTransfer implements Action {
         Unsettled carried = carryOver;
         int playerNow = total(reading.playerSnapshots(), carried.itemId());
         int containerNow = total(reading.containerSnapshots(), carried.itemId());
-        MoveConfirmation.Verdict verdict = MoveConfirmation.intoContainer(
+        MoveConfirmation.Outcome decision = MoveConfirmation.intoContainer(
                 carried.playerBefore(), playerNow, carried.containerBefore(), containerNow, menu.cursorEmpty());
-        if (verdict == MoveConfirmation.Verdict.WAITING && ++carryQuietTicks <= CARRY_SETTLE_TICKS) {
+        if (decision == MoveConfirmation.Outcome.WAITING && ++carryQuietTicks <= CARRY_SETTLE_TICKS) {
             return ActionStatus.running();
         }
         account(carried.itemId(), carried.playerBefore() - playerNow, containerNow - carried.containerBefore(),

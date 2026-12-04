@@ -106,7 +106,7 @@ public final class Battle {
     private String doing = "观察战场";
     /** 上一行日志对着的那只。 */
     private int loggedTarget = -1;
-    /** 近身打上一刻的几项判定（够不够得着、挥不挥、在不在换武器……）：换了才记一行诊断。 */
+    /** 近身打上一刻的几项判断（够不够得着、挥不挥、在不在换武器……）：换了才记一行诊断。 */
     private String loggedMelee = "";
     /** 撤离往哪一侧靠：家（没记过家就是打点）的水平位置 {x, z}；不知道时为空，只按追兵反方向跑。 */
     private Function<TickContext, double[]> homeSide = context -> null;
@@ -475,7 +475,7 @@ public final class Battle {
             } else if (limbs.lastWalkArrived() && !inReach && !outOfReachScenes.containsKey(target.id())) {
                 // 近身打的进入判据：寻路说到站了（水平上已经在近身的带里）人却还够不着它——它在另一层（头顶、脚下、
                 // 台上）或隔着方块，从这儿走不出更近的站位，再寻路也只会原地"到站"。到站这一刻算一次差几格、在哪一侧，
-                // 记成够不着如实早停；不站着每刻重新寻路，空耗半分钟等停滞判定来收。它自己贴上来（看得见、够得着）会再打。
+                // 记成够不着如实早停；不站着每刻重新寻路，空耗半分钟等停滞判断来收。它自己贴上来（看得见、够得着）会再打。
                 cannotWalkTo(me, threat, "已经站在能走到的最近处");
             }
         }
@@ -660,7 +660,7 @@ public final class Battle {
     }
 
 
-    // 近身打这一刻的判定换了才记一行：实机对得上"站着不挥"卡在哪一项。
+    // 近身打这一刻的判断换了才记一行：实机对得上"站着不挥"卡在哪一项。
     private boolean swingNow(Battlefield.Me me, CombatSenses.Threat threat, boolean inReach, int strikeIn,
                              boolean stepIn, JumpStrike.Move jump) {
         boolean swinging = inReach && !jump.holdSwing() && !swapping;

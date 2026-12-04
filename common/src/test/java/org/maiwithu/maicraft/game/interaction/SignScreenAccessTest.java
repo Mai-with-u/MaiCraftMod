@@ -138,9 +138,9 @@ class SignScreenAccessTest {
         // SignScreenAccess、UseKeyPress、ClientCommandTree 在 context == null 或 player == null 时均直接返回安全默认值。
         assertTrue(SignScreenAccess.current(null).isEmpty());
         assertTrue(SignScreenAccess.current(emptyPlayer).isEmpty());
-        assertEquals(InteractionConfirmation.Verdict.PENDING,
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
                 InteractionConfirmation.signEditorScreenOpened().observe(null));
-        assertEquals(InteractionConfirmation.Verdict.PENDING,
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
                 InteractionConfirmation.signEditorScreenOpened().observe(emptyPlayer));
 
         UseKeyPress keys = new UseKeyPress();

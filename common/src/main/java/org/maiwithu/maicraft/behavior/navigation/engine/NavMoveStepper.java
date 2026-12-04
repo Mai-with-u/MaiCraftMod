@@ -156,7 +156,7 @@ final class NavMoveStepper implements NavWalkApi.MoveStepDriver {
                 player.onClimbable(), parkourJumped, blockWork.isPillarJumpArmed());
     }
 
-    /** 纯函数判定给定原语在当前着地/涉水/攀爬状态下是否处于不可安全停稳的半空阶段。 */
+    /** 纯函数判断给定原语在当前着地/涉水/攀爬状态下是否处于不可安全停稳的半空阶段。 */
     static boolean isMoveMidAirUnsafe(NavMove.Kind kind, boolean onGround, boolean inWater,
                                       boolean onClimbable, boolean parkourJumped, boolean pillarJumpArmed) {
         if (kind == null) {
@@ -174,7 +174,7 @@ final class NavMoveStepper implements NavWalkApi.MoveStepDriver {
         return !onGround && !inWater && !onClimbable;
     }
 
-    /** 纯函数判定喷气背包飞升当前刻应当采取的控制策略（绝不输出潜行）。 */
+    /** 纯函数判断喷气背包飞升当前刻应当采取的控制策略（绝不输出潜行）。 */
     static FlyUpAction decideFlyUp(BlockPos from, BlockPos to, BlockPos feet, Vec3 position,
                                    boolean onGround, boolean gearReady) {
         if (onGround && feet.equals(to)) {

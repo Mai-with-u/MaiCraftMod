@@ -74,9 +74,9 @@ class PortalLavaCastingTest {
         CastingFakes site = new CastingFakes(view.blocks);
         site.allowFlowAround(LAYOUT);
         site.feet = LAYOUT.cell(0, 1, 2);
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(view.blocks), at -> true, site.feet);
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Ok, verdict.toString());
-        return new Scene(view, site, ((LavaPoolSurvey.Verdict.Ok) verdict).candidate());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(view.blocks), at -> true, site.feet);
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Ok, finding.toString());
+        return new Scene(view, site, ((LavaPoolSurvey.Finding.Ok) finding).candidate());
     }
 
     private static DimensionTravelServices services(Scene scene) {
@@ -199,9 +199,9 @@ class PortalLavaCastingTest {
                 }
             }
         }
-        LavaPoolSurvey.Verdict verdict = LavaPoolSurvey.judge(LAYOUT, readOf(scene.view().blocks), at -> true, scene.site().feet);
-        assertTrue(verdict instanceof LavaPoolSurvey.Verdict.Ok, "勘察时余量够：" + verdict);
-        Scene small = new Scene(scene.view(), scene.site(), ((LavaPoolSurvey.Verdict.Ok) verdict).candidate());
+        LavaPoolSurvey.Finding finding = LavaPoolSurvey.judge(LAYOUT, readOf(scene.view().blocks), at -> true, scene.site().feet);
+        assertTrue(finding instanceof LavaPoolSurvey.Finding.Ok, "勘察时余量够：" + finding);
+        Scene small = new Scene(scene.view(), scene.site(), ((LavaPoolSurvey.Finding.Ok) finding).candidate());
         TaskResult result = run(small);
 
         // 浇到一半舀不到岩浆：停下、拆模具、桶里没留岩浆、如实说差在哪。

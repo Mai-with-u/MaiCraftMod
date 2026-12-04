@@ -208,8 +208,8 @@ public final class RangedShot implements Action, RangedCombat.Fires {
             if (!player.canInteractThisTick()) return ActionStatus.running();
             heldAtStart = player.player().getMainHandItem().copy();
             PendingInteraction submitted = player.interactionSender().useItem(player, InteractionHand.MAIN_HAND,
-                    c -> c.player().isUsingItem() ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING, CONFIRM_TICKS);
+                    c -> c.player().isUsingItem() ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING, CONFIRM_TICKS);
             // 提交入口这一刻不收（上一次动作还没结清）：下一刻原样再提交，还没开始拉弓。
             if (submitted == null) return ActionStatus.running();
             pending = submitted;

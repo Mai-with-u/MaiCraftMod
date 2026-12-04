@@ -60,7 +60,7 @@ class ServerBotMenuActionsTest {
                 9,
                 5,
                 false,
-                (ctx, action) -> MenuConfirmation.Verdict.APPLIED);
+                (ctx, action) -> MenuConfirmation.Outcome.APPLIED);
 
         assertEquals(200L, pending.submittedTick());
         assertEquals(205L, pending.deadlineTick());

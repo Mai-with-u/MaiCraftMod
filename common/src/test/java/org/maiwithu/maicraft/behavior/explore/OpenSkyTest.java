@@ -15,7 +15,7 @@ class OpenSkyTest {
         // 站在地表：忽略树叶的最高遮挡物就是脚下那块（顶盖 y = 脚 y − 1）。
         ColumnSample surface = new ColumnSample(true, "minecraft:plains", 63, false, true,
                 "minecraft:grass_block");
-        assertInstanceOf(OpenSky.Verdict.Open.class, OpenSky.judge(surface, 64));
+        assertInstanceOf(OpenSky.Decision.Open.class, OpenSky.judge(surface, 64));
     }
 
     @Test
@@ -23,7 +23,7 @@ class OpenSkyTest {
         // 高度图忽略树叶：树冠不把树底变成"被埋"，顶盖是树底下的泥土。
         ColumnSample underCanopy = new ColumnSample(true, "minecraft:forest", 63, false, true,
                 "minecraft:dirt");
-        assertInstanceOf(OpenSky.Verdict.Open.class, OpenSky.judge(underCanopy, 64));
+        assertInstanceOf(OpenSky.Decision.Open.class, OpenSky.judge(underCanopy, 64));
     }
 
     @Test
@@ -31,25 +31,25 @@ class OpenSkyTest {
         // 矿道里：头顶三十格才是地表。
         ColumnSample buried = new ColumnSample(true, "minecraft:dripstone_caves", 93, false, true,
                 "minecraft:stone");
-        OpenSky.Verdict.Buried verdict = assertInstanceOf(OpenSky.Verdict.Buried.class,
+        OpenSky.Decision.Buried decision = assertInstanceOf(OpenSky.Decision.Buried.class,
                 OpenSky.judge(buried, 62));
-        assertTrue(verdict.coverSolid());
-        assertFalse(verdict.coverFluid());
+        assertTrue(decision.coverSolid());
+        assertFalse(decision.coverFluid());
     }
 
     @Test
     void 顶盖是液体时上掘会灌进来() {
         ColumnSample underWater = new ColumnSample(true, "minecraft:river", 62, true, false,
                 "minecraft:water");
-        OpenSky.Verdict.Buried verdict = assertInstanceOf(OpenSky.Verdict.Buried.class,
+        OpenSky.Decision.Buried decision = assertInstanceOf(OpenSky.Decision.Buried.class,
                 OpenSky.judge(underWater, 20));
-        assertTrue(verdict.coverFluid());
-        assertFalse(verdict.coverSolid(), "液体不是实体方块，上掘立不住");
+        assertTrue(decision.coverFluid());
+        assertFalse(decision.coverSolid(), "液体不是实体方块，上掘立不住");
     }
 
     @Test
     void 未加载的列既不判露天也不判封闭() {
-        assertInstanceOf(OpenSky.Verdict.Unloaded.class, OpenSky.judge(ColumnSample.unloaded(), 64));
+        assertInstanceOf(OpenSky.Decision.Unloaded.class, OpenSky.judge(ColumnSample.unloaded(), 64));
     }
 
     @Test

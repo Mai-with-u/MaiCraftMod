@@ -83,7 +83,7 @@ class StructureProtectionSnapshotTest {
 
         // 建筑外框内空气/水池位：方块不误拦，但流体舀取受保护。
         WorldPosition poolInside = new WorldPosition(11, 64, 11, DIM);
-        assertFalse(snapshot.blockAt(poolInside).protects(), "建筑内部未声明非空气的格不拦普通方块判定");
+        assertFalse(snapshot.blockAt(poolInside).protects(), "建筑内部未声明非空气的格不拦普通方块判断");
         assertEquals(StructureProtection.building("水池小院"), snapshot.fluidAt(poolInside),
                 "建筑外框内的水池/喷泉应受流体结构保护");
 

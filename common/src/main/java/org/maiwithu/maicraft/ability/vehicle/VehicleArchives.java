@@ -158,10 +158,10 @@ public final class VehicleArchives {
         if (record.isEmpty()) {
             return new Handover(NEW_VEHICLE, named, List.of(), List.of(), "这台组装器没有拆回过的档案，按新载具");
         }
-        Reassembly.Verdict verdict = Reassembly.match(makeup(record.get()), conversion.makeup());
-        if (!verdict.same()) {
+        Reassembly.Outcome finding = Reassembly.match(makeup(record.get()), conversion.makeup());
+        if (!finding.same()) {
             delete(key);
-            return new Handover(NEW_VEHICLE, named, List.of(), List.of(), verdict.note() + "，旧档案没搬");
+            return new Handover(NEW_VEHICLE, named, List.of(), List.of(), finding.note() + "，旧档案没搬");
         }
         Optional<VehicleReader.View> now = read(structureId);
         Reassembly.CircuitChange change = now.isPresent()
@@ -169,13 +169,13 @@ public final class VehicleArchives {
                 : new Reassembly.CircuitChange(List.of(), Set.of(), Set.of());
         Reassembly.Carried carried = Reassembly.carry(VehicleControls.fromJson(record.get().getAsJsonObject("control_map")),
                 change);
-        List<String> changes = new ArrayList<>(verdict.changes());
+        List<String> changes = new ArrayList<>(finding.changes());
         changes.addAll(change.lines());
         if (!controls.adopt(structureId, carried.stored())) {
             return new Handover(NEW_VEHICLE, named, changes, List.of(), "认出是拆回的那一艘，但操纵表没存到新结构上，旧档案还记在世界里");
         }
         delete(key);
-        return new Handover(FOLLOWED, named, changes, carried.dropped(), "档案跟到新结构 " + named + "（" + verdict.note() + "）"
+        return new Handover(FOLLOWED, named, changes, carried.dropped(), "档案跟到新结构 " + named + "（" + finding.note() + "）"
                 + (now.isEmpty() ? "；新结构的回路没读到，回路没比" : ""));
     }
 

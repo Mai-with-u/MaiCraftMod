@@ -25,14 +25,14 @@ class ControlSurfaceCheckTest {
     void 转对了算核对过_不按或转得慢不下结论() {
         ControlSurfaceCheck check = new ControlSurfaceCheck();
         for (int i = 0; i < 30; i++) check.observe(ControlSurfaceCheck.Axis.YAW, 1, 0.5);
-        assertEquals(ControlSurfaceCheck.Verdict.UNCHECKED, check.verdict(ControlSurfaceCheck.Axis.YAW), "转得太慢看不出");
+        assertEquals(ControlSurfaceCheck.Outcome.UNCHECKED, check.outcome(ControlSurfaceCheck.Axis.YAW), "转得太慢看不出");
         for (int i = 0; i < 30; i++) check.observe(ControlSurfaceCheck.Axis.YAW, 0.1, -9);
-        assertEquals(ControlSurfaceCheck.Verdict.UNCHECKED, check.verdict(ControlSurfaceCheck.Axis.YAW), "没在按不算");
+        assertEquals(ControlSurfaceCheck.Outcome.UNCHECKED, check.outcome(ControlSurfaceCheck.Axis.YAW), "没在按不算");
         for (int i = 0; i < 5; i++) check.observe(ControlSurfaceCheck.Axis.ROLL, -1, 6);
         check.observe(ControlSurfaceCheck.Axis.ROLL, 0, 6);
         for (int i = 0; i < 5; i++) check.observe(ControlSurfaceCheck.Axis.ROLL, -1, 6);
         assertFalse(check.reversed(ControlSurfaceCheck.Axis.ROLL), "中间松过手要重新数");
         for (int i = 0; i < ControlSurfaceCheck.TICKS; i++) check.observe(ControlSurfaceCheck.Axis.ROLL, -1, -6);
-        assertEquals(ControlSurfaceCheck.Verdict.RIGHT, check.verdict(ControlSurfaceCheck.Axis.ROLL));
+        assertEquals(ControlSurfaceCheck.Outcome.RIGHT, check.outcome(ControlSurfaceCheck.Axis.ROLL));
     }
 }

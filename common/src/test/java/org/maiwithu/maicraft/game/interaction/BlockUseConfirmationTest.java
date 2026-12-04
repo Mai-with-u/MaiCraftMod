@@ -29,9 +29,9 @@ class BlockUseConfirmationTest {
         noPacket.current = 12;
         noPacket.acknowledged = 8;
         BlockUseConfirmation refused = new BlockUseConfirmation(
-                c -> InteractionConfirmation.Verdict.NOT_APPLIED, noPacket);
+                c -> InteractionConfirmation.Outcome.NOT_APPLIED, noPacket);
         refused.submitted();
-        assertEquals(InteractionConfirmation.Verdict.NOT_APPLIED, refused.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.NOT_APPLIED, refused.observe(null));
     }
 
     @Test
@@ -41,9 +41,9 @@ class BlockUseConfirmationTest {
         noPacket.current = 12;
         noPacket.acknowledged = 8;
         BlockUseConfirmation unexplained = new BlockUseConfirmation(
-                c -> InteractionConfirmation.Verdict.APPLIED, noPacket);
+                c -> InteractionConfirmation.Outcome.APPLIED, noPacket);
         unexplained.submitted();
-        assertEquals(InteractionConfirmation.Verdict.DIVERGED, unexplained.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.DIVERGED, unexplained.observe(null));
     }
 
     @Test
@@ -51,24 +51,24 @@ class BlockUseConfirmationTest {
         FakeAcknowledgement sequences = new FakeAcknowledgement();
         sequences.current = 5;
         BlockUseConfirmation pending = new BlockUseConfirmation(
-                c -> InteractionConfirmation.Verdict.APPLIED, sequences);
+                c -> InteractionConfirmation.Outcome.APPLIED, sequences);
         // 原版调用在提交过程中把编号从 5 推到 6；这里先推进再提交，模拟同一次 useItemOn。
         sequences.current = 6;
         pending.submitted();
         // 预测包已发出，但服务器还没确认这个编号：成功观察也只能等。
-        assertEquals(InteractionConfirmation.Verdict.PENDING, pending.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.PENDING, pending.observe(null));
         // 服务器确认并完成本地校正后，同样的成功观察立刻生效。
         sequences.acknowledged = 6;
-        assertEquals(InteractionConfirmation.Verdict.APPLIED, pending.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.APPLIED, pending.observe(null));
     }
 
     @Test
     void anUnsubmittedConfirmationKeepsWaiting() {
         FakeAcknowledgement sequences = new FakeAcknowledgement();
         BlockUseConfirmation unsubmitted = new BlockUseConfirmation(
-                c -> InteractionConfirmation.Verdict.APPLIED, sequences);
+                c -> InteractionConfirmation.Outcome.APPLIED, sequences);
         // 还没提交过就不看内部条件：放置的观察从真实提交之后才开始，提前查询只能等。
-        assertEquals(InteractionConfirmation.Verdict.PENDING, unsubmitted.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.PENDING, unsubmitted.observe(null));
         assertFalse(unsubmitted.requiresBlockAcknowledgement());
         assertEquals(1, unsubmitted.stableTicksRequired(),
                 "过门之后不再多等稳定刻：服务器编号本身就是一次确认");
@@ -77,7 +77,7 @@ class BlockUseConfirmationTest {
     @Test
     void wrapperPreservesExpiryMeansNotAppliedAndRequiringBlockAcknowledgementFlag() {
         InteractionConfirmation base = InteractionConfirmation.expiresAsNotApplied(
-                c -> InteractionConfirmation.Verdict.PENDING);
+                c -> InteractionConfirmation.Outcome.PENDING);
         InteractionConfirmation gated = InteractionConfirmation.requiringBlockAcknowledgement(base);
         assertTrue(gated.requiresBlockAcknowledgement(), "门禁包装必须声明等待服务端方块操作确认号");
         assertTrue(gated.expiryMeansNotApplied(), "门禁包装必须保留过期即没生效语义");

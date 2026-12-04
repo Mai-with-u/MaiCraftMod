@@ -209,7 +209,7 @@ public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
         return isSignEditWithinBounds(this.isRemoved(), this.isDeadOrDying(), sameDimension, distSq);
     }
 
-    /** 告示牌编辑会话存活判定纯函数：角色未离场、未死亡、仍在同一维度且未走出 8 格范围时继续有效。 */
+    /** 告示牌编辑会话存活判断纯函数：角色未离场、未死亡、仍在同一维度且未走出 8 格范围时继续有效。 */
     static boolean isSignEditWithinBounds(boolean removed, boolean deadOrDying, boolean sameDimension, double distSq) {
         return !removed && !deadOrDying && sameDimension && distSq <= SIGN_EDIT_MAX_DISTANCE_SQ;
     }

@@ -179,9 +179,9 @@ final class ExChargerFullRun implements FullRun {
                     .map(ExChargerFullRun::countOccupiedSlots).orElse(0);
             InteractionConfirmation inserted = ctx -> compat.exChargerAt(ctx.gameLevel(), at)
                     .map(v -> countOccupiedSlots(v) > occupiedBefore
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING)
-                    .orElse(InteractionConfirmation.Verdict.PENDING);
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING)
+                    .orElse(InteractionConfirmation.Outcome.PENDING);
             step = new ApproachThenUse("靠近并右键扩展充能器 " + at.toShortString(), ApproachTarget.ofBlock(at),
                     permissions, services, () -> services.interactions().useBlock(at, inserted));
         }
@@ -250,9 +250,9 @@ final class ExChargerFullRun implements FullRun {
             int doneBefore = countDoneSlots(view);
             InteractionConfirmation ejected = ctx -> compat.exChargerAt(ctx.gameLevel(), at)
                     .map(v -> countDoneSlots(v) < doneBefore
-                            ? InteractionConfirmation.Verdict.APPLIED
-                            : InteractionConfirmation.Verdict.PENDING)
-                    .orElse(InteractionConfirmation.Verdict.APPLIED);
+                            ? InteractionConfirmation.Outcome.APPLIED
+                            : InteractionConfirmation.Outcome.PENDING)
+                    .orElse(InteractionConfirmation.Outcome.APPLIED);
             step = new ApproachThenUse("靠近并右键扩展充能器 " + at.toShortString(), ApproachTarget.ofBlock(at),
                     permissions, services, () -> services.interactions().useBlock(at, ejected));
         }

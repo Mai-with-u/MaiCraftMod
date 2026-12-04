@@ -258,7 +258,7 @@ public final class ObservationVisibility {
         }
     }
 
-    /** 仅客户端侧的渲染层判定隔离类：专用服务端不会加载本类，避免 NoClassDefFoundError。 */
+    /** 仅客户端侧的渲染层判断隔离类：专用服务端不会加载本类，避免 NoClassDefFoundError。 */
     private static final class ClientOnly {
         private ClientOnly() {}
 

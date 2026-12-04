@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  */
 public final class LiveEdgeView implements EdgeProximityNeed.ReadsEdge {
 
-    /** 多深算深落差的判定与需求共用同一常量。 */
+    /** 多深算深落差的判断与需求共用同一常量。 */
     private static final int DROP_SCAN = 6;
 
     @Override

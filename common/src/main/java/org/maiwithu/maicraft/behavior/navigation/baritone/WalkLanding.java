@@ -212,8 +212,8 @@ final class WalkLanding {
 
     // 记下这次救援的经过；放下没收回的格子进垫过的方块。
     private void conclude() {
-        String verdict = rescue.failed() ? "落地救援没成" : "落地救援";
-        notes.add(verdict + "（" + rescue.itemId() + "，落点 " + rescue.landingFeet().toShortString()
+        String rescueResult = rescue.failed() ? "落地救援没成" : "落地救援";
+        notes.add(rescueResult + "（" + rescue.itemId() + "，落点 " + rescue.landingFeet().toShortString()
                 + "）：" + rescue.detail());
         // 同一格先放后收：第二次出现就是收回了，从留在原地的里去掉。
         List<BlockPos> placed = new ArrayList<>();

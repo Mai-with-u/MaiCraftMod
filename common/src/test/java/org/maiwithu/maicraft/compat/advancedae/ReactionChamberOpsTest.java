@@ -169,7 +169,7 @@ class ReactionChamberOpsTest {
         InteractionConfirmation conf = capturedConfirmations.getFirst();
         assertTrue(conf.requiresBlockAcknowledgement());
         assertTrue(conf.expiryMeansNotApplied());
-        assertEquals(InteractionConfirmation.Verdict.APPLIED, conf.observe(null));
+        assertEquals(InteractionConfirmation.Outcome.APPLIED, conf.observe(null));
 
         // 满罐（15500/16000 mB，剩余不足 1000 mB）：立刻失败中止，不发点击。
         AtomicInteger fullClicks = new AtomicInteger();
@@ -197,7 +197,7 @@ class ReactionChamberOpsTest {
                     @Override public ActionStatus tick(TickContext tick) {
                         rejectClicks.incrementAndGet();
                         containerId.set(7);
-                        assertEquals(InteractionConfirmation.Verdict.DIVERGED, confirmation.observe(null));
+                        assertEquals(InteractionConfirmation.Outcome.DIVERGED, confirmation.observe(null));
                         return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME, "意外开了界面"));
                     }
                     @Override public String describe() { return "模拟拒收开窗"; }
@@ -263,7 +263,7 @@ class ReactionChamberOpsTest {
                     hand.set("advanced_ae:quantum_infusion_bucket");
                     outTank.set(new AdvancedAeReads.TankSlot("advanced_ae:quantum_infusion",
                             outTank.get().amountMb() - 1000L, 16_000L));
-                    assertEquals(InteractionConfirmation.Verdict.APPLIED, confirmation.observe(null));
+                    assertEquals(InteractionConfirmation.Outcome.APPLIED, confirmation.observe(null));
                 }),
                 () -> Optional.of(outTank.get()),
                 hand::get, containerId::get, () -> {});

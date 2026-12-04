@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
  *   <li>普通聊天向同服全部玩家广播并写入本地 {@link ChatLog}（确认自己那条回显）；</li>
  *   <li>以 {@code /} 开头的命令按服务端角色自身权限交由服务端命令分发器执行，命令反馈经反馈监听回流；</li>
  *   <li>通过 {@link ServerBotPacketListener.FeedbackSink} 收集系统聊天、玩家聊天与动作栏提示并写入 {@link ChatEventLog}，
- *       同时按原版动作栏持续刻数维护带剩余刻数的 {@link OverlayMessages.Shown} 供拒睡等判定读取。</li>
+ *       同时按原版动作栏持续刻数维护带剩余刻数的 {@link OverlayMessages.Shown} 供拒睡等判断读取。</li>
  * </ul>
  */
 final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotPacketListener.FeedbackSink {

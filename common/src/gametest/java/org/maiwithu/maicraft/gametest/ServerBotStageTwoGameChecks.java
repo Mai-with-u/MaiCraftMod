@@ -315,8 +315,8 @@ public final class ServerBotStageTwoGameChecks {
             BlockHitResult bedHit = new BlockHitResult(Vec3.atCenterOf(bedHead), Direction.UP, bedHead, false);
             PendingInteraction refusedBed = sender.useBlock(bedCtx, InteractionHand.MAIN_HAND, bedHit,
                     ctx -> refusals.shownMessage() != null
-                            ? InteractionConfirmation.Verdict.NOT_APPLIED
-                            : InteractionConfirmation.Verdict.PENDING, 1);
+                            ? InteractionConfirmation.Outcome.NOT_APPLIED
+                            : InteractionConfirmation.Outcome.PENDING, 1);
             bedCtx.expire();
             if (refusedBed == null || refusedBed.status() != PendingInteraction.Status.CONFIRMED_NOT_APPLIED
                     || refusals.shownMessage() == null || refusals.shownMessage().text().isBlank()) {
@@ -337,7 +337,7 @@ public final class ServerBotStageTwoGameChecks {
             BlockHitResult nightBedHit = new BlockHitResult(Vec3.atCenterOf(bedHead), Direction.UP, bedHead, false);
             PendingInteraction slept = sender.useBlock(sleepCtx, InteractionHand.MAIN_HAND, nightBedHit,
                     ctx -> ctx.player().isSleeping()
-                            ? InteractionConfirmation.Verdict.APPLIED : InteractionConfirmation.Verdict.PENDING, 10);
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING, 10);
             sleepCtx.expire();
             if (slept == null || slept.status() != PendingInteraction.Status.CONFIRMED_APPLIED || !bot.isSleeping()) {
                 level.setDayTime(savedDayTime);
@@ -359,7 +359,7 @@ public final class ServerBotStageTwoGameChecks {
                 ServerBotPlayerContext wakeCtx = buildContext(bot, level, sessionToken, input, sender, menuActions,
                         facing, server.getTickCount() - 10L, server.getTickCount());
                 sender.wakeFromBed(wakeCtx, ctx -> ctx.player().isSleeping()
-                        ? InteractionConfirmation.Verdict.PENDING : InteractionConfirmation.Verdict.APPLIED, 10);
+                        ? InteractionConfirmation.Outcome.PENDING : InteractionConfirmation.Outcome.APPLIED, 10);
                 wakeCtx.expire();
                 level.setDayTime(savedDayTime);
                 verifyWaterAndLadderPhysics(helper, level, roster, botId, bot);

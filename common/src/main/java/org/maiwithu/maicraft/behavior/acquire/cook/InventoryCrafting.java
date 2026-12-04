@@ -278,7 +278,7 @@ final class InventoryCrafting implements Action {
     // 点到的格子变了（变空、变少或换了东西）才算这一下生效。
     private MenuConfirmation slotChanged(int slot, ItemStack before) {
         return (player, click) -> ItemStack.matches(view.slotItem(player, slot), before)
-                ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
+                ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.APPLIED;
     }
 
     // 关上背包：做出来的已经按背包里的数量算过，关得利不利索不改写这件事。
@@ -379,13 +379,13 @@ final class InventoryCrafting implements Action {
     // 摆料的确认条件：产出格出了东西才算摆上（合成格里的料对上了配方）。
     private MenuConfirmation resultShown() {
         return (player, click) -> view.slotItem(player, RESULT_SLOT).isEmpty()
-                ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
+                ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.APPLIED;
     }
 
     // 取货的确认条件：产出格变了（变空、换了东西）才算拿走。
     private MenuConfirmation resultChanged(ItemStack before) {
         return (player, click) -> ItemStack.matches(view.slotItem(player, RESULT_SLOT), before)
-                ? MenuConfirmation.Verdict.PENDING : MenuConfirmation.Verdict.APPLIED;
+                ? MenuConfirmation.Outcome.PENDING : MenuConfirmation.Outcome.APPLIED;
     }
 
     // 被生存需求打断：关上背包，合成格里的料原版还回背包；恢复后重新打开接着做。

@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 /**
  * 监视器与 6 种 P2P 通道直接交互前置判断离线测试：
  * 核对 P2P 配对强制要求主手内存卡（副手明确报 NEED_ITEM）、输出端要求内存卡已存频率、
- * 6 种 P2P 调谐类型映射，以及监视器锁定解锁与流体容器二次右键判定。
+ * 6 种 P2P 调谐类型映射，以及监视器锁定解锁与流体容器二次右键判断。
  */
 class Ae2DirectPartActionTest {
 
@@ -110,13 +110,13 @@ class Ae2DirectPartActionTest {
                 control, "input", card, ItemStack.EMPTY, ItemStack.EMPTY, null, 0x1234, true);
         assertNull(outputToInput.problem());
         assertTrue(outputToInput.expectNewFreq());
-        assertEquals(InteractionConfirmation.Verdict.PENDING,
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
                 Ae2DirectPartAction.verifyP2pRole(false, 0x1234, true, 0x1234, OptionalInt.of(0x1234)));
-        assertEquals(InteractionConfirmation.Verdict.APPLIED,
+        assertEquals(InteractionConfirmation.Outcome.APPLIED,
                 Ae2DirectPartAction.verifyP2pRole(false, 0x1234, true, 0x5678, OptionalInt.of(0x5678)));
-        assertEquals(InteractionConfirmation.Verdict.PENDING,
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
                 Ae2DirectPartAction.verifyP2pRole(true, 0x1234, false, 0x1234, OptionalInt.of(0x1234)));
-        assertEquals(InteractionConfirmation.Verdict.APPLIED,
+        assertEquals(InteractionConfirmation.Outcome.APPLIED,
                 Ae2DirectPartAction.verifyP2pRole(true, 0x0001, false, 0x1234, OptionalInt.of(0x1234)));
 
         // 输出端但内存卡未绑定频率：报 NOT_POSSIBLE_HERE。
@@ -193,7 +193,7 @@ class Ae2DirectPartActionTest {
     }
 
     @Test
-    void 监视器展示物判定覆盖解锁与流体容器二次右键与清空拒收() {
+    void 监视器展示物判断覆盖解锁与流体容器二次右键与清空拒收() {
         Ae2PartControl.ClientPartReading lockedIron = Ae2PartControl.ClientPartReading.monitor(
                 "minecraft:iron_ingot", 64L, false, true);
 

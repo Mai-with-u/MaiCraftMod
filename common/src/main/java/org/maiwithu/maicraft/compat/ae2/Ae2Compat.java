@@ -105,7 +105,7 @@ public final class Ae2Compat extends CompatModule {
         this(terminals, menus, grid, patterns, transforms, Ae2Inscribers.NONE);
     }
 
-    /** 没有界面语义读写实现时：压印器退回固定 8 槽判定，通用语义查槽与发包为空实现。 */
+    /** 没有界面语义读写实现时：压印器退回固定 8 槽判断，通用语义查槽与发包为空实现。 */
     public Ae2Compat(Ae2Terminals terminals, Ae2TerminalMenu menus, Ae2Grid grid, Ae2Patterns patterns,
             Ae2Transforms transforms, Ae2Inscribers inscribers) {
         this(terminals, menus, grid, patterns, transforms, inscribers, Ae2MenuSlots.NONE);

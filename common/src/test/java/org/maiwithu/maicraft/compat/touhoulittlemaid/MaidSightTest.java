@@ -121,7 +121,7 @@ class MaidSightTest {
     }
 
     @Test
-    void 非女仆与非墓碑实体不会触发视线遮挡判定() {
+    void 非女仆与非墓碑实体不会触发视线遮挡判断() {
         int tombstoneId = 200;
         MaidFakes.Reads reads = new MaidFakes.Reads();
         reads.states.put(100, MaidFakes.maid(100, "小雪", List.of()));

@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.game.world;
 
 /**
- * 方块扫描的安静判定：连续多少个游戏刻索引没有新入账（没有补建新的区块段条目），这一片就算看稳了。
+ * 方块扫描的安静判断：连续多少个游戏刻索引没有新入账（没有补建新的区块段条目），这一片就算看稳了。
  * 纯记账，不读世界；读取接口每次查询把扫描服务报的累计入账数连同当前游戏刻一起喂进来，安静按刻走、不按喂的次数走。
  *
  * <p>方块索引靠视野渐进补齐，刚清空或刚登记新目标时查询很快就能"走完"已建的部分，
@@ -28,7 +28,7 @@ public final class ScanQuietness {
 
     public ScanQuietness(int quietAfterTicks) {
         if (quietAfterTicks <= 0) {
-            throw new IllegalArgumentException("安静判定的刻数必须为正");
+            throw new IllegalArgumentException("安静判断的刻数必须为正");
         }
         this.quietAfterTicks = quietAfterTicks;
     }

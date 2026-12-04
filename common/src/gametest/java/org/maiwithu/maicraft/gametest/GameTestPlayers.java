@@ -19,7 +19,7 @@ final class GameTestPlayers {
     private GameTestPlayers() {}
 
     /** 造一个真实服务端玩家并挪进测试区的角落：只读查询只答角色附近的区块，玩家得站在要问的格子旁。
-     * 站角落而不是格子本身：玩家的碰撞箱盖住放置目标格时，原版判定无处可放，链路走不下去。 */
+     * 站角落而不是格子本身：玩家的碰撞箱盖住放置目标格时，原版判断无处可放，链路走不下去。 */
     static ServerPlayer inside(GameTestHelper helper) {
         return at(helper, 1, 1, 1);
     }

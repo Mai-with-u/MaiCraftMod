@@ -10,7 +10,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 
 import org.junit.jupiter.api.Test;
 
-/** 界面与输入允许的判定：聊天框不打断走路，其他对话框必须先退出，背包界面永远不算世界画面。 */
+/** 界面与输入允许的判断：聊天框不打断走路，其他对话框必须先退出，背包界面永远不算世界画面。 */
 class MenuVisibilityTest {
 
     @Test
