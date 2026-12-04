@@ -180,7 +180,7 @@ class HuntSourceTest {
     }
 
     @Test
-    void 动手时把合格的候选交给执行接缝() {
+    void 动手时把合格的候选交给执行接口() {
         List<ScansCreatures.CreatureSpot> scanned = List.of(sheep(7, 4, "white", false));
         List<Object> handed = new ArrayList<>();
         FakeHunts hunts = new FakeHunts();

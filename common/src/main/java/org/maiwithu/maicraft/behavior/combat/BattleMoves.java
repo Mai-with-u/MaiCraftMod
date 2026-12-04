@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 战斗引擎动手的接缝：手上出手、拉弓、举盾，脚下迈步与寻路，以及看自己在哪、脚下能不能站。
+ * 战斗引擎动手的接口：手上出手、拉弓、举盾，脚下迈步与寻路，以及看自己在哪、脚下能不能站。
  * 生产实现是原生攻击、按键走位与走到，离线测试换替身记录调用。
  */
 public interface BattleMoves {

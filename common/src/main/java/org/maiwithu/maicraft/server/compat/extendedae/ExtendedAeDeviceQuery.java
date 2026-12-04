@@ -36,7 +36,7 @@ public final class ExtendedAeDeviceQuery {
     private final ServerCompatModule module;
     private final Reader reader;
 
-    /** 服务端单格 ExtendedAE 设备权威读数接缝；直接调模组公开接口的实现位于 NeoForge 模块。 */
+    /** 服务端单格 ExtendedAE 设备权威读数接口；直接调模组公开接口的实现位于 NeoForge 模块。 */
     public interface Reader {
 
         Reader NONE = (level, at) -> Optional.empty();

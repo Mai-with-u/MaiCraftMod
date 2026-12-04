@@ -42,7 +42,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.ability.vehicle.api.VehicleControls;
 import org.maiwithu.maicraft.behavior.construction.AnchorResolver;
 import org.maiwithu.maicraft.behavior.construction.ConstructionDetails;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
 import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
@@ -565,10 +565,10 @@ Rig rig = new Rig(tempDir);
         assertFalse(missing.allMatch(), "安装段未装成时整机比对不通过");
     }
 
-    /** 一套离线替身：现场与施工引擎的接缝全在一个假对象上，什么都能一刻做完。 */
-    static final class FakeSite implements ConstructionSeams.ReadsSite, ConstructionSeams.PlansPlacement,
-            ConstructionSeams.Clicks, DigsBlocks, ItemNeeds, ConstructionSeams.HoldsItem, ConstructionSeams.Guards,
-            ConstructionSeams.Ledger, BringsPlayerClose {
+    /** 一套离线替身：现场与施工引擎的接口全在一个假对象上，什么都能一刻做完。 */
+    static final class FakeSite implements ConstructionApi.ReadsSite, ConstructionApi.PlansPlacement,
+            ConstructionApi.Clicks, DigsBlocks, ItemNeeds, ConstructionApi.HoldsItem, ConstructionApi.Guards,
+            ConstructionApi.Ledger, BringsPlayerClose {
         /** 与机器现场视图共用的同一张世界表：引擎放成什么，机器比对读到的就是什么。 */
         final Map<BlockPos, BlockState> world;
         final Map<String, Integer> carried = new HashMap<>();
@@ -629,8 +629,8 @@ Rig rig = new Rig(tempDir);
             return immediate(() -> carried.merge(request.wanted().itemId(), request.count(), Integer::sum));
         }
 
-        @Override public ConstructionSeams.HoldPlan hold(String itemId) {
-            return new ConstructionSeams.HoldPlan.Ready();
+        @Override public ConstructionApi.HoldPlan hold(String itemId) {
+            return new ConstructionApi.HoldPlan.Ready();
         }
 
         /** 一步就报失败的动作。 */

@@ -31,7 +31,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  *
  * <p>仅依赖双端通用游戏与玩家行为接口，不触碰任何客户端、服务端实现或 Baritone 类型。
  */
-final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
+final class NavMoveStepper implements NavWalkApi.MoveStepDriver {
 
     private static final double ARRIVAL_XZ_TOLERANCE = 0.36;
     private static final double FINAL_STEP_XZ_TOLERANCE = 0.28;
@@ -75,11 +75,11 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
     private int horizontalBlockedTicks;
     private boolean parkourJumped;
 
-    NavMoveStepper(NavWalkSeams.StepTools tools) {
+    NavMoveStepper(NavWalkApi.StepTools tools) {
         this(tools, null, ctx -> false);
     }
 
-    NavMoveStepper(NavWalkSeams.StepTools tools, NavLandingCoordinator landing,
+    NavMoveStepper(NavWalkApi.StepTools tools, NavLandingCoordinator landing,
                    Predicate<PlayerContext> flyUpReady) {
         Objects.requireNonNull(tools, "tools");
         this.landing = landing;
@@ -211,30 +211,30 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
 
     /** 逐刻驱动当前单步原语：先完成挖掘、开门或垫块前置作业，再输出物理移动与平滑视角指令。 */
     @Override
-    public NavWalkSeams.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred, boolean sprintAllowed,
+    public NavWalkApi.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred, boolean sprintAllowed,
                                         boolean urgentBreathAscent, List<BlockPos> placedSink,
                                         List<String> brokenSink) {
         PlayerContext context = tick.player();
         Player player = context.player();
         Level level = context.gameLevel();
         if (currentMove == null || player == null || level == null) {
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         if (urgentBreathAscent && player.isEyeInFluid(FluidTags.WATER)) {
             // 水下氧气告急时优先按跳跃垂直上浮换气，暂停当前横游步骤。
             context.input().applyMovement(new PlayerInput.Movement(0.0f, 0.0f, true, false, false), context.gameTick());
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
-        NavWalkSeams.StepResult workResult = blockWork.stepIfPending(tick, permit, sacred, placedSink, brokenSink);
+        NavWalkApi.StepResult workResult = blockWork.stepIfPending(tick, permit, sacred, placedSink, brokenSink);
         if (workResult != null) {
             return workResult;
         }
         return driveMovement(context, player, level, sprintAllowed);
     }
 
-    private NavWalkSeams.StepResult driveMovement(PlayerContext context, Player player, Level level, boolean sprintAllowed) {
+    private NavWalkApi.StepResult driveMovement(PlayerContext context, Player player, Level level, boolean sprintAllowed) {
         if (reachedMoveDestination(player, level)) {
-            return NavWalkSeams.StepResult.COMPLETED;
+            return NavWalkApi.StepResult.COMPLETED;
         }
         return switch (currentMove.kind()) {
             case WALK, OPEN_PASSAGE, DIG_AND_MOVE, PLACE_AND_MOVE, PILLAR_UP ->
@@ -251,7 +251,7 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
         };
     }
 
-    private NavWalkSeams.StepResult driveGroundMove(PlayerContext context, Player player, Level level, boolean sprintAllowed) {
+    private NavWalkApi.StepResult driveGroundMove(PlayerContext context, Player player, Level level, boolean sprintAllowed) {
         BlockPos to = currentMove.to();
         Vec3 target = Vec3.atBottomCenterOf(to);
         double dx = target.x - player.getX();
@@ -281,18 +281,18 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
             lookAlongCourse(context, player, sprint);
         }
         applyDirectedMovement(context, player, dx, dz, jump, false, sprint, finalStep || currentMove.kind() == NavMove.Kind.PILLAR_UP);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
     // 脚下方块挖通后温柔对中落点中心，让角色垂直落稳进目标格而不偏移到边缘。
-    private NavWalkSeams.StepResult driveDigDown(PlayerContext context, Player player) {
+    private NavWalkApi.StepResult driveDigDown(PlayerContext context, Player player) {
         Vec3 target = Vec3.atBottomCenterOf(currentMove.to());
         applyDirectedMovement(context, player, target.x - player.getX(), target.z - player.getZ(),
                 false, false, false, true);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
-    private NavWalkSeams.StepResult driveStepUp(PlayerContext context, Player player, Level level) {
+    private NavWalkApi.StepResult driveStepUp(PlayerContext context, Player player, Level level) {
         BlockPos to = currentMove.to();
         Vec3 target = Vec3.atBottomCenterOf(to);
         double dx = target.x - player.getX();
@@ -318,11 +318,11 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
 
         lookAlongCourse(context, player, false);
         applyDirectedMovement(context, player, dx, dz, jump, false, false, finalStep);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
     // 喷气背包垂直飞升：未高过落点按跳拉升，临近顶沿轻推防勾边，高过后横移，到正上方松键悬停柔和下落（绝不潜行）。
-    private NavWalkSeams.StepResult driveFlyUp(PlayerContext context, Player player, Level level) {
+    private NavWalkApi.StepResult driveFlyUp(PlayerContext context, Player player, Level level) {
         BlockPos to = currentMove.to();
         BlockPos feet = BlockPassability.playerFeet(level, player.getX(), player.getY(), player.getZ());
         FlyUpAction action = decideFlyUp(currentMove.from(), to, feet, player.position(),
@@ -331,55 +331,55 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
         double dx = destCenter.x - player.getX();
         double dz = destCenter.z - player.getZ();
         return switch (action) {
-            case COMPLETED -> NavWalkSeams.StepResult.COMPLETED;
-            case NEEDS_REPLAN -> NavWalkSeams.StepResult.NEEDS_REPLAN;
+            case COMPLETED -> NavWalkApi.StepResult.COMPLETED;
+            case NEEDS_REPLAN -> NavWalkApi.StepResult.NEEDS_REPLAN;
             case WAIT_GEAR -> {
                 context.input().halt(player);
-                yield NavWalkSeams.StepResult.WORKING;
+                yield NavWalkApi.StepResult.WORKING;
             }
             case ASCEND_PURE -> {
                 context.input().applyMovement(new PlayerInput.Movement(0.0f, 0.0f, true, false, false),
                         context.gameTick());
-                yield NavWalkSeams.StepResult.MOVING;
+                yield NavWalkApi.StepResult.MOVING;
             }
             case ASCEND_NUDGE -> {
                 applyDirectedMovement(context, player, dx, dz, true, false, false, true);
-                yield NavWalkSeams.StepResult.MOVING;
+                yield NavWalkApi.StepResult.MOVING;
             }
             case MOVE_HORIZONTAL -> {
                 lookToward(context, player, new Vec3(destCenter.x, player.getEyeY(), destCenter.z), false);
                 boolean boost = player.getY() < to.getY() + FLY_UP_CLEAR_ABOVE;
                 applyDirectedMovement(context, player, dx, dz, boost, false, false, true);
-                yield NavWalkSeams.StepResult.MOVING;
+                yield NavWalkApi.StepResult.MOVING;
             }
             case HOVER_DESCEND -> {
                 // 到达落点正上方后松开全部方向键与潜行键，靠悬停柔和下落，避免下坠过快触发坠落防护。
                 context.input().applyMovement(PlayerInput.Movement.STOPPED, context.gameTick());
-                yield NavWalkSeams.StepResult.MOVING;
+                yield NavWalkApi.StepResult.MOVING;
             }
         };
     }
 
-    private NavWalkSeams.StepResult driveDescend(PlayerContext context, Player player) {
+    private NavWalkApi.StepResult driveDescend(PlayerContext context, Player player) {
         Vec3 target = Vec3.atBottomCenterOf(currentMove.to());
         lookAlongCourse(context, player, false);
         // 空中下落时温柔收拢水平位置对准落点中心，避免过冲坠落下一级。
         applyDirectedMovement(context, player, target.x - player.getX(), target.z - player.getZ(),
                 false, false, false, true);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
     // 高空救援下落：离地前沿出发点边沿常规迈出；进入空中救援阶段后移交转向与潜行给落地救援协调件。
-    private NavWalkSeams.StepResult driveRescueFall(PlayerContext context, Player player) {
+    private NavWalkApi.StepResult driveRescueFall(PlayerContext context, Player player) {
         if (landing != null && landing.steersAirborne()) {
             context.input().applySteering(yaw -> landing.airborneMovement(context, yaw),
                     player.getYRot(), context.gameTick());
-            return NavWalkSeams.StepResult.MOVING;
+            return NavWalkApi.StepResult.MOVING;
         }
         return driveDescend(context, player);
     }
 
-    private NavWalkSeams.StepResult driveParkour(PlayerContext context, Player player) {
+    private NavWalkApi.StepResult driveParkour(PlayerContext context, Player player) {
         BlockPos from = currentMove.from();
         BlockPos to = currentMove.to();
         Vec3 target = Vec3.atBottomCenterOf(to);
@@ -401,28 +401,28 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
         lookToward(context, player, new Vec3(target.x, player.getEyeY(), target.z), false);
         applyDirectedMovement(context, player, target.x - player.getX(), target.z - player.getZ(),
                 jump, false, true, false);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
-    private NavWalkSeams.StepResult driveClimbUp(PlayerContext context, Player player, Level level) {
+    private NavWalkApi.StepResult driveClimbUp(PlayerContext context, Player player, Level level) {
         BlockPos to = currentMove.to();
         Vec3 anchor = climbAnchor(level, currentMove.from());
         lookToward(context, player, new Vec3(to.getX() + 0.5, to.getY() + 1.2, to.getZ() + 0.5), false);
         applyDirectedMovement(context, player, anchor.x - player.getX(), anchor.z - player.getZ(),
                 true, false, false, true);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
-    private NavWalkSeams.StepResult driveClimbDown(PlayerContext context, Player player, Level level) {
+    private NavWalkApi.StepResult driveClimbDown(PlayerContext context, Player player, Level level) {
         BlockPos to = currentMove.to();
         Vec3 anchor = climbAnchor(level, to);
         lookToward(context, player, new Vec3(to.getX() + 0.5, to.getY() + 0.5, to.getZ() + 0.5), false);
         applyDirectedMovement(context, player, anchor.x - player.getX(), anchor.z - player.getZ(),
                 false, false, false, true);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
-    private NavWalkSeams.StepResult driveSwim(PlayerContext context, Player player, Level level) {
+    private NavWalkApi.StepResult driveSwim(PlayerContext context, Player player, Level level) {
         BlockPos to = currentMove.to();
         Vec3 target = Vec3.atBottomCenterOf(to);
         boolean destIsDry = !BlockPassability.isWater(level, to);
@@ -435,7 +435,7 @@ final class NavMoveStepper implements NavWalkSeams.MoveStepDriver {
         // 水中向岸沿或水面游动时按住跳跃触发上浮与贴岸翻越；下潜时不按跳跃。
         applyDirectedMovement(context, player, target.x - player.getX(), target.z - player.getZ(),
                 ascend, false, false, finalStep && !climbShore);
-        return NavWalkSeams.StepResult.MOVING;
+        return NavWalkApi.StepResult.MOVING;
     }
 
     private boolean reachedMoveDestination(Player player, Level level) {

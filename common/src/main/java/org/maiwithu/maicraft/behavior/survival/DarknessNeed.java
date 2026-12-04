@@ -43,7 +43,7 @@ public final class DarknessNeed implements SurvivalNeed {
     public record DarknessFacts(OptionalInt darkestLight, boolean torchCarried, BlockPos feet, OptionalInt skyLight,
             boolean onlyLeavesOverhead) {}
 
-    /** 读暗处处境的接缝：亮度按只读亮度读取实测，生产实现转述游戏接口层，测试给固定值。 */
+    /** 读暗处处境的接口：亮度按只读亮度读取实测，生产实现转述游戏接口层，测试给固定值。 */
     @FunctionalInterface
     public interface ReadsDarkness {
         DarknessFacts read(TickContext context);

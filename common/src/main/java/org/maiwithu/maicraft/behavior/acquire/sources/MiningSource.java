@@ -587,7 +587,7 @@ public final class MiningSource implements ItemSource {
                 chainable(request, here, SEARCH_RADIUS_BLOCKS, permissions), givenUp, digTool, records);
     }
 
-    // 点名了工具就走带点名的那条路，没点名仍用原来的成批收：测试替身与别的接缝只实现旧签名，
+    // 点名了工具就走带点名的那条路，没点名仍用原来的成批收：测试替身与别的接口只实现旧签名，
     // 无条件走新重载会把没点名的活儿也变成一格一格收，改掉原来的调用序列。
     private static Optional<Action> collectBatch(CollectsBlocks collects, List<BlockPos> cells,
             Permissions permissions, Predicate<BlockPos> chainable, Consumer<BlockPos> givenUp, DigTool digTool,

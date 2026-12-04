@@ -135,17 +135,17 @@ class LootTaskTest {
         };
     }
 
-    private static LootSeams.World fakeWorld(LootContainerChooser.Candidate candidate, List<ItemStack> contents) {
+    private static LootApi.World fakeWorld(LootContainerChooser.Candidate candidate, List<ItemStack> contents) {
         OpenedMenu menu = fakeMenu(contents);
         MenuOpening opening = new MenuOpening() {
             @Override public Optional<OpenedMenu> opened() { return Optional.of(menu); }
             @Override public ActionStatus tick(TickContext ctx) { return ActionStatus.done(); }
             @Override public String describe() { return "打开"; }
         };
-        return new LootSeams.World() {
+        return new LootApi.World() {
             @Override public BlockPos feet() { return new BlockPos(0, 64, 0); }
             @Override public Optional<WorldPosition> seen(String id) { return Optional.of(candidate.container().at()); }
-            @Override public Optional<LootSeams.EntityContainer> entityContainer(String id) { return Optional.empty(); }
+            @Override public Optional<LootApi.EntityContainer> entityContainer(String id) { return Optional.empty(); }
             @Override public Optional<WorldPosition> landmark(String name) { return Optional.empty(); }
             @Override public List<SceneSign> signs() { return List.of(); }
             @Override public List<LootContainerChooser.Candidate> around(BlockPos c, int r, Set<String> l) {
@@ -160,7 +160,7 @@ class LootTaskTest {
                 return new LootsContainer(entry.container().name(), entry.container().blockTypeId(),
                         entry.container().at(), entry.origin(), opening, ItemsToKeep.NOTHING, null, RareLootNotice.NONE);
             }
-            @Override public LootsContainer lootEntity(LootSeams.EntityContainer e, Permissions p) {
+            @Override public LootsContainer lootEntity(LootApi.EntityContainer e, Permissions p) {
                 throw new UnsupportedOperationException();
             }
         };

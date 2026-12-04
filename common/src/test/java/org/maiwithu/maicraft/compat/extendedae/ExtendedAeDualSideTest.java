@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证 AE2 扩展（ExtendedAE）双端读写接缝与客户端类加载隔离：
+ * 验证 AE2 扩展（ExtendedAE）双端读写接口与客户端类加载隔离：
  * 确认所有带角色参数的双端菜单读与动作派发重载可安全回退及覆写，
  * 同时确认公共模块零客户端类依赖，NeoForge 仅在客户端隔离类中触碰本地玩家。
  */

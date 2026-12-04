@@ -35,9 +35,9 @@ final class SpacePlanner {
      * @param freeSlots                 还空着几格
      * @param slotsNeeded               要腾出几格
      * @param reservedItemIds           这次任务要留用的物品注册 ID
-     * @param stackMergerAvailable      合并散堆的接缝接上了没有
+     * @param stackMergerAvailable      合并散堆的接口接上了没有
      * @param carriedBackpackFreeSlots  随身背包还空着几格；没有随身背包时为 0
-     * @param nearbyContainers          记得的附近容器；接缝没接上时为空
+     * @param nearbyContainers          记得的附近容器；接口没接上时为空
      * @param networkStorage            有终端能把东西存进网络：身上绑好的无线终端，或附近能用的装着的终端
      * @param keptCounts                要留的东西每种留几件（预留的、正要用的）：留够这么多的那几堆不挪
      */

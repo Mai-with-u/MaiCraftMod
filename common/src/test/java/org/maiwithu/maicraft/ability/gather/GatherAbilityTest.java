@@ -63,7 +63,7 @@ class GatherAbilityTest {
         }
     }
 
-    /** 决定阶段用不到动手的接缝：被调就报错，校验没拦住就会炸出来。 */
+    /** 决定阶段用不到动手的接口：被调就报错，校验没拦住就会炸出来。 */
     private static DigsBlocks unusableDigs() {
         return target -> {
             throw new IllegalStateException("决定阶段不该动手");

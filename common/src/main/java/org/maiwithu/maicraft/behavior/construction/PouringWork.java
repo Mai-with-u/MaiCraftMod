@@ -46,7 +46,7 @@ final class PouringWork extends ConstructionWork {
     private BlockPos stray;
     private Step step;
     private BlockState before;
-    private ConstructionSeams.Clicks.Click click;
+    private ConstructionApi.Clicks.Click click;
     /** 正带着"岩浆流到的格不站"去靠近；站不了就照常靠近，只换一次。 */
     private boolean avoidingLava;
 
@@ -102,19 +102,19 @@ final class PouringWork extends ConstructionWork {
 
     private ActionStatus hold(String itemId) {
         return switch (services.hand().hold(itemId)) {
-            case ConstructionSeams.HoldPlan.Ready ready -> approach();
-            case ConstructionSeams.HoldPlan.Move move -> {
+            case ConstructionApi.HoldPlan.Ready ready -> approach();
+            case ConstructionApi.HoldPlan.Move move -> {
                 step = Step.HOLD;
                 begin(move.action(), "把 " + itemId + " 换到手上");
                 yield ActionStatus.progressed();
             }
-            case ConstructionSeams.HoldPlan.NotCarried notCarried -> {
+            case ConstructionApi.HoldPlan.NotCarried notCarried -> {
                 site.problem(Problem.Kind.NEED_ITEM, "缺 " + itemId, target());
                 stray = null;
                 cell = null;
                 yield next();
             }
-            case ConstructionSeams.HoldPlan.Cannot cannot -> {
+            case ConstructionApi.HoldPlan.Cannot cannot -> {
                 records.attempt("把 " + itemId + " 换到手上", cannot.problem().message());
                 stray = null;
                 cell = null;

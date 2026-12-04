@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 public final class StandingContainers {
 
-    /** 现场只读接缝：那一格在当前维度且区块加载了就读到此刻的方块 ID；跨维度或没加载一律给空，避免误删。 */
+    /** 现场只读接口：那一格在当前维度且区块加载了就读到此刻的方块 ID；跨维度或没加载一律给空，避免误删。 */
     public interface ReadsCells {
         Optional<String> blockIdAt(WorldPosition at);
 

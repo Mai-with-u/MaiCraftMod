@@ -46,7 +46,7 @@ public final class Ae2DeviceServerReads {
     private final Reader reader;
 
     /**
-     * 服务端读取单格 AE2 设备或线缆部件权威状态的接缝；直接调 AE2 公开接口的实现在 NeoForge 模块。
+     * 服务端读取单格 AE2 设备或线缆部件权威状态的接口；直接调 AE2 公开接口的实现在 NeoForge 模块。
      */
     public interface Reader {
 

@@ -56,7 +56,7 @@ import org.maiwithu.maicraft.behavior.acquire.sources.RecipeSourceTestDoubles.Pl
 import org.maiwithu.maicraft.behavior.acquire.sources.RecipeSourceTestDoubles.TakeBackEnding;
 
 /**
- * 做出来的来源：配方从读配方的接缝来（真实配方在游戏接口层读），设施从世界记忆找；
+ * 做出来的来源：配方从读配方的接口来（真实配方在游戏接口层读），设施从世界记忆找；
  * 缺的原料与燃料按用途标签递归回引擎；报价带着备料清单，动手时按报价认的那条配方做。
  */
 class RecipeSourceTest {

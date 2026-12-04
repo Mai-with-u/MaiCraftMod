@@ -60,7 +60,7 @@ final class NavStepBlockWork {
         void lookImmediate(PlayerContext context, Player player, Vec3 point);
     }
 
-    private final NavWalkSeams.StepTools tools;
+    private final NavWalkApi.StepTools tools;
     private final SteerControl steer;
 
     private NavMove move;
@@ -78,7 +78,7 @@ final class NavStepBlockWork {
     private PendingInteraction activePillarPlace;
     private Problem lastProblem;
 
-    NavStepBlockWork(NavWalkSeams.StepTools tools, SteerControl steer) {
+    NavStepBlockWork(NavWalkApi.StepTools tools, SteerControl steer) {
         this.tools = Objects.requireNonNull(tools, "tools");
         this.steer = Objects.requireNonNull(steer, "steer");
     }
@@ -150,9 +150,9 @@ final class NavStepBlockWork {
      * 若本步仍有未完成的挖掘、开门或垫块前置作业则推进一刻并返回对应结论；
      * 全部前置作业已完成时返回 null，交由步进器继续物理移动。
      */
-    NavWalkSeams.StepResult stepIfPending(TickContext tick, TerrainPermit permit, LongSet sacred,
+    NavWalkApi.StepResult stepIfPending(TickContext tick, TerrainPermit permit, LongSet sacred,
                                             List<BlockPos> placedSink, List<String> brokenSink) {
-        if (move == null) return NavWalkSeams.StepResult.NEEDS_REPLAN;
+        if (move == null) return NavWalkApi.StepResult.NEEDS_REPLAN;
         if (breakIndex < move.breakTargets().size()) {
             return stepBreaking(tick, permit, sacred, brokenSink);
         }
@@ -166,7 +166,7 @@ final class NavStepBlockWork {
     }
 
     // 许可内挖开挡路格：先做保护区与硬禁挖兜底校验，再由原生挖掘器自动挑正确工具挖通。
-    private NavWalkSeams.StepResult stepBreaking(TickContext tick, TerrainPermit permit, LongSet sacred,
+    private NavWalkApi.StepResult stepBreaking(TickContext tick, TerrainPermit permit, LongSet sacred,
                                                    List<String> brokenSink) {
         PlayerContext context = tick.player();
         Player player = context.player();
@@ -176,27 +176,27 @@ final class NavStepBlockWork {
         if (!level.isLoaded(cell) || BlockGone.gone(level, cell)) {
             finishCurrentDig(brokenSink);
             breakIndex++;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (!permit.changes().digsBeyondOwn() || isProtectedOrForbiddenBreak(level, cell, sacred)) {
             stopAll();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         // 安全下挖脚下方块前先轻柔对中到出发格中心，确保挖穿瞬间垂直落进下方目标格而非卡在边缘。
         if (needsDigDownCentering(move, cell, player.getX(), player.getZ(), player.onGround())) {
             steer.steerToward(context, player,
                     new Vec3(move.from().getX() + 0.5, move.from().getY(), move.from().getZ() + 0.5));
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (player.getEyePosition().distanceToSqr(Vec3.atCenterOf(cell)) > 16.0) {
             steer.steerToward(context, player, Vec3.atCenterOf(cell));
-            return NavWalkSeams.StepResult.MOVING;
+            return NavWalkApi.StepResult.MOVING;
         }
         context.input().halt(player);
         if (activeDig == null || !cell.equals(diggingCell)) {
             if (activeDig != null) activeDig.close();
             if (context.interactionSender() == null || context.menuActions() == null) {
-                return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                return NavWalkApi.StepResult.NEEDS_REPLAN;
             }
             diggingCell = cell;
             diggingBlockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(cell).getBlock()).toString();
@@ -208,14 +208,14 @@ final class NavStepBlockWork {
         if (status instanceof ActionStatus.Failed failed) {
             lastProblem = failed.problem();
             stopAll();
-            return NavWalkSeams.StepResult.FAILED;
+            return NavWalkApi.StepResult.FAILED;
         }
         if (BlockGone.gone(level, cell)
                 || (status instanceof ActionStatus.Running running && running.progressed())) {
             finishCurrentDig(brokenSink);
             breakIndex++;
         }
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
     private void finishCurrentDig(List<String> brokenSink) {
@@ -231,7 +231,7 @@ final class NavStepBlockWork {
     }
 
     // 右键交互切换挡路的木门、栅栏门或活板门，绝不破坏门本体。
-    private NavWalkSeams.StepResult stepOpeningPassage(TickContext tick) {
+    private NavWalkApi.StepResult stepOpeningPassage(TickContext tick) {
         PlayerContext context = tick.player();
         Player player = context.player();
         Level level = context.gameLevel();
@@ -239,11 +239,11 @@ final class NavStepBlockWork {
         if (!level.isLoaded(passagePos) || isPassageAlreadyClear(level, passagePos, move.from())) {
             clearInteract();
             interactIndex++;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (player.getEyePosition().distanceToSqr(Vec3.atCenterOf(passagePos)) > 12.25) {
             steer.steerToward(context, player, Vec3.atCenterOf(passagePos));
-            return NavWalkSeams.StepResult.MOVING;
+            return NavWalkApi.StepResult.MOVING;
         }
         if (activeInteract == null) {
             BlockPos approachFrom = move.from();
@@ -256,17 +256,17 @@ final class NavStepBlockWork {
         if (status instanceof ActionStatus.Done) {
             clearInteract();
             interactIndex++;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (status instanceof ActionStatus.Failed) {
             clearInteract();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
     // 许可内垫临时方块：区分原地柱跳出坑与向前垫块搭桥，并将确认落地的坐标记入账本。
-    private NavWalkSeams.StepResult stepPlacement(TickContext tick, TerrainPermit permit, LongSet sacred,
+    private NavWalkApi.StepResult stepPlacement(TickContext tick, TerrainPermit permit, LongSet sacred,
                                                     List<BlockPos> placedSink) {
         PlayerContext context = tick.player();
         Player player = context.player();
@@ -274,19 +274,19 @@ final class NavStepBlockWork {
         BlockPos placePos = move.placeTargets().get(placeIndex);
 
         if (!level.isLoaded(placePos)) {
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         if (!BlockPassability.isReplaceableForPlacement(level, placePos)) {
             recordPlacedOnce(placedSink, placePos);
             clearPlacementState();
             placeIndex++;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (!permit.mayChangeTerrain() || isProtectedOrSacred(level, placePos, sacred)) {
             clearPlacementState();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
-        NavWalkSeams.StepResult handStep = ensureScaffoldInMainhand(tick, player);
+        NavWalkApi.StepResult handStep = ensureScaffoldInMainhand(tick, player);
         if (handStep != null) {
             return handStep;
         }
@@ -296,13 +296,13 @@ final class NavStepBlockWork {
                 : stepForwardPlacement(tick, level, placePos, placedSink);
     }
 
-    private NavWalkSeams.StepResult ensureScaffoldInMainhand(TickContext tick, Player player) {
+    private NavWalkApi.StepResult ensureScaffoldInMainhand(TickContext tick, Player player) {
         if (activeHandSwap != null) {
             return pollHandSwap(tick);
         }
         List<String> fillers = FillerPlacement.carriedFillers(player, tools.itemsToKeep().get());
         if (fillers.isEmpty()) {
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         String heldId = BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).toString();
         if (fillers.contains(heldId)) {
@@ -310,13 +310,13 @@ final class NavStepBlockWork {
         }
         Optional<Action> swap = tools.movesToMainhand().moveToMainhand(fillers.getFirst());
         if (swap.isEmpty()) {
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         activeHandSwap = swap.get();
         return pollHandSwap(tick);
     }
 
-    private NavWalkSeams.StepResult pollHandSwap(TickContext tick) {
+    private NavWalkApi.StepResult pollHandSwap(TickContext tick) {
         ActionStatus status = activeHandSwap.tick(tick);
         if (status instanceof ActionStatus.Done) {
             clearHandSwap();
@@ -324,17 +324,17 @@ final class NavStepBlockWork {
         }
         if (status instanceof ActionStatus.Failed) {
             clearHandSwap();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
     /** 柱跳放置终态判别（纯函数）：确认放上或目标格已实体化为成功，服务端拒绝或未放上则立即转重算。 */
-    static NavWalkSeams.StepResult evaluatePillarTerminal(PendingInteraction.Status status, boolean cellStillReplaceable) {
+    static NavWalkApi.StepResult evaluatePillarTerminal(PendingInteraction.Status status, boolean cellStillReplaceable) {
         if (status == PendingInteraction.Status.CONFIRMED_APPLIED || !cellStillReplaceable) {
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
-        return NavWalkSeams.StepResult.NEEDS_REPLAN;
+        return NavWalkApi.StepResult.NEEDS_REPLAN;
     }
 
     /** 柱跳计时是否超出单次重试上限。 */
@@ -343,25 +343,25 @@ final class NavStepBlockWork {
     }
 
     // 原地柱跳出坑：先站中并低头瞄向脚下支撑顶面，起跳升过格顶瞬间在脚下放块并稳落块顶；超时或遭拒绝立即转重算。
-    private NavWalkSeams.StepResult stepPillarPlacement(PlayerContext context, Player player, Level level,
+    private NavWalkApi.StepResult stepPillarPlacement(PlayerContext context, Player player, Level level,
                                                           BlockPos placePos, List<BlockPos> placedSink) {
         if (isPillarTimedOut(++pillarTicks)) {
             clearPlacementState();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         if (activePillarPlace != null) {
             PendingInteraction updated = context.interactionSender().poll(context, activePillarPlace);
-            if (!updated.terminal()) return NavWalkSeams.StepResult.WORKING;
+            if (!updated.terminal()) return NavWalkApi.StepResult.WORKING;
             activePillarPlace = null;
             boolean stillReplaceable = BlockPassability.isReplaceableForPlacement(level, placePos);
-            if (evaluatePillarTerminal(updated.status(), stillReplaceable) == NavWalkSeams.StepResult.NEEDS_REPLAN) {
+            if (evaluatePillarTerminal(updated.status(), stillReplaceable) == NavWalkApi.StepResult.NEEDS_REPLAN) {
                 clearPlacementState();
-                return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                return NavWalkApi.StepResult.NEEDS_REPLAN;
             }
             recordPlacedOnce(placedSink, placePos);
             placeIndex++;
             clearPlacementState();
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         double targetX = placePos.getX() + 0.5;
         double targetZ = placePos.getZ() + 0.5;
@@ -369,12 +369,12 @@ final class NavStepBlockWork {
         double dz = targetZ - player.getZ();
         if (Math.hypot(dx, dz) > PILLAR_CENTER_TOLERANCE && player.onGround()) {
             steer.steerToward(context, player, new Vec3(targetX, placePos.getY(), targetZ));
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
 
         Vec3 hitPoint = new Vec3(targetX, placePos.getY(), targetZ);
         steer.lookImmediate(context, player, hitPoint);
-        NavWalkSeams.StepResult submittedResult = trySubmitPillarBlock(context, player, level, placePos, hitPoint, placedSink);
+        NavWalkApi.StepResult submittedResult = trySubmitPillarBlock(context, player, level, placePos, hitPoint, placedSink);
         if (submittedResult != null) {
             return submittedResult;
         }
@@ -382,10 +382,10 @@ final class NavStepBlockWork {
         if (jump) pillarJumpArmed = true;
         PlayerInput.Movement centering = GroundSteering.keys(dx * 0.5, dz * 0.5, player.getYRot(), jump);
         context.input().applyMovement(centering, context.gameTick());
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
-    private NavWalkSeams.StepResult trySubmitPillarBlock(PlayerContext context, Player player, Level level,
+    private NavWalkApi.StepResult trySubmitPillarBlock(PlayerContext context, Player player, Level level,
                                                          BlockPos placePos, Vec3 hitPoint, List<BlockPos> placedSink) {
         if (player.onGround() || player.getY() < placePos.getY() + PILLAR_JUMP_PLACE_HEIGHT
                 || context.interactionSender() == null || !context.canInteractThisTick()) {
@@ -398,24 +398,24 @@ final class NavStepBlockWork {
         if (submitted == null) return null;
         if (!submitted.terminal()) {
             activePillarPlace = submitted;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         boolean stillReplaceable = BlockPassability.isReplaceableForPlacement(level, placePos);
-        if (evaluatePillarTerminal(submitted.status(), stillReplaceable) == NavWalkSeams.StepResult.NEEDS_REPLAN) {
+        if (evaluatePillarTerminal(submitted.status(), stillReplaceable) == NavWalkApi.StepResult.NEEDS_REPLAN) {
             clearPlacementState();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
         recordPlacedOnce(placedSink, placePos);
         placeIndex++;
         clearPlacementState();
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
-    private NavWalkSeams.StepResult stepForwardPlacement(TickContext tick, Level level,
+    private NavWalkApi.StepResult stepForwardPlacement(TickContext tick, Level level,
                                                            BlockPos placePos, List<BlockPos> placedSink) {
         if (activeInteract == null) {
             SupportFace support = findPlaceSupport(level, placePos, move.from().below());
-            if (support == null) return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            if (support == null) return NavWalkApi.StepResult.NEEDS_REPLAN;
             activeInteract = tools.interactions().useBlockFace(
                     support.supportPos(), support.face(), filledConfirmation(placePos));
         }
@@ -424,13 +424,13 @@ final class NavStepBlockWork {
             clearInteract();
             recordPlacedOnce(placedSink, placePos);
             placeIndex++;
-            return NavWalkSeams.StepResult.WORKING;
+            return NavWalkApi.StepResult.WORKING;
         }
         if (status instanceof ActionStatus.Failed) {
             clearInteract();
-            return NavWalkSeams.StepResult.NEEDS_REPLAN;
+            return NavWalkApi.StepResult.NEEDS_REPLAN;
         }
-        return NavWalkSeams.StepResult.WORKING;
+        return NavWalkApi.StepResult.WORKING;
     }
 
     private static InteractionConfirmation filledConfirmation(BlockPos placePos) {

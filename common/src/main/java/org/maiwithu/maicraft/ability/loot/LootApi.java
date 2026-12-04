@@ -16,11 +16,11 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 搜刮能力的现场接缝：找目标位置、扫候选容器、挖盖子、点开搜刮，与真实客户端解耦以支持离线单测。
+ * 搜刮能力的现场接口：找目标位置、扫候选容器、挖盖子、点开搜刮，与真实客户端解耦以支持离线单测。
  */
-final class LootSeams {
+final class LootApi {
 
-    private LootSeams() {}
+    private LootApi() {}
 
     /** 点名的一只实体形式容器（例如 Lootr 战利品箱子矿车或原版宝箱矿车）。 */
     record EntityContainer(int entityId, String typeId, WorldPosition at, ContainerWhose origin, boolean lootable) {}

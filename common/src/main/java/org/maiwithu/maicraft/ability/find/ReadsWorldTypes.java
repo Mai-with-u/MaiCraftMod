@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.ability.find;
 import org.maiwithu.maicraft.game.world.IdKind;
 
 /**
- * 读游戏类型目录的只读接缝：一个方块或实体的 ID（或标签）在这个游戏里有没有注册。
+ * 读游戏类型目录的只读接口：一个方块或实体的 ID（或标签）在这个游戏里有没有注册。
  * 数据来自游戏自己的注册表（含模组注册）；找东西的参数校验用它，写岔了的 ID
  * 开局一次报全，不进世界才碰壁。实现在本包的读端，测试用替身。
  */

@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 锄地、压土径前打掉压在目标上面的野生草木的生产实现：许可问这个世界的保护判断与挖方块的档位，
  * 打掉用全仓那一份挖一格的动作（和挖方块、换气挖头顶同一套瞄准、挑工具、等确认）。
  */
-final class LiveClearsAbove implements UseSeams.ClearsAbove {
+final class LiveClearsAbove implements UseApi.ClearsAbove {
 
     private final Supplier<BlockBreaking> diggings;
     private final Supplier<Protection> protection;

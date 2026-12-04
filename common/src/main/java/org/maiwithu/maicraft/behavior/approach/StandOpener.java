@@ -6,7 +6,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import java.util.Optional;
 
 /**
- * 站位补救：执行接缝。候选站位全都不过、而许可允许改方块时，为"只差一点"的位置
+ * 站位补救：执行接口。候选站位全都不过、而许可允许改方块时，为"只差一点"的位置
  * 挖开遮挡或垫一块，给靠近最后一次机会。挖与垫的原生交互属于交互轨，这里只定义谁来做。
  */
 public interface StandOpener {

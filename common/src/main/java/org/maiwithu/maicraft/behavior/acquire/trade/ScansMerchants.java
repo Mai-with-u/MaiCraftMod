@@ -7,7 +7,7 @@ import java.util.List;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 扫村民的只读接缝：以一处为圆心，把附近已加载的村民与流浪商人报上来。
+ * 扫村民的只读接口：以一处为圆心，把附近已加载的村民与流浪商人报上来。
  * 谁能点开交易界面（成年、有业）由读端按游戏事实标好，排除谁、为什么排除由来源写——判断不藏在读数里。
  */
 public interface ScansMerchants {

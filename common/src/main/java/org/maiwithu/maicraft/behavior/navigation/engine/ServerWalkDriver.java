@@ -34,7 +34,7 @@ import org.maiwithu.maicraft.game.player.FallDamage;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 纯 {@code Level} 寻路驱动入口：实现全仓唯一的 {@link WalkTo} 与 {@link ReadsPlacedBlocks} 接缝，
+ * 纯 {@code Level} 寻路驱动入口：实现全仓唯一的 {@link WalkTo} 与 {@link ReadsPlacedBlocks} 接口，
  * 组合原版协调器（水桶、方块、船落地救援与动态障碍等待）与逐刻动作原语执行；
  * 运行互斥排班、实时传感器与快照采集均委托包内共用的一份实现。
  *
@@ -46,7 +46,7 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     private final Supplier<PlayerContext> contexts;
     private final NavPlanPool.PlanScheduler scheduler;
     private final NavRunScheduler runs;
-    private final Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory;
+    private final Supplier<NavWalkApi.MoveStepDriver> stepDriverFactory;
     private final Supplier<NavRunCoordinators> coordinatorsFactory;
 
     /** 创建标准生产用纯 {@code Level} 寻路驱动（内置独立有界守护算路池）。 */
@@ -60,7 +60,7 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         Objects.requireNonNull(dependencies, "dependencies");
         this.contexts = Objects.requireNonNull(contexts, "contexts");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
-        NavWalkSeams.StepTools stepperTools = new NavWalkSeams.StepTools(
+        NavWalkApi.StepTools stepperTools = new NavWalkApi.StepTools(
                 dependencies.interactions(),
                 dependencies.movesToMainhand(),
                 dependencies.digTools(),
@@ -79,15 +79,15 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
 
     /** 包级离线测试构造器：允许注入纯内存快照、角色传感器与受控步进器。 */
     ServerWalkDriver(Supplier<PlayerContext> contexts, NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
-                     Supplier<ItemsToKeep> itemsToKeep, NavWalkSeams.WalkPlayerSensor sensor,
-                     NavWalkSeams.SnapshotCapturer capturer, Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory) {
+                     Supplier<ItemsToKeep> itemsToKeep, NavWalkApi.WalkPlayerSensor sensor,
+                     NavWalkApi.SnapshotCapturer capturer, Supplier<NavWalkApi.MoveStepDriver> stepDriverFactory) {
         this(contexts, planner, scheduler, itemsToKeep, sensor, capturer, stepDriverFactory, NavRunCoordinators::none);
     }
 
     /** 包级离线测试构造器（含自定义协调器工厂）。 */
     ServerWalkDriver(Supplier<PlayerContext> contexts, NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
-                     Supplier<ItemsToKeep> itemsToKeep, NavWalkSeams.WalkPlayerSensor sensor,
-                     NavWalkSeams.SnapshotCapturer capturer, Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory,
+                     Supplier<ItemsToKeep> itemsToKeep, NavWalkApi.WalkPlayerSensor sensor,
+                     NavWalkApi.SnapshotCapturer capturer, Supplier<NavWalkApi.MoveStepDriver> stepDriverFactory,
                      Supplier<NavRunCoordinators> coordinatorsFactory) {
         this.contexts = Objects.requireNonNull(contexts, "contexts");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -149,15 +149,15 @@ public final class ServerWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         }
     }
 
-    private static NavWalkSeams.WalkPlayerSensor liveSensor() {
+    private static NavWalkApi.WalkPlayerSensor liveSensor() {
         return liveSensor(ctx -> NavPlanRequest.FlyUpCapability.NONE, ctx -> false);
     }
 
     /** 构造基于双端公共 {@code Player} 与 {@code Level} 的实时传感器，供纯服务端与客户端驱动共享复用。 */
-    static NavWalkSeams.WalkPlayerSensor liveSensor(
+    static NavWalkApi.WalkPlayerSensor liveSensor(
             Function<PlayerContext, NavPlanRequest.FlyUpCapability> flyUpProbe,
             Predicate<PlayerContext> fallBrakeProbe) {
-        return new NavWalkSeams.WalkPlayerSensor() {
+        return new NavWalkApi.WalkPlayerSensor() {
             @Override public BlockPos feet(PlayerContext context) {
                 Player player = context.player();
                 Level level = context.gameLevel();

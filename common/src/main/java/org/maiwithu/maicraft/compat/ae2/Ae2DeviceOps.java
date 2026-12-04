@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.machine.Ae2MachineType;
 
 /**
- * AE2 各类设备的轻量化操作委托接缝：按设备种类编号（例如 ae2:charger、ae2:cable_bus、ae2:vibration_chamber）
+ * AE2 各类设备的轻量化操作委托接口：按设备种类编号（例如 ae2:charger、ae2:cable_bus、ae2:vibration_chamber）
  * 路由进 {@link Ae2MachineType}，让各子包独立提供本类设备的读数、投料、设置、安装与按面部件配置，
  * 避免把所有 AE2 设备分支都堆进同一个机器类型类里。
  */

@@ -35,7 +35,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 同一份降级回答罩住几条接缝：模组停用后，物品来源问价答不支持、随身背包答放不下、
+ * 同一份降级回答罩住几条接口：模组停用后，物品来源问价答不支持、随身背包答放不下、
  * 知识来源目录为空且状态写明原因、出行方式不报价也不认领、开跑的一段第一刻按不支持收场；
  * 这些回答都走 compat 包共用的 DegradedAnswer，模组装错版本不变成内部错误。
  */

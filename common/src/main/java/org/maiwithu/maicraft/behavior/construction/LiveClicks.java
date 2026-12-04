@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 出手的生产实现：放方块是对着被点方块朝那个方向的表面瞄准再右键（交互动作自己转头、核对命中、提交、逐刻确认）；
  * 倒桶与舀水是朝那一格使用手里的物品；开关门是右键那一格。被点的方块会开界面时整个动作里按着潜行。
  */
-public final class LiveClicks implements ConstructionSeams.Clicks {
+public final class LiveClicks implements ConstructionApi.Clicks {
 
     private final Interactions interactions;
     /** 按住潜行：没有角色输入（离线测试）时为 null，这时照常点、不潜行。 */
@@ -29,7 +29,7 @@ public final class LiveClicks implements ConstructionSeams.Clicks {
         this(interactions, inputs == null ? null : new LiveHoldsSneak(inputs, Objects.requireNonNull(context, "context")));
     }
 
-    /** 双端构造：直接接收按住潜行接缝，纯服务端模式无需经客户端输入驱动即可在施工点击时潜行。 */
+    /** 双端构造：直接接收按住潜行接口，纯服务端模式无需经客户端输入驱动即可在施工点击时潜行。 */
     public LiveClicks(Interactions interactions, HoldsSneak sneak) {
         this.interactions = Objects.requireNonNull(interactions, "interactions");
         this.sneak = sneak;

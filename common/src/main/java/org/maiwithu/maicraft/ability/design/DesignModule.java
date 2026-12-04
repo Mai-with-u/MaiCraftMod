@@ -97,7 +97,7 @@ public final class DesignModule implements AbilityModule {
      * @param preview    预览叠加；没接上传 {@link ShowsPreview#NONE}
      * @param schematics export 写到的目录
      * @param records    建筑档案、记过的地点、世界记忆、设施认法
-     * @param site       读现场的只读接缝
+     * @param site       读现场的只读接口
      */
     public DesignModule(DesignStore store, AnchorResolver anchors, ShowsPreview preview, Path schematics,
             BuildingRecords records, ReadsSiteCells site) {
@@ -319,7 +319,7 @@ public final class DesignModule implements AbilityModule {
                         new Question.Option("cancel", "不读了"))));
     }
 
-    // 读现场那份接缝当整栋比对的现场：加载着就给这一刻的方块。
+    // 读现场那份接口当整栋比对的现场：加载着就给这一刻的方块。
     private ReadsBlocks readsBlocks() {
         return new ReadsBlocks() {
             @Override public boolean loaded(BlockPos pos) {

@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 多个随身背包接缝的组合聚合：当同时装着多种随身容器联动（例如精妙背包与 AE2 便携存储元件）时，
+ * 多个随身背包接口的组合聚合：当同时装着多种随身容器联动（例如精妙背包与 AE2 便携存储元件）时，
  * 腾背包不再只看登记顺序里的第一只，而是把全部随身容器的空槽求和，存放时按登记顺序逐个尝试，
  * 直到有一只接手并成功存进，或全部都放不下再如实回报。
  */

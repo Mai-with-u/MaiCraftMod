@@ -34,7 +34,7 @@ public interface CollectsBlocks {
 
     /**
      * 把相邻的一批方块收进包：一格一格走到跟前挖掉，整批挖完再去捡掉出来的东西——像真人砍一棵树、挖一片矿，
-     * 不是挖一格捡一格。没有成批实现的接缝按一格一格收。
+     * 不是挖一格捡一格。没有成批实现的接口按一格一格收。
      *
      * @param cells 要收的格子，按先后
      */
@@ -45,7 +45,7 @@ public interface CollectsBlocks {
     /**
      * 同上，挖的时候用连锁挖：装了连锁挖的模组时，挖一格按住连锁键把和它连着的同种方块（整条矿脉、整根树干）一起挖掉，
      * 模组给出的那一批每一格 chainable 都同意才连锁；一起挖掉的格不用再走过去挖，掉落物整批挖完一起捡。
-     * 没有连锁实现的接缝照常一格一格收。
+     * 没有连锁实现的接口照常一格一格收。
      *
      * @param chainable 连锁挖到的这一格能不能挖：天然长的、会掉要的东西的、许可准挖的
      */
@@ -55,7 +55,7 @@ public interface CollectsBlocks {
 
     /**
      * 同上，并把跳过的格告诉调用方：走不到跟前、挖了半天挖不下来的那一格交给 givenUp，
-     * 采掘据此记一阵、先挑别处。没有跳过实现的接缝不报。
+     * 采掘据此记一阵、先挑别处。没有跳过实现的接口不报。
      *
      * @param givenUp 一格做不成、跳过它时收到那一格
      */
@@ -66,7 +66,7 @@ public interface CollectsBlocks {
 
     /**
      * 同上，并带上目标里点名的工具：写了就只用那一件，身上没有就直接失败，不换成别的；
-     * 不写时按每格代价自动挑。没有成批实现的接缝没有带工具的入口，按一格一格收、忽略点名。
+     * 不写时按每格代价自动挑。没有成批实现的接口没有带工具的入口，按一格一格收、忽略点名。
      *
      * @param digTool 目标里点名的工具；null 表示自动挑
      */
@@ -90,7 +90,7 @@ public interface CollectsBlocks {
      */
     default Optional<Action> collectBatch(List<BlockPos> cells, Permissions permissions, Predicate<BlockPos> chainable,
             Consumer<BlockPos> givenUp, DigTool digTool, TaskRecords records) {
-        // 只实现旧签名的接缝照旧成批收：丢下点名与记账口，不把一批拆成一格一格。
+        // 只实现旧签名的接口照旧成批收：丢下点名与记账口，不把一批拆成一格一格。
         return digTool == null
                 ? collectBatch(cells, permissions, chainable, givenUp)
                 : collectBatch(cells, permissions, chainable, givenUp, digTool);
@@ -99,7 +99,7 @@ public interface CollectsBlocks {
     /**
      * 收概率掉落的方块（砾石出燧石、树叶出树苗、草出种子）：和成批收一样一格一格走到跟前挖掉、整批挖完再捡，
      * 跳过的格交给 givenUp；挖的时候不拿剪刀和带精准采集的工具（拿了方块只掉它自己），有时运的优先，不连锁。
-     * 没有专门实现的接缝照常成批收。
+     * 没有专门实现的接口照常成批收。
      */
     default Optional<Action> collectForChanceDrops(List<BlockPos> cells, Permissions permissions,
             Consumer<BlockPos> givenUp) {
@@ -108,7 +108,7 @@ public interface CollectsBlocks {
 
     /**
      * 收概率掉落的方块，并带上目标里点名的工具：点名了就用那一件，不再另按概率掉落的挑法换工具。
-     * 没有专门实现的接缝照常成批收。
+     * 没有专门实现的接口照常成批收。
      */
     default Optional<Action> collectForChanceDrops(List<BlockPos> cells, Permissions permissions,
             Consumer<BlockPos> givenUp, DigTool digTool) {

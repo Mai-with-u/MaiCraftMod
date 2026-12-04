@@ -169,7 +169,7 @@ final class UseTaskTestDoubles {
         @Override public String describe() { return "替身动作"; }
     }
 
-        static final class FakeWorld implements UseSeams.ReadsWorld {
+        static final class FakeWorld implements UseApi.ReadsWorld {
         String dimension = OVERWORLD;
         final Map<BlockPos, String> blocks = new HashMap<>();
         final Set<BlockPos> replaceables = new HashSet<>();
@@ -238,8 +238,8 @@ final class UseTaskTestDoubles {
     }
 
     /** 按脚本一次次给出交互：生效、没生效、没能确认、瞄不准、一直等。 */
-        static final class FakeInteractions implements UseSeams.BuildsInteraction {
-        private final Deque<UseSeams.Built> script = new ArrayDeque<>();
+        static final class FakeInteractions implements UseApi.BuildsInteraction {
+        private final Deque<UseApi.Built> script = new ArrayDeque<>();
         int builds;
         ResolvedTarget lastTarget;
 
@@ -249,19 +249,19 @@ final class UseTaskTestDoubles {
 
         /** 一次放东西的生效：出手前手上拿着它，动作收场时世界出现放下的方块。 */
         void placed(String itemId, String scene, Runnable onWorldChanged) {
-            script(InteractionResult.applied(scene), onWorldChanged, new UseSeams.ReadsWorld.Held(itemId, 1));
+            script(InteractionResult.applied(scene), onWorldChanged, new UseApi.ReadsWorld.Held(itemId, 1));
         }
 
         /** 一次持流体桶直接右键目标方块本体倒流体的生效（effectCell 为目标格本身，手势为 POUR）。 */
         void scriptDirectPour(String bucketItemId, String scene, Runnable onEnd) {
             InteractionResult result = InteractionResult.applied(scene);
-            UseSeams.ReadsWorld.Held held = new UseSeams.ReadsWorld.Held(bucketItemId, 1);
+            UseApi.ReadsWorld.Held held = new UseApi.ReadsWorld.Held(bucketItemId, 1);
             InteractionResult[] settled = {null};
             Scripted action = new Scripted(2, ActionStatus.done(), () -> {
                 settled[0] = result;
                 onEnd.run();
             });
-            script.add(new UseSeams.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.POUR, held, 0, LEVER));
+            script.add(new UseApi.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.POUR, held, 0, LEVER));
         }
 
         // 动作结束时给出结论；没生效、没能确认的按交互动作的惯例报失败，结论照样读得到。
@@ -269,7 +269,7 @@ final class UseTaskTestDoubles {
             script(result, onEnd, null);
         }
 
-        private void script(InteractionResult result, Runnable onEnd, UseSeams.ReadsWorld.Held heldBefore) {
+        private void script(InteractionResult result, Runnable onEnd, UseApi.ReadsWorld.Held heldBefore) {
             ActionStatus end = result.verdict() == InteractionVerdict.APPLIED
                     ? ActionStatus.done() : ActionStatus.failed(Problem.of(Problem.Kind.STUCK, result.scene(), null));
             InteractionResult[] settled = {null};
@@ -277,36 +277,36 @@ final class UseTaskTestDoubles {
                 settled[0] = result;
                 onEnd.run();
             });
-            script.add(new UseSeams.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.EMPTY_HAND,
+            script.add(new UseApi.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.EMPTY_HAND,
                     heldBefore, 0, null));
         }
 
         /** 一次锄地被压在上面的草木挡着：要先打掉那一格。 */
         void clearAbove(BlockPos cell, String blockId) {
-            script.add(new UseSeams.Built.ClearAbove(cell, blockId));
+            script.add(new UseApi.Built.ClearAbove(cell, blockId));
         }
 
         void aimFails(Problem problem) {
-            script.add(new UseSeams.Built.Ready(new Scripted(1, ActionStatus.failed(problem), () -> { }),
+            script.add(new UseApi.Built.Ready(new Scripted(1, ActionStatus.failed(problem), () -> { }),
                     () -> null, ItemUseAim.Gesture.EMPTY_HAND, null, 0, null));
         }
 
         Scripted forever() {
             Scripted action = new Scripted(-1, ActionStatus.done(), () -> { });
-            script.add(new UseSeams.Built.Ready(action, () -> null, ItemUseAim.Gesture.EMPTY_HAND, null, 0, null));
+            script.add(new UseApi.Built.Ready(action, () -> null, ItemUseAim.Gesture.EMPTY_HAND, null, 0, null));
             return action;
         }
 
-        @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign) {
+        @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign) {
             builds++;
             lastTarget = target;
-            return script.isEmpty() ? new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.STUCK, "脚本用完了", null))
+            return script.isEmpty() ? new UseApi.Built.CannotAim(Problem.of(Problem.Kind.STUCK, "脚本用完了", null))
                     : script.poll();
         }
     }
 
     /** 打掉压着的草木的替身：记下打过哪几格；给了拒绝就不放行。 */
-        static final class FakeClears implements UseSeams.ClearsAbove {
+        static final class FakeClears implements UseApi.ClearsAbove {
         final List<BlockPos> cleared = new ArrayList<>();
         Problem refusal;
 
@@ -338,11 +338,11 @@ final class UseTaskTestDoubles {
     }
 
     /** 备手：按排好的打算依次回答，排完了就是已经拿好。 */
-        static final class FakeHand implements UseSeams.PreparesHand {
-        final Deque<UseSeams.HandPlan> plans = new ArrayDeque<>();
+        static final class FakeHand implements UseApi.PreparesHand {
+        final Deque<UseApi.HandPlan> plans = new ArrayDeque<>();
 
-        @Override public UseSeams.HandPlan hold(String item) {
-            return plans.isEmpty() ? new UseSeams.HandPlan.Ready() : plans.poll();
+        @Override public UseApi.HandPlan hold(String item) {
+            return plans.isEmpty() ? new UseApi.HandPlan.Ready() : plans.poll();
         }
     }
 
@@ -355,7 +355,7 @@ final class UseTaskTestDoubles {
         }
     }
 
-        static final class FakeRefusal implements UseSeams.ReadsGameRefusal {
+        static final class FakeRefusal implements UseApi.ReadsGameRefusal {
         String message;
         /** 聊天栏收到的服务端系统消息，按收到先后；记号就是条数。 */
         final List<String> chat = new ArrayList<>();
@@ -413,7 +413,7 @@ final class UseTaskTestDoubles {
     }
 
     /** 受保护的格子：拿着东西用算改动世界、空手不算；fenced 里的格子圈起来了或点名保护着。 */
-        static final class FakeOthers implements UseSeams.OthersThings {
+        static final class FakeOthers implements UseApi.OthersThings {
         final Set<BlockPos> fenced = new HashSet<>();
 
         @Override public boolean changesWorld(String heldItem, ResolvedTarget target) {
@@ -429,7 +429,7 @@ final class UseTaskTestDoubles {
         }
     }
 
-        static final class FakeTravel implements UseSeams.TravelsTo {
+        static final class FakeTravel implements UseApi.TravelsTo {
         Scripted walk;
 
         @Override public Optional<Action> toward(WorldPosition where, boolean heightKnown, Permissions permissions) {
@@ -438,15 +438,15 @@ final class UseTaskTestDoubles {
         }
     }
 
-        static final class FakeMenus implements UseSeams.LooksInMenus {
+        static final class FakeMenus implements UseApi.LooksInMenus {
         FakeLook look;
 
-        @Override public Optional<UseSeams.MenuLook> opened(int menuBefore) {
+        @Override public Optional<UseApi.MenuLook> opened(int menuBefore) {
             return Optional.ofNullable(look);
         }
     }
 
-        static final class FakeLook implements UseSeams.MenuLook {
+        static final class FakeLook implements UseApi.MenuLook {
         private final Map<String, Integer> contents;
         boolean unrecognized;
         boolean closed;

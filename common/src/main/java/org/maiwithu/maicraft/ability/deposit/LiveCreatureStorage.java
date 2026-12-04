@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 生物身上储物的生产实现：观察编号从场景换回游戏实体编号，从世界里读回此刻那一只；
  * 存放时走"点开生物身上的界面"，存完不记进世界记忆（生物会走，下次不一定在那儿）。
  */
-final class LiveCreatureStorage implements DepositSeams.CreatureStorage {
+final class LiveCreatureStorage implements DepositApi.CreatureStorage {
 
     private final Supplier<Scene> scene;
     private final Supplier<PlayerContext> contexts;

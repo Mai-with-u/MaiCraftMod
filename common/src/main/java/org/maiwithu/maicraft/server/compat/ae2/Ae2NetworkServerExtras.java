@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * AE2 服务端只读操作 ae2.network 的扩展详情接缝与 JSON 写出工具：
+ * AE2 服务端只读操作 ae2.network 的扩展详情接口与 JSON 写出工具：
  * 在既有网络基础摘要（控制器、频道、能量、存储总量、合成 CPU 数量）之上，向后兼容地补充
  * 电网输入/消耗与按设备分组的耗电统计（{@code power_injection}、{@code power_usage}、
  * {@code channel_power}、{@code machines[]}）、各台合成 CPU 的详细状态与在途/待产物料明细

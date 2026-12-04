@@ -20,12 +20,12 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 施工引擎的执行接缝：任务只经这些窄接口读工地、拿动作、记账，游戏对象全留在生产实现里，
+ * 施工引擎的执行接口：任务只经这些窄接口读工地、拿动作、记账，游戏对象全留在生产实现里，
  * 任务因此能用替身离线测试。
  */
-public final class ConstructionSeams {
+public final class ConstructionApi {
 
-    private ConstructionSeams() {}
+    private ConstructionApi() {}
 
     /** 工地读数：这一刻的世界与角色，不猜没加载的格。 */
     public interface ReadsSite extends ReadsBlocks {

@@ -6,7 +6,7 @@ import java.util.Optional;
 import net.minecraft.client.player.LocalPlayer;
 
 /**
- * 喷气背包的读写接缝：身上的喷气背包此刻什么样（穿着还是在背包里、开没开、悬停没有、气还能飞多久、飞多快），
+ * 喷气背包的读写接口：身上的喷气背包此刻什么样（穿着还是在背包里、开没开、悬停没有、气还能飞多久、飞多快），
  * 以及玩家能做的一件原生操作——按一下开关键（和玩家按 G、H 一样）。只翻译，不判断。
  */
 public interface JetpackControls {

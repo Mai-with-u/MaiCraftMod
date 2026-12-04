@@ -53,15 +53,15 @@ public final class InWorldBlockTransform implements Action {
         Optional<Action> apply(BlockPos cell, WantedItem held, String resultBlockId, boolean breaksIntoAir);
     }
 
-    /** 原地摆块改造所需的现场接缝：放一格、看那一格现在是什么、持物右键改造、挖回一格、捡掉落物、保护判断。 */
-    public record Seams(PlacesBlockBeside placer, ReadsBlockTypes blockTypes, AppliesToBlock applier,
+    /** 原地摆块改造所需的现场接口：放一格、看那一格现在是什么、持物右键改造、挖回一格、捡掉落物、保护判断。 */
+    public record Api(PlacesBlockBeside placer, ReadsBlockTypes blockTypes, AppliesToBlock applier,
                         CollectsBlocks collects, PicksUpDrops drops, Protection protection) {
-        public Seams(PlacesBlockBeside placer, ReadsBlockTypes blockTypes, AppliesToBlock applier,
+        public Api(PlacesBlockBeside placer, ReadsBlockTypes blockTypes, AppliesToBlock applier,
                      CollectsBlocks collects, PicksUpDrops drops) {
             this(placer, blockTypes, applier, collects, drops, null);
         }
 
-        public Seams {
+        public Api {
             Objects.requireNonNull(placer, "placer");
             Objects.requireNonNull(blockTypes, "blockTypes");
             Objects.requireNonNull(applier, "applier");
@@ -78,7 +78,7 @@ public final class InWorldBlockTransform implements Action {
     private final int rounds;
     private final Permissions permissions;
     private final TaskRecords records;
-    private final Seams seams;
+    private final Api api;
 
     private Stage stage = Stage.PLACE_BASE;
     private int completed;
@@ -88,7 +88,7 @@ public final class InWorldBlockTransform implements Action {
     private Problem failure;
 
     public InWorldBlockTransform(String baseBlockId, WantedItem heldItem, String resultId, boolean breaksIntoAir,
-            int rounds, Permissions permissions, TaskRecords records, Seams seams) {
+            int rounds, Permissions permissions, TaskRecords records, Api api) {
         if (rounds < 1) throw new IllegalArgumentException("至少要做一轮：" + rounds);
         this.baseBlockId = Objects.requireNonNull(baseBlockId, "baseBlockId");
         this.heldItem = Objects.requireNonNull(heldItem, "heldItem");
@@ -97,7 +97,7 @@ public final class InWorldBlockTransform implements Action {
         this.rounds = rounds;
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.records = records;
-        this.seams = Objects.requireNonNull(seams, "seams");
+        this.api = Objects.requireNonNull(api, "api");
     }
 
     /**
@@ -200,7 +200,7 @@ public final class InWorldBlockTransform implements Action {
     private ActionStatus tickPlace(TickContext context) {
         if (active == null) {
             placedCell = null;
-            Optional<Action> place = seams.placer().placeBeside(baseBlockId, pos -> placedCell = pos.immutable());
+            Optional<Action> place = api.placer().placeBeside(baseBlockId, pos -> placedCell = pos.immutable());
             if (place.isEmpty()) {
                 return settleOrFail(Problem.of(Problem.Kind.UNREACHABLE, "放不下临时方块 " + baseBlockId, null));
             }
@@ -214,12 +214,12 @@ public final class InWorldBlockTransform implements Action {
         if (placedCell == null) {
             return settleOrFail(Problem.of(Problem.Kind.UNREACHABLE, "没拿到临时方块的落点", null));
         }
-        // 底线保护：即便放置接缝未过滤，也不对属于建筑或机器结构保护区的格动手改造与挖回。
-        if (seams.protection() != null) {
+        // 底线保护：即便放置接口未过滤，也不对属于建筑或机器结构保护区的格动手改造与挖回。
+        if (api.protection() != null) {
             String dimension = context.player() == null || context.player().gameLevel() == null
                     ? null : context.player().gameLevel().dimension().location().toString();
             WorldPosition spot = new WorldPosition(placedCell.getX(), placedCell.getY(), placedCell.getZ(), dimension);
-            StructureProtection guarded = seams.protection().structureBlockAt(spot);
+            StructureProtection guarded = api.protection().structureBlockAt(spot);
             if (guarded.protects()) {
                 BlockPos skipped = placedCell;
                 placedCell = null;
@@ -228,7 +228,7 @@ public final class InWorldBlockTransform implements Action {
                         "换到建筑与机器外部空地再试"));
             }
         }
-        if (breaksIntoAir && seams.drops() != null) dropsBefore = seams.drops().nearby();
+        if (breaksIntoAir && api.drops() != null) dropsBefore = api.drops().nearby();
         stage = Stage.APPLY_HELD;
         return ActionStatus.progressed();
     }
@@ -236,7 +236,7 @@ public final class InWorldBlockTransform implements Action {
     // 换上手持物对着刚放下的那一格右键；若没改成，转去把刚放下的基底挖回包里，不留木桩。
     private ActionStatus tickApply(TickContext context) {
         if (active == null) {
-            Optional<Action> apply = seams.applier().apply(placedCell, heldItem, resultId, breaksIntoAir);
+            Optional<Action> apply = api.applier().apply(placedCell, heldItem, resultId, breaksIntoAir);
             if (apply.isEmpty()) {
                 failure = Problem.of(Problem.Kind.UNREACHABLE, "没法对着 " + placedCell.toShortString() + " 右键改造", null);
                 stage = Stage.CLEANUP_LEFTOVER;
@@ -261,14 +261,14 @@ public final class InWorldBlockTransform implements Action {
     private ActionStatus tickCollect(TickContext context) {
         if (active == null) {
             if (breaksIntoAir) {
-                active = seams.drops() == null ? null : seams.drops().pickUpNewSince(dropsBefore);
+                active = api.drops() == null ? null : api.drops().pickUpNewSince(dropsBefore);
                 if (active == null) return finishOneRound();
             } else {
-                Optional<Action> collect = seams.collects().collect(placedCell, permissions);
+                Optional<Action> collect = api.collects().collect(placedCell, permissions);
                 if (collect.isEmpty()) {
                     recordLeftBlock(resultId, "改造好了但没能收回，留在 " + placedCell.toShortString());
                     placedCell = null;
-                    return settleOrFail(Problem.of(Problem.Kind.UNREACHABLE, "收回改造好的方块接缝未接上", null));
+                    return settleOrFail(Problem.of(Problem.Kind.UNREACHABLE, "收回改造好的方块接口未接上", null));
                 }
                 active = collect.get();
             }
@@ -295,13 +295,13 @@ public final class InWorldBlockTransform implements Action {
     // 改造失败后的现场清理：核对那一格仍是刚放下的基底方块就顺手挖回包里，不挖别人的方块。
     private ActionStatus tickCleanup(TickContext context) {
         if (active == null) {
-            Optional<String> currentBlock = seams.blockTypes().blockTypeAt(
+            Optional<String> currentBlock = api.blockTypes().blockTypeAt(
                     new WorldPosition(placedCell.getX(), placedCell.getY(), placedCell.getZ(), null));
             if (currentBlock.isEmpty() || !currentBlock.get().equals(baseBlockId)) {
                 placedCell = null;
                 return settleOrFail(failure);
             }
-            Optional<Action> reclaim = seams.collects().collect(placedCell, permissions);
+            Optional<Action> reclaim = api.collects().collect(placedCell, permissions);
             if (reclaim.isEmpty()) {
                 recordLeftBlock(baseBlockId, "改造没成且收回入口未接上，留在 " + placedCell.toShortString());
                 placedCell = null;
@@ -348,7 +348,7 @@ public final class InWorldBlockTransform implements Action {
             active = null;
         }
         if (placedCell != null) {
-            Optional<String> left = seams.blockTypes().blockTypeAt(
+            Optional<String> left = api.blockTypes().blockTypeAt(
                     new WorldPosition(placedCell.getX(), placedCell.getY(), placedCell.getZ(), null));
             left.ifPresent(blockId -> recordLeftBlock(blockId,
                     "任务收尾时临时放下的方块还在 " + placedCell.toShortString()));

@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 读机械动力（Create）动力方块的模组读写接缝：一格动力方块此刻转多快、在哪张应力网上、过载没有，
+ * 读机械动力（Create）动力方块的模组读写接口：一格动力方块此刻转多快、在哪张应力网上、过载没有，
  * 这张网的应力容量与当前应力，以及方块哪几面接轴、每转吃多少应力。
  *
  * <p>Create 在双端方块实体上都维护应力网的容量、当前应力与成员数。

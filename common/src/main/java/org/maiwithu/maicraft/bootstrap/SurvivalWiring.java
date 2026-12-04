@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 生存需求与进世界才建好的能力之间的晚接：睡觉能力、拿东西的引擎在进世界时才按清单建，而夜晚、饥饿这些生存需求
- * 在客户端启动时就登记进控制循环。这里先接住接缝，能力建好之后接上真实现；
+ * 在客户端启动时就登记进控制循环。这里先接住接口，能力建好之后接上真实现；
  * 没接上时（还没进世界）按"弄不到床""弄不了吃的"对待，夜里照旧按处境接着干活。
  */
 final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, NightfallNeed.NightRestMoves,

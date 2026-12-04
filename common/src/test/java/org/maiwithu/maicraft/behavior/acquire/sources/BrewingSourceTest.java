@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 酿造台这条路：只酿点名了种类的药水，水瓶指去装；记得的酿造台走过去用，没有就报身边摆一个（没许可、没接缝如实说）；
+ * 酿造台这条路：只酿点名了种类的药水，水瓶指去装；记得的酿造台走过去用，没有就报身边摆一个（没许可、没接口如实说）；
  * 开第一炉前只备第一组的瓶子和第一步的材料；点开发现放着别人东西的那台，下回问价先不算它。
  */
 class BrewingSourceTest {
@@ -151,7 +151,7 @@ class BrewingSourceTest {
     }
 
     @Test
-    void 没记得酿造台_有许可就报身边摆一个_没许可没接缝如实说() {
+    void 没记得酿造台_有许可就报身边摆一个_没许可没接口如实说() {
         assertInstanceOf(SourceQuote.Offer.class, source(memory()).quote(wanted(FIRE, 1), CONTEXT));
 
         Permissions noBlocks = Permissions.DEFAULT.mergedWith(Permissions.BlockChanges.NONE, null, null, null, null, null);

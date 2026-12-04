@@ -568,7 +568,7 @@ class ApproachTest {
         assertEquals(ActionStatus.progressed(), approach.tick(new StubTick(1)));
         assertEquals(ActionStatus.progressed(), approach.tick(new StubTick(2)));
         assertEquals(ActionStatus.done(), approach.tick(new StubTick(3)));
-        assertEquals(1, moves.begun.size(), "直走接缝给空，这一站位照旧交给寻路");
+        assertEquals(1, moves.begun.size(), "直走接口给空，这一站位照旧交给寻路");
         assertEquals(0, strolls.begun.size(), "没有发起直走");
     }
 

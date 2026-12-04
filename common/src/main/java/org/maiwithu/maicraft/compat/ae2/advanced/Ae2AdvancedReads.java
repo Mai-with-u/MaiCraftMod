@@ -10,7 +10,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * AE2 量子环与空间存储的客户端读写接缝：只读客户端已同步的方块实体字段、打开菜单时的同步数值
+ * AE2 量子环与空间存储的客户端读写接口：只读客户端已同步的方块实体字段、打开菜单时的同步数值
  * 及物品组件（奇点频率与空间元件绑定尺寸）。直接调 AE2 公开类的实现放在 NeoForge 模块，测试用替身。
  */
 public interface Ae2AdvancedReads {

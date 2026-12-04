@@ -157,8 +157,8 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
 /**
  * 能力清单：启动时按这份明确的清单创建并登记能力，新增能力在清单里加一行，不做类路径扫描。
  *
- * <p>各模块的构造依赖都从这份清单的入参里来；还没有实现方的接缝先留空
- * （传 null 或 Optional.empty()），能力自己按接缝缺失如实失败，接上后在清单里补一行。
+ * <p>各模块的构造依赖都从这份清单的入参里来；还没有实现方的接口先留空
+ * （传 null 或 Optional.empty()），能力自己按接口缺失如实失败，接上后在清单里补一行。
  */
 public final class AbilityCatalog {
 
@@ -167,14 +167,14 @@ public final class AbilityCatalog {
     /**
      * 一份清单需要的全部依赖：进世界时创建，原样递进各模块。按领域用途分成几组——
      * 当刻角色读端、物品事实读端、世界与观察读端、战斗感观、动手部件、走到与出行、
-     * 许可与保护、对外通道、存放位置，外加几样只属于一件事的接缝；
+     * 许可与保护、对外通道、存放位置，外加几样只属于一件事的接口；
      * 加一个读端就是往所在组加一个字段，再在进世界的那一处传进那个组。
      */
     public record Deps(
             CharacterReads character,
             ItemReads items,
             WorldReads world,
-            /** 战斗感观：角色周围的敌对威胁、伤害证据与自己的战斗资质，一次取齐的只读接缝。 */
+            /** 战斗感观：角色周围的敌对威胁、伤害证据与自己的战斗资质，一次取齐的只读接口。 */
             CombatSenses senses,
             Hands hands,
             Travel travel,
@@ -362,7 +362,7 @@ public final class AbilityCatalog {
                 deps.world().memory(), deps.guards().othersNotice());
         // 腾地方：合并散堆、存进容器、存网络三条路都接上了，存进容器用的是存东西能力同一份现场部件；
         // 腾背包不替玩家往地上扔东西，丢弃只有丢弃能力（drop）走。装备与拿东西在背包要满时先按它腾。
-        // 随身背包的接缝留给随身背包的联动模组。身上带着连着网络的无线终端（AE2）时先存进网络：联动模组登记的第一个网络存储。
+        // 随身背包的接口留给随身背包的联动模组。身上带着连着网络的无线终端（AE2）时先存进网络：联动模组登记的第一个网络存储。
         List<NetworkStorage> networks = deps.compat().networkStorages(playerServices);
         List<CarriedBackpack> carriedBackpacks = deps.compat().carriedBackpacks(playerServices);
         // 腾背包时要留的东西（预留的、正要用的）留够件数不挪；随身背包合并全部已登记的随身容器，按顺序尝试存放。
@@ -669,7 +669,7 @@ public final class AbilityCatalog {
     }
 
     /** 聊天能力的一份：命令的完成依据（提交后聊天栏冒出的反馈行）与聊天回显同出一个聊天栏日志。
-     *  包私有是给总装测试的接缝：测试从这里取组装好的能力，钉住实例配置接进了逐字打字开关。 */
+     *  包私有是给总装测试的接口：测试从这里取组装好的能力，钉住实例配置接进了逐字打字开关。 */
     static ChatAbility chatModule(Deps deps) {
         return chatModule(deps, FindsListener.NONE);
     }

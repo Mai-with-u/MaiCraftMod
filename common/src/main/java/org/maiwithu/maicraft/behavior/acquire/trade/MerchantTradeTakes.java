@@ -120,7 +120,7 @@ public final class MerchantTradeTakes implements TradesWithMerchants {
         /** 缺的付款：界面关上后按它去凑。 */
         private TradeOffers.PaymentGap fetchingFor;
         private Action fetching;
-        /** 点出去了却没能确认结果的交互，一句一笔，经交回接缝交给引擎。 */
+        /** 点出去了却没能确认结果的交互，一句一笔，经交回接口交给引擎。 */
         private final List<String> unconfirmed = new ArrayList<>();
         /** 每个村民身上卡住的原因：都试完后汇总成失败说明。 */
         private final List<String> deadEnds = new ArrayList<>();

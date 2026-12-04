@@ -109,7 +109,7 @@ class UseTaskTest {
         for (String furnace : List.of("minecraft:furnace", "minecraft:smoker", "minecraft:blast_furnace")) {
             Rig rig = new Rig();
             rig.world.blocks.put(LEVER, furnace);
-            rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:raw_iron", 8);
+            rig.world.held = new UseApi.ReadsWorld.Held("minecraft:raw_iron", 8);
             // 非潜行右键原版炉只打开空界面，主手物品件数未减少。
             rig.interactions.outcome(InteractionResult.applied("打开了界面"), () -> { });
             rig.menus.look = new FakeLook(Map.of());
@@ -138,7 +138,7 @@ class UseTaskTest {
         // 潜行持漏斗贴在原版熔炉侧面放置：属于潜行贴方块而不是企图右键投料，照常放行。
         Rig sneakPlace = new Rig();
         sneakPlace.world.blocks.put(LEVER, "minecraft:furnace");
-        sneakPlace.world.held = new UseSeams.ReadsWorld.Held("minecraft:hopper", 1);
+        sneakPlace.world.held = new UseApi.ReadsWorld.Held("minecraft:hopper", 1);
         sneakPlace.interactions.placed("minecraft:hopper", "放下了漏斗", () -> sneakPlace.world.held = null);
         UseInput sneakHopper = new UseInput(position(LEVER), "minecraft:hopper", null, null, 1, 32,
                 List.of(), Permissions.DEFAULT, Direction.EAST, 0, true);
@@ -153,9 +153,9 @@ class UseTaskTest {
         Rig crafter = new Rig();
         crafter.world.blocks.put(LEVER, "create:mechanical_crafter");
         crafter.world.preferredFaces.put(LEVER, Direction.SOUTH);
-        crafter.world.held = new UseSeams.ReadsWorld.Held("minecraft:iron_ingot", 4);
+        crafter.world.held = new UseApi.ReadsWorld.Held("minecraft:iron_ingot", 4);
         crafter.interactions.placed("minecraft:iron_ingot", "放进合成器",
-                () -> crafter.world.held = new UseSeams.ReadsWorld.Held("minecraft:iron_ingot", 3));
+                () -> crafter.world.held = new UseApi.ReadsWorld.Held("minecraft:iron_ingot", 3));
 
         TaskResult frontHit = crafter.run(crafter.input(position(LEVER), "minecraft:iron_ingot", null, null, 1));
         assertEquals(TaskResult.Status.DONE, frontHit.status(), frontHit.summary());
@@ -188,7 +188,7 @@ class UseTaskTest {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:grass_block");
         rig.world.blocks.put(LEVER.above(), "minecraft:white_bed");
-        var ready = readyHolding(new UseSeams.ReadsWorld.Held("minecraft:white_bed", 1));
+        var ready = readyHolding(new UseApi.ReadsWorld.Held("minecraft:white_bed", 1));
         var placed = PlacedFacility.judge(rig.world, ready,
                 ResolvedTarget.block(LEVER, "minecraft:grass_block", "草地"), rig.facilities);
         assertEquals(LEVER.above(), placed.orElseThrow().cell());
@@ -198,7 +198,7 @@ class UseTaskTest {
     void 判断_放进可替换的目标格就落在目标格本身() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:white_bed");
-        var ready = readyHolding(new UseSeams.ReadsWorld.Held("minecraft:white_bed", 1));
+        var ready = readyHolding(new UseApi.ReadsWorld.Held("minecraft:white_bed", 1));
         var placed = PlacedFacility.judge(rig.world, ready,
                 ResolvedTarget.block(LEVER, "minecraft:short_grass", "草"), rig.facilities);
         assertEquals(LEVER, placed.orElseThrow().cell());
@@ -208,7 +208,7 @@ class UseTaskTest {
     void 判断_现场找不到放下的方块就不记() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:grass_block");
-        var ready = readyHolding(new UseSeams.ReadsWorld.Held("minecraft:white_bed", 1));
+        var ready = readyHolding(new UseApi.ReadsWorld.Held("minecraft:white_bed", 1));
         assertTrue(PlacedFacility.judge(rig.world, ready,
                 ResolvedTarget.block(LEVER, "minecraft:grass_block", "草地"), rig.facilities).isEmpty());
     }
@@ -218,14 +218,14 @@ class UseTaskTest {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:grass_block");
         rig.world.blocks.put(LEVER.above(), "minecraft:dirt");
-        var ready = readyHolding(new UseSeams.ReadsWorld.Held("minecraft:bone_meal", 1));
+        var ready = readyHolding(new UseApi.ReadsWorld.Held("minecraft:bone_meal", 1));
         assertTrue(PlacedFacility.judge(rig.world, ready,
                 ResolvedTarget.block(LEVER, "minecraft:grass_block", "草地"), rig.facilities).isEmpty());
     }
 
     /** 只带出手前那只手的交互结论，给判断与放置测试用。 */
-    private static UseSeams.Built.Ready readyHolding(UseSeams.ReadsWorld.Held heldBefore) {
-        return new UseSeams.Built.Ready(
+    private static UseApi.Built.Ready readyHolding(UseApi.ReadsWorld.Held heldBefore) {
+        return new UseApi.Built.Ready(
                 new Scripted(1, ActionStatus.done(), () -> { }), () -> null, ItemUseAim.Gesture.EMPTY_HAND,
                 heldBefore, 0, null);
     }
@@ -304,7 +304,7 @@ class UseTaskTest {
         // 潜行右键自己的狼让它坐下：出手的那个动作交给按住潜行包一层，靠近时不潜行。
         Rig rig = new Rig();
         rig.seen.put("e1", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:wolf", 7));
-        rig.world.entities.put(7, new UseSeams.ReadsWorld.SeenEntity("minecraft:wolf", new BlockPos(2, 64, 2), true));
+        rig.world.entities.put(7, new UseApi.ReadsWorld.SeenEntity("minecraft:wolf", new BlockPos(2, 64, 2), true));
         rig.interactions.applied("狼坐下了");
         TaskResult result = rig.run(new UseInput(new Target.Seen("e1"), null, null, null, 1, 32,
                 List.of(), Permissions.DEFAULT, null, 0, true));
@@ -376,7 +376,7 @@ class UseTaskTest {
     void 观察编号指的实体类型对不上_按目标没了() {
         Rig rig = new Rig();
         rig.seen.put("e1", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:sheep", 7));
-        rig.world.entities.put(7, new UseSeams.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
+        rig.world.entities.put(7, new UseApi.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
         TaskResult result = rig.run(rig.input(new Target.Seen("e1"), null, null, "minecraft:cow", 1));
         assertProblem(result, Problem.Kind.TARGET_GONE);
         assertTrue(result.problem().message().contains("现在是 minecraft:sheep"));
@@ -386,7 +386,7 @@ class UseTaskTest {
     void 掉落物准星选不中_如实说用不了() {
         Rig rig = new Rig();
         rig.seen.put("e3", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:item", 5));
-        rig.world.entities.put(5, new UseSeams.ReadsWorld.SeenEntity("minecraft:item", new BlockPos(2, 64, 2), false));
+        rig.world.entities.put(5, new UseApi.ReadsWorld.SeenEntity("minecraft:item", new BlockPos(2, 64, 2), false));
         TaskResult result = rig.run(rig.input(new Target.Seen("e3"), null, null, null, 1));
         assertProblem(result, Problem.Kind.UNSUPPORTED);
         assertTrue(result.problem().suggestion().contains("gather"));
@@ -404,7 +404,7 @@ class UseTaskTest {
     void 已经骑在马上_直接完成() {
         Rig rig = new Rig();
         rig.seen.put("e2", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:horse", 9));
-        rig.world.entities.put(9, new UseSeams.ReadsWorld.SeenEntity("minecraft:horse", new BlockPos(2, 64, 2), true));
+        rig.world.entities.put(9, new UseApi.ReadsWorld.SeenEntity("minecraft:horse", new BlockPos(2, 64, 2), true));
         rig.world.ridingId = 9;
         TaskResult result = rig.run(rig.input(new Target.Seen("e2"), null, null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status());
@@ -435,7 +435,7 @@ class UseTaskTest {
     void 身上没有_先去拿一件再用() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:dirt");
-        rig.hand.plans.add(new UseSeams.HandPlan.NotCarried());
+        rig.hand.plans.add(new UseApi.HandPlan.NotCarried());
         rig.interactions.applied("耕成了耕地");
         TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:wooden_hoe", null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status());
@@ -551,9 +551,9 @@ class UseTaskTest {
         Rig rig = new Rig();
         BlockPos source = new BlockPos(3, 64, 3);
         rig.world.blocks.put(LEVER, "minecraft:water");
-        rig.world.fluids.put(LEVER, UseSeams.ReadsWorld.Fluid.FLOWING);
+        rig.world.fluids.put(LEVER, UseApi.ReadsWorld.Fluid.FLOWING);
         rig.world.sources.put(LEVER, source);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:bucket", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
         rig.interactions.applied("舀满了");
         TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:bucket", null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status());
@@ -580,7 +580,7 @@ class UseTaskTest {
         // 从机械手上拿东西要空手，快捷栏和背包都满：先腾一格，再回头腾空手，照常出手。
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:lever");
-        rig.hand.plans.add(new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.INVENTORY_FULL, "腾不出空手")));
+        rig.hand.plans.add(new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.INVENTORY_FULL, "腾不出空手")));
         rig.space = new InventorySpace(ItemsToKeep.NOTHING, new BackpackView() {
             @Override public List<BackpackStack> stacks() { return List.of(); }
             @Override public int usedSlots() { return 35; }
@@ -687,7 +687,7 @@ class UseTaskTest {
         Rig skilletRig = new Rig();
         skilletRig.world.blocks.put(LEVER, "farmersdelight:skillet");
         skilletRig.world.blockEntities.add(LEVER);
-        skilletRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:chicken", 1);
+        skilletRig.world.held = new UseApi.ReadsWorld.Held("minecraft:chicken", 1);
         skilletRig.interactions.placed("minecraft:chicken", "放上了东西",
                 () -> skilletRig.world.held = null);
         TaskResult placedResult = skilletRig.run(skilletRig.input(position(LEVER), "minecraft:chicken", null, null, 1));
@@ -700,7 +700,7 @@ class UseTaskTest {
         Rig potRig = new Rig();
         potRig.world.blocks.put(LEVER, "farmersdelight:cooking_pot");
         potRig.world.blockEntities.add(LEVER);
-        potRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:chicken", 1);
+        potRig.world.held = new UseApi.ReadsWorld.Held("minecraft:chicken", 1);
         potRig.interactions.placed("minecraft:chicken", "点开了界面", () -> { });
         FakeLook unknownLook = new FakeLook(null);
         unknownLook.unrecognized = true;
@@ -724,7 +724,7 @@ class UseTaskTest {
     @Test
     void 手持物品点开不在支持布局里的界面_关窗并按不支持失败_不静默报完成() {
         Rig rig = new Rig();
-        rig.world.held = new UseSeams.ReadsWorld.Held("sophisticatedbackpacks:diamond_backpack", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("sophisticatedbackpacks:diamond_backpack", 1);
         rig.interactions.outcome(InteractionResult.applied("打开了随身界面"), () -> { });
         FakeLook unknownLook = new FakeLook(null);
         unknownLook.unrecognized = true;
@@ -754,7 +754,7 @@ class UseTaskTest {
     void 写告示牌_字写上去才算做成一次() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:oak_sign");
-        rig.world.signs.put(LEVER, UseSeams.ReadsWorld.Sign.WRITABLE);
+        rig.world.signs.put(LEVER, UseApi.ReadsWorld.Sign.WRITABLE);
         rig.interactions.applied("编辑界面开了");
         TaskResult result = rig.run(new UseInput(position(LEVER), null, null, null, 1, 32,
                 List.of("你好", "世界"), Permissions.DEFAULT));
@@ -769,7 +769,7 @@ class UseTaskTest {
         // 不写字的普通用法不带这个约束，站位不受正背限制。
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:oak_sign");
-        rig.world.signs.put(LEVER, UseSeams.ReadsWorld.Sign.WRITABLE);
+        rig.world.signs.put(LEVER, UseApi.ReadsWorld.Sign.WRITABLE);
         rig.world.signFronts.put(LEVER, 90.0);
         rig.interactions.applied("编辑界面开了");
         TaskResult result = rig.run(new UseInput(position(LEVER), null, null, null, 1, 32,
@@ -788,7 +788,7 @@ class UseTaskTest {
     void 上过蜡的告示牌_不点按游戏拒绝() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:oak_sign");
-        rig.world.signs.put(LEVER, UseSeams.ReadsWorld.Sign.WAXED);
+        rig.world.signs.put(LEVER, UseApi.ReadsWorld.Sign.WAXED);
         TaskResult result = rig.run(new UseInput(position(LEVER), null, null, null, 1, 32,
                 List.of("你好"), Permissions.DEFAULT));
         assertProblem(result, Problem.Kind.REFUSED_BY_GAME);
@@ -799,7 +799,7 @@ class UseTaskTest {
     void 只捡这一下新掉出来的东西() {
         Rig rig = new Rig();
         rig.seen.put("e4", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:sheep", 11));
-        rig.world.entities.put(11, new UseSeams.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
+        rig.world.entities.put(11, new UseApi.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
         rig.drops.before = Set.of(1);
         rig.interactions.applied("剪下了羊毛");
         TaskResult result = rig.run(rig.input(new Target.Seen("e4"), "minecraft:shears", null, null, 1));
@@ -888,7 +888,7 @@ class UseTaskTest {
 
         Rig entityRig = new Rig();
         entityRig.seen.put("e4", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:sheep", 11));
-        entityRig.world.entities.put(11, new UseSeams.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
+        entityRig.world.entities.put(11, new UseApi.ReadsWorld.SeenEntity("minecraft:sheep", new BlockPos(2, 64, 2), true));
         entityRig.interactions.applied("剪下了羊毛");
         TaskResult onEntity = entityRig.run(entityRig.input(new Target.Seen("e4"), "minecraft:shears", null, null, 1));
         assertEquals("entity", ((UseDetails) onEntity.details()).usedOn());
@@ -1016,10 +1016,10 @@ class UseTaskTest {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "create:basin");
         rig.world.blockEntities.add(LEVER);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:water_bucket", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:water_bucket", 1);
         rig.world.backpackCounts.put("minecraft:water_bucket", 1);
         rig.interactions.scriptDirectPour("minecraft:water_bucket", "工作盆接收了水", () -> {
-            rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:bucket", 1);
+            rig.world.held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
             rig.world.backpackCounts.clear();
             rig.world.backpackCounts.put("minecraft:bucket", 1);
         });
@@ -1067,7 +1067,7 @@ class UseTaskTest {
         rig.world.blocks.put(crafter, "create:mechanical_crafter");
         rig.world.blockEntities.add(crafter);
         rig.world.preferredFaces.put(crafter, Direction.NORTH);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:oak_planks", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:oak_planks", 1);
         // 显式指定南面（背面）：不覆盖调用方指定的面；交互后手里用完这 1 块、南面空气格长出橡木木板。
         rig.interactions.placed("minecraft:oak_planks", "放下了方块", () -> {
             rig.world.held = null;
@@ -1100,7 +1100,7 @@ class UseTaskTest {
         rig.world.blocks.put(crafter, "create:mechanical_crafter");
         rig.world.blockEntities.add(crafter);
         rig.world.preferredFaces.put(crafter, Direction.NORTH);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:oak_planks", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:oak_planks", 1);
         rig.interactions.placed("minecraft:oak_planks", "放下了方块", () -> {
             rig.world.held = null;
             rig.world.blocks.put(southNeighbor, "minecraft:oak_planks");
@@ -1122,7 +1122,7 @@ class UseTaskTest {
         BlockPos southNeighbor = crafter.relative(Direction.SOUTH);
         rig.world.blocks.put(crafter, "create:mechanical_crafter");
         rig.world.blockEntities.add(crafter);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 1);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:cobblestone", 1);
         rig.interactions.placed("minecraft:cobblestone", "放下了方块", () -> {
             rig.world.held = null;
             rig.world.blocks.put(southNeighbor, "minecraft:cobblestone");
@@ -1180,7 +1180,7 @@ class UseTaskTest {
         // 1. 合法骑乘（keep_trying=10, count=1）：点中马匹后骑上并伴随 2 格位置变化，应正常 DONE 并记录骑乘变化。
         Rig mountRig = new Rig();
         mountRig.seen.put("e1", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:horse", 7));
-        mountRig.world.entities.put(7, new UseSeams.ReadsWorld.SeenEntity("minecraft:horse", new BlockPos(2, 64, 2), true));
+        mountRig.world.entities.put(7, new UseApi.ReadsWorld.SeenEntity("minecraft:horse", new BlockPos(2, 64, 2), true));
         mountRig.world.position = new Vec3(0.5, 64.0, 0.5);
         mountRig.interactions.outcome(InteractionResult.applied("骑上了马"), () -> {
             mountRig.world.ridingId = 7;

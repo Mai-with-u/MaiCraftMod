@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 施工是许可检查点的第一个真正使用方，蓝图声明范围内的格默认按许可档位与保护判断逐格放行。
  * 归属（谁放的）不参与：谁的方块都能按图改，动过的回报写明是谁放的。
  */
-public final class PermissionGuards implements ConstructionSeams.Guards {
+public final class PermissionGuards implements ConstructionApi.Guards {
 
     private final Supplier<PermissionCheck> checks;
     private final Permissions permissions;

@@ -133,7 +133,7 @@ public final class LowValueTerrainBlocks {
     }
 
     /**
-     * 按方块注册 ID 与只读标签接缝判断（不触碰全局方块注册表，适合离线单测与纯标签环境）：
+     * 按方块注册 ID 与只读标签接口判断（不触碰全局方块注册表，适合离线单测与纯标签环境）：
      * 命中高价值标签一律返回假；命中低价值地形标签或原版散装地形 ID 返回真。
      */
     public static boolean isLowValueTerrain(String blockId, ReadsBlockTags tags) {

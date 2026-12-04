@@ -80,7 +80,7 @@ class Ae2UseTaskTest {
                 "minecraft:cobblestone ×2048、minecraft:redstone ×512（共 2 种物品）");
 
         UseServices services = new UseServices(world, interactions, close,
-                item -> new UseSeams.HandPlan.Ready(), null, null, null, null, null, null, null,
+                item -> new UseApi.HandPlan.Ready(), null, null, null, null, null, null, null,
                 menus, memory, new UnprotectedOthers(), null, new FacilityKinds(FakeBlockTags.vanilla()), noSneak());
         UseInput input = new UseInput(
                 new Target.Position(CABLE_CELL.getX(), CABLE_CELL.getY(), CABLE_CELL.getZ(), null),
@@ -108,7 +108,7 @@ class Ae2UseTaskTest {
         StubTerminalMenus menus = new StubTerminalMenus("没连上 ME 网络（超出无线范围）");
 
         UseServices services = new UseServices(world, interactions, close,
-                item -> new UseSeams.HandPlan.Ready(), null, null, null, null, null, null, null,
+                item -> new UseApi.HandPlan.Ready(), null, null, null, null, null, null, null,
                 menus, memory, new UnprotectedOthers(), null, new FacilityKinds(FakeBlockTags.vanilla()), noSneak());
         UseInput input = new UseInput(null, "ae2:wireless_terminal", null, null, 1, 16, List.of(),
                 Permissions.DEFAULT, null, 0, false);
@@ -128,9 +128,9 @@ class Ae2UseTaskTest {
         BlockPos driveCell = new BlockPos(-362, 65, 41);
         Map<String, Integer> backpack = new LinkedHashMap<>();
         backpack.put("ae2:item_storage_cell_4k", 1);
-        UseSeams.ReadsWorld.Held[] hand = {new UseSeams.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
-        UseSeams.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
-        UseSeams.BuildsInteraction interactions = (target, writesSign) -> {
+        UseApi.ReadsWorld.Held[] hand = {new UseApi.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
+        UseApi.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
+        UseApi.BuildsInteraction interactions = (target, writesSign) -> {
             InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "潜行右键生效");
             Action action = new Action() {
                 @Override public ActionStatus tick(TickContext context) {
@@ -143,11 +143,11 @@ class Ae2UseTaskTest {
                 }
                 @Override public String describe() { return "潜行右键驱动器"; }
             };
-            return new UseSeams.Built.Ready(action, () -> applied, ItemUseAim.Gesture.USE_TARGET,
+            return new UseApi.Built.Ready(action, () -> applied, ItemUseAim.Gesture.USE_TARGET,
                     hand[0], 0, driveCell);
         };
         UseServices services = new UseServices(world, interactions, new CapturingClose(),
-                item -> new UseSeams.HandPlan.Ready(), null, null, null, null, null, null, null,
+                item -> new UseApi.HandPlan.Ready(), null, null, null, null, null, null, null,
                 null, null, new UnprotectedOthers(), null, new FacilityKinds(FakeBlockTags.vanilla()), noSneak());
         UseInput input = new UseInput(
                 new Target.Position(driveCell.getX(), driveCell.getY(), driveCell.getZ(), null),
@@ -173,27 +173,27 @@ class Ae2UseTaskTest {
         BlockPos driveCell = new BlockPos(-362, 65, 41);
         Map<String, Integer> backpack = new LinkedHashMap<>();
         backpack.put("ae2:item_storage_cell_4k", 1);
-        UseSeams.ReadsWorld.Held[] hand = {new UseSeams.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
-        UseSeams.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
-        UseSeams.BuildsInteraction interactions = (target, writesSign) -> {
+        UseApi.ReadsWorld.Held[] hand = {new UseApi.ReadsWorld.Held("ae2:item_storage_cell_4k", 1)};
+        UseApi.ReadsWorld world = new DriveBlockWorld(driveCell, hand, backpack);
+        UseApi.BuildsInteraction interactions = (target, writesSign) -> {
             InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "打开了驱动器界面");
             Action action = new Action() {
                 @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                 @Override public String describe() { return "右键驱动器"; }
             };
-            return new UseSeams.Built.Ready(action, () -> applied, ItemUseAim.Gesture.USE_TARGET,
+            return new UseApi.Built.Ready(action, () -> applied, ItemUseAim.Gesture.USE_TARGET,
                     hand[0], 0, driveCell);
         };
         String[] receivedInsert = {null};
-        UseSeams.LooksInMenus driveMenus = new UseSeams.LooksInMenus() {
-            @Override public Optional<UseSeams.MenuLook> opened(int menuBefore) { return Optional.empty(); }
-            @Override public Optional<UseSeams.MenuLook> opened(int menuBefore, BlockPos clickedCell,
+        UseApi.LooksInMenus driveMenus = new UseApi.LooksInMenus() {
+            @Override public Optional<UseApi.MenuLook> opened(int menuBefore) { return Optional.empty(); }
+            @Override public Optional<UseApi.MenuLook> opened(int menuBefore, BlockPos clickedCell,
                     Direction clickedFace, String insertItem) {
                 receivedInsert[0] = insertItem;
                 Map<String, Integer> slots = new LinkedHashMap<>();
                 slots.put("ae2:item_storage_cell_1k", 1);
                 slots.put("ae2:item_storage_cell_4k", 1);
-                return Optional.of(new UseSeams.MenuLook() {
+                return Optional.of(new UseApi.MenuLook() {
                     @Override public Optional<Map<String, Integer>> contents() { return Optional.of(slots); }
                     @Override public Insertion insertion() { return Insertion.INSERTED; }
                     @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
@@ -202,7 +202,7 @@ class Ae2UseTaskTest {
             }
         };
         UseServices services = new UseServices(world, interactions, new CapturingClose(),
-                item -> new UseSeams.HandPlan.Ready(), null, null, null, null, null, null, null,
+                item -> new UseApi.HandPlan.Ready(), null, null, null, null, null, null, null,
                 driveMenus, memory, new UnprotectedOthers(), null, new FacilityKinds(FakeBlockTags.vanilla()), noSneak());
         UseInput input = new UseInput(
                 new Target.Position(driveCell.getX(), driveCell.getY(), driveCell.getZ(), null),
@@ -219,7 +219,7 @@ class Ae2UseTaskTest {
     }
 
     /** 驱动器测试替身世界：指定坐标是带方块实体的 ae2:drive，实时返回可变的手持物与背包计数。 */
-    private static final class DriveBlockWorld implements UseSeams.ReadsWorld {
+    private static final class DriveBlockWorld implements UseApi.ReadsWorld {
         private final BlockPos cell;
         private final Held[] hand;
         private final Map<String, Integer> backpack;
@@ -273,7 +273,7 @@ class Ae2UseTaskTest {
         return action -> action;
     }
 
-    private static final class UnprotectedOthers implements UseSeams.OthersThings {
+    private static final class UnprotectedOthers implements UseApi.OthersThings {
         @Override public boolean changesWorld(String heldItem, ResolvedTarget target) {
             return heldItem != null;
         }
@@ -299,7 +299,7 @@ class Ae2UseTaskTest {
         }
     }
 
-    private static final class StubCableWorld implements UseSeams.ReadsWorld {
+    private static final class StubCableWorld implements UseApi.ReadsWorld {
         private final LiveUseWorld panelDelegation;
 
         StubCableWorld(LiveUseWorld panelDelegation) {
@@ -345,25 +345,25 @@ class Ae2UseTaskTest {
         }
     }
 
-    private static final class StubCableInteractions implements UseSeams.BuildsInteraction {
+    private static final class StubCableInteractions implements UseApi.BuildsInteraction {
         Boolean lastSneak;
 
-        @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign) {
+        @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign) {
             return build(target, writesSign, false);
         }
 
-        @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign, boolean sneak) {
+        @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign, boolean sneak) {
             this.lastSneak = sneak;
             InteractionResult applied = new InteractionResult(InteractionVerdict.APPLIED, "点开了终端界面");
             Action click = new Action() {
                 @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                 @Override public String describe() { return "点终端面板"; }
             };
-            return new UseSeams.Built.Ready(click, () -> applied, ItemUseAim.Gesture.EMPTY_HAND, null, 0, CABLE_CELL);
+            return new UseApi.Built.Ready(click, () -> applied, ItemUseAim.Gesture.EMPTY_HAND, null, 0, CABLE_CELL);
         }
     }
 
-    private static final class StubTerminalMenus implements UseSeams.LooksInMenus {
+    private static final class StubTerminalMenus implements UseApi.LooksInMenus {
         private final String summary;
         BlockPos lastClickedCell;
         Direction lastClickedFace;
@@ -372,15 +372,15 @@ class Ae2UseTaskTest {
             this.summary = summary;
         }
 
-        @Override public Optional<UseSeams.MenuLook> opened(int menuBefore) {
+        @Override public Optional<UseApi.MenuLook> opened(int menuBefore) {
             return opened(menuBefore, null, null);
         }
 
-        @Override public Optional<UseSeams.MenuLook> opened(int menuBefore, BlockPos clickedCell,
+        @Override public Optional<UseApi.MenuLook> opened(int menuBefore, BlockPos clickedCell,
                 Direction clickedFace) {
             this.lastClickedCell = clickedCell;
             this.lastClickedFace = clickedFace;
-            return Optional.of(new UseSeams.MenuLook() {
+            return Optional.of(new UseApi.MenuLook() {
                 @Override public Optional<Map<String, Integer>> contents() { return Optional.empty(); }
                 @Override public boolean isNetworkTerminal() { return true; }
                 @Override public Optional<String> networkTerminalSummary() { return Optional.of(summary); }

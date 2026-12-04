@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-/** 施工出手双端构造单测：核对直接传入潜行接缝时，仅在需潜行放置分支经连续潜行包装。 */
+/** 施工出手双端构造单测：核对直接传入潜行接口时，仅在需潜行放置分支经连续潜行包装。 */
 class LiveClicksTest {
 
     @BeforeAll
@@ -54,12 +54,12 @@ class LiveClicksTest {
                 cell, Map.of(pos, Blocks.AIR.defaultBlockState()), Blocks.STONE.defaultBlockState(), 1);
 
         // 需要潜行点击会开界面的支撑格时，通过 HoldsSneak.sneakingInARow 包装。
-        ConstructionSeams.Clicks.Click sneakingClick = clicks.place(cell, placement, true, confirmation);
+        ConstructionApi.Clicks.Click sneakingClick = clicks.place(cell, placement, true, confirmation);
         assertSame(wrappedSentinel, sneakingClick.action());
         assertEquals(1, inARowCount.get());
 
         // 普通放置无需潜行时，直接返回底层交互动作。
-        ConstructionSeams.Clicks.Click standingClick = clicks.place(cell, placement, false, confirmation);
+        ConstructionApi.Clicks.Click standingClick = clicks.place(cell, placement, false, confirmation);
         assertNotSame(wrappedSentinel, standingClick.action());
         assertEquals(1, inARowCount.get());
     }

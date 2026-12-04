@@ -5,7 +5,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * 读与切换 Sable 载具镜头的客户端读写接缝：由 NeoForge 联动读写端实现，只翻译不判断。
+ * 读与切换 Sable 载具镜头的客户端读写接口：由 NeoForge 联动读写端实现，只翻译不判断。
  *
  * <p>离线测试或未提供载具镜头的环境使用 {@link #NONE}，不触碰任何 Sable 客户端类型。
  */

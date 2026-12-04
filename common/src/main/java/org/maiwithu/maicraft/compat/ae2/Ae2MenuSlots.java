@@ -7,7 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * AE2 界面的槽位语义查询与通用发包接缝：按 AE2 的 SlotSemantic 名称查当前打开菜单的槽位编号
+ * AE2 界面的槽位语义查询与通用发包接口：按 AE2 的 SlotSemantic 名称查当前打开菜单的槽位编号
  * （彻底规避携带网络工具箱时动态插入 9 个 TOOLBOX 槽造成的格号偏移），并统一发送配置按钮、
  * 幽灵过滤槽、界面动作与子界面切换包。实现类在 NeoForge 读写端，直接调 AE2 公开接口。
  */

@@ -77,7 +77,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     private boolean fetched;
     private int approachRetries;
     /** 这一下交互：出手前冻结的现场与结论的读口。 */
-    private UseSeams.Built.Ready interaction;
+    private UseApi.Built.Ready interaction;
     private String messageBefore;
     /** 出手前聊天栏读到哪了：之后收到的服务端系统消息才算这一下的回应。 */
     private long chatMark;
@@ -85,7 +85,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     private final List<String> gameMessages = new ArrayList<>();
     private Set<Integer> dropsBefore = Set.of();
     private WriteSign writing;
-    private UseSeams.MenuLook looking;
+    private UseApi.MenuLook looking;
     private long appliedTimes;
     private String openedMenu;
     /** 点开的方块容器是谁的（natural_loot / self / player / no_record / unknown）；没点开方块容器为 null。 */
@@ -114,7 +114,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     private String disassembledSummary;
     /** 打开已支持模组界面时尝试顺手放入的物品 ID 及结果。 */
     private String menuInsertItem;
-    private UseSeams.MenuLook.Insertion menuInsertion = UseSeams.MenuLook.Insertion.NONE;
+    private UseApi.MenuLook.Insertion menuInsertion = UseApi.MenuLook.Insertion.NONE;
     private String riding;
     private List<String> signLines = List.of();
     /** 连着点到哪一刻为止（第一下出手时定）；不连着点为 -1。 */
@@ -173,7 +173,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         target = resolved.facing(input.face()).quickly(input.keepTrying() > 0);
         targetNamed = named;
         // 会改动它时记下最后由谁放下，收场时写进那句话，主播知情；归属没问到、自己放的不写。
-        UseSeams.OthersThings others = services.others();
+        UseApi.OthersThings others = services.others();
         String modifiedBy = others == null ? null : others.lastModifiedBy(target);
         othersAtHome = others != null && others.changesWorld(input.item(), target) && modifiedBy != null
                 ? "最后由 " + modifiedBy + " 放下" : "";
@@ -232,10 +232,10 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     // 备手：已经拿好就靠近；在身上就分刻换到主手；身上没有先去拿一件，拿回来还没有才按缺物品收场。
     private Next<Phase> prepareHand() {
         return switch (services.hand().hold(input.item())) {
-            case UseSeams.HandPlan.Ready ready -> handReady();
-            case UseSeams.HandPlan.Move move -> goWith(Phase.HAND, move.action(), "把要用的东西换到手上");
-            case UseSeams.HandPlan.NotCarried notCarried -> fetchMissing();
-            case UseSeams.HandPlan.Cannot cannot -> cannot.problem().kind() == Problem.Kind.INVENTORY_FULL
+            case UseApi.HandPlan.Ready ready -> handReady();
+            case UseApi.HandPlan.Move move -> goWith(Phase.HAND, move.action(), "把要用的东西换到手上");
+            case UseApi.HandPlan.NotCarried notCarried -> fetchMissing();
+            case UseApi.HandPlan.Cannot cannot -> cannot.problem().kind() == Problem.Kind.INVENTORY_FULL
                     && !roomMade && services.space() != null ? makeRoom() : stop(cannot.problem());
         };
     }
@@ -293,12 +293,12 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         // 备手完成后拿实际主手物品对非点名方块目标复核结构保护：
         // 覆盖任意自定义工具标签（备手前还看不出最终拿到手的具体工具），只拦破坏性/舀流体手势，不误拦普通交互。
         if (!target.isEntity() && !targetNamed) {
-            String actualHeld = services.world().heldItem().map(UseSeams.ReadsWorld.Held::itemId).orElse(input.item());
+            String actualHeld = services.world().heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse(input.item());
             Optional<Problem> refused = UseTargets.guardStructureAfterHand(services, target, actualHeld);
             if (refused.isPresent()) return stop(refused.get());
         }
         if (!target.isEntity() && UseDecider.BASIN_BLOCK.equals(target.typeId()) && !input.writesText()) {
-            String held = services.world().heldItem().map(UseSeams.ReadsWorld.Held::itemId).orElse(input.item());
+            String held = services.world().heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse(input.item());
             if (held != null && !services.world().interactsWithBasin(held)) {
                 return stop(UseDecider.basinSolidUseProblem(held));
             }
@@ -315,14 +315,14 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         if (!target.isEntity() && !input.writesText() && !input.sneak() && target.face() == null) {
             services.world().preferredInteractFace(target.cell()).ifPresent(face -> target = target.facing(face));
         }
-        if (!target.isEntity() && scoopsNow() && services.world().fluid(target.cell()) == UseSeams.ReadsWorld.Fluid.FLOWING) {
+        if (!target.isEntity() && scoopsNow() && services.world().fluid(target.cell()) == UseApi.ReadsWorld.Fluid.FLOWING) {
             Optional<BlockPos> source = services.world().nearestSource(target.cell(), SOURCE_SEARCH_RADIUS);
             if (source.isEmpty()) {
                 return stop(Problem.of(Problem.Kind.NOT_FOUND, target.describe() + " 是流动的，"
                         + SOURCE_SEARCH_RADIUS + " 格内没有连通的同种源格可舀", null));
             }
             ResolvedTarget redirected = target.movedTo(source.get(), "点到的是流动的，改舀最近的源格");
-            String heldItem = services.world().heldItem().map(UseSeams.ReadsWorld.Held::itemId).orElse(input.item());
+            String heldItem = services.world().heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse(input.item());
             Optional<Problem> refused = UseTargets.guardRedirectedScoop(services, input, redirected, heldItem);
             if (refused.isPresent()) return stop(refused.get());
             target = redirected;
@@ -332,7 +332,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     }
 
     private boolean scoopsNow() {
-        return ItemUseAim.gestureOf(services.world().heldItem().map(UseSeams.ReadsWorld.Held::itemId).orElse(null))
+        return ItemUseAim.gestureOf(services.world().heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse(null))
                 == ItemUseAim.Gesture.SCOOP;
     }
 
@@ -369,15 +369,15 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         // 走过去的路上引擎挖、垫方块会换手上的东西（换上镐、垫脚料）：出手前再核一遍，不对就先换回来再出手，只回头一次。
         // 实机 10-13 拿着水桶走过去，到了手上变成原子拆解机，对草地右键没反应，还被它的电量变化当成生效。
         if (input.item() != null && !handRechecked
-                && !(services.hand().hold(input.item()) instanceof UseSeams.HandPlan.Ready)) {
+                && !(services.hand().hold(input.item()) instanceof UseApi.HandPlan.Ready)) {
             handRechecked = true;
             recordAttempt("靠近目标", "走到了，手上的东西被换掉了，先把 " + input.item() + " 换回手上");
             return prepareHand();
         }
         return switch (services.interactions().build(target, input.writesText(), input.sneak())) {
-            case UseSeams.Built.CannotAim cannot -> aimFailed(cannot.problem());
-            case UseSeams.Built.ClearAbove blocked -> clearAbove(blocked);
-            case UseSeams.Built.Ready ready -> {
+            case UseApi.Built.CannotAim cannot -> aimFailed(cannot.problem());
+            case UseApi.Built.ClearAbove blocked -> clearAbove(blocked);
+            case UseApi.Built.Ready ready -> {
                 // 要潜行着右键却没接上按住潜行：如实说做不了，不改成直接右键（那是另一种用法，开的不是同一个东西）。
                 if (input.sneak() && services.sneak() == null) {
                     ready.action().close();
@@ -406,7 +406,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
 
     // 锄、锹被压在上面的野生草木挡着：过了挖方块的许可就先打掉它，打掉后回到出手那一步。
     // 没接上、许可不让、同一格打过一遍还压着，就如实说目标上面压着什么、为什么没打，不绕过许可硬锄。
-    private Next<Phase> clearAbove(UseSeams.Built.ClearAbove blocked) {
+    private Next<Phase> clearAbove(UseApi.Built.ClearAbove blocked) {
         String sits = target.describe() + " 上面压着 " + blocked.blockId();
         if (services.clearsAbove() == null || blocked.cell().equals(clearedCell)) {
             return stop(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, sits + "，锄、锹用不上", null));
@@ -478,7 +478,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         List<String> refusalMessages = services.refusal() == null ? List.of()
                 : services.refusal().refusalMessagesSince(chatMark);
         String held = input.item() != null ? input.item()
-                : services.world().heldItem().map(UseSeams.ReadsWorld.Held::itemId).orElse("手上的东西");
+                : services.world().heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse("手上的东西");
         return switch (UseDecider.settle(result, newGameMessage(), refusalMessages, target == null, held)) {
             case UseDecider.Settlement.Applied applied -> {
                 // 生效了照常算生效；这段时间聊天栏里服务端说的话原样附上，要不要当回事由 LLM 判断。
@@ -558,7 +558,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
                 && (services.facilities() == null || !services.facilities().isContainer(target.typeId()))
                 ? interaction.heldBefore().itemId() : null;
         menuInsertItem = insertItem;
-        Optional<UseSeams.MenuLook> look = services.menus() == null ? Optional.empty()
+        Optional<UseApi.MenuLook> look = services.menus() == null ? Optional.empty()
                 : services.menus().opened(interaction.menuBefore(), clickedCell, clickedFace, insertItem);
         if (look.isPresent()) {
             looking = look.get();
@@ -608,7 +608,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
                 containerOpenedBefore = meta.openedBefore();
             }
             menuInsertion = looking.insertion();
-            if (menuInsertion == UseSeams.MenuLook.Insertion.INSERTED && menuInsertItem != null) {
+            if (menuInsertion == UseApi.MenuLook.Insertion.INSERTED && menuInsertItem != null) {
                 recordChange(new Change(Change.Kind.ITEM_STORED, menuInsertItem, 1,
                         "放进了 " + describeTarget()));
             }
@@ -670,7 +670,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         if (target == null) return services.world().feet();
         if (!target.isEntity()) return target.cell();
         return services.world().entity(target.entityId())
-                .map(UseSeams.ReadsWorld.SeenEntity::cell)
+                .map(UseApi.ReadsWorld.SeenEntity::cell)
                 .orElseGet(services.world()::feet);
     }
 

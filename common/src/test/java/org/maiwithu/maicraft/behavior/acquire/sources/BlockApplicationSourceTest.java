@@ -118,10 +118,10 @@ class BlockApplicationSourceTest {
         ItemNeeds deferredNeeds = new ForwardingNeeds(engineRef);
 
         StrippingSource stripping = new StrippingSource(bag, null, tags(), deferredNeeds,
-                allowAllPermissions(), world.seams(), null);
+                allowAllPermissions(), world.api(), null);
         BlockApplicationSource application = new BlockApplicationSource(
                 tableOf(recipes), () -> Optional.of(recipes), bag, null, tags(), deferredNeeds,
-                allowAllPermissions(), world.seams(), item -> 1);
+                allowAllPermissions(), world.api(), item -> 1);
 
         ItemAcquisition engine = new ItemAcquisition(
                 List.of(stripping, application),
@@ -158,7 +158,7 @@ class BlockApplicationSourceTest {
         ForwardingNeeds needs = new ForwardingNeeds(engineRef);
         BlockApplicationSource source = new BlockApplicationSource(
                 tableOf(recipes), () -> Optional.of(recipes), bag, null, tags(), needs,
-                allowAllPermissions(), world.seams(), item -> 1);
+                allowAllPermissions(), world.api(), item -> 1);
 
         ItemRequest request = new ItemRequest(WantedItem.ofItem("modpack:carved_stone"), 4, "雕刻石块");
         SourceContext context = SourceContext.unscoped(HERE, Permissions.DEFAULT);
@@ -370,8 +370,8 @@ class BlockApplicationSourceTest {
             this.recipes = recipes;
         }
 
-        InWorldBlockTransform.Seams seams() {
-            return new InWorldBlockTransform.Seams(this, this, this::apply, this, null);
+        InWorldBlockTransform.Api api() {
+            return new InWorldBlockTransform.Api(this, this, this::apply, this, null);
         }
 
         @Override

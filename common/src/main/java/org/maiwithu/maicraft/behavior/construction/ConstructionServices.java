@@ -9,8 +9,8 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 
 /**
- * 施工引擎的协作服务：启动时把玩家行为模型与接缝实现从这里递进来，测试用替身。
- * 可空的是可选接缝：没接上时相应环节按"这条路没通"如实处理，不冒充做过。
+ * 施工引擎的协作服务：启动时把玩家行为模型与接口实现从这里递进来，测试用替身。
+ * 可空的是可选接口：没接上时相应环节按"这条路没通"如实处理，不冒充做过。
  *
  * @param site       工地读数
  * @param close      靠近（站位与走到）
@@ -26,16 +26,16 @@ import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
  * @param placementRules 联动的放置规则（带漏斗拿漏斗放、等下面的带子）；没有就一律按原版默认放
  */
 public record ConstructionServices(
-        ConstructionSeams.ReadsSite site,
+        ConstructionApi.ReadsSite site,
         BringsPlayerClose close,
-        ConstructionSeams.PlansPlacement placements,
-        ConstructionSeams.Clicks clicks,
+        ConstructionApi.PlansPlacement placements,
+        ConstructionApi.Clicks clicks,
         DigsBlocks digs,
         ItemNeeds needs,
-        ConstructionSeams.HoldsItem hand,
-        ConstructionSeams.Guards guards,
-        ConstructionSeams.Ledger ledger,
-        ConstructionSeams.Travels travel,
+        ConstructionApi.HoldsItem hand,
+        ConstructionApi.Guards guards,
+        ConstructionApi.Ledger ledger,
+        ConstructionApi.Travels travel,
         List<DismantleTool> dismantlers,
         List<PlacementRules> placementRules) {
 
@@ -52,17 +52,17 @@ public record ConstructionServices(
     }
 
     /** 没有联动的放置规则：一律按原版默认放。 */
-    public ConstructionServices(ConstructionSeams.ReadsSite site, BringsPlayerClose close, ConstructionSeams.PlansPlacement placements,
-            ConstructionSeams.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionSeams.HoldsItem hand,
-            ConstructionSeams.Guards guards, ConstructionSeams.Ledger ledger, ConstructionSeams.Travels travel,
+    public ConstructionServices(ConstructionApi.ReadsSite site, BringsPlayerClose close, ConstructionApi.PlansPlacement placements,
+            ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
+            ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel,
             List<DismantleTool> dismantlers) {
         this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, List.of());
     }
 
     /** 没有联动的拆方块办法：清障一律逐格挖。 */
-    public ConstructionServices(ConstructionSeams.ReadsSite site, BringsPlayerClose close, ConstructionSeams.PlansPlacement placements,
-            ConstructionSeams.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionSeams.HoldsItem hand,
-            ConstructionSeams.Guards guards, ConstructionSeams.Ledger ledger, ConstructionSeams.Travels travel) {
+    public ConstructionServices(ConstructionApi.ReadsSite site, BringsPlayerClose close, ConstructionApi.PlansPlacement placements,
+            ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
+            ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel) {
         this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, List.of(), List.of());
     }
 }

@@ -186,7 +186,7 @@ final class PearlCrossingLeg implements TravelLeg {
         return next(Step.HOLD);
     }
 
-    // 珍珠换到主手；已经在手上时换手接缝给空，直接扔。
+    // 珍珠换到主手；已经在手上时换手接口给空，直接扔。
     private ActionStatus hold() {
         Optional<Action> move = services.toMainhand().moveToMainhand(PEARL);
         if (move.isEmpty()) return next(Step.THROW);
@@ -207,7 +207,7 @@ final class PearlCrossingLeg implements TravelLeg {
         current = services.uses().useHeldItemToward(gate,
                 InteractionConfirmation.heldItemChanged(InteractionHand.MAIN_HAND, mainHand()));
         if (current == null) {
-            return failed(Problem.Kind.INTERNAL_ERROR, "朝一格扔东西的接缝没接上，扔不了珍珠", null);
+            return failed(Problem.Kind.INTERNAL_ERROR, "朝一格扔东西的接口没接上，扔不了珍珠", null);
         }
         pearlsBefore = pearls();
         throwFrom = feet;

@@ -185,7 +185,7 @@ class StructureProtectionTest {
     }
 
     @Test
-    void 已接上结构保护接缝返回NONE时不再回退旧自家快照_未接上接缝时保留兼容回退() {
+    void 已接上结构保护接口返回NONE时不再回退旧自家快照_未接上接口时保留兼容回退() {
         WorldPosition retiredWall = new WorldPosition(40, 64, 40, DIM);
         // 模拟建筑退役后 5 秒缓存的 OwnHomeSnapshot 尚未刷新，仍返回旧建筑名。
         ReadsOwnHome staleHome = new ReadsOwnHome() {
@@ -196,17 +196,17 @@ class StructureProtectionTest {
             }
         };
 
-        // 已接上独立结构保护接缝（1 秒刷新已解除保护返回 NONE）：不得被旧 OwnHome 残留重新锁住。
+        // 已接上独立结构保护接口（1 秒刷新已解除保护返回 NONE）：不得被旧 OwnHome 残留重新锁住。
         ReadsStructureProtection freshStructures = pos -> StructureProtection.NONE;
         Protection withStructures = new Protection((d, x, y, z) -> Optional.empty(), List::of,
                 name -> Optional.empty(), SELF, SeesVillagers.NOBODY, staleHome, id -> id,
                 freshStructures, FarmlandIrrigation.WaterGrid.EMPTY);
         assertFalse(withStructures.structureBlockAt(retiredWall).protects(),
-                "已接上结构保护接缝返回 NONE 时不应回退旧 OwnHome 残留");
+                "已接上结构保护接口返回 NONE 时不应回退旧 OwnHome 残留");
         assertFalse(withStructures.structureFluidAt(retiredWall).protects(),
-                "已接上结构保护接缝返回 NONE 时流体检查同样不受旧 OwnHome 残留影响");
+                "已接上结构保护接口返回 NONE 时流体检查同样不受旧 OwnHome 残留影响");
 
-        // 未接上结构保护接缝（ReadsStructureProtection.NONE）：兼容只传 ReadsOwnHome 的旧离线测试。
+        // 未接上结构保护接口（ReadsStructureProtection.NONE）：兼容只传 ReadsOwnHome 的旧离线测试。
         Protection fallbackOnly = new Protection((d, x, y, z) -> Optional.empty(), List::of,
                 name -> Optional.empty(), SELF, SeesVillagers.NOBODY, staleHome, id -> id,
                 ReadsStructureProtection.NONE, FarmlandIrrigation.WaterGrid.EMPTY);

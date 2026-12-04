@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
  */
 public final class FillPitModule implements AbilityModule {
 
-    private final FillPitSeams.Site site;
+    private final FillPitApi.Site site;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":fill_pit",
             "用身上现成多余的泥土、圆石把营地或指定位置的地面坑填平",
@@ -47,7 +47,7 @@ public final class FillPitModule implements AbilityModule {
             List.of(),
             Listing.LISTED);
 
-    FillPitModule(FillPitSeams.Site site) {
+    FillPitModule(FillPitApi.Site site) {
         this.site = Objects.requireNonNull(site, "site");
     }
 

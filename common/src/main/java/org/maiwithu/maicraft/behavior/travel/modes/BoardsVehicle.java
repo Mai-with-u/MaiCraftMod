@@ -87,7 +87,7 @@ public final class BoardsVehicle implements Action {
     record Sighting(boolean ridingThis, boolean vehicleGone, boolean seatFree, boolean inReach,
                     boolean sneakHeld, BlockPos vehicleAt) {}
 
-    /** 每刻读一眼载具与自己的只读接缝：生产实现读客户端角色与这只实体，离线测试换替身。 */
+    /** 每刻读一眼载具与自己的只读接口：生产实现读客户端角色与这只实体，离线测试换替身。 */
     @FunctionalInterface
     interface ReadsBoarding {
         Sighting read(TickContext context);

@@ -58,9 +58,9 @@ public final class InventorySpace {
     /**
      * @param kept            要留的东西：留够的件数不挪不丢
      * @param backpack        背包视图：腾挪的每一步都以它读到的现场为准
-     * @param stackMerger     合并散堆的接缝；没接上传 {@code Optional.empty()}
-     * @param carriedBackpack 随身背包接缝；没接上传 {@code Optional.empty()}
-     * @param knownContainers 附近已知容器接缝；没接上传 {@code Optional.empty()}
+     * @param stackMerger     合并散堆的接口；没接上传 {@code Optional.empty()}
+     * @param carriedBackpack 随身背包接口；没接上传 {@code Optional.empty()}
+     * @param knownContainers 附近已知容器接口；没接上传 {@code Optional.empty()}
      * @param storing         存放的现场部件（与存东西能力共用）；没接上传 {@code Optional.empty()}
      */
     public InventorySpace(

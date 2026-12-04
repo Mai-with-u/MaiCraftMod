@@ -15,8 +15,8 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 /**
  * 存东西能力的协作服务：启动时创建并登记从构造函数递进来。
  *
- * <p>找容器、存放、找位置缺一样都存不进去，不许为 null；挖盖子、标签判断是可选接缝，
- * 没接上时按接缝处理。
+ * <p>找容器、存放、找位置缺一样都存不进去，不许为 null；挖盖子、标签判断是可选接口，
+ * 没接上时按接口处理。
  *
  * @param spots   找容器（现场扫描与世界记忆合并，归属与盖子按游戏事实读好）
  * @param storing 存放要用的现场部件（打开容器、世界记忆），与腾地方共用一份
@@ -32,27 +32,27 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 record DepositServices(
         SpotsContainers spots,
         StoresInContainer.Parts storing,
-        DepositSeams.FindsPlaces places,
-        DepositSeams.DigsLid digs,
+        DepositApi.FindsPlaces places,
+        DepositApi.DigsLid digs,
         ReadsItemTags tags,
         Supplier<Optional<NetworkStorage>> network,
-        DepositSeams.ClearsOffhand offhand,
+        DepositApi.ClearsOffhand offhand,
         ItemsToKeep kept,
-        DepositSeams.CreatureStorage creatures,
+        DepositApi.CreatureStorage creatures,
         ContainerBatchTakes takes) {
 
     /** 没接生物身上的储物与开箱搬货。 */
-    DepositServices(SpotsContainers spots, StoresInContainer.Parts storing, DepositSeams.FindsPlaces places,
-            DepositSeams.DigsLid digs, ReadsItemTags tags, Supplier<Optional<NetworkStorage>> network,
-            DepositSeams.ClearsOffhand offhand, ItemsToKeep kept) {
+    DepositServices(SpotsContainers spots, StoresInContainer.Parts storing, DepositApi.FindsPlaces places,
+            DepositApi.DigsLid digs, ReadsItemTags tags, Supplier<Optional<NetworkStorage>> network,
+            DepositApi.ClearsOffhand offhand, ItemsToKeep kept) {
         this(spots, storing, places, digs, tags, network, offhand, kept, null, null);
     }
 
     DepositServices {
         if (kept == null) throw new IllegalArgumentException("要留的东西不能为空：不给物品时预留的要留在身上");
-        if (spots == null) throw new IllegalArgumentException("找容器的接缝不能为空");
+        if (spots == null) throw new IllegalArgumentException("找容器的接口不能为空");
         if (storing == null) throw new IllegalArgumentException("存放的现场部件不能为空");
-        if (places == null) throw new IllegalArgumentException("找位置的接缝不能为空");
+        if (places == null) throw new IllegalArgumentException("找位置的接口不能为空");
         if (network == null) network = Optional::empty;
     }
 }

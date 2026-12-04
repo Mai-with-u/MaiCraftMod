@@ -64,7 +64,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 先到安全处再停、提前结束时的收尾、此刻能不能打断都转给它们，它们交代的事实并进这次的结果。
  *
  * <p>在组装好的物理结构上施工（指 s# 或跟到结构上的档案）：先等结构停稳再开工，施工中结构连着动起来就停手照实说，
- * 结构没了（最后一块拆掉）档案标成已拆除；施工引擎换上结构上的接缝，整机比对读结构地块里的格，记下的格换成局部坐标；
+ * 结构没了（最后一块拆掉）档案标成已拆除；施工引擎换上结构上的接口，整机比对读结构地块里的格，记下的格换成局部坐标；
  * 安装段只装胶，部件与装后设置照实写结构上还不会。
  */
 final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
@@ -621,7 +621,7 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
         return BlueprintCheck.compare(target, onStructure == null ? worldView : onStructure.blocks(), Set.of());
     }
 
-    /** 施工引擎用的接缝：在结构上施工换成结构上的读格、靠近、点、挖。 */
+    /** 施工引擎用的接口：在结构上施工换成结构上的读格、靠近、点、挖。 */
     private ConstructionServices construction() {
         ConstructionServices onLand = constructionServices.apply(input.permissions());
         return onStructure == null ? onLand : onStructure.services(onLand, input.permissions());

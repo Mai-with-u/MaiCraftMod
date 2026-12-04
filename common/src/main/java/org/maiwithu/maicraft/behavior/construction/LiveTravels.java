@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 走到没加载的那一片的生产实现：交给走到朝那里走，到附近就够了，那一片早在这之前就加载出来了。
  * 蓝图的格高度是核实过的（作者写的），按确认过的目的地走。
  */
-public final class LiveTravels implements ConstructionSeams.Travels {
+public final class LiveTravels implements ConstructionApi.Travels {
 
     /** 到达容差：走到附近就够了。 */
     private static final double NEAR_ENOUGH = 8;

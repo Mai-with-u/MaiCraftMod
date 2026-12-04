@@ -57,7 +57,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
  * 界面认下来之后的一轮取货走共用的取货一轮，这里只给差异点：机器料箱每样留一半
  * （按见过最满的时候算，不一回回再削半），关箱前把箱里此刻有什么记进世界记忆。
  * 拿走多少以重新清点为准：引擎在动作结束后按身上的数量结算，这里保证每一笔都等确认过、界面关上了。
- * 点出去了却一直没等到结果的那几下（背包塞满点不进、界面中途被关）原样交回接缝，
+ * 点出去了却一直没等到结果的那几下（背包塞满点不进、界面中途被关）原样交回接口，
  * 由引擎转述，不与确认拿到的混在一起。记得的箱子到现场可能已经不在：
  * 点不开、界面一直没同步，都如实失败，引擎换别的路。
  *
@@ -136,7 +136,7 @@ public final class MenuContainerTakes implements ContainerBatchTakes {
         return snapshot.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(snapshot.stack().getItem()).toString();
     }
 
-    /** 开一次箱取几样的动作：点开 → 逐样搬 → 关上，跨刻推进；没能确认的点击经交回接缝原样交回。 */
+    /** 开一次箱取几样的动作：点开 → 逐样搬 → 关上，跨刻推进；没能确认的点击经交回接口原样交回。 */
     private final class TakeAction extends MenuTakeRun implements ReportsUnconfirmed, ReportsTakeSettlement {
 
         private final KnownContainer container;

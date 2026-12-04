@@ -22,7 +22,7 @@ final class ConnectedFluidSource {
     /** 按格读取与起点同种流体的形态：非同种流体、空气、实心方块或未加载均返回 NONE。 */
     @FunctionalInterface
     interface FluidReader {
-        UseSeams.ReadsWorld.Fluid sameFluidAt(BlockPos cell);
+        UseApi.ReadsWorld.Fluid sameFluidAt(BlockPos cell);
     }
 
     private ConnectedFluidSource() {}
@@ -35,9 +35,9 @@ final class ConnectedFluidSource {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(reader, "reader");
         if (radius < 0) return Optional.empty();
-        UseSeams.ReadsWorld.Fluid origin = reader.sameFluidAt(start);
-        if (origin == UseSeams.ReadsWorld.Fluid.NONE) return Optional.empty();
-        if (origin == UseSeams.ReadsWorld.Fluid.SOURCE) return Optional.of(start.immutable());
+        UseApi.ReadsWorld.Fluid origin = reader.sameFluidAt(start);
+        if (origin == UseApi.ReadsWorld.Fluid.NONE) return Optional.empty();
+        if (origin == UseApi.ReadsWorld.Fluid.SOURCE) return Optional.of(start.immutable());
 
         long maxDistSqr = (long) radius * radius;
         BlockPos originCell = start.immutable();
@@ -59,13 +59,13 @@ final class ConnectedFluidSource {
                     double distSqr = next.distSqr(originCell);
                     if (distSqr > maxDistSqr) continue;
                     visited.add(next);
-                    UseSeams.ReadsWorld.Fluid kind = reader.sameFluidAt(next);
-                    if (kind == UseSeams.ReadsWorld.Fluid.SOURCE) {
+                    UseApi.ReadsWorld.Fluid kind = reader.sameFluidAt(next);
+                    if (kind == UseApi.ReadsWorld.Fluid.SOURCE) {
                         if (distSqr < bestDistSqr) {
                             bestDistSqr = distSqr;
                             bestInLayer = next;
                         }
-                    } else if (kind == UseSeams.ReadsWorld.Fluid.FLOWING) {
+                    } else if (kind == UseApi.ReadsWorld.Fluid.FLOWING) {
                         frontier.add(next);
                     }
                 }

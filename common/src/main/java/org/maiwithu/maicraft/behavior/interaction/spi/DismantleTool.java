@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 拆卸工具的接缝：用模组自己的工具把方块整块拆下并收回物品（Create 的扳手潜行右键拆机器件）。
+ * 拆卸工具的接口：用模组自己的工具把方块整块拆下并收回物品（Create 的扳手潜行右键拆机器件）。
  * 拆也是改世界：调用方先过许可，再问工具认不认领这块；认领了就用它拆，拆完按格复查，还在就退回挖。
  * 换到主手、缺工具去拿走联动能用的玩家行为，不在这里另造。
  */

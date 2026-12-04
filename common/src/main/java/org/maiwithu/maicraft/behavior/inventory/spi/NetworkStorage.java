@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 /**
- * 网络存储接缝：把背包里的东西存进物流网络（AE2 的 ME 网络），像玩家一样拿出身上的无线终端打开，
+ * 网络存储接口：把背包里的东西存进物流网络（AE2 的 ME 网络），像玩家一样拿出身上的无线终端打开，
  * 或走到墙上装着的终端前点开，把那几堆快速移动进去、关上——玩家整理背包就是往 AE 里放，不往地上扔。
  * 存东西能力（into=network）与腾地方共用这一份。
  *

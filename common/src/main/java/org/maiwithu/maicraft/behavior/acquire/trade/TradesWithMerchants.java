@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
- * 交易的执行接缝：逐个走到村民跟前，点开交易界面，按要的量一连买，买够或都试完为止。
+ * 交易的执行接口：逐个走到村民跟前，点开交易界面，按要的量一连买，买够或都试完为止。
  * 界面上的原生动作用游戏接口层的菜单入口（点选报价、点格子、关界面），测试用替身。
  * 开不出界面、界面里有别人的东西、付款补不到，都以问题失败并说清是哪种。
  */

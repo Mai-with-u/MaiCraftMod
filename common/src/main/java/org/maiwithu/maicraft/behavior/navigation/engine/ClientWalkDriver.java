@@ -52,7 +52,7 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
     private final Supplier<PlayerContext> contexts;
     private final NavPlanPool.PlanScheduler scheduler;
     private final NavRunScheduler runs;
-    private final Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory;
+    private final Supplier<NavWalkApi.MoveStepDriver> stepDriverFactory;
     private final Supplier<NavRunCoordinators> coordinatorsFactory;
 
     private Supplier<List<StowBeforeWalking>> stows = List::of;
@@ -75,7 +75,7 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         Supplier<List<ObstacleSource>> combinedObstacles =
                 () -> NavSolidEntityObstacles.prependTo(dependencies.obstacleSources().get());
-        NavWalkSeams.StepTools stepperTools = new NavWalkSeams.StepTools(
+        NavWalkApi.StepTools stepperTools = new NavWalkApi.StepTools(
                 dependencies.interactions(),
                 dependencies.movesToMainhand(),
                 dependencies.digTools(),
@@ -100,8 +100,8 @@ public final class ClientWalkDriver implements WalkTo, ReadsPlacedBlocks, AutoCl
 
     /** 包级离线测试构造器：允许注入纯内存快照、角色传感器、受控步进器与自定义协调器工厂。 */
     ClientWalkDriver(Supplier<PlayerContext> contexts, NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
-                     Supplier<ItemsToKeep> itemsToKeep, NavWalkSeams.WalkPlayerSensor sensor,
-                     NavWalkSeams.SnapshotCapturer capturer, Supplier<NavWalkSeams.MoveStepDriver> stepDriverFactory,
+                     Supplier<ItemsToKeep> itemsToKeep, NavWalkApi.WalkPlayerSensor sensor,
+                     NavWalkApi.SnapshotCapturer capturer, Supplier<NavWalkApi.MoveStepDriver> stepDriverFactory,
                      Supplier<NavRunCoordinators> coordinatorsFactory) {
         this.contexts = Objects.requireNonNull(contexts, "contexts");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");

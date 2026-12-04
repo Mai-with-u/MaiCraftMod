@@ -6,7 +6,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 /**
- * 扫成熟作物的只读接缝：以一处为圆心，找熟了可以收的作物。只有熟了的才算——
+ * 扫成熟作物的只读接口：以一处为圆心，找熟了可以收的作物。只有熟了的才算——
  * 没熟的被踩掉就白长了；成熟与否按方块自己的状态判断，实现在游戏接口层。
  */
 public interface ScansMatureCrops {

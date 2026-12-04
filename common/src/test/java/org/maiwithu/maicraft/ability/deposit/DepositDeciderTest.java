@@ -48,7 +48,7 @@ class DepositDeciderTest {
     }
 
     @Test
-    void tagFilterMatchesThroughTagSeam() {
+    void tagFilterMatchesThroughTagApi() {
         List<BackpackStack> backpack = List.of(
                 stack("minecraft:oak_log", 10, false, false, false, true),
                 stack("minecraft:cobblestone", 10, false, false, false, true));

@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.behavior.perception;
 
 /**
- * 环境视线接缝：读时间、天气、光照、生物群系。实现留给游戏接口层，测试用替身。
+ * 环境视线接口：读时间、天气、光照、生物群系。实现留给游戏接口层，测试用替身。
  */
 public interface EnvironmentSight {
 

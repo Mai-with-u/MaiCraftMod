@@ -258,7 +258,7 @@ class RecipeSourceSmithingTest {
         assertInstanceOf(SourceQuote.Unavailable.class, quote);
     }
 
-    // 合成一条路（就地摆台的接缝接着）：只认给定的这一条配方。
+    // 合成一条路（就地摆台的接口接着）：只认给定的这一条配方。
     private RecipeSource crafting(WorkstationRecipe recipe) {
         SetsUpWorkstation placer = (blockType, placedAt) -> Optional.empty();
         return new RecipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING),

@@ -244,7 +244,7 @@ class MenuTakeRoundTest {
         }
     }
 
-    /** 收场记忆与收场结论的接住处：记录关箱前最后的读数，收场结论固定为完成；可选用例给接缝塞剧本。 */
+    /** 收场记忆与收场结论的接住处：记录关箱前最后的读数，收场结论固定为完成；可选用例给接口塞剧本。 */
     private static final class TestEndings implements MenuTakeRound.Endings {
         Optional<MenuContent.Reading> remembered = Optional.empty();
         boolean finishedAfterClosed;

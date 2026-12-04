@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.LiveSite;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 物理结构上的工地读数：格读结构地块里的（那一块没拿到就如实说没加载，不当空气），角色脚下按结构此刻的位姿换成地块里的格；
  * 身上有几件、是不是创造模式、在哪个维度照地上的读。结构上不垫临时方块：垫上去就成了船的一部分，改船的重量和样子。
  */
-final class StructureSiteReads implements ConstructionSeams.ReadsSite {
+final class StructureSiteReads implements ConstructionApi.ReadsSite {
 
     private final StructureReads reads;
     private final Supplier<PlayerContext> context;

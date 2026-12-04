@@ -61,7 +61,7 @@ public final class BlockApplicationSource implements ItemSource {
     private final ReadsItemTags tags;
     private final ItemNeeds needs;
     private final PermissionCheck permission;
-    private final InWorldBlockTransform.Seams seams;
+    private final InWorldBlockTransform.Api api;
     private final ToIntFunction<String> heldUsesPerItem;
 
     private Supplier<List<ItemRequest>> outerWanted = List::of;
@@ -69,16 +69,16 @@ public final class BlockApplicationSource implements ItemSource {
 
     public BlockApplicationSource(BlockApplications applications, Supplier<Level> levels,
             BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ItemNeeds needs,
-            PermissionCheck permission, InWorldBlockTransform.Seams seams) {
+            PermissionCheck permission, InWorldBlockTransform.Api api) {
         this(applications, () -> {
             Level level = levels.get();
             return level == null ? Optional.empty() : Optional.of(applications.recipes(level));
-        }, backpack, offhand, tags, needs, permission, seams, BlockApplicationSource::registryDurabilityUses);
+        }, backpack, offhand, tags, needs, permission, api, BlockApplicationSource::registryDurabilityUses);
     }
 
     public BlockApplicationSource(BlockApplications applications,
             Supplier<Optional<List<BlockApplication>>> recipeReads, BackpackView backpack, OffhandContents offhand,
-            ReadsItemTags tags, ItemNeeds needs, PermissionCheck permission, InWorldBlockTransform.Seams seams,
+            ReadsItemTags tags, ItemNeeds needs, PermissionCheck permission, InWorldBlockTransform.Api api,
             ToIntFunction<String> heldUsesPerItem) {
         this.applications = Objects.requireNonNull(applications, "applications");
         this.recipeReads = Objects.requireNonNull(recipeReads, "recipeReads");
@@ -87,7 +87,7 @@ public final class BlockApplicationSource implements ItemSource {
         this.tags = Objects.requireNonNull(tags, "tags");
         this.needs = Objects.requireNonNull(needs, "needs");
         this.permission = Objects.requireNonNull(permission, "permission");
-        this.seams = seams;
+        this.api = api;
         this.heldUsesPerItem = Objects.requireNonNull(heldUsesPerItem, "heldUsesPerItem");
     }
 
@@ -157,7 +157,7 @@ public final class BlockApplicationSource implements ItemSource {
 
     @Override
     public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        if (seams == null) return Optional.empty();
+        if (api == null) return Optional.empty();
         Optional<List<BlockApplication>> recipes = recipeReads.get();
         if (recipes.isEmpty()) return Optional.empty();
         Optional<ChosenPlan> resolved = decodeHint(recipes.get(), offer.hint(), request.count());
@@ -194,7 +194,7 @@ public final class BlockApplicationSource implements ItemSource {
             int doable = doableRounds(plan.recipe(), plan.baseItem(), plan.heldItem(), batchRounds);
             return Optional.of(new InWorldBlockTransform(plan.baseItem(), WantedItem.ofItem(plan.heldItem()),
                     plan.recipe().resultId(), !plan.recipe().placesResultBlock(),
-                    doable > 0 ? doable : batchRounds, permissions, context.records(), seams));
+                    doable > 0 ? doable : batchRounds, permissions, context.records(), api));
         });
         return Optional.of(new StepwiseActions(
                 "手工涂抹出 " + plan.recipe().resultId(), prepareHeld, prepareBase, apply));

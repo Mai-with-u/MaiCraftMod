@@ -78,7 +78,7 @@ class StrippingSourceTest {
         bag.put("minecraft:iron_axe", 1);
         bag.put("minecraft:spruce_log", 4);
         FakeWorld world = new FakeWorld(bag);
-        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.seams(), null);
+        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.api(), null);
 
         // 要 #c:stripped_logs 时身上只有云杉原木，直接挑 stripped_spruce_log，缺料为 0。
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class,
@@ -112,7 +112,7 @@ class StrippingSourceTest {
             bag.take("minecraft:oak_log", 2);
             bag.put("minecraft:wooden_axe", 1);
         };
-        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.seams(), null);
+        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.api(), null);
 
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:stripped_oak_log"), 3, "手工涂抹基底");
         SourceContext context = SourceContext.unscoped(HERE, Permissions.DEFAULT);
@@ -136,7 +136,7 @@ class StrippingSourceTest {
         FakeWorld world = new FakeWorld(bag);
         world.failApply = Problem.of(Problem.Kind.REFUSED_BY_GAME, "领地保护禁止去皮", null);
         RecordingTaskRecords records = new RecordingTaskRecords();
-        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.seams(), null);
+        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.api(), null);
 
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:stripped_oak_log"), 1, "去皮");
         SourceContext context = SourceContext.booked(HERE, Permissions.DEFAULT, records);
@@ -155,7 +155,7 @@ class StrippingSourceTest {
         Bag bag = new Bag();
         bag.put("minecraft:oak_log", 1);
         FakeWorld world = new FakeWorld(bag);
-        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.seams(), null);
+        StrippingSource source = new StrippingSource(bag, null, tags(), world, allowAllPermissions(), world.api(), null);
 
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:stripped_oak_log"), 4, "去皮");
         SourceContext allowed = SourceContext.unscoped(HERE, Permissions.DEFAULT);
@@ -239,8 +239,8 @@ class StrippingSourceTest {
             this.bag = bag;
         }
 
-        InWorldBlockTransform.Seams seams() {
-            return new InWorldBlockTransform.Seams(this, this, this::apply, this, null);
+        InWorldBlockTransform.Api api() {
+            return new InWorldBlockTransform.Api(this, this, this::apply, this, null);
         }
 
         @Override

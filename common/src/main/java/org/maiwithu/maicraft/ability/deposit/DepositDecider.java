@@ -37,7 +37,7 @@ final class DepositDecider {
      * @param itemIds    LLM 点名的物品 ID 或 # 标签；空表示不点名
      * @param itemCounts 点名条目给过"只存几件"的额度；空表示点名即存全部
      * @param count      一共存几件；null 表示存完为止
-     * @param taggedIn   标签判断（itemId 是否在 tag 里）；接缝没接上时传永远为假的判断
+     * @param taggedIn   标签判断（itemId 是否在 tag 里）；接口没接上时传永远为假的判断
      * @param keep       要留的东西每种留几件：不点名时留够这么多在身上
      */
     static List<ToDeposit> choose(List<BackpackStack> stacks, List<String> itemIds, Map<String, Integer> itemCounts,

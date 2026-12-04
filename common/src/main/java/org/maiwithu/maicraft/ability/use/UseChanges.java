@@ -47,8 +47,8 @@ final class UseChanges {
      * @param result      交互的结论与现场说明
      * @return 这一下是不是把手上的东西塞进了一个不认识的加工容器（有方块实体、吃掉了物品且方块本身未变）
      */
-    static boolean recordApplied(Consumer<Change> record, UseSeams.ReadsWorld world, FacilityKinds facilities,
-            ResolvedTarget target, UseSeams.Built.Ready interaction, InteractionResult result) {
+    static boolean recordApplied(Consumer<Change> record, UseApi.ReadsWorld world, FacilityKinds facilities,
+            ResolvedTarget target, UseApi.Built.Ready interaction, InteractionResult result) {
         return recordApplied(record, world, facilities, target, interaction, result, Map.of());
     }
 
@@ -56,8 +56,8 @@ final class UseChanges {
      * 记下这一下确认生效后的变化，结合交互前背包快照识别物品拆解或转化（例如潜行右键把空存储元件拆成外壳与组件）：
      * 若主手原物品消失但背包中出现了其他新增物品，说明发生的是拆解或转化而非塞进了加工容器，不误判放进去了。
      */
-    static boolean recordApplied(Consumer<Change> record, UseSeams.ReadsWorld world, FacilityKinds facilities,
-            ResolvedTarget target, UseSeams.Built.Ready interaction, InteractionResult result,
+    static boolean recordApplied(Consumer<Change> record, UseApi.ReadsWorld world, FacilityKinds facilities,
+            ResolvedTarget target, UseApi.Built.Ready interaction, InteractionResult result,
             Map<String, Integer> backpackBefore) {
         return recordAppliedDetailed(record, world, facilities, target, interaction, result, backpackBefore,
                 null, false).placedIntoProcessor();
@@ -71,8 +71,8 @@ final class UseChanges {
      * 综合分析交互生效后的真实世界变化（拆解转化、营火放食、邻格落块与未知加工容器）并记账，
      * 把变化识别与状态更新收敛在一处，让任务主类只保留阶段调度。
      */
-    static AppliedFinding recordAppliedEffects(Consumer<Change> record, UseSeams.ReadsWorld world,
-            FacilityKinds facilities, ResolvedTarget target, UseSeams.Built.Ready interaction,
+    static AppliedFinding recordAppliedEffects(Consumer<Change> record, UseApi.ReadsWorld world,
+            FacilityKinds facilities, ResolvedTarget target, UseApi.Built.Ready interaction,
             InteractionResult result, Map<String, Integer> backpackBefore,
             AdjacentBlockPlacement adjacentPlacement, CampfirePlacement campfirePlacement, boolean sneak) {
         boolean handConsumed = consumedHeld(interaction.heldBefore(), world.heldItem().orElse(null));
@@ -103,11 +103,11 @@ final class UseChanges {
      * 若原本空气/可替换的邻格在交互后长出了与手持方块物品一致的方块，绝不误报"放进去了"，
      * 记为 BLOCK_PLACED 并在非潜行点击机器/方块实体时如实说明未能放入目标方块。
      */
-    static AppliedFinding recordAppliedDetailed(Consumer<Change> record, UseSeams.ReadsWorld world,
-            FacilityKinds facilities, ResolvedTarget target, UseSeams.Built.Ready interaction,
+    static AppliedFinding recordAppliedDetailed(Consumer<Change> record, UseApi.ReadsWorld world,
+            FacilityKinds facilities, ResolvedTarget target, UseApi.Built.Ready interaction,
             InteractionResult result, Map<String, Integer> backpackBefore,
             AdjacentBlockPlacement.PlacedBeside placedBeside, boolean sneak) {
-        UseSeams.ReadsWorld.Held after = world.heldItem().orElse(null);
+        UseApi.ReadsWorld.Held after = world.heldItem().orElse(null);
         boolean handConsumed = recordHandChange(record, interaction.heldBefore(), after);
         Map<String, Integer> gained = handConsumed
                 ? backpackGains(backpackBefore, world.backpackCounts(), interaction.heldBefore())
@@ -166,7 +166,7 @@ final class UseChanges {
 
     /** 比对交互前后背包统计，找出除原主手物品外新增加的其他物品及其增量。 */
     static Map<String, Integer> backpackGains(Map<String, Integer> before, Map<String, Integer> after,
-            UseSeams.ReadsWorld.Held heldBefore) {
+            UseApi.ReadsWorld.Held heldBefore) {
         if (heldBefore == null || before == null || before.isEmpty() || after == null || after.isEmpty()) {
             return Map.of();
         }
@@ -188,7 +188,7 @@ final class UseChanges {
 
     // 把背包新增的拆解/转化产物逐项记进变化；主手直接换上的那 1 件已由 recordHandChange 记过，避免重复计数。
     private static void recordBackpackGains(Consumer<Change> record, Map<String, Integer> gained,
-            UseSeams.ReadsWorld.Held before, UseSeams.ReadsWorld.Held after) {
+            UseApi.ReadsWorld.Held before, UseApi.ReadsWorld.Held after) {
         if (gained.isEmpty()) return;
         String handReplaced = before != null && after != null && !after.itemId().equals(before.itemId())
                 ? after.itemId() : null;
@@ -200,7 +200,7 @@ final class UseChanges {
         });
     }
 
-    static boolean consumedHeld(UseSeams.ReadsWorld.Held before, UseSeams.ReadsWorld.Held after) {
+    static boolean consumedHeld(UseApi.ReadsWorld.Held before, UseApi.ReadsWorld.Held after) {
         if (before == null) return false;
         if (after != null && after.itemId().equals(before.itemId())) {
             return before.count() > after.count();
@@ -209,7 +209,7 @@ final class UseChanges {
     }
 
     // 目标方块带方块实体，且不是原版营火、普通储物容器、床、告示牌或纯摆设：把手中物品塞进去后，Mod 不掌握它的加工条件与产出。
-    private static boolean isUnknownProcessorBlock(UseSeams.ReadsWorld world, FacilityKinds facilities,
+    private static boolean isUnknownProcessorBlock(UseApi.ReadsWorld world, FacilityKinds facilities,
             ResolvedTarget target) {
         String typeId = target.typeId();
         // 原版营火（含灵魂营火，认法见 SelfIgnitingBlocks）烤制遵循固定原版规则，不属于不认识的加工容器。
@@ -217,7 +217,7 @@ final class UseChanges {
                 || NON_PROCESSOR_BLOCK_ENTITIES.contains(typeId) || FacilityKinds.isBed(typeId)) {
             return false;
         }
-        if (world.sign(target.cell()) != UseSeams.ReadsWorld.Sign.NOT_A_SIGN) {
+        if (world.sign(target.cell()) != UseApi.ReadsWorld.Sign.NOT_A_SIGN) {
             return false;
         }
         if (facilities != null && facilities.isContainer(typeId)) {
@@ -227,12 +227,12 @@ final class UseChanges {
     }
 
     // 手上的东西出手前后对照：换成了别的记用掉一件、得到一件；同一种少了记用掉几个；空手出手不记。返回手上的东西是否确实减少了。
-    private static boolean recordHandChange(Consumer<Change> record, UseSeams.ReadsWorld.Held before,
-            UseSeams.ReadsWorld.Held after) {
+    private static boolean recordHandChange(Consumer<Change> record, UseApi.ReadsWorld.Held before,
+            UseApi.ReadsWorld.Held after) {
         if (before == null) {
             return false;
         }
-        Optional<UseSeams.ReadsWorld.Held> now = Optional.ofNullable(after);
+        Optional<UseApi.ReadsWorld.Held> now = Optional.ofNullable(after);
         if (now.isPresent() && now.get().itemId().equals(before.itemId())) {
             int used = before.count() - now.get().count();
             if (used > 0) {
@@ -256,10 +256,10 @@ final class UseChanges {
         private boolean placed;
 
         // 出手前冻结营火烤位与六邻格现状，供生效后分辨食物上火还是旁格落块。
-        void beforeInteract(UseSeams.ReadsWorld world, ResolvedTarget target,
-                UseSeams.ReadsWorld.Held heldBefore, boolean sneak) {
+        void beforeInteract(UseApi.ReadsWorld world, ResolvedTarget target,
+                UseApi.ReadsWorld.Held heldBefore, boolean sneak) {
             occupiedBefore = !sneak && target != null && !target.isEntity()
-                    ? world.campfire(target.cell()).map(UseSeams.ReadsWorld.CampfireStatus::occupied).orElse(-1)
+                    ? world.campfire(target.cell()).map(UseApi.ReadsWorld.CampfireStatus::occupied).orElse(-1)
                     : -1;
             matchingNeighborsBefore = occupiedBefore >= 0 && heldBefore != null
                     ? matchingNeighbors(world, target.cell(), heldBefore.itemId())
@@ -267,8 +267,8 @@ final class UseChanges {
         }
 
         // 主手消耗并生效后核对：未潜行、未拆解、未在营火旁格新落块，且烤位增加或出手前尚有空位才记为放上营火。
-        void afterConsumed(UseSeams.ReadsWorld world, ResolvedTarget target,
-                UseSeams.Built.Ready interaction, boolean sneak, boolean disassembled) {
+        void afterConsumed(UseApi.ReadsWorld world, ResolvedTarget target,
+                UseApi.Built.Ready interaction, boolean sneak, boolean disassembled) {
             if (sneak || disassembled || occupiedBefore < 0 || target == null || target.isEntity()
                     || interaction == null || interaction.gesture() != ItemUseAim.Gesture.USE_TARGET
                     || interaction.heldBefore() == null) {
@@ -277,7 +277,7 @@ final class UseChanges {
             if (placedBlockBeside(world, target.cell(), interaction.heldBefore().itemId(), matchingNeighborsBefore)) {
                 return;
             }
-            Optional<UseSeams.ReadsWorld.CampfireStatus> after = world.campfire(target.cell());
+            Optional<UseApi.ReadsWorld.CampfireStatus> after = world.campfire(target.cell());
             if (after.isPresent()
                     && (after.get().occupied() > occupiedBefore || occupiedBefore < after.get().capacity())) {
                 placed = true;
@@ -285,11 +285,11 @@ final class UseChanges {
         }
 
         // 确认放上营火后按实时点燃状态与烤位占用数给明确结论；未放上营火返回 null。
-        String summary(UseSeams.ReadsWorld world, ResolvedTarget target, boolean disassembled) {
+        String summary(UseApi.ReadsWorld world, ResolvedTarget target, boolean disassembled) {
             if (!placed || disassembled || target == null || target.isEntity()) return null;
-            Optional<UseSeams.ReadsWorld.CampfireStatus> status = world.campfire(target.cell());
+            Optional<UseApi.ReadsWorld.CampfireStatus> status = world.campfire(target.cell());
             if (status.isEmpty()) return null;
-            UseSeams.ReadsWorld.CampfireStatus nowCampfire = status.get();
+            UseApi.ReadsWorld.CampfireStatus nowCampfire = status.get();
             // 放上食物已确认消耗主手，若方块实体同步包晚到一刻尚未刷新，至少按当前已占 1 格算，不误报 0/4。
             int occupied = Math.max(1, nowCampfire.occupied());
             int capacity = Math.max(occupied, nowCampfire.capacity());
@@ -300,7 +300,7 @@ final class UseChanges {
             return "已放上营火，但营火目前未点燃，不会烤熟，请先用打火石或火焰弹点火（当前 " + occupied + "/" + capacity + " 格）";
         }
 
-        private static Set<BlockPos> matchingNeighbors(UseSeams.ReadsWorld world, BlockPos center, String blockId) {
+        private static Set<BlockPos> matchingNeighbors(UseApi.ReadsWorld world, BlockPos center, String blockId) {
             Set<BlockPos> matched = new HashSet<>();
             for (Direction side : Direction.values()) {
                 BlockPos neighbor = center.relative(side);
@@ -311,7 +311,7 @@ final class UseChanges {
             return Set.copyOf(matched);
         }
 
-        private static boolean placedBlockBeside(UseSeams.ReadsWorld world, BlockPos center, String heldItemId,
+        private static boolean placedBlockBeside(UseApi.ReadsWorld world, BlockPos center, String heldItemId,
                 Set<BlockPos> before) {
             for (Direction side : Direction.values()) {
                 BlockPos neighbor = center.relative(side);
@@ -337,7 +337,7 @@ final class UseChanges {
         private Set<Direction> replaceableBefore = Set.of();
 
         // 出手前记录手持 BlockItem 对应的方块 ID 以及目标方块六面里哪些邻格此刻是空气或可替换格。
-        void beforeInteract(UseSeams.ReadsWorld world, ResolvedTarget target) {
+        void beforeInteract(UseApi.ReadsWorld world, ResolvedTarget target) {
             expectedBlockId = null;
             replaceableBefore = Set.of();
             if (target == null || target.isEntity()) {
@@ -360,7 +360,7 @@ final class UseChanges {
         }
 
         // 交互后核查：优先检查指定点击面 target.relative(face)，其次检查其余出手前可替换的邻格。
-        Optional<PlacedBeside> detect(UseSeams.ReadsWorld world, ResolvedTarget target) {
+        Optional<PlacedBeside> detect(UseApi.ReadsWorld world, ResolvedTarget target) {
             if (expectedBlockId == null || target == null || target.isEntity() || replaceableBefore.isEmpty()) {
                 return Optional.empty();
             }

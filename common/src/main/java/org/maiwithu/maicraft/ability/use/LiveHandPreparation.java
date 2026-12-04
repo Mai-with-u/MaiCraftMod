@@ -30,7 +30,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 换东西交给换手读端（背包界面与副手交换的原生操作），它分刻推进、每步等游戏确认；
  * 空手就选中一个空着的快捷栏格。身上没有就如实说没有，去拿是任务找拿到物品引擎的事。
  */
-final class LiveHandPreparation implements UseSeams.PreparesHand {
+final class LiveHandPreparation implements UseApi.PreparesHand {
 
     /** 背包里盔甲格的格号：穿在身上的不是拿在手里的东西。 */
     private static final int FIRST_ARMOR_SLOT = 36;
@@ -45,10 +45,10 @@ final class LiveHandPreparation implements UseSeams.PreparesHand {
     }
 
     @Override
-    public UseSeams.HandPlan hold(String item) {
+    public UseApi.HandPlan hold(String item) {
         PlayerContext current = context.get();
         if (current == null || current.player() == null) {
-            return new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.WRONG_TIME,
+            return new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.WRONG_TIME,
                     "这一刻还掌握不到角色，备不了手", null));
         }
         Player player = current.player();
@@ -56,39 +56,39 @@ final class LiveHandPreparation implements UseSeams.PreparesHand {
             return emptyHand(player, toMainhand);
         }
         if (matches(player.getMainHandItem(), item)) {
-            return new UseSeams.HandPlan.Ready();
+            return new UseApi.HandPlan.Ready();
         }
         // 点名了药水种类：换到主手的是写着这种药水的那一格，几瓶长得一样也不拿错。
         if (StackKey.parse(item).potion() != null) {
             OptionalInt slot = carriedSlot(player.getInventory(), item);
-            if (slot.isEmpty()) return new UseSeams.HandPlan.NotCarried();
+            if (slot.isEmpty()) return new UseApi.HandPlan.NotCarried();
             return toMainhand.actionToMainhandFrom(slot.getAsInt(), "把 " + item + " 换到主手")
-                    .<UseSeams.HandPlan>map(UseSeams.HandPlan.Move::new)
-                    .orElseGet(() -> new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.STUCK,
+                    .<UseApi.HandPlan>map(UseApi.HandPlan.Move::new)
+                    .orElseGet(() -> new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.STUCK,
                             item + " 在身上却换不到主手", null)));
         }
         Optional<String> carried = carriedOutsideArmor(player.getInventory(), item);
         if (carried.isEmpty()) {
             return wornOnly(player.getInventory(), item)
-                    ? new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.NEED_ITEM,
+                    ? new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.NEED_ITEM,
                             item + " 穿在身上，不是拿在手里的东西", "先脱下来或另找一件"))
-                    : new UseSeams.HandPlan.NotCarried();
+                    : new UseApi.HandPlan.NotCarried();
         }
         return toMainhand.actionToMainhand(carried.get())
-                .<UseSeams.HandPlan>map(UseSeams.HandPlan.Move::new)
-                .orElseGet(() -> new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.STUCK,
+                .<UseApi.HandPlan>map(UseApi.HandPlan.Move::new)
+                .orElseGet(() -> new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.STUCK,
                         carried.get() + " 在身上却换不到主手", null)));
     }
 
     // 要空手：主手已空就成了；不然交给换手读端腾空手（切到空快捷栏格，没有就把主手的东西收进背包），
     // 背包也满了才按腾不出交代。腾空手的办法全仓只有换手读端这一份。
-    private static UseSeams.HandPlan emptyHand(Player player, ClientMovesToMainhand toMainhand) {
+    private static UseApi.HandPlan emptyHand(Player player, ClientMovesToMainhand toMainhand) {
         if (player.getMainHandItem().isEmpty()) {
-            return new UseSeams.HandPlan.Ready();
+            return new UseApi.HandPlan.Ready();
         }
         return toMainhand.emptyMainhand()
-                .<UseSeams.HandPlan>map(UseSeams.HandPlan.Move::new)
-                .orElseGet(() -> new UseSeams.HandPlan.Cannot(Problem.of(Problem.Kind.INVENTORY_FULL,
+                .<UseApi.HandPlan>map(UseApi.HandPlan.Move::new)
+                .orElseGet(() -> new UseApi.HandPlan.Cannot(Problem.of(Problem.Kind.INVENTORY_FULL,
                         "腾不出空手：快捷栏和背包都没有空格", "先存起或丢掉一件东西再试")));
     }
 

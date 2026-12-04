@@ -50,7 +50,7 @@ public final class FarmlandIrrigation {
         }
     }
 
-    /** 读取一格水、耕地与水车事实的只读接缝：生产接客户端世界，测试用内存替身。 */
+    /** 读取一格水、耕地与水车事实的只读接口：生产接客户端世界，测试用内存替身。 */
     public interface WaterGrid {
 
         /** 该只读视图对应的当前维度 ID；不在世界里或离线测试不区分维度时可为 null。 */

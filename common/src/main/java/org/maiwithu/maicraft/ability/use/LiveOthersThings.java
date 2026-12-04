@@ -46,7 +46,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 工作台这类，打开看看）；空手骑上船、矿车、马，空手找村民交易。其余一律算改动世界——倒流体、点火、
  * 耕地、剥树皮、剪毛、挤奶、喂食、染色、命名、拴绳、取下盔甲架上的东西，拿不准的也算。
  */
-final class LiveOthersThings implements UseSeams.OthersThings {
+final class LiveOthersThings implements UseApi.OthersThings {
 
     private final Supplier<PlayerContext> context;
     private final Supplier<Protection> protection;

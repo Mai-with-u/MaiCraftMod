@@ -17,7 +17,7 @@ import java.util.UUID;
  * 权威建筑设计库路径（{@code <world>/data/maicraft/designs.sqlite}）、同步作用域白名单、严格单调递增同步版本读写，
  * 以及客户端大文档分片上传的临时暂存区。
  *
- * <p>本类位于服务端层，通过 {@link Storage} 接缝与底层文档库解耦，保持分层单向；
+ * <p>本类位于服务端层，通过 {@link Storage} 接口与底层文档库解耦，保持分层单向；
  * 服务端角色与直播客户端均经由同一份权威存储读写世界记忆、建筑/机器档案、预留、吃亏方块、目标运行与设计图纸。</p>
  */
 public final class WorldStateAuthority {
@@ -79,7 +79,7 @@ public final class WorldStateAuthority {
         }
     }
 
-    /** 底层文档存储读写接缝：由启动层桥接到权威文档库与设计库，隔离服务端层与内核层依赖。 */
+    /** 底层文档存储读写接口：由启动层桥接到权威文档库与设计库，隔离服务端层与内核层依赖。 */
     public interface Storage {
         /** 把附属设计库的外部写入编入统一版本号并返回最新版本号。 */
         long reconcile() throws IOException;
@@ -147,7 +147,7 @@ public final class WorldStateAuthority {
         return worldId;
     }
 
-    /** 返回底层存储接缝，供启动层按需取出共享实例复用。 */
+    /** 返回底层存储接口，供启动层按需取出共享实例复用。 */
     public Storage storage() {
         return storage;
     }

@@ -31,7 +31,7 @@ final class AdjustingWork extends ConstructionWork {
     private final Deque<PlannedCell> queue;
     private PlannedCell cell;
     private Step step;
-    private ConstructionSeams.Clicks.Click click;
+    private ConstructionApi.Clicks.Click click;
 
     AdjustingWork(ConstructionServices services, ConstructionSite site, TaskRecords records, Permissions permissions, List<PlannedCell> doors) {
         super(services, site, records);

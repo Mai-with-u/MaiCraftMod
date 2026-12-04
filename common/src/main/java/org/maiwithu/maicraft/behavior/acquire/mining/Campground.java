@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 营地范围判断：回答一格地面是不是在床、箱子、工作台或记住的家与营地附近。
  *
  * <p>玩家取材不会在营地的地面往下掏坑，也不会紧挨着营地箱子往下挖露天楼梯，免得大家进出总掉坑里；
- * 往下挖楼梯时若站在营地范围内，先走到营地外的天然地面再开挖。只读接缝，纯判断可离线测试。
+ * 往下挖楼梯时若站在营地范围内，先走到营地外的天然地面再开挖。只读接口，纯判断可离线测试。
  */
 @FunctionalInterface
 public interface Campground {

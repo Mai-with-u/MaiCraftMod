@@ -64,7 +64,7 @@ public final class Approach implements Action {
     private final WalkCost walking;
     private final ProtectedCells guarded;
     private final WalkTo walks;
-    /** 短途直走的接缝：三格内平地换站位不走寻路，直接按键走过去。 */
+    /** 短途直走的接口：三格内平地换站位不走寻路，直接按键走过去。 */
     private final StraightWalks strolls;
     private final TerrainPermit permit;
     private final StandOpener opener;
@@ -106,7 +106,7 @@ public final class Approach implements Action {
      * @param walking     走过去的代价查询；寻路没接上时传按直线距离回答的实现
      * @param guarded     受保护格判断；许可与保护模型没接上时传永远回答否的实现
      * @param walks       出行轨的走到入口，站位这一趟由它上路
-     * @param strolls     短途直走的接缝，三格内平地换站位由它发起；判不过的站位仍走走到
+     * @param strolls     短途直走的接口，三格内平地换站位由它发起；判不过的站位仍走走到
      * @param permit      这次任务许可折算出的地形许可，路上能动多少地形按它来
      * @param opener      站位补救；交互轨没接上之前传 null，等于不挖不垫
      * @param permissions 这次的许可，决定最后手段能不能用

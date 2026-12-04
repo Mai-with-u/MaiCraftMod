@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 工地读数的生产实现：全部按这一刻的客户端现场回答，角色不在世界里或那一格没加载时如实给空。
  * 临时方块的材料从身上挑：整块、易挖、没有方块实体、不会掉落的建材，越多的越先用。
  */
-public final class LiveSite implements ConstructionSeams.ReadsSite {
+public final class LiveSite implements ConstructionApi.ReadsSite {
 
     private final Supplier<PlayerContext> context;
 

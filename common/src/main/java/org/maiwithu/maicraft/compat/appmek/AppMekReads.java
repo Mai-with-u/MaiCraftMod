@@ -9,7 +9,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 应用机械（Applied Mekanistics）的客户端读写接缝：
+ * 应用机械（Applied Mekanistics）的客户端读写接口：
  * 只使用 Minecraft 与 JDK 类型，不引用任何模组类；直接调用应用机械、AE2 与通用机械公开接口的实现放在
  * NeoForge 模块，离线测试使用替身实现。
  */

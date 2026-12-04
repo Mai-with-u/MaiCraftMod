@@ -351,7 +351,7 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
 
     /**
      * 记住一块"这是玩家的地盘"：亲眼看着别人圈出来、盖起来的一片，保护判断把里面的东西都当受保护。
-     * 半径必须为正；同名区域用新范围覆盖。记区域的入口在世界记忆上，读的接缝是 RemembersRegions。
+     * 半径必须为正；同名区域用新范围覆盖。记区域的入口在世界记忆上，读的接口是 RemembersRegions。
      */
     public void rememberRegion(String name, WorldPosition center, int radiusBlocks) {
         modifyAndSave(book -> book.withRegion(new RememberedRegion(name, center, radiusBlocks)));

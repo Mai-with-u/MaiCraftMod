@@ -23,12 +23,12 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 用东西能力的执行接缝。任务只经这些窄接口读世界、拿动作，游戏对象全留在生产实现里，
- * 任务因此能离线测试。可选的接缝没接（传 null）时，能力按"这条路还没通"如实处理，不假装做过。
+ * 用东西能力的执行接口。任务只经这些窄接口读世界、拿动作，游戏对象全留在生产实现里，
+ * 任务因此能离线测试。可选的接口没接（传 null）时，能力按"这条路还没通"如实处理，不假装做过。
  */
-final class UseSeams {
+final class UseApi {
 
-    private UseSeams() {}
+    private UseApi() {}
 
     /** 手上拿什么：看身上有没有、在不在主手，给出这一刻该怎么办。 */
     interface PreparesHand {

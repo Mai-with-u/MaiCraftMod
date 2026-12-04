@@ -66,7 +66,7 @@ class EquipTaskTest {
         @Override public int totalSlots() { return total; }
     }
 
-    /** 穿卸接缝替身：动作跑到哪一刻、执行时改不改装备栏，都由测试摆布。 */
+    /** 穿卸接口替身：动作跑到哪一刻、执行时改不改装备栏，都由测试摆布。 */
     static final class StubGearChanges implements GearChanges {
         final List<String> calls = new ArrayList<>();
         private final FakeEquipment equipment;

@@ -227,10 +227,10 @@ class PlacingWorkTest {
             PlannedCell cell = PlannedCell.block(target, wanted, Set.of("facing"));
             Blueprint blueprint = new Blueprint("minecraft:overworld", target, List.of(cell));
             this.site = new ConstructionSite(blueprint);
-            ConstructionSeams.ReadsSite reads = readsSite();
+            ConstructionApi.ReadsSite reads = readsSite();
             this.site.check(reads);
             ConstructionServices services = new ConstructionServices(reads, instantClose(), plans(), clicks(),
-                    null, null, itemId -> new ConstructionSeams.HoldPlan.Ready(),
+                    null, null, itemId -> new ConstructionApi.HoldPlan.Ready(),
                     (action, pos, blockType) -> Optional.empty(), noopLedger(), null);
             this.work = new PlacingWork(services, site, new TaskRecords() {
                 @Override public void change(Change change) { changes.add(change); }
@@ -251,8 +251,8 @@ class PlacingWorkTest {
             return status;
         }
 
-        private ConstructionSeams.ReadsSite readsSite() {
-            return new ConstructionSeams.ReadsSite() {
+        private ConstructionApi.ReadsSite readsSite() {
+            return new ConstructionApi.ReadsSite() {
                 @Override public boolean loaded(BlockPos pos) { return true; }
                 @Override public BlockState state(BlockPos pos) { return world.getOrDefault(pos, Blocks.AIR.defaultBlockState()); }
                 @Override public String dimension() { return "minecraft:overworld"; }
@@ -271,8 +271,8 @@ class PlacingWorkTest {
             };
         }
 
-        private ConstructionSeams.PlansPlacement plans() {
-            return new ConstructionSeams.PlansPlacement() {
+        private ConstructionApi.PlansPlacement plans() {
+            return new ConstructionApi.PlansPlacement() {
                 @Override public Optional<PlacementPrediction.Placement> predict(PlannedCell cell, BlockPos clicked, Direction face) {
                     return Optional.of(new PlacementPrediction.Placement(clicked, face, wanted, false));
                 }
@@ -286,8 +286,8 @@ class PlacingWorkTest {
             };
         }
 
-        private ConstructionSeams.Clicks clicks() {
-            return new ConstructionSeams.Clicks() {
+        private ConstructionApi.Clicks clicks() {
+            return new ConstructionApi.Clicks() {
                 @Override public Click place(PlannedCell cell, PlacementPrediction.Placement placement, boolean sneak,
                         PlacementConfirmation confirmation) {
                     InteractionResult[] out = {null};
@@ -334,8 +334,8 @@ class PlacingWorkTest {
             };
         }
 
-        private ConstructionSeams.Ledger noopLedger() {
-            return new ConstructionSeams.Ledger() {
+        private ConstructionApi.Ledger noopLedger() {
+            return new ConstructionApi.Ledger() {
                 @Override public void siteStarted(Blueprint blueprint) {}
                 @Override public void temporaryPlaced(BlockPos pos, String blockType, String purpose) {}
                 @Override public void temporaryRemoved(BlockPos pos) {}

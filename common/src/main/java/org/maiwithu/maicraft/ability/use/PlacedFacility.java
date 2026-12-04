@@ -31,7 +31,7 @@ final class PlacedFacility {
      * @param target      被点的目标格；只对手上的东西用或对实体用时没有放置
      * @param kinds       设施分类：什么方块放下来值得记进世界记忆
      */
-    static Optional<Placed> judge(UseSeams.ReadsWorld world, UseSeams.Built.Ready interaction,
+    static Optional<Placed> judge(UseApi.ReadsWorld world, UseApi.Built.Ready interaction,
             ResolvedTarget target, FacilityKinds kinds) {
         if (target == null || target.isEntity() || interaction.heldBefore() == null) {
             return Optional.empty();

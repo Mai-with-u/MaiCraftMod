@@ -83,7 +83,7 @@ class StagesToMainhandTest {
     }
 
     @Test
-    void 换手接缝给空时如实失败() {
+    void 换手接口给空时如实失败() {
         Inventory inventory = new Inventory(null);
         inventory.setItem(5, new ItemStack(Items.COAL));
         Rig rig = new Rig(inventory);

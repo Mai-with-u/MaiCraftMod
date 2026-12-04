@@ -38,7 +38,7 @@ final class DepositSources {
     sealed interface Place {
         record Area(BlockPos center) implements Place {}
         record Cell(WorldPosition at) implements Place {}
-        record Creature(DepositSeams.CreatureStorage.Creature creature) implements Place {}
+        record Creature(DepositApi.CreatureStorage.Creature creature) implements Place {}
         record Missing(String why) implements Place {}
     }
 
@@ -153,7 +153,7 @@ final class DepositSources {
         };
     }
 
-    static ContainerChooser.Entry creatureEntry(DepositSeams.CreatureStorage.Creature creature) {
+    static ContainerChooser.Entry creatureEntry(DepositApi.CreatureStorage.Creature creature) {
         String name = (creature.name() == null ? creature.typeId() : creature.name() + "（" + creature.typeId() + "）")
                 + "身上";
         return new ContainerChooser.Entry(new ContainerChooser.Candidate(

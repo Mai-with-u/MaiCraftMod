@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 穿卸装备的任务：穿上时交给穿卸接缝做完再核对栏位；卸下时先腾出一格地方，
+ * 穿卸装备的任务：穿上时交给穿卸接口做完再核对栏位；卸下时先腾出一格地方，
  * 再逐格取下放包。每一个栏位都分开确认：取下了记一条变化，没等到确认记进
  * unconfirmed，还在身上的记进 still_worn——卸了三格、剩一格穿着，就是部分完成，
  * 不再冒充全部卸完。一个栏位只动手一次，没卸下来也不原地反复拽。

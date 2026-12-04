@@ -6,7 +6,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 
 /**
- * 服务端告示牌编辑会话的跨层只读接缝：
+ * 服务端告示牌编辑会话的跨层只读接口：
  * 由服务端角色实体在覆写 {@code openTextEdit} 时记录当前打开的告示牌位置与正反面，
  * 供游戏接口层的告示牌编辑入口读取并按原版服务端流程落盘与释放编辑锁，保持游戏接口层与服务端层单向隔离。
  */

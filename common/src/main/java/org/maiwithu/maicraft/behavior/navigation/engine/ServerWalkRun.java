@@ -50,8 +50,8 @@ final class ServerWalkRun implements WalkRun {
     /** 水下持续紧急上浮仍无法露出水面的单轮超时上限（刻），防顶板阻挡时无限停滞。 */
     static final int BREATH_ASCENT_LIMIT_TICKS = 60;
 
-    private final NavWalkSeams.RunHost owner;
-    private final NavWalkSeams.MoveStepDriver stepDriver;
+    private final NavWalkApi.RunHost owner;
+    private final NavWalkApi.MoveStepDriver stepDriver;
     private final NavRunCoordinators coordinators;
     private final NavStallTracker stallTracker;
     private final SwimAirBudget airBudget = new SwimAirBudget();
@@ -80,13 +80,13 @@ final class ServerWalkRun implements WalkRun {
     private PlayerContext lastContext;
     private long lastDrivenTick = Long.MIN_VALUE;
 
-    ServerWalkRun(NavWalkSeams.RunHost owner, GoalCompiler.Compiled target, TerrainPermit permit,
-                  int partialRouteLimitTicks, NavWalkSeams.MoveStepDriver stepDriver) {
+    ServerWalkRun(NavWalkApi.RunHost owner, GoalCompiler.Compiled target, TerrainPermit permit,
+                  int partialRouteLimitTicks, NavWalkApi.MoveStepDriver stepDriver) {
         this(owner, target, permit, partialRouteLimitTicks, stepDriver, NavRunCoordinators.none());
     }
 
-    ServerWalkRun(NavWalkSeams.RunHost owner, GoalCompiler.Compiled target, TerrainPermit permit,
-                  int partialRouteLimitTicks, NavWalkSeams.MoveStepDriver stepDriver,
+    ServerWalkRun(NavWalkApi.RunHost owner, GoalCompiler.Compiled target, TerrainPermit permit,
+                  int partialRouteLimitTicks, NavWalkApi.MoveStepDriver stepDriver,
                   NavRunCoordinators coordinators) {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.target = Objects.requireNonNull(target, "target");
@@ -371,7 +371,7 @@ final class ServerWalkRun implements WalkRun {
         lastContext = context;
         long gameTick = tick.gameTick();
 
-        NavWalkSeams.WalkPlayerSensor sensor = owner.sensor();
+        NavWalkApi.WalkPlayerSensor sensor = owner.sensor();
         BlockPos feet = sensor.feet(context);
         if (feet == null) return;
         lastFeet = feet;
@@ -467,7 +467,7 @@ final class ServerWalkRun implements WalkRun {
             return;
         }
 
-        NavWalkSeams.StepResult stepResult = stepDriver.step(
+        NavWalkApi.StepResult stepResult = stepDriver.step(
                 tick, permit, target.sacred(), sprintAllowed, urgentBreath, placedBlocks, brokenBlocks);
         switch (stepResult) {
             case WORKING -> stallTracker.confirmProgress(position, gameTick);
@@ -571,7 +571,7 @@ final class ServerWalkRun implements WalkRun {
         cancelPendingPlan();
         NavWorldSnapshot snapshot = owner.capturer().capture(
                 context, startFeet, target.sacred(), stallTracker.temporaryObstacles());
-        NavWalkSeams.WalkPlayerSensor sensor = owner.sensor();
+        NavWalkApi.WalkPlayerSensor sensor = owner.sensor();
         boolean hasScaffold = sensor.hasScaffoldBlocks(context, owner.itemsToKeep());
         NavPlanRequest request = NavPlanRequest.of(target, startFeet, permit)
                 .withScaffoldBlocks(hasScaffold)

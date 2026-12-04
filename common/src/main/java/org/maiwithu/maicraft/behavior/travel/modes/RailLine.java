@@ -161,8 +161,8 @@ public final class RailLine {
         return Optional.empty();
     }
 
-    // 一格铁轨按轨形接口接得上的相邻铁轨格：候选是自己的接口，加上低一格的四方——
-    // 坡顶或平台这格的接口不含低一格的那块坡，得从对面那头凑过来判（linked 认得这种接缝）。
+    // 一格铁轨按轨形衔接接得上的相邻铁轨格：候选是自己的衔接，加上低一格的四方——
+    // 坡顶或平台这格的接口不含低一格的那块坡，得从对面那头凑过来判（linked 认得这种接口）。
     private static List<BlockPos> neighbors(ReadsCells cells, Map<BlockPos, Optional<RailShape>> shapes,
             BlockPos cell) {
         RailShape cellShape = shape(cells, shapes, cell).orElse(null);

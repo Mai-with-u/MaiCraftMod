@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 挪开三格以上或换了事重算；出手同一下沿用，打中了清掉等下一下，被拒记下站位接下来绕开它，连着被拒到
  * 上限就报告放弃。
  *
- * <p>动手的接缝 {@link BattleMoves} 从构造函数传入；出手用哪个接缝方法（普通出手还是砍龙头）也由引擎
+ * <p>动手的接口 {@link BattleMoves} 从构造函数传入；出手用哪个接口方法（普通出手还是砍龙头）也由引擎
  * 每次传入。锚点只取水平位置：走位只看目标在平面上挪没挪远。
  */
 public final class BattleLimbs {

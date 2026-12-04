@@ -46,7 +46,7 @@ public final class WriteSign implements Action {
     private Problem failure;
 
     /**
-     * @param editor         告示牌编辑界面的接缝
+     * @param editor         告示牌编辑界面的接口
      * @param requestedLines 要写的文字，逐行；超过四行的部分在能力参数校验就该拦下，这里只取前四行
      */
     public WriteSign(SignEditor editor, List<String> requestedLines) {

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 双端角色上下文默认委托与宽化输入签名测试：确保新增双端接缝零破坏且可独立覆写。 */
+/** 双端角色上下文默认委托与宽化输入签名测试：确保新增双端接口零破坏且可独立覆写。 */
 class PlayerContextDualSideTest {
 
     /** 只实现旧客户端方法的替身：用于验证新增双端默认方法完整委托回原入口。 */

@@ -51,8 +51,8 @@ public final class DropsItems implements Action {
      *
      * @param scenes     第一人称现场的取法：看向哪里、手上握着什么
      * @param position   角色位置：丢的时候站在哪，走开与登记落点都以它为基准
-     * @param toMainhand 换到主手的接缝；没接上传 {@code Optional.empty()}，只丢本来就在主手的
-     * @param stepsAside 走开几步的接缝；没接上传 {@code Optional.empty()}，结果写明可能被自己捡回
+     * @param toMainhand 换到主手的接口；没接上传 {@code Optional.empty()}，只丢本来就在主手的
+     * @param stepsAside 走开几步的接口；没接上传 {@code Optional.empty()}，结果写明可能被自己捡回
      * @param avoidance  本会话的丢弃落点避让
      */
     public record Parts(Function<PlayerContext, FirstPersonScene> scenes, ReadsCharacterPosition position,
@@ -159,7 +159,7 @@ public final class DropsItems implements Action {
         return ActionStatus.running();
     }
 
-    // 换一堆到主手：换手的接缝没接上、或东西本来就在主手时直接丢，主手对不对由丢的动作自己核对。
+    // 换一堆到主手：换手的接口没接上、或东西本来就在主手时直接丢，主手对不对由丢的动作自己核对。
     private void beginToHand() {
         current = parts.toMainhand().flatMap(moves -> moves.moveToMainhand(itemId)).orElse(null);
         stage = Stage.TO_HAND;

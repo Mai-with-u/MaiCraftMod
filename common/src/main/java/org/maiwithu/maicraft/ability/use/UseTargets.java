@@ -210,12 +210,12 @@ final class UseTargets {
 
     // 一只实体：按编号找回当刻的它；准星选不中的（掉落物、经验球、箭）用不了；类型对不上就是换了东西。
     private Lookup entity(int entityId, String label, boolean named) {
-        Optional<UseSeams.ReadsWorld.SeenEntity> seen = services.world().entity(entityId);
+        Optional<UseApi.ReadsWorld.SeenEntity> seen = services.world().entity(entityId);
         if (seen.isEmpty()) {
             return new Lookup.Failed(Problem.of(Problem.Kind.TARGET_GONE,
                     label + " 对应的实体已经不在了", "重新 observe 拿新的观察编号"));
         }
-        UseSeams.ReadsWorld.SeenEntity now = seen.get();
+        UseApi.ReadsWorld.SeenEntity now = seen.get();
         if (!now.pickable()) {
             return new Lookup.Failed(Problem.of(Problem.Kind.UNSUPPORTED,
                     now.typeId() + " 准星选不中（掉落物、经验球、射出去的箭这类），use 用不了", "捡东西用 gather"));
@@ -251,7 +251,7 @@ final class UseTargets {
 
     // 角色自己挑的目标能不能用：只有会改动世界的用法才看保护（圈地与额外保护的地标）；归属（谁放的）不看。
     private boolean guarded(ResolvedTarget target, boolean pointed) {
-        UseSeams.OthersThings others = services.others();
+        UseApi.OthersThings others = services.others();
         if (others == null) return true;
         Set<String> landmarks = input.permissions().protectedLandmarks();
         return others.changesWorld(input.item(), target)
@@ -260,7 +260,7 @@ final class UseTargets {
 
     // 结构保护区检查：非点名（纯坐标/地点直指或按类型查找）且会破坏或舀取流体时，拦截建筑、机器与农田灌溉水。
     private Optional<String> structureGuarded(ResolvedTarget target) {
-        UseSeams.OthersThings others = services.others();
+        UseApi.OthersThings others = services.others();
         return others == null ? Optional.empty() : others.structureGuardReason(input.item(), target);
     }
 
@@ -269,7 +269,7 @@ final class UseTargets {
      * 覆盖任意自定义工具标签（备手前还看不出最终拿到手的具体工具），只拦截破坏性或舀取流体手势。
      */
     static Optional<Problem> guardStructureAfterHand(UseServices services, ResolvedTarget target, String heldItem) {
-        UseSeams.OthersThings others = services.others();
+        UseApi.OthersThings others = services.others();
         if (others == null || target == null || target.isEntity()) return Optional.empty();
         return others.structureGuardReason(heldItem, target).map(why -> Problem.of(Problem.Kind.NEED_APPROVAL,
                 target.describe() + why + "，纯坐标直指不破坏或舀取受保护结构，不碰；若确需操作，请先 observe 用 b# 点名",
@@ -282,7 +282,7 @@ final class UseTargets {
      */
     static Optional<Problem> guardRedirectedScoop(UseServices services, UseInput input, ResolvedTarget redirected,
             String heldItem) {
-        UseSeams.OthersThings others = services.others();
+        UseApi.OthersThings others = services.others();
         if (others == null) return Optional.empty();
         Set<String> landmarks = input.permissions().protectedLandmarks();
         if (others.someoneElsesPointedAt(redirected, landmarks)) {
@@ -343,7 +343,7 @@ final class UseTargets {
     private Lookup finalizeBlockTarget(ResolvedTarget target, Pick pick) {
         if (pick != Pick.NAMED && guarded(target, pick == Pick.POINTED)) {
             // 说清是哪一路挡的（记住的区域、额外保护的地标），不只给一句笼统的。
-            UseSeams.OthersThings others = services.others();
+            UseApi.OthersThings others = services.others();
             String why = others == null ? "保护判断还没接上，拿不准就按受保护算"
                     : others.whyOthers(target, input.permissions().protectedLandmarks());
             return new Lookup.Failed(Problem.of(Problem.Kind.NEED_APPROVAL,

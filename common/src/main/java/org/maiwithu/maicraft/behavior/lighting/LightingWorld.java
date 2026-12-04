@@ -6,7 +6,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 照明看现场的只读接缝：一格有没有加载、是什么方块、这一面结不结实。
+ * 照明看现场的只读接口：一格有没有加载、是什么方块、这一面结不结实。
  * 结实不结实按原版的支撑规则回答（完整方块、玻璃、楼梯实心背面都算），生产实现转述游戏接口层的同一条事实；
  * 测试用替身摆场景。没加载的格要如实说没加载，不能当空气。
  */

@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 换到主手执行接缝的读端：把身上指定的一种物品换到主手，像真人一样分步做——
+ * 换到主手执行接口的读端：把身上指定的一种物品换到主手，像真人一样分步做——
  * 主背包里的经背包界面换到快捷栏再关上界面，副手的经原生的副手交换换到当前选中的快捷栏，
  * 最后选中那一格。每一步都等游戏确认了才走下一步，不冒进。
  */
@@ -67,7 +67,7 @@ public final class ClientMovesToMainhand implements MovesToMainhand {
         PlayerContext context = contexts.get();
         if (context == null || context.player() == null) return Optional.empty();
         int source = findItem(context.player(), itemId);
-        // 身上没有这件东西：接缝如实给空，缺的自己去拿是拿到物品模型的事。
+        // 身上没有这件东西：接口如实给空，缺的自己去拿是拿到物品模型的事。
         if (source == ALREADY_SELECTED || source == NOT_CARRIED) return Optional.empty();
         // 穿在身上的（盔甲格）不是这里换的：那是穿卸装备的事，如实给空不冒充换得了。
         if (source >= 36 && source <= 39) return Optional.empty();

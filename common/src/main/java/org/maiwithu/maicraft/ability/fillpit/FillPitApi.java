@@ -14,11 +14,11 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 填坑任务的现场读写与动作接缝：判断与任务编排不直接碰客户端世界，离线测试喂替身即可验证选坑、许可边界与废料耗尽收尾。
+ * 填坑任务的现场读写与动作接口：判断与任务编排不直接碰客户端世界，离线测试喂替身即可验证选坑、许可边界与废料耗尽收尾。
  */
-final class FillPitSeams {
+final class FillPitApi {
 
-    private FillPitSeams() {}
+    private FillPitApi() {}
 
     interface Site {
         BlockPos feet(TickContext context);

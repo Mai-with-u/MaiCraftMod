@@ -24,7 +24,7 @@ public final class LostItemsNeed implements SurvivalNeed {
     /** 死在哪、什么时候、死前身上几格东西。 */
     public record Death(double x, double y, double z, String dimension, long gameTick, int carriedStacks) {}
 
-    /** 读身体的接缝：生产实现读当刻的本地玩家，测试给固定值。 */
+    /** 读身体的接口：生产实现读当刻的本地玩家，测试给固定值。 */
     public interface ReadsPlayer {
         PlayerNow read(TickContext context);
 

@@ -183,7 +183,7 @@ final class ConstructionSite {
     }
 
     /** 还缺什么料：按没做成的格算，减去身上有的。 */
-    Map<String, Integer> missingMaterials(ConstructionSeams.ReadsSite site) {
+    Map<String, Integer> missingMaterials(ConstructionApi.ReadsSite site) {
         List<PlannedCell> pending = new ArrayList<>(pendingPlace());
         pending.addAll(pendingPour());
         Map<String, Integer> missing = new LinkedHashMap<>();

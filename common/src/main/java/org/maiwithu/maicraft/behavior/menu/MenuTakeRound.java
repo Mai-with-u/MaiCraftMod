@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 手上的笔交给一笔的执行逐刻点、等结清；取不动的那一样这一趟先放下，别的接着试，
  * 全部盘完才请游戏关上界面，关上前把此刻的界面内容交给收场记忆。
  * 点出去了却没能确认的交互（纹丝不动、对不上账、界面中途没了、收尾时手上还有一笔）
- * 一句一条记在这里，来源用一条接缝把账原样交回。
+ * 一句一条记在这里，来源用一条接口把账原样交回。
  *
  * <p>各家来源只提供差异点，都长在构造时要的东西里：每样怎么认、这一刻还缺几件、
  * 这一刻下一笔怎么出怎么发（机器料箱留一半的限额、网络里整组取的模组协议发法在这里换）、
@@ -168,7 +168,7 @@ public final class MenuTakeRound {
     private boolean started;
     /** 这一轮是不是真的拿到过东西：拿到过就不拿"留了一半"之类的缘由当整场失败。 */
     private boolean tookAnything;
-    /** 点出去了却没能确认结果的交互，一句一笔，经交回接缝交给引擎。 */
+    /** 点出去了却没能确认结果的交互，一句一笔，经交回接口交给引擎。 */
     private final List<String> unconfirmed = new ArrayList<>();
     /** 关界面的一笔：到关的阶段才建。 */
     private Action closing;

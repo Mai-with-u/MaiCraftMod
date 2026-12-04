@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 读本实例注册了哪些 ID 的只读接缝：物品、方块、实体类型、群系、结构各有哪些注册 ID 与标签（含模组和数据包加的）。
+ * 读本实例注册了哪些 ID 的只读接口：物品、方块、实体类型、群系、结构各有哪些注册 ID 与标签（含模组和数据包加的）。
  * ID 写错时报错末尾的"你是不是要"从这里挑候选，lookup 的群系与结构目录页也读它；实现在本包，测试用替身摆名单。
  */
 public interface ReadsRegisteredIds {

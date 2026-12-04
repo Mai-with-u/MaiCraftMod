@@ -177,7 +177,7 @@ final class SteeringWheelMachine implements MachineType, MachineSettings {
         return new Adjust(at, true, targetLimit, permissions, reach, site);
     }
 
-    /** 调舵轮时读写现场的最小接缝，便于离线测试。 */
+    /** 调舵轮时读写现场的最小接口，便于离线测试。 */
     interface WheelSite {
         boolean ready();
         Vec3 eye();

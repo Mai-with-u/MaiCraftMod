@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.behavior.perception.looking;
 
 /**
- * 转头接缝的替身：镜头默认当刻跟到要去的方向，站定朝向按"开始看时记下、放开就忘"记账；
+ * 转头接口的替身：镜头默认当刻跟到要去的方向，站定朝向按"开始看时记下、放开就忘"记账；
  * 可以设成镜头不跟（人按 F8 拿回了角色），也记下每一刻转了多少度。
  */
 final class FakeHead implements TurnsHead {

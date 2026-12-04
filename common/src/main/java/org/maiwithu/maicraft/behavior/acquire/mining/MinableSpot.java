@@ -5,7 +5,7 @@ import net.minecraft.core.BlockPos;
 
 /**
  * 一格可以挖的方块：在哪、是什么、挖了掉什么、掉的机会多大。挖了掉什么以游戏真实的掉落规则为准，
- * 结论由扫描接缝的实现读出来，这里只带结论。
+ * 结论由扫描接口的实现读出来，这里只带结论。
  *
  * @param pos         方块的格子
  * @param blockType   方块的注册 ID，例如 minecraft:coal_ore

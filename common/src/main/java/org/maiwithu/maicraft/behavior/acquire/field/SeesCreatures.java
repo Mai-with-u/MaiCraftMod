@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.field;
 import java.util.Optional;
 
 /**
- * 猎物在不在、看不听得见的只读接缝：出手前的射线核对与打斗中的目标核对都用它。
+ * 猎物在不在、看不听得见的只读接口：出手前的射线核对与打斗中的目标核对都用它。
  * 走远了、没了给空；还在但被挡住给假；看得见给真。
  */
 public interface SeesCreatures {

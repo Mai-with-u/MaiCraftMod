@@ -63,7 +63,7 @@ class StaleRememberedChestTest {
     Path temp;
 
     private final FakeTags tags = new FakeTags();
-    /** 开箱取物的接缝被谁动过：坏记忆不该走到这一步。 */
+    /** 开箱取物的接口被谁动过：坏记忆不该走到这一步。 */
     private final AtomicReference<KnownContainer> taken = new AtomicReference<>();
 
     /** 背包替身：一张可以改的格子表。 */

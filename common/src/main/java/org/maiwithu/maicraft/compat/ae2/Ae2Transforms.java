@@ -7,7 +7,7 @@ import java.util.Objects;
 import net.minecraft.world.level.Level;
 
 /**
- * 读 AE2 转化配方的模组读写接缝：客户端同步过来的配方表里，"泡在流体里"的那几条各要什么、出什么、认哪种流体。
+ * 读 AE2 转化配方的模组读写接口：客户端同步过来的配方表里，"泡在流体里"的那几条各要什么、出什么、认哪种流体。
  * 爆炸那几条不在这里。只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里直接读 AE2 的配方类型。
  */
 public interface Ae2Transforms {

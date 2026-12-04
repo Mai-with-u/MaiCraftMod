@@ -53,7 +53,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 /**
  * 用东西的世界读数：每次都按这一刻的客户端现场回答，角色不在世界里或那一格没加载时如实给空。
  */
-final class LiveUseWorld implements UseSeams.ReadsWorld {
+final class LiveUseWorld implements UseApi.ReadsWorld {
 
     private final Supplier<PlayerContext> context;
     private final Supplier<Optional<NetworkStorage>> networkStorage;

@@ -38,7 +38,7 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
     enum Phase { CHOOSE, DIG_LID, LOOT }
 
     private final LootInput input;
-    private final LootSeams.World world;
+    private final LootApi.World world;
     private final Deque<LootContainerChooser.Entry> candidates = new ArrayDeque<>();
     private final List<Problem> openFailures = new ArrayList<>();
     private boolean namedTarget;
@@ -47,7 +47,7 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
     private LootsContainer.Report settledReport;
     private Action prepared;
 
-    LootTask(LootInput input, LootSeams.World world) {
+    LootTask(LootInput input, LootApi.World world) {
         super("搜刮战利品容器", Phase.CHOOSE, new ProgressTracker(200, 20L * 60 * 5));
         this.input = Objects.requireNonNull(input, "input");
         this.world = Objects.requireNonNull(world, "world");
@@ -96,7 +96,7 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
     }
 
     private Next<Phase> chooseEntity(String seenId) {
-        Optional<LootSeams.EntityContainer> entity = world.entityContainer(seenId);
+        Optional<LootApi.EntityContainer> entity = world.entityContainer(seenId);
         if (entity.isEmpty()) {
             return Next.fail(Problem.of(Problem.Kind.TARGET_GONE, "观察编号 " + seenId + " 对应的实体已经不在了",
                     "重新 observe"));

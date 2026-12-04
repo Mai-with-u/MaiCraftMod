@@ -6,7 +6,7 @@ import java.util.List;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 /**
- * 目标运行存储：目标推进的记录在这里保存与读回。内核只认这个接缝；真正的存盘实现
+ * 目标运行存储：目标推进的记录在这里保存与读回。内核只认这个接口；真正的存盘实现
  * （SQLite 文档存储）在存储移植里接线，替换进来时目标推进的代码不用改。
  *
  * <p>内存实现只用于测试和还没接存储时的过渡。实现方负责把 {@link GoalRun} 连同它的目标、

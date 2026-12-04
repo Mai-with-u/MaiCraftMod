@@ -71,7 +71,7 @@ public final class LiveContainerStationOps implements ContainerStationOps {
         Objects.requireNonNull(layouts, "layouts");
     }
 
-    /** 离线单测构造入口：直接注入界面打开工厂与方块读数接缝。 */
+    /** 离线单测构造入口：直接注入界面打开工厂与方块读数接口。 */
     LiveContainerStationOps(ReadsItemTags tags, WorldMemory memory, Supplier<PlayerContext> contexts,
             BiFunction<BlockPos, Permissions, MenuOpening> openings, OthersThingsNotice othersNotice,
             Function<WorldPosition, Optional<String>> blockTypes) {

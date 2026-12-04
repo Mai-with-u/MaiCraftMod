@@ -59,7 +59,7 @@ public final class LookAround implements Action {
     private int waited;
     private int resting;
     private boolean done;
-    /** 最近一刻拿到的那份转头接缝：暂停与收尾时据它放开站定朝向。 */
+    /** 最近一刻拿到的那份转头接口：暂停与收尾时据它放开站定朝向。 */
     private TurnsHead lastHead;
 
     LookAround(Function<TickContext, TurnsHead> heads, RandomGenerator random, boolean keepsGoing) {

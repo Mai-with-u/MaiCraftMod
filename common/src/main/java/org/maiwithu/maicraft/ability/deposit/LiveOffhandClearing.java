@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 把副手那一堆放回背包的生产实现：挑主背包一个空格，原生 SWAP 把副手的东西换进去（像玩家在背包里把副手的拖回格子）。
  * 整理背包时副手攥着的玫瑰石英这类也一起存掉，不留在手里。
  */
-final class LiveOffhandClearing implements DepositSeams.ClearsOffhand {
+final class LiveOffhandClearing implements DepositApi.ClearsOffhand {
 
     /** 等游戏确认换好的期限（刻）。 */
     private static final int SWAP_TICKS = 40;

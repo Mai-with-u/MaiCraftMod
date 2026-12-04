@@ -209,7 +209,7 @@ final class MinecartRide implements TravelLeg {
             return InteractionConfirmation.Verdict.APPLIED;
         });
         if (current == null) {
-            return failed(Problem.Kind.INTERNAL_ERROR, "右键一格方块的接缝没接上，放不了矿车", null);
+            return failed(Problem.Kind.INTERNAL_ERROR, "右键一格方块的接口没接上，放不了矿车", null);
         }
         return ActionStatus.progressed();
     }

@@ -209,7 +209,7 @@ final class ServerBotAcquisitionWiring {
         ClientYieldScans yieldScans = new ClientYieldScans(deps.blockScans(), deps.now(), deps.generatedTerrain());
         ClientWorkstationPlacer placer = new ClientWorkstationPlacer(deps.interactions(), deps.toMainhand(),
                 deps.memory(), deps.now(), deps.collects(), deps.walks(), deps.protection());
-        InWorldBlockTransform.Seams blockTransforms = blockTransformSeams(deps, placer);
+        InWorldBlockTransform.Api blockTransforms = blockTransformApis(deps, placer);
 
         RecipeSource craftSource = recipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING, WorkstationRecipe.Kind.STONECUTTING),
                 recipeReads, recipeRuns, placer, deps);
@@ -315,15 +315,15 @@ final class ServerBotAcquisitionWiring {
                         deps.itemTags(), hunts));
     }
 
-    private static InWorldBlockTransform.Seams blockTransformSeams(Deps deps, ClientWorkstationPlacer placer) {
-        return new InWorldBlockTransform.Seams(
+    private static InWorldBlockTransform.Api blockTransformApis(Deps deps, ClientWorkstationPlacer placer) {
+        return new InWorldBlockTransform.Api(
                 placer, placer, InWorldBlockTransform.liveApplier(deps.now(), deps.playerServices().toMainhand(),
                         deps.interactions(), deps.playerServices().sneak(), deps.itemTags()),
                 deps.collects(), deps.drops(), deps.protection());
     }
 
     private static List<BlockApplicationSource> addCompatTransforms(List<ItemSource> sources, Deps deps,
-                                                                    InWorldBlockTransform.Seams blockTransforms) {
+                                                                    InWorldBlockTransform.Api blockTransforms) {
         TransformSites sites = new LiveTransformSites(deps.playerServices());
         for (FluidTransforms transforms : deps.compat().fluidTransforms()) {
             sources.add(new FluidTransformSource(transforms, sites, deps.playerServices(),

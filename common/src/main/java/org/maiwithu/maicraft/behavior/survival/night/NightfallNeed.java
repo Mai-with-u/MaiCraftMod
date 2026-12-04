@@ -51,13 +51,13 @@ public final class NightfallNeed implements SurvivalNeed {
         return null;
     }
 
-    /** 读夜晚处境的接缝：生产实现读世界时间与脚下环境，测试给固定值。 */
+    /** 读夜晚处境的接口：生产实现读世界时间与脚下环境，测试给固定值。 */
     @FunctionalInterface
     public interface ReadsNight {
         Facts read(TickContext context);
     }
 
-    /** 今晚有没有床的接缝：附近有能用的床、或身上带着床，都算有。生产实现由睡觉能力提供。 */
+    /** 今晚有没有床的接口：附近有能用的床、或身上带着床，都算有。生产实现由睡觉能力提供。 */
     @FunctionalInterface
     public interface ReadsBedAvailability {
         boolean bedReady(TickContext context);

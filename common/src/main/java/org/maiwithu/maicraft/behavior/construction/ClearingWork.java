@@ -172,7 +172,7 @@ final class ClearingWork extends ConstructionWork {
                 : ApproachTarget.ofBlockFace(cell.pos(), chainFace);
     }
 
-    // 走近与挖都有限时：走近的耐心是靠近接缝上那份（走向站位的走路自己不出走不通的结论），
+    // 走近与挖都有限时：走近的耐心是靠近接口上那份（走向站位的走路自己不出走不通的结论），
     // 挖的耐心与采掘挖一格同一条。到点按没做成交给 failed 决定换站位还是放一放回头，不让一格吃满施工的停滞闸。
     @Override protected long maxActionTicks(Action current) {
         if (step == Step.DIG || step == Step.DISMANTLE) return DigsBlocks.DIG_PATIENCE_TICKS;

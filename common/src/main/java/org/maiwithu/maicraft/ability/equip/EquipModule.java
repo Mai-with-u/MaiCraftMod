@@ -53,7 +53,7 @@ public final class EquipModule implements AbilityModule {
      * @param equipment 装备栏视图：现在穿着什么、穿没穿上看它
      * @param fit       物品与栏位的匹配规则：头盔进不了胸甲栏
      * @param space     腾背包的模型：卸下要有地方放；没接上传 {@code Optional.empty()}
-     * @param gear      穿卸装备的执行接缝；没接上传 {@code Optional.empty()}
+     * @param gear      穿卸装备的执行接口；没接上传 {@code Optional.empty()}
      * @param tags      物品挂着哪些标签：item 给标签时按它认身上的东西
      */
     public EquipModule(BackpackView backpack, OffhandContents offhand, ReadsEquipment equipment,

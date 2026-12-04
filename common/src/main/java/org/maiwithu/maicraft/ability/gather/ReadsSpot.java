@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 读采集现场的只读接缝：一格现在是什么、熟没熟、这一柱列顶到哪。
+ * 读采集现场的只读接口：一格现在是什么、熟没熟、这一柱列顶到哪。
  * 数据来自真实世界（含作物的成熟状态，例如小麦 age=7），实现在游戏接口层；
  * 测试里用替身摆现场。观察编号与记忆只是线索，动手前以这里的现场为准。
  */

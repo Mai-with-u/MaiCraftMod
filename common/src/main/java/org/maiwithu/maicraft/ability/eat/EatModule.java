@@ -66,7 +66,7 @@ public final class EatModule implements AbilityModule {
      * @param effects     状态效果：吃之前之后做差
      * @param tags        物品标签：按标签点名食物时匹配用
      * @param projection  按住使用键投影：进食的按住续期靠它
-     * @param toMainhand  换到主手的接缝；没接上传 {@code Optional.empty()}
+     * @param toMainhand  换到主手的接口；没接上传 {@code Optional.empty()}
      * @param kept        要留的东西：不点名时先吃不留的
      */
     public EatModule(BackpackView backpack, OffhandContents offhand, ReadsHunger hunger,

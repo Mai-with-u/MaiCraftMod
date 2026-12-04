@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * 发一次 HTTP GET，在给定时限内把整个响应读完：联网客户端只经这一个接缝碰网络，
+ * 发一次 HTTP GET，在给定时限内把整个响应读完：联网客户端只经这一个接口碰网络，
  * 离线测试换成按地址回放固定网页的替身。
  */
 @FunctionalInterface

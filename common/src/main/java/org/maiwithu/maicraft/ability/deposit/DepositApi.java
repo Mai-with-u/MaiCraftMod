@@ -14,12 +14,12 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 存东西能力的执行接缝。任务只经这些窄接口拿动作、读位置，游戏对象留在生产实现里，任务能离线测试。
- * 可选的接缝没接（null）时相应环节按"这条路还没通"处理。
+ * 存东西能力的执行接口。任务只经这些窄接口拿动作、读位置，游戏对象留在生产实现里，任务能离线测试。
+ * 可选的接口没接（null）时相应环节按"这条路还没通"处理。
  */
-final class DepositSeams {
+final class DepositApi {
 
-    private DepositSeams() {}
+    private DepositApi() {}
 
     /** 挖开压住容器盖子的方块：走过去、挖掉、把掉出来的捡进包；挖不了时给空。 */
     interface DigsLid {

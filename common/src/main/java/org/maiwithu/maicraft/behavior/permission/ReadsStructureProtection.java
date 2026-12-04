@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.permission;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 读取已登记建筑档案与在役世界机器档案的结构保护区只读接缝。
+ * 读取已登记建筑档案与在役世界机器档案的结构保护区只读接口。
  *
  * <p>生产实现由启动侧把建筑档案库与机器档案库抄成线程安全快照，供后台寻路线程与客户端线程共用；
  * 离线测试直接喂只读实现。

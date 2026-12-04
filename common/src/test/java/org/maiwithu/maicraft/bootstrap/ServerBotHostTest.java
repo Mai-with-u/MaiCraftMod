@@ -72,7 +72,7 @@ import org.maiwithu.maicraft.server.control.ServerControlRoutes;
 
 /**
  * 服务端角色控制宿主离线单测：覆盖状态快照与 TPS 计算、同线程直行防死锁与跨线程切回主线程、
- * 自动休眠与活动计时刷新、持久化事件写入与防重交接、配置写回保角色名单、工具转发接缝与同端口 HTTP 联调。
+ * 自动休眠与活动计时刷新、持久化事件写入与防重交接、配置写回保角色名单、工具转发接口与同端口 HTTP 联调。
  */
 class ServerBotHostTest {
 
@@ -270,12 +270,12 @@ class ServerBotHostTest {
     }
 
     @Test
-    void 动态工具转发接缝在调用时刷新活动时间并支持热替换() {
+    void 动态工具转发接口在调用时刷新活动时间并支持热替换() {
         MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
         FakeServerAccess access = new FakeServerAccess(tempDir);
         ServerBotHost host = new ServerBotHost(access, enabledConfig(ServerBotGuardrail.defaults()),
                 WORLD_KEY, null, clock);
-        assertEquals(WakeStatus.WOKEN, host.wake(new WakeRequest("工具接缝测试", 600, 300)).status());
+        assertEquals(WakeStatus.WOKEN, host.wake(new WakeRequest("工具接口测试", 600, 300)).status());
 
         ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
         assertFalse(relay.isAttached());

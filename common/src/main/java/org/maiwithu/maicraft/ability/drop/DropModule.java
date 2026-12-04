@@ -117,7 +117,7 @@ public final class DropModule implements AbilityModule {
 
     @Override
     public void registerTasks(TaskFactories factories) {
-        // 任务需要的接缝在这里闭包交给它；换手与走开的接缝没接上时任务按现状如实结算。
+        // 任务需要的接口在这里闭包交给它；换手与走开的接口没接上时任务按现状如实结算。
         factories.register(DropInput.class, input -> new DropTask(input, backpack, offhand, parts, tossOnto));
     }
 }

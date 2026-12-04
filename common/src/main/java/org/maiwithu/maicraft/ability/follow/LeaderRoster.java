@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 /**
  * 帮打的名单：领队身边帮打半径内的敌对生物，加上十秒内真打过我的；玩家不打（打不打人由 LLM 定）。
  *
- * <p>这是"跟随场景下谁算可打的"这份判断本体，从战斗引擎的接缝里立出来：半径多少、排除谁都在这里说得清，
+ * <p>这是"跟随场景下谁算可打的"这份判断本体，从战斗引擎的接口里立出来：半径多少、排除谁都在这里说得清，
  * 离线就能断言；战斗引擎只管照名单打。
  */
 final class LeaderRoster implements Battlefield.Roster {

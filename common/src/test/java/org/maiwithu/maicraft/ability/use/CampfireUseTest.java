@@ -71,12 +71,12 @@ class CampfireUseTest {
         Rig rig = new Rig();
         rig.world.blocks.put(CAMPFIRE, "minecraft:campfire");
         rig.world.blockEntities.add(CAMPFIRE);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:potato", 2);
-        rig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(true, 0, 4));
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:potato", 2);
+        rig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(true, 0, 4));
         rig.interactions.script(InteractionResult.applied("放上了土豆"), ItemUseAim.Gesture.USE_TARGET,
-                new UseSeams.ReadsWorld.Held("minecraft:potato", 2), () -> {
-                    rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:potato", 1);
-                    rig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(true, 1, 4));
+                new UseApi.ReadsWorld.Held("minecraft:potato", 2), () -> {
+                    rig.world.held = new UseApi.ReadsWorld.Held("minecraft:potato", 1);
+                    rig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(true, 1, 4));
                 });
 
         TaskResult result = rig.run(input("minecraft:potato"));
@@ -92,12 +92,12 @@ class CampfireUseTest {
         Rig rig = new Rig();
         rig.world.blocks.put(CAMPFIRE, "minecraft:soul_campfire");
         rig.world.blockEntities.add(CAMPFIRE);
-        rig.world.held = new UseSeams.ReadsWorld.Held("minecraft:potato", 1);
-        rig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(false, 1, 4));
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:potato", 1);
+        rig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(false, 1, 4));
         rig.interactions.script(InteractionResult.applied("放上了土豆"), ItemUseAim.Gesture.USE_TARGET,
-                new UseSeams.ReadsWorld.Held("minecraft:potato", 1), () -> {
+                new UseApi.ReadsWorld.Held("minecraft:potato", 1), () -> {
                     rig.world.held = null;
-                    rig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(false, 2, 4));
+                    rig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(false, 2, 4));
                 });
 
         TaskResult result = rig.run(input("minecraft:potato"));
@@ -113,11 +113,11 @@ class CampfireUseTest {
         Rig sneakRig = new Rig();
         sneakRig.world.blocks.put(CAMPFIRE, "minecraft:campfire");
         sneakRig.world.blockEntities.add(CAMPFIRE);
-        sneakRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 2);
-        sneakRig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(true, 0, 4));
+        sneakRig.world.held = new UseApi.ReadsWorld.Held("minecraft:cobblestone", 2);
+        sneakRig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(true, 0, 4));
         sneakRig.interactions.script(InteractionResult.applied("在营火旁放下了圆石"), ItemUseAim.Gesture.USE_TARGET,
-                new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 2), () -> {
-                    sneakRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 1);
+                new UseApi.ReadsWorld.Held("minecraft:cobblestone", 2), () -> {
+                    sneakRig.world.held = new UseApi.ReadsWorld.Held("minecraft:cobblestone", 1);
                     sneakRig.world.blocks.put(CAMPFIRE.above(), "minecraft:cobblestone");
                 });
 
@@ -132,11 +132,11 @@ class CampfireUseTest {
         Rig besideRig = new Rig();
         besideRig.world.blocks.put(CAMPFIRE, "minecraft:campfire");
         besideRig.world.blockEntities.add(CAMPFIRE);
-        besideRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 2);
-        besideRig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(true, 0, 4));
+        besideRig.world.held = new UseApi.ReadsWorld.Held("minecraft:cobblestone", 2);
+        besideRig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(true, 0, 4));
         besideRig.interactions.script(InteractionResult.applied("在营火旁放下了圆石"), ItemUseAim.Gesture.USE_TARGET,
-                new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 2), () -> {
-                    besideRig.world.held = new UseSeams.ReadsWorld.Held("minecraft:cobblestone", 1);
+                new UseApi.ReadsWorld.Held("minecraft:cobblestone", 2), () -> {
+                    besideRig.world.held = new UseApi.ReadsWorld.Held("minecraft:cobblestone", 1);
                     besideRig.world.blocks.put(CAMPFIRE.east(), "minecraft:cobblestone");
                 });
 
@@ -150,7 +150,7 @@ class CampfireUseTest {
         Rig rig = new Rig();
         rig.world.blocks.put(CAMPFIRE, "minecraft:campfire");
         rig.world.blockEntities.add(CAMPFIRE);
-        rig.world.campfires.put(CAMPFIRE, new UseSeams.ReadsWorld.CampfireStatus(true, 1, 4));
+        rig.world.campfires.put(CAMPFIRE, new UseApi.ReadsWorld.CampfireStatus(true, 1, 4));
         rig.interactions.script(InteractionResult.notApplied("现场纹丝没动"), ItemUseAim.Gesture.EMPTY_HAND,
                 null, () -> { });
 
@@ -252,8 +252,8 @@ class CampfireUseTest {
         String refusalMessage;
 
         TaskResult run(UseInput input) {
-            UseSeams.ReadsGameRefusal refusal = () -> Optional.ofNullable(refusalMessage);
-            UseSeams.OthersThings allowAll = new UseSeams.OthersThings() {
+            UseApi.ReadsGameRefusal refusal = () -> Optional.ofNullable(refusalMessage);
+            UseApi.OthersThings allowAll = new UseApi.OthersThings() {
                 @Override public boolean changesWorld(String heldItem, ResolvedTarget target) { return false; }
                 @Override public boolean someoneElses(ResolvedTarget target, Set<String> protectedLandmarks) {
                     return false;
@@ -262,7 +262,7 @@ class CampfireUseTest {
             HoldsSneak passSneak = inner -> inner;
             UseServices services = new UseServices(world, interactions,
                     (BringsPlayerClose) (target, permissions) -> new InstantAction(),
-                    item -> new UseSeams.HandPlan.Ready(),
+                    item -> new UseApi.HandPlan.Ready(),
                     null, null, null, refusal, null, null, null, null, null, allowAll, null,
                     new FacilityKinds(FakeBlockTags.vanilla()), passSneak);
             UseTask task = new UseTask(input, services);
@@ -280,7 +280,7 @@ class CampfireUseTest {
         @Override public String describe() { return "瞬间到位"; }
     }
 
-    private static final class StubWorld implements UseSeams.ReadsWorld {
+    private static final class StubWorld implements UseApi.ReadsWorld {
         final Map<BlockPos, String> blocks = new HashMap<>();
         final Set<BlockPos> blockEntities = new HashSet<>();
         final Map<BlockPos, CampfireStatus> campfires = new HashMap<>();
@@ -312,11 +312,11 @@ class CampfireUseTest {
         }
     }
 
-    private static final class StubInteractions implements UseSeams.BuildsInteraction {
-        private final Deque<UseSeams.Built> script = new ArrayDeque<>();
+    private static final class StubInteractions implements UseApi.BuildsInteraction {
+        private final Deque<UseApi.Built> script = new ArrayDeque<>();
 
         void script(InteractionResult result, ItemUseAim.Gesture gesture,
-                UseSeams.ReadsWorld.Held heldBefore, Runnable onEnd) {
+                UseApi.ReadsWorld.Held heldBefore, Runnable onEnd) {
             InteractionResult[] settled = {null};
             Action action = new Action() {
                 @Override public ActionStatus tick(TickContext context) {
@@ -328,12 +328,12 @@ class CampfireUseTest {
                 }
                 @Override public String describe() { return "脚本交互"; }
             };
-            script.add(new UseSeams.Built.Ready(action, () -> settled[0], gesture, heldBefore, 0, null));
+            script.add(new UseApi.Built.Ready(action, () -> settled[0], gesture, heldBefore, 0, null));
         }
 
-        @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign) {
+        @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign) {
             return script.isEmpty()
-                    ? new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.STUCK, "脚本用完", null))
+                    ? new UseApi.Built.CannotAim(Problem.of(Problem.Kind.STUCK, "脚本用完", null))
                     : script.poll();
         }
     }

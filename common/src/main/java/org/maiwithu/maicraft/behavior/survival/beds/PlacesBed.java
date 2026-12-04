@@ -8,7 +8,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 放自带床的接缝：把身上的一张床放到角色身边能放的两格上。测试给固定值。
+ * 放自带床的接口：把身上的一张床放到角色身边能放的两格上。测试给固定值。
  *
  * <p>床是两格方块，放下后哪格是床头由放置结算决定，放完从动作上读实际床头。
  */

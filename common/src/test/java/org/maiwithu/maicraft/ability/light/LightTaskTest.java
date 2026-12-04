@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.Blueprint;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
@@ -71,11 +71,11 @@ class LightTaskTest {
         WHEAT = Blocks.WHEAT.defaultBlockState();
     }
 
-    /** 替身现场：施工接缝、照明现场与亮度全看一张世界表；放灯之后量得到新的光。 */
-    private static final class Fake implements ConstructionSeams.ReadsSite, ConstructionSeams.PlansPlacement,
-            ConstructionSeams.Clicks, DigsBlocks, ItemNeeds, ConstructionSeams.HoldsItem,
-            ConstructionSeams.Guards, ConstructionSeams.Ledger, BringsPlayerClose,
-            ConstructionSeams.Travels, LightingWorld, ReadsLightLevels {
+    /** 替身现场：施工接口、照明现场与亮度全看一张世界表；放灯之后量得到新的光。 */
+    private static final class Fake implements ConstructionApi.ReadsSite, ConstructionApi.PlansPlacement,
+            ConstructionApi.Clicks, DigsBlocks, ItemNeeds, ConstructionApi.HoldsItem,
+            ConstructionApi.Guards, ConstructionApi.Ledger, BringsPlayerClose,
+            ConstructionApi.Travels, LightingWorld, ReadsLightLevels {
         final Map<BlockPos, BlockState> world = new HashMap<>();
         final Set<BlockPos> loadedColumns = new HashSet<>();
         final Set<String> unobtainable = new HashSet<>();
@@ -166,7 +166,7 @@ class LightTaskTest {
             }
             return Optional.empty();
         }
-        @Override public ConstructionSeams.HoldPlan hold(String itemId) { return new ConstructionSeams.HoldPlan.Ready(); }
+        @Override public ConstructionApi.HoldPlan hold(String itemId) { return new ConstructionApi.HoldPlan.Ready(); }
         @Override public void siteStarted(Blueprint blueprint) { }
         @Override public void temporaryPlaced(BlockPos pos, String blockType, String purpose) { }
         @Override public void temporaryRemoved(BlockPos pos) { }
@@ -432,7 +432,7 @@ class LightTaskTest {
         assertEquals(Problem.Kind.NEED_ITEM, result.problem().kind(), "缺灯是物品缺口，不是没地方插");
         assertTrue(result.problem().message().contains("minecraft:torch"), "缺什么写清");
         assertTrue(result.summary().contains("一支灯都插不出去"), result.summary());
-        assertTrue(fake.purposes.isEmpty(), "light 不采购：备料接缝一次都不被问");
+        assertTrue(fake.purposes.isEmpty(), "light 不采购：备料接口一次都不被问");
     }
 
     @Test

@@ -107,7 +107,7 @@ class SubWorldUseTaskTest {
                                                     AtomicBoolean usedSubWorldApproach,
                                                     AtomicBoolean usedLandApproach,
                                                     AtomicReference<ResolvedTarget> interactedTarget) {
-        UseSeams.ReadsWorld world = new UseSeams.ReadsWorld() {
+        UseApi.ReadsWorld world = new UseApi.ReadsWorld() {
             @Override public String dimension() { return "minecraft:overworld"; }
             @Override public BlockPos feet() { return new BlockPos(12, 70, -7); }
             @Override public boolean loaded(BlockPos cell) { return true; }
@@ -134,15 +134,15 @@ class SubWorldUseTaskTest {
                 return Optional.of(ApproachTarget.ofBlock(target.cell()));
             }
         };
-        UseSeams.BuildsInteraction interactions = (target, writesSign) -> {
+        UseApi.BuildsInteraction interactions = (target, writesSign) -> {
             interactedTarget.set(target);
             InteractionResult applied = InteractionResult.applied("坐上了载具坐垫");
-            return new UseSeams.Built.Ready(instantDone(() -> {}), () -> applied,
+            return new UseApi.Built.Ready(instantDone(() -> {}), () -> applied,
                     ItemUseAim.Gesture.EMPTY_HAND, null, 0, target.cell());
         };
         BringsPlayerClose close = (target, permissions) -> instantDone(() -> usedLandApproach.set(true));
-        UseSeams.PreparesHand hand = item -> new UseSeams.HandPlan.Ready();
-        UseSeams.OthersThings others = new UseSeams.OthersThings() {
+        UseApi.PreparesHand hand = item -> new UseApi.HandPlan.Ready();
+        UseApi.OthersThings others = new UseApi.OthersThings() {
             @Override public boolean changesWorld(String heldItem, ResolvedTarget target) { return false; }
             @Override public boolean someoneElses(ResolvedTarget target, Set<String> protectedLandmarks) { return false; }
         };

@@ -16,7 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 读通用机械（Mekanism）的模组读写接缝（双端通用）：机器每一面的侧面配置（哪种介质、进还是出），管道往哪几面连着别的管道、
+ * 读通用机械（Mekanism）的模组读写接口（双端通用）：机器每一面的侧面配置（哪种介质、进还是出），管道往哪几面连着别的管道、
  * 往哪几面连着机器，手里配置器现在是什么模式；还有写操作：切换主手配置器模式、开关分拣器自动弹出与配置分拣规则。
  * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里。
  */

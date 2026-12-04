@@ -479,7 +479,7 @@ class ClientWalkDriverTest {
             this.position = Vec3.atBottomCenterOf(startFeet);
             AtomicReference<PlayerContext> contextRef = new AtomicReference<>();
 
-            NavWalkSeams.WalkPlayerSensor sensor = new NavWalkSeams.WalkPlayerSensor() {
+            NavWalkApi.WalkPlayerSensor sensor = new NavWalkApi.WalkPlayerSensor() {
                 @Override public BlockPos feet(PlayerContext ctx) { return feet; }
                 @Override public Vec3 position(PlayerContext ctx) { return position; }
                 @Override public boolean onGround(PlayerContext ctx) { return onGround; }
@@ -495,7 +495,7 @@ class ClientWalkDriverTest {
                 }
             };
 
-            NavWalkSeams.SnapshotCapturer capturer = (ctx, center, sacred, obstacles) -> {
+            NavWalkApi.SnapshotCapturer capturer = (ctx, center, sacred, obstacles) -> {
                 captureCount.incrementAndGet();
                 return factory.build(center, sacred, obstacles);
             };
@@ -517,7 +517,7 @@ class ClientWalkDriverTest {
                 }
             };
 
-            NavWalkSeams.MoveStepDriver stepDriver = new NavWalkSeams.MoveStepDriver() {
+            NavWalkApi.MoveStepDriver stepDriver = new NavWalkApi.MoveStepDriver() {
                 private int rescueAirTicks;
 
                 @Override public void beginMove(NavMove move, NavMove lookAhead, boolean isFinalStep) {
@@ -531,18 +531,18 @@ class ClientWalkDriverTest {
                     activeFlyUpReady = flyUpReady;
                 }
 
-                @Override public NavWalkSeams.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred,
+                @Override public NavWalkApi.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred,
                                                               boolean sprintAllowed, boolean urgentBreathAscent,
                                                               List<BlockPos> placedSink, List<String> brokenSink) {
-                    if (currentMove == null) return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                    if (currentMove == null) return NavWalkApi.StepResult.NEEDS_REPLAN;
                     if (currentMove.kind() == NavMove.Kind.FLY_UP) {
                         if (!activeFlyUpReady.test(tick.player())) {
-                            return onGround ? NavWalkSeams.StepResult.WORKING : NavWalkSeams.StepResult.NEEDS_REPLAN;
+                            return onGround ? NavWalkApi.StepResult.WORKING : NavWalkApi.StepResult.NEEDS_REPLAN;
                         }
                         feet = currentMove.to();
                         position = Vec3.atBottomCenterOf(feet);
                         onGround = true;
-                        return NavWalkSeams.StepResult.COMPLETED;
+                        return NavWalkApi.StepResult.COMPLETED;
                     }
                     if (currentMove.kind() == NavMove.Kind.RESCUE_FALL) {
                         if (rescueAirTicks == 0) {
@@ -550,21 +550,21 @@ class ClientWalkDriverTest {
                             onGround = false;
                             rescueAirTicks++;
                             position = position.add(0.5, -2.0, 0.0);
-                            return NavWalkSeams.StepResult.MOVING;
+                            return NavWalkApi.StepResult.MOVING;
                         }
                         if (activeLanding != null && activeLanding.inProgress()) {
                             position = position.add(0.0, -3.0, 0.0);
-                            return NavWalkSeams.StepResult.MOVING;
+                            return NavWalkApi.StepResult.MOVING;
                         }
                         feet = currentMove.to();
                         position = Vec3.atBottomCenterOf(feet);
                         onGround = true;
-                        return NavWalkSeams.StepResult.COMPLETED;
+                        return NavWalkApi.StepResult.COMPLETED;
                     }
                     feet = currentMove.to();
                     position = Vec3.atBottomCenterOf(feet);
                     onGround = true;
-                    return NavWalkSeams.StepResult.COMPLETED;
+                    return NavWalkApi.StepResult.COMPLETED;
                 }
 
                 @Override public boolean isMidAirUnsafe(PlayerContext ctx) { return !onGround; }

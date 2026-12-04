@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 /**
- * 扫可挖方块的只读接缝：以一处为圆心，找挖掉会掉出想要的东西的方块（矿石、地表的石头这类）。
+ * 扫可挖方块的只读接口：以一处为圆心，找挖掉会掉出想要的东西的方块（矿石、地表的石头这类）。
  * 只报原版对照里真的会掉的：铁矿石掉的是粗铁，问铁锭时它不算。LLM 给了掉落线索（drops_from）时，
  * 线索点名的方块也当作会掉想要的东西——模组矿掉什么客户端读不到，靠线索认；掉没掉以挖完进包的为准。
  * 概率掉落（砾石出燧石、草出种子、树叶出树苗）也报，每格带上挖一块掉它的机会（按挖的时候会拿的工具算时运）。

@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 /**
  * 机器施工落在组装好的物理结构上时多出来的几样：开工前等结构停稳（连着 10 刻不动，200 刻还在动就照实结束），
- * 施工中盯着它（连着 10 刻在动就停手，不追着动着的船施工），施工接缝换成结构上的，整机比对读结构地块里的格；
+ * 施工中盯着它（连着 10 刻在动就停手，不追着动着的船施工），施工接口换成结构上的，整机比对读结构地块里的格；
  * 安装段只有发一包就成的（胶）在结构上装，部件与装后设置在结构上还不会。施工一路记下的格、问题里列的格都是地块里的大数，
  * 交出去之前换成局部坐标（以档案锚点为零）。
  */
@@ -83,7 +83,7 @@ final class StructureConstruction {
         return Optional.empty();
     }
 
-    /** 施工引擎用的接缝：读格、靠近、放置预测、点击、挖换成结构上的，其余照用地上那份。 */
+    /** 施工引擎用的接口：读格、靠近、放置预测、点击、挖换成结构上的，其余照用地上那份。 */
     ConstructionServices services(ConstructionServices onLand, Permissions permissions) {
         return on.worksite().services(onLand, permissions);
     }

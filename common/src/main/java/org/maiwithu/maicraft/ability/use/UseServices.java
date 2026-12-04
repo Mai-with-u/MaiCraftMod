@@ -10,9 +10,9 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 
 /**
- * 用东西能力的协作服务：启动时创建并登记把玩家行为模型与接缝实现从构造函数递进来。
+ * 用东西能力的协作服务：启动时创建并登记把玩家行为模型与接口实现从构造函数递进来。
  *
- * <p>可空的字段是可选接缝：没接上时相应环节按接缝缺失如实处理，不冒充做过；
+ * <p>可空的字段是可选接口：没接上时相应环节按接口缺失如实处理，不冒充做过；
  * 读世界、组装交互、靠近、手上准备这四样缺了能力做不了事，不许为 null。
  *
  * @param world        这一刻的世界事实
@@ -35,50 +35,50 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
  * @param clearsAbove  锄地、压土径前打掉压在上面的野生草木；没接上时如实说上面压着什么
  */
 record UseServices(
-        UseSeams.ReadsWorld world,
-        UseSeams.BuildsInteraction interactions,
+        UseApi.ReadsWorld world,
+        UseApi.BuildsInteraction interactions,
         BringsPlayerClose close,
-        UseSeams.PreparesHand hand,
+        UseApi.PreparesHand hand,
         ItemNeeds needs,
         ResolvesSeen seen,
         SearchesNearby search,
-        UseSeams.ReadsGameRefusal refusal,
-        UseSeams.ReadsSignEditor signEditors,
+        UseApi.ReadsGameRefusal refusal,
+        UseApi.ReadsSignEditor signEditors,
         PicksUpDrops drops,
-        UseSeams.TravelsTo travel,
-        UseSeams.LooksInMenus menus,
+        UseApi.TravelsTo travel,
+        UseApi.LooksInMenus menus,
         WorldMemory memory,
-        UseSeams.OthersThings others,
+        UseApi.OthersThings others,
         InventorySpace space,
         FacilityKinds facilities,
         HoldsSneak sneak,
-        UseSeams.ClearsAbove clearsAbove) {
+        UseApi.ClearsAbove clearsAbove) {
 
     /** 没接打掉压着的草木。 */
-    UseServices(UseSeams.ReadsWorld world, UseSeams.BuildsInteraction interactions, BringsPlayerClose close,
-            UseSeams.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
-            UseSeams.ReadsGameRefusal refusal, UseSeams.ReadsSignEditor signEditors, PicksUpDrops drops,
-            UseSeams.TravelsTo travel, UseSeams.LooksInMenus menus, WorldMemory memory, UseSeams.OthersThings others,
+    UseServices(UseApi.ReadsWorld world, UseApi.BuildsInteraction interactions, BringsPlayerClose close,
+            UseApi.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
+            UseApi.ReadsGameRefusal refusal, UseApi.ReadsSignEditor signEditors, PicksUpDrops drops,
+            UseApi.TravelsTo travel, UseApi.LooksInMenus menus, WorldMemory memory, UseApi.OthersThings others,
             InventorySpace space, FacilityKinds facilities, HoldsSneak sneak) {
         this(world, interactions, close, hand, needs, seen, search, refusal, signEditors, drops, travel, menus, memory,
                 others, space, facilities, sneak, null);
     }
 
     /** 没接潜行。 */
-    UseServices(UseSeams.ReadsWorld world, UseSeams.BuildsInteraction interactions, BringsPlayerClose close,
-            UseSeams.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
-            UseSeams.ReadsGameRefusal refusal, UseSeams.ReadsSignEditor signEditors, PicksUpDrops drops,
-            UseSeams.TravelsTo travel, UseSeams.LooksInMenus menus, WorldMemory memory, UseSeams.OthersThings others,
+    UseServices(UseApi.ReadsWorld world, UseApi.BuildsInteraction interactions, BringsPlayerClose close,
+            UseApi.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
+            UseApi.ReadsGameRefusal refusal, UseApi.ReadsSignEditor signEditors, PicksUpDrops drops,
+            UseApi.TravelsTo travel, UseApi.LooksInMenus menus, WorldMemory memory, UseApi.OthersThings others,
             InventorySpace space, FacilityKinds facilities) {
         this(world, interactions, close, hand, needs, seen, search, refusal, signEditors, drops, travel, menus, memory,
                 others, space, facilities, null, null);
     }
 
     /** 没接背包空间。 */
-    UseServices(UseSeams.ReadsWorld world, UseSeams.BuildsInteraction interactions, BringsPlayerClose close,
-            UseSeams.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
-            UseSeams.ReadsGameRefusal refusal, UseSeams.ReadsSignEditor signEditors, PicksUpDrops drops,
-            UseSeams.TravelsTo travel, UseSeams.LooksInMenus menus, WorldMemory memory, UseSeams.OthersThings others) {
+    UseServices(UseApi.ReadsWorld world, UseApi.BuildsInteraction interactions, BringsPlayerClose close,
+            UseApi.PreparesHand hand, ItemNeeds needs, ResolvesSeen seen, SearchesNearby search,
+            UseApi.ReadsGameRefusal refusal, UseApi.ReadsSignEditor signEditors, PicksUpDrops drops,
+            UseApi.TravelsTo travel, UseApi.LooksInMenus menus, WorldMemory memory, UseApi.OthersThings others) {
         this(world, interactions, close, hand, needs, seen, search, refusal, signEditors, drops, travel, menus, memory,
                 others, null, null, null, null);
     }

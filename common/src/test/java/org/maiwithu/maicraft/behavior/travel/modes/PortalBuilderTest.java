@@ -25,7 +25,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
 import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
@@ -489,9 +489,9 @@ class PortalBuilderTest {
     }
 
     /** 施工引擎的离线替身：一格一刻放好，写进与世界视图共用的那张方块表。 */
-    private static final class ConstructionFakes implements ConstructionSeams.ReadsSite,
-            ConstructionSeams.PlansPlacement, ConstructionSeams.Clicks, DigsBlocks, ItemNeeds,
-            ConstructionSeams.HoldsItem, ConstructionSeams.Guards, ConstructionSeams.Ledger,
+    private static final class ConstructionFakes implements ConstructionApi.ReadsSite,
+            ConstructionApi.PlansPlacement, ConstructionApi.Clicks, DigsBlocks, ItemNeeds,
+            ConstructionApi.HoldsItem, ConstructionApi.Guards, ConstructionApi.Ledger,
             BringsPlayerClose {
         final Map<BlockPos, BlockState> world;
         final List<BlockPos> placed = new ArrayList<>();
@@ -559,8 +559,8 @@ class PortalBuilderTest {
             return immediate(() -> { });
         }
 
-        @Override public ConstructionSeams.HoldPlan hold(String itemId) {
-            return new ConstructionSeams.HoldPlan.Ready();
+        @Override public ConstructionApi.HoldPlan hold(String itemId) {
+            return new ConstructionApi.HoldPlan.Ready();
         }
 
         @Override public Optional<Problem> allows(PermissionCheck.WorldAction action, BlockPos pos, String blockType) {

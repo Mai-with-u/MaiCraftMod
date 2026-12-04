@@ -9,6 +9,6 @@
  *
  * <p>载具的三个入口（看载具、审载具蓝图、列车时刻）暂时住在本包：它们的现场决定分支
  * 长在 machine_inspect 与 machine_configure 里，与机器共享同一套任务工厂登记；单独迁去
- * vehicle 包要先立 {@code ability.vehicle.api} 的载具分支接缝，在接缝立起来之前维持现状。
+ * vehicle 包要先立 {@code ability.vehicle.api} 的载具分支接口，在接口立起来之前维持现状。
  */
 package org.maiwithu.maicraft.ability.machine;

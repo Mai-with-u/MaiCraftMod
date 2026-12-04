@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 读记过地点的只读接缝：按名字查"记过的地点在哪"，保护判断用它定位额外保护的地标。
+ * 读记过地点的只读接口：按名字查"记过的地点在哪"，保护判断用它定位额外保护的地标。
  *
  * <p>记住地点的写入口在 {@code RemembersPlaces}，世界记忆两边都实现；这里只要读，
  * 好让保护判断用自己的替身测试。

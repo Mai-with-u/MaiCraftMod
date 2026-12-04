@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 联动包装层对新增公共接缝方法的转发核对：按面部件设置、带角色物品核对与内部弹药武器确认；
+ * 联动包装层对新增公共接口方法的转发核对：按面部件设置、带角色物品核对与内部弹药武器确认；
  * 模组活跃时原样转发，停用或接口不匹配时收住并回退安全空值。
  */
 class CompatSpiForwardingTest {

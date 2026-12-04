@@ -5,7 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 读现场的只读接缝：一格加载了没有、是什么、角色看不看得见、是不是角色自己放的、算不算天然地形。
+ * 读现场的只读接口：一格加载了没有、是什么、角色看不看得见、是不是角色自己放的、算不算天然地形。
  * 读现场只读客户端已经加载的格，不叫区块加载，也不问服务端；看不见的只有自己放的才算知道。
  */
 public interface ReadsSiteCells {

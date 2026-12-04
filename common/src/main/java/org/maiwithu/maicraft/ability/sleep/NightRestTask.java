@@ -65,7 +65,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
      */
     static final int WALK_BACK_NO_PROGRESS_TICKS = 100;
 
-    /** 起身动作的接缝：给服务器发"离开床"并确认不在睡了；测试给固定值。 */
+    /** 起身动作的接口：给服务器发"离开床"并确认不在睡了；测试给固定值。 */
     @FunctionalInterface
     interface GetsUp {
         Action rise();
@@ -124,7 +124,7 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         this.rememberedPlaces = Objects.requireNonNull(rememberedPlaces, "rememberedPlaces");
         this.sleepState = Objects.requireNonNull(sleepState, "sleepState");
         this.reports = Objects.requireNonNull(reports, "reports");
-        // 起身接缝没接上时被新指令叫醒也照让位：收场里如实说没能主动起身，不干等。
+        // 起身接口没接上时被新指令叫醒也照让位：收场里如实说没能主动起身，不干等。
         this.getsUp = getsUp;
     }
 

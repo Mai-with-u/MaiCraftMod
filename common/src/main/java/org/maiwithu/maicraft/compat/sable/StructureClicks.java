@@ -7,7 +7,7 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
 import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
 import org.maiwithu.maicraft.behavior.construction.PlannedCell;
@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 瞄准点按结构此刻的位姿换到世界里转头，准星打中的是地块里的格，交给游戏的也是它。被点的方块会开界面时整个动作按着潜行；
  * 扳手转向不潜行（潜行右键是拆下来）。结构上倒桶、舀水还不会，照实交一个做不下去的出手。
  */
-final class StructureClicks implements ConstructionSeams.Clicks {
+final class StructureClicks implements ConstructionApi.Clicks {
 
     private final PlayerServices services;
     private final Function<PlayerContext, FirstPersonScene> scene;

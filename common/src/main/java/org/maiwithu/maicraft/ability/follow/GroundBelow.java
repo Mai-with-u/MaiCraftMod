@@ -17,7 +17,7 @@ final class GroundBelow {
 
     private GroundBelow() {}
 
-    /** 读格子的接缝：生产实现查世界的通行判断，测试直接给答案。 */
+    /** 读格子的接口：生产实现查世界的通行判断，测试直接给答案。 */
     interface Cells {
         /** 这一格能不能踩在上面站住。 */
         boolean standsOn(BlockPos cell);

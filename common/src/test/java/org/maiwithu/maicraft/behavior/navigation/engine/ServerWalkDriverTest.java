@@ -247,11 +247,11 @@ class ServerWalkDriverTest {
         // 验证柱跳超时阈值与服务端拒绝终态判别均直接返回 NEEDS_REPLAN。
         assertFalse(NavStepBlockWork.isPillarTimedOut(NavStepBlockWork.PILLAR_MAX_TICKS));
         assertTrue(NavStepBlockWork.isPillarTimedOut(NavStepBlockWork.PILLAR_MAX_TICKS + 1));
-        assertEquals(NavWalkSeams.StepResult.NEEDS_REPLAN,
+        assertEquals(NavWalkApi.StepResult.NEEDS_REPLAN,
                 NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, true));
-        assertEquals(NavWalkSeams.StepResult.WORKING,
+        assertEquals(NavWalkApi.StepResult.WORKING,
                 NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_APPLIED, true));
-        assertEquals(NavWalkSeams.StepResult.WORKING,
+        assertEquals(NavWalkApi.StepResult.WORKING,
                 NavStepBlockWork.evaluatePillarTerminal(PendingInteraction.Status.CONFIRMED_NOT_APPLIED, false));
 
         // 模拟步进器因柱跳超时/拒绝反复返回 NEEDS_REPLAN：两次后将受阻格记入临时障碍并绕行到达目标。
@@ -305,7 +305,7 @@ class ServerWalkDriverTest {
             this.position = Vec3.atBottomCenterOf(startFeet);
 
             AtomicReference<PlayerContext> contextRef = new AtomicReference<>();
-            NavWalkSeams.WalkPlayerSensor sensor = new NavWalkSeams.WalkPlayerSensor() {
+            NavWalkApi.WalkPlayerSensor sensor = new NavWalkApi.WalkPlayerSensor() {
                 @Override public BlockPos feet(PlayerContext ctx) { return feet; }
                 @Override public Vec3 position(PlayerContext ctx) { return position; }
                 @Override public boolean onGround(PlayerContext ctx) { return onGround; }
@@ -317,32 +317,32 @@ class ServerWalkDriverTest {
                 @Override public float maxHealth(PlayerContext ctx) { return NavPlanRequest.DEFAULT_MAX_HEALTH; }
             };
 
-            NavWalkSeams.SnapshotCapturer capturer = (ctx, center, sacred, temporaryObstacles) -> {
+            NavWalkApi.SnapshotCapturer capturer = (ctx, center, sacred, temporaryObstacles) -> {
                 captureCount.incrementAndGet();
                 observedObstaclesSnapshot.add(temporaryObstacles);
                 return factory.build(center, sacred, temporaryObstacles);
             };
 
-            NavWalkSeams.MoveStepDriver stepDriver = new NavWalkSeams.MoveStepDriver() {
+            NavWalkApi.MoveStepDriver stepDriver = new NavWalkApi.MoveStepDriver() {
                 @Override public void beginMove(NavMove move, NavMove lookAhead, boolean isFinalStep) {
                     currentMove = move;
                 }
 
-                @Override public NavWalkSeams.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred,
+                @Override public NavWalkApi.StepResult step(TickContext tick, TerrainPermit permit, LongSet sacred,
                                                               boolean sprintAllowed, boolean urgentBreathAscent,
                                                               List<BlockPos> placedSink, List<String> brokenSink) {
                     lastObservedSprintAllowed.set(sprintAllowed);
                     if (urgentBreathAscent) {
                         // 模拟真实步进器在水下紧急上浮期间返回 WORKING（撞顶板无法浮出）。
-                        return NavWalkSeams.StepResult.WORKING;
+                        return NavWalkApi.StepResult.WORKING;
                     }
-                    if (currentMove == null) return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                    if (currentMove == null) return NavWalkApi.StepResult.NEEDS_REPLAN;
                     if (replanAtCell != null && currentMove.to().equals(replanAtCell)) {
-                        return NavWalkSeams.StepResult.NEEDS_REPLAN;
+                        return NavWalkApi.StepResult.NEEDS_REPLAN;
                     }
                     if (stallAtCell != null && currentMove.to().equals(stallAtCell)) {
                         // 模拟卡在目标格前不动，等待停滞追踪器记入临时障碍。
-                        return NavWalkSeams.StepResult.MOVING;
+                        return NavWalkApi.StepResult.MOVING;
                     }
                     if (extraPlaceOnStep != null && !placedSink.contains(extraPlaceOnStep)) {
                         placedSink.add(extraPlaceOnStep);
@@ -352,7 +352,7 @@ class ServerWalkDriverTest {
                     }
                     feet = currentMove.to();
                     position = Vec3.atBottomCenterOf(feet);
-                    return NavWalkSeams.StepResult.COMPLETED;
+                    return NavWalkApi.StepResult.COMPLETED;
                 }
 
                 @Override public boolean isMidAirUnsafe(PlayerContext ctx) { return midAirUnsafe; }

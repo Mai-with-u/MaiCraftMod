@@ -56,7 +56,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * AE2 设备委托接缝测试：验证 Ae2MachineType 按设备编号把读数、投料、设置、按面部件配置、
+ * AE2 设备委托接口测试：验证 Ae2MachineType 按设备编号把读数、投料、设置、按面部件配置、
  * 安装与出口委托给 Ae2DeviceOps，以及 Ae2MachineCatalog 保持现有 18 种并支持按需增补。
  */
 class Ae2DeviceOpsTest {

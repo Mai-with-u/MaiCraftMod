@@ -43,7 +43,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
  */
 public final class LootModule implements AbilityModule {
 
-    private final LootSeams.World world;
+    private final LootApi.World world;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":loot",
             "打开战利品容器，按价值把稀罕物、装备、有用材料和食物拿进背包",
@@ -57,7 +57,7 @@ public final class LootModule implements AbilityModule {
             List.of(),
             Listing.LISTED);
 
-    LootModule(LootSeams.World world) {
+    LootModule(LootApi.World world) {
         this.world = Objects.requireNonNull(world, "world");
     }
 

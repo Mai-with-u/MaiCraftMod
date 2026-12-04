@@ -26,7 +26,7 @@ record FishServices(ItemNeeds obtain, MovesToMainhand toMainhand, WalkTo walks,
         protectLoot = protectLoot == null ? noLootProtection() : protectLoot;
     }
 
-    /** 保护接缝没接上时没有格子被当成受保护。 */
+    /** 保护接口没接上时没有格子被当成受保护。 */
     static ProtectedCells nothingProtected() {
         return at -> false;
     }

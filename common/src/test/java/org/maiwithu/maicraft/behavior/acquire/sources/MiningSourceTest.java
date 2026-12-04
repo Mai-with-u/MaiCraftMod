@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 
 /**
  * 采掘的来源：加工品明确说挖不出来；矿石按许可筛格子；缺合用的镐先按同一套需求去弄；
- * 挖的动作走挖方块的执行接缝，接缝没接上就交回空由引擎换路。
+ * 挖的动作走挖方块的执行接口，接口没接上就交回空由引擎换路。
  */
 class MiningSourceTest {
 

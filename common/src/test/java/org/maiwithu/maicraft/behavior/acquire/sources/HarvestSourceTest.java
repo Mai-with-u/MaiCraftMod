@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
- * 采集的来源：只收熟了的作物，收哪几格由许可说了算；挖的动作走挖方块的执行接缝。
+ * 采集的来源：只收熟了的作物，收哪几格由许可说了算；挖的动作走挖方块的执行接口。
  */
 class HarvestSourceTest {
 
@@ -96,7 +96,7 @@ class HarvestSourceTest {
     @Test
     void 有熟作物_按格子数报价_并按由近及远挖() {
         FakeDigs digs = new FakeDigs();
-        // 扫描接缝约定由近及远：替身按这个顺序给。
+        // 扫描接口约定由近及远：替身按这个顺序给。
         HarvestSource harvest = source(new FakeCrops(List.of(
                 new CropSpot(new BlockPos(2, 64, 0), "minecraft:wheat"),
                 new CropSpot(new BlockPos(5, 64, 0), "minecraft:wheat"))), digs);

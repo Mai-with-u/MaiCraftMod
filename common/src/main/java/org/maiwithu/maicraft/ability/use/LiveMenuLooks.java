@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 界面认不出（村民交易这类）或内容一直没同步完时列不出内容，照样关上：打开者负责关闭。
  * 关闭走界面会话，一份会话从头用到尾，只请求游戏关一次。
  */
-final class LiveMenuLooks implements UseSeams.LooksInMenus {
+final class LiveMenuLooks implements UseApi.LooksInMenus {
 
     /** 等界面内容同步完的期限（刻）；等不到就不列，不把没同步的界面当成空的。 */
     static final int SYNC_WAIT_TICKS = 40;
@@ -60,17 +60,17 @@ final class LiveMenuLooks implements UseSeams.LooksInMenus {
     }
 
     @Override
-    public Optional<UseSeams.MenuLook> opened(int menuBefore) {
+    public Optional<UseApi.MenuLook> opened(int menuBefore) {
         return opened(menuBefore, null, null);
     }
 
     @Override
-    public Optional<UseSeams.MenuLook> opened(int menuBefore, BlockPos clickedCell, Direction clickedFace) {
+    public Optional<UseApi.MenuLook> opened(int menuBefore, BlockPos clickedCell, Direction clickedFace) {
         return opened(menuBefore, clickedCell, clickedFace, null);
     }
 
     @Override
-    public Optional<UseSeams.MenuLook> opened(int menuBefore, BlockPos clickedCell, Direction clickedFace,
+    public Optional<UseApi.MenuLook> opened(int menuBefore, BlockPos clickedCell, Direction clickedFace,
             String insertItem) {
         PlayerContext current = context.get();
         Player player = current == null ? null : current.player();
@@ -92,8 +92,8 @@ final class LiveMenuLooks implements UseSeams.LooksInMenus {
         return Optional.of(new Look(channel, menuContent, openedMenu, insertItem, selectedHotbar));
     }
 
-    /** 把联动交来的终端界面查看器适配为 {@code use} 的界面查看接缝。 */
-    private static final class TerminalLookView implements UseSeams.MenuLook {
+    /** 把联动交来的终端界面查看器适配为 {@code use} 的界面查看接口。 */
+    private static final class TerminalLookView implements UseApi.MenuLook {
         private final NetworkStorage.TerminalLook delegate;
 
         TerminalLookView(NetworkStorage.TerminalLook delegate) {
@@ -113,7 +113,7 @@ final class LiveMenuLooks implements UseSeams.LooksInMenus {
     }
 
     /** 看一次界面：等同步 → （若需要且是已支持模组界面，把手中指定物品放进空槽）→ 列内容 → 关上。 */
-    static final class Look implements UseSeams.MenuLook {
+    static final class Look implements UseApi.MenuLook {
 
         private enum Stage { WAIT_SYNC, INSERT_CLICK, INSERT_WAIT, CLOSE, DONE }
 

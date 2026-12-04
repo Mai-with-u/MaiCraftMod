@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.perception;
 import java.util.List;
 
 /**
- * 角色自身视线接缝：每刻从角色身上取一次自己的观察事实（位置、视角、生命、饥饿、
+ * 角色自身视线接口：每刻从角色身上取一次自己的观察事实（位置、视角、生命、饥饿、
  * 氧气、手持、护甲、状态效果、落地或入水）。实现留给游戏接口层，测试用替身。
  */
 public interface SelfSight {

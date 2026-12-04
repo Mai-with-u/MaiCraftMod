@@ -118,7 +118,7 @@ public final class ScriptedSource implements ItemSource {
         };
     }
 
-    /** 点出去了但没能确认结果的剧本动作：事实实现交回接缝留在动作上，货一件不动。 */
+    /** 点出去了但没能确认结果的剧本动作：事实实现交回接口留在动作上，货一件不动。 */
     private record UnconfirmedClicks(String fact) implements Action, ReportsUnconfirmed {
         @Override public ActionStatus tick(TickContext context) {
             return ActionStatus.done();

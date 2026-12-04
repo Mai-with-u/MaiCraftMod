@@ -43,7 +43,7 @@ import org.maiwithu.maicraft.behavior.acquire.FakeTags;
 
 /**
  * 容器的来源：开过、记了内容的箱子报明确的数；只看见过、现场扫到的报"不知道有多少"；
- * 动手时按报价认的那只箱子交开箱取物的接缝，箱子没了就交回空。
+ * 动手时按报价认的那只箱子交开箱取物的接口，箱子没了就交回空。
  */
 class ContainerSourceTest {
 
@@ -66,7 +66,7 @@ class ContainerSourceTest {
 
     /**
      * 找容器读端的替身：只做世界记忆那一半的合并（现场扫到的候选由用例直接摆），
-     * 开过没开过、离多远、归属都按接缝的能力说明读好，替 ContainerSource 挡住真扫描。
+     * 开过没开过、离多远、归属都按接口的能力说明读好，替 ContainerSource 挡住真扫描。
      */
     private SpotsContainers memorySpots(WorldMemory memory) {
         return new SpotsContainers() {
@@ -262,7 +262,7 @@ class ContainerSourceTest {
     }
 
     @Test
-    void 动手时按报价认的箱子交开箱接缝() {
+    void 动手时按报价认的箱子交开箱接口() {
         WorldMemory memory = memory();
         memory.rememberContainerOpened(CHEST_AT, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
         AtomicReference<KnownContainer> taken = new AtomicReference<>();
@@ -286,7 +286,7 @@ class ContainerSourceTest {
     }
 
     @Test
-    void 动手时把这一趟还要的另外几样一起交给开箱接缝() {
+    void 动手时把这一趟还要的另外几样一起交给开箱接口() {
         // 开都开了：这一样与旁边还缺的那样一起交给取货动作，箱里有的就顺手拿了。
         WorldMemory memory = memory();
         memory.rememberContainerOpened(CHEST_AT, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
@@ -325,7 +325,7 @@ class ContainerSourceTest {
     }
 
     @Test
-    void 快查没对上时重读现场_对上了照样交给开箱接缝() {
+    void 快查没对上时重读现场_对上了照样交给开箱接口() {
         // 实机（verify-13）：同箱再取被"动手时现场对不上"挡住整路放弃。快查（记忆/索引那一半）没并齐时
         // 应按报价认的那格重读一遍现场候选，对上了照常去开——箱里实际有什么，开了才算数。
         WorldMemory memory = memory();
@@ -380,7 +380,7 @@ class ContainerSourceTest {
     @Test
     void 现场扫到记忆里没有的箱子_照样成为候选上门去开() {
         // 实机（verify-12）：命令刚在角色旁摆的箱子装了货，记忆里从没有过，obtain 秒答"一件都没拿到"不上门。
-        // 候选来自现场扫描，没开过的报"不知道有多少"，动手时按它认的那格交开箱接缝。
+        // 候选来自现场扫描，没开过的报"不知道有多少"，动手时按它认的那格交开箱接口。
         WorldMemory memory = memory();
         ContainerChooser.Candidate fresh = liveChest(new WorldPosition(6, 65, -3, null), null);
         AtomicReference<KnownContainer> taken = new AtomicReference<>();

@@ -21,7 +21,7 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 /**
- * 验证高级 AE（AdvancedAE）双端读写接缝与客户端类加载隔离：
+ * 验证高级 AE（AdvancedAE）双端读写接口与客户端类加载隔离：
  * 确认带角色参数的双端重载可被服务端直调实现覆写并向下回退，
  * 同时确认 common 零客户端引用且 neoforge 仅在隔离类中引用客户端 GUI 与单机实例。
  */

@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * 读一件物品"玩家看得到的说明"的只读接缝：名字、鼠标悬停的说明、按住 Shift 与 Ctrl 看到的用法、
+ * 读一件物品"玩家看得到的说明"的只读接口：名字、鼠标悬停的说明、按住 Shift 与 Ctrl 看到的用法、
  * 它是方块时的方块状态。文字都按当前游戏语言读，和玩家看到的一样；测试里用替身摆。
  */
 public interface ReadsItemDescriptions {

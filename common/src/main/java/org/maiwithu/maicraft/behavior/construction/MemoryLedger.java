@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 施工的账记在世界记忆里：开工把工地记成产地线索（"这里在盖东西"），临时方块放一块记一块、收一块抹一块；
  * 重启后还没收的从这里读回，下一次施工接着收。
  */
-public final class MemoryLedger implements ConstructionSeams.Ledger {
+public final class MemoryLedger implements ConstructionApi.Ledger {
 
     private final WorldMemory memory;
     private final Supplier<String> dimension;

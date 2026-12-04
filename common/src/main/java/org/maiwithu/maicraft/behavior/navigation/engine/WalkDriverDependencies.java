@@ -93,7 +93,7 @@ public record WalkDriverDependencies(
      * 构造基于双端公共 {@code Level} 的实时快照采集器，按本打包里的半径与保护、障碍、
      * 吃过亏方块配置采集；障碍来源由调用方传入，客户端驱动会在此前置硬碰撞实体障碍源。
      */
-    NavWalkSeams.SnapshotCapturer liveCapturer(Supplier<List<ObstacleSource>> obstacleSources) {
+    NavWalkApi.SnapshotCapturer liveCapturer(Supplier<List<ObstacleSource>> obstacleSources) {
         return (context, center, sacred, temporaryObstacles) -> {
             Player player = context.player();
             Level level = context.gameLevel();

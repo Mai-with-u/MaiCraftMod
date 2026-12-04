@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 应用机械独立联动入口与外部键包装接缝离线测试：
+ * 应用机械独立联动入口与外部键包装接口离线测试：
  * 验证正常登记、不进随身背包、外部键注册与停用/回滚隔离安全。
  */
 class AppMekCompatTest {

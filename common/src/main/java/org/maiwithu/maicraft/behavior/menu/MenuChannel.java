@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.menu;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 界面通道：界面会话观察与关闭一份界面的接缝；实现接在游戏接口层的菜单入口上，测试用替身。
+ * 界面通道：界面会话观察与关闭一份界面的接口；实现接在游戏接口层的菜单入口上，测试用替身。
  *
  * <p>每个方法每刻最多做一件事（放回物品的点击、请求关闭），等结果的活由界面会话自己分刻来做。
  */

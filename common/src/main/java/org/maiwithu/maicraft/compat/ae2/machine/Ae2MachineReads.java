@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 /**
- * AE2 工作方块与自动合成界面的客户端读写接缝：由 NeoForge 读写端实现并直接调用 AE2 公开接口，
+ * AE2 工作方块与自动合成界面的客户端读写接口：由 NeoForge 读写端实现并直接调用 AE2 公开接口，
  * common 层只做判断、编排与状态核对，不触碰任何模组类，也绝不使用反射。
  */
 public interface Ae2MachineReads {

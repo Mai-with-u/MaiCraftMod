@@ -463,7 +463,7 @@ class DimensionTravelTaskTest {
     /** 行程走路那几段要去的地方：一刻就到。 */
     private final List<TravelDestination> walkedTo = new ArrayList<>();
 
-    /** 能扔珍珠的一份现场部件：用一格方块的接缝换成扔东西的替身。 */
+    /** 能扔珍珠的一份现场部件：用一格方块的接口换成扔东西的替身。 */
     private DimensionTravelServices pearlServices() {
         return new DimensionTravelServices(world, () -> context, walks, new DimensionFakes.FakeObtain(),
                 new DimensionFakes.FakeToMainhand(), throwing, permissions -> null, null, () -> List.of(), progress -> {}, null, null);

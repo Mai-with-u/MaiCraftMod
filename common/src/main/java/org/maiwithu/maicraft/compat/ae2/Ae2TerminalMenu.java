@@ -12,7 +12,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * ME 终端界面的模组读写接缝：点开的界面是不是这台终端的、连没连上网络、网络存货里有什么，
+ * ME 终端界面的模组读写接口：点开的界面是不是这台终端的、连没连上网络、网络存货里有什么，
  * 以及向服务端发取货操作。网络里的货不在界面的格子里，是 AE2 自己同步过来的一份存货表；
  * 取货也不是原版的点格子，而是 AE2 自己的操作包。只用 Minecraft 与 Java 的类型描述，测试里用替身。
  */

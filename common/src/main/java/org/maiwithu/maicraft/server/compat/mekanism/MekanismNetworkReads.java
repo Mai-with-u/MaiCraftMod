@@ -8,7 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * 在服务端读通用机械一张管网的模组读写接缝：某一格管道所在那张网有几段管道、连着几处机器、网里存着多少（存量）。
+ * 在服务端读通用机械一张管网的模组读写接口：某一格管道所在那张网有几段管道、连着几处机器、网里存着多少（存量）。
  * 存量只在服务端的网络对象里，客户端读不到。只回答网络级的汇总，不替角色动手。
  * 只用 Minecraft 与 Java 的类型；直接调 Mekanism 网络对象的读写端在 NeoForge 模块里，测试里用替身。
  */

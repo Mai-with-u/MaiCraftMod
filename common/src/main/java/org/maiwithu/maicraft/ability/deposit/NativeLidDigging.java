@@ -10,8 +10,8 @@ import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 
-/** 挖开容器盖子的接缝实现：压住箱子的那一格走"走过去、挖掉、捡起掉落"的同一套，不隔空挖。 */
-final class NativeLidDigging implements DepositSeams.DigsLid {
+/** 挖开容器盖子的接口实现：压住箱子的那一格走"走过去、挖掉、捡起掉落"的同一套，不隔空挖。 */
+final class NativeLidDigging implements DepositApi.DigsLid {
 
     private final CollectsBlocks collects;
 

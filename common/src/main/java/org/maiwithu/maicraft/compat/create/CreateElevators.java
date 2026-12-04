@@ -10,7 +10,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
- * 机械动力电梯的读写接缝：附近的电梯此刻的样子（楼层表、轿厢停在哪层、正要去哪层、停稳没有、轿厢里哪能站、
+ * 机械动力电梯的读写接口：附近的电梯此刻的样子（楼层表、轿厢停在哪层、正要去哪层、停稳没有、轿厢里哪能站、
  * 装置控制器在哪），以及玩家能做的两件原生操作——要一次楼层表、在控制器上选层。只翻译，不判断。
  */
 public interface CreateElevators {

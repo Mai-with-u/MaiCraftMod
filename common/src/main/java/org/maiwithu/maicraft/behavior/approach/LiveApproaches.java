@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 靠近的组装：把站位判断、走向站位与走到拼成一个"带我靠近"的动作。
  *
  * <p>距离数值每刻从角色的属性读（交互距离被装备撑大后站位判断跟着变）；
- * 走过去的代价在寻路接缝上回答不了时按直线距离排——靠近只靠它挑先试哪个站位，
+ * 走过去的代价在寻路接口上回答不了时按直线距离排——靠近只靠它挑先试哪个站位，
  * 走不走得到由真的走路决定。候选站位全不过时，站位补救为只是被一两格挡住视线的位置挖开遮挡（许可允许时）。
  */
 public final class LiveApproaches implements BringsPlayerClose {

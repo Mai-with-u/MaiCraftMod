@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 import org.maiwithu.maicraft.mcp.tool.ToolReply;
 
 /**
- * 服务端 MCP 工具动态转发接缝：允许在已启动的内嵌 HTTP 服务运行期间按需挂接或替换底层
+ * 服务端 MCP 工具动态转发接口：允许在已启动的内嵌 HTTP 服务运行期间按需挂接或替换底层
  * {@link ToolDispatcher}，并在每次工具调用进入时统一回调活动计时口以刷新空闲自动休眠倒计时。
  */
 public final class ServerBotToolRelay {

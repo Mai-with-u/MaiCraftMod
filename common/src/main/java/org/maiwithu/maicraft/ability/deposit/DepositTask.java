@@ -204,7 +204,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
             return finishSourceDone();
         }
         if (services.takes() == null) {
-            return Next.fail(Problem.of(Problem.Kind.UNSUPPORTED, "开箱取货的接缝没有接上，从来源容器取不了货", null));
+            return Next.fail(Problem.of(Problem.Kind.UNSUPPORTED, "开箱取货的接口没有接上，从来源容器取不了货", null));
         }
         ContainerChooser.Candidate candidate = currentSource.entry().candidate();
         taking = new SourceContainerTake(
@@ -336,7 +336,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     }
 
     private Optional<Action> offhandToBackpack() {
-        DepositSeams.ClearsOffhand offhand = services.offhand();
+        DepositApi.ClearsOffhand offhand = services.offhand();
         if (offhand == null) return Optional.empty();
         Optional<BackpackStack> held = offhand.held();
         if (held.isEmpty()) return Optional.empty();
@@ -385,7 +385,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         return Optional.of(ContainerChooser.choose(found, wanted.keySet().iterator().next(), mayDigLid()));
     }
 
-    private ContainerChooser.Pick onCreature(DepositSeams.CreatureStorage.Creature creature) {
+    private ContainerChooser.Pick onCreature(DepositApi.CreatureStorage.Creature creature) {
         creatureParts = services.creatures().parts(creature.entityId());
         return new ContainerChooser.Pick.Chosen(List.of(DepositSources.creatureEntry(creature)));
     }

@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import java.util.OptionalDouble;
 
 /**
- * 走过去的代价：只读接缝，问"从这里走到某个站位要多少代价、有没有路"。
+ * 走过去的代价：只读接口，问"从这里走到某个站位要多少代价、有没有路"。
  * 寻路属于出行轨，这里只定义查询的样子；没有接上实现之前，靠近只按距离就近挑站位。
  */
 public interface WalkCost {

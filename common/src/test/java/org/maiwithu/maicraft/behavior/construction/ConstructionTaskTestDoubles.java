@@ -55,8 +55,8 @@ final class ConstructionTaskTestDoubles {
     }
 
     /** 替身工地：一张世界表、身上的东西、脚下的格；什么都能一刻做完。 */
-    static final class Fake implements ConstructionSeams.ReadsSite, ConstructionSeams.PlansPlacement, ConstructionSeams.Clicks,
-            DigsBlocks, ItemNeeds, ConstructionSeams.HoldsItem, ConstructionSeams.Guards, ConstructionSeams.Ledger, BringsPlayerClose {
+    static final class Fake implements ConstructionApi.ReadsSite, ConstructionApi.PlansPlacement, ConstructionApi.Clicks,
+            DigsBlocks, ItemNeeds, ConstructionApi.HoldsItem, ConstructionApi.Guards, ConstructionApi.Ledger, BringsPlayerClose {
         final Map<BlockPos, BlockState> world = new HashMap<>();
         final Map<String, Integer> carried = new HashMap<>();
         /** 这个工地许不许垫临时方块；组装好的物理结构上不许。 */
@@ -96,7 +96,7 @@ final class ConstructionTaskTestDoubles {
         int creatureStaysFor = Integer.MAX_VALUE;
 
         final Set<BlockPos> unloadedCells = new HashSet<>();
-        ConstructionSeams.Travels travel;
+        ConstructionApi.Travels travel;
 
         Fake ground(int y) {
             for (int x = -3; x <= 8; x++) for (int z = -3; z <= 8; z++) world.put(new BlockPos(x, y, z), STONE);
@@ -227,7 +227,7 @@ final class ConstructionTaskTestDoubles {
             if (unobtainable.contains(item)) return new Failing("附近找不到 " + item);
             return new Immediate(() -> carried.merge(item, request.count(), Integer::sum));
         }
-        @Override public ConstructionSeams.HoldPlan hold(String itemId) { return new ConstructionSeams.HoldPlan.Ready(); }
+        @Override public ConstructionApi.HoldPlan hold(String itemId) { return new ConstructionApi.HoldPlan.Ready(); }
         @Override public Optional<Problem> allows(PermissionCheck.WorldAction action, BlockPos pos, String blockType) {
             boolean guessed = doorsLookPlayerMade && state(pos).getBlock() instanceof DoorBlock;
             return protectedCells.contains(pos) || guessed

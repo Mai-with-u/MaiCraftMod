@@ -10,7 +10,7 @@ import java.util.function.Function;
  * 四种固定写法：
  * 空（{@link #empty}，可空读回答说没有）、未知（{@link #unknown}，读不出时给占位说法，不冒充真实值）、
  * 原值（{@link #constant}，给一个与模组开不开无关的固定默认值）、
- * 不支持（{@link #unsupported}，把原因包成调用方要的回答，动作类接缝答"第一刻按不支持收场"）。
+ * 不支持（{@link #unsupported}，把原因包成调用方要的回答，动作类接口答"第一刻按不支持收场"）。
  * 模组装错版本不是程序错误，不能让调用方的任务以内部错误收场。
  */
 final class UnavailableAnswer<T> {

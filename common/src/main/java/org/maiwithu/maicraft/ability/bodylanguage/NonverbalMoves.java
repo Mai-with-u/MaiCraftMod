@@ -85,7 +85,7 @@ interface NonverbalMoves {
     /** 冲他做了肢体动作：回过他了，告诉被拍了回头看。 */
     void answered(UUID who);
 
-    /** 这一刻的转头接缝；不在世界里为 null。 */
+    /** 这一刻的转头接口；不在世界里为 null。 */
     TurnsHead head(TickContext context);
 
     /** 从眼睛看向他身上这一处的方向；他不在了为 null。 */

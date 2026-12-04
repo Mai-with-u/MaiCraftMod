@@ -83,7 +83,7 @@ public final class ServerBotRoster {
     }
 
     /**
-     * 与真实服务端世界交互的窄接缝：生产环境对接 {@link MinecraftServer}，离线测试使用内存替身。
+     * 与真实服务端世界交互的窄接口：生产环境对接 {@link MinecraftServer}，离线测试使用内存替身。
      */
     interface WorldSeat {
         boolean isRealPlayerOnline(UUID uuid);

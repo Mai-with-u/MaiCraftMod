@@ -79,7 +79,7 @@ public final class ServerBotHost implements ServerBotControlHost {
     /** 角色或真人在世界中的位置与身份快照，供只读状态查询复用。 */
     record PlayerLocation(String dimension, Coordinates position, @Nullable String playerName) {}
 
-    /** 与真实服务端世界交互的窄接缝：生产环境绑定 {@link MinecraftServer}，离线测试使用内存替身。 */
+    /** 与真实服务端世界交互的窄接口：生产环境绑定 {@link MinecraftServer}，离线测试使用内存替身。 */
     interface ServerAccess {
         boolean isSameThread();
 

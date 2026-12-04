@@ -101,7 +101,7 @@ public final class DirectionWords {
 
         /**
          * 观察整理的统一入口（多数派口径）：目标与角色都按各自所在方块取整来算偏移——
-         * 观察接缝交来的本来就是方块位置，角色取脚下方块。实体、设施、告示牌都走这条，距离含高低差。
+         * 观察接口交来的本来就是方块位置，角色取脚下方块。实体、设施、告示牌都走这条，距离含高低差。
          */
         public static Bearing byBlock(double selfX, double selfY, double selfZ, float facingYaw,
                                       int targetX, int targetY, int targetZ) {

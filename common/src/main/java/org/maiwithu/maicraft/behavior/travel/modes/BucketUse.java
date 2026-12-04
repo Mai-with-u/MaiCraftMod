@@ -5,7 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.PlannedCell;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 用一次桶：走到那格跟前 → 桶换到主手 → 朝那格倒（或舀）→ 等游戏确认。
- * 靠近、换手、出手都走施工引擎的接缝，浇筑自己不写第二份；出手的结论留给调用方看现场记账。
+ * 靠近、换手、出手都走施工引擎的接口，浇筑自己不写第二份；出手的结论留给调用方看现场记账。
  * 身上没有要的那种桶按缺东西失败，不替调用方去弄。
  */
 final class BucketUse implements Action {
@@ -40,7 +40,7 @@ final class BucketUse implements Action {
     private final String what;
     private Stage stage = Stage.APPROACH;
     private Action current;
-    private ConstructionSeams.Clicks.Click click;
+    private ConstructionApi.Clicks.Click click;
     private InteractionResult interaction;
 
     BucketUse(ConstructionServices construction, Permissions permissions, Kind kind, BlockPos target,
@@ -91,16 +91,16 @@ final class BucketUse implements Action {
                     ApproachTarget.ofBlock(target).requiringSightOnArrival(), permissions);
             case HOLD -> {
                 switch (construction.hand().hold(bucketItem)) {
-                    case ConstructionSeams.HoldPlan.Ready ready -> {
+                    case ConstructionApi.HoldPlan.Ready ready -> {
                         stage = Stage.CLICK;
                         return prepare();
                     }
-                    case ConstructionSeams.HoldPlan.Move move -> current = move.action();
-                    case ConstructionSeams.HoldPlan.NotCarried notCarried -> {
+                    case ConstructionApi.HoldPlan.Move move -> current = move.action();
+                    case ConstructionApi.HoldPlan.NotCarried notCarried -> {
                         return ActionStatus.failed(Problem.of(Problem.Kind.NEED_ITEM,
                                 what + "：身上没有 " + bucketItem));
                     }
-                    case ConstructionSeams.HoldPlan.Cannot cannot -> {
+                    case ConstructionApi.HoldPlan.Cannot cannot -> {
                         return ActionStatus.failed(cannot.problem());
                     }
                 }

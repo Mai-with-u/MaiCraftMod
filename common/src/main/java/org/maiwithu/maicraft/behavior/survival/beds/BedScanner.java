@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 找床的只读接缝：扫一片已加载的世界，给出候选床与"扫完没有"。测试给固定值。
+ * 找床的只读接口：扫一片已加载的世界，给出候选床与"扫完没有"。测试给固定值。
  *
  * <p>扫描分几刻走，{@code complete=false} 时找到的部分只是已扫到的，不能当成"附近没有床"。
  */

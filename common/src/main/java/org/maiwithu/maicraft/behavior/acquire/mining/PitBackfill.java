@@ -39,7 +39,7 @@ public final class PitBackfill {
 
     private PitBackfill() {}
 
-    /** 包装往下挖楼梯接缝：为取材开挖地面台阶或通道时，跟踪地面入口并在收工前尝试封平浅坑、写入坑位账本。 */
+    /** 包装往下挖楼梯接口：为取材开挖地面台阶或通道时，跟踪地面入口并在收工前尝试封平浅坑、写入坑位账本。 */
     public static DigsStairsDown wrapStairs(DigsStairsDown inner, ClientStairsDown.Site site, DugPits dugPits) {
         Objects.requireNonNull(inner, "inner");
         Objects.requireNonNull(site, "site");

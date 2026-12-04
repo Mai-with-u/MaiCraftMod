@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.behavior.construction.Blueprint;
 import org.maiwithu.maicraft.behavior.construction.BlockStateRules;
 
 /**
- * 读现场：定一块范围，把范围里看得见的、自己放的方块读出来，画成一张层图。纯判断，只经只读接缝读世界。
+ * 读现场：定一块范围，把范围里看得见的、自己放的方块读出来，画成一张层图。纯判断，只经只读接口读世界。
  *
  * <p>范围有三种来法：指着一栋建筑档案就读档案的范围；给了 radius 就读以目标为中心的方盒；都没有就从目标那一格起
  * 自动框——沿"不是天然地形"的方块连通扩开，框住整栋，再往下带一层地面。三条边都不能超过 32 格。

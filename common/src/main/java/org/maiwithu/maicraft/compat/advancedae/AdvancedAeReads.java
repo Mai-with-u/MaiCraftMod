@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 
 /**
- * 高级 AE（AdvancedAE）客户端读写与菜单发包接缝：
+ * 高级 AE（AdvancedAE）客户端读写与菜单发包接口：
  * 读取客户端同步的反应仓方块实体（工作态、供电态、双流体槽与输入输出物品槽）、
  * 按 AE2 槽位语义查询当前打开界面的真实槽位编号、读取反应仓与输出方向子菜单同步字段，
  * 以及发送自动输出切换、清空输入/输出流体槽、打开与切换相对六面输出方向及返回上级界面的操作包。

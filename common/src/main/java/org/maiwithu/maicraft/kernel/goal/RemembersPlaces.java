@@ -3,7 +3,7 @@ package org.maiwithu.maicraft.kernel.goal;
 
 /**
  * 接住"记住这个地点"的地方：能力的决定说要记一个地点时，目标推进把它交到这里。
- * 世界记忆在玩家行为层实现它；内核只认这个接缝，不认识任何具体的记忆实现。
+ * 世界记忆在玩家行为层实现它；内核只认这个接口，不认识任何具体的记忆实现。
  */
 public interface RemembersPlaces {
 

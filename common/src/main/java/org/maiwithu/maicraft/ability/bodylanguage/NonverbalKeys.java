@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.ability.bodylanguage;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 肢体动作（挥手、拍一下）按攻击键与准星核对的双端接缝：
+ * 肢体动作（挥手、拍一下）按攻击键与准星核对的双端接口：
  * 客户端实现委托给 {@code AttackKeyPress}，纯服务端实现基于 {@code FirstPersonScene}
  * 与 {@code ServerPlayer} 原生挥手/攻击执行，零客户端依赖。
  */

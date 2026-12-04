@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.behavior.acquire.cook.SetsUpWorkstation;
 public final class RememberedStations {
 
     private final WorldMemory memory;
-    /** 认"这台设施已经没了"的接缝；没接上时只信记忆。 */
+    /** 认"这台设施已经没了"的接口；没接上时只信记忆。 */
     private final SetsUpWorkstation placer;
     private final int radiusBlocks;
 

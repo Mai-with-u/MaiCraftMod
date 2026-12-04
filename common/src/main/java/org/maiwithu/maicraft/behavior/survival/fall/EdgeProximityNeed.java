@@ -29,7 +29,7 @@ public final class EdgeProximityNeed implements SurvivalNeed {
         return facts.edgeDistance() <= EDGE_DISTANCE && facts.dropDepth() >= DEEP_DROP && facts.safeSpot() != null;
     }
 
-    /** 读贴边处境的接缝：生产实现读脚下的方块与动量，测试给固定值。 */
+    /** 读贴边处境的接口：生产实现读脚下的方块与动量，测试给固定值。 */
     @FunctionalInterface
     public interface ReadsEdge {
         Facts read(TickContext context);

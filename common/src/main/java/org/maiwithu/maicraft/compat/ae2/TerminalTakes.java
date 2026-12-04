@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 /**
- * 从终端取货的执行接缝：走到 ME 终端跟前，点在面板上打开，核对现场后把要的东西逐笔取进背包，再关上；
+ * 从终端取货的执行接口：走到 ME 终端跟前，点在面板上打开，核对现场后把要的东西逐笔取进背包，再关上；
  * 现货不够、网络里有样板时在终端里下单补缺口，等成品进网络再取。
  * 现场动作由 {@link MenuTerminalTakes} 用靠近与界面会话的公开接口实现，测试用替身。
  */

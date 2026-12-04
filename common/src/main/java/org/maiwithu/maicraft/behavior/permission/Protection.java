@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 最后由谁放下，动与不动由 LLM 拿着事实自己掂量。记录另有两处事实判断还在用它：
  * 自己放的临时方块要能收回（{@link #selfPlaced}），睡过的床要确认不是别人的才算家（{@link #homeOf}）。
  *
- * <p>这里只判断不动手：读的是只读接缝，给的是结论，纯函数可测。
+ * <p>这里只判断不动手：读的是只读接口，给的是结论，纯函数可测。
  */
 public final class Protection {
 
@@ -49,9 +49,9 @@ public final class Protection {
     private final FarmlandIrrigation.WaterGrid waterGrid;
 
     /**
-     * @param ownership    方块归属的只读接缝（服务端记录），做事实判断用
-     * @param regions      记住区域的只读接缝（世界记忆）
-     * @param places       按名字读记过地点的只读接缝，用来定位额外保护的地标
+     * @param ownership    方块归属的只读接口（服务端记录），做事实判断用
+     * @param regions      记住区域的只读接口（世界记忆）
+     * @param places       按名字读记过地点的只读接口，用来定位额外保护的地标
      * @param selfPlayerId 角色自己的玩家编号；自己放的临时方块要能收回，睡过的床要认是不是别人的
      */
     public Protection(ReadsBlockOwnership ownership, RemembersRegions regions,
@@ -72,7 +72,7 @@ public final class Protection {
     }
 
     /**
-     * @param structures 结构保护区只读接缝（已登记在役建筑、在役世界机器）；没接上传 {@link ReadsStructureProtection#NONE}
+     * @param structures 结构保护区只读接口（已登记在役建筑、在役世界机器）；没接上传 {@link ReadsStructureProtection#NONE}
      * @param waterGrid  耕地灌溉水源只读视图；没接上传 {@link FarmlandIrrigation.WaterGrid#EMPTY}
      */
     public Protection(ReadsBlockOwnership ownership, RemembersRegions regions, ReadsRememberedPlaces places,
@@ -243,11 +243,11 @@ public final class Protection {
      * 独立于圈地保护与存储取存（{@link #storageUse} 绝不读这里，建筑与机器里的箱子终端照常取存）。
      */
     public StructureProtection structureBlockAt(WorldPosition position) {
-        // 已接上独立结构保护接缝时直接以它为准，避免建筑退役后结构快照已释放却仍被缓存更久的自家快照挡住。
+        // 已接上独立结构保护接口时直接以它为准，避免建筑退役后结构快照已释放却仍被缓存更久的自家快照挡住。
         if (structures != ReadsStructureProtection.NONE) {
             return structures.blockAt(position);
         }
-        // 未接上结构保护接缝（例如只接了 ReadsOwnHome 的离线测试）时，回退读取建筑档案。
+        // 未接上结构保护接口（例如只接了 ReadsOwnHome 的离线测试）时，回退读取建筑档案。
         return home.archivedBuildingAt(position).map(StructureProtection::building).orElse(StructureProtection.NONE);
     }
 
@@ -256,7 +256,7 @@ public final class Protection {
      * 以及周围耕地的非无限水灌溉水源（舀走后不会自动再生的水源格）。
      */
     public StructureProtection structureFluidAt(WorldPosition position) {
-        // 已接上独立结构保护接缝时只查它与耕地灌溉水源，不再回退到缓存更久的自家快照。
+        // 已接上独立结构保护接口时只查它与耕地灌溉水源，不再回退到缓存更久的自家快照。
         StructureProtection hit = structures != ReadsStructureProtection.NONE
                 ? structures.fluidAt(position)
                 : home.archivedBuildingAt(position).map(StructureProtection::building).orElse(StructureProtection.NONE);

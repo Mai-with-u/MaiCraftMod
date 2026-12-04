@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.approach.ProtectedCells;
 import org.maiwithu.maicraft.behavior.construction.Blueprint;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.ReadsBlocks;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -28,13 +28,13 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 /**
  * 一个 Sable 物理结构上的工地：每次问都按此刻现场读这个结构——在不在、动没动、组装器在哪、方块范围；
- * 施工要的接缝换成结构上的（读地块里的格、上船或站到船边去够、按结构的轴预测放置、对着结构上的格点和挖），
+ * 施工要的接口换成结构上的（读地块里的格、上船或站到船边去够、按结构的轴预测放置、对着结构上的格点和挖），
  * 备料、备手、许可、放置规则照用地上那份。结构上不垫临时方块，记账也就不记；没加载的地块不走过去加载，照实记看不到。
  */
 final class StructureWorksite implements StructureWorksites.Worksite {
 
     /** 结构上不垫临时方块：开工不在世界记忆里记工地（地块里的格记进去没有用），也没有要收回的。 */
-    private static final ConstructionSeams.Ledger NO_LEDGER = new ConstructionSeams.Ledger() {
+    private static final ConstructionApi.Ledger NO_LEDGER = new ConstructionApi.Ledger() {
         @Override public void siteStarted(Blueprint blueprint) {
         }
 

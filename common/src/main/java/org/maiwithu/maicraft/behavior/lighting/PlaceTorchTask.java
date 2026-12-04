@@ -39,7 +39,7 @@ final class PlaceTorchTask extends PhasedTask<PlaceTorchTask.Phase> {
     /** 一次出手：插的动作与它结束后的结论读口。 */
     record Click(Action action, Supplier<InteractionResult> result) {}
 
-    /** 出手接缝：对灯位的支撑面点一下；生产实现经瞄准交互动作，测试按脚本回结论。 */
+    /** 出手接口：对灯位的支撑面点一下；生产实现经瞄准交互动作，测试按脚本回结论。 */
     @FunctionalInterface
     interface Clicks {
         Click place(FrontLampSites.LampSpot spot);

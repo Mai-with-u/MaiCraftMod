@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 
 /**
- * AE2 扩展客户端读写与发包接缝：在 NeoForge 模块零反射调用 ExtendedAE 与 AE2 公开接口实现，
+ * AE2 扩展客户端读写与发包接口：在 NeoForge 模块零反射调用 ExtendedAE 与 AE2 公开接口实现，
  * common 模块与离线测试仅依赖此接口与不可变快照，彻底隔离模组类加载。
  */
 public interface ExtendedAeReads {

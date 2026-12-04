@@ -56,7 +56,7 @@ public final class InstanceConfig {
     /** 闲时看开关：开着时闲着会转头看东西、开界面看几秒；默认开，保持直播效果。 */
     private final boolean idleLooking;
 
-    // 包私有是给总装测试的接缝：测试从这里拼一份摆好开关的配置，生产路径只走 read 与 defaults。
+    // 包私有是给总装测试的接口：测试从这里拼一份摆好开关的配置，生产路径只走 read 与 defaults。
     InstanceConfig(boolean allowGameCommands, boolean chatTypewriter, List<String> trustedPlayers,
             Map<String, Integer> machineBlockLimits) {
         this(allowGameCommands, chatTypewriter, trustedPlayers, machineBlockLimits, true);

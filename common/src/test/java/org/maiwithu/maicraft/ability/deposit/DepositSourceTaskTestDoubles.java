@@ -178,7 +178,7 @@ class DepositSourceTaskTestDoubles {
                             .map(c -> c.candidate(new BlockPos(position.x(), position.y(), position.z())));
                 }
             };
-            DepositSeams.FindsPlaces places = new DepositSeams.FindsPlaces() {
+            DepositApi.FindsPlaces places = new DepositApi.FindsPlaces() {
                 @Override public Optional<WorldPosition> seen(String seenId) { return Optional.empty(); }
                 @Override public Optional<WorldPosition> landmark(String name) {
                     return Optional.ofNullable(landmarks.get(name));
@@ -204,7 +204,7 @@ class DepositSourceTaskTestDoubles {
                     },
                     at -> false,
                     notice, RareLootNotice.NONE);
-            DepositSeams.ClearsOffhand offhandSeam = new DepositSeams.ClearsOffhand() {
+            DepositApi.ClearsOffhand offhandApi = new DepositApi.ClearsOffhand() {
                 @Override public Optional<BackpackStack> held() {
                     return offhand.isEmpty() ? Optional.empty() : Optional.of(toBackpackStack(offhand));
                 }
@@ -226,7 +226,7 @@ class DepositSourceTaskTestDoubles {
             return new DepositServices(
                     spots, storing, places, null,
                     itemId -> itemId.equals(OAK_LOG) ? Set.of("minecraft:logs") : Set.of(),
-                    () -> Optional.ofNullable(network), offhandSeam, ItemsToKeep.NOTHING, null, takes);
+                    () -> Optional.ofNullable(network), offhandApi, ItemsToKeep.NOTHING, null, takes);
         }
 
         private OthersThingsNotice buildOthersNotice() {

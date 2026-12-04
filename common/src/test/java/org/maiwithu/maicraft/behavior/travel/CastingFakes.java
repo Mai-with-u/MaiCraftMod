@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.Blueprint;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
 import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
@@ -44,9 +44,9 @@ import org.maiwithu.maicraft.behavior.travel.modes.PortalCastingLayout;
  * 流动的岩浆成圆石；水往空格里流（只在模板范围内流，别淹了整张表）；舀走水源时流水跟着退。
  * 背包按物品数记：倒桶换成空桶、舀桶换成满桶；拿东西按脚本给。每个小动作一刻做完，写进与世界视图共用的那张表。
  */
-public final class CastingFakes implements ConstructionSeams.ReadsSite, ConstructionSeams.PlansPlacement,
-        ConstructionSeams.Clicks, DigsBlocks, ItemNeeds, ConstructionSeams.HoldsItem, ConstructionSeams.Guards,
-        ConstructionSeams.Ledger, BringsPlayerClose {
+public final class CastingFakes implements ConstructionApi.ReadsSite, ConstructionApi.PlansPlacement,
+        ConstructionApi.Clicks, DigsBlocks, ItemNeeds, ConstructionApi.HoldsItem, ConstructionApi.Guards,
+        ConstructionApi.Ledger, BringsPlayerClose {
 
     public static final String BUCKET = "minecraft:bucket";
     public static final String WATER_BUCKET = "minecraft:water_bucket";
@@ -224,8 +224,8 @@ public final class CastingFakes implements ConstructionSeams.ReadsSite, Construc
         return immediate(() -> inventory.merge(item, request.count(), Integer::sum));
     }
 
-    @Override public ConstructionSeams.HoldPlan hold(String itemId) {
-        return carried(itemId) > 0 ? new ConstructionSeams.HoldPlan.Ready() : new ConstructionSeams.HoldPlan.NotCarried();
+    @Override public ConstructionApi.HoldPlan hold(String itemId) {
+        return carried(itemId) > 0 ? new ConstructionApi.HoldPlan.Ready() : new ConstructionApi.HoldPlan.NotCarried();
     }
 
     @Override public Optional<Problem> allows(PermissionCheck.WorldAction action, BlockPos pos, String blockType) {

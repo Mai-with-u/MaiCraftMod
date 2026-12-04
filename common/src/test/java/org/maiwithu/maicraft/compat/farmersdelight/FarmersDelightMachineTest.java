@@ -149,7 +149,7 @@ class FarmersDelightMachineTest {
     }
 
     @Test
-    void 供热与做好的餐经联动入口转发读写接缝_读不出不猜() {
+    void 供热与做好的餐经联动入口转发读写接口_读不出不猜() {
         FarmersDelightCompat compat = compat();
         assertEquals(Optional.of(false), compat.potHeated(null, AT), "替身报这一格没有热源");
         assertEquals(Optional.empty(), compat.potHeated(null, AT.north()), "替身只认一格：别的格读不到厨锅");

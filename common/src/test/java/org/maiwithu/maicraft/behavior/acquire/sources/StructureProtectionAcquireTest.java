@@ -255,12 +255,12 @@ class StructureProtectionAcquireTest {
             collected[0] = true;
             return Optional.empty();
         };
-        InWorldBlockTransform.Seams seams = new InWorldBlockTransform.Seams(
+        InWorldBlockTransform.Api api = new InWorldBlockTransform.Api(
                 placer, at -> Optional.of("minecraft:oak_log"),
                 (cell, held, result, intoAir) -> Optional.empty(), collects, null, protection);
         InWorldBlockTransform transform = new InWorldBlockTransform("minecraft:oak_log",
                 WantedItem.ofTag("minecraft:axes"), "minecraft:stripped_oak_log", false, 1,
-                Permissions.DEFAULT, null, seams);
+                Permissions.DEFAULT, null, api);
 
         ActionStatus status = transform.tick(TickContext.of(1, null));
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);

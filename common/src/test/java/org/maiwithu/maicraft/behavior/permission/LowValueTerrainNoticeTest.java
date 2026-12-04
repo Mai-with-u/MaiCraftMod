@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.Blueprint;
 import org.maiwithu.maicraft.behavior.construction.ConstructionInput;
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.ConstructionTask;
 import org.maiwithu.maicraft.behavior.construction.PlacementConfirmation;
@@ -261,7 +261,7 @@ class LowValueTerrainNoticeTest {
             cells.add(PlannedCell.air(entry.getKey()));
         }
         Blueprint blueprint = new Blueprint(DIM, cells.getFirst().pos(), cells);
-        ConstructionSeams.ReadsSite reads = new ConstructionSeams.ReadsSite() {
+        ConstructionApi.ReadsSite reads = new ConstructionApi.ReadsSite() {
             @Override public boolean loaded(BlockPos pos) { return true; }
             @Override public BlockState state(BlockPos pos) { return world.getOrDefault(pos, Blocks.AIR.defaultBlockState()); }
             @Override public String dimension() { return DIM; }
@@ -282,7 +282,7 @@ class LowValueTerrainNoticeTest {
             }
             @Override public String describe() { return "清障挖掉"; }
         });
-        ConstructionSeams.Guards homeGuards = new ConstructionSeams.Guards() {
+        ConstructionApi.Guards homeGuards = new ConstructionApi.Guards() {
             @Override public Optional<Problem> allows(
                     PermissionCheck.WorldAction action, BlockPos pos, String blockType) {
                 return Optional.empty();
@@ -291,13 +291,13 @@ class LowValueTerrainNoticeTest {
                 return "是 玩家甲 放的，在你家（你睡的床旁）";
             }
         };
-        ConstructionSeams.PlansPlacement noopPlans = new ConstructionSeams.PlansPlacement() {
+        ConstructionApi.PlansPlacement noopPlans = new ConstructionApi.PlansPlacement() {
             @Override public Optional<PlacementPrediction.Placement> predict(PlannedCell cell, BlockPos clicked, Direction face) {
                 return Optional.empty();
             }
             @Override public boolean requiresSneak(BlockPos clicked) { return false; }
         };
-        ConstructionSeams.Clicks noopClicks = new ConstructionSeams.Clicks() {
+        ConstructionApi.Clicks noopClicks = new ConstructionApi.Clicks() {
             @Override public Click place(PlannedCell cell, PlacementPrediction.Placement placement, boolean sneak, PlacementConfirmation confirmation) {
                 throw new UnsupportedOperationException();
             }
@@ -311,14 +311,14 @@ class LowValueTerrainNoticeTest {
                 throw new UnsupportedOperationException();
             }
         };
-        ConstructionSeams.Ledger noopLedger = new ConstructionSeams.Ledger() {
+        ConstructionApi.Ledger noopLedger = new ConstructionApi.Ledger() {
             @Override public void siteStarted(Blueprint bp) {}
             @Override public void temporaryPlaced(BlockPos pos, String blockType, String purpose) {}
             @Override public void temporaryRemoved(BlockPos pos) {}
             @Override public List<BlockPos> temporaries() { return List.of(); }
         };
         ConstructionServices services = new ConstructionServices(reads, instantClose, noopPlans, noopClicks,
-                instantDig, null, itemId -> new ConstructionSeams.HoldPlan.Ready(), homeGuards, noopLedger, null);
+                instantDig, null, itemId -> new ConstructionApi.HoldPlan.Ready(), homeGuards, noopLedger, null);
         Task task = new ConstructionTask(new ConstructionInput(blueprint, Permissions.DEFAULT, "测试清障"), services);
         for (long t = 1; t <= 2000; t++) {
             long now = t;

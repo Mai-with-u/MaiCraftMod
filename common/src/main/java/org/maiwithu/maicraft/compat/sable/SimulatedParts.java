@@ -15,7 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
 /**
- * Simulated（物理组装器、无线红石打字机、舵轮这些载具部件）的读写接缝：玩家能做的原生操作。只翻译，不判断。
+ * Simulated（物理组装器、无线红石打字机、舵轮这些载具部件）的读写接口：玩家能做的原生操作。只翻译，不判断。
  */
 public interface SimulatedParts {
 
@@ -194,7 +194,7 @@ public interface SimulatedParts {
         }
     }
 
-    /** 副手在玩家容器中的槽位号（与原版及切手接缝一致）。 */
+    /** 副手在玩家容器中的槽位号（与原版及切手接口一致）。 */
     int OFFHAND_SLOT = 40;
 
     /**

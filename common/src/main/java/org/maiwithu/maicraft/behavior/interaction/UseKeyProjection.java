@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * 持续使用期间对"按住使用键"投影的窄接缝：逐刻续期一次已提交的持用，结束时松开。
+ * 持续使用期间对"按住使用键"投影的窄接口：逐刻续期一次已提交的持用，结束时松开。
  * 只有任务自己已经开始的那一次持用可以续；归属核对不通过时投影自动还回真实键值。
  * 真实实现包装游戏层的按住使用键投影；测试用替身记录调用。
  */

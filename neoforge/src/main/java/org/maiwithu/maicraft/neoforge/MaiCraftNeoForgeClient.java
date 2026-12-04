@@ -104,7 +104,7 @@ public final class MaiCraftNeoForgeClient {
     }
 }
 
-/** 公共入口与客户端入口之间的接缝：两个入口是各自加载的实例，服务端发来的信封从这里转给客户端部分。 */
+/** 公共入口与客户端入口之间的接口：两个入口是各自加载的实例，服务端发来的信封从这里转给客户端部分。 */
 final class NeoForgeClientLink {
     private static final AtomicReference<ClientLifecycle> CLIENT = new AtomicReference<>();
 

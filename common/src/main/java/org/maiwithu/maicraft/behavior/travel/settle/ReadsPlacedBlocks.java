@@ -6,8 +6,8 @@ import java.util.List;
 import org.maiwithu.maicraft.behavior.navigation.OthersBlockBroken;
 
 /**
- * 读垫过的方块的只读接缝：这次走到路上为开路垫上的临时方块，结算时逐格进结果。
- * 垫方块发生在寻路内部，走到入口的报告不带它；由寻路的实现一方实现本接缝。
+ * 读垫过的方块的只读接口：这次走到路上为开路垫上的临时方块，结算时逐格进结果。
+ * 垫方块发生在寻路内部，走到入口的报告不带它；由寻路的实现一方实现本接口。
  * 垫的方块不自动收回，如实报告；要不要收回由玩家决定。
  */
 public interface ReadsPlacedBlocks {

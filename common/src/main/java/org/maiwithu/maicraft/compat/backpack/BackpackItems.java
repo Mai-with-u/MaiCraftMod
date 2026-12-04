@@ -2,7 +2,7 @@
 package org.maiwithu.maicraft.compat.backpack;
 
 /**
- * 精妙背包的模组读写接缝：认一种物品是不是精妙背包。
+ * 精妙背包的模组读写接口：认一种物品是不是精妙背包。
  * 只用 Java 类型描述；真正看模组物品类的读写端在 NeoForge 模块里，测试里用替身。
  */
 public interface BackpackItems {

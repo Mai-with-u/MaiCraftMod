@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 挖方块的执行接缝：走到一格方块跟前，持续挖到它消失，掉落物等角色自己捡。
+ * 挖方块的执行接口：走到一格方块跟前，持续挖到它消失，掉落物等角色自己捡。
  * 采集熟作物与采掘矿石都用它；现场动作（靠近、按住左键、确认方块消失）由游戏接口层
  * 用靠近与交互的公开接口实现，测试用替身。这个入口还没接上时返回 empty，来源如实报告不支持。
  */

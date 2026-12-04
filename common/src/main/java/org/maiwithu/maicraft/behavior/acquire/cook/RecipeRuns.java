@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 
 /**
- * 动手做配方的执行接缝：走到工作站跟前，打开界面，把原料（和烧炼要的燃料）放进去，
+ * 动手做配方的执行接口：走到工作站跟前，打开界面，把原料（和烧炼要的燃料）放进去，
  * 取出做好的东西。合成、烧炼、石切台同走这一条路，差别只在配方与设施；
  * 现场动作（靠近、点开、按搬运计划放料取货、关界面）由游戏接口层用靠近与界面会话的
  * 公开接口实现，测试用替身。原料不够、设施没了或现在用不了时返回 empty。

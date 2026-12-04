@@ -42,7 +42,7 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
     private static final int APPROACH_THRESHOLD = 12;
 
     private final FillPitInput input;
-    private final FillPitSeams.Site site;
+    private final FillPitApi.Site site;
     private final Deque<CampPits.Pit> pitQueue = new ArrayDeque<>();
     private final List<FillPitDetails.FilledPit> settledPits = new ArrayList<>();
     private final Map<String, Integer> usedByBlock = new LinkedHashMap<>();
@@ -56,7 +56,7 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
     private boolean fillerExhausted;
     private Action prepared;
 
-    FillPitTask(FillPitInput input, FillPitSeams.Site site) {
+    FillPitTask(FillPitInput input, FillPitApi.Site site) {
         super("填平地面坑", Phase.LOCATE, new ProgressTracker(200, 20L * 180));
         this.input = Objects.requireNonNull(input, "input");
         this.site = Objects.requireNonNull(site, "site");

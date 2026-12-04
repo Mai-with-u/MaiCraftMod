@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 找容器的接缝：在一片地方找出候选容器，或读一个指定位置上的容器。
+ * 找容器的接口：在一片地方找出候选容器，或读一个指定位置上的容器。
  *
  * <p>实现把世界记忆里的容器（到场核对后）与现场扫描合并成候选，候选的事实
  * （归属、界面认不认得、盖子上方、有没有空位）都按挑容器的需要读好；测试用替身摆候选。

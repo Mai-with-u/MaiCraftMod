@@ -8,7 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 
 /**
- * FTB Ultimine 的读写接缝：只翻译，不判断。读的是客户端这一侧——连锁键、当前选的形状、服务器发回来的选区；
+ * FTB Ultimine 的读写接口：只翻译，不判断。读的是客户端这一侧——连锁键、当前选的形状、服务器发回来的选区；
  * 写的是玩家能做的两件原生操作——按下松开连锁键（FTB 自己每刻看这个键、发按键包、画轮廓和面板），
  * 切形状（发 FTB 自己的切形状包，和按住 Shift 滚轮切一样）。
  */

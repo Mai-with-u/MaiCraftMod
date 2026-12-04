@@ -16,12 +16,12 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 保持算路中等待交出；旧运行停稳、收场或连续多刻无人推进时让位给排队的运行。最近一趟运行
  * 保留引用，供收场后读取垫块、挖块与落地救援记账。服务端驱动与客户端驱动共用这一份排班协议。
  */
-final class NavRunScheduler implements NavWalkSeams.RunHost {
+final class NavRunScheduler implements NavWalkApi.RunHost {
 
     private final NavPlanner planner;
     private final NavPlanPool.PlanScheduler scheduler;
-    private final NavWalkSeams.WalkPlayerSensor sensor;
-    private final NavWalkSeams.SnapshotCapturer capturer;
+    private final NavWalkApi.WalkPlayerSensor sensor;
+    private final NavWalkApi.SnapshotCapturer capturer;
     private final Supplier<ItemsToKeep> itemsToKeep;
 
     private ServerWalkRun activeRun;
@@ -29,7 +29,7 @@ final class NavRunScheduler implements NavWalkSeams.RunHost {
     private ServerWalkRun lastObservedRun;
 
     NavRunScheduler(NavPlanner planner, NavPlanPool.PlanScheduler scheduler,
-                    NavWalkSeams.WalkPlayerSensor sensor, NavWalkSeams.SnapshotCapturer capturer,
+                    NavWalkApi.WalkPlayerSensor sensor, NavWalkApi.SnapshotCapturer capturer,
                     Supplier<ItemsToKeep> itemsToKeep) {
         this.planner = Objects.requireNonNull(planner, "planner");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -96,8 +96,8 @@ final class NavRunScheduler implements NavWalkSeams.RunHost {
 
     @Override public NavPlanner planner() { return planner; }
     @Override public NavPlanPool.PlanScheduler scheduler() { return scheduler; }
-    @Override public NavWalkSeams.WalkPlayerSensor sensor() { return sensor; }
-    @Override public NavWalkSeams.SnapshotCapturer capturer() { return capturer; }
+    @Override public NavWalkApi.WalkPlayerSensor sensor() { return sensor; }
+    @Override public NavWalkApi.SnapshotCapturer capturer() { return capturer; }
     @Override public ItemsToKeep itemsToKeep() { return itemsToKeep.get(); }
 
     @Override

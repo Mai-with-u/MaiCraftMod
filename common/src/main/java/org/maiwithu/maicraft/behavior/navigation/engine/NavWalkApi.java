@@ -23,12 +23,12 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 纯 {@code Level} 寻路驱动内部共享的只读与步进接缝：将传感器、快照采集、单步执行、
+ * 纯 {@code Level} 寻路驱动内部共享的只读与步进接口：将传感器、快照采集、单步执行、
  * 方块作业依赖与单运行排班宿主解耦，消除包内循环引用并支持离线确定性测试。
  */
-final class NavWalkSeams {
+final class NavWalkApi {
 
-    private NavWalkSeams() {}
+    private NavWalkApi() {}
 
     /** 单步动作原语的逐刻执行结论。 */
     enum StepResult {

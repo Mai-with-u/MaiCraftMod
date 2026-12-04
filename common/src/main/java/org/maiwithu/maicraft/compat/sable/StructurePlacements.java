@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import org.maiwithu.maicraft.behavior.construction.ConstructionSeams;
+import org.maiwithu.maicraft.behavior.construction.ConstructionApi;
 import org.maiwithu.maicraft.behavior.construction.LivePlacements;
 import org.maiwithu.maicraft.behavior.construction.PlacementPrediction;
 import org.maiwithu.maicraft.behavior.construction.PlannedCell;
@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * 交给地上那一份放置预测算原版会放成什么——Sable 放方块时就是把人的朝向换到结构里再定朝向的，算法全仓只有一份。
  * 点会开界面的方块要蹲、放下后能不能拿扳手转到位，和地上一样问。
  */
-final class StructurePlacements implements ConstructionSeams.PlansPlacement {
+final class StructurePlacements implements ConstructionApi.PlansPlacement {
 
     private final StructureReads reads;
     private final Supplier<PlayerContext> context;

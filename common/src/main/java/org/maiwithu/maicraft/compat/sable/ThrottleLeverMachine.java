@@ -140,7 +140,7 @@ final class ThrottleLeverMachine implements MachineType, MachineSettings {
         return new Adjust(at, target, permissions, reach, site);
     }
 
-    /** 拨动油门拉杆时读取与写入现场的最小接缝，便于离线测试。 */
+    /** 拨动油门拉杆时读取与写入现场的最小接口，便于离线测试。 */
     interface LeverSite {
         boolean ready();
         Vec3 eye();

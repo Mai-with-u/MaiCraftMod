@@ -178,8 +178,8 @@ class UseStructureProtectionTest {
         TestRig structureRig = new TestRig();
         structureRig.blocks.put(FLOWING_OUTSIDE, "minecraft:water");
         structureRig.blocks.put(PROTECTED_SOURCE, "minecraft:water");
-        structureRig.fluids.put(FLOWING_OUTSIDE, UseSeams.ReadsWorld.Fluid.FLOWING);
-        structureRig.fluids.put(PROTECTED_SOURCE, UseSeams.ReadsWorld.Fluid.SOURCE);
+        structureRig.fluids.put(FLOWING_OUTSIDE, UseApi.ReadsWorld.Fluid.FLOWING);
+        structureRig.fluids.put(PROTECTED_SOURCE, UseApi.ReadsWorld.Fluid.SOURCE);
         structureRig.nearestSourceResult = Optional.of(PROTECTED_SOURCE);
         structureRig.structureFluids.put(PROTECTED_SOURCE, StructureProtection.machine("鼓风洗矿机"));
         structureRig.seen.put("b9", new ResolvesSeen.Resolved(pos(FLOWING_OUTSIDE), "minecraft:water", null));
@@ -196,8 +196,8 @@ class UseStructureProtectionTest {
         TestRig regionRig = new TestRig();
         regionRig.blocks.put(FLOWING_OUTSIDE, "minecraft:water");
         regionRig.blocks.put(PROTECTED_SOURCE, "minecraft:water");
-        regionRig.fluids.put(FLOWING_OUTSIDE, UseSeams.ReadsWorld.Fluid.FLOWING);
-        regionRig.fluids.put(PROTECTED_SOURCE, UseSeams.ReadsWorld.Fluid.SOURCE);
+        regionRig.fluids.put(FLOWING_OUTSIDE, UseApi.ReadsWorld.Fluid.FLOWING);
+        regionRig.fluids.put(PROTECTED_SOURCE, UseApi.ReadsWorld.Fluid.SOURCE);
         regionRig.nearestSourceResult = Optional.of(PROTECTED_SOURCE);
         regionRig.regions = List.of(new RememberedRegion("邻居农场", pos(PROTECTED_SOURCE), 2));
         regionRig.seen.put("b9", new ResolvesSeen.Resolved(pos(FLOWING_OUTSIDE), "minecraft:water", null));
@@ -213,8 +213,8 @@ class UseStructureProtectionTest {
         TestRig safeRig = new TestRig();
         safeRig.blocks.put(FLOWING_OUTSIDE, "minecraft:water");
         safeRig.blocks.put(SAFE_SOURCE, "minecraft:water");
-        safeRig.fluids.put(FLOWING_OUTSIDE, UseSeams.ReadsWorld.Fluid.FLOWING);
-        safeRig.fluids.put(SAFE_SOURCE, UseSeams.ReadsWorld.Fluid.SOURCE);
+        safeRig.fluids.put(FLOWING_OUTSIDE, UseApi.ReadsWorld.Fluid.FLOWING);
+        safeRig.fluids.put(SAFE_SOURCE, UseApi.ReadsWorld.Fluid.SOURCE);
         safeRig.nearestSourceResult = Optional.of(SAFE_SOURCE);
 
         TaskResult ok = safeRig.run(new UseInput(new Target.Position(20, 64, 20, DIM), "minecraft:bucket",
@@ -283,8 +283,8 @@ class UseStructureProtectionTest {
         TestRig wheelRig = new TestRig();
         wheelRig.blocks.put(FLOWING_OUTSIDE, "minecraft:water");
         wheelRig.blocks.put(PROTECTED_SOURCE, "minecraft:water");
-        wheelRig.fluids.put(FLOWING_OUTSIDE, UseSeams.ReadsWorld.Fluid.FLOWING);
-        wheelRig.fluids.put(PROTECTED_SOURCE, UseSeams.ReadsWorld.Fluid.SOURCE);
+        wheelRig.fluids.put(FLOWING_OUTSIDE, UseApi.ReadsWorld.Fluid.FLOWING);
+        wheelRig.fluids.put(PROTECTED_SOURCE, UseApi.ReadsWorld.Fluid.SOURCE);
         wheelRig.nearestSourceResult = Optional.of(PROTECTED_SOURCE);
         // 在 PROTECTED_SOURCE 正下方放一台 Z 轴小水车（未建任何机器档案）。
         BlockPos wheelBelow = PROTECTED_SOURCE.below();
@@ -315,7 +315,7 @@ class UseStructureProtectionTest {
     /** 最小离线支架：直连真实 Protection + LiveOthersThings.structureGuard 验证完整 UseTask 与 UseTargets 链路。 */
     private static final class TestRig {
         final Map<BlockPos, String> blocks = new HashMap<>();
-        final Map<BlockPos, UseSeams.ReadsWorld.Fluid> fluids = new HashMap<>();
+        final Map<BlockPos, UseApi.ReadsWorld.Fluid> fluids = new HashMap<>();
         final Map<String, ResolvesSeen.Resolved> seen = new HashMap<>();
         final Map<BlockPos, StructureProtection> structureBlocks = new HashMap<>();
         final Map<BlockPos, StructureProtection> structureFluids = new HashMap<>();
@@ -324,13 +324,13 @@ class UseStructureProtectionTest {
         Optional<BlockPos> nearestSourceResult = Optional.empty();
         /** 备手后实际拿在主手上的具体物品 ID（用于模拟传工具标签后换上具体工具）。 */
         String resolvedHandItem;
-        UseSeams.ReadsWorld.Held held;
+        UseApi.ReadsWorld.Held held;
         int interactedCount;
         BlockPos lastInteractedCell;
 
         TaskResult run(UseInput input) {
             String actualItem = resolvedHandItem != null ? resolvedHandItem : input.item();
-            held = actualItem == null ? null : new UseSeams.ReadsWorld.Held(actualItem, 1);
+            held = actualItem == null ? null : new UseApi.ReadsWorld.Held(actualItem, 1);
             Protection protection = new Protection((d, x, y, z) -> Optional.empty(), () -> regions,
                     name -> Optional.empty(), "self", SeesVillagers.NOBODY, ReadsOwnHome.NOWHERE, id -> id,
                     new ReadsStructureProtection() {
@@ -343,7 +343,7 @@ class UseStructureProtectionTest {
                         }
                     }, waterGrid);
 
-            UseSeams.ReadsWorld world = new UseSeams.ReadsWorld() {
+            UseApi.ReadsWorld world = new UseApi.ReadsWorld() {
                 @Override public String dimension() { return DIM; }
                 @Override public BlockPos feet() { return BlockPos.ZERO; }
                 @Override public boolean loaded(BlockPos cell) { return true; }
@@ -360,7 +360,7 @@ class UseStructureProtectionTest {
                     return Optional.of(ApproachTarget.ofBlock(target.cell()));
                 }
             };
-            UseSeams.OthersThings others = new UseSeams.OthersThings() {
+            UseApi.OthersThings others = new UseApi.OthersThings() {
                 @Override public boolean changesWorld(String heldItem, ResolvedTarget target) { return true; }
                 @Override public boolean someoneElses(ResolvedTarget target, Set<String> landmarks) {
                     return protection.protectedBy(pos(target.cell()), target.typeId(), landmarks).protects();
@@ -372,21 +372,21 @@ class UseStructureProtectionTest {
                     return LiveOthersThings.structureGuard(protection, heldItem, target, pos(target.cell()));
                 }
             };
-            UseSeams.BuildsInteraction interactions = (target, writesSign) -> {
+            UseApi.BuildsInteraction interactions = (target, writesSign) -> {
                 interactedCount++;
                 lastInteractedCell = target == null ? null : target.cell();
                 Action instant = new Action() {
                     @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                     @Override public String describe() { return "交互"; }
                 };
-                return new UseSeams.Built.Ready(instant, () -> InteractionResult.applied("生效"),
+                return new UseApi.Built.Ready(instant, () -> InteractionResult.applied("生效"),
                         ItemUseAim.gestureOf(held == null ? null : held.itemId()), held, 0, null);
             };
             BringsPlayerClose close = (target, permissions) -> new Action() {
                 @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
                 @Override public String describe() { return "靠近"; }
             };
-            UseServices services = new UseServices(world, interactions, close, item -> new UseSeams.HandPlan.Ready(),
+            UseServices services = new UseServices(world, interactions, close, item -> new UseApi.HandPlan.Ready(),
                     null, id -> Optional.ofNullable(seen.get(id)), null, null, null, null, null, null, null, others);
             UseTask task = new UseTask(input, services);
             for (int tick = 1; tick <= 60; tick++) {

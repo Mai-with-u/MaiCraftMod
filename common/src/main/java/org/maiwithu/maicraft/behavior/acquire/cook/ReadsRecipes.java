@@ -5,7 +5,7 @@ import java.util.List;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 /**
- * 读配方的只读接缝：某种东西有哪些做法。数据来自角色所在世界真实的配方管理器（含模组配方），
+ * 读配方的只读接口：某种东西有哪些做法。数据来自角色所在世界真实的配方管理器（含模组配方），
  * 实现在游戏接口层；这里不推演、不缓存配方之外的任何东西。
  */
 public interface ReadsRecipes {

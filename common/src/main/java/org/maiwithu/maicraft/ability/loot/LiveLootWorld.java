@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 /**
  * 搜刮现场读端的生产实现：复用全仓找容器读端、归属与保护判断、打开容器界面动作及稀罕战利品通报器。
  */
-final class LiveLootWorld implements LootSeams.World {
+final class LiveLootWorld implements LootApi.World {
 
     private static final TagKey<EntityType<?>> LOOTR_ENTITIES =
             TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("lootr", "containers"));
@@ -98,7 +98,7 @@ final class LiveLootWorld implements LootSeams.World {
     }
 
     @Override
-    public Optional<LootSeams.EntityContainer> entityContainer(String seenId) {
+    public Optional<LootApi.EntityContainer> entityContainer(String seenId) {
         Scene current = scene.get();
         PlayerContext player = contexts.get();
         Level level = player == null ? null : player.gameLevel();
@@ -113,7 +113,7 @@ final class LiveLootWorld implements LootSeams.World {
         boolean minecart = entity instanceof AbstractMinecartContainer;
         ContainerWhose origin = new ContainerWhose(natural ? ContainerWhose.Kind.NATURAL_LOOT
                 : minecart ? ContainerWhose.Kind.NO_RECORD : ContainerWhose.Kind.PLAYER, null, false);
-        return Optional.of(new LootSeams.EntityContainer(entity.getId(), typeId, at, origin, natural || minecart));
+        return Optional.of(new LootApi.EntityContainer(entity.getId(), typeId, at, origin, natural || minecart));
     }
 
     @Override
@@ -179,7 +179,7 @@ final class LiveLootWorld implements LootSeams.World {
     }
 
     @Override
-    public LootsContainer lootEntity(LootSeams.EntityContainer entity, Permissions permissions) {
+    public LootsContainer lootEntity(LootApi.EntityContainer entity, Permissions permissions) {
         var opening = ClientMenuOpening.ofEntity(entity.entityId(), false, permissions, layouts, close, interactions,
                 toMainhand, sneaks, contexts);
         return new LootsContainer(entity.typeId(), entity.typeId(), entity.at(), entity.origin(),

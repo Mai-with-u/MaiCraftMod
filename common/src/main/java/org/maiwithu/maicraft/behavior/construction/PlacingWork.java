@@ -86,7 +86,7 @@ final class PlacingWork extends ConstructionWork {
     private final Map<BlockPos, Integer> reclearCounts = new HashMap<>();
     private PlannedCell reclearing;
     private Step step;
-    private ConstructionSeams.Clicks.Click click;
+    private ConstructionApi.Clicks.Click click;
     private int materialBefore;
     private int consumed;
 
@@ -561,18 +561,18 @@ final class PlacingWork extends ConstructionWork {
     private ActionStatus hold() {
         String itemId = itemId(attempt.cell);
         return switch (services.hand().hold(itemId)) {
-            case ConstructionSeams.HoldPlan.Ready ready -> clickNow();
-            case ConstructionSeams.HoldPlan.Move move -> {
+            case ConstructionApi.HoldPlan.Ready ready -> clickNow();
+            case ConstructionApi.HoldPlan.Move move -> {
                 step = Step.HOLD;
                 begin(move.action(), "把 " + itemId + " 换到手上");
                 yield ActionStatus.progressed();
             }
-            case ConstructionSeams.HoldPlan.NotCarried notCarried -> {
+            case ConstructionApi.HoldPlan.NotCarried notCarried -> {
                 if (!attempt.temporary) site.problem(Problem.Kind.NEED_ITEM, "缺 " + itemId, attempt.cell.pos());
                 attempt = null;
                 yield nextCell();
             }
-            case ConstructionSeams.HoldPlan.Cannot cannot -> {
+            case ConstructionApi.HoldPlan.Cannot cannot -> {
                 records.attempt("把 " + itemId + " 换到手上", cannot.problem().message());
                 deferStuck(attempt.cell, PlacementAttempt.WhyNotPlaced.NOT_IN_HAND);
                 attempt = null;
@@ -676,17 +676,17 @@ final class PlacingWork extends ConstructionWork {
         }
         String tool = toolId(turns.get());
         return switch (services.hand().hold(tool)) {
-            case ConstructionSeams.HoldPlan.Ready ready -> clickTurn(turns.get().faces().getFirst(), live);
-            case ConstructionSeams.HoldPlan.Move move -> {
+            case ConstructionApi.HoldPlan.Ready ready -> clickTurn(turns.get().faces().getFirst(), live);
+            case ConstructionApi.HoldPlan.Move move -> {
                 step = Step.TURN_HOLD;
                 begin(move.action(), "把 " + tool + " 换到手上");
                 yield ActionStatus.progressed();
             }
-            case ConstructionSeams.HoldPlan.NotCarried notCarried -> {
+            case ConstructionApi.HoldPlan.NotCarried notCarried -> {
                 records.attempt("用扳手把 " + cell.pos().toShortString() + " 转到要的样子", "身上没有 " + tool);
                 yield finish();
             }
-            case ConstructionSeams.HoldPlan.Cannot cannot -> {
+            case ConstructionApi.HoldPlan.Cannot cannot -> {
                 records.attempt("把 " + tool + " 换到手上", cannot.problem().message());
                 yield finish();
             }

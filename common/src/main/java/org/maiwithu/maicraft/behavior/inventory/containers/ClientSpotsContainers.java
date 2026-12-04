@@ -138,7 +138,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
         return new StandingContainers(memory, cellsOf(level), kinds::isContainer);
     }
 
-    // 现场只读接缝：仅当前维度且已加载的格子读此刻的方块 ID，跨维度与未加载区块给空。
+    // 现场只读接口：仅当前维度且已加载的格子读此刻的方块 ID，跨维度与未加载区块给空。
     private StandingContainers.ReadsCells cellsOf(Level level) {
         return StandingContainers.ReadsCells.inLevel(level);
     }

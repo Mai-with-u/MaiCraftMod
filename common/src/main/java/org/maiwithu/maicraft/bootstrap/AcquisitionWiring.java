@@ -105,7 +105,7 @@ final class AcquisitionWiring {
                 Set.of(WorkstationRecipe.Kind.CRAFTING, WorkstationRecipe.Kind.STONECUTTING),
                 recipeReads, deps.world().memory(), recipeReads, recipeRuns,
                 deps.character().backpack(), deps.character().offhand(), deps.items().itemTags(), innerNeeds, placer, permission);
-        InWorldBlockTransform.Seams blockTransforms = blockTransformSeams(deps, playerServices, placer, collects, drops);
+        InWorldBlockTransform.Api blockTransforms = blockTransformApis(deps, playerServices, placer, collects, drops);
         StrippingSource strippingSource = strippingSource(deps, innerNeeds, permission, blockTransforms);
         // 烧炼来源：先登记通用箱式加工站（免燃料、报价显著优于原版熔炉），命中 exclude 时自然回落原版熔炉/高炉/烟熏炉。
         ContainerStationSource stationSource = containerStationSource(
@@ -254,11 +254,11 @@ final class AcquisitionWiring {
         };
     }
 
-    /** 原地摆块、持物右键改造并当场挖回的通用现场接缝，供斧头去皮与手工涂抹来源共用。 */
-    private static InWorldBlockTransform.Seams blockTransformSeams(AbilityCatalog.Deps deps,
+    /** 原地摆块、持物右键改造并当场挖回的通用现场接口，供斧头去皮与手工涂抹来源共用。 */
+    private static InWorldBlockTransform.Api blockTransformApis(AbilityCatalog.Deps deps,
             PlayerServices playerServices, ClientWorkstationPlacer placer, ClientCollectsBlocks collects,
             ClientDropPickup drops) {
-        return new InWorldBlockTransform.Seams(
+        return new InWorldBlockTransform.Api(
                 placer, placer, InWorldBlockTransform.liveApplier(deps.character().context(),
                         playerServices.toMainhand(), deps.hands().interactions(), playerServices.sneak(),
                         deps.items().itemTags()), collects, drops, deps.guards().protection());
@@ -266,7 +266,7 @@ final class AcquisitionWiring {
 
     /** 原版斧头去皮来源：在身边放下一格未去皮木料，拿斧头削皮再当场挖回，归入合成途径。 */
     private static StrippingSource strippingSource(AbilityCatalog.Deps deps, DeferredInnerNeeds innerNeeds,
-            PermissionCheck permission, InWorldBlockTransform.Seams blockTransforms) {
+            PermissionCheck permission, InWorldBlockTransform.Api blockTransforms) {
         return new StrippingSource(deps.character().backpack(), deps.character().offhand(),
                 deps.items().itemTags(), innerNeeds, permission, blockTransforms,
                 StrippingSource.liveAxeUses(deps.character().context()));
@@ -276,7 +276,7 @@ final class AcquisitionWiring {
     private static List<BlockApplicationSource> addCompatTransforms(List<ItemSource> sources,
             AbilityCatalog.Deps deps, PlayerServices playerServices, ClientDropPickup drops,
             Optional<StepsAside> stepsAside, DeferredInnerNeeds innerNeeds, PermissionCheck permission,
-            InWorldBlockTransform.Seams blockTransforms) {
+            InWorldBlockTransform.Api blockTransforms) {
         TransformSites sites = new LiveTransformSites(playerServices);
         for (FluidTransforms transforms : deps.compat().fluidTransforms()) {
             sources.add(new FluidTransformSource(transforms, sites, playerServices, drops, stepsAside));

@@ -79,7 +79,7 @@ class ControlLoopTest {
 
     @Test
     void needThatCannotBuildATaskLeavesTheMainTaskRunning() {
-        // 需求判出要处理、建任务时却给不出（接缝还没接上）：不压一层空任务、不抛错，主任务这一刻照常推进（审计 A50）。
+        // 需求判出要处理、建任务时却给不出（接口还没接上）：不压一层空任务、不抛错，主任务这一刻照常推进（审计 A50）。
         FakeTask main = new FakeTask("挖矿", Interruptibility.WORKING);
         ControlLoop loop = new ControlLoop(List.of(FakeNeed.always("夜晚", Urgency.SOON, () -> null)));
         loop.setMainTask(main);

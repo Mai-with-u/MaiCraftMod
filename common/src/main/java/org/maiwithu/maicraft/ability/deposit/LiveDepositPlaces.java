@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 /**
  * 找位置的生产实现：观察编号与看得见的告示牌从感知的场景表里查，记得的地点从世界记忆里查，脚下按角色此刻的位置读。
  */
-final class LiveDepositPlaces implements DepositSeams.FindsPlaces {
+final class LiveDepositPlaces implements DepositApi.FindsPlaces {
 
     private final Supplier<Scene> scene;
     private final WorldMemory memory;

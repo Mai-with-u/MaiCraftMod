@@ -171,7 +171,7 @@ public final class UseModule implements AbilityModule {
                 needs,
                 new LiveSeenResolver(scene),
                 new LiveNearbySearcher(scans, context, subWorldBlocks),
-                new UseSeams.ReadsGameRefusal() {
+                new UseApi.ReadsGameRefusal() {
                     @Override public Optional<String> latestMessage() {
                         return refusals.latestMessage();
                     }

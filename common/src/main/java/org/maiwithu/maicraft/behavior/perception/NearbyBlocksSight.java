@@ -6,7 +6,7 @@ import java.util.Set;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 附近方块视线接缝：按方块类型读角色附近的可见方块，供设施（箱子、工作台、熔炉、床）
+ * 附近方块视线接口：按方块类型读角色附近的可见方块，供设施（箱子、工作台、熔炉、床）
  * 的观察整理用；看得见的告示牌连同牌子上的字另读一份。实现留给游戏接口层（在已登记的方块扫描上做），测试用替身。
  */
 public interface NearbyBlocksSight {

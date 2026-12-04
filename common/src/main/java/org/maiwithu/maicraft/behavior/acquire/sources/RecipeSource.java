@@ -98,7 +98,7 @@ public final class RecipeSource implements ItemSource {
     private final OffhandContents offhand;
     private final ReadsItemTags tags;
     private final ItemNeeds needs;
-    /** 就地摆工作站的接缝；没接上时附近没有设施就如实说没有，不放。 */
+    /** 就地摆工作站的接口；没接上时附近没有设施就如实说没有，不放。 */
     private final SetsUpWorkstation placer;
     /** 锻造台上要升级的那件只穿在身上时先脱下来；没接上时不碰身上穿的。 */
     private final TakesOffWornGear worn;
@@ -313,7 +313,7 @@ public final class RecipeSource implements ItemSource {
         return Optional.of(run(variants, recipe, request, context));
     }
 
-    // 这条配方做 times 次时，背包里缺、要从身上脱下来的盔甲格：只有锻造台、接上了脱盔甲的接缝才看，别的配方一律不碰身上穿的。
+    // 这条配方做 times 次时，背包里缺、要从身上脱下来的盔甲格：只有锻造台、接上了脱盔甲的接口才看，别的配方一律不碰身上穿的。
     private List<GearSlotName> wornToTakeOff(WorkstationRecipe recipe, int times) {
         if (worn == null || recipe.kind() != WorkstationRecipe.Kind.SMITHING) return List.of();
         return worn.wornToTakeOff(recipe, times, choice::carried);
@@ -711,7 +711,7 @@ public final class RecipeSource implements ItemSource {
             steps.add(needs.actionFor(new ItemRequest(WantedItem.ofItem(blockType), 1,
                     "就地摆放的工作站"), permissions));
         }
-        // 接缝没接上、或现场放不下时，这一步以问题收场，整串停在摆台之前，不冒充做成了。
+        // 接口没接上、或现场放不下时，这一步以问题收场，整串停在摆台之前，不冒充做成了。
         Optional<Action> placing = placer == null ? Optional.empty() : placer.placeNearby(blockType, placedAt::set);
         if (placing.isEmpty()) {
             steps.add(StationFallbacks.cannotPlace(recipe.kind()));

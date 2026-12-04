@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 /**
- * 随身背包接缝：便携模组给的随身容器（精妙背包之类），腾地方时先把杂物塞进去，观察自身时一并呈现背在身上的包。
+ * 随身背包接口：便携模组给的随身容器（精妙背包之类），腾地方时先把杂物塞进去，观察自身时一并呈现背在身上的包。
  *
  * <p>实现由联动模组提供，启动时按模组是否安装登记；还没有实现方时，腾地方跳过这一步，自身观察也不列这一栏。
  */

@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
  * 采集的来源：收成熟作物。只收熟了的（没熟的被踩掉就白长了），收哪几格由许可说了算——
- * 别人田里的不碰。一格收完不一定掉一件，报价里如实写上这个变数；挖的动作本身走挖方块的执行接缝。
+ * 别人田里的不碰。一格收完不一定掉一件，报价里如实写上这个变数；挖的动作本身走挖方块的执行接口。
  * 掉落线索（drops_from）点名的作物（模组作物）也收，熟了的才收，收了掉什么以进包的为准。
  */
 public final class HarvestSource implements ItemSource {
@@ -41,7 +41,7 @@ public final class HarvestSource implements ItemSource {
     private final ScansMatureCrops crops;
     private final CollectsBlocks collects;
     private final PermissionCheck permission;
-    /** 收完顺手补种的接缝；没接上时只收不补。 */
+    /** 收完顺手补种的接口；没接上时只收不补。 */
     private final ReplantsCrops replants;
 
     public HarvestSource(ScansMatureCrops crops, CollectsBlocks collects, PermissionCheck permission) {

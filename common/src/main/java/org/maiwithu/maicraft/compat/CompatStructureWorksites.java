@@ -16,7 +16,7 @@ import org.maiwithu.maicraft.kernel.goal.Permissions;
 /**
  * 联动模组交来的物理结构工地，登记表给它包的一层：模组停用后认不出结构，碰到模组接口对不上也按认不出收场；
  * 已经拿到的工地问"在不在、动没动"时模组断了，按结构看不到了回答（施工照"结构没了"停手），不变成任务的内部错误。
- * 施工接缝里的动作经各自的联动入口包过，原样交出去。
+ * 施工接口里的动作经各自的联动入口包过，原样交出去。
  */
 final class CompatStructureWorksites implements StructureWorksites {
 

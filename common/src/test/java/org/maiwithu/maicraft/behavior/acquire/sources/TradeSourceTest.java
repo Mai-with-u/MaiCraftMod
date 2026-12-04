@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
  * 交易的来源：成年有业又碰得的村民才参与；幼年、无业、傻子、有名字、圈养、记住区域里的逐类排除并写明原因；
- * 报价如实说"有多少要开了才知道"；动手把合格的候选按由近及远交给执行接缝。
+ * 报价如实说"有多少要开了才知道"；动手把合格的候选按由近及远交给执行接口。
  */
 class TradeSourceTest {
 
@@ -138,8 +138,8 @@ class TradeSourceTest {
     }
 
     @Test
-    void 动手时把合格的候选按扫描顺序交给执行接缝() {
-        // 扫描按由近及远排好：合格的候选原样递给接缝，排除的在源头就滤掉。
+    void 动手时把合格的候选按扫描顺序交给执行接口() {
+        // 扫描按由近及远排好：合格的候选原样递给接口，排除的在源头就滤掉。
         List<ScansMerchants.MerchantSpot> scanned = List.of(farmer(7, 5, false, true), farmer(3, 9, false, true));
         List<Object> handed = new ArrayList<>();
         TradeSource source = new TradeSource((center, radius) -> scanned, NOBODY, List::of, NOBODY_OWNS,

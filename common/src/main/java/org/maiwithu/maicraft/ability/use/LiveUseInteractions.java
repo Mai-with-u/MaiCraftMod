@@ -48,7 +48,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 所以它们走"朝那一格使用手里的物品"；但非潜行持流体桶点工作盆、炼药锅等能直接接收流体的方块时，改为直接右键目标方块本体而非往外侧邻格泼水；
  * 其余都是右键要点的那一格。方块有没有自己的右键行为、能不能直接点着，按方块的种类与它给不给界面判断，不按名字猜。
  */
-final class LiveUseInteractions implements UseSeams.BuildsInteraction {
+final class LiveUseInteractions implements UseApi.BuildsInteraction {
 
     /** 对格按住刷的按住上限。F 游戏事实：一次连续按住约 100 刻就能刷完（十下、每十刻一下），
      * 上限是"反复被打断还刷不完"的卡住兜底，不是计时猜刷没刷完——做成以方块状态变化为准。 */
@@ -82,18 +82,18 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
         this.subWorldBlocks = List.copyOf(Objects.requireNonNull(subWorldBlocks, "subWorldBlocks"));
     }
 
-    @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign) {
+    @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign) {
         return build(target, writesSign, false);
     }
 
-    @Override public UseSeams.Built build(ResolvedTarget target, boolean writesSign, boolean sneakUse) {
+    @Override public UseApi.Built build(ResolvedTarget target, boolean writesSign, boolean sneakUse) {
         PlayerContext current = context.get();
         if (current == null || current.player() == null || current.gameLevel() == null) {
-            return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，出不了手", null));
+            return new UseApi.Built.CannotAim(Problem.of(Problem.Kind.WRONG_TIME, "这一刻掌握不到角色，出不了手", null));
         }
         Player player = current.player();
         ItemStack handBefore = player.getMainHandItem().copy();
-        UseSeams.ReadsWorld.Held held = handBefore.isEmpty() ? null : new UseSeams.ReadsWorld.Held(
+        UseApi.ReadsWorld.Held held = handBefore.isEmpty() ? null : new UseApi.ReadsWorld.Held(
                 BuiltInRegistries.ITEM.getKey(handBefore.getItem()).toString(), handBefore.getCount());
         ItemUseAim.Gesture gesture = ItemUseAim.gestureOf(held == null ? null : held.itemId());
         int menuBefore = player.containerMenu.containerId;
@@ -101,13 +101,13 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
             // 只对手上的东西用（喝药水、吹山羊角）：按住到物品自己用完，手上的东西变了就算生效。
             // 刷子没有对着空气的使用方式，不给目标没法刷。
             if (gesture == ItemUseAim.Gesture.BRUSH) {
-                return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                return new UseApi.Built.CannotAim(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
                         "刷子要对着方块刷（可疑的沙子、沙砾），不给目标没法刷", null));
             }
             // 拿鞍对空处右键放下抱着的女仆：手上没变，身上的乘客变了也算。
             SustainedUse use = interactions.useHeldItem(InteractionHand.MAIN_HAND,
                     EntityUseConfirmation.ofHeldItem(player, InteractionHand.MAIN_HAND), 0);
-            return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, null);
+            return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, null);
         }
         if (target.isEntity()) {
             return onEntity(current.gameLevel(), player, target, held, gesture, menuBefore);
@@ -120,38 +120,38 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
 
     // 对实体用：按编号找回当刻的它；算不算生效问全仓那一份右键生物的确认（手上变了、点开了界面、骑上去了、
     // 它坐下了、被驯服了、被收起来了……）。
-    private UseSeams.Built onEntity(Level level, Player player, ResolvedTarget target,
-            UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
+    private UseApi.Built onEntity(Level level, Player player, ResolvedTarget target,
+            UseApi.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
         Entity entity = level.getEntity(target.entityId());
         if (entity == null || entity.isRemoved()) {
-            return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.TARGET_GONE,
+            return new UseApi.Built.CannotAim(Problem.of(Problem.Kind.TARGET_GONE,
                     target.describe() + " 已经不在了，还没出手", "重新 observe"));
         }
         AimAndInteract use = interactions.useEntity(entity,
                 EntityUseConfirmation.of(player, entity, InteractionHand.MAIN_HAND));
-        return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, null);
+        return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, null);
     }
 
     // 对方块用：写字只认编辑界面打开；其余按手势定点哪一格、效果落在哪一格、怎样算生效。
-    private UseSeams.Built onBlock(Level level, Player player, ResolvedTarget target, boolean writesSign,
-            boolean sneakUse, ItemStack handBefore, UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture,
+    private UseApi.Built onBlock(Level level, Player player, ResolvedTarget target, boolean writesSign,
+            boolean sneakUse, ItemStack handBefore, UseApi.ReadsWorld.Held held, ItemUseAim.Gesture gesture,
             int menuBefore) {
         BlockPos cell = target.cell();
         // 客户端世界的 hasChunkAt 永远答“加载着”，没加载的格读出来是空气、地表落在世界最底层；按区块真加载没加载判。
         if (!level.isLoaded(cell)) {
-            return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.UNREACHABLE, "目标那一格没加载", null));
+            return new UseApi.Built.CannotAim(Problem.of(Problem.Kind.UNREACHABLE, "目标那一格没加载", null));
         }
         BlockState state = level.getBlockState(cell);
         if (writesSign) {
             AimAndInteract use = interactions.useBlock(cell, InteractionConfirmation.signEditorScreenOpened());
-            return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, null);
+            return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, null);
         }
         // 刷子：右键一下只是开始，之后一直按住直到那一格变回普通方块（原版把可疑方块整格换掉）。
         // 做成以方块状态变化为准，不靠计时猜；刷出的东西由任务的捡起阶段收回背包。
         if (gesture == ItemUseAim.Gesture.BRUSH) {
             SustainedUse brush = interactions.useBlockSustained(cell,
                     InteractionConfirmation.blockChangedNotAir(cell, state), BRUSH_HOLD_LIMIT_TICKS);
-            return new UseSeams.Built.Ready(brush, brush::result, gesture, held, menuBefore, null);
+            return new UseApi.Built.Ready(brush, brush::result, gesture, held, menuBefore, null);
         }
         ItemUseAim.CellNature nature = natureOf(state);
         // 非潜行持流体桶点工作盆、炼药锅等方块时直接走方块右键接收流体；显式潜行时保留原版绕过方块右键的语义。
@@ -162,8 +162,8 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
         if (planned.isEmpty()) {
             // 锄、锹被上面一下就能打掉的野生草木挡着：交给任务先过许可、打掉它，再回来出手。
             Optional<BlockPos> clear = ItemUseAim.clearFirst(gesture, cell, nature, around);
-            if (clear.isPresent()) return new UseSeams.Built.ClearAbove(clear.get(), around.above().blockId());
-            return new UseSeams.Built.CannotAim(whyNoAim(gesture, target, nature, around));
+            if (clear.isPresent()) return new UseApi.Built.ClearAbove(clear.get(), around.above().blockId());
+            return new UseApi.Built.CannotAim(whyNoAim(gesture, target, nature, around));
         }
         ItemUseAim.Aim aim = planned.get();
         Integer vehicleBefore = player.getVehicle() == null ? null : player.getVehicle().getId();
@@ -185,7 +185,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
                     .flatMap(storage -> storage.terminalPanelAt(cell, target.face()));
             if (panel.isPresent()) {
                 AimAndInteract use = interactions.useBlockPart(cell, panel.get(), confirmation);
-                return new UseSeams.Built.Ready(use, use::result, gesture, null, menuBefore, aim.effectCell());
+                return new UseApi.Built.Ready(use, use::result, gesture, null, menuBefore, aim.effectCell());
             }
         }
         // 瞄准阶段已算出明确点击面（例如实心目标按朝向角色算出的面，或空气旁支撑格朝向目标的面）时必须把该面传下去，
@@ -198,20 +198,20 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
                     ? interactions.useBlockFaceSneaking(aim.clickCell(), clickFace, sneak, confirmation)
                     : target.quick() ? interactions.useBlockQuicklySneaking(aim.clickCell(), sneak, confirmation)
                     : interactions.useBlockSneaking(aim.clickCell(), sneak, confirmation);
-            return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, aim.effectCell());
+            return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, aim.effectCell());
         }
         AimAndInteract use = useToward
                 ? interactions.useHeldItemToward(aim.effectCell(), InteractionHand.MAIN_HAND, confirmation)
                 : clickFace != null ? interactions.useBlockFace(aim.clickCell(), clickFace, confirmation)
                 : target.quick() ? interactions.useBlockQuickly(aim.clickCell(), confirmation)
                 : interactions.useBlock(aim.clickCell(), confirmation);
-        return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, aim.effectCell());
+        return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, aim.effectCell());
     }
 
     // 对挂载在物理结构子世界上的方块用：从子世界地块读真实方块状态，经子世界第一人称现场（世界转头、局部发包）
     // 复用同一套 AimAndInteract 与确认流水线，透明支持坐垫骑乘、开关门、按钮与控制件右键。
-    private UseSeams.Built onSubWorldBlock(Player player, ResolvedTarget target, boolean sneakUse,
-            ItemStack handBefore, UseSeams.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
+    private UseApi.Built onSubWorldBlock(Player player, ResolvedTarget target, boolean sneakUse,
+            ItemStack handBefore, UseApi.ReadsWorld.Held held, ItemUseAim.Gesture gesture, int menuBefore) {
         SubWorldBlockAccess owner = null;
         SubWorldBlockAccess.SubWorldBlock block = null;
         Function<PlayerContext, FirstPersonScene> scene = null;
@@ -227,7 +227,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
             break;
         }
         if (owner == null || block == null || scene == null) {
-            return new UseSeams.Built.CannotAim(Problem.of(Problem.Kind.TARGET_GONE,
+            return new UseApi.Built.CannotAim(Problem.of(Problem.Kind.TARGET_GONE,
                     target.describe() + " 所在的物理结构已不在或方块已消失", "重新 observe"));
         }
         BlockPos local = block.localCell();
@@ -240,7 +240,7 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
                 SelfIgnitingBlocks.alreadyLit(stateBefore), acceptsFluid);
         Optional<ItemUseAim.Aim> planned = ItemUseAim.aim(gesture, local, nature, around, target.face());
         if (planned.isEmpty()) {
-            return new UseSeams.Built.CannotAim(whyNoAim(gesture, target, nature, around));
+            return new UseApi.Built.CannotAim(whyNoAim(gesture, target, nature, around));
         }
         ItemUseAim.Aim aim = planned.get();
         Integer vehicleBefore = player.getVehicle() == null ? null : player.getVehicle().getId();
@@ -256,13 +256,13 @@ final class LiveUseInteractions implements UseSeams.BuildsInteraction {
                     ? interactions.useBlockFaceSneaking(local, clickFace, sneak, confirmation, scene)
                     : target.quick() ? interactions.useBlockQuicklySneaking(local, sneak, confirmation, scene)
                     : interactions.useBlockSneaking(local, sneak, confirmation, scene);
-            return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
+            return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
         }
         AimAndInteract use = clickFace != null
                 ? interactions.useBlockFace(local, clickFace, confirmation, scene)
                 : target.quick() ? interactions.useBlockQuickly(local, confirmation, scene)
                 : interactions.useBlock(local, confirmation, scene);
-        return new UseSeams.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
+        return new UseApi.Built.Ready(use, use::result, gesture, held, menuBefore, target.cell());
     }
 
     /**

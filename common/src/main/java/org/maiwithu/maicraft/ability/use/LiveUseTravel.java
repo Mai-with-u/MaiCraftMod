@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 高度没核实只走到那一柱列，不把没核实的高度交给寻路。任务看到那一片加载出来就停下回去找目标，
  * 所以这里只需要"往那边走"，到达容差放得宽。
  */
-final class LiveUseTravel implements UseSeams.TravelsTo {
+final class LiveUseTravel implements UseApi.TravelsTo {
 
     /** 到达容差：走到附近就够了，那一片早在这之前就加载出来了。 */
     private static final double NEAR_ENOUGH = 8;

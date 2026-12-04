@@ -77,7 +77,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 压印器认领了就要投取得动：投料给经界面的动作、收产物给点开界面取的动作、输出槽读数经读写接缝转发；
+ * 压印器认领了就要投取得动：投料给经界面的动作、收产物给点开界面取的动作、输出槽读数经读写接口转发；
  * 不收料的 ME 设备照旧给空，不是压印器读不出输出。
  */
 class Ae2MachineFeedTest {
@@ -180,7 +180,7 @@ class Ae2MachineFeedTest {
     }
 
     @Test
-    void 输出槽读数经联动入口转发读写接缝() {
+    void 输出槽读数经联动入口转发读写接口() {
         Ae2Compat compat = new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid(), Ae2Patterns.NONE,
                 Ae2Transforms.NONE, STUB_INSCRIBERS);
         assertEquals(Optional.of(List.of(new MachineState.Shown("ae2:printed_silicon", 2))),

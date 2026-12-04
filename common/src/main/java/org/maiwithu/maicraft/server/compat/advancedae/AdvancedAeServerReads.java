@@ -39,7 +39,7 @@ public final class AdvancedAeServerReads {
     private final Reader reader;
 
     /**
-     * 服务端读取单格高级 AE 设备权威状态的接缝；直接调模组公开接口的实现在 NeoForge 模块。
+     * 服务端读取单格高级 AE 设备权威状态的接口；直接调模组公开接口的实现在 NeoForge 模块。
      */
     public interface Reader {
 

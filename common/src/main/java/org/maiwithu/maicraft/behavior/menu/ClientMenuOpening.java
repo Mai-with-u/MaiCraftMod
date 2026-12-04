@@ -65,7 +65,7 @@ public final class ClientMenuOpening implements MenuOpening {
     private final Permissions permissions;
     private final BringsPlayerClose close;
     private final Interactions interactions;
-    /** 离线测试替换方块点击动作的接缝；生产为 null，走 interactions。 */
+    /** 离线测试替换方块点击动作的接口；生产为 null，走 interactions。 */
     private final Function<InteractionConfirmation, Action> blockClickFactory;
     private final Supplier<PlayerContext> contexts;
     private Stage stage = Stage.APPROACH;

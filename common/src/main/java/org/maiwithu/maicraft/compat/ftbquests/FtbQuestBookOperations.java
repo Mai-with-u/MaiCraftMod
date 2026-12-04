@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.compat.ftbquests.QuestBook.Snapshot;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
- * FTB 任务书操作的联动实现：读用任务书读取接缝（与查资料共用一份），发包用发包接缝，
+ * FTB 任务书操作的联动实现：读用任务书读取接口（与查资料共用一份），发包用发包接口，
  * 合成 quest 能力要的 QuestBookOperations。每一下读写都经联动入口：模组停用、接口对不上时
  * 读如实说用不了、条目读不到、发送答"没发出去"，不冒充成功。
  *

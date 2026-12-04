@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.behavior.perception.SceneSign;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 读观察编号的只读接缝：按观察编号（e12、f3、b5、s2）查"当时看到的东西在哪"，
+ * 读观察编号的只读接口：按观察编号（e12、f3、b5、s2）查"当时看到的东西在哪"，
  * 也给出此刻看得见的告示牌，地标名没记过时按牌子上的字认地方。
  * 感知模型建起场景表后由它实现；在接上之前，出行对 seen 目标以"东西不在了"如实收场。
  */

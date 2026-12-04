@@ -37,7 +37,7 @@ final class SleepTaskTestDoubles {
     static final BlockPos BED_A = new BlockPos(4, 64, 2);
     static final BlockPos BED_B = new BlockPos(9, 64, 7);
 
-    // 各接缝的替身：按脚本给出扫描结果、动作状态与拒绝提示语。
+    // 各接口的替身：按脚本给出扫描结果、动作状态与拒绝提示语。
     static final class FakeScanner implements BedScanner {
         private final Deque<BedScan> scans = new ArrayDeque<>();
         List<Set<BlockPos>> askedExclusions = new ArrayList<>();

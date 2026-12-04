@@ -184,7 +184,7 @@ final class DepositTaskTestDoubles {
                     return Optional.ofNullable(chests.get(position)).map(FakeChest::candidate);
                 }
             };
-            DepositSeams.FindsPlaces places = new DepositSeams.FindsPlaces() {
+            DepositApi.FindsPlaces places = new DepositApi.FindsPlaces() {
                 @Override public Optional<WorldPosition> seen(String seenId) { return Optional.empty(); }
                 @Override public Optional<WorldPosition> landmark(String name) { return Optional.empty(); }
                 @Override public Optional<String> blockIdAt(WorldPosition at) {
@@ -203,9 +203,9 @@ final class DepositTaskTestDoubles {
         }
 
         // 生物身上的储物替身：点名的编号对上登记的就是它；存的时候开的是它身上那一份。
-        private DepositSeams.CreatureStorage creatureStorage() {
+        private DepositApi.CreatureStorage creatureStorage() {
             List<String> ids = new ArrayList<>(creatures.keySet());
-            return new DepositSeams.CreatureStorage() {
+            return new DepositApi.CreatureStorage() {
                 @Override public Optional<Creature> creature(String seenId) {
                     FakeChest storage = creatures.get(seenId);
                     return storage == null ? Optional.empty() : Optional.of(new Creature(100 + ids.indexOf(seenId),
@@ -222,8 +222,8 @@ final class DepositTaskTestDoubles {
         }
 
         // 副手替身：拿着的那一堆换进背包第一个空格。
-        private DepositSeams.ClearsOffhand offhandClearing() {
-            return new DepositSeams.ClearsOffhand() {
+        private DepositApi.ClearsOffhand offhandClearing() {
+            return new DepositApi.ClearsOffhand() {
                 @Override public Optional<BackpackStack> held() {
                     return offhand.isEmpty() ? Optional.empty() : Optional.of(snapshot(offhand));
                 }

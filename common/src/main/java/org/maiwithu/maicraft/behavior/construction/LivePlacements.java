@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * 再用原版的放置规则试算这一下会放成什么；物品放下以后自己再改的（竖直齿轮箱定轴向）按联动的放置规则补上。
  * 只算不动手；真的转头与点击交给交互动作。
  */
-public final class LivePlacements implements ConstructionSeams.PlansPlacement {
+public final class LivePlacements implements ConstructionApi.PlansPlacement {
 
     private final Supplier<PlayerContext> context;
     private final CellPlacements placements;

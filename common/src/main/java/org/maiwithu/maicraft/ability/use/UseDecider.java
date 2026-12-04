@@ -124,10 +124,10 @@ final class UseDecider {
      * 返回清晰的游戏事实失败说明，不再误报“确认生效（里面有：空的）”。
      */
     static Optional<Problem> vanillaFurnaceNoInsert(ResolvedTarget target, String requestedItem, boolean sneak,
-            boolean consumedHeld, boolean openedBlockMenu, UseSeams.MenuLook.Insertion menuInsertion,
+            boolean consumedHeld, boolean openedBlockMenu, UseApi.MenuLook.Insertion menuInsertion,
             String openedMenu, boolean isVanillaFurnace) {
         if (target == null || target.isEntity() || requestedItem == null || sneak || consumedHeld
-                || !openedBlockMenu || menuInsertion == UseSeams.MenuLook.Insertion.INSERTED) {
+                || !openedBlockMenu || menuInsertion == UseApi.MenuLook.Insertion.INSERTED) {
             return Optional.empty();
         }
         if (!isVanillaFurnace && !isVanillaFurnaceId(target.typeId())) {
@@ -147,7 +147,7 @@ final class UseDecider {
     }
 
     /** 写字只认还能写的告示牌：不是告示牌或已上蜡时直接交回失败问题。 */
-    static Optional<Problem> unwritableSign(UseSeams.ReadsWorld.Sign sign, ResolvedTarget target) {
+    static Optional<Problem> unwritableSign(UseApi.ReadsWorld.Sign sign, ResolvedTarget target) {
         return switch (sign) {
             case NOT_A_SIGN -> Optional.of(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
                     target.describe() + " 不是告示牌，写不了字", null));

@@ -239,7 +239,7 @@ public final class WorldScope {
      * 现场只在认出世界之后才建，记忆按世界身份分开存。客户端本体、控制权边界、服务端会话与认出的世界
      * 是现场从哪来的四样根本；看世界与量光、出手、走到、对外报事按组传入
      * （{@link ObservationSources}、{@link InteractionEntries}、{@link WalkSources}、{@link EventFeeds}），
-     * 只会用一次的接缝单独传。
+     * 只会用一次的接口单独传。
      *
      * @param save 握手认出的世界
      */

@@ -98,7 +98,7 @@ public final class HungerNeed implements SurvivalNeed {
         return null;
     }
 
-    /** 读饥饿处境的接缝：生产实现逐刻读角色，测试给固定值。 */
+    /** 读饥饿处境的接口：生产实现逐刻读角色，测试给固定值。 */
     @FunctionalInterface
     public interface ReadsFacts {
         Facts read(TickContext context);

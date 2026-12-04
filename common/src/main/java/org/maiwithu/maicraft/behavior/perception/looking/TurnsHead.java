@@ -6,7 +6,7 @@ import org.maiwithu.maicraft.game.player.StandingFacing;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 转头的接缝：读镜头此刻朝哪、站定时朝哪，请求镜头转向一个方向，开始与结束"只为看东西转头"。
+ * 转头的接口：读镜头此刻朝哪、站定时朝哪，请求镜头转向一个方向，开始与结束"只为看东西转头"。
  *
  * <p>偏航 0 朝南、顺时针增大；俯仰正数是低头。只在当刻有效：每刻按那一刻的上下文取一份。
  * 生产实现接在角色的视角输入与站定朝向上，离线测试换成记账的替身。

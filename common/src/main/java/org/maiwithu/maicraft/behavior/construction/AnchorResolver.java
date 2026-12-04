@@ -24,7 +24,7 @@ public final class AnchorResolver {
         record Failed(Problem problem) implements Resolution {}
     }
 
-    /** 读一列地表高度的接缝：那一列最上面挡得住身体的方块之上的那一格；没加载为空。 */
+    /** 读一列地表高度的接口：那一列最上面挡得住身体的方块之上的那一格；没加载为空。 */
     public interface GroundHeights {
         Optional<Integer> surfaceY(int x, int z);
     }

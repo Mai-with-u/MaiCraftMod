@@ -137,7 +137,7 @@ class FillPitTaskTest {
         throw new AssertionError("填坑任务在 40 刻内没有结束");
     }
 
-    private static final class FakeSite implements FillPitSeams.Site {
+    private static final class FakeSite implements FillPitApi.Site {
         BlockPos playerFeet = new BlockPos(0, 65, 0);
         BlockPos rimStand;
         final Map<String, WorldPosition> seenPositions = new HashMap<>(

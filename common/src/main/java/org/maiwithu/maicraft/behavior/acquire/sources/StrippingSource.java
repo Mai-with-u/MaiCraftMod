@@ -54,19 +54,19 @@ public final class StrippingSource implements ItemSource {
     private final ReadsItemTags tags;
     private final ItemNeeds needs;
     private final PermissionCheck permission;
-    private final InWorldBlockTransform.Seams seams;
+    private final InWorldBlockTransform.Api api;
     private final IntSupplier axeUsesCarried;
 
     private Supplier<List<ItemRequest>> outerWanted = List::of;
     private boolean pricingIngredients;
 
     public StrippingSource(BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ItemNeeds needs,
-            PermissionCheck permission, InWorldBlockTransform.Seams seams, IntSupplier axeUsesCarried) {
-        this(VanillaStrippables.resultToRaw(), backpack, offhand, tags, needs, permission, seams, axeUsesCarried);
+            PermissionCheck permission, InWorldBlockTransform.Api api, IntSupplier axeUsesCarried) {
+        this(VanillaStrippables.resultToRaw(), backpack, offhand, tags, needs, permission, api, axeUsesCarried);
     }
 
     public StrippingSource(Map<String, String> resultToRaw, BackpackView backpack, OffhandContents offhand,
-            ReadsItemTags tags, ItemNeeds needs, PermissionCheck permission, InWorldBlockTransform.Seams seams,
+            ReadsItemTags tags, ItemNeeds needs, PermissionCheck permission, InWorldBlockTransform.Api api,
             IntSupplier axeUsesCarried) {
         this.resultToRaw = Map.copyOf(Objects.requireNonNull(resultToRaw, "resultToRaw"));
         this.backpack = Objects.requireNonNull(backpack, "backpack");
@@ -74,7 +74,7 @@ public final class StrippingSource implements ItemSource {
         this.tags = Objects.requireNonNull(tags, "tags");
         this.needs = Objects.requireNonNull(needs, "needs");
         this.permission = Objects.requireNonNull(permission, "permission");
-        this.seams = seams;
+        this.api = api;
         this.axeUsesCarried = axeUsesCarried != null ? axeUsesCarried : this::defaultAxeUses;
     }
 
@@ -158,7 +158,7 @@ public final class StrippingSource implements ItemSource {
 
     @Override
     public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        if (seams == null) return Optional.empty();
+        if (api == null) return Optional.empty();
         String strippedId = offer.hint();
         String rawId = resultToRaw.get(strippedId);
         if (rawId == null || blockedByOuter(rawId)) return Optional.empty();
@@ -188,7 +188,7 @@ public final class StrippingSource implements ItemSource {
             int doable = Math.min(rounds, Math.min(carried(rawId), axeUsesCarried.getAsInt()));
             if (doable <= 0) doable = rounds;
             return Optional.of(new InWorldBlockTransform(rawId, WantedItem.ofTag(AXES_TAG), strippedId, false,
-                    doable, permissions, context.records(), seams));
+                    doable, permissions, context.records(), api));
         });
         return Optional.of(new StepwiseActions("用斧头把 " + rawId + " 削成 " + strippedId,
                 prepareAxe, prepareRaw, strip));

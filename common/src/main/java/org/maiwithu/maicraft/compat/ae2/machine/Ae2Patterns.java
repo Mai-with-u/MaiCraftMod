@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * 读 AE2 样板的模组读写接缝：一件编码过的样板主要产出什么，打开着的样板供应器界面里哪几格放样板。
+ * 读 AE2 样板的模组读写接口：一件编码过的样板主要产出什么，打开着的样板供应器界面里哪几格放样板。
  * 只用 Minecraft 与 Java 的类型；读写端在 NeoForge 模块里，用 AE2 公开的样板解码与界面槽位用途。
  */
 public interface Ae2Patterns {

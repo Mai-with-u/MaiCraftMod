@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 /**
- * AE2 线缆部件、元件工作台、ME IO 传输站与无线访问点的客户端读写与专用发包接缝。
+ * AE2 线缆部件、元件工作台、ME IO 传输站与无线访问点的客户端读写与专用发包接口。
  *
  * <p>只使用 Minecraft 与 Java 类型，避免通用模块依赖任何模组类；直接调用 AE2 公开 API 的实现
  * 放在 NeoForge 读写端，离线测试使用替身实现。

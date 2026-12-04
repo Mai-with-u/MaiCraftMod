@@ -11,7 +11,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**
- * 狩猎的执行接缝：走近、看准、交给战斗域的动作出手，打倒了就地收掉落。
+ * 狩猎的执行接口：走近、看准、交给战斗域的动作出手，打倒了就地收掉落。
  * 目标物品够数为止；打了一只没见到要的东西，记下原因换下一只。测试用替身。
  */
 public interface Hunts {

@@ -9,7 +9,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 /**
- * 箱式加工站对进料箱与出料箱的原生容器操作接缝：往进料箱投料、从出料箱取成品、查看进料箱剩余原料。
+ * 箱式加工站对进料箱与出料箱的原生容器操作接口：往进料箱投料、从出料箱取成品、查看进料箱剩余原料。
  * 生产实现走走到跟前、右键点开界面、逐笔搬运与关箱的全原生交互；离线测试用替身实现全路径验证。
  */
 public interface ContainerStationOps {

@@ -56,7 +56,7 @@ final class NavLandingCoordinator {
         BLOCKED
     }
 
-    /** 现场感知与救援构造接缝：生产走真实世界读法，离线单测可注入轻量替身。 */
+    /** 现场感知与救援构造接口：生产走真实世界读法，离线单测可注入轻量替身。 */
     interface LandingProbe {
         boolean onGround(PlayerContext context);
         boolean isPassenger(PlayerContext context);
@@ -166,7 +166,7 @@ final class NavLandingCoordinator {
         conclude();
     }
 
-    /** 包级测试接缝：直接挂入一份救援替身，用于离线验证收场记账、进行态与中止语义。 */
+    /** 包级测试接口：直接挂入一份救援替身，用于离线验证收场记账、进行态与中止语义。 */
     void attachForTest(CatchesFall rescue) {
         this.rescue = rescue;
         this.departureReady = true;

@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 
 /**
- * Flight Control 稳定器的读写接缝（客户端）：读物理结构地块里的高度稳定器、智能姿态稳定器、线速度耦合器、
+ * Flight Control 稳定器的读写接口（客户端）：读物理结构地块里的高度稳定器、智能姿态稳定器、线速度耦合器、
  * 飞控红石代理（服务器同步下来的设置与状态），改设置发它们界面保存时发的包。只翻译，不判断。
  */
 public interface StabilizerParts {

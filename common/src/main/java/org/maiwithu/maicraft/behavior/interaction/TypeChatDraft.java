@@ -53,7 +53,7 @@ public final class TypeChatDraft implements Action {
     private boolean refusedBecauseOccupied;
 
     /**
-     * @param drafts  聊天草稿的接缝
+     * @param drafts  聊天草稿的接口
      * @param message 要打的整句话；空话进不来这里，发话的参数校验会拦下
      */
     public TypeChatDraft(ChatDraftScreen drafts, String message) {
@@ -61,7 +61,7 @@ public final class TypeChatDraft implements Action {
     }
 
     /**
-     * @param drafts            聊天草稿的接缝
+     * @param drafts            聊天草稿的接口
      * @param message           要打的整句话
      * @param boxWaitLimitTicks 聊天框被别的界面占着时最多等多少刻；公屏聊天只需短暂等待即可退回直发
      */
