@@ -11,12 +11,27 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * @param state        走到进展到哪一步
  * @param feet         这一刻脚所在的方块格；还没开始观察（正在算路）时为 null
  * @param crossedWater 这段路到目前为止有没有泅渡
+ * @param stopCause    停下原因：这次停是谁要的停；只有已停下的状态有
  * @param problem      走不下去的原因；只有失败的状态有
  * @param noRouteFromHere 走不通的原因是"从这里到不了"：连续算路 15 秒没有路线、半截路持续没靠近、
  *                     原地小范围往返折返、水下为换气停下 3 次都没靠近，或算路引擎重算与脱困之后仍定案没有路；
  *                     靠近据此不再一个个站位空算。只有失败的状态会是 true
  */
-public record WalkReport(State state, BlockPos feet, boolean crossedWater, Problem problem, boolean noRouteFromHere) {
+public record WalkReport(State state, BlockPos feet, boolean crossedWater, Problem problem,
+                         boolean noRouteFromHere, StopCause stopCause) {
+
+    /**
+     * 停下原因：这次停是谁要的停。调用方据此决定接着走还是按取消结算——
+     * 自己叫的停（收尾、取消目标）落地停稳了原地等结算；被暂停、被让路的停从原地接着走。
+     */
+    public enum StopCause {
+        /** 自己叫的停：调用方对这一趟运行请求了停下（取消、先到安全处再停）。 */
+        REQUESTED,
+        /** 被暂停的停：目标或任务被暂停（GoalRunner 暂停、生存需求插进来），恢复后从原地续走。 */
+        PAUSED,
+        /** 被让路的停：寻路排班把身体让给别的走到运行时自己停的，不是谁对这一趟请求了停下。 */
+        YIELDED
+    }
 
     /** 走到进展到哪一步。正在算路与在路上还在走，到达是成功，已停下与失败是终点。 */
     public enum State {
@@ -33,7 +48,7 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
     }
 
     public WalkReport(State state, BlockPos feet, boolean crossedWater, Problem problem) {
-        this(state, feet, crossedWater, problem, false);
+        this(state, feet, crossedWater, problem, false, null);
     }
 
     public WalkReport {
@@ -45,6 +60,12 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
         }
         if (state != State.FAILED && state != State.PLANNING && feet == null) {
             throw new IllegalArgumentException(state + " 的走到情况必须带脚下的方块格");
+        }
+        if (state == State.STOPPED && stopCause == null) {
+            throw new IllegalArgumentException("已停下的走到情况必须带上停下原因");
+        }
+        if (state != State.STOPPED && stopCause != null) {
+            throw new IllegalArgumentException("只有已停下的走到情况才有停下原因");
         }
     }
 
@@ -61,8 +82,14 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
         return new WalkReport(State.ARRIVED, feet, crossedWater, null);
     }
 
+    /** 已停下，停下原因是自己请求的停：留给离线测试与替身构造用。 */
     public static WalkReport stopped(BlockPos feet, boolean crossedWater) {
-        return new WalkReport(State.STOPPED, feet, crossedWater, null);
+        return stopped(feet, crossedWater, StopCause.REQUESTED);
+    }
+
+    /** 已停下：feet 是停稳时脚下的方块格，停下原因说明这次停是谁要的停。 */
+    public static WalkReport stopped(BlockPos feet, boolean crossedWater, StopCause cause) {
+        return new WalkReport(State.STOPPED, feet, crossedWater, null, false, cause);
     }
 
     /** 失败：feet 是停下时脚下的方块格，还能取到就带上，供上层结算剩余距离。 */
@@ -72,11 +99,11 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
 
     /** 失败而且是"从这里到不了"：从这一片起点出发，换别的站位多半也一样，交给靠近合并重算一次再定。 */
     public static WalkReport failedNoRoute(Problem problem, BlockPos feet, boolean crossedWater) {
-        return new WalkReport(State.FAILED, feet, crossedWater, problem, true);
+        return new WalkReport(State.FAILED, feet, crossedWater, problem, true, null);
     }
 
     /** 换掉失败的问题（补了现场的那一份），别的照旧。 */
     public WalkReport withProblem(Problem next) {
-        return new WalkReport(state, feet, crossedWater, next, noRouteFromHere);
+        return new WalkReport(state, feet, crossedWater, next, noRouteFromHere, stopCause);
     }
 }

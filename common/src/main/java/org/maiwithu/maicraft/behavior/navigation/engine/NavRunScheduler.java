@@ -55,8 +55,8 @@ final class NavRunScheduler implements NavWalkApi.RunHost {
             queuedRun.abandonQueued();
         }
         queuedRun = run;
-        // 请求旧运行在安全边界停下；若已停稳会经 releaseOrDrop 自动激活排队的新运行。
-        activeRun.stop();
+        // 请旧运行让路（不是对这一趟叫的停，停稳后报被让路的停）；若已停稳会经 releaseOrDrop 自动激活排队的新运行。
+        activeRun.stopForHandover();
     }
 
     /** 关闭排班：排队的运行作废，活动中的运行原地结算为已停下并交出控制权。 */

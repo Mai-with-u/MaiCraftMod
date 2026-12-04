@@ -277,6 +277,36 @@ class ServerWalkDriverTest {
         assertTrue(rig.observedObstaclesSnapshot.stream().anyMatch(set -> set.contains(rejectedCell.asLong())));
     }
 
+    @Test
+    void 停稳报告停下原因自己叫的停被暂停的停与被让路的停各报各的() {
+        NavWorldSnapshot flat = NavWorldSnapshot.builder(0, 0, 0, 12, 5, 4)
+                .fillAir().fillFloor(0).build();
+        TestRig rig = new TestRig(new BlockPos(1, 1, 1), (center, sacred, obstacles) -> flat);
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(8, 1, 1)), TerrainPermit.WALK_ONLY);
+        rig.tick(run);
+        assertEquals(WalkReport.State.ON_THE_WAY, run.report().state());
+
+        // 自己叫的停：站在地上现在就能停稳，报自己请求的停。
+        assertTrue(run.stop());
+        assertEquals(WalkReport.State.STOPPED, run.report().state());
+        assertEquals(WalkReport.StopCause.REQUESTED, run.report().stopCause());
+
+        // 被暂停的停：目标被暂停（生存需求插进来、GoalRunner 暂停）走的停，与取消分开报。
+        assertTrue(run.resume());
+        run.pause();
+        assertEquals(WalkReport.State.STOPPED, run.report().state());
+        assertEquals(WalkReport.StopCause.PAUSED, run.report().stopCause());
+
+        // 被让路的停：另起一趟走向别处，旧运行几刻没人推进让出身体，是寻路自己停的。
+        assertTrue(run.resume());
+        WalkRun second = rig.driver.start(GoalCompiler.standOn(new BlockPos(3, 1, 1)), TerrainPermit.WALK_ONLY);
+        for (int i = 0; i < 20 && run.report().stopCause() != WalkReport.StopCause.YIELDED; i++) {
+            rig.tick(second);
+        }
+        assertEquals(WalkReport.State.STOPPED, run.report().state());
+        assertEquals(WalkReport.StopCause.YIELDED, run.report().stopCause(), "让出身体不是谁对这一趟叫的停");
+    }
+
     /** 离线驱动测试台：用同步算路调度与可控步进替身精确驱动 ServerWalkDriver 状态机。 */
     private static final class TestRig {
         final StubInput input = new StubInput();

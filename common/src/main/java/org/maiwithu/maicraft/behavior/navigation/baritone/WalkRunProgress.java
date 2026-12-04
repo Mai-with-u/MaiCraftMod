@@ -42,6 +42,8 @@ final class WalkRunProgress {
     private WalkReport report = WalkReport.planning();
     private boolean crossedWater;
     private boolean stopRequested;
+    /** 这次停是谁要的停：请求停下时记下来源，停稳结算时报给调用方。 */
+    private WalkReport.StopCause stopCause = WalkReport.StopCause.REQUESTED;
     /** 走不通的问题补过现场没有。 */
     private boolean failureExplained;
     /** 这一段走路为换气停下了几次、离目标最近到过哪：停够次数都没靠近就判走不通。 */
@@ -76,6 +78,7 @@ final class WalkRunProgress {
     /** 请求中途停下；到达或失败后请求不再改变结果。 */
     void requestStop() {
         stopRequested = true;
+        stopCause = WalkReport.StopCause.REQUESTED;
     }
 
     /**
@@ -88,8 +91,9 @@ final class WalkRunProgress {
     void stopWhereLastSeen(BlockPos feetNow) {
         if (done()) return;
         BlockPos feet = report.feet() != null ? report.feet() : feetNow;
+        // 让出身体不是谁对这一趟叫的停：报被让路的停，任务恢复推进时据此从原地接着走。
         report = feet != null
-                ? WalkReport.stopped(feet, crossedWater)
+                ? WalkReport.stopped(feet, crossedWater, WalkReport.StopCause.YIELDED)
                 : WalkReport.failed(Problem.of(Problem.Kind.STUCK, "还在算路就让出了身体，这一趟没有上路", null),
                         null, crossedWater);
     }
@@ -104,13 +108,16 @@ final class WalkRunProgress {
      */
     void pause(boolean outOfBreath) {
         if (!done()) breaths.stopped(outOfBreath);
-        requestStop();
+        // 目标被暂停的停与调用方自己叫的停分开记：恢复后调用方看到被暂停的停才知道要从原地接着走。
+        stopRequested = true;
+        stopCause = WalkReport.StopCause.PAUSED;
     }
 
     /** 已停稳的运行从原地接着走：收回停下请求、回到正在算路；泅渡是这段路的累计事实，照旧带着。不是已停下的不改。 */
     void resume() {
         if (report.state() != WalkReport.State.STOPPED) return;
         stopRequested = false;
+        stopCause = WalkReport.StopCause.REQUESTED;
         failureExplained = false;
         breaths.resumed();
         report = WalkReport.planning();
@@ -180,7 +187,7 @@ final class WalkRunProgress {
 
         // 中途停下分两步：请求先记下，身体仍在空中时继续沿路线走到安全边界再交出。
         if (stopRequested && o.onGround) {
-            report = WalkReport.stopped(o.feet, crossedWater);
+            report = WalkReport.stopped(o.feet, crossedWater, stopCause);
             Action action = o.routePresent ? Action.CANCEL_ROUTE : Action.NONE;
             return new Conclusion(report, action, true, true);
         }

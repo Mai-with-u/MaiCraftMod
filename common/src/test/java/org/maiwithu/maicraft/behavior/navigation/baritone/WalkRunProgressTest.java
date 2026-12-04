@@ -261,4 +261,27 @@ class WalkRunProgressTest {
         unknown.stopWhereLastSeen(null);
         assertEquals(WalkReport.State.FAILED, unknown.report().state(), "连脚下都读不到也要有结论");
     }
+
+    @Test
+    void stopReportsSayWhoAskedForTheStop() {
+        // 停下原因分三类：自己叫的停、被暂停的停、被让路的停各报各的；调用方据此决定接着走还是按取消结算。
+        var requested = progressExact();
+        requested.observe(seen(ELSEWHERE, true, false, true, false));
+        requested.requestStop();
+        var requestedStop = requested.observe(seen(ELSEWHERE.east(), true, false, true, false));
+        assertEquals(WalkReport.State.STOPPED, requestedStop.report().state());
+        assertEquals(WalkReport.StopCause.REQUESTED, requestedStop.report().stopCause());
+
+        var paused = progressExact();
+        paused.observe(seen(ELSEWHERE, true, false, true, false));
+        paused.pause(false);
+        var pausedStop = paused.observe(seen(ELSEWHERE.east(), true, false, true, false));
+        assertEquals(WalkReport.State.STOPPED, pausedStop.report().state());
+        assertEquals(WalkReport.StopCause.PAUSED, pausedStop.report().stopCause(), "生存需求打断的停报被暂停的停");
+
+        var yielded = progressExact();
+        yielded.observe(seen(ELSEWHERE, true, false, true, false));
+        yielded.stopWhereLastSeen(ELSEWHERE.north());
+        assertEquals(WalkReport.StopCause.YIELDED, yielded.report().stopCause(), "让出身体是寻路自己停的，报被让路的停");
+    }
 }
