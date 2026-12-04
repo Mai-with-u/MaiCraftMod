@@ -44,7 +44,7 @@ logs/
 .claude/
 experiments/
 
-# 文档：设计文档、领域清册与规格、移植清单都在 docs/design，进 Git；
+# 文档：设计文档、领域清册与规格都在 docs/design，进 Git；
 # 临时计划、日志、草稿、一次性脚本只放 docs/tmp，不进 Git。
 /docs/tmp/
 
