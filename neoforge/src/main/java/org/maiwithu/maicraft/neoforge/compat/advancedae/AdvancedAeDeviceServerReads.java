@@ -23,7 +23,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.pedroksl.advanced_ae.common.entities.ReactionChamberEntity;
 
+import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeReads;
+import org.maiwithu.maicraft.compat.advancedae.AdvancedAeReplyFields;
 import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads;
 import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads.DeviceSnapshot;
 
@@ -39,36 +41,39 @@ public final class AdvancedAeDeviceServerReads implements AdvancedAeServerReads.
         if (!(entity instanceof ReactionChamberEntity chamber)) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(chamber.getBlockState().getBlock()).toString();
         String autoExport = chamber.getConfigManager().getSetting(Settings.AUTO_EXPORT) == YesNo.YES ? "yes" : "no";
-        Map<String, String> settings = Map.of("auto_export", autoExport);
+        Map<String, String> settings = Map.of(AdvancedAeReplyFields.SETTING_AUTO_EXPORT, autoExport);
         List<String> upgrades = readUpgrades(chamber.getUpgrades());
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("working", chamber.isWorking());
-        readings.put("powered", chamber.getMainNode().isPowered());
-        readings.put("active", chamber.getMainNode().isActive());
-        fillTank(readings, "input_fluid", chamber.getTank(), 1);
-        fillTank(readings, "output_fluid", chamber.getTank(), 0);
-        readings.put("processing_time", chamber.getProcessingTime());
-        readings.put("max_processing_time", chamber.getMaxProcessingTime());
-        readings.put("energy_stored", chamber.getInternalCurrentPower());
-        readings.put("energy_capacity", chamber.getInternalMaxPower());
-        readings.put("auto_export", autoExport);
-        readings.put("output_sides", readOutputSides(chamber));
-        readings.put("show_warning", chamber.showWarning());
-        readings.put("input_items", readInventoryTexts(chamber.getInput()));
-        readings.put("output_items", readInventoryTexts(chamber.getOutput()));
+        readings.put(AdvancedAeReplyFields.WORKING.name(), chamber.isWorking());
+        readings.put(AdvancedAeReplyFields.POWERED.name(), chamber.getMainNode().isPowered());
+        readings.put(AdvancedAeReplyFields.ACTIVE.name(), chamber.getMainNode().isActive());
+        fillTank(readings, AdvancedAeReplyFields.INPUT_FLUID, AdvancedAeReplyFields.INPUT_FLUID_MB,
+                AdvancedAeReplyFields.INPUT_FLUID_CAPACITY_MB, chamber.getTank(), 1);
+        fillTank(readings, AdvancedAeReplyFields.OUTPUT_FLUID, AdvancedAeReplyFields.OUTPUT_FLUID_MB,
+                AdvancedAeReplyFields.OUTPUT_FLUID_CAPACITY_MB, chamber.getTank(), 0);
+        readings.put(AdvancedAeReplyFields.PROCESSING_TIME.name(), chamber.getProcessingTime());
+        readings.put(AdvancedAeReplyFields.MAX_PROCESSING_TIME.name(), chamber.getMaxProcessingTime());
+        readings.put(AdvancedAeReplyFields.ENERGY_STORED.name(), chamber.getInternalCurrentPower());
+        readings.put(AdvancedAeReplyFields.ENERGY_CAPACITY.name(), chamber.getInternalMaxPower());
+        readings.put(AdvancedAeReplyFields.SETTING_AUTO_EXPORT, autoExport);
+        readings.put(AdvancedAeReplyFields.OUTPUT_SIDES.name(), readOutputSides(chamber));
+        readings.put(AdvancedAeReplyFields.SHOW_WARNING.name(), chamber.showWarning());
+        readings.put(AdvancedAeReplyFields.INPUT_ITEMS.name(), readInventoryTexts(chamber.getInput()));
+        readings.put(AdvancedAeReplyFields.OUTPUT_ITEMS.name(), readInventoryTexts(chamber.getOutput()));
         return Optional.of(new DeviceSnapshot("reaction_chamber", blockId, settings, upgrades, readings));
     }
 
-    private static void fillTank(Map<String, Object> readings, String prefix, GenericStackInv tank, int slot) {
+    private static void fillTank(Map<String, Object> readings, ServerReplyField fluid, ServerReplyField amountMb,
+                                 ServerReplyField capacityMb, GenericStackInv tank, int slot) {
         GenericStack stack = tank != null && slot >= 0 && slot < tank.size() ? tank.getStack(slot) : null;
         if (stack != null && stack.what() instanceof AEFluidKey fluidKey && stack.amount() > 0L) {
-            readings.put(prefix, BuiltInRegistries.FLUID.getKey(fluidKey.getFluid()).toString());
-            readings.put(prefix + "_mb", stack.amount());
+            readings.put(fluid.name(), BuiltInRegistries.FLUID.getKey(fluidKey.getFluid()).toString());
+            readings.put(amountMb.name(), stack.amount());
         } else {
-            readings.put(prefix, "empty");
-            readings.put(prefix + "_mb", 0L);
+            readings.put(fluid.name(), "empty");
+            readings.put(amountMb.name(), 0L);
         }
-        readings.put(prefix + "_capacity_mb", (long) AdvancedAeReads.TANK_CAPACITY_MB);
+        readings.put(capacityMb.name(), (long) AdvancedAeReads.TANK_CAPACITY_MB);
     }
 
     private static List<String> readOutputSides(ReactionChamberEntity chamber) {

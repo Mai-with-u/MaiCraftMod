@@ -15,6 +15,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
+import org.maiwithu.maicraft.compat.ServerDeviceReply;
+import org.maiwithu.maicraft.compat.ServerReplyField;
+
 /**
  * 读一份 extendedae.device 服务端回答的基线：标量与列表读法在 found、缺键、类型不符时按现行为交空；
  * mergeServerReply 把 readings/settings/upgrades 并进机器读数表并保持现行为；请求体保持 {x,y,z} 原样。
@@ -85,6 +88,33 @@ class ExtendedAeReplyReadsTest {
         assertTrue(target.isEmpty());
         ExtendedAeDeviceReadings.mergeServerReply(target, new JsonObject());
         assertFalse(target.containsKey("readings"));
+    }
+
+    @Test
+    void 值类型与旧读法对同一份回答读出同样的答案() {
+        JsonObject reply = assemblerReply();
+        JsonObject notFound = new JsonObject();
+        notFound.addProperty("found", false);
+        BlockPos at = new BlockPos(3, 64, 7);
+        // 答上、说这格没设备、键缺失、类型不符四条路径，旧读法与值类型答案一致。
+        assertEquals(ExtendedAeDeviceReadings.usable(reply), ServerDeviceReply.usable(reply));
+        assertEquals(ExtendedAeDeviceReadings.usable(notFound), ServerDeviceReply.usable(notFound));
+        assertEquals(ExtendedAeDeviceReadings.readString(reply, "tank_fluid"),
+                ServerDeviceReply.text(reply, ExtendedAeReplyFields.TANK_FLUID));
+        assertEquals(ExtendedAeDeviceReadings.readLong(reply, "tank_amount_mb"),
+                ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_AMOUNT_MB));
+        assertEquals(ExtendedAeDeviceReadings.readStringList(reply, "output_sides"),
+                ServerDeviceReply.textList(reply, ExtendedAeReplyFields.OUTPUT_SIDES));
+        assertEquals(ExtendedAeDeviceReadings.readUpgrades(reply), ServerDeviceReply.upgrades(reply));
+        assertEquals(ExtendedAeDeviceReadings.readSetting(reply, "auto_export"),
+                ServerDeviceReply.setting(reply, ExtendedAeReplyFields.SETTING_AUTO_EXPORT));
+        assertEquals(ExtendedAeDeviceReadings.readString(reply, "missing_key"),
+                ServerDeviceReply.text(reply, ServerReplyField.text("missing_key")));
+        assertEquals(ExtendedAeDeviceReadings.readLong(reply, "tank_fluid"),
+                ServerDeviceReply.integer(reply, ExtendedAeReplyFields.TANK_FLUID));
+        // 请求体逐字节一致。
+        assertEquals(ExtendedAeDeviceReadings.requestOf(at).toString(),
+                ServerDeviceReply.requestOf(at).toString());
     }
 
     @Test

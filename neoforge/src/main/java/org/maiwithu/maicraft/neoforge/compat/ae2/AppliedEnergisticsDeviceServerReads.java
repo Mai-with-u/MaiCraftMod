@@ -64,6 +64,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import org.maiwithu.maicraft.compat.ServerReplyField;
+import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads.DeviceSnapshot;
 
@@ -126,7 +128,7 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         List<String> upgrades = readUpgrades(part);
         Map<String, Object> readings = new LinkedHashMap<>();
         if (part instanceof IPriorityHost priorityHost) {
-            readings.put("priority", priorityHost.getPriority());
+            readings.put(Ae2DeviceReplyFields.PRIORITY.name(), priorityHost.getPriority());
         }
         if (part instanceof IConfigInvHost configHost) {
             putGenericSlots(readings, "config_slots", "config_slot_types", configHost.getConfig());
@@ -135,22 +137,22 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
             putGenericSlots(readings, "storage_slots", "storage_slot_types", interfaceHost.getStorage());
         }
         if (part instanceof AbstractLevelEmitterPart emitter) {
-            readings.put("reporting_value", emitter.getReportingValue());
+            readings.put(Ae2DeviceReplyFields.REPORTING_VALUE.name(), emitter.getReportingValue());
             readings.put("emitting", emitter.isProvidingStrongPower() > 0);
         }
         if (part instanceof P2PTunnelPart<?> tunnel) {
-            readings.put("p2p_output", tunnel.isOutput());
+            readings.put(Ae2DeviceReplyFields.P2P_OUTPUT.name(), tunnel.isOutput());
             // P2P 频率为 16 位无符号短整型，按无符号整数输出，避免 >= 0x8000 符号扩展为负数。
-            readings.put("p2p_frequency", Short.toUnsignedInt(tunnel.getFrequency()));
+            readings.put(Ae2DeviceReplyFields.P2P_FREQUENCY.name(), Short.toUnsignedInt(tunnel.getFrequency()));
         }
         if (part instanceof StorageBusPart storageBus) {
             Component connectedTo = storageBus.getConnectedToDescription();
             if (connectedTo != null && !connectedTo.getString().isEmpty()) {
-                readings.put("connected_to", connectedTo.getString());
+                readings.put(Ae2DeviceReplyFields.CONNECTED_TO.name(), connectedTo.getString());
             }
         }
         if (part instanceof AnnihilationPlanePart plane) {
-            readings.put("enchantments", readEnchantments(plane.getEnchantments()));
+            readings.put(Ae2DeviceReplyFields.ENCHANTMENTS.name(), readEnchantments(plane.getEnchantments()));
         }
         return new DeviceSnapshot("cable_part", blockId, side.getSerializedName(), partId,
                 settings, upgrades, readings);
@@ -160,7 +162,7 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         ItemStack stack = accessPoint.getInternalInventory().getStackInSlot(0);
         int boosters = stack.isEmpty() ? 0 : stack.getCount();
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("boosters", boosters);
+        readings.put(Ae2DeviceReplyFields.BOOSTERS.name(), boosters);
         readings.put("range", accessPoint.getRange());
         readings.put("power_drain", AEConfig.instance().wireless_getPowerDrain(boosters));
         readings.put("online", accessPoint.isActive());
@@ -229,11 +231,11 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         ItemStack cell = cellInv != null && cellInv.size() > 0 ? cellInv.getStackInSlot(0) : ItemStack.EMPTY;
         IUpgradeInventory upgrades = workbench.getUpgrades();
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("cell_item", cell.isEmpty() ? "" : itemIdOf(cell));
-        readings.put("copy_mode", workbench.getConfigManager().getSetting(Settings.COPY_MODE)
+        readings.put(Ae2DeviceReplyFields.CELL_ITEM.name(), cell.isEmpty() ? "" : itemIdOf(cell));
+        readings.put(Ae2DeviceReplyFields.COPY_MODE.name(), workbench.getConfigManager().getSetting(Settings.COPY_MODE)
                 .name().toLowerCase(Locale.ROOT));
         FuzzyMode fuzzy = cell.isEmpty() ? null : cell.get(AEComponents.STORAGE_CELL_FUZZY_MODE);
-        readings.put("fuzzy_mode", fuzzy == null ? "" : fuzzy.name().toLowerCase(Locale.ROOT));
+        readings.put(Ae2DeviceReplyFields.FUZZY_MODE.name(), fuzzy == null ? "" : fuzzy.name().toLowerCase(Locale.ROOT));
         readings.put("upgrade_slot_count", upgrades == null ? 0 : upgrades.size());
         putGenericSlots(readings, "config_slots", "config_slot_types", workbench.getConfig());
         return new DeviceSnapshot("cell_workbench", blockId, "", "",
@@ -254,7 +256,7 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         }
         Map<String, Object> readings = new LinkedHashMap<>();
         readings.put("active", transfer.isActive());
-        readings.put("has_redstone_card", transfer.getUpgrades().isInstalled(AEItems.REDSTONE_CARD));
+        readings.put(Ae2DeviceReplyFields.HAS_REDSTONE_CARD.name(), transfer.getUpgrades().isInstalled(AEItems.REDSTONE_CARD));
         readings.put("input_cells", inputCells);
         readings.put("output_cells", outputCells);
         return new DeviceSnapshot("io_transfer", blockId, "", "",
@@ -290,11 +292,11 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         readings.put("powered", quantum.isPowered());
         // 服务端 constructed 字节不含 hasSingularity 位，直接按中心链接仓槽 0 是否非空判断。
         readings.put("has_singularity", !center.getInternalInventory().getStackInSlot(0).isEmpty());
-        readings.put("frequency", frequency);
-        readings.put("peer_connected", peerConnected);
-        readings.put("peer_cross_dimension", peerCrossDimension);
+        readings.put(Ae2DeviceReplyFields.FREQUENCY.name(), frequency);
+        readings.put(Ae2DeviceReplyFields.PEER_CONNECTED.name(), peerConnected);
+        readings.put(Ae2DeviceReplyFields.PEER_CROSS_DIMENSION.name(), peerCrossDimension);
         if (!peerDimension.isEmpty()) {
-            readings.put("peer_dimension", peerDimension);
+            readings.put(Ae2DeviceReplyFields.PEER_DIMENSION.name(), peerDimension);
         }
         String kind = blockId.equals("ae2:quantum_link") ? "quantum_link" : "quantum_ring";
         return new DeviceSnapshot(kind, blockId, "", "", Map.of(), List.of(), readings);
@@ -322,16 +324,18 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
                                                       SpatialIOPortBlockEntity spatial) {
         Map<String, Object> readings = new LinkedHashMap<>();
         readings.put("active", spatial.isActive());
-        readings.put("redstone_powered", level.getBestNeighborSignal(spatial.getBlockPos()) != 0);
+        readings.put(Ae2DeviceReplyFields.REDSTONE_POWERED.name(), level.getBestNeighborSignal(spatial.getBlockPos()) != 0);
         InternalInventory inv = spatial.getInternalInventory();
-        fillSpatialCellSlot(readings, "input", inv.size() > 0 ? inv.getStackInSlot(0) : ItemStack.EMPTY);
-        fillSpatialCellSlot(readings, "output", inv.size() > 1 ? inv.getStackInSlot(1) : ItemStack.EMPTY);
+        fillSpatialCellSlot(readings, Ae2DeviceReplyFields.INPUT_CELL, Ae2DeviceReplyFields.INPUT_CELL_MAX_DIM, Ae2DeviceReplyFields.INPUT_PLOT_ID, Ae2DeviceReplyFields.INPUT_PLOT_SIZE,
+                inv.size() > 0 ? inv.getStackInSlot(0) : ItemStack.EMPTY);
+        fillSpatialCellSlot(readings, Ae2DeviceReplyFields.OUTPUT_CELL, Ae2DeviceReplyFields.OUTPUT_CELL_MAX_DIM, Ae2DeviceReplyFields.OUTPUT_PLOT_ID, Ae2DeviceReplyFields.OUTPUT_PLOT_SIZE,
+                inv.size() > 1 ? inv.getStackInSlot(1) : ItemStack.EMPTY);
         IGridNode node = spatial.getGridNode();
         if (node != null && node.getGrid() != null) {
             IGrid grid = node.getGrid();
             fillSpatialRegion(readings, grid, false);
-            readings.put("current_power", grid.getEnergyService().getStoredPower());
-            readings.put("max_power", grid.getEnergyService().getMaxStoredPower());
+            readings.put(Ae2DeviceReplyFields.CURRENT_POWER.name(), grid.getEnergyService().getStoredPower());
+            readings.put(Ae2DeviceReplyFields.MAX_POWER.name(), grid.getEnergyService().getMaxStoredPower());
         }
         return new DeviceSnapshot("spatial_transfer", blockId, "", "", Map.of(), List.of(), readings);
     }
@@ -342,10 +346,10 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         long power = 80L + (long) loaded * (loaded + 1) / 2;
         Map<String, Object> readings = new LinkedHashMap<>();
         readings.put("active", anchor.isActive());
-        readings.put("overlay_mode", anchor.getConfigManager().getSetting(Settings.OVERLAY_MODE)
+        readings.put(Ae2DeviceReplyFields.OVERLAY_MODE.name(), anchor.getConfigManager().getSetting(Settings.OVERLAY_MODE)
                 .name().toLowerCase(Locale.ROOT));
-        readings.put("loaded_chunks", loaded);
-        readings.put("power_consumption", power);
+        readings.put(Ae2DeviceReplyFields.LOADED_CHUNKS.name(), loaded);
+        readings.put(Ae2DeviceReplyFields.POWER_CONSUMPTION.name(), power);
         IGridNode node = anchor.getGridNode();
         if (node != null && node.getGrid() != null) {
             fillAnchorStatistics(readings, node.getGrid());
@@ -369,10 +373,10 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         for (var perLevel : statistics.getChunks().values()) {
             allChunks += perLevel.elementSet().size();
         }
-        readings.put("all_loaded_worlds", allLoadedWorlds);
-        readings.put("all_loaded_chunks", allLoadedChunks);
-        readings.put("all_worlds", allWorlds);
-        readings.put("all_chunks", allChunks);
+        readings.put(Ae2DeviceReplyFields.ALL_LOADED_WORLDS.name(), allLoadedWorlds);
+        readings.put(Ae2DeviceReplyFields.ALL_LOADED_CHUNKS.name(), allLoadedChunks);
+        readings.put(Ae2DeviceReplyFields.ALL_WORLDS.name(), allWorlds);
+        readings.put(Ae2DeviceReplyFields.ALL_CHUNKS.name(), allChunks);
     }
 
     private static void fillSpatialRegion(Map<String, Object> readings, IGrid grid, boolean includePylonCounts) {
@@ -380,29 +384,29 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         boolean hasRegion = spatial.hasRegion();
         boolean validRegion = spatial.isValidRegion();
         readings.put("has_region", hasRegion);
-        readings.put("valid_region", validRegion);
-        readings.put("efficiency", (double) spatial.currentEfficiency());
-        readings.put("required_power", spatial.requiredPower());
+        readings.put(Ae2DeviceReplyFields.VALID_REGION.name(), validRegion);
+        readings.put(Ae2DeviceReplyFields.EFFICIENCY.name(), (double) spatial.currentEfficiency());
+        readings.put(Ae2DeviceReplyFields.REQUIRED_POWER.name(), spatial.requiredPower());
         BlockPos min = spatial.getMin();
         BlockPos max = spatial.getMax();
         if (min != null && max != null && validRegion) {
             int spanX = max.getX() - min.getX();
             int spanY = max.getY() - min.getY();
             int spanZ = max.getZ() - min.getZ();
-            readings.put("x_size", spanX - 1);
-            readings.put("y_size", spanY - 1);
-            readings.put("z_size", spanZ - 1);
+            readings.put(Ae2DeviceReplyFields.X_SIZE.name(), spanX - 1);
+            readings.put(Ae2DeviceReplyFields.Y_SIZE.name(), spanY - 1);
+            readings.put(Ae2DeviceReplyFields.Z_SIZE.name(), spanZ - 1);
             if (includePylonCounts) {
                 int requiredBlocks = Math.max(6, (spanX * spanZ + spanX * spanY + spanY * spanZ) * 3 / 8);
-                readings.put("pylon_blocks", countOnlinePylonBlocks(grid, spatial.getLevel()));
-                readings.put("required_pylon_blocks", requiredBlocks);
+                readings.put(Ae2DeviceReplyFields.PYLON_BLOCKS.name(), countOnlinePylonBlocks(grid, spatial.getLevel()));
+                readings.put(Ae2DeviceReplyFields.REQUIRED_PYLON_BLOCKS.name(), requiredBlocks);
             }
         } else {
-            readings.put("x_size", 0);
-            readings.put("y_size", 0);
-            readings.put("z_size", 0);
+            readings.put(Ae2DeviceReplyFields.X_SIZE.name(), 0);
+            readings.put(Ae2DeviceReplyFields.Y_SIZE.name(), 0);
+            readings.put(Ae2DeviceReplyFields.Z_SIZE.name(), 0);
             if (includePylonCounts) {
-                readings.put("pylon_blocks", countOnlinePylonBlocks(grid, spatial.getLevel()));
+                readings.put(Ae2DeviceReplyFields.PYLON_BLOCKS.name(), countOnlinePylonBlocks(grid, spatial.getLevel()));
                 readings.put("required_pylon_blocks", 0);
             }
         }
@@ -423,19 +427,21 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         return total;
     }
 
-    private static void fillSpatialCellSlot(Map<String, Object> readings, String prefix, ItemStack stack) {
+    private static void fillSpatialCellSlot(Map<String, Object> readings, ServerReplyField cell,
+                                            ServerReplyField cellMaxDim, ServerReplyField plotId,
+                                            ServerReplyField plotSize, ItemStack stack) {
         if (stack.isEmpty()) {
-            readings.put(prefix + "_cell", "");
+            readings.put(cell.name(), "");
             return;
         }
-        readings.put(prefix + "_cell", itemIdOf(stack));
-        if (stack.getItem() instanceof ISpatialStorageCell cell && cell.isSpatialStorage(stack)) {
-            readings.put(prefix + "_cell_max_dim", cell.getMaxStoredDim(stack));
-            readings.put(prefix + "_plot_id", cell.getAllocatedPlotId(stack));
+        readings.put(cell.name(), itemIdOf(stack));
+        if (stack.getItem() instanceof ISpatialStorageCell spatialCell && spatialCell.isSpatialStorage(stack)) {
+            readings.put(cellMaxDim.name(), spatialCell.getMaxStoredDim(stack));
+            readings.put(plotId.name(), spatialCell.getAllocatedPlotId(stack));
             SpatialPlotInfo binding = stack.get(AEComponents.SPATIAL_PLOT_INFO);
             if (binding != null && binding.size() != null) {
                 BlockPos size = binding.size();
-                readings.put(prefix + "_plot_size", size.getX() + "x" + size.getY() + "x" + size.getZ());
+                readings.put(plotSize.name(), size.getX() + "x" + size.getY() + "x" + size.getZ());
             }
         }
     }
@@ -446,7 +452,7 @@ public final class AppliedEnergisticsDeviceServerReads implements Ae2DeviceServe
         List<String> upgrades = readUpgrades(entity);
         Map<String, Object> readings = new LinkedHashMap<>();
         if (entity instanceof IPriorityHost priorityHost) {
-            readings.put("priority", priorityHost.getPriority());
+            readings.put(Ae2DeviceReplyFields.PRIORITY.name(), priorityHost.getPriority());
         }
         if (entity instanceof IConfigInvHost configHost) {
             putGenericSlots(readings, "config_slots", "config_slot_types", configHost.getConfig());

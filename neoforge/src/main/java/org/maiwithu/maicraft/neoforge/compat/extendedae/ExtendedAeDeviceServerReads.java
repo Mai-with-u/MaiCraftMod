@@ -44,6 +44,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeDeviceQuery;
+import org.maiwithu.maicraft.compat.extendedae.ExtendedAeReplyFields;
 import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeDeviceQuery.DeviceSnapshot;
 
 /**
@@ -78,16 +79,16 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
         readings.put("working", tile.isWorking());
         readings.put("processing_time", tile.getProgress());
         readings.put("max_processing_time", TileCrystalAssembler.MAX_PROGRESS);
-        readings.put("tank_capacity_mb", (long) TileCrystalAssembler.TANK_CAP);
+        readings.put(ExtendedAeReplyFields.TANK_CAPACITY_MB.name(), (long) TileCrystalAssembler.TANK_CAP);
         GenericStack tankStack = tile.getTank().getStack(0);
         if (tankStack != null && tankStack.what() instanceof AEFluidKey fluidKey) {
-            readings.put("tank_fluid", fluidKey.getId().toString());
-            readings.put("tank_amount_mb", tankStack.amount());
+            readings.put(ExtendedAeReplyFields.TANK_FLUID.name(), fluidKey.getId().toString());
+            readings.put(ExtendedAeReplyFields.TANK_AMOUNT_MB.name(), tankStack.amount());
         } else {
-            readings.put("tank_fluid", "empty");
-            readings.put("tank_amount_mb", 0L);
+            readings.put(ExtendedAeReplyFields.TANK_FLUID.name(), "empty");
+            readings.put(ExtendedAeReplyFields.TANK_AMOUNT_MB.name(), 0L);
         }
-        readings.put("output_sides", directionNames(tile.getOutputSides()));
+        readings.put(ExtendedAeReplyFields.OUTPUT_SIDES.name(), directionNames(tile.getOutputSides()));
         readings.put("inputs", inventoryEntries(tile.getInput()));
         ItemStack out = tile.getOutput().getStackInSlot(0);
         readings.put("output", out.isEmpty() ? "empty" : itemIdOf(out) + " ×" + out.getCount());
@@ -99,7 +100,7 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
         readings.put("working", tile.isWorking());
         readings.put("processing_time", tile.getProgress());
         readings.put("max_processing_time", TileCircuitCutter.MAX_PROGRESS);
-        readings.put("output_sides", directionNames(tile.getOutputSides()));
+        readings.put(ExtendedAeReplyFields.OUTPUT_SIDES.name(), directionNames(tile.getOutputSides()));
         ItemStack in = tile.getInput().getStackInSlot(0);
         ItemStack out = tile.getOutput().getStackInSlot(0);
         readings.put("input", in.isEmpty() ? "empty" : itemIdOf(in) + " ×" + in.getCount());
@@ -109,7 +110,7 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
 
     private static DeviceSnapshot readExInscriber(String blockId, TileExInscriber tile) {
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("input_capacity", Integer.toString(tile.getInvStackSize()));
+        readings.put(ExtendedAeReplyFields.INPUT_CAPACITY.name(), Integer.toString(tile.getInvStackSize()));
         readings.put("max_processing_time", tile.getMaxProcessingTime());
         readings.put("separate_sides", tile.isSeparateSides() ? "yes" : "no");
         List<Integer> progressList = new ArrayList<>(4);
@@ -140,7 +141,7 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
             }
         }
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("priority", tile.getLogic().getPriority());
+        readings.put(ExtendedAeReplyFields.PRIORITY.name(), tile.getLogic().getPriority());
         readings.put("pattern_slots_total", inv.size());
         readings.put("pattern_slots_used", occupied);
         readings.put("patterns", patterns);
@@ -150,7 +151,7 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
 
     private static DeviceSnapshot readExInterface(String blockId, TileExInterface tile) {
         Map<String, Object> readings = new LinkedHashMap<>();
-        readings.put("priority", tile.getPriority());
+        readings.put(ExtendedAeReplyFields.PRIORITY.name(), tile.getPriority());
         readings.put("config_slots", genericInvMap(tile.getConfig()));
         readings.put("storage_slots", genericInvMap(tile.getStorage()));
         return new DeviceSnapshot("ex_interface", blockId, exportSettings(tile), readUpgrades(tile), readings);
@@ -202,7 +203,7 @@ public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.
     private static DeviceSnapshot readCaner(String blockId, TileCaner tile) {
         Map<String, Object> readings = new LinkedHashMap<>();
         CanerMode mode = tile.getMode();
-        readings.put("mode", mode == null ? "fill" : mode.name().toLowerCase(Locale.ROOT));
+        readings.put(ExtendedAeReplyFields.MODE.name(), mode == null ? "fill" : mode.name().toLowerCase(Locale.ROOT));
         readings.put("done", tile.isDone());
         ItemStack container = tile.getContainer().getStackInSlot(0);
         readings.put("container_item", container.isEmpty() ? "empty" : itemIdOf(container) + " ×" + container.getCount());
