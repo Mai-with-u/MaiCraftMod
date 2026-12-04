@@ -42,7 +42,7 @@ public final class SemanticSlotSwapAction extends MenuWork {
      * @param wantedMatcher 期望放入的物品匹配器；为空表示把槽里的东西取出来放空
      * @param wantedLabel   目标物品在说明与失败原因里的叫法
      * @param cacheRecorder 每次核对目标槽后刷新本地缓存
-     * @param label         这个槽在说明与失败原因里的叫法，例如"分子装配室编码槽"
+     * @param label         这个槽在说明与失败原因里的叫法，例如"反应仓升级槽"
      */
     public SemanticSlotSwapAction(MenuOpening opening, MenuSemanticSlots semanticSlots, String semanticId,
             int semanticIndex, BiPredicate<SlotSnapshot, PlayerContext> wantedMatcher, String wantedLabel,

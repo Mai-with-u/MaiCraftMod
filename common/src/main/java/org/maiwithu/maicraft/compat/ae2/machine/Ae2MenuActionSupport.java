@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 
 /**
- * AE2 工作方块与部件的界面动作装配：提供方块或部件菜单打开工厂，
+ * AE2 工作方块与部件的界面动作工厂：提供方块或部件菜单的通用打开器，
  * 并把 AE2 自家的读法与发包（ConfigButtonPacket、语义槽位表、PriorityMenu 子界面）
  * 包成 behavior.menu 通用界面动作要的小接口。循环切换、槽位放取、子界面往返的公共流程都在 behavior.menu。
  */
@@ -52,7 +52,7 @@ final class Ae2MenuActionSupport {
                 services.interactions(), services.context());
     }
 
-    /** 装配"发 ConfigButtonPacket 循环切至目标值"的通用配置切换动作。 */
+    /** 构造"发 ConfigButtonPacket 循环切至目标值"的通用配置切换动作。 */
     static ConfigCycleAction configCycle(MenuOpening opening, Ae2Compat compat, String settingName,
             String wantedValue, int maxCycles, Supplier<Optional<String>> currentReader,
             Runnable cacheRecorder, String label) {
@@ -60,7 +60,7 @@ final class Ae2MenuActionSupport {
                 wantedValue, maxCycles, cacheRecorder, label);
     }
 
-    /** 装配"按语义槽位放入或取出物品"的通用槽位动作；语义槽位表由 AE2 兼容层给出。 */
+    /** 构造"按语义槽位放入或取出物品"的通用槽位动作；语义槽位表由 AE2 兼容层给出。 */
     static SemanticSlotSwapAction slotSwap(MenuOpening opening, Ae2Compat compat, String semanticId,
             int semanticIndex, BiPredicate<SlotSnapshot, PlayerContext> wantedMatcher, String wantedLabel,
             Runnable cacheRecorder, String label) {
@@ -68,7 +68,7 @@ final class Ae2MenuActionSupport {
                 wantedMatcher, wantedLabel, cacheRecorder, label);
     }
 
-    /** 装配"切入 ae2:priority 子界面写优先级再返回"的通用子界面动作。 */
+    /** 构造"切入 ae2:priority 子界面写优先级再返回"的通用子界面动作。 */
     static SubMenuRoundTripAction<Integer> prioritySubMenu(MenuOpening opening, Ae2Compat compat,
             Ae2MachineReads reads, int wantedPriority, IntConsumer cacheRecorder, String label) {
         return new SubMenuRoundTripAction<>(opening, new PrioritySubMenu(compat, reads),

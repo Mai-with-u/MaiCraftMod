@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 
 /**
- * ExtendedAE 设备的界面动作装配：提供机器菜单打开工厂与升级槽设置键解析，
+ * ExtendedAE 设备的界面动作工厂：提供机器菜单的通用打开器与升级槽设置键解析，
  * 并把 ExtendedAE 自家的读法与发包（ConfigButtonPacket、启用的语义槽位表、优先级子界面）
  * 包成 behavior.menu 通用界面动作要的小接口。循环切换、槽位放取、子界面往返的公共流程都在 behavior.menu。
  */
@@ -50,7 +50,7 @@ final class ExtendedAeMenuActionSupport {
         }
     }
 
-    /** 装配"发 ConfigButtonPacket 循环切至目标值"的通用配置切换动作。 */
+    /** 构造"发 ConfigButtonPacket 循环切至目标值"的通用配置切换动作。 */
     static ConfigCycleAction configCycle(MenuOpening opening, ExtendedAeCompat compat, String settingName,
             String wantedValue, int maxCycles, Supplier<Optional<String>> currentReader,
             Runnable cacheRecorder, String label) {
@@ -59,7 +59,7 @@ final class ExtendedAeMenuActionSupport {
     }
 
     /**
-     * 装配"按语义槽位放入或取出物品"的通用槽位动作；语义槽位表取 ExtendedAE 启用的槽位。
+     * 构造"按语义槽位放入或取出物品"的通用槽位动作；语义槽位表取 ExtendedAE 启用的槽位。
      * 匹配器收成只看槽位快照的形状，ExtendedAE 的匹配不需要玩家上下文。
      */
     static SemanticSlotSwapAction slotSwap(MenuOpening opening, ExtendedAeCompat compat, String semanticId,
@@ -70,7 +70,7 @@ final class ExtendedAeMenuActionSupport {
                 wantedLabel, cacheRecorder, label);
     }
 
-    /** 装配"切入 ae2:priority 子界面写优先级再返回"的通用子界面动作。 */
+    /** 构造"切入 ae2:priority 子界面写优先级再返回"的通用子界面动作。 */
     static SubMenuRoundTripAction<Integer> prioritySubMenu(MenuOpening opening, ExtendedAeCompat compat,
             int wantedPriority, IntConsumer cacheRecorder, String label) {
         return new SubMenuRoundTripAction<>(opening, new PrioritySubMenu(compat), wantedPriority,

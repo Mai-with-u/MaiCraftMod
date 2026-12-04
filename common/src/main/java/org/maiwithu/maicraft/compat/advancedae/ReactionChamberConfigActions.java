@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 反应仓（advanced_ae:reaction_chamber）的界面动作装配：
+ * 反应仓（advanced_ae:reaction_chamber）的界面动作工厂：
  * <ul>
  * <li>{@link #autoExport}：把自动输出开关包成通用配置切换动作（发 AE2 ConfigButtonPacket 循环切换并核对回读）；</li>
  * <li>{@link #upgradeSlot}：把 UPGRADE 槽位语义包成通用槽位放取动作（放取加速卡，免疫网络工具箱偏移）；</li>
@@ -42,14 +42,14 @@ final class ReactionChamberConfigActions {
     private ReactionChamberConfigActions() {
     }
 
-    /** 装配"切换反应仓自动输出开关（yes / no）"的通用配置切换动作，切换上限三次。 */
+    /** 构造"切换反应仓自动输出开关（yes / no）"的通用配置切换动作，切换上限三次。 */
     static ConfigCycleAction autoExport(MenuOpening opening, AdvancedAeCompat compat, String wanted,
             Consumer<AdvancedAeReads.ChamberMenuView> cacheRecorder) {
         return new ConfigCycleAction(opening, new AutoExportSetting(compat, cacheRecorder), wanted, 3,
                 () -> { }, "反应仓");
     }
 
-    /** 装配"按 UPGRADE 槽位语义放取加速卡（ae2:speed_card / empty）"的通用槽位动作。 */
+    /** 构造"按 UPGRADE 槽位语义放取加速卡（ae2:speed_card / empty）"的通用槽位动作。 */
     static SemanticSlotSwapAction upgradeSlot(MenuOpening opening, AdvancedAeCompat compat, int upgradeIndex,
             String wantedItemId, Consumer<AdvancedAeReads.ChamberMenuView> cacheRecorder) {
         return new SemanticSlotSwapAction(opening, compat::menuSlotsOf, "UPGRADE", upgradeIndex,
@@ -59,7 +59,7 @@ final class ReactionChamberConfigActions {
     }
 
     /**
-     * 装配"进入输出方向子菜单切换指定相对输出面"的通用子界面往返动作。
+     * 构造"进入输出方向子菜单切换指定相对输出面"的通用子界面往返动作。
      * 目标值只是给通用动作的一个占位（判断是否到位要按"这个面在不在允许集合里"），真正的判断在子界面控制里。
      */
     static SubMenuRoundTripAction<Set<String>> outputSide(MenuOpening opening, AdvancedAeCompat compat,
