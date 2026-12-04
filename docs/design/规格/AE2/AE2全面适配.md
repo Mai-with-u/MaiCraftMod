@@ -213,34 +213,3 @@
 10. **量子环、爆炸转化与空间存储**：用 `obtain(item="ae2:quantum_entangled_singularity", via="ae2_explosion_transform")` 迷你 TNT 安全炸出成对奇点，装入两座 3×3 量子环验证跨区连网；建空间塔围房，经空间传输站脉冲将房间收入空间元件并再次放回；开启空间锚核对能耗与加载区块数。
 11. **特色手持工具与知识查询**：用熵变仪加热圆石成石、冷却水成冰；用上色器切色染线缆；用装填铁粒的物质炮在 `fight` 中命中目标并确认发射、确认装彩弹时不选为杀伤弹药；用 `lookup` 查到 AE2 中文专题与 GuideME 剥离标签后的条目正文。
 
-## 10 需登记 09 的新名字
-
-| 中文 | 代码 / 标识 | 意思 |
-| --- | --- | --- |
-| AE2 语义界面证明 | `compat.ae2.Ae2SemanticsLayout`（接缝 `Ae2MenuSlots`） | 按 `SlotSemantics` 识别 AE2 菜单槽位并免疫网络工具箱动态 9 槽的通用布局证明 |
-| AE2 设备操作委托 | `compat.ae2.Ae2DeviceOps` | `Ae2MachineType` 按设备 ID 分派读数、设置、运行与部件操作的内部接口 |
-| 部件按面设置 | `ability.machine.spi.MachineSettings.partSettings`；键 `<side>.<key>` | 宿主方块某面装着的部件的配置项；查看时按面去前缀挂在部件上，修改时带面名前缀 |
-| ME IO 传输站 | `compat.ae2.part.CellTransfer`（游戏方块 `ae2:io_port`） | 在存储元件与 ME 网络之间批量倒盘的设备；代码名避开 `Port` |
-| 空间传输站 | `compat.ae2.advanced.SpatialTransfer`（游戏方块 `ae2:spatial_io_port`） | 触发空间塔区域与空间元件内容互换的设备；代码名避开 `Port` |
-| 空间塔与空间锚 | `compat.ae2.advanced.SpatialPylons`、`SpatialAnchor` | 合围空间存储区域的塔列与维持区块加载的锚块 |
-| 量子环与量子链接仓 | `compat.ae2.advanced.QuantumRing`、`QuantumLink` | 3×3 平面量子环与中心奇点链接仓；代码名避开 `Bridge` |
-| 爆炸转化来源 | `compat.ae2.advanced.Ae2ExplosionTransformSource`（途径 `ae2_explosion_transform`） | 丢出奇点与末影珍珠/粉并安全引爆生成量子缠绕奇点的物品来源 |
-| 合并随身背包 | `behavior.inventory.CombinedCarriedBackpacks` | 合并全部已登记 `CarriedBackpack` 的包装，使精妙背包与 AE2 便携存储元件共存 |
-| 便携存储元件随身适配 | `compat.ae2.tool.PortableCellBackpack`、`PortableCellSource` | AE2 10 种便携元件接入随身背包与随身物品来源的实现 |
-| 按角色核对物品设置 | `ability.machine.spi.ItemSettings.holds(ItemStack, Player, String, String)` | 允许物品设置改完后检查角色背包产物的核对重载（如石英切割刀刻名） |
-| 远程武器发射确认 | `behavior.survival.defense.spi.RangedWeapon.shotFired` | 弹药存于武器内部且无冷却的远程武器按主手前后状态确认已开火的回调 |
-| AE2 服务端设备读数 | 服务端只读操作 `ae2.device`（`server.compat.ae2.Ae2DeviceServerReads`） | 视距 128 格已加载范围内只读回答客户端不同步的 AE2 设备与部件状态 |
-| 陨石罗盘观察 | `compat.ae2.tool.MeteoriteCompassSight`（`mod_things` 种类 `meteorite_compass`） | 仅在角色持有或携带陨石罗盘时向场景感知报出指针状态（指向 / 6 格内慢转 / 搜寻快转）与指向方位，不透出精确距离 |
-| AE2 指南资料 | `compat.ae2.tool.Ae2GuideKnowledge` | 按物品 ID 索引 AE2 内置 GuideME 手册并在读取时剥离界面标签的知识来源 |
-
-## 分册
-
-| 分册 | 讲什么 |
-| --- | --- |
-| [ExtendedAE](ExtendedAE.md) | AE2 扩展：核心加工与维护机、扩展网络设备、原料缓存器等，及服务端只读 `extendedae.device` |
-| [AdvancedAE](AdvancedAE.md) | 高级 AE：反应仓完整运行与配置，及服务端只读 `advanced_ae.device` |
-| [Applied-Mekanistics](应用机械.md) | 应用机械：经 `ExternalKeyWrappers` 零耦合支持化学品 ME 自动化与专属知识页 |
-| 阶段 1：日常工作方块、容器与基础工具 | [阶段1日常方块与基础工具](阶段1日常方块与基础工具.md) |
-| 阶段 2：完整自动合成闭环 | [阶段2自动合成闭环](阶段2自动合成闭环.md) |
-| 阶段 3：线缆部件按面配置与磁盘/网络运维 | [阶段3线缆部件与磁盘运维](阶段3线缆部件与磁盘运维.md) |
-| 阶段 4：量子环、空间存储、特色手持工具与知识补强 | [阶段4量子环与空间存储](阶段4量子环与空间存储.md) |
