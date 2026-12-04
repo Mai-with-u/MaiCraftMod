@@ -480,7 +480,7 @@ class FightTaskTest {
 
         assertNotNull(result);
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary() + " / " + result.problem());
-        assertEquals("outmatched", ((FightDetails) result.details()).threatVerdict());
+        assertEquals("outmatched", ((FightDetails) result.details()).threatDecision());
         assertTrue(result.attempts().stream().anyMatch(attempt -> attempt.tried().equals("开打前评估")
                 && attempt.result().contains("照打") && attempt.result().contains("武器")), result.attempts().toString());
     }

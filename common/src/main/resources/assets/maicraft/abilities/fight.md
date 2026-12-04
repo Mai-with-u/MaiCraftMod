@@ -50,7 +50,7 @@
 | `lostTrack` | 点名目标在确认击败前就不见了（走远或被别的东西打死），不算击败；有跟丢的时任务为 partial（打掉了一部分）或 failed（一个都没确认），问题种类 `TARGET_GONE` |
 | `fled` | 是否以撤离收场（此时任务为 failed，目标没死） |
 | `retreat` | 撤离收场时为什么撤（血快见底、手上没有武器……） |
-| `threatVerdict` | 开打前的威胁评估结论：winnable / risky / outmatched |
+| `threatDecision` | 开打前的威胁评估结论：winnable / risky / outmatched |
 | `weapon` | 实际拿着打的那件 |
 | `hits` | 确认打中的下数（近战，服务器确认了才算） |
 | `shots` | 射出去几箭（弓、弩、联动远程武器；箭中没中服务器不单独回话，不算进 `hits`） |

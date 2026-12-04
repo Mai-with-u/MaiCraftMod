@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
  * @param retreat        撤离收场时为什么撤；没撤为空
  */
 public record FightDetails(List<String> defeated, List<String> diedOtherwise, List<String> lostTrack, boolean fled,
-                    String threatVerdict, String weapon, int hits, int shots, Integer arrowsSpent, int arrowsPickedUp,
+                    String threatDecision, String weapon, int hits, int shots, Integer arrowsSpent, int arrowsPickedUp,
                     List<String> reachIssue, String retreat,
                     List<String> lootGained, DragonDetails dragon) implements ResultDetails {
     public FightDetails {
