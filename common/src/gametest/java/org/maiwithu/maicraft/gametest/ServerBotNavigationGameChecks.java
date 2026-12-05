@@ -32,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
+import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
@@ -339,9 +340,12 @@ public final class ServerBotNavigationGameChecks {
         Interactions interactions = new Interactions(null);
         ClientMovesToMainhand hands = new ClientMovesToMainhand(activeContext::get);
         ItemsToKeep keepNothingExtra = itemId -> 0;
+        // 障碍服务装上空的一份联动来源：原版硬碰撞实体源（船、潜影贝等）由服务自动排前，场景里对它们的避让与原先一致。
+        NavigationObstacles obstacles = new NavigationObstacles();
+        obstacles.install(List.of());
         WalkDriverDependencies deps = WalkDriverDependencies.ofServerDefaults(
                 interactions, hands, DigToolRule.HELD, protection, Set::of, () -> keepNothingExtra,
-                List.of(), Set::of);
+                obstacles, Set::of);
         ServerWalkDriver driver = new ServerWalkDriver(activeContext::get, deps);
         return new BotSession(roster, botId, bot, level, server, sessionToken, input, sender,
                 menuActions, facing, activeContext, driver);
