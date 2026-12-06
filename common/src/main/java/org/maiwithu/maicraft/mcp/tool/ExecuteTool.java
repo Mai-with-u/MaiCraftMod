@@ -45,6 +45,8 @@ public final class ExecuteTool implements McpTool {
     static final long ASIDE_WAIT_MILLIS = 8_000;
     /** 在 MCP 工作线程上轮询异步旁路目标终态的间隔（约 1 游戏刻，避免空转占满客户端线程）。 */
     static final long ASIDE_POLL_MILLIS = 50;
+    /** 旁路只读报告原样展开的字符预算：留出外层信封与 notes 余量，超预算自动折起大块证据防触发 too_large。 */
+    static final int ASIDE_INLINE_CHAR_BUDGET = ToolDispatcher.MAX_REPLY_CHARS - 2_048;
     /** 旁路目标在客户端线程上的一次状态采样：未落定时 finishedJson 为 null，已落定时已在客户端线程序列化完毕。 */
     private record AsidePoll(long runId, JsonObject finishedJson) {}
 
@@ -207,11 +209,12 @@ public final class ExecuteTool implements McpTool {
         }
     }
 
-    // 在游戏主线程安全采样旁路目标：未完成时只带出编号，已完成时同步通知闲时看并当场序列化成不可变 JSON。
+    // 在游戏主线程安全采样旁路目标：未完成时只带出编号，已完成时同步通知闲时看并当场序列化成不可变 JSON；
+    // 回包超过单次上限预算时自动按 FoldedEvidence 折起大块明细，保留总数与分页路径而不整包触发 too_large。
     private AsidePoll snapshotAside(GoalRun run) {
         if (run.unfinished()) return new AsidePoll(run.id(), null);
         notifyLookIfFinished(run);
-        return new AsidePoll(run.id(), ResultJson.goalRun(run, null, null));
+        return new AsidePoll(run.id(), ResultJson.goalRunWithinBudget(run, null, null, ASIDE_INLINE_CHAR_BUDGET));
     }
 
     // 超时或中断后的游戏主线程收尾：取消并移出仍在运行的旁路目标后序列化终态；若角色已离世界或短暂繁忙则兜底返回终态 JSON。
@@ -221,7 +224,7 @@ public final class ExecuteTool implements McpTool {
                 JsonObject settled = gameThread.call(context -> table.cancelAside(runId)
                         .map(run -> {
                             notifyLookIfFinished(run);
-                            return ResultJson.goalRun(run, null, null);
+                            return ResultJson.goalRunWithinBudget(run, null, null, ASIDE_INLINE_CHAR_BUDGET);
                         })
                         .orElse(null));
                 if (settled != null) return settled;

@@ -14,6 +14,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.kernel.goal.Goal;
+import org.maiwithu.maicraft.kernel.goal.GoalRun;
+import org.maiwithu.maicraft.kernel.goal.Target;
+import org.maiwithu.maicraft.kernel.param.ParamValues;
+import org.maiwithu.maicraft.kernel.result.ResultDetails;
+import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 /**
  * 结果里的大块证据折起来、按路径读：默认样子只留结论、问题与小块事实，拿掉的每一块都列明路径与大小，
@@ -206,5 +212,44 @@ class FoldedEvidenceTest {
 
         assertTrue(shown.has("remaining") && shown.has("changes") && shown.has("unconfirmed"));
         assertTrue(FoldedEvidence.chars(shown) < 3 * FoldedEvidence.FOLD_CHARS + FoldedEvidence.DETAILS_KEPT_CHARS + 1_000);
+    }
+
+    @Test
+    void 超出回包预算的只读目标自动折起大块明细不再触发too_large() {
+        List<String> manyDevices = new ArrayList<>();
+        for (int i = 0; i < 600; i++) {
+            manyDevices.add("device_" + i + "_with_detailed_machine_state_and_ports_" + "x".repeat(80));
+        }
+        record LargeDetails(List<String> devices, String note) implements ResultDetails {}
+
+        Goal goal = Goal.of("maicraft:machine_inspect", new Target.Here(), ParamValues.EMPTY);
+        TaskResult large = TaskResult.builder(TaskResult.Status.DONE, "看到 600 个设备")
+                .details(new LargeDetails(manyDevices, "范围读完"))
+                .build();
+        GoalRun run = new GoalRun(42L, goal);
+        run.finish(large, 0);
+
+        JsonObject full = ResultJson.goalRun(run, null, null);
+        assertTrue(ToolCatalog.GSON.toJson(full).length() > ToolDispatcher.MAX_REPLY_CHARS,
+                "未折叠前确实超过 50,000 字符上限");
+
+        JsonObject bounded = ResultJson.goalRunWithinBudget(run, null, null, ExecuteTool.ASIDE_INLINE_CHAR_BUDGET);
+        int boundedLen = ToolCatalog.GSON.toJson(bounded).length();
+        assertTrue(boundedLen < ToolDispatcher.MAX_REPLY_CHARS, "自动折叠后远低于 50,000 上限：" + boundedLen);
+        JsonObject res = bounded.getAsJsonObject("result");
+        assertEquals("看到 600 个设备", res.get("summary").getAsString());
+        assertEquals("范围读完", res.getAsJsonObject("details").get("note").getAsString());
+        JsonObject foldedDevices = foldedEntry(res, "/details/devices");
+        assertEquals(600, foldedDevices.get("items").getAsInt());
+
+        // 小报告在预算内保持原样展开，不出现 folded。
+        TaskResult small = TaskResult.builder(TaskResult.Status.DONE, "看到 2 个设备")
+                .details(new LargeDetails(List.of("d1", "d2"), "小报告"))
+                .build();
+        GoalRun smallRun = new GoalRun(43L, goal);
+        smallRun.finish(small, 0);
+        JsonObject smallJson = ResultJson.goalRunWithinBudget(smallRun, null, null, ExecuteTool.ASIDE_INLINE_CHAR_BUDGET);
+        assertFalse(smallJson.getAsJsonObject("result").has("folded"));
+        assertEquals(2, smallJson.getAsJsonObject("result").getAsJsonObject("details").getAsJsonArray("devices").size());
     }
 }

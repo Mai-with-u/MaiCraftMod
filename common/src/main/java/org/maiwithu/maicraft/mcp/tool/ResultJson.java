@@ -92,6 +92,18 @@ public final class ResultJson {
     }
 
     /**
+     * 当场返回的只读目标结果：整份装得进单次工具回包预算就原样交出，超出预算时按 {@link FoldedEvidence} 自动折起大块明细，
+     * 让调用方凭返回的 {@code goal_id} 与 {@code folded} 路径分页读全，不再整包退回 {@code too_large}。
+     */
+    static JsonObject goalRunWithinBudget(GoalRun run, Question pending, String doing, int maxChars) {
+        JsonObject json = goalRun(run, pending, doing);
+        if (json.has("result") && ToolCatalog.GSON.toJson(json).length() > maxChars) {
+            json.add("result", FoldedEvidence.fold(json.getAsJsonObject("result")));
+        }
+        return json;
+    }
+
+    /**
      * 目标运行：LLM 用 goal 查到的样子。
      *
      * @param pending 此刻在等的问题（sequence 时是正在跑的那一步的问题）；没有时为 null
