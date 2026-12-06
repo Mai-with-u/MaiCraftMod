@@ -147,7 +147,12 @@ class FishTask extends PhasedTask<FishTask.Phase> {
             case TAKE_ROD -> services.toMainhand().moveToMainhand(FISHING_ROD).orElse(null);
             case APPROACH -> approachWalk = services.walks().start(GoalCompiler.standOn(spot),
                     TerrainPermit.of(permissions));
-            case COLLECT -> collect.step == CollectStep.PICKUP ? nextPickup() : null;
+            // 冲量等待不需要动作，捡拾走拾取掉落物动作，背包满需要腾格时返回腾格动作，避免进入 MAKEROOM 时动作缺失抛异常。
+            case COLLECT -> switch (collect.step) {
+                case GRACE -> null;
+                case PICKUP -> nextPickup();
+                case MAKEROOM -> collect.makeRoom;
+            };
             default -> null;
         };
     }

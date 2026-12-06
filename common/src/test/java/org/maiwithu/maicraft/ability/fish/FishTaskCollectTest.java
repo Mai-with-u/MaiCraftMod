@@ -17,7 +17,10 @@ import net.minecraft.client.player.LocalPlayer;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
+import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
+import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
+import org.maiwithu.maicraft.behavior.inventory.hands.StackMerger;
 import org.maiwithu.maicraft.behavior.survival.hunger.FoodPicker;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
@@ -30,6 +33,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.game.player.ReadsFoodValues;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -322,6 +326,78 @@ class FishTaskCollectTest {
         assertTrue(last.stop());
         assertTrue(last.message().contains("连续 5 次"), last.message());
         assertTrue(last.message().contains("已钓到 2 次"), last.message());
+    }
+
+    @Test
+    void 钓鱼收货时背包已满_进入腾格动作不抛空动作异常并在腾出空位后拾起钓获() {
+        StubContext player = new StubContext();
+        player.backpack.add(FishTask.FISHING_ROD, 1);
+        // 塞满剩余 35 格（含两堆可合并的散装圆石），让第一次捡拾因背包已满失败并转入 MAKEROOM。
+        for (int i = 0; i < 33; i++) {
+            player.backpack.add("minecraft:stone_" + i, 64);
+        }
+        player.backpack.add("minecraft:cobblestone", 10);
+        player.backpack.add("minecraft:cobblestone", 10);
+        assertEquals(36, player.backpack.usedSlots());
+
+        StubTick tick = new StubTick(player);
+        StubHooks hooks = new StubHooks();
+        int[] pickupAttempts = {0};
+        PicksUpDrops pickups = new PicksUpDrops() {
+            @Override public Set<Integer> nearby() { return Set.of(); }
+
+            @Override
+            public Action pickUpNewSince(Set<Integer> before) {
+                return new Action() {
+                    @Override
+                    public ActionStatus tick(TickContext context) {
+                        pickupAttempts[0]++;
+                        if (player.backpack.usedSlots() >= player.backpack.totalSlots()) {
+                            return ActionStatus.failed(Problem.of(Problem.Kind.INVENTORY_FULL, "背包满了捡不起来"));
+                        }
+                        player.backpack.add("minecraft:cod", 1);
+                        return ActionStatus.done();
+                    }
+
+                    @Override public String describe() { return "捡起钓获"; }
+                };
+            }
+        };
+        StackMerger merger = records -> new Action() {
+            @Override
+            public ActionStatus tick(TickContext context) {
+                // 把两堆散装圆石合并成一堆，腾出一个空格。
+                player.backpack.stacks.removeIf(s -> s.itemId().equals("minecraft:cobblestone"));
+                player.backpack.add("minecraft:cobblestone", 20);
+                return ActionStatus.done();
+            }
+
+            @Override public String describe() { return "合并散装圆石"; }
+        };
+        InventorySpace space = new InventorySpace(ItemsToKeep.NOTHING, player.backpack,
+                Optional.of(merger), Optional.empty(), Optional.empty(), Optional.empty());
+        FishServices services = new FishServices(null, null, null, pickups, space, hooks,
+                FishServices.nothingProtected(), gains -> {});
+        FishTask task = new FishTask(new FishInput(1, 0, Permissions.DEFAULT), services, Permissions.DEFAULT,
+                FishTask.Phase.WAIT_BITE);
+        task.start(tick);
+
+        hooks.biting = true;
+        task.tick(tick);
+        task.tick(tick);
+        player.sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
+        hooks.hasHook = false;
+        task.tick(tick);
+
+        TaskResult finished = null;
+        for (int i = 0; i < 60 && finished == null; i++) {
+            TickResult result = task.tick(tick);
+            tick.advance();
+            if (result instanceof TickResult.Finished done) finished = done.result();
+        }
+        assertTrue(pickupAttempts[0] >= 2, "满包失败后应先腾格再回到捡拾");
+        assertTrue(finished != null && finished.status() == TaskResult.Status.DONE, "腾出空格后应顺利捡起钓获并完成");
+        assertTrue(finished.summary().contains("minecraft:cod"), finished.summary());
     }
 
     /** 鱼钩事实替身：可切换咬钩与挂钩状态。 */
