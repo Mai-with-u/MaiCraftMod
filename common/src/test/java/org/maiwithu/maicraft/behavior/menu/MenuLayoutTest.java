@@ -98,6 +98,19 @@ class MenuLayoutTest {
     }
 
     @Test
+    void 交易界面按四格交易格认出() {
+        // 村民与流浪商人共用 minecraft:merchant：容器侧固定四格（0/1 付款、2 结果、3 报价选择），都按普通槽核对。
+        Layout layout = MenuLayout.classify(slots("minecraft:merchant", 40, 36));
+        Supported supported = assertInstanceOf(Supported.class, layout);
+        assertEquals(List.of(0, 1, 2, 3), supported.containerSlots());
+        assertTrue(supported.machineSlots().isEmpty());
+        // 容器侧形状对不上（不是四格交易格）时不冒充认得出。
+        Layout wrongShape = MenuLayout.classify(slots("minecraft:merchant", 41, 36));
+        assertTrue(wrongShape instanceof Unsupported unsupported
+                && unsupported.reason().contains("四格交易格"), "原因里写明交易界面的形状对不上");
+    }
+
+    @Test
     void 按菜单类型认得出是哪一种界面() {
         // 看界面时说的种类和分侧用同一份原版清单：箱子木桶都是储物，交易另算，清单外的原版界面与模组界面分开。
         assertEquals(OpenScreen.Kind.STORAGE, MenuLayout.kindOf("minecraft:generic_9x3"));

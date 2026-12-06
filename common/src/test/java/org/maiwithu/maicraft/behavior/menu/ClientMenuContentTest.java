@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -35,7 +36,7 @@ class ClientMenuContentTest {
 
 
 
-    /** 替身布局：按给定清单回答菜单类型与分侧；背包格号按槽位号减去角色侧起点（只当摆设，读数原样抄）。 */
+    /** 替身布局：按给定清单回答菜单类型与分侧；背包格号按槽位号减去角色侧起点，分侧判断按它认主背包 36 格。 */
     private static final class FakeSlots implements MenuSlots {
         private final String typeId;
         private final int slotCount;
@@ -77,7 +78,7 @@ class ClientMenuContentTest {
         Map<Integer, SlotSnapshot> contents = new HashMap<>();
         contents.put(0, SlotSnapshot.of(new ItemStack(Items.OAK_LOG, 8)));
         MenuSlots slots = new FakeSlots("minecraft:generic_9x3", 63,
-                IntStream.rangeClosed(27, 62).boxed().collect(Collectors.toSet()));
+                IntStream.rangeClosed(27, 62).boxed().collect(Collectors.toSet()), 27);
         Optional<MenuContent.Reading> reading = ClientMenuContent.reading(
                 slots, emptyChannel(), slot -> contents.getOrDefault(slot, SlotSnapshot.empty()));
         assertTrue(reading.isPresent());
@@ -89,8 +90,21 @@ class ClientMenuContentTest {
         assertEquals(8, value.containerSnapshots().get(0).count());
         assertTrue(value.containerSnapshots().get(0).sameIdentity(
                 SlotSnapshot.of(new ItemStack(Items.OAK_LOG, 8))));
-        // 玩家侧读数带着每格的背包格号，与槽位号一一对应（替身的格号给成与槽位号一样）。
-        assertEquals(value.playerSlotIds(), value.playerInventoryIndices());
+        // 玩家侧读数带着每格的权威背包格号：槽位 27..62 的背包格号是 0..35。
+        assertEquals(IntStream.range(0, 36).boxed().toList(), value.playerInventoryIndices());
+    }
+
+    @Test
+    void 交易界面的分侧读数给出四格交易格() {
+        // 村民与流浪商人的交易界面（minecraft:merchant，共 40 格）：容器侧 0..3 是付款、结果与报价选择格，
+        // 角色侧 4..39；分侧读数照四格交易格回显，报价列表本身另经交易的读取接口读。
+        MenuSlots slots = new FakeSlots("minecraft:merchant", 40,
+                IntStream.rangeClosed(4, 39).boxed().collect(Collectors.toSet()), 4);
+        Optional<MenuContent.Reading> reading = ClientMenuContent.reading(
+                slots, emptyChannel(), slot -> SlotSnapshot.empty());
+        assertTrue(reading.isPresent(), "交易界面认得出两侧，读数不为空");
+        assertEquals(List.of(0, 1, 2, 3), reading.get().containerSlotIds());
+        assertEquals(36, reading.get().playerSlotIds().size());
     }
 
     /** 模组菜单把快捷栏镜像排在前：读数里的背包格号跟权威格号走，不跟列表位置走。 */

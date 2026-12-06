@@ -139,6 +139,14 @@ public final class MenuLayout {
             }
             return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
         }
+        if (MERCHANT.equals(typeId)) {
+            // 交易界面（村民、流浪商人）容器侧固定四格：0/1 付款、2 结果、3 报价选择，都按普通槽核对；
+            // 报价列表与成交另经交易的读取接口读，分侧读数只负责把这四格读出来。
+            if (!List.of(0, 1, 2, 3).equals(containerSlots)) {
+                return new Unsupported("界面类型 " + typeId + " 的容器侧不是四格交易格，证明不了交易界面布局");
+            }
+            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
+        }
         // 联动模组证明过的界面：按它的证明分侧；证明的是模组自己的界面，原版类型走不到这里。
         MenuLayoutProof proof = modProofs.apply(typeId);
         if (proof != null) {
