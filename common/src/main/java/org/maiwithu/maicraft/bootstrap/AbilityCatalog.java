@@ -331,6 +331,9 @@ public final class AbilityCatalog {
         ClientGameRefusals refusals = new ClientGameRefusals(new OverlayMessages(),
                 () -> deps.channels().session().confirmations().recent(), deps.channels().clientTicks(),
                 deps.channels().chatEvents());
+        // 拾取掉落物提前建好，同时交给自带采掘收集与联动机器（如充能器正面弹物拾取）复用同一套拾取引擎。
+        ClientDropPickup drops = new ClientDropPickup(deps.character().context(), deps.travel().walks(),
+                deps.dropConfirmations());
         // 联动能用的玩家行为：联动来源、机器类型、网络读取器进世界时都带着这一份建，
         // 走过去、点开、换手、缺东西去拿与自带能力是同一套。
         PlayerServices playerServices = new PlayerServices(deps.character().context(), bringsClose,
@@ -339,7 +342,7 @@ public final class AbilityCatalog {
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), innerNeeds,
                 deps.guards().protection(), deps.items().itemTags(), deps.compat().menuLayouts(),
                 deps.world().blockScans(), new SessionServerReads(deps.channels().session()),
-                deps.character().backpack(), deps.hands().digTools(), refusals, deps.obstacles());
+                deps.character().backpack(), deps.hands().digTools(), refusals, deps.obstacles(), drops);
         // 挖一格与捡掉落物共用一套：采集、拿东西时挖矿收庄稼、存东西挖开盖子，都是"走过去、挖掉、捡起这一下掉出来的"。
         // 联动的连锁挖进世界时建一次：采掘整脉、清障一片、开路一行都经这一份按住连锁键挖，没装就是空表、逐格挖。
         // 现做工具包在外面：挖楼梯、清障、采掘带着这一趟的规模挖时，身上没有对路的工具、划算又有料就先做一把。
@@ -348,8 +351,6 @@ public final class AbilityCatalog {
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(deps.hands().digging(),
                 breakAccelerators, deps.guards().othersNotice(), chainMining), deps.hands().digTools(),
                 innerNeeds, deps.kept(), deps.items().itemTags());
-        ClientDropPickup drops = new ClientDropPickup(deps.character().context(), deps.travel().walks(),
-                deps.dropConfirmations());
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         // 丢弃落点避让与走开读取接口：丢弃能力用这一份，谁丢的都登记进同一本账，
         // 走路时一并绕开，不把刚丢出去的又吸回来。

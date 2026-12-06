@@ -220,4 +220,11 @@ class ChargerAndWorkBlocksTest {
         assertTrue(run.complete());
         assertTrue(menu.closed);
     }
+
+    @Test
+    void 充能器无世界引用时自动化收走检测安全返回空() {
+        // 离线无 Level 时 adjacentCollectorBlockId 绝不抛空指针，供拾取后区分自动化收走与真实丢失。
+        assertTrue(ChargerFullRun.adjacentCollectorBlockId(null, AT).isEmpty());
+        assertTrue(ChargerFullRun.adjacentCollectorBlockId(null, null).isEmpty());
+    }
 }

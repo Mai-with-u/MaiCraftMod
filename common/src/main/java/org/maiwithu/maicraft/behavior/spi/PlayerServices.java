@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
+import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.inventory.hands.MovesToMainhand;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
@@ -46,13 +47,14 @@ import org.maiwithu.maicraft.game.world.BlockScanService;
  * @param digTools     挖之前拿哪件工具：和自带能力挖格同一份挑工具
  * @param refusals     游戏的回应：动作栏提示语与聊天栏里服务端发来的系统消息；模组常把"不行"和回话写在聊天栏里
  * @param obstacles    寻路障碍服务：联动代步方式（电梯）坐上去时向它登记"这一段不挡自己"，两条寻路管线一并生效
+ * @param drops        拾取掉落物服务：联动机器从世界弹出成品（如充能器正面落物）时，走过去拾起刚弹出的掉落物；未接入时为 null
  */
 public record PlayerServices(Supplier<PlayerContext> context, BringsPlayerClose approach,
                              Interactions interactions, MovesToMainhand toMainhand, GearChanges gear,
                              HoldsSneak sneak, ItemNeeds needs, Protection protection, ReadsItemTags itemTags,
                              MenuLayouts menuLayouts, BlockScanService blockScans, ServerReads serverReads,
                              BackpackView backpack, DigToolRule digTools, ClientGameRefusals refusals,
-                             NavigationObstacles obstacles) {
+                             NavigationObstacles obstacles, PicksUpDrops drops) {
 
     public PlayerServices {
         Objects.requireNonNull(context, "context");
@@ -86,16 +88,27 @@ public record PlayerServices(Supplier<PlayerContext> context, BringsPlayerClose 
                           BackpackView backpack, DigToolRule digTools) {
         this(context, approach, interactions, toMainhand, gear, sneak, needs, protection, itemTags, menuLayouts,
                 blockScans, serverReads, backpack, digTools,
-                new ClientGameRefusals(new OverlayMessages(), List::of, () -> 0L));
+                new ClientGameRefusals(new OverlayMessages(), List::of, () -> 0L), new NavigationObstacles(), null);
     }
 
-    /** 不带寻路障碍服务的一份（既有调用形状）：默认一份没装来源的，乘坐排除登记不上。 */
+    /** 不带寻路障碍与拾取服务的一份（既有调用形状）：默认空障碍、未接拾取。 */
     public PlayerServices(Supplier<PlayerContext> context, BringsPlayerClose approach,
                           Interactions interactions, MovesToMainhand toMainhand, GearChanges gear,
                           HoldsSneak sneak, ItemNeeds needs, Protection protection, ReadsItemTags itemTags,
                           MenuLayouts menuLayouts, BlockScanService blockScans, ServerReads serverReads,
                           BackpackView backpack, DigToolRule digTools, ClientGameRefusals refusals) {
         this(context, approach, interactions, toMainhand, gear, sneak, needs, protection, itemTags, menuLayouts,
-                blockScans, serverReads, backpack, digTools, refusals, new NavigationObstacles());
+                blockScans, serverReads, backpack, digTools, refusals, new NavigationObstacles(), null);
+    }
+
+    /** 不带拾取服务的一份（既有调用形状）：保留旧构造签名兼容。 */
+    public PlayerServices(Supplier<PlayerContext> context, BringsPlayerClose approach,
+                          Interactions interactions, MovesToMainhand toMainhand, GearChanges gear,
+                          HoldsSneak sneak, ItemNeeds needs, Protection protection, ReadsItemTags itemTags,
+                          MenuLayouts menuLayouts, BlockScanService blockScans, ServerReads serverReads,
+                          BackpackView backpack, DigToolRule digTools, ClientGameRefusals refusals,
+                          NavigationObstacles obstacles) {
+        this(context, approach, interactions, toMainhand, gear, sneak, needs, protection, itemTags, menuLayouts,
+                blockScans, serverReads, backpack, digTools, refusals, obstacles, null);
     }
 }

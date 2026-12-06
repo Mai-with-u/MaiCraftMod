@@ -299,16 +299,16 @@ final class ServerBotAbilities {
         LiveApproaches bringsClose = new LiveApproaches(now, new LiveApproachWorld(now), parts.walks(),
                 permission, parts.digTools(), parts.unreachable(), parts.othersNotice());
         DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
+        ClientDropPickup drops = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
         PlayerServices playerServices = new PlayerServices(now, bringsClose, parts.interactions(), toMainhand,
                 gearChanges, parts.sneaks(), innerNeeds, parts.protection(), itemTags,
                 parts.compat().menuLayouts(), parts.blockScans(), parts.serverReads(),
-                backpack, parts.digTools(), parts.refusals(), parts.obstacles());
+                backpack, parts.digTools(), parts.refusals(), parts.obstacles(), drops);
         ChainMiningLedger chainMining = new ChainMiningLedger();
         List<BreakAccelerator> breakAccelerators = parts.compat().breakAccelerators(playerServices);
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),
                 breakAccelerators, parts.othersNotice(), chainMining), parts.digTools(),
                 innerNeeds, parts.kept(), itemTags);
-        ClientDropPickup drops = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         DropAvoidance dropAvoidance = new DropAvoidance();
         ClientStepsAside stepsAside = new ClientStepsAside(parts.inputDriver(), dropAvoidance);

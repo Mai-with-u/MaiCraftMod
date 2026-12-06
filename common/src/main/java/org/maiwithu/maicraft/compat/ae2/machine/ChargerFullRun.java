@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,6 +19,7 @@ import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.interaction.ApproachThenUse;
+import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.inventory.hands.StagesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.hands.WholeInventory;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -45,6 +48,8 @@ final class ChargerFullRun implements FullRun {
     static final int CRANK_INTERVAL_TICKS = 16;
     /** 弹出后走到正面捡起掉落物的等待上限（刻）。C 玩家常识。 */
     static final int PICKUP_WAIT_TICKS = 60;
+    /** 拾取动作完成后留给背包同步回包的短暂宽限（刻）。C 玩家常识。 */
+    static final int POST_PICKUP_SYNC_TICKS = 15;
     /** 摇曲柄未旋转/被拒的连续安全试探上限（远低于 AE2 满电空摇超过 10 次无掉落毁曲柄的阈值）。F 游戏事实。 */
     static final int MAX_CONSECUTIVE_CRANK_REFUSALS = 2;
 
@@ -73,6 +78,8 @@ final class ChargerFullRun implements FullRun {
     private boolean collectingForeign;
     private boolean turningCrank;
     private boolean approachedFront;
+    private Set<Integer> dropsBeforeEject = Set.of();
+    private boolean usedDropPickup;
     private int consecutiveCrankRefusals;
 
     ChargerFullRun(BlockPos at, RunRequest request, Permissions permissions,
@@ -306,6 +313,10 @@ final class ChargerFullRun implements FullRun {
                 step = empty.get();
                 return ActionStatus.progressed();
             }
+            // 弹出前先按掉落格为圆心记录地上已有掉落物，后续走共用拾取引擎只捡本次新弹出的成品。
+            dropsBeforeEject = services.drops() != null
+                    ? services.drops().nearby(PicksUpDrops.Scope.aroundInteraction(at.relative(frontFace)))
+                    : Set.of();
             InteractionConfirmation ejected = ctx -> reads.chargerAt(ctx.gameLevel(), at)
                     .map(v -> v.slotEmpty()
                             ? InteractionConfirmation.Outcome.APPLIED
@@ -320,22 +331,36 @@ final class ChargerFullRun implements FullRun {
         if (status instanceof ActionStatus.Failed) return status;
         waitTicks = 0;
         approachedFront = false;
+        usedDropPickup = false;
         stage = next;
         return ActionStatus.progressed();
     }
 
-    // 弹出物落在充能器正面相邻格（at.relative(front)），走过去靠近正面捡起并核对背包增量。
+    // 弹出物落在充能器正面相邻格（at.relative(front)）：优先交给共用掉落物拾取引擎真正走到掉落物上捡起，
+    // 若落点处或正下方存在漏斗/容器等方块实体且地上已无残留掉落物，明确判断为被周边自动化收走并记说明继续。
     private ActionStatus pickupFront(TickContext tick, PlayerContext player) {
         BlockPos dropSpot = at.relative(frontFace);
+        if (!collectingForeign && confirmedCollected(player)) {
+            finishStep();
+            return recordProducedAndAdvance();
+        }
         if (!approachedFront) {
             if (step == null) {
-                step = services.approach().toward(ApproachTarget.ofBlock(dropSpot), permissions);
+                if (services.drops() != null) {
+                    usedDropPickup = true;
+                    step = services.drops().pickUpNewSince(dropsBeforeEject,
+                            PicksUpDrops.Scope.aroundInteraction(dropSpot));
+                } else {
+                    usedDropPickup = false;
+                    step = services.approach().toward(ApproachTarget.ofBlock(dropSpot), permissions);
+                }
             }
             ActionStatus status = step.tick(tick);
             if (status instanceof ActionStatus.Running) return status;
             finishStep();
             if (status instanceof ActionStatus.Failed) return status;
             approachedFront = true;
+            waitTicks = 0;
         }
         if (collectingForeign) {
             collectingForeign = false;
@@ -343,17 +368,39 @@ final class ChargerFullRun implements FullRun {
             return ActionStatus.progressed();
         }
         if (confirmedCollected(player)) {
-            produced++;
-            if (produced >= targetCount()) {
-                stage = Stage.DONE;
-                return ActionStatus.done();
-            }
-            stage = Stage.PREPARE_ITEM;
-            return ActionStatus.progressed();
+            return recordProducedAndAdvance();
         }
-        if (++waitTicks <= PICKUP_WAIT_TICKS) return ActionStatus.running();
+        int graceLimit = usedDropPickup ? POST_PICKUP_SYNC_TICKS : PICKUP_WAIT_TICKS;
+        if (++waitTicks <= graceLimit) return ActionStatus.running();
+        Optional<String> collector = adjacentCollectorBlockId(player.gameLevel(), dropSpot);
+        if (collector.isPresent()) {
+            notes.add("已从充能器正面弹出 " + request.item() + "，被落点处 " + collector.get() + " 收走（未进角色背包）");
+            return recordProducedAndAdvance();
+        }
         return ActionStatus.failed(Problem.of(Problem.Kind.STUCK,
                 "已从充能器正面弹出 " + request.item() + "，但等待拾取进背包超时（掉落格 " + dropSpot.toShortString() + "）"));
+    }
+
+    private ActionStatus recordProducedAndAdvance() {
+        produced++;
+        if (produced >= targetCount()) {
+            stage = Stage.DONE;
+            return ActionStatus.done();
+        }
+        stage = Stage.PREPARE_ITEM;
+        return ActionStatus.progressed();
+    }
+
+    /** 检查掉落格或其正下方是否存在可吸取/收纳物品的方块实体（漏斗、溜槽、传输管道等），用于区分自动化收走与掉落丢失。 */
+    static Optional<String> adjacentCollectorBlockId(Level level, BlockPos dropSpot) {
+        if (level == null || dropSpot == null) return Optional.empty();
+        for (BlockPos pos : List.of(dropSpot, dropSpot.below())) {
+            BlockEntity entity = level.getBlockEntity(pos);
+            if (entity != null) {
+                return Optional.of(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
+            }
+        }
+        return Optional.empty();
     }
 
     private boolean isDoneSlot(Ae2MachineReads.ChargerView view) {
