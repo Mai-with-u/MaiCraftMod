@@ -12,8 +12,9 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 /**
  * 界面布局：判断一个容器界面两侧各是哪些槽、能否安全点击的纯函数。
  *
- * <p>只认界面类型注册 ID 证明得了的布局：角色侧必须是 36 格（27 主背包 + 9 快捷栏），
- * 容器侧是剩下的槽。认不出的模组界面给"证明不了"的结论，调用方以不支持结束，不照着普通箱子的样子乱点；
+ * <p>只认界面类型注册 ID 证明得了的布局：角色侧主背包 36 格齐全（27 主背包 + 9 快捷栏，按背包格号 0–35 认）即认，
+ * 同属角色背包的附加格（盔甲、副手，背包格号 36–40）不参与分侧也不点；容器侧是剩下的槽。
+ * 认不出的模组界面给"证明不了"的结论，调用方以不支持结束，不照着普通箱子的样子乱点；
  * 模组界面的证明由联动模组登记（MenuLayoutProof），和原版的样子一起经 MenuLayouts 判。
  *
  * <p>机器槽（熔炉的燃料与产出格）放进去的物品可能在放置回显到达前就被吃掉，
@@ -44,10 +45,10 @@ public final class MenuLayout {
     /** 附魔台：容器侧只有第 0、1 两格工作槽（第 0 格放待附魔物品、第 1 格放青金石），三个按钮不在槽位里。 */
     private static final Set<String> ENCHANTING = Set.of("minecraft:enchantment");
 
-    /** 和村民、流浪商人交易的界面。类别：游戏事实（原版菜单类型注册表）；两侧不按格子分，报价另读。 */
+    /** 和村民、流浪商人交易的界面。类别：游戏事实（原版菜单类型注册表）；报价另经交易的读取接口（ReadsTradeMenu）读。 */
     private static final String MERCHANT = "minecraft:merchant";
 
-    /** 角色侧固定 36 格：27 格主背包 + 9 格快捷栏。 */
+    /** 角色侧主背包固定 36 格：27 格主背包 + 9 格快捷栏，按背包格号 0–35 认。 */
     private static final int PLAYER_SLOTS = 36;
 
     private MenuLayout() {}
@@ -82,14 +83,14 @@ public final class MenuLayout {
 
     /**
      * 分侧判断：读界面的类型与每个槽位背后装的是谁，给出两侧槽位号。
-     * 角色侧不是恰好 36 格、或界面类型不在已证明的清单里，都按证明不了处理。
+     * 角色侧主背包不足 36 格、或界面类型不在已证明的清单里，都按证明不了处理。
      */
     public static Layout classify(MenuSlots slots) {
         return classify(slots, type -> null);
     }
 
     /**
-     * 分侧判断，带上联动模组证明过的界面：角色侧先核对 36 格，再按界面类型找原版的样子或模组的证明。
+     * 分侧判断，带上联动模组证明过的界面：角色侧先核对主背包 36 格齐全，再按界面类型找原版的样子或模组的证明。
      *
      * @param modProofs 按界面类型（小写注册 ID）查模组的证明；没有时给 null
      */
@@ -98,10 +99,16 @@ public final class MenuLayout {
         List<Integer> playerSlots = new ArrayList<>();
         List<Integer> containerSlots = new ArrayList<>();
         for (int slot = 0; slot < slots.slotCount(); slot++) {
-            if (slots.playerBacked(slot)) playerSlots.add(slot);
-            else containerSlots.add(slot);
+            if (!slots.playerBacked(slot)) {
+                containerSlots.add(slot);
+                continue;
+            }
+            // 角色背包的附加格（盔甲、副手，背包格号 36–40）不参与分侧也不点：
+            // 机器界面常把它们挂在界面上，不挡主背包 36 格齐全的界面认侧，也不混进容器那一侧。
+            int inventoryIndex = slots.playerInventoryIndex(slot);
+            if (inventoryIndex >= 0 && inventoryIndex < PLAYER_SLOTS) playerSlots.add(slot);
         }
-        // 玩家侧必须恰好 36 格：多出来或少了都说明这个界面的分侧方式和已知的对不上，不冒充认得出；
+        // 角色侧主背包必须恰好 36 格：多出来或少了都说明这个界面的分侧方式和已知的对不上，不冒充认得出；
         // 只有经联动模组显式证明的无玩家槽子页（例如 AE2 自动合成的填数量页与确认页）在 0 格玩家槽时才放行给对应证明。
         if (playerSlots.size() != PLAYER_SLOTS) {
             MenuLayoutProof proof = modProofs.apply(typeId);

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout.Layout;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout.Supported;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout.Unsupported;
+import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 
 /** 界面布局：原版箱、熔炉一族、漏斗的分侧；玩家侧不足 36 格与认不出的模组类型都证明不了。 */
 class MenuLayoutTest {
@@ -108,5 +109,36 @@ class MenuLayoutTest {
         assertEquals(OpenScreen.Kind.TRADE, MenuLayout.kindOf("minecraft:merchant"));
         assertEquals(OpenScreen.Kind.OTHER_VANILLA, MenuLayout.kindOf("minecraft:anvil"));
         assertEquals(OpenScreen.Kind.MOD, MenuLayout.kindOf("create:filter"));
+    }
+
+    @Test
+    void 多出盔甲副手格的机器界面不挡认侧_附加格不进两侧() {
+        // 机器界面常在主背包 36 格之外再挂 4 格盔甲加 1 格副手（背包格号 36–40）：
+        // 主背包 36 格齐全即认，附加格不进角色侧也不进容器侧；登记过证明的模组界面照常给两侧。
+        int machineSlots = 5;
+        int total = machineSlots + 41;
+        MenuSlots slots = new MenuSlots() {
+            @Override public String menuTypeId() { return "mekanismgenerators:heat_generator"; }
+            @Override public int slotCount() { return total; }
+            @Override public boolean playerBacked(int slot) { return slot >= machineSlots; }
+            @Override public int playerInventoryIndex(int slot) { return slot - machineSlots; }
+        };
+        // 没有证明的模组界面照样认不出（卡住它的从来不是 41 格，是没登记的界面类型）。
+        Layout withoutProof = MenuLayout.classify(slots);
+        assertTrue(withoutProof instanceof Unsupported unsupported
+                && unsupported.reason().contains("mekanismgenerators:heat_generator"), "原因里写明认不出界面类型");
+        // 登记了证明即认出：角色侧是主背包 36 格，盔甲与副手那 5 格两侧都没有。
+        Layout layout = MenuLayout.classify(slots, type -> new MenuLayoutProof() {
+            @Override public Set<String> menuTypes() { return Set.of(type); }
+            @Override public Layout classify(MenuSlots s, List<Integer> player, List<Integer> others) {
+                return new Supported(player, others, Set.of());
+            }
+        });
+        Supported supported = assertInstanceOf(Supported.class, layout);
+        assertEquals(36, supported.playerSlots().size());
+        Set<Integer> expectedPlayer = new HashSet<>();
+        for (int slot = machineSlots; slot < machineSlots + 36; slot++) expectedPlayer.add(slot);
+        assertEquals(expectedPlayer, new HashSet<>(supported.playerSlots()));
+        assertEquals(machineSlots, supported.containerSlots().size(), "容器侧只有机器格，不含盔甲副手格");
     }
 }
