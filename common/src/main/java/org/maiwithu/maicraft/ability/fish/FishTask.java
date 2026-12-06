@@ -46,7 +46,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 钓鱼任务：备竿 → 找钓位 → 走到 → 瞄准抛竿 → 等咬钩 → 收竿取获，钓满收竿或一直钓。
  *
  * <p>钓上来的东西照单全收（鱼、垃圾、宝藏都算一次），以背包实际增长如实记账，不挑拣不伪造；
- * 鱼钩消失、钩住实体、抛出没入水、一竿没咬钩都是失败重抛，连续五次结束（成功一次清零并清排除集）。
+ * 鱼钩消失、钩住实体、抛出没入水、一竿没咬钩、收竿成功却整竿没进包都是失败重抛，连续五次结束（成功一次清零并清排除集）。
  * 等咬钩是正常干活，可以被打断；抛竿、收竿等游戏确认以及收竿后捡获记账期间停下不安全。
  */
 class FishTask extends PhasedTask<FishTask.Phase> {
@@ -56,7 +56,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     /** 收竿后先等约 1 秒让原版把战利品抛向玩家，再走近去捡。F 游戏事实（收线冲量窗口）。 */
     private static final int LOOT_RETURN_GRACE_TICKS = 20;
     /** 连续 5 次失败抛竿就结束；成功一次清零。C 玩家常识。 */
-    private static final int MAX_FAILED_CASTS = 5;
+    static final int MAX_FAILED_CASTS = 5;
     /** 两竿之间的短暂冷却。F 游戏事实。 */
     private static final int COOLDOWN_TICKS = 10;
     /** 抛竿、收竿各等游戏确认的期限。 */
@@ -352,7 +352,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         };
     }
 
-    /** 捡拾结算：以背包实际增长确认拿到；对得上才记一次收获，对不上如实结束，不冒充钓到。 */
+    /** 捡拾结算：以背包实际增长确认拿到；对得上才记一次收获，整竿没进包记一次失败竿重抛，不冒充钓到。 */
     private Next<Phase> settleLoot(TickContext context) {
         collect.pickup = null;
         Map<String, Integer> now = itemCounts(context);
@@ -366,9 +366,16 @@ class FishTask extends PhasedTask<FishTask.Phase> {
             }
         }
         if (growth <= 0) {
-            // 收竿确认了、钓获却一件都没进包：可归属的钓获与背包实收对不上，如实结束。
-            return Next.fail(Problem.of(Problem.Kind.STUCK,
-                    "收竿成功了，但没有钓获进背包（已钓到 " + caught + " 次、抛了 " + casts + " 竿）"));
+            // 收竿确认了、钓获却一件都没进包：整竿钓获没进包是正常游戏事件（鱼没上钩时收线、东西掉进水里捞不到），
+            // 记一次失败竿接着钓；连续多次都这样才结束，不把一次不走运当成钓不了。
+            recordAttempt("抛竿", "收竿成功了，但没有钓获进背包");
+            failedCasts++;
+            ZeroLootOutcome outcome = zeroLootOutcome(failedCasts, caught, casts);
+            if (outcome.stop()) {
+                return Next.fail(Problem.of(Problem.Kind.STUCK, outcome.message()));
+            }
+            cooldownWaited = 0;
+            return Next.go(Phase.COOLDOWN, outcome.message());
         }
         // 钓到什么记什么：按背包差集一条 item_gained，垃圾和宝藏与鱼同样记账，并立刻纳入短期保护防顺手消耗。
         gains.forEach((itemId, count) -> recordChange(Change.of(Change.Kind.ITEM_GAINED, itemId, count)));
@@ -390,6 +397,21 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private Next<Phase> coolDown(TickContext context) {
         if (++cooldownWaited < COOLDOWN_TICKS) return Next.stay();
         return Next.go(Phase.CHECK_ROD, "短暂冷却，来下一竿");
+    }
+
+    /** 整竿钓获没进包的结算结论：到失败竿上限就停，其余重抛。 */
+    record ZeroLootOutcome(boolean stop, String message) {}
+
+    /**
+     * 零获竿的结算判断（纯函数，离线可测）：记一次失败竿接着钓；
+     * 连续五次都这样才按卡住结束——和抛竿失败共用同一个计数，成功一次清零。
+     */
+    static ZeroLootOutcome zeroLootOutcome(int failedCasts, int caught, int casts) {
+        if (failedCasts >= MAX_FAILED_CASTS) {
+            return new ZeroLootOutcome(true,
+                    "连续 " + failedCasts + " 次收竿都没有钓获进背包（已钓到 " + caught + " 次、抛了 " + casts + " 竿）");
+        }
+        return new ZeroLootOutcome(false, "这一竿没有钓获进背包，重抛");
     }
 
     /** 一竿的钓获并入跨竿累计账：终态摘要按这份账念明细。 */

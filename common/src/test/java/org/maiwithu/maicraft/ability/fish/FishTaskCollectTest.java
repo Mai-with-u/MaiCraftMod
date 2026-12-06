@@ -273,6 +273,57 @@ class FishTaskCollectTest {
         assertEquals("钓到了 1 次，抛了 3 竿", FishTask.finalSummary(1, 3, Map.of()));
     }
 
+    @Test
+    void 收竿成功但整竿没进包时记一次失败竿重抛() {
+        StubContext player = new StubContext();
+        player.backpack.add(FishTask.FISHING_ROD, 1);
+        StubTick tick = new StubTick(player);
+        StubHooks hooks = new StubHooks();
+        // 捡拾动作做完但背包一件没涨：整竿钓获未进包的正常游戏事件。
+        PicksUpDrops pickups = new PicksUpDrops() {
+            @Override public Set<Integer> nearby() { return Set.of(); }
+
+            @Override public Action pickUpNewSince(Set<Integer> before) {
+                return new Action() {
+                    @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+                    @Override public String describe() { return "捡起钓获"; }
+                };
+            }
+        };
+        FishServices services = new FishServices(null, null, null, pickups, null, hooks,
+                FishServices.nothingProtected(), gains -> {});
+        FishTask task = new FishTask(new FishInput(1, 0, Permissions.DEFAULT), services, Permissions.DEFAULT,
+                FishTask.Phase.WAIT_BITE);
+        task.start(tick);
+
+        hooks.biting = true;
+        task.tick(tick);
+        task.tick(tick);
+        player.sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
+        hooks.hasHook = false;
+        task.tick(tick);
+        // 冲量窗口（约 1 秒）与捡拾动作推进完，进入结算。
+        for (int i = 0; i < 25 && task.currentPhase() == FishTask.Phase.COLLECT; i++) {
+            task.tick(tick);
+            tick.advance();
+        }
+        assertEquals(FishTask.Phase.COOLDOWN, task.currentPhase(), "整竿没进包记一次失败竿后重抛，不把任务判失败");
+    }
+
+    @Test
+    void 零获竿连续五次才结束_不到上限继续钓() {
+        // 连续四次都在失败竿额度内：只记失败竿重抛。
+        for (int failed = 1; failed <= FishTask.MAX_FAILED_CASTS - 1; failed++) {
+            FishTask.ZeroLootOutcome outcome = FishTask.zeroLootOutcome(failed, 0, failed);
+            assertTrue(!outcome.stop(), "第 " + failed + " 次零获仍在额度内，应继续钓");
+        }
+        // 第五次到上限：按卡住结束，话术带清点（已钓到几次、抛了几竿）。
+        FishTask.ZeroLootOutcome last = FishTask.zeroLootOutcome(FishTask.MAX_FAILED_CASTS, 2, 7);
+        assertTrue(last.stop());
+        assertTrue(last.message().contains("连续 5 次"), last.message());
+        assertTrue(last.message().contains("已钓到 2 次"), last.message());
+    }
+
     /** 鱼钩事实替身：可切换咬钩与挂钩状态。 */
     private static final class StubHooks implements FishingHookFacts {
         boolean hasHook = true;
