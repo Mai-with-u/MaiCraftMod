@@ -33,7 +33,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  *
  * <p>读取接口每次点开都新建：读取接口只在第一次读时绑一次界面，复用上一次的会一直读旧的那份。
  * 点不开（锁着、盖子被压住、坐着猫、被服务器拒绝）如实按游戏拒绝失败；界面认不出两侧怎么分
- * 就一格都不点，按不支持失败；内容一直没同步完按卡住失败。失败时已经点开的界面请游戏关上。
+ * 就一格都不点，按不支持失败；内容一直没同步完按卡住失败。失败收尾先关上点开的界面并复核真的关了
+ * （到期限没关上补试一次，补试也没关上就在失败里写明残窗还留着），不把残窗留给后面的活。
  *
  * <p>界面挂在方块的一个部件上时（例如线缆上的 ME 终端面板），靠近与右键都对准部件框，不点线缆芯。
  *
@@ -74,6 +75,9 @@ public final class ClientMenuOpening implements MenuOpening {
     private ClientMenuContent content;
     private int waited;
     private OpenedMenu opened;
+    /** 失败收尾的关闭纪律：失败原因先记下，复核界面真的关掉了才把失败交出去。 */
+    private MenuCloseOut closeOut;
+    private Problem pendingFailure;
     /** 点的时候看不到、够不着的站位：再靠近时不站这些格。 */
     private final Set<BlockPos> poorSpots = new HashSet<>();
     /** 主手拿着物品右键方块容器遭遇游戏拒绝后，是否已经切过空手或非工具重试了一次（最多一次）。 */
@@ -309,7 +313,8 @@ public final class ClientMenuOpening implements MenuOpening {
                         + cause.message(), null));
     }
 
-    // 等内容同步完：认不出两侧的界面一格都不点；被关掉、等到期限都如实失败并请游戏关上。
+    // 等内容同步完：认不出两侧的界面一格都不点；被关掉、等到期限都如实失败，
+    // 失败交出去之前按收尾纪律先关上并复核真的关了，残窗不留给后面的活。
     private ActionStatus waitSync() {
         if (content.current().isPresent()) {
             opened = new ClientOpenedMenu(channel, content, contexts);
@@ -319,15 +324,27 @@ public final class ClientMenuOpening implements MenuOpening {
         if (!channel.stillOpen()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "界面刚点开就被关上了", null));
         }
+        // 收尾关闭进行中：关上了才交出原来记下的失败；两次都没关上就在失败里写明残窗还留着。
+        if (closeOut != null) {
+            return switch (closeOut.tick()) {
+                case KEEP_WAITING -> ActionStatus.running();
+                case CLOSED -> ActionStatus.failed(pendingFailure);
+                case LEFT_OPEN -> ActionStatus.failed(Problem.of(pendingFailure.kind(),
+                        pendingFailure.message() + "；界面没能关上，还留在屏幕上", null));
+            };
+        }
         if (++waited <= SYNC_WAIT_TICKS) {
             return ActionStatus.running();
         }
-        channel.requestClose();
+        // 到期限还没同步完：认不出两侧的按不支持，其余按卡住；两种都先进收尾关闭，失败原因记下等复核。
         if (layouts.classify(new ClientMenuSlots(contexts)) instanceof MenuLayout.Unsupported unsupported) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.UNSUPPORTED,
-                    "这种界面认不出两侧怎么分，一格都不点：" + unsupported.reason(), null));
+            pendingFailure = Problem.of(Problem.Kind.UNSUPPORTED,
+                    "这种界面认不出两侧怎么分，一格都不点：" + unsupported.reason(), null);
+        } else {
+            pendingFailure = Problem.of(Problem.Kind.STUCK, "界面点开了，内容一直没同步完", null);
         }
-        return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "界面点开了，内容一直没同步完", null));
+        closeOut = new MenuCloseOut(channel);
+        return ActionStatus.running();
     }
 
     private void finishStep() {
@@ -341,10 +358,10 @@ public final class ClientMenuOpening implements MenuOpening {
         if (step != null) step.pause();
     }
 
-    // 没做完就被收尾：走到与点开一并收尾；已经点开、还没交出去的界面请游戏关上。
+    // 没做完就被收尾：走到与点开一并收尾；已经点开、还没交出去的界面请游戏关上（收尾关闭已在进行时交给它继续）。
     @Override public void close() {
         finishStep();
-        if (stage == Stage.SYNC && channel != null && channel.stillOpen()) {
+        if (stage == Stage.SYNC && closeOut == null && channel != null && channel.stillOpen()) {
             channel.requestClose();
         }
     }
@@ -367,7 +384,7 @@ public final class ClientMenuOpening implements MenuOpening {
             case APPROACH -> "走到" + what() + "跟前";
             case HAND -> "腾出空手去点开" + what();
             case CLICK -> "点开" + what();
-            case SYNC -> "等容器界面的内容同步完";
+            case SYNC -> closeOut != null ? "关上没同步完的界面" : "等容器界面的内容同步完";
             case OPENED -> "容器界面开着";
         };
     }

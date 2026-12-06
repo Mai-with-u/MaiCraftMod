@@ -7,6 +7,8 @@ import java.util.function.Supplier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.game.menu.MenuActions;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
@@ -22,6 +24,8 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  */
 public final class ClientMenuChannel implements MenuChannel {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ClientMenuChannel.class);
+
     /** 关闭一次最多等多少刻；与界面会话的预算同量级，到点由会话按卡住收场。 */
     private static final int CLOSE_TIMEOUT_TICKS = 100;
 
@@ -30,6 +34,9 @@ public final class ClientMenuChannel implements MenuChannel {
     private final AbstractContainerMenu claimedMenu;
     private final int claimedContainerId;
     private PendingMenuAction closing;
+    /** 有没结清的操作没能请关的界面：结清后的下一次询问再补关，补试只有一次。 */
+    private boolean closeDeferred;
+    private final MenuCloseRetry closeRetry = new MenuCloseRetry();
 
     /** 绑定当前打开的界面；没有打开的容器界面时为 null。 */
     public static ClientMenuChannel claimCurrent(Supplier<PlayerContext> contexts) {
@@ -51,6 +58,11 @@ public final class ClientMenuChannel implements MenuChannel {
         // 关闭进行中先逐刻推进它；结清（关上或到点失败）后按界面的真实去留回答。
         if (closing != null) {
             advanceClose();
+        }
+        // 之前有没结清的操作没关成的界面：结清了就在这一刻补请关一次，不让关界面的事悄悄丢掉。
+        if (closeDeferred && closing == null) {
+            closeDeferred = false;
+            issueClose();
         }
         PlayerContext context = contexts.get();
         if (context == null) return false;
@@ -142,7 +154,25 @@ public final class ClientMenuChannel implements MenuChannel {
     @Override
     public void requestClose() {
         PlayerContext context = contexts.get();
-        if (currentIfStillClaimed() == null || context.menuActions().hasPendingTransaction()) return;
+        if (currentIfStillClaimed() == null) return;
+        if (context.menuActions().hasPendingTransaction()) {
+            // 上一下操作还没结清时先不请关（结清前关界面会把没确认的东西搅在一起）：
+            // 记下要关，结清后的下一次询问补请关一次；补试也赶上没结清就只在日志里说明，不再无限重试。
+            if (closeRetry.grantOne()) {
+                LOG.warn("界面还有没结清的操作，先不请关，结清后补关一次");
+                closeDeferred = true;
+            } else {
+                LOG.warn("界面还有没结清的操作，补关的机会也已用掉，不再请关");
+            }
+            return;
+        }
+        issueClose();
+    }
+
+    // 真正请游戏关；界面已经不在（被服务端顶掉、被强制关闭）时核对不通过，什么都不做。
+    private void issueClose() {
+        PlayerContext context = contexts.get();
+        if (currentIfStillClaimed() == null) return;
         closing = context.menuActions().close(context, CLOSE_TIMEOUT_TICKS);
     }
 
