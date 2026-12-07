@@ -40,7 +40,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.bootstrap.ServerBotHost.PlayerLocation;
-import org.maiwithu.maicraft.bootstrap.ServerBotHost.ServerAccess;
+import org.maiwithu.maicraft.bootstrap.ServerAccess;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;

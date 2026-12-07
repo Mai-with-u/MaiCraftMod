@@ -15,9 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -25,8 +22,6 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.GameProfileCache;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.kernel.event.RuntimeMode;
 import org.maiwithu.maicraft.kernel.event.SessionHandoverFacts;
@@ -78,36 +73,6 @@ public final class ServerBotHost implements ServerBotControlHost {
 
     /** 角色或真人在世界中的位置与身份快照，供只读状态查询复用。 */
     record PlayerLocation(String dimension, Coordinates position, @Nullable String playerName) {}
-
-    /** 与真实服务端世界交互的窄接口：生产环境绑定 {@link MinecraftServer}，离线测试使用内存替身。 */
-    interface ServerAccess {
-        boolean isSameThread();
-
-        <T> T submitToServerThread(Supplier<T> work, long timeoutMillis);
-
-        double currentTps();
-
-        Optional<GameProfile> resolveProfile(@Nullable UUID configuredUuid, String configuredName);
-
-        ServerBotState stateOf(UUID uuid);
-
-        Optional<PlayerLocation> onlinePlayerLocation(UUID uuid, ServerBotState state);
-
-        ServerBotRoster.WakeResult wakeBot(GameProfile profile, int viewDistance,
-                                           ServerBotPacketListener.FeedbackSink feedbackSink);
-
-        ServerBotRoster.SleepResult sleepBot(UUID uuid, ServerBotRoster.SleepMode mode, String reason);
-
-        void addSleepHook(ServerBotRoster.SleepHook hook);
-
-        void removeSleepHook(ServerBotRoster.SleepHook hook);
-
-        void addHandoverHook(ServerBotRoster.HandoverHook hook);
-
-        void removeHandoverHook(ServerBotRoster.HandoverHook hook);
-
-        void saveConfig(ServerBotConfig updatedConfig) throws IOException;
-    }
 
     /** 基于真实 Minecraft 服务端实例构造控制宿主并挂接下线与交接回调。 */
     public static ServerBotHost forServer(MinecraftServer server, ServerBotRoster roster, ServerBotConfig config,
@@ -680,120 +645,6 @@ public final class ServerBotHost implements ServerBotControlHost {
             this.effectiveIdleTimeoutSeconds = effectiveIdleTimeoutSeconds;
             this.lastDimension = lastDimension;
             this.recentChatCount = recentChatCount;
-        }
-    }
-
-    /** 生产环境的服务端访问实现：对接真实 {@link MinecraftServer} 与 {@link ServerBotRoster}。 */
-    private static final class MinecraftServerAccess implements ServerAccess {
-        private final MinecraftServer server;
-        private final ServerBotRoster roster;
-        private final Path configDirectory;
-
-        private MinecraftServerAccess(MinecraftServer server, ServerBotRoster roster, Path configDirectory) {
-            this.server = server;
-            this.roster = roster;
-            this.configDirectory = configDirectory;
-        }
-
-        @Override public boolean isSameThread() {
-            return server.isSameThread();
-        }
-
-        @Override public <T> T submitToServerThread(Supplier<T> work, long timeoutMillis) {
-            try {
-                return server.submit(work::get).get(timeoutMillis, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("等待服务端主线程执行时被中断", interrupted);
-            } catch (TimeoutException timeout) {
-                throw new IllegalStateException("等待服务端主线程执行超时（" + timeoutMillis + "ms）", timeout);
-            } catch (ExecutionException failed) {
-                if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw new IllegalStateException("服务端主线程执行失败", failed.getCause());
-            }
-        }
-
-        @Override public double currentTps() {
-            return computeTps(server.getAverageTickTimeNanos());
-        }
-
-        @Override public Optional<GameProfile> resolveProfile(@Nullable UUID configuredUuid, String configuredName) {
-            String trimmedName = configuredName == null ? "" : configuredName.trim();
-            if (configuredUuid == null && trimmedName.isEmpty()) {
-                return Optional.empty();
-            }
-            GameProfileCache cache = server.getProfileCache();
-            if (configuredUuid != null) {
-                if (cache != null) {
-                    Optional<GameProfile> cached = cache.get(configuredUuid);
-                    if (cached.isPresent()) {
-                        GameProfile found = cached.get();
-                        if (!found.getProperties().isEmpty() || trimmedName.isEmpty()) {
-                            return Optional.of(found);
-                        }
-                    }
-                }
-                return Optional.of(new GameProfile(
-                        configuredUuid, trimmedName.isEmpty() ? DEFAULT_BOT_NAME : trimmedName));
-            }
-            if (cache != null) {
-                Optional<GameProfile> cached = cache.get(trimmedName);
-                if (cached.isPresent()) return cached;
-            }
-            return Optional.of(new GameProfile(UUIDUtil.createOfflinePlayerUUID(trimmedName), trimmedName));
-        }
-
-        @Override public ServerBotState stateOf(UUID uuid) {
-            return roster.stateOf(uuid);
-        }
-
-        @Override public Optional<PlayerLocation> onlinePlayerLocation(UUID uuid, ServerBotState state) {
-            if (state == ServerBotState.SERVER_BOT_ONLINE) {
-                return roster.activeBot(uuid).map(MinecraftServerAccess::snapshotOf);
-            }
-            if (state == ServerBotState.CLIENT_ONLINE) {
-                ServerPlayer player = server.getPlayerList().getPlayer(uuid);
-                if (player != null && !(player instanceof ServerBotPlayer)) {
-                    return Optional.of(snapshotOf(player));
-                }
-            }
-            return Optional.empty();
-        }
-
-        @Override public ServerBotRoster.WakeResult wakeBot(GameProfile profile, int viewDistance,
-                                                            ServerBotPacketListener.FeedbackSink feedbackSink) {
-            return roster.wake(profile, new ServerBotRoster.WakeOptions(viewDistance, feedbackSink));
-        }
-
-        @Override public ServerBotRoster.SleepResult sleepBot(UUID uuid, ServerBotRoster.SleepMode mode,
-                                                              String reason) {
-            return roster.sleep(uuid, mode, reason);
-        }
-
-        @Override public void addSleepHook(ServerBotRoster.SleepHook hook) {
-            roster.addSleepHook(hook);
-        }
-
-        @Override public void removeSleepHook(ServerBotRoster.SleepHook hook) {
-            roster.removeSleepHook(hook);
-        }
-
-        @Override public void addHandoverHook(ServerBotRoster.HandoverHook hook) {
-            roster.addHandoverHook(hook);
-        }
-
-        @Override public void removeHandoverHook(ServerBotRoster.HandoverHook hook) {
-            roster.removeHandoverHook(hook);
-        }
-
-        @Override public void saveConfig(ServerBotConfig updatedConfig) throws IOException {
-            updatedConfig.save(configDirectory);
-        }
-
-        private static PlayerLocation snapshotOf(ServerPlayer player) {
-            String dimension = player.serverLevel().dimension().location().toString();
-            Coordinates position = new Coordinates(player.getX(), player.getY(), player.getZ());
-            return new PlayerLocation(dimension, position, player.getGameProfile().getName());
         }
     }
 }
