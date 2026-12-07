@@ -23,6 +23,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
+import org.maiwithu.maicraft.kernel.event.PlayerPresenceFacts;
 import org.maiwithu.maicraft.kernel.event.RuntimeMode;
 import org.maiwithu.maicraft.kernel.event.SessionHandoverFacts;
 import org.maiwithu.maicraft.kernel.event.SessionStartedFacts;
@@ -64,11 +65,12 @@ public final class ServerBotHost implements ServerBotControlHost {
     private final Clock clock;
     private final ServerBotRoster.SleepHook sleepHook;
     private final ServerBotRoster.HandoverHook handoverHook;
+    private final ServerBotRoster.PresenceHook presenceHook;
 
     private volatile ServerBotConfig config;
     private volatile Supplier<String> activeGoalSummarySupplier = () -> null;
     private volatile @Nullable ServerBotPacketListener.FeedbackSink feedbackListener;
-    private volatile @Nullable Consumer<TaskEvent> sessionEventListener;
+    private volatile @Nullable Consumer<TaskEvent> hostEventListener;
     private volatile @Nullable UUID resolvedConfiguredUuid;
     private volatile @Nullable HttpServiceSwitch httpServiceSwitch;
     // 主线程更新会话引用、HTTP/MCP 虚拟线程经 recordActivity() 并发读取，需 volatile 保证安全发布与可见性。
@@ -97,8 +99,10 @@ public final class ServerBotHost implements ServerBotControlHost {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.sleepHook = this::onBeforeSleep;
         this.handoverHook = this::onBeforeHandover;
+        this.presenceHook = this::onOtherPlayerPresence;
         this.access.addSleepHook(this.sleepHook);
         this.access.addHandoverHook(this.handoverHook);
+        this.access.addPresenceHook(this.presenceHook);
         if (this.config.characterUuid() != null) {
             this.resolvedConfiguredUuid = this.config.characterUuid();
         } else if (this.access.isSameThread()) {
@@ -206,9 +210,12 @@ public final class ServerBotHost implements ServerBotControlHost {
         this.feedbackListener = listener;
     }
 
-    /** 登记会话起止事件转发口，使 {@code events(topic="self")} 与持久化事件日志共用同一份事件语义。 */
-    void setSessionEventListener(@Nullable Consumer<TaskEvent> listener) {
-        this.sessionEventListener = listener;
+    /**
+     * 登记宿主事件转发口（会话起止与其他玩家上线/下线），
+     * 使 {@code events(topic="self")} 与持久化事件日志共用同一份事件语义。
+     */
+    void setHostEventListener(@Nullable Consumer<TaskEvent> listener) {
+        this.hostEventListener = listener;
     }
 
     /**
@@ -289,6 +296,7 @@ public final class ServerBotHost implements ServerBotControlHost {
     void detachHooks() {
         access.removeSleepHook(sleepHook);
         access.removeHandoverHook(handoverHook);
+        access.removePresenceHook(presenceHook);
     }
 
     /** 若当前配置角色正以服务端角色在线，则强制下线该角色（不波及同服其他角色）。 */
@@ -529,6 +537,29 @@ public final class ServerBotHost implements ServerBotControlHost {
         }
     }
 
+    /**
+     * 其他玩家进服/退服：构造玩家上线/下线事件写入持久化日志并转发内存事件流。
+     * 服务端角色自己的真人客户端登录与退服不算（上下线已有 session_started/session_handover），
+     * 且角色休眠离线期间照常记录——这正是宿主感知"有没有别人上服"的主要用途。
+     */
+    private void onOtherPlayerPresence(UUID uuid, @Nullable String playerName, boolean joined) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (configuredUuid().filter(uuid::equals).isPresent()) {
+            return;
+        }
+        String name = playerName == null || playerName.isBlank() ? "未知玩家" : playerName;
+        TaskEvent.Kind kind = joined ? TaskEvent.Kind.PLAYER_JOINED : TaskEvent.Kind.PLAYER_LEFT;
+        String message = joined ? "玩家 " + name + " 进入了服务器" : "玩家 " + name + " 离开了服务器";
+        PlayerPresenceFacts facts = new PlayerPresenceFacts(name, uuid.toString());
+        TaskEvent event = new TaskEvent(1L, kind, TaskEventLog.NO_GOAL, message, null, null, List.of(), facts);
+        if (journal != null) {
+            appendJournalSafely(event);
+        }
+        notifyHostEventListener(event);
+    }
+
     // 同一趟会话无论经温和休眠、强制休眠、自动巡检、真人交接还是停服收尾，均只发出一次 session_handover 事件。
     private SessionSummary finishSessionOnce(UUID uuid, @Nullable ServerBotPlayer bot, String reason) {
         ActiveSession session = activeSessionFor(uuid);
@@ -565,7 +596,7 @@ public final class ServerBotHost implements ServerBotControlHost {
         if (journal != null) {
             appendJournalSafely(event);
         }
-        notifySessionEventListener(event);
+        notifyHostEventListener(event);
     }
 
     private void recordSessionHandover(UUID uuid, String dimension, String reason, SessionSummary summary) {
@@ -586,16 +617,16 @@ public final class ServerBotHost implements ServerBotControlHost {
         if (journal != null) {
             appendJournalSafely(event);
         }
-        notifySessionEventListener(event);
+        notifyHostEventListener(event);
     }
 
-    private void notifySessionEventListener(TaskEvent event) {
-        Consumer<TaskEvent> listener = this.sessionEventListener;
+    private void notifyHostEventListener(TaskEvent event) {
+        Consumer<TaskEvent> listener = this.hostEventListener;
         if (listener == null) return;
         try {
             listener.accept(event);
         } catch (RuntimeException failure) {
-            LOG.warn("转发服务端会话事件到内存事件流失败（{}）", event.kind(), failure);
+            LOG.warn("转发服务端事件到内存事件流失败（{}）", event.kind(), failure);
         }
     }
 

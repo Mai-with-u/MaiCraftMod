@@ -395,7 +395,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 if (bot != null) dropConfirmations.taking(bot, bot.serverLevel(), packet);
             }
         });
-        host.setSessionEventListener(this::forwardSessionEvent);
+        host.setHostEventListener(this::forwardHostEvent);
         host.setActiveGoalSummarySupplier(this::activeGoalSummary);
         roster.addSleepHook(sleepHook);
         roster.addHandoverHook(handoverHook);
@@ -472,7 +472,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         roster.removeSleepHook(sleepHook);
         roster.removeHandoverHook(handoverHook);
         host.setFeedbackListener(null);
-        host.setSessionEventListener(null);
+        host.setHostEventListener(null);
         host.setActiveGoalSummarySupplier(null);
         detachSession("服务端运行现场关闭");
         // 关闭寻路驱动与算路守护线程池，防止停服或反复建服残留后台线程。
@@ -679,9 +679,9 @@ final class ServerBotWorldScope implements AutoCloseable {
                 .orElse(null);
     }
 
-    // 把宿主落盘的会话起止事件同步发布进内存事件流，供 events(topic="self") 实时读取；
-    // ServerBotJournalSync 会跳过这两类事件，不会向持久化日志重复写入。
-    private void forwardSessionEvent(TaskEvent event) {
+    // 把宿主落盘的会话起止与其他玩家上下线事件同步发布进内存事件流，供 events(topic="self") 实时读取；
+    // ServerBotJournalSync 会跳过这几类事件，不会向持久化日志重复写入。
+    private void forwardHostEvent(TaskEvent event) {
         if (event == null) return;
         taskEvents.publish(event.kind(), event.message(), event.facts());
     }

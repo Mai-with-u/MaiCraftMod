@@ -85,7 +85,7 @@ public abstract class PlayerListBotHandoverMixin {
         }
         ServerBotRoster roster = ServerBotServices.roster(this.server);
         if (roster != null) {
-            roster.onRealPlayerJoined(player.getUUID());
+            roster.onRealPlayerJoined(player.getUUID(), player.getGameProfile().getName());
         }
     }
 

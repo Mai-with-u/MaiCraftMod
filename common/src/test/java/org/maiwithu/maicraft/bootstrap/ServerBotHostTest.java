@@ -442,7 +442,7 @@ class ServerBotHostTest {
                 true, "127.0.0.1", 0, "token", "OnlineHero", null, 6, 1800, ServerBotGuardrail.defaults());
         ServerBotHost host = new ServerBotHost(access, nameOnly, WORLD_KEY, null, clock);
         List<TaskEvent.Kind> forwarded = new CopyOnWriteArrayList<>();
-        host.setSessionEventListener(event -> forwarded.add(event.kind()));
+        host.setHostEventListener(event -> forwarded.add(event.kind()));
 
         assertEquals(Optional.of(onlineUuid), host.configuredUuid());
         assertEquals(ServerBotState.OFFLINE, host.currentOnlineState());
@@ -454,6 +454,54 @@ class ServerBotHostTest {
 
         assertEquals(SleepStatus.SLEPT, host.sleep(new SleepRequest(SleepMode.GRACEFUL, "正版服休眠")).status());
         assertEquals(List.of(TaskEvent.Kind.SESSION_STARTED, TaskEvent.Kind.SESSION_HANDOVER), forwarded);
+    }
+
+    @Test
+    void 其他玩家进服退服写入事件且角色离线期间照常记录() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
+        FakeServerAccess access = new FakeServerAccess(tempDir);
+        StoredEventJournal journal = openJournal(clock);
+        ServerBotHost host = new ServerBotHost(access, enabledConfig(ServerBotGuardrail.defaults()),
+                WORLD_KEY, journal, clock);
+        List<TaskEvent.Kind> forwarded = new CopyOnWriteArrayList<>();
+        host.setHostEventListener(event -> forwarded.add(event.kind()));
+
+        UUID alexUuid = UUID.fromString("11111111-2222-4333-8444-555555555555");
+        UUID bobUuid = UUID.fromString("22222222-3333-4333-8444-666666666666");
+
+        // 角色尚未唤醒（休眠离线）时其他玩家进服/退服：事件照样写入持久化日志并转发内存事件流。
+        access.simulatePlayerPresence(alexUuid, "Alex", true);
+        access.simulatePlayerPresence(alexUuid, "Alex", false);
+        access.simulatePlayerPresence(bobUuid, "Bob", true);
+
+        CursorLog.Page<StoredEventJournal.Entry> page = journal.read(null, 0, 20);
+        assertEquals(3, page.events().size());
+        assertEquals("player_joined", page.events().get(0).payload().get("kind").getAsString());
+        assertEquals("玩家 Alex 进入了服务器", page.events().get(0).payload().get("message").getAsString());
+        JsonObject alexJoined = page.events().get(0).payload().getAsJsonObject("player");
+        assertEquals("Alex", alexJoined.get("name").getAsString());
+        assertEquals(alexUuid.toString(), alexJoined.get("uuid").getAsString());
+        assertEquals("player_left", page.events().get(1).payload().get("kind").getAsString());
+        assertEquals("玩家 Alex 离开了服务器", page.events().get(1).payload().get("message").getAsString());
+        assertEquals("player_joined", page.events().get(2).payload().get("kind").getAsString());
+        assertEquals(List.of(TaskEvent.Kind.PLAYER_JOINED, TaskEvent.Kind.PLAYER_LEFT, TaskEvent.Kind.PLAYER_JOINED),
+                forwarded);
+    }
+
+    @Test
+    void 角色自己的真人客户端登录退服不发玩家上下线事件() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
+        FakeServerAccess access = new FakeServerAccess(tempDir);
+        StoredEventJournal journal = openJournal(clock);
+        ServerBotHost host = new ServerBotHost(access, enabledConfig(ServerBotGuardrail.defaults()),
+                WORLD_KEY, journal, clock);
+
+        // 同 UUID 真人客户端（角色自己的账号）登录与退服：只走 session_* 事件，不发玩家上下线事件。
+        access.simulatePlayerPresence(BOT_UUID, "TestBot", true);
+        access.simulatePlayerPresence(BOT_UUID, "TestBot", false);
+
+        CursorLog.Page<StoredEventJournal.Entry> page = journal.read(null, 0, 20);
+        assertEquals(0, page.events().size());
     }
 
     private ServerBotConfig enabledConfig(ServerBotGuardrail guardrail) {
@@ -489,6 +537,7 @@ class ServerBotHostTest {
         private final Path configDirectory;
         private final List<ServerBotRoster.SleepHook> sleepHooks = new CopyOnWriteArrayList<>();
         private final List<ServerBotRoster.HandoverHook> handoverHooks = new CopyOnWriteArrayList<>();
+        private final List<ServerBotRoster.PresenceHook> presenceHooks = new CopyOnWriteArrayList<>();
         private final AtomicInteger submitCalls = new AtomicInteger();
 
         private ExecutorService serverExecutor;
@@ -579,6 +628,15 @@ class ServerBotHostTest {
         @Override public void removeSleepHook(ServerBotRoster.SleepHook hook) { sleepHooks.remove(hook); }
         @Override public void addHandoverHook(ServerBotRoster.HandoverHook hook) { handoverHooks.add(hook); }
         @Override public void removeHandoverHook(ServerBotRoster.HandoverHook hook) { handoverHooks.remove(hook); }
+        @Override public void addPresenceHook(ServerBotRoster.PresenceHook hook) { presenceHooks.add(hook); }
+        @Override public void removePresenceHook(ServerBotRoster.PresenceHook hook) { presenceHooks.remove(hook); }
+
+        /** 模拟玩家名册发出其他玩家进服/退服回调。 */
+        void simulatePlayerPresence(UUID uuid, String playerName, boolean joined) {
+            for (ServerBotRoster.PresenceHook hook : presenceHooks) {
+                hook.onPresence(uuid, playerName, joined);
+            }
+        }
 
         @Override public void saveConfig(ServerBotConfig updatedConfig) throws IOException {
             updatedConfig.save(configDirectory);

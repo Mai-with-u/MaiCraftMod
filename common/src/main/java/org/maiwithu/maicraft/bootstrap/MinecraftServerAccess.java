@@ -128,6 +128,14 @@ final class MinecraftServerAccess implements ServerAccess {
         roster.removeHandoverHook(hook);
     }
 
+    @Override public void addPresenceHook(ServerBotRoster.PresenceHook hook) {
+        roster.addPresenceHook(hook);
+    }
+
+    @Override public void removePresenceHook(ServerBotRoster.PresenceHook hook) {
+        roster.removePresenceHook(hook);
+    }
+
     @Override public void saveConfig(ServerBotConfig updatedConfig) throws IOException {
         updatedConfig.save(configDirectory);
     }

@@ -83,6 +83,15 @@ public final class ServerBotRoster {
     }
 
     /**
+     * 其他玩家进服/退服回调：只对真人玩家发（服务端角色自己的上下线走交接与下线回调），
+     * 供上层向事件流发玩家上线/下线事件。
+     */
+    @FunctionalInterface
+    public interface PresenceHook {
+        void onPresence(UUID uuid, @Nullable String playerName, boolean joined);
+    }
+
+    /**
      * 与真实服务端世界交互的窄接口：生产环境对接 {@link MinecraftServer}，离线测试使用内存替身。
      */
     interface WorldSeat {
@@ -111,6 +120,7 @@ public final class ServerBotRoster {
     private final Set<UUID> removingInternally = new HashSet<>();
     private final List<HandoverHook> handoverHooks = new CopyOnWriteArrayList<>();
     private final List<SleepHook> sleepHooks = new CopyOnWriteArrayList<>();
+    private final List<PresenceHook> presenceHooks = new CopyOnWriteArrayList<>();
 
     /** 为真实 Minecraft 服务端创建角色在线态协调器。 */
     public ServerBotRoster(MinecraftServer server) {
@@ -142,6 +152,16 @@ public final class ServerBotRoster {
     /** 移除已登记的下线回调。 */
     public void removeSleepHook(SleepHook hook) {
         this.sleepHooks.remove(hook);
+    }
+
+    /** 登记其他玩家进服/退服回调。 */
+    public void addPresenceHook(PresenceHook hook) {
+        this.presenceHooks.add(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /** 移除已登记的其他玩家进服/退服回调。 */
+    public void removePresenceHook(PresenceHook hook) {
+        this.presenceHooks.remove(hook);
     }
 
     /** 查询指定账号 UUID 当前的权威在线态。 */
@@ -265,45 +285,54 @@ public final class ServerBotRoster {
         return true;
     }
 
-    /** 通知名册该 UUID 的真人客户端已完成入服，状态切为 {@link ServerBotState#CLIENT_ONLINE}。 */
-    public synchronized void onRealPlayerJoined(UUID uuid) {
+    /** 通知名册该 UUID 的真人客户端已完成入服，状态切为 {@link ServerBotState#CLIENT_ONLINE}，并通知进服回调。 */
+    public synchronized void onRealPlayerJoined(UUID uuid, @Nullable String playerName) {
         Objects.requireNonNull(uuid, "uuid");
         AccountSlot slot = this.slots.computeIfAbsent(uuid, ignored -> new AccountSlot());
         slot.bot = null;
         slot.state = ServerBotState.CLIENT_ONLINE;
         slot.handoverStartedNanos = 0L;
+        runPresenceHooks(uuid, playerName, true);
     }
 
     /** 通知名册某名玩家已从玩家列表移除（支持真人退服与服务端角色被外部踢出）。 */
     public synchronized void onPlayerRemoved(ServerPlayer player) {
         Objects.requireNonNull(player, "player");
-        onPlayerRemoved(player.getUUID(), player instanceof ServerBotPlayer);
+        onPlayerRemoved(player.getUUID(), player instanceof ServerBotPlayer ? null : player.getGameProfile().getName(),
+                player instanceof ServerBotPlayer);
     }
 
-    /** 通知名册指定 UUID 已从玩家列表移除；包内开放便于离线单测验证。 */
-    synchronized void onPlayerRemoved(UUID uuid, boolean wasBot) {
+    /**
+     * 通知名册指定 UUID 已从玩家列表移除；包内开放便于离线单测验证。
+     * 真人玩家状态真正翻回离线时返回 true，供调用方决定是否通知退服回调。
+     */
+    synchronized boolean onPlayerRemoved(UUID uuid, @Nullable String playerName, boolean wasBot) {
         Objects.requireNonNull(uuid, "uuid");
         // 内部主动执行交接或下线移除时，由外层流程统一收口状态，这里不抢写。
         if (this.removingInternally.contains(uuid)) {
-            return;
+            return false;
         }
         AccountSlot slot = this.slots.get(uuid);
         if (slot == null) {
-            return;
+            return false;
         }
         if (wasBot) {
             if (slot.state == ServerBotState.SERVER_BOT_ONLINE) {
                 slot.bot = null;
                 slot.state = ServerBotState.OFFLINE;
                 slot.handoverStartedNanos = 0L;
+                return true;
             }
-            return;
+            return false;
         }
         if (slot.state == ServerBotState.CLIENT_ONLINE || slot.state == ServerBotState.HANDING_OVER) {
             slot.bot = null;
             slot.state = ServerBotState.OFFLINE;
             slot.handoverStartedNanos = 0L;
+            runPresenceHooks(uuid, playerName, false);
+            return true;
         }
+        return false;
     }
 
     /** 每服务器刻推进全部在线服务端角色的物理步，并巡检外部移除与超时交接。 */
@@ -375,6 +404,16 @@ public final class ServerBotRoster {
                 hook.beforeSleep(uuid, bot, mode, reason);
             } catch (RuntimeException failure) {
                 LOG.warn("执行服务端角色下线前回调失败（uuid={}）", uuid, failure);
+            }
+        }
+    }
+
+    private void runPresenceHooks(UUID uuid, @Nullable String playerName, boolean joined) {
+        for (PresenceHook hook : this.presenceHooks) {
+            try {
+                hook.onPresence(uuid, playerName, joined);
+            } catch (RuntimeException failure) {
+                LOG.warn("执行玩家上下线回调失败（uuid={}）", uuid, failure);
             }
         }
     }

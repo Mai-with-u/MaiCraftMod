@@ -149,7 +149,14 @@ public record TaskEvent(long cursor, Kind kind, long goalRunId, String message, 
          * 世界记忆发生重要变化（新增或修改地标、完工建筑、新建机器档案）：
          * 附带归档锚点与语义摘要，坐标明细仍留在世界存储中。
          */
-        WORLD_MEMORY_CHANGED
+        WORLD_MEMORY_CHANGED,
+        /**
+         * 服务器上有其他玩家进服（服务端角色自己上下线走 session_started/session_handover，不发这条）：
+         * 是谁在附带的 player 里；角色休眠离线期间发生的一样照记。
+         */
+        PLAYER_JOINED,
+        /** 服务器上有其他玩家退服：是谁在附带的 player 里；角色休眠离线期间发生的一样照记。 */
+        PLAYER_LEFT
     }
 
     /** 不附自身摘要的事件：开始、提问、暂停、生存需求这些都是这一种。 */

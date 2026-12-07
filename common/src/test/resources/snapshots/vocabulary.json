@@ -199,7 +199,9 @@
     "items_tossed",
     "session_started",
     "session_handover",
-    "world_memory_changed"
+    "world_memory_changed",
+    "player_joined",
+    "player_left"
   ],
   "chat_kinds": [
     "player",

@@ -68,7 +68,7 @@ class ServerBotRosterTest {
         GameProfile profile = new GameProfile(uuid, "RealPlayer");
 
         seat.realPlayersOnline.add(uuid);
-        roster.onRealPlayerJoined(uuid);
+        roster.onRealPlayerJoined(uuid, "RealPlayer");
         assertEquals(ServerBotState.CLIENT_ONLINE, roster.stateOf(uuid));
 
         ServerBotRoster.WakeResult blocked = roster.wake(profile);
@@ -78,7 +78,7 @@ class ServerBotRosterTest {
 
         // 真人退服后恢复 OFFLINE，此时可再次唤醒服务端角色。
         seat.realPlayersOnline.remove(uuid);
-        roster.onPlayerRemoved(uuid, false);
+        roster.onPlayerRemoved(uuid, "RealPlayer", false);
         assertEquals(ServerBotState.OFFLINE, roster.stateOf(uuid));
 
         ServerBotRoster.WakeResult woken = roster.wake(profile);
@@ -106,7 +106,7 @@ class ServerBotRosterTest {
         timeline.clear();
 
         // 模拟 PlayerList.remove 内部触发的移除回调不应把正在交接的状态错写成 OFFLINE。
-        seat.onSaveAndRemove = id -> roster.onPlayerRemoved(id, true);
+        seat.onSaveAndRemove = id -> roster.onPlayerRemoved(id, null, true);
 
         assertTrue(roster.handoverToRealPlayer(uuid));
         assertEquals(ServerBotState.HANDING_OVER, roster.stateOf(uuid));
@@ -118,11 +118,11 @@ class ServerBotRosterTest {
 
         // 真人完成 placeNewPlayer 入服后切入 CLIENT_ONLINE，再退服回到 OFFLINE。
         seat.realPlayersOnline.add(uuid);
-        roster.onRealPlayerJoined(uuid);
+        roster.onRealPlayerJoined(uuid, "RealPlayer");
         assertEquals(ServerBotState.CLIENT_ONLINE, roster.stateOf(uuid));
 
         seat.realPlayersOnline.remove(uuid);
-        roster.onPlayerRemoved(uuid, false);
+        roster.onPlayerRemoved(uuid, "RealPlayer", false);
         assertEquals(ServerBotState.OFFLINE, roster.stateOf(uuid));
     }
 
@@ -194,6 +194,29 @@ class ServerBotRosterTest {
         assertTrue(result.slept());
         assertEquals(ServerBotState.OFFLINE, roster.stateOf(uuid));
         assertTrue(hooks.isEmpty());
+    }
+
+    @Test
+    void presenceHooksFireForRealPlayerJoinAndLeaveOnly() {
+        FakeWorldSeat seat = new FakeWorldSeat();
+        ServerBotRoster roster = new ServerBotRoster(seat, System::nanoTime, 5_000L);
+        UUID uuid = UUID.randomUUID();
+        List<String> presence = new ArrayList<>();
+        roster.addPresenceHook((id, name, joined) -> presence.add(name + ":" + joined));
+
+        // 真人入服与退服各通知一次；同一玩家重复的移除通知（例如 Mixin 与加载器事件都到）不重复发。
+        roster.onRealPlayerJoined(uuid, "Alex");
+        assertEquals(List.of("Alex:true"), presence);
+
+        assertTrue(roster.onPlayerRemoved(uuid, "Alex", false));
+        assertFalse(roster.onPlayerRemoved(uuid, "Alex", false));
+        assertEquals(List.of("Alex:true", "Alex:false"), presence);
+
+        // 服务端角色被移除（wasBot）状态照常收口，但不通知玩家上下线回调。
+        UUID botUuid = UUID.randomUUID();
+        roster.wake(new GameProfile(botUuid, "BotBob"));
+        assertTrue(roster.onPlayerRemoved(botUuid, null, true));
+        assertEquals(List.of("Alex:true", "Alex:false"), presence);
     }
 
     private static final class FakeWorldSeat implements ServerBotRoster.WorldSeat {

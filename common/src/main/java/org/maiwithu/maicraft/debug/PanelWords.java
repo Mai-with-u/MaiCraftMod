@@ -108,6 +108,8 @@ final class PanelWords {
             case SESSION_STARTED -> "会话上线";
             case SESSION_HANDOVER -> "会话交接";
             case WORLD_MEMORY_CHANGED -> "世界记忆更新";
+            case PLAYER_JOINED -> "玩家进服";
+            case PLAYER_LEFT -> "玩家退服";
         };
     }
 

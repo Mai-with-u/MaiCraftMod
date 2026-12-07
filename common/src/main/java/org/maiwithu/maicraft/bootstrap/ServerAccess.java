@@ -40,5 +40,9 @@ interface ServerAccess {
 
     void removeHandoverHook(ServerBotRoster.HandoverHook hook);
 
+    void addPresenceHook(ServerBotRoster.PresenceHook hook);
+
+    void removePresenceHook(ServerBotRoster.PresenceHook hook);
+
     void saveConfig(ServerBotConfig updatedConfig) throws IOException;
 }

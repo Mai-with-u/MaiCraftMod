@@ -122,6 +122,8 @@ final class Timeline {
             case SESSION_STARTED -> PanelColor.DOING;
             case SESSION_HANDOVER -> PanelColor.WAITING;
             case WORLD_MEMORY_CHANGED -> PanelColor.MINOR;
+            // 其他玩家进服退服只是环境变化，主播顺带看一眼
+            case PLAYER_JOINED, PLAYER_LEFT -> PanelColor.MINOR;
             case FINISHED -> event.status() == null ? PanelColor.MINOR : switch (event.status()) {
                 case DONE -> PanelColor.GOOD;
                 case PARTIAL -> PanelColor.WAITING;
