@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.bootstrap;
 import java.util.Objects;
 import java.util.OptionalLong;
 
+import com.google.gson.JsonObject;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.kernel.event.ChatEvent;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
@@ -86,7 +87,10 @@ final class ServerBotJournalSync {
                 lastChatStream = page.streamId();
                 lastChatCursor = page.cursor();
                 for (ChatEvent event : page.events()) {
-                    chatJournal.append(EventsTool.chatEvent(event));
+                    JsonObject payload = EventsTool.chatEvent(event);
+                    // 对外游标以持久化流自己的序号为准，落库前去掉内存流的那一份，读回时再补。
+                    payload.remove("cursor");
+                    chatJournal.append(payload);
                 }
                 if (!page.hasMore()) return;
             }

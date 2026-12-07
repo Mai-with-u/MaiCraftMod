@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.build.BuildModule;
 import org.maiwithu.maicraft.ability.chat.ChatAbility;
 import org.maiwithu.maicraft.ability.chat.LiveListeners;
@@ -124,6 +125,7 @@ import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
+import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -408,6 +410,7 @@ final class ServerBotWorkWiring {
             Scene scene, WorldMemory memory, BuildingArchives buildingArchives, FacilityKinds kinds,
             Protection protection, ReservedItems reserved, ModFeatures.WorldAbilities worldAbilities,
             GoalRunTable goals, GameThread gameThread, TaskEventLog taskEvents, ChatEventLog chatEvents,
+            @Nullable StoredEventJournal selfJournal, @Nullable StoredEventJournal chatJournal,
             SaveIdentity saveIdentity, String serverVersion,
             Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath) {
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
@@ -429,7 +432,8 @@ final class ServerBotWorkWiring {
                 localizedNames);
         ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, LooksAfterReading.NONE, localizedNames);
         GoalTool goal = new GoalTool(goals, gameThread);
-        EventsTool events = new EventsTool(taskEvents, chatEvents, goals, gameThread, () -> saveIdentity);
+        EventsTool events = new EventsTool(taskEvents, chatEvents, selfJournal, chatJournal, goals, gameThread,
+                () -> saveIdentity);
         return new ToolDispatcher(List.of(observe, lookup, execute, goal, events));
     }
 

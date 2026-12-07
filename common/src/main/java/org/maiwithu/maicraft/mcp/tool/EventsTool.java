@@ -4,12 +4,14 @@ package org.maiwithu.maicraft.mcp.tool;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.game.MentionedEntity;
 import org.maiwithu.maicraft.game.ReceivedChat;
 import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.kernel.event.ChatEvent;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
+import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.goal.GoalRun;
@@ -22,6 +24,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -43,18 +46,37 @@ public final class EventsTool implements McpTool {
     static final int PAGE_SIZE = 20;
     private static final String SELF = "self";
     private static final String CHAT = "chat";
+    private static final Predicate<JsonObject> PAYLOAD_MATCHES_ALL = payload -> true;
 
     private final TaskEventLog log;
     private final ChatEventLog chat;
+    /** 服务端模式的持久化事件日志：角色身上的事件与聊天各一份，按游标续读跨重启不失效；客户端模式为 null。 */
+    private final @Nullable StoredEventJournal selfJournal;
+    private final @Nullable StoredEventJournal chatJournal;
     private final GoalRunTable table;
     private final GameThread gameThread;
     private final Supplier<SaveIdentity> world;
 
-    /** @param world 角色眼下在哪个世界；不在世界里、握手还没认出世界时给 null */
+    /** 客户端模式：只读内存事件流。 */
     public EventsTool(TaskEventLog log, ChatEventLog chat, GoalRunTable table, GameThread gameThread,
+                      Supplier<SaveIdentity> world) {
+        this(log, chat, null, null, table, gameThread, world);
+    }
+
+    /**
+     * 服务端模式：读写事件优先走持久化事件日志，角色休眠或服务端重启后宿主拿着旧流编号与游标照常续读。
+     *
+     * @param selfJournal 角色身上事件的持久化日志；初始化失败降级时为 null，退回内存事件流
+     * @param chatJournal 聊天事件的持久化日志；同上
+     * @param world       角色眼下在哪个世界；不在世界里、握手还没认出世界时给 null
+     */
+    public EventsTool(TaskEventLog log, ChatEventLog chat, @Nullable StoredEventJournal selfJournal,
+                      @Nullable StoredEventJournal chatJournal, GoalRunTable table, GameThread gameThread,
                       Supplier<SaveIdentity> world) {
         this.log = Objects.requireNonNull(log, "log");
         this.chat = Objects.requireNonNull(chat, "chat");
+        this.selfJournal = selfJournal;
+        this.chatJournal = chatJournal;
         this.table = Objects.requireNonNull(table, "table");
         this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.world = Objects.requireNonNull(world, "world");
@@ -88,8 +110,21 @@ public final class EventsTool implements McpTool {
         try {
             if (readsChat) {
                 // 聊天单独一条流：读法和角色身上的事件一样，没有目标可附。
+                if (chatJournal != null) {
+                    CursorLog.Page<StoredEventJournal.Entry> page = chatJournal.read(streamId, cursor, PAGE_SIZE, wait);
+                    return ToolReply.ok(withWorld(page(page, EventsTool::journalEvent)), notes, next(page, CHAT, null));
+                }
                 CursorLog.Page<ChatEvent> page = chat.read(streamId, cursor, PAGE_SIZE, wait);
                 return ToolReply.ok(withWorld(page(page, EventsTool::chatEvent)), notes, next(page, CHAT, null));
+            }
+            if (selfJournal != null) {
+                CursorLog.Page<StoredEventJournal.Entry> page = selfJournal.read(streamId, cursor,
+                        goalId == null ? PAYLOAD_MATCHES_ALL : goalFilter(goalId), PAGE_SIZE, wait);
+                JsonObject data = withWorld(page(page, EventsTool::journalEvent));
+                if (goalId != null) {
+                    attachGoal(data, goalId, notes);
+                }
+                return ToolReply.ok(data, notes, next(page, null, goalId));
             }
             CursorLog.Page<TaskEvent> page = log.read(streamId, cursor, goalId == null ? OptionalLong.empty() : OptionalLong.of(goalId), PAGE_SIZE, wait);
             JsonObject data = withWorld(page(page, ResultJson::event));
@@ -107,6 +142,18 @@ public final class EventsTool implements McpTool {
     private JsonObject withWorld(JsonObject data) {
         data.add("world", WorldIdentityView.of(world.get()));
         return data;
+    }
+
+    // 持久化日志按 goal_id 挑事件：事件上带 goal_id 才有目标，不带的不属于任何目标。
+    private static Predicate<JsonObject> goalFilter(long goalId) {
+        return payload -> payload.has("goal_id") && payload.get("goal_id").getAsLong() == goalId;
+    }
+
+    // 一条持久化事件落库时的样子就是对外 events 的样子，补上这条记录在持久化流里的游标即可。
+    private static JsonObject journalEvent(StoredEventJournal.Entry entry) {
+        JsonObject json = entry.payload().deepCopy();
+        json.addProperty("cursor", entry.cursor());
+        return json;
     }
 
     private static <E> JsonObject page(CursorLog.Page<E> page, Function<E, JsonObject> json) {

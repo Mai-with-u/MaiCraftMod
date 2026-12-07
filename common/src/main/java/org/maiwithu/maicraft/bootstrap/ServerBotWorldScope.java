@@ -199,6 +199,10 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final GameThread gameThread;
     private final ToolDispatcher dispatcher;
     private final ServerBotJournalSync journalSync;
+    /** 角色身上事件的持久化日志：events(topic=self) 续读走它；打开失败降级时为 null。 */
+    private final @Nullable StoredEventJournal selfJournal;
+    /** 聊天事件的持久化日志：与任务事件分主题落盘，events(topic=chat) 续读也走它；打开失败降级时为 null。 */
+    private final @Nullable StoredEventJournal chatJournal;
     private final ServerBotRoster.SleepHook sleepHook;
     private final ServerBotRoster.HandoverHook handoverHook;
 
@@ -289,9 +293,12 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.publishingGoalRuns = buildGoalRunStore(store, worldKey, now);
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
         this.gameThread = new ServerBotGameThread();
-        this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, openChatJournalSafely(store, worldKey, clock));
+        this.selfJournal = selfJournal;
+        this.chatJournal = openChatJournalSafely(store, worldKey, clock);
+        this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
         this.dispatcher = ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
-                kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents, saveIdentity,
+                kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
+                selfJournal, chatJournal, saveIdentity,
                 server.getServerVersion(), this::selfIdentity, this::afterDeath);
         this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
         this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
@@ -561,6 +568,8 @@ final class ServerBotWorldScope implements AutoCloseable {
         journalSync.syncNow();
         taskEvents.wakeReaders();
         chatEvents.wakeReaders();
+        if (selfJournal != null) selfJournal.wakeReaders();
+        if (chatJournal != null) chatJournal.wakeReaders();
     }
 
     private void reconcileAuthoritySafely() {
