@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.mcp.transport.ProtectedRoute;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotServices;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotConfig;
 import org.maiwithu.maicraft.server.control.ServerControlRoutes;
 import org.slf4j.Logger;
@@ -52,16 +53,22 @@ public final class ServerBotRuntime implements AutoCloseable {
     private final ServerBotRoster roster;
     private final ServerBotHost host;
     private final @Nullable ServerBotWorldScope worldScope;
-    private final @Nullable EmbeddedMcpService httpService;
+    private final Clock clock;
+    private final Function<ServerBotHost, ToolDispatcher> toolFactory;
+    // 搬端口要停旧起新，运行期替换；配置未启用或启动失败时为 null。
+    private @Nullable EmbeddedMcpService httpService;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private ServerBotRuntime(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-                             @Nullable ServerBotWorldScope worldScope, @Nullable EmbeddedMcpService httpService) {
+                             @Nullable ServerBotWorldScope worldScope, @Nullable EmbeddedMcpService httpService,
+                             Clock clock, Function<ServerBotHost, ToolDispatcher> toolFactory) {
         this.server = server;
         this.roster = roster;
         this.host = host;
         this.worldScope = worldScope;
         this.httpService = httpService;
+        this.clock = clock;
+        this.toolFactory = toolFactory;
     }
 
     /** 为指定服务端创建完整运行现场（启动时创建服务端世界作用域并登记首批 11 项能力五工具）。 */
@@ -105,10 +112,11 @@ public final class ServerBotRuntime implements AutoCloseable {
         if (scope != null) {
             relay.attach(scope.dispatcher());
         }
+        Function<ServerBotHost, ToolDispatcher> toolFactory = ignored -> relay.dispatcher();
         EmbeddedMcpService httpService = config.enabled()
-                ? startHttpServiceSafely(config, host, clock, ignored -> relay.dispatcher())
+                ? startHttpServiceSafely(config, host, clock, toolFactory)
                 : null;
-        return new ServerBotRuntime(server, roster, host, scope, httpService);
+        return attachAndBuild(server, roster, host, scope, httpService, clock, toolFactory);
     }
 
     /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现。 */
@@ -130,7 +138,16 @@ public final class ServerBotRuntime implements AutoCloseable {
         EmbeddedMcpService httpService = config.enabled()
                 ? startHttpServiceSafely(config, host, clock, toolFactory)
                 : null;
-        return new ServerBotRuntime(server, roster, host, null, httpService);
+        return attachAndBuild(server, roster, host, null, httpService, clock, toolFactory);
+    }
+
+    /** 组装运行现场并把 HTTP 搬移能力登记到宿主，让 /mai bot port 能触达切换而宿主不持有 HTTP 服务。 */
+    private static ServerBotRuntime attachAndBuild(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
+            @Nullable ServerBotWorldScope scope, @Nullable EmbeddedMcpService httpService, Clock clock,
+            Function<ServerBotHost, ToolDispatcher> toolFactory) {
+        ServerBotRuntime runtime = new ServerBotRuntime(server, roster, host, scope, httpService, clock, toolFactory);
+        host.attachHttpServiceSwitch(runtime::switchHttpService);
+        return runtime;
     }
 
     /** 每服务端刻结束调用：推进角色物理步、服务端世界作用域任务与事件同步，并每 20 刻巡检安全策略自动休眠。 */
@@ -174,6 +191,57 @@ public final class ServerBotRuntime implements AutoCloseable {
     /** 内嵌 HTTP 服务实际监听的端口号（未启动时返回 -1）。 */
     public int listeningSocketNumber() {
         return httpService == null ? -1 : httpService.port();
+    }
+
+    /**
+     * 把内嵌 HTTP 服务搬到新端口：停旧（断开全部 MCP 会话与在途请求）→ 按请求端口起新。服务端不做被占让行，
+     * 服主指定的端口被占就失败并回退原端口；请求端口非法时在动现服务之前就拒绝。命令线程就是服务端主线程，
+     * 直接调用，不再切线程。宿主连接、读数与工具分发器原样复用，只有监听端口变了。
+     */
+    public ListeningSocketSwitchResult switchHttpService(int socketNumber) {
+        int previous = httpService != null && httpService.isRunning() ? httpService.port() : -1;
+        if (socketNumber < 0 || socketNumber > 65_535) {
+            return ListeningSocketSwitchResult.rejected(socketNumber, previous, "端口要在 0 到 65535 之间");
+        }
+        if (socketNumber == previous) {
+            return ListeningSocketSwitchResult.unchanged(socketNumber, previous);
+        }
+        closeHttpSafely();
+        httpService = null;
+        try {
+            httpService = startHttpService(currentConfig(), socketNumber, host, clock, toolFactory);
+            LOG.info("服务端角色 HTTP 服务已搬到 {}:{}（原端口 {}）",
+                    currentConfig().bindHost(), httpService.port(), previous);
+            return ListeningSocketSwitchResult.moved(socketNumber, previous, httpService.port());
+        } catch (IOException | RuntimeException failure) {
+            String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            LOG.error("服务端角色 HTTP 服务搬到端口 {} 失败（原端口 {}）", socketNumber, previous, failure);
+            return restorePreviousSocket(socketNumber, previous, reason);
+        }
+    }
+
+    /** 搬移失败后的回退：原来有监听就试着恢复它；恢复也失败就如实交出无监听的现场。 */
+    private ListeningSocketSwitchResult restorePreviousSocket(int requested, int previous, String reason) {
+        if (previous < 0) {
+            return ListeningSocketSwitchResult.failed(requested, previous, -1, reason);
+        }
+        try {
+            httpService = startHttpService(currentConfig(), previous, host, clock, toolFactory);
+            LOG.info("服务端角色 HTTP 服务已恢复监听原端口 {}", previous);
+            return ListeningSocketSwitchResult.failed(requested, previous, previous, reason);
+        } catch (IOException | RuntimeException restoreFailure) {
+            LOG.error("恢复原端口 {} 也失败，当前无监听", previous, restoreFailure);
+            httpService = null;
+            String restoreReason = restoreFailure.getMessage() == null
+                    ? restoreFailure.getClass().getSimpleName() : restoreFailure.getMessage();
+            return ListeningSocketSwitchResult.failed(requested, previous, -1,
+                    reason + "；恢复原端口也失败（" + restoreReason + "）");
+        }
+    }
+
+    /** 搬移读的是宿主持有的运行态配置：bindHost 与 bearerToken 可能已被运行期改动过。 */
+    private ServerBotConfig currentConfig() {
+        return host.config();
     }
 
     /**
@@ -299,20 +367,32 @@ public final class ServerBotRuntime implements AutoCloseable {
         };
     }
 
+    // 开服阶段容错起服务：失败只报错跳过，不拖崩正常启动；运行期搬移走 switchHttpService 的回退路径。
     private static @Nullable EmbeddedMcpService startHttpServiceSafely(
             ServerBotConfig config, ServerBotHost host, Clock clock,
             Function<ServerBotHost, ToolDispatcher> toolFactory) {
-        EmbeddedMcpService service = null;
         try {
-            McpConfig mcpConfig = new McpConfig(
-                    config.bindHost(),
-                    config.socketNumber(),
-                    config.bearerToken(),
-                    McpConfig.DEFAULT_MAX_REQUEST_BYTES,
-                    DEFAULT_HTTP_TIMEOUT);
-            ToolDispatcher tools = Objects.requireNonNull(toolFactory.apply(host), "tools");
-            service = new EmbeddedMcpService(mcpConfig, tools);
-            ServerControlRoutes routes = new ServerControlRoutes(host, clock);
+            EmbeddedMcpService service = startHttpService(config, config.socketNumber(), host, clock, toolFactory);
+            LOG.info("服务端角色 HTTP 服务已启动（{}:{}，已挂载 /mcp 与 /control/*）",
+                    config.bindHost(), service.port());
+            return service;
+        } catch (IOException | RuntimeException failure) {
+            LOG.error("启动服务端角色 HTTP 服务失败（{}:{}），跳过启动 HTTP 服务",
+                    config.bindHost(), config.socketNumber(), failure);
+            return null;
+        }
+    }
+
+    /** 按给定端口新建 HTTP 现场（含 /control/* 受保护路由）；绑不上或启动失败关掉半成品并原样抛出。 */
+    private static EmbeddedMcpService startHttpService(
+            ServerBotConfig config, int socketNumber, ServerBotHost host, Clock clock,
+            Function<ServerBotHost, ToolDispatcher> toolFactory) throws IOException {
+        McpConfig mcpConfig = new McpConfig(config.bindHost(), socketNumber, config.bearerToken(),
+                McpConfig.DEFAULT_MAX_REQUEST_BYTES, DEFAULT_HTTP_TIMEOUT);
+        ToolDispatcher tools = Objects.requireNonNull(toolFactory.apply(host), "tools");
+        EmbeddedMcpService service = new EmbeddedMcpService(mcpConfig, tools);
+        ServerControlRoutes routes = new ServerControlRoutes(host, clock);
+        try {
             // 启动前在同端口挂载 /control/* 受保护前缀，与 /mcp 复用停服检查、来源检查与 Bearer 口令鉴权。
             service.registerProtectedRoute(ServerControlRoutes.PREFIX, request -> {
                 ServerControlRoutes.Reply reply = routes.dispatch(
@@ -322,20 +402,14 @@ public final class ServerBotRuntime implements AutoCloseable {
                         : ProtectedRoute.Response.json(reply.statusCode(), reply.json());
             });
             service.start();
-            LOG.info("服务端角色 HTTP 服务已启动（{}:{}，已挂载 /mcp 与 /control/*）",
-                    config.bindHost(), service.port());
             return service;
         } catch (IOException | RuntimeException failure) {
-            LOG.error("启动服务端角色 HTTP 服务失败（{}:{}），跳过启动 HTTP 服务",
-                    config.bindHost(), config.socketNumber(), failure);
-            if (service != null) {
-                try {
-                    service.close();
-                } catch (RuntimeException suppressed) {
-                    LOG.warn("清理启动失败的服务端 HTTP 服务时出错", suppressed);
-                }
+            try {
+                service.close();
+            } catch (RuntimeException suppressed) {
+                LOG.warn("清理启动失败的 HTTP 服务时出错", suppressed);
             }
-            return null;
+            throw failure;
         }
     }
 }

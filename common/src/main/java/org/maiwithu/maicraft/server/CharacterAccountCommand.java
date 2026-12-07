@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.server;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.OnlineState;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.SessionSummary;
@@ -40,6 +42,7 @@ import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeStatus;
  * /mai bot status          查看服务端角色在线态与状态
  * /mai bot wake [原因]     唤醒服务端角色上线
  * /mai bot sleep [force]   让服务端角色休眠下线
+ * /mai bot port &lt;端口&gt; [save]  把 HTTP 监听搬到新端口；带 save 才写回配置
  * </pre>
  *
  * <p>要 3 级权限，和原版 /whitelist 一样。改完当场写回服务端配置；这个玩家在线就当场生效：
@@ -97,7 +100,14 @@ public final class CharacterAccountCommand {
                                 .then(Commands.literal("graceful")
                                         .executes(context -> botSleep(context.getSource(), botControl, SleepMode.GRACEFUL)))
                                 .then(Commands.literal("force")
-                                        .executes(context -> botSleep(context.getSource(), botControl, SleepMode.FORCE)))))
+                                        .executes(context -> botSleep(context.getSource(), botControl, SleepMode.FORCE))))
+                        .then(Commands.literal("port")
+                                .then(Commands.argument("port", IntegerArgumentType.integer(0, 65_535))
+                                        .executes(context -> botSwitchListeningSocket(context.getSource(), botControl,
+                                                IntegerArgumentType.getInteger(context, "port"), false))
+                                        .then(Commands.literal("save")
+                                                .executes(context -> botSwitchListeningSocket(context.getSource(), botControl,
+                                                        IntegerArgumentType.getInteger(context, "port"), true))))))
                 .then(Commands.argument("player", StringArgumentType.word())
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                 context.getSource().getServer().getPlayerNames(), builder))
@@ -245,6 +255,36 @@ public final class CharacterAccountCommand {
         source.sendFailure(Component.literal(
                 "服务端角色未启用；请在 config/maicraft-server.json 中设置 serverBot.enabled 为 true 后启用"));
         return false;
+    }
+
+    // 服主手动搬移监听端口：停旧起新，旧连接当场断开；默认只动本次运行，带 save 才写回配置。
+    private static int botSwitchListeningSocket(CommandSourceStack source, ServerBotControlHost botControl,
+                               int socketNumber, boolean persist) {
+        if (!requireEnabledBot(source, botControl)) return 0;
+        ListeningSocketSwitchResult result = botControl.switchListeningSocket(socketNumber, persist);
+        if (result.failure() != null) {
+            StringBuilder text = new StringBuilder(
+                    "搬到端口 " + result.requestedSocketNumber() + " 失败（" + result.failure() + "）");
+            if (result.listeningSocketNumber() >= 0) {
+                text.append("；已恢复监听原端口 ").append(result.listeningSocketNumber());
+            } else if (result.previousSocketNumber() >= 0) {
+                text.append("，当前无监听；可用 /mai bot port ")
+                        .append(result.previousSocketNumber()).append(" 尝试恢复");
+            }
+            source.sendFailure(Component.literal(text.toString()));
+            if (result.persistFailure() != null) source.sendFailure(Component.literal(result.persistFailure()));
+            return 0;
+        }
+        StringBuilder text = new StringBuilder(
+                result.previousSocketNumber() == result.listeningSocketNumber()
+                        ? "HTTP 服务已在端口 " + result.listeningSocketNumber() + " 监听，未搬移"
+                        : "服务端角色 HTTP 服务已搬到端口 " + result.listeningSocketNumber()
+                                + "（/mcp 与 /control/* 同端口）；旧连接已断开，宿主请改连新端口重新初始化");
+        if (result.persisted()) text.append("。配置已写回 config/maicraft-server.json");
+        String finalMessage = text.toString();
+        source.sendSuccess(() -> Component.literal(finalMessage), true);
+        if (result.persistFailure() != null) source.sendFailure(Component.literal(result.persistFailure()));
+        return 1;
     }
 
     private static String describeOnlineState(OnlineState state) {

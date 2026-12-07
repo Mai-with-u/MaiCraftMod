@@ -114,6 +114,20 @@ public record ServerBotConfig(
                 nextGuardrail);
     }
 
+    /** 返回更换监听端口后的新配置副本；端口越界由紧凑构造器拒绝。 */
+    public ServerBotConfig withSocketNumber(int nextSocketNumber) {
+        return new ServerBotConfig(
+                enabled,
+                bindHost,
+                nextSocketNumber,
+                bearerToken,
+                characterName,
+                characterUuid,
+                botViewDistance,
+                defaultIdleTimeoutSeconds,
+                guardrail);
+    }
+
     /** 判断给定监听地址是否属于本机回环地址。 */
     public static boolean isLoopbackHost(String host) {
         if (host == null || host.isBlank()) return false;

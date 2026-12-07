@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * 服务端角色控制宿主的最小接口：供 {@code /control/*} 管理端点与 {@code /mai bot} 服主命令调用，
- * 查询权威在线态、唤醒或休眠服务端角色，以及读取与更新安全运行策略。
+ * 查询权威在线态、唤醒或休眠服务端角色、读取与更新安全运行策略，以及搬移内嵌 HTTP 服务的监听端口。
  *
  * <p>底层服务端角色实现与在线态互斥逻辑在接入层实现本接口，本包内不直接绑定具体的玩家实体或加载器细节。
  */
@@ -31,6 +31,9 @@ public interface ServerBotControlHost {
 
     /** 更新并持久化安全运行策略，返回生效后的策略。 */
     ServerBotGuardrail updateGuardrail(ServerBotGuardrail guardrail);
+
+    /** 把内嵌 HTTP 服务搬到新监听端口；persist 为 true 时把最终实际监听的端口写回配置文件。 */
+    ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist);
 
     /** 服务端全局唯一的角色在线态。 */
     enum OnlineState {

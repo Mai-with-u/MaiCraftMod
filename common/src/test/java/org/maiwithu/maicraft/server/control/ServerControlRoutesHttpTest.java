@@ -278,5 +278,9 @@ class ServerControlRoutesHttpTest {
             guardrail = next;
             return guardrail;
         }
+
+        @Override public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+            throw new UnsupportedOperationException("管理端点测试用不到端口搬移");
+        }
     }
 }

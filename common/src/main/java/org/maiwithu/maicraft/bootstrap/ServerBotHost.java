@@ -33,6 +33,8 @@ import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotState;
+import org.maiwithu.maicraft.server.control.HttpServiceSwitch;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotConfig;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
 import org.maiwithu.maicraft.server.control.ServerBotGuardrail;
@@ -68,6 +70,7 @@ public final class ServerBotHost implements ServerBotControlHost {
     private volatile @Nullable ServerBotPacketListener.FeedbackSink feedbackListener;
     private volatile @Nullable Consumer<TaskEvent> sessionEventListener;
     private volatile @Nullable UUID resolvedConfiguredUuid;
+    private volatile @Nullable HttpServiceSwitch httpServiceSwitch;
     // 主线程更新会话引用、HTTP/MCP 虚拟线程经 recordActivity() 并发读取，需 volatile 保证安全发布与可见性。
     private volatile @Nullable ActiveSession activeSession;
 
@@ -151,6 +154,38 @@ public final class ServerBotHost implements ServerBotControlHost {
     public ServerBotGuardrail updateGuardrail(ServerBotGuardrail next) {
         Objects.requireNonNull(next, "guardrail");
         return runOnServerThread(() -> updateGuardrailOnServerThread(next));
+    }
+
+    @Override
+    public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+        return runOnServerThread(() -> switchListeningSocketOnServerThread(socketNumber, persist));
+    }
+
+    /** 登记服务端 HTTP 服务的搬移能力；由运行现场构建完成后调用，宿主自己不持有 HTTP 服务。 */
+    void attachHttpServiceSwitch(HttpServiceSwitch serviceSwitch) {
+        this.httpServiceSwitch = serviceSwitch;
+    }
+
+    // 命令线程就是服务端主线程，切换动作直接执行；若未来从管理端点调进来，runOnServerThread 会切回主线程。
+    private ListeningSocketSwitchResult switchListeningSocketOnServerThread(int socketNumber, boolean persist) {
+        HttpServiceSwitch serviceSwitch = this.httpServiceSwitch;
+        if (serviceSwitch == null) {
+            return ListeningSocketSwitchResult.failed(socketNumber, -1, -1, "服务端角色 HTTP 服务没有就绪");
+        }
+        ListeningSocketSwitchResult result = serviceSwitch.switchTo(socketNumber);
+        // 没搬成功的现场不写配置：端口还是原来的，写了反而把运行态和文件改岔。
+        if (!persist || result.failure() != null || result.listeningSocketNumber() < 0) {
+            return result;
+        }
+        // 持久化照安全策略的三步：副本 → 保存 → 替换运行态配置；写不回不挡切换，如实回报。
+        ServerBotConfig updated = config.withSocketNumber(result.listeningSocketNumber());
+        try {
+            access.saveConfig(updated);
+        } catch (IOException failure) {
+            return result.withPersistFailure("端口搬了，但写不回 config/maicraft-server.json，重启服务器后会丢；看服务器日志");
+        }
+        this.config = updated;
+        return result.withPersisted();
     }
 
     /** 刷新当前在线服务端角色的最近活动时间；供后续 MCP 工具调用时重置空闲自动休眠倒计时。 */

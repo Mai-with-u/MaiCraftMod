@@ -6,6 +6,8 @@ import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -91,6 +93,104 @@ public final class ServerBotControlGameChecks {
 
         Scenario scenario = new Scenario(helper, level, server, botUuid, tempConfigDir, runtime, dispatcher);
         scenario.start();
+    }
+
+    /**
+     * 端口搬移全链路实测：/mai bot port &lt;空闲端口&gt; save 后，监听真的搬过去、
+     * 新端口带口令的 /control/* 可达、配置写回 port 且 characterAccounts 保留。
+     */
+    public static void listeningSocketSwitchMovesServiceConfigAndKeepsAccounts(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID botUuid = UUID.randomUUID();
+        String worldId = UUID.randomUUID().toString().replace("-", "")
+                + UUID.randomUUID().toString().replace("-", "");
+        Path tempConfigDir;
+        try {
+            tempConfigDir = Files.createTempDirectory("maicraft-socket-switch-gametest-");
+            writeInitialConfig(tempConfigDir, botUuid);
+        } catch (IOException failure) {
+            helper.fail("创建临时服务端配置目录失败：" + failure.getMessage());
+            return;
+        }
+
+        ServerBotRuntime runtime = ServerBotRuntime.create(server, tempConfigDir, worldId);
+        if (!runtime.httpRunning() || runtime.listeningSocketNumber() <= 0) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("服务端角色 HTTP 服务未能使用端口 0 正常启动");
+            return;
+        }
+
+        // 探一个空闲端口：临时绑定拿到系统分配的端口就释放；测试 JVM 内竞争窗口极小，绑失败如实报失败。
+        int targetSocket;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            targetSocket = probe.getLocalPort();
+        } catch (IOException failure) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("探测空闲端口失败：" + failure.getMessage());
+            return;
+        }
+
+        CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+        CharacterAccountCommand.register(dispatcher, CharacterAccounts.read(tempConfigDir),
+                ignored -> { }, runtime.host());
+        List<String> feedback = new ArrayList<>();
+        CommandSourceStack source = new CommandSourceStack(new CommandSource() {
+            @Override public void sendSystemMessage(Component message) {
+                feedback.add(message.getString());
+            }
+
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        }, Vec3.ZERO, Vec2.ZERO, helper.getLevel(), 3, "gametest", Component.literal("gametest"), server, null);
+        int result;
+        try {
+            result = dispatcher.execute("mai bot port " + targetSocket + " save", source);
+        } catch (Exception failure) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("搬移命令执行异常：" + failure.getMessage());
+            return;
+        }
+        if (result != 1 || feedback.isEmpty() || !feedback.getFirst().contains(String.valueOf(targetSocket))) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("搬移命令没有如实回报新端口（返回 " + result + "）：" + feedback);
+            return;
+        }
+        if (runtime.listeningSocketNumber() != targetSocket) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("监听没有搬到目标端口 " + targetSocket + "，实际：" + runtime.listeningSocketNumber());
+            return;
+        }
+        try {
+            JsonObject written = JsonParser.parseString(Files.readString(
+                    tempConfigDir.resolve(ServerBotConfig.FILE_NAME), StandardCharsets.UTF_8)).getAsJsonObject();
+            int savedSocket = written.getAsJsonObject(ServerBotConfig.KEY).get("port").getAsInt();
+            if (savedSocket != targetSocket || written.getAsJsonArray("characterAccounts").size() != 1) {
+                cleanup(runtime, tempConfigDir, null, null, null);
+                helper.fail("配置写回不完整（port=" + savedSocket + "）：" + written);
+                return;
+            }
+        } catch (IOException failure) {
+            cleanup(runtime, tempConfigDir, null, null, null);
+            helper.fail("读取写回配置失败：" + failure.getMessage());
+            return;
+        }
+
+        // 异步在新端口带口令查一次 /control/status：真的可达才算搬移完成；不阻塞服务端主线程。
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + targetSocket + "/control/status"))
+                .header("Authorization", "Bearer " + TOKEN).GET().build();
+        HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .whenComplete((response, failure) -> server.execute(() -> {
+                    if (failure != null || response.statusCode() != 200) {
+                        cleanup(runtime, tempConfigDir, null, null, null);
+                        helper.fail("新端口 /control/status 不可达（"
+                                + (failure == null ? response.statusCode() : failure.getMessage()) + "）");
+                        return;
+                    }
+                    cleanup(runtime, tempConfigDir, null, null, null);
+                    helper.succeed();
+                }));
     }
 
     private static void writeInitialConfig(Path configDir, UUID botUuid) throws IOException {

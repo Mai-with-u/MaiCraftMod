@@ -41,6 +41,11 @@ public final class ServerBotGameTests {
         ServerBotControlGameChecks.controlHttpCommandScheduleAndHandoverEvents(helper);
     }
 
+    @GameTest(template = "empty9x7x9", timeoutTicks = 200)
+    public static void listeningSocketSwitchMovesServiceConfigAndKeepsAccounts(GameTestHelper helper) {
+        ServerBotControlGameChecks.listeningSocketSwitchMovesServiceConfigAndKeepsAccounts(helper);
+    }
+
     @GameTest(template = "empty9x7x9", timeoutTicks = 800)
     public static void serverBotMvpElevenAbilitiesAndOnlineStateGate(GameTestHelper helper) {
         ServerBotMvpGameChecks.serverBotMvpElevenAbilitiesAndOnlineStateGate(helper);

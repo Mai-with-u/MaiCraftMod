@@ -55,6 +55,7 @@ import org.maiwithu.maicraft.mcp.transport.ProtectedRoute;
 import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotState;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotConfig;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.Coordinates;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.OnlineState;
@@ -267,6 +268,48 @@ class ServerBotHostTest {
         assertEquals("HostPlayer", saved.getAsJsonArray("characterAccounts").get(0).getAsString());
         assertTrue(saved.get("customKeep").getAsBoolean());
         assertEquals(next, ServerBotConfig.read(tempDir).guardrail());
+    }
+
+    @Test
+    void 端口切换按需写回配置并保留角色账号名单() throws IOException {
+        Path configFile = tempDir.resolve(ServerBotConfig.FILE_NAME);
+        Files.writeString(configFile, """
+                {
+                  "characterAccounts": ["HostPlayer"],
+                  "customKeep": true
+                }
+                """, StandardCharsets.UTF_8);
+
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
+        FakeServerAccess access = new FakeServerAccess(tempDir);
+        ServerBotHost host = new ServerBotHost(access, enabledConfig(ServerBotGuardrail.defaults()),
+                WORLD_KEY, null, clock);
+        // 搬移能力由运行现场登记；测试用受控替身模拟"搬到 8790 成功"。
+        host.attachHttpServiceSwitch(socketNumber -> ListeningSocketSwitchResult.moved(socketNumber, 8767, 8790));
+
+        ListeningSocketSwitchResult withoutPersist = host.switchListeningSocket(8790, false);
+        assertEquals(8790, withoutPersist.listeningSocketNumber());
+        assertFalse(withoutPersist.persisted());
+
+        ListeningSocketSwitchResult saved = host.switchListeningSocket(8790, true);
+        assertTrue(saved.persisted());
+        assertNull(saved.persistFailure());
+        JsonObject written = JsonParser.parseString(Files.readString(configFile, StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        assertEquals(8790, written.getAsJsonObject(ServerBotConfig.KEY).get("port").getAsInt());
+        assertEquals(1, written.getAsJsonArray("characterAccounts").size());
+        assertTrue(written.get("customKeep").getAsBoolean());
+        assertEquals(8790, ServerBotConfig.read(tempDir).socketNumber());
+        // 运行态配置同步换掉，之后读 config() 的地方（比如再次搬移时取 bindHost）拿到新值。
+        assertEquals(8790, host.config().socketNumber());
+
+        // 搬移失败的现场不写配置：端口还是原来的，写回会把文件改成没生效的值。
+        host.attachHttpServiceSwitch(socketNumber ->
+                ListeningSocketSwitchResult.failed(socketNumber, 8790, 8790, "端口被占"));
+        ListeningSocketSwitchResult refused = host.switchListeningSocket(9000, true);
+        assertNotNull(refused.failure());
+        assertFalse(refused.persisted());
+        assertEquals(8790, ServerBotConfig.read(tempDir).socketNumber());
     }
 
     @Test

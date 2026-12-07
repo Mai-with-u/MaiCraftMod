@@ -18,6 +18,7 @@ import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotServices;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
 import org.maiwithu.maicraft.server.control.ServerBotGuardrail;
 
@@ -179,6 +180,14 @@ final class ServerBotHosts {
                 throw new IllegalStateException("当前没有活动的服务端运行现场");
             }
             return target.updateGuardrail(guardrail);
+        }
+
+        @Override public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+            ServerBotControlHost target = resolveActiveHost();
+            if (target == null) {
+                return ListeningSocketSwitchResult.failed(socketNumber, -1, -1, "服务端角色未启用");
+            }
+            return target.switchListeningSocket(socketNumber, persist);
         }
     }
 }

@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.Coordinates;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.OnlineState;
@@ -71,7 +72,8 @@ class CharacterAccountCommandTest {
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         CharacterAccountCommand.register(dispatcher, new CharacterAccounts(List.of()), player -> { });
         for (String command : List.of("mai Character01", "mai remove Character01", "mai list",
-                "mai bot status", "mai bot wake", "mai bot wake 巡逻", "mai bot sleep", "mai bot sleep force")) {
+                "mai bot status", "mai bot wake", "mai bot wake 巡逻", "mai bot sleep", "mai bot sleep force",
+                "mai bot port 8790", "mai bot port 8790 save")) {
             assertTrue(parses(dispatcher, command, 3), command);
             assertFalse(parses(dispatcher, command, 2), "两级管理员不能执行：" + command);
             assertFalse(parses(dispatcher, command, 0), "普通玩家不能执行：" + command);
@@ -83,7 +85,7 @@ class CharacterAccountCommandTest {
     void 未启用服务端角色时执行机器人命令会如实提示() throws Exception {
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         CharacterAccountCommand.register(dispatcher, new CharacterAccounts(List.of()), player -> { });
-        for (String command : List.of("mai bot status", "mai bot wake", "mai bot sleep")) {
+        for (String command : List.of("mai bot status", "mai bot wake", "mai bot sleep", "mai bot port 8790")) {
             List<String> feedback = new ArrayList<>();
             int result = dispatcher.execute(command, source(3, feedback));
             assertEquals(0, result, command);
@@ -128,6 +130,10 @@ class CharacterAccountCommandTest {
                 guardrail = next;
                 return guardrail;
             }
+
+            @Override public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+                return ListeningSocketSwitchResult.unchanged(socketNumber, socketNumber);
+            }
         };
 
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
@@ -146,5 +152,48 @@ class CharacterAccountCommandTest {
         assertEquals(1, dispatcher.execute("mai bot sleep force", source(3, sleepFeedback)));
         assertEquals(List.of(SleepMode.FORCE), sleepModes);
         assertTrue(sleepFeedback.getFirst().contains("完成目标 1 个"));
+    }
+
+    @Test
+    void 端口搬移命令把现场如实报回并按需写回() throws Exception {
+        record SwitchCall(int socketNumber, boolean persist) {}
+        List<SwitchCall> calls = new ArrayList<>();
+        ServerBotControlHost host = new ServerBotControlHost() {
+            @Override public boolean isEnabled() { return true; }
+
+            @Override public StatusSnapshot status() { throw new UnsupportedOperationException(); }
+
+            @Override public WakeResult wake(WakeRequest request) { throw new UnsupportedOperationException(); }
+
+            @Override public SleepResult sleep(SleepRequest request) { throw new UnsupportedOperationException(); }
+
+            @Override public ServerBotGuardrail guardrail() { throw new UnsupportedOperationException(); }
+
+            @Override public ServerBotGuardrail updateGuardrail(ServerBotGuardrail next) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+                calls.add(new SwitchCall(socketNumber, persist));
+                // 第一次成功搬到 8790 并写回配置；第二次模拟新端口起不来、已回退原端口的现场。
+                return calls.size() == 1
+                        ? ListeningSocketSwitchResult.moved(8790, 8767, 8790).withPersisted()
+                        : ListeningSocketSwitchResult.failed(8791, 8790, 8790, "端口被占");
+            }
+        };
+
+        CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+        CharacterAccountCommand.register(dispatcher, new CharacterAccounts(List.of()), player -> { }, host);
+
+        List<String> movedFeedback = new ArrayList<>();
+        assertEquals(1, dispatcher.execute("mai bot port 8790 save", source(3, movedFeedback)));
+        assertEquals(List.of(new SwitchCall(8790, true)), calls);
+        assertTrue(movedFeedback.getFirst().contains("8790"), movedFeedback.getFirst());
+        assertTrue(movedFeedback.getFirst().contains("写回"), movedFeedback.getFirst());
+
+        List<String> failedFeedback = new ArrayList<>();
+        assertEquals(0, dispatcher.execute("mai bot port 8791", source(3, failedFeedback)));
+        assertTrue(failedFeedback.getFirst().contains("失败"), failedFeedback.getFirst());
+        assertTrue(failedFeedback.getFirst().contains("已恢复监听原端口 8790"), failedFeedback.getFirst());
     }
 }
