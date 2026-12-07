@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.kernel.task.Urgency;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.world.entity.Entity;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -184,5 +185,57 @@ class SelfDefenseNeedTest {
         SelfDefenseNeed need = new SelfDefenseNeed(
                 new FakeSenses(List.of(), List.of(), profile(20)), null, null);
         assertNull(need.urgency(TICK, null));
+    }
+
+    /** 给一只带编号与身份的僵尸：贴到危险半径边上（距离紧迫）但此刻够不着我。 */
+    private static CombatSenses.Threat zombieWith(int entityId, UUID uuid, double distance, boolean canHitMe) {
+        return new CombatSenses.Threat(entityId, uuid, "minecraft:zombie",
+                10, 64, 10, distance, ThreatAssessment.Kind.MELEE, false, true, true,
+                0.3, Math.max(0, distance - 0.3), canHitMe, 2.02, false);
+    }
+
+    @Test
+    void anIgnoredUnreachableFoeNoLongerInterruptsJustBecauseItIsNear() {
+        // 实机 12-06：够不到的僵尸贴在危险半径边上时，距离紧迫把屏蔽名单击穿，自卫刚收场下一刻又插进来，
+        // 主目标五分半被插了 24 次。现在距离近不再是破例，走不到、打不到我、没打过我的进冷静期。
+        UUID foe = UUID.randomUUID();
+        SelfDefenseNeed need = new SelfDefenseNeed(
+                new FakeSenses(List.of(zombieWith(1, foe, 3, false)), List.of(), profile(20)), null, null);
+        need.ignoreUnreachable(Set.of(1), 0);
+        assertNull(need.urgency(new Tick(10), null), "冷静期内的敌人贴在边上也不再插队");
+    }
+
+    @Test
+    void anIgnoredFoeThatCanHitMeStillInterrupts() {
+        // 安全网：敌人真走进够得着我的距离，立即破例自卫，不用等挨打。
+        UUID foe = UUID.randomUUID();
+        SelfDefenseNeed need = new SelfDefenseNeed(
+                new FakeSenses(List.of(zombieWith(1, foe, 3, true)), List.of(), profile(20)), null, null);
+        need.ignoreUnreachable(Set.of(1), 0);
+        assertEquals(Urgency.NOW, need.urgency(new Tick(10), null));
+    }
+
+    @Test
+    void anIgnoredFoeThatHasHitMeStillInterrupts() {
+        // 安全网：打过我的一次都不缓，冷静期不罩它。
+        UUID foe = UUID.randomUUID();
+        SelfDefenseNeed need = new SelfDefenseNeed(
+                new FakeSenses(List.of(zombieWith(1, foe, 12, false)),
+                        List.of(new CombatSenses.Attacker(foe, "minecraft:zombie", 0, "被攻击")), profile(20)),
+                null, null);
+        need.ignoreUnreachable(Set.of(1), 0);
+        assertEquals(Urgency.SOON, need.urgency(new Tick(10), null));
+    }
+
+    @Test
+    void anIgnoredArmedCreeperStillInterrupts() {
+        // 安全网：点着引信的苦力怕照旧立刻处理，不进冷静期。
+        UUID foe = UUID.randomUUID();
+        CombatSenses.Threat fused = new CombatSenses.Threat(1, foe, "minecraft:creeper",
+                10, 64, 10, 6, ThreatAssessment.Kind.EXPLOSIVE, true, true, false);
+        SelfDefenseNeed need = new SelfDefenseNeed(
+                new FakeSenses(List.of(fused), List.of(), profile(20)), null, null);
+        need.ignoreUnreachable(Set.of(1), 0);
+        assertEquals(Urgency.NOW, need.urgency(new Tick(10), null));
     }
 }

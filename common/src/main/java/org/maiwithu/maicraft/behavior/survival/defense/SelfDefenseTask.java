@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.kernel.interrupt.AnnouncesFinish;
 import org.maiwithu.maicraft.kernel.interrupt.DisplacedTask;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -93,6 +94,8 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     private String finishFacts;
     /** 被陌生玩家打了：不管主任务在哪做都一样，都停下等 LLM 决定还不还手。 */
     private boolean awaitsOrders;
+    /** 最近一刻的游戏刻号：卡住收场的善后钩子里没有上下文，用它给屏蔽名单记时刻。 */
+    private long lastTick;
     /** 这次打过角色的陌生玩家（实体编号）：不还手，收场时暂停主任务等 LLM 决定。 */
     private final Set<Integer> strangers = new LinkedHashSet<>();
     /** 这一场打掉了谁、拿什么打、挥中几下、射了几箭。 */
@@ -142,6 +145,7 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
+        lastTick = context.gameTick();
         return switch (phase) {
             case ENGAGE -> engage(context);
             case WATCH -> watch(context);
@@ -154,6 +158,14 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     private Next<Phase> go(Phase to, String why) {
         goingTo = to;
         return Next.go(to, why);
+    }
+
+    // 卡住或超时按失败收场前：多半是够不到（头顶、隔坑、寻路绕不过去），与走回打点收场同待遇，
+    // 把打不到的记进屏蔽名单；否则超时收场不落名单，同一只下一刻又把自卫插进来，主目标零进展。
+    @Override
+    protected Next<Phase> beforeGivingUp(Problem problem) {
+        need.ignoreUnreachable(battle.unreachable(), lastTick);
+        return null;
     }
 
     private Next<Phase> engage(TickContext context) {

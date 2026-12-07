@@ -38,14 +38,15 @@ import org.maiwithu.maicraft.kernel.task.Urgency;
  * 怪贴脸、苦力怕点着它自己会处理；只有血线破了本能说了算，自卫照插。
  *
  * <p>自卫没做成（比如追不上、打不出去）也不缓：每一下新挨的打都是新的处境，缓着就是站着挨打。
- * 隔着坑、隔着栅栏走不到又没打我的，上一次自卫记下后半分钟内不再为它插进来，它真动手或贴上来照样处理。
+ * 隔着坑、隔着栅栏走不到、此刻也打不到我、又没打过我的，上一次自卫记下后十分钟内不再为它插进来；
+ * 它真动手、打到我够得着的距离内、或点着引信，照样立刻处理，不等冷静期过完。
  */
 public final class SelfDefenseNeed implements SurvivalNeed {
 
     /** 贴脸边上再加这么多（格）就算马上要挨打：僵尸一步就跨过来了。 */
     static final double IMMINENT_MARGIN = 1.5;
-    /** 自卫走不到、又没打我的那只，这么久内不再为它插进来（刻）。 */
-    static final long IGNORE_UNREACHABLE_TICKS = 20L * 30;
+    /** 自卫走不到、又没打我的那只，这么久内不再为它插进来（刻，十分钟）。 */
+    static final long IGNORE_UNREACHABLE_TICKS = 20L * 600;
 
     private final CombatSenses senses;
     private final BattleMoves moves;
@@ -132,7 +133,11 @@ public final class SelfDefenseNeed implements SurvivalNeed {
         boolean imminent = false;
         for (CombatSenses.Threat threat : senses.threats(context, ThreatAssessment.VIGILANCE_RADIUS)) {
             if (!CombatSenses.threatening(threat, attackers) || trusted(threat)) continue;
-            if (!attackers.contains(threat.uuid()) && ignored(threat.entityId()) && !imminent(threat)) continue;
+            // 名单里的冷静期只罩"走不到、此刻也打不到我、没打过我的"：距离近不再破例，
+            // 否则够不到的敌人贴在危险半径边上时自卫刚收场就又插进来，主目标永远做不动。
+            // 打得到我（canHitMe）、打过我的（在 attackers 里）、点着引信的三种照旧破例，不等挨打。
+            if (!attackers.contains(threat.uuid()) && ignored(threat.entityId())
+                    && !threat.canHitMe() && !threat.armed()) continue;
             threatened = true;
             imminent |= imminent(threat);
         }
@@ -175,7 +180,7 @@ public final class SelfDefenseNeed implements SurvivalNeed {
         return until != null && until > now;
     }
 
-    /** 自卫收场时记下走不到的那些：半分钟内它们不打我就不再为它们插进来。 */
+    /** 自卫收场时记下走不到的那些：冷静期内它们不打我、也不贴上来就不再为它们插进来。 */
     void ignoreUnreachable(Set<Integer> entityIds, long tick) {
         ignoredUntil.values().removeIf(until -> until <= tick);
         for (int id : entityIds) ignoredUntil.put(id, tick + IGNORE_UNREACHABLE_TICKS);

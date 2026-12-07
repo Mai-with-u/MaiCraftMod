@@ -54,7 +54,7 @@ import org.maiwithu.maicraft.kernel.task.Urgency;
 
 /**
  * 自卫插曲：打完观察一阵再走回打点；撤离甩开追兵后也观察一阵、走回打点，走不回才让主任务停下；
- * 不追出打点 16 格去打没在打我的；回不去打点如实说停在哪；走不到又不打我的半分钟内不再为它插进来。
+ * 不追出打点 16 格去打没在打我的；回不去打点如实说停在哪；走不到又不打我的冷静期内不再为它插进来。
  */
 class SelfDefenseTaskTest {
 
@@ -569,7 +569,7 @@ class SelfDefenseTaskTest {
 
     @Test
     void unreachableFoeThatNeverHitMeIsIgnoredForAWhile() {
-        // 隔着坑冲我吼的僵尸：自卫走不到它，收场后半分钟内它不动手就不再为它插进来。
+        // 隔着坑冲我吼的僵尸：自卫走不到它，收场后冷静期内它不动手、不贴上来就不再为它插进来。
         Senses senses = new Senses();
         senses.threats.add(zombie(1, 10, 10));
         Moves moves = new Moves();
@@ -582,6 +582,26 @@ class SelfDefenseTaskTest {
         assertInstanceOf(TickResult.Finished.class, result);
         assertNull(need.urgency(new Tick(SelfDefenseTask.WATCH_TICKS + 20)), "记着它走不到，不再插");
         assertEquals(Urgency.SOON,
-                need.urgency(new Tick(SelfDefenseNeed.IGNORE_UNREACHABLE_TICKS + 100)), "过了半分钟重新看");
+                need.urgency(new Tick(SelfDefenseNeed.IGNORE_UNREACHABLE_TICKS + 100)), "过了冷静期重新看");
+    }
+
+    @Test
+    void aStuckTimeoutAlsoRecordsTheFoeAsUnreachable() {
+        // 实机 12-06：尸壳在头顶，ENGAGE 六百刻挥不到一下按卡住收场；这条收场路径原先不落屏蔽名单，
+        // 下一刻同一只又把自卫插进来。超时本身就是打不到的证明，收场时与走回打点同待遇落名单。
+        Senses senses = new Senses();
+        senses.threats.add(new CombatSenses.Threat(1, UUID.randomUUID(), "minecraft:husk", 0.3, 67, 0, 3.1,
+                ThreatAssessment.Kind.MELEE, false, true, true, 0.3, 3.4, false, 2.02, false));
+        Moves moves = new Moves();
+        moves.walkStatus = ActionStatus.done();
+        // 四面是墙：走位也迈不出去，整场没有一步真实进展，六百刻后按卡住收场。
+        moves.blockedGround = true;
+        SelfDefenseNeed need = new SelfDefenseNeed(senses, moves, new Events());
+        SelfDefenseTask task = (SelfDefenseTask) need.createTask(new Tick(0));
+        task.start(new Tick(0));
+        TickResult result = run(task, 0, 620);
+        TaskResult finished = assertInstanceOf(TickResult.Finished.class, result).result();
+        assertEquals(TaskResult.Status.FAILED, finished.status(), "六百刻没有进展，按卡住收场");
+        assertNull(need.urgency(new Tick(630)), "卡住收场也记下它够不到，不再立刻为它插队");
     }
 }
