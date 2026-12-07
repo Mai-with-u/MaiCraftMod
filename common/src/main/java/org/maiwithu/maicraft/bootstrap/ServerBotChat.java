@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -161,7 +162,7 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
     }
 
     @Override
-    public void onPlayerChat(UUID sender, Component content) {
+    public void onPlayerChat(UUID sender, Component content, ChatType.Bound chatType) {
         if (content == null) return;
         String text = content.getString();
         if (text == null || text.isBlank()) return;
@@ -172,8 +173,12 @@ final class ServerBotChat implements SendsChatMessage, ReadsChatEcho, ServerBotP
         String senderName = speaker == null ? null : speaker.getGameProfile().getName();
         boolean online = speaker != null;
         Double distance = measureDistance(self, speaker);
+        // 别人用 /msg 发给角色的私聊按"收到的私聊"这种消息类型下发，与客户端模式的判法同源；
+        // 别人之间互发的私聊不会进角色的环回连接，角色自己发出的私聊回显由发言人 UUID 等于自己滤掉。
+        boolean isPrivate = chatType != null
+                && ChatType.MSG_COMMAND_INCOMING.equals(chatType.chatType().unwrapKey().orElse(null));
         Optional<ReceivedChat> recorded = ReceivedChat.fromPlayer(
-                text, sender, senderName, online, distance, false, selfId);
+                text, sender, senderName, online, distance, isPrivate, selfId);
         recorded.ifPresent(chatEvents::append);
     }
 

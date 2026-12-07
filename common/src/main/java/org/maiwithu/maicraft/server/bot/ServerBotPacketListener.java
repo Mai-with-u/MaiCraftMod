@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -37,8 +38,11 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
         /** 收到系统聊天包；overlay 为 true 时表示显示在动作栏的系统提示（如不能在此时睡觉）。 */
         default void onSystemChat(Component content, boolean overlay) {}
 
-        /** 收到其他玩家或角色发出的玩家聊天包。 */
-        default void onPlayerChat(UUID sender, Component content) {}
+        /**
+         * 收到其他玩家或角色发出的玩家聊天包；chatType 是包上带的消息类型（公屏、收到的私聊等），
+         * 接收方据此分出别人发给角色的 /msg 私聊，包没带类型时为 null。
+         */
+        default void onPlayerChat(UUID sender, Component content, @Nullable ChatType.Bound chatType) {}
 
         /** 收到独立的动作栏标题提示包。 */
         default void onActionBar(Component text) {}
@@ -104,7 +108,7 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
             if (text == null) {
                 text = Component.literal(playerChat.body().content());
             }
-            sink.onPlayerChat(playerChat.sender(), text);
+            sink.onPlayerChat(playerChat.sender(), text, playerChat.chatType());
             return true;
         }
         // 独立的动作栏提示（如 /title actionbar 或模组提示条）单独回调。

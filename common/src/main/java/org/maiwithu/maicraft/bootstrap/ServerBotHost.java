@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
@@ -417,10 +418,10 @@ public final class ServerBotHost implements ServerBotControlHost {
                 if (listener != null) listener.onSystemChat(content, overlay);
             }
 
-            @Override public void onPlayerChat(UUID sender, Component content) {
+            @Override public void onPlayerChat(UUID sender, Component content, ChatType.Bound chatType) {
                 chatCounter.incrementAndGet();
                 ServerBotPacketListener.FeedbackSink listener = feedbackListener;
-                if (listener != null) listener.onPlayerChat(sender, content);
+                if (listener != null) listener.onPlayerChat(sender, content, chatType);
             }
 
             @Override public void onActionBar(Component text) {

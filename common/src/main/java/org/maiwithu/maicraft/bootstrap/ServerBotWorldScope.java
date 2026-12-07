@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
@@ -377,7 +378,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private void attachHostAndRosterHooks() {
         host.setFeedbackListener(new ServerBotPacketListener.FeedbackSink() {
             @Override public void onSystemChat(Component content, boolean overlay) { chat.onSystemChat(content, overlay); }
-            @Override public void onPlayerChat(UUID sender, Component content) { chat.onPlayerChat(sender, content); }
+            @Override public void onPlayerChat(UUID sender, Component content, ChatType.Bound chatType) { chat.onPlayerChat(sender, content, chatType); }
             @Override public void onActionBar(Component text) { chat.onActionBar(text); }
 
             @Override public void onEntityAdded(int entityId) {
