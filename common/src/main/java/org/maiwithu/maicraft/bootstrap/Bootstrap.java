@@ -399,38 +399,10 @@ public final class Bootstrap {
             });
         }
 
-        /**
-         * 目标运行表：控制权交接接在玩家控制权边界上，死亡恢复的问题挂在它身上、
-         * 原生动作走角色本体自己的重生请求。表在控制循环之后建，死亡决策的挂载口
-         * 经一个转发接回来（见 deathDecisions）。
-         */
+        /** 目标运行表：控制权交接与死亡恢复的接线收在总装类里，这里递本实例的依赖；表在控制循环之后建。 */
         private GoalRunTable buildGoalRunTable(GoalRunStore goalRuns, RemembersPlaces places) {
-            // 控制权交接：目标成为主任务时向输入层请求控制权（下一刻生效），查询端读此刻谁拿着控制权。
-            PlayerControlHandover handover = new PlayerControlHandover() {
-                @Override public boolean automationOwnsControls() {
-                    return playerControl.input().automationOwnsControls();
-                }
-
-                @Override public boolean humanTookOver() {
-                    return playerControl.input().humanTookOver();
-                }
-
-                @Override public void requestControl() {
-                    // 本刻的角色上下文只在 beginTick 与 endTick 之间有效；下达与恢复都发生在客户端刻里，
-                    // 这里取的是当刻的玩家本体，不在世界里时边界会如实拒绝。
-                    playerControl.requestAutomationControl(
-                            playerControl.activeContext().orElseThrow(
-                                    () -> new IllegalStateException("不在世界里，请求不了控制权")).localPlayer());
-                }
-            };
-            // 死亡恢复的原生动作：重生与观战都走角色本体自己的重生请求（死亡界面按钮发的那个包），
-            // 成不成由游戏结算；上下文不在或发包出错就如实说发不出去，目标运行表会把问题重新挂上。
-            DeathRecoveryActions deathActions = new DeathRecoveryActions() {
-                @Override public boolean requestRespawn() { return sendNativeRespawn(); }
-                @Override public boolean requestSpectate() { return sendNativeRespawn(); }
-            };
-            return new GoalRunTable(abilities, goalRuns, places, controlLoop, handover,
-                    new DeathRecovery(taskEvents), deathActions);
+            return GoalRunTableWiring.build(abilities, goalRuns, places, controlLoop, playerControl,
+                    this::sendNativeRespawn, taskEvents);
         }
 
         /** 死亡决策的挂载口转发到目标运行表：表在控制循环之后建，转发到那时才有着落。 */
