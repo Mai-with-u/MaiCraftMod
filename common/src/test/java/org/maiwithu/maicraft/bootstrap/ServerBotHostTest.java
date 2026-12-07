@@ -200,7 +200,7 @@ class ServerBotHostTest {
 
         // 1) 强制休眠：统计聊天条数并只发一条 session_handover
         assertEquals(WakeStatus.WOKEN, host.wake(new WakeRequest("强制休眠验证", 600, 300)).status());
-        access.lastFeedbackSink.onPlayerChat(UUID.randomUUID(), Component.literal("你好"));
+        access.lastFeedbackSink.onPlayerChat(UUID.randomUUID(), Component.literal("你好"), null);
         access.lastFeedbackSink.onSystemChat(Component.literal("系统广播"), false);
         clock.advanceSeconds(30);
         SleepResult forced = host.sleep(new SleepRequest(SleepMode.FORCE, "立即停手"));

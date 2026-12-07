@@ -3,9 +3,15 @@ package org.maiwithu.maicraft.server.bot;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderOwner;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.ChatTypeDecoration;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FilterMask;
 import net.minecraft.network.chat.LastSeenMessages;
@@ -41,9 +47,21 @@ class ServerBotPacketListenerTest {
         Bootstrap.bootStrap();
     }
 
+    /**
+     * 消息类型键挂着"收到的私聊"这个原版编号的绑定类型：聊天类型在离线测试里拿不到真注册表，
+     * 用独立 Holder 挂上同一个键，生产代码按键认私聊。
+     */
+    static ChatType.Bound msgCommandIncoming() {
+        Holder.Reference<ChatType> holder = Holder.Reference.createStandAlone(
+                new HolderOwner<ChatType>() {}, ChatType.MSG_COMMAND_INCOMING);
+        return new ChatType.Bound(holder, Component.literal("Alex"), Optional.empty());
+    }
+
     @Test
     void dispatchesSystemChatPlayerChatAndActionBarPackets() {
         List<String> received = new ArrayList<>();
+        List<ChatType.Bound> chatTypes = new ArrayList<>();
+        ChatType.Bound privateType = msgCommandIncoming();
         ServerBotPacketListener.FeedbackSink sink = new ServerBotPacketListener.FeedbackSink() {
             @Override
             public void onSystemChat(Component content, boolean overlay) {
@@ -51,8 +69,9 @@ class ServerBotPacketListenerTest {
             }
 
             @Override
-            public void onPlayerChat(UUID sender, Component content) {
+            public void onPlayerChat(UUID sender, Component content, ChatType.Bound chatType) {
                 received.add("player:" + sender + ":" + content.getString());
+                chatTypes.add(chatType);
             }
 
             @Override
@@ -69,10 +88,10 @@ class ServerBotPacketListenerTest {
         UUID alice = UUID.fromString("11111111-1111-1111-1111-111111111111");
         SignedMessageBody.Packed signed = new SignedMessageBody.Packed(
                 "原始签名正文", Instant.EPOCH, 0L, LastSeenMessages.Packed.EMPTY);
-        // 有未签名装饰文本时优先回传未签名内容。
+        // 有未签名装饰文本时优先回传未签名内容；包上带的消息类型原样转发给接收方。
         assertTrue(ServerBotPacketListener.dispatchFeedback(
                 new ClientboundPlayerChatPacket(alice, 0, null, signed,
-                        Component.literal("装饰后的玩家聊天"), FilterMask.PASS_THROUGH, null), sink));
+                        Component.literal("装饰后的玩家聊天"), FilterMask.PASS_THROUGH, privateType), sink));
         // 未签名内容为空时回退到签名正文里的原始文本。
         assertTrue(ServerBotPacketListener.dispatchFeedback(
                 new ClientboundPlayerChatPacket(alice, 1, null, signed,
@@ -92,6 +111,9 @@ class ServerBotPacketListenerTest {
                 "player:" + alice + ":原始签名正文",
                 "actionbar:动作栏拒绝提示"
         ), received);
+        // 包上带的消息类型原样转发：私聊包带"收到的私聊"，没带时给 null。
+        assertEquals(Arrays.asList(privateType, null), chatTypes);
+        assertTrue(chatTypes.get(0).chatType().is(ChatType.MSG_COMMAND_INCOMING));
     }
 
     @Test
