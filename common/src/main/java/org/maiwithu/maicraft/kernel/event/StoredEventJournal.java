@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
 import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -57,6 +59,8 @@ public final class StoredEventJournal {
     private final Deque<Entry> entries = new ArrayDeque<>();
     private String streamId;
     private long latestCursor;
+    /** 被叫醒过几次：等着的读者看到它变了就带着眼下这一页返回。 */
+    private long wakeups;
 
     /** 一条持久化落盘的事件记录。 */
     public record Entry(long cursor, Instant recordedAt, JsonObject payload) {
@@ -117,6 +121,7 @@ public final class StoredEventJournal {
             throw new UncheckedIOException("event_journal_write_failed", failure);
         }
         applyState(committed[0]);
+        notifyAll();
         return appended[0];
     }
 
@@ -136,6 +141,12 @@ public final class StoredEventJournal {
      * </ul>
      */
     public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit) {
+        return read(expectedStream, afterCursor, payload -> true, limit);
+    }
+
+    /** 按游标读事件，只要符合条件的事件；游标照样跳过不符合的，语义与不带过滤的读一致。 */
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<JsonObject> filter,
+                                         int limit) {
         if (afterCursor < 0 || limit < 1) {
             throw new IllegalArgumentException("游标或读取条数不合法：" + afterCursor + "、" + limit);
         }
@@ -146,7 +157,7 @@ public final class StoredEventJournal {
         boolean lost = !first && !changed && from < oldest - 1;
         List<Entry> matching = new ArrayList<>();
         for (Entry entry : entries) {
-            if (entry.cursor() > from) matching.add(entry);
+            if (entry.cursor() > from && filter.test(entry.payload())) matching.add(entry);
         }
         int start = first ? Math.max(0, matching.size() - limit) : 0;
         int end = Math.min(matching.size(), start + limit);
@@ -159,6 +170,38 @@ public final class StoredEventJournal {
         return new Page<>(streamId, nextCursor, slice, hasMore, status);
     }
 
+    /** 同带过滤条件的等待读，只要全部事件。 */
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit, long waitMillis)
+            throws InterruptedException {
+        return read(expectedStream, afterCursor, payload -> true, limit, waitMillis);
+    }
+
+    /**
+     * 按游标读事件；没有可读的事件时最多等 {@code waitMillis} 毫秒，期间来了事件、流换了或被叫醒就立即返回。
+     * 等待与重新同步的语义与内存 {@link CursorLog#read} 一致，游标跨重启不失效。
+     *
+     * @param filter 只要符合的事件；游标照样跳过不符合的
+     */
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<JsonObject> filter,
+                                         int limit, long waitMillis) throws InterruptedException {
+        if (afterCursor < 0 || limit < 1 || waitMillis < 0) {
+            throw new IllegalArgumentException("游标、条数或等待时间不合法：" + afterCursor + "、" + limit + "、" + waitMillis);
+        }
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMillis);
+        long woken = wakeups;
+        Page<Entry> page = read(expectedStream, afterCursor, filter, limit);
+        // 只有"游标有效、确实没有新事件"才值得等；流换了或历史丢了要马上告诉读的一方。
+        while (page.events().isEmpty() && page.cursorStatus() == CursorStatus.VALID) {
+            long left = deadline - System.nanoTime();
+            if (left <= 0) break;
+            TimeUnit.NANOSECONDS.timedWait(this, left);
+            page = read(expectedStream, afterCursor, filter, limit);
+            // 等的时候被叫醒（例如角色换了世界）：不再接着等，带着这一页回去，读的一方当场看到变化。
+            if (wakeups != woken) break;
+        }
+        return page;
+    }
+
     /** 显式开启全新事件流（换新流编号、清空旧条目并把游标归零），用于世界重置。 */
     public synchronized void reset() {
         JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
@@ -168,6 +211,16 @@ public final class StoredEventJournal {
             throw new UncheckedIOException("event_journal_reset_failed", failure);
         }
         applyState(fresh);
+        notifyAll();
+    }
+
+    /**
+     * 叫醒正在等的读者，让它们马上带着眼下这一页返回（没有新事件就是空页）。
+     * 用在读的一方要当场知道、却不是一条新事件的变化上（例如角色换了世界，每页都带着角色在哪个世界）。
+     */
+    public synchronized void wakeReaders() {
+        wakeups++;
+        notifyAll();
     }
 
     private void loadFromStore() {
