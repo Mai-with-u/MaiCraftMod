@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.landing.spi.LandingMaterials;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LiveTorchMoves;
 import org.maiwithu.maicraft.behavior.survival.SurvivalSituation;
+import org.maiwithu.maicraft.behavior.survival.CrowdedNeed;
 import org.maiwithu.maicraft.behavior.survival.breath.BreathNeed;
 import org.maiwithu.maicraft.behavior.survival.breath.LiveAirRoutes;
 import org.maiwithu.maicraft.behavior.survival.breath.LiveCeilingDigs;
@@ -99,6 +100,8 @@ final class SurvivalNeedCatalog {
                 // 刚重生、身上的东西撒在死的地方：五分钟内跑回去捡。
                 new LostItemsNeed(LiveNightAndEdgeMoves.players(),
                         LiveNightAndEdgeMoves.lostItems(battle.walks(), battle.lostDrops())),
+                // 被活体挤住挪不动窝：把处境报出去，不起手做动作；排在此处，被拍回头（lookBack）让位给它。
+                new CrowdedNeed(new SurvivalSituation.FromPlayer(), events),
                 // 被别的玩家拍了一下回头看他几秒：登记在最后，同样尽快的生存需求在跑时不插。
                 lookBack), events, deathDecisions);
         // 换一件事做之前先关掉上一件留下的界面（工作台、过滤器），再让新的那件动手。

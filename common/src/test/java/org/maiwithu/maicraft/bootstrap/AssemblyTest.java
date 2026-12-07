@@ -130,7 +130,8 @@ class AssemblyTest {
         List<String> names = OfflineCatalog.controlLoop(tempDir).needs().stream()
                 .map(need -> need.getClass().getSimpleName()).toList();
         assertEquals(List.of("DigOutNeed", "BreathNeed", "FallNeed", "BurningNeed", "SelfDefenseNeed", "HungerNeed",
-                "DarknessNeed", "NightfallNeed", "EdgeProximityNeed", "LostItemsNeed", "LookBackNeed", "CutIns"), names,
+                "DarknessNeed", "NightfallNeed", "EdgeProximityNeed", "LostItemsNeed", "CrowdedNeed", "LookBackNeed",
+                "CutIns"), names,
                 "生存需求要按急迫程度登记：立刻的在前，插一下的排队在末尾");
     }
 

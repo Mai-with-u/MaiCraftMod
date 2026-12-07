@@ -58,12 +58,18 @@ public final class SurvivalFakes {
         public Situation breathing() { canBreatheUnderwater = true; return this; }
         public Situation surfaceNeeds(int airTicks) { airToSurface = airTicks; return this; }
         public Situation air(int airTicks) { air = airTicks; return this; }
+        public BlockPos feetPos = new BlockPos(0, 64, 0);
+        public boolean touchingLivings;
+
         public Situation buriedAt(BlockPos cell) { stuck = true; buried = cell; return this; }
         public Situation underCeiling(BlockPos cell) { ceiling = cell; return this; }
+        public Situation standingAt(BlockPos cell) { feetPos = cell; return this; }
+        public Situation squeezedByLivings() { touchingLivings = true; return this; }
 
         public SurvivalSituation build() {
             return new SurvivalSituation(health, feetY, yaw, falling, overVoid, landsInWater, landsUnhurt,
-                    headInWater, canBreatheUnderwater, air, maxAir, airToSurface, stuck, buried, ceiling);
+                    headInWater, canBreatheUnderwater, air, maxAir, airToSurface, stuck, buried, ceiling,
+                    feetPos, touchingLivings);
         }
     }
 

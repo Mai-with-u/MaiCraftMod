@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival;
 
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -36,6 +37,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * @param stuckInSolidBlock    头卡在会窒息的实心方块里
  * @param buriedCell           被埋时最先要刨开的那一格（先眼睛所在格、再头顶格）；没被埋时为 null
  * @param waterCeiling         头在水里时，往上那一柱水顶上压着的实心方块（冰面、石头）；水面上是空气或不在水里时为 null
+ * @param feetPos              脚所在的那一格：被挤住的判断要对比前后几刻有没有挪窝
+ * @param touchingLivings      身边贴着活体（碰撞箱与角色的相交的活物）：位移不进展又走不开多半是被它们挤住
  */
 public record SurvivalSituation(
         double health,
@@ -52,7 +55,9 @@ public record SurvivalSituation(
         int airNeededToSurface,
         boolean stuckInSolidBlock,
         BlockPos buriedCell,
-        BlockPos waterCeiling) implements FallDanger.View, DrowningDanger.View, BuriedDanger.View {
+        BlockPos waterCeiling,
+        BlockPos feetPos,
+        boolean touchingLivings) implements FallDanger.View, DrowningDanger.View, BuriedDanger.View {
 
     /** 头顶被盖住时多留的氧气（刻）：绕到能露头的地方或挖开头顶要的时间。类别：玩家常识。 */
     private static final int CAPPED_RESERVE_TICKS = 100;
@@ -90,6 +95,11 @@ public record SurvivalSituation(
         // 头顶被盖住时直着游上去是出不去的：多留五秒给绕到能露头的地方或挖开头顶，早一点开始换气。
         BlockPos cap = headWet ? ceilingAbove(level, eyeCell) : null;
         if (cap != null) needed += CAPPED_RESERVE_TICKS;
+        // 身边贴着的活体：碰撞箱与角色略微放大后相交、还活着的（被挤住时周围是女仆、动物这类活物挤着）。
+        boolean touchingLivings = !level.getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(0.1),
+                other -> other != player && other.isAlive() && other.getBoundingBox().intersects(
+                        player.getBoundingBox().inflate(0.1))).isEmpty();
         return new SurvivalSituation(
                 player.getHealth(),
                 player.getY(),
@@ -105,7 +115,9 @@ public record SurvivalSituation(
                 needed,
                 buried != null,
                 buried,
-                cap);
+                cap,
+                feet,
+                touchingLivings);
     }
 
     // 往上那一柱水的顶上：是空气就能浮出去；是实心方块（冰面、石头）就是压在头顶的盖子，给出那一格。
