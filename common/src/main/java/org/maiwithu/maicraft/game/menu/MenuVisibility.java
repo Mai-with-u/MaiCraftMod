@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /** 管理菜单可见性的等待：界面必须对应当前菜单，并在改变后真正绘制过，自动化才可以点下一次。 */
 public final class MenuVisibility {
-    /** 最近一次真正画出来的界面与帧号；渲染从 Mixin 进来，记在启动时登记的那一份里。 */
+    /** 最近一次真正画出来的界面与帧号；渲染从加载器的屏幕渲染事件进来，记在启动时登记的那一份里。 */
     private final RenderedScreens screens;
     private Screen observedScreen;
     private AbstractContainerMenu observedMenu;
@@ -69,21 +69,29 @@ public final class MenuVisibility {
     }
 
     boolean ready(Minecraft minecraft, PlayerContext context) {
-        // 同时满足菜单对象匹配、最少等待刻数和新画面帧；有菜单对象但没显示出来不算就绪。
-        observe(minecraft, context);
-        return observedScreen != null && matches(minecraft, context.localPlayer().containerMenu)
-                && context.clientTick() >= readyTick
+        observe(minecraft.screen, context.localPlayer().containerMenu, context.clientTick());
+        return ready(context.clientTick());
+    }
+
+    // 就绪核对：菜单对象匹配（界面是容器界面、菜单就是等的那一个）、最少等待刻数过了、
+    // 打开之后画过一帧（渲染事件记的）；有菜单对象但没显示出来不算就绪。调用前先用 observe 记下当前界面。
+    boolean ready(long clientTick) {
+        return observedScreen != null && observedScreen instanceof AbstractContainerScreen<?> container
+                && container.getMenu() == observedMenu
+                && clientTick >= readyTick
                 && renderedScreen() == observedScreen && renderedFrame() > afterFrame;
     }
 
     void observe(Minecraft minecraft, PlayerContext context) {
-        // 换了界面或菜单对象，就重新等四刻并要求再绘制一帧，避免刚打开就连点。
-        Screen screen = minecraft.screen;
-        AbstractContainerMenu menu = context.localPlayer().containerMenu;
+        observe(minecraft.screen, context.localPlayer().containerMenu, context.clientTick());
+    }
+
+    // 换了界面或菜单对象，就重新等四刻并要求再绘制一帧，避免刚打开就连点。
+    void observe(Screen screen, AbstractContainerMenu menu, long clientTick) {
         if (screen != observedScreen || menu != observedMenu) {
             observedScreen = screen;
             observedMenu = menu;
-            readyTick = context.clientTick() + 4;
+            readyTick = clientTick + 4;
             afterFrame = renderedFrame();
         }
     }

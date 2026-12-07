@@ -21,6 +21,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.maiwithu.maicraft.bootstrap.Bootstrap;
 import org.maiwithu.maicraft.bootstrap.ClientLifecycle;
 import org.maiwithu.maicraft.bootstrap.MaiCraftClientCommands;
+import org.maiwithu.maicraft.game.ClientHooks;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.serverlink.LinkTransport;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
@@ -68,7 +69,10 @@ public final class MaiCraftNeoForgeClient {
         client.renderDebugPanel(event.getGuiGraphics());
     }
 
+    // 界面每帧画完（Post 对每个屏幕都发，含不调 super 的第三方界面）后：记下画过的界面给菜单可见性，
+    // 再补画调试面板，调试界面流程时也看得到。
     private void onScreenRendered(ScreenEvent.Render.Post event) {
+        ClientHooks.rendered(event.getScreen());
         client.renderDebugPanel(event.getGuiGraphics());
     }
 

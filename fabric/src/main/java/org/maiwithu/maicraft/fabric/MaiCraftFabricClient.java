@@ -16,6 +16,7 @@ import net.minecraft.client.Minecraft;
 import org.maiwithu.maicraft.bootstrap.Bootstrap;
 import org.maiwithu.maicraft.bootstrap.ClientLifecycle;
 import org.maiwithu.maicraft.bootstrap.MaiCraftClientCommands;
+import org.maiwithu.maicraft.game.ClientHooks;
 import org.maiwithu.maicraft.game.serverlink.LinkTransport;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
 import java.util.List;
@@ -53,9 +54,13 @@ public final class MaiCraftFabricClient implements ClientModInitializer {
                 client.systemMessageReceived(Minecraft.getInstance(), message, actionBar));
         // 调试面板画在原版 HUD 层之上；容器界面打开时界面每帧画完后再补画一次，调试界面流程时也看得到。
         HudRenderCallback.EVENT.register((graphics, tickCounter) -> client.renderDebugPanel(graphics));
+        // 界面每帧画完（afterRender 对每个屏幕都发，含不调 super 的第三方界面）后：记下画过的界面
+        // 给菜单可见性，再补画调试面板，调试界面流程时也看得到。
         ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) ->
-                ScreenEvents.afterRender(screen).register((rendered, graphics, mouseX, mouseY, delta) ->
-                        client.renderDebugPanel(graphics)));
+                ScreenEvents.afterRender(screen).register((rendered, graphics, mouseX, mouseY, delta) -> {
+                    ClientHooks.rendered(rendered);
+                    client.renderDebugPanel(graphics);
+                }));
         // 世界画完后画导航路线（路线开关开着时）。
         WorldRenderEvents.END.register(context ->
                 client.renderWorldOverlay(context.camera(), context.positionMatrix(), context.projectionMatrix()));

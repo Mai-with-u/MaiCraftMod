@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.game;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.client.gui.screens.Screen;
 import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.game.player.PlayerControlBoundary;
 import org.maiwithu.maicraft.game.player.RestStatistics;
@@ -106,7 +107,7 @@ public final class ClientHooks {
         return LAST_DEATH_MESSAGE.get();
     }
 
-    /** 启动时登记界面真正画出来的记录；界面渲染的 Mixin 往里记帧。传 null 表示停止。 */
+    /** 启动时登记界面真正画出来的记录；加载器的屏幕渲染事件往里记帧。传 null 表示停止。 */
     public static void registerRenderedScreens(RenderedScreens screens) {
         RENDERED_SCREENS.set(screens);
     }
@@ -114,6 +115,12 @@ public final class ClientHooks {
     /** Mixin 类跨包读取：界面这一帧画完往哪里记；没登记时为 null。 */
     public static RenderedScreens renderedScreens() {
         return RENDERED_SCREENS.get();
+    }
+
+    /** 加载器的屏幕渲染事件（NeoForge ScreenEvent.Render.Post、Fabric ScreenEvents.afterRender）转进来：这一帧画完的界面。 */
+    public static void rendered(Screen screen) {
+        RenderedScreens screens = renderedScreens();
+        if (screens != null) screens.rendered(screen);
     }
 
     /** 启动时登记掉落物确认：实体生成包与拾取包由 Mixin 转过来。传 null 表示停止。 */
