@@ -101,6 +101,8 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
     private final Supplier<PlayerContext> context;
     /** 装炉就走留下的那几台：烧炉子的动作走的时候记一笔，回来时核对。 */
     private final FurnacesLeftCooking leftCooking;
+    /** 刚用过但没用上的炉子（正忙、投料被拒）：记一阵，下一轮排熔炼路线先划掉（见 BusyStoves）。 */
+    private final BusyStoves busyStoves = new BusyStoves(System::currentTimeMillis);
 
     public MenuRecipeRuns(BringsPlayerClose close, Interactions interactions, ReadsFuels fuels,
             WorldMemory memory, Supplier<PlayerContext> context, FurnacesLeftCooking leftCooking) {
@@ -143,8 +145,15 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
         // 合成与石切台站在跟前一口气做完。
         return level.getRecipeManager().byKey(id).flatMap(holder -> {
             if (recipe.kind().cooks()) {
-                return Optional.<Action>of(new FurnaceRun(holder, recipe, stations, times, at -> visit(recipe, at, permissions),
-                        fuels, memory, records, leftCooking, leavesLongCooking));
+                // 刚没用上的炉子先划掉：不再把同一台忙炉排回头。都划掉了这条熔炼路就不选，交引擎换路；
+                // 只记得这一台（点名的那台）时照旧去试，试了正忙如实说，不由这里替 LLM 放弃点名的地方。
+                List<WorldPosition> usable = stations.stream().filter(at -> !busyStoves.recent(at)).toList();
+                if (usable.isEmpty() && stations.size() > 1) {
+                    return Optional.empty();
+                }
+                List<WorldPosition> furnaces = usable.isEmpty() ? stations : usable;
+                return Optional.<Action>of(new FurnaceRun(holder, recipe, furnaces, times, at -> visit(recipe, at, permissions),
+                        fuels, memory, records, leftCooking, leavesLongCooking, busyStoves));
             }
             if (recipe.kind() == WorkstationRecipe.Kind.SMITHING) {
                 return holder.value() instanceof SmithingRecipe upgrade

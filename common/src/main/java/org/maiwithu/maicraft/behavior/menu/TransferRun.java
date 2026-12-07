@@ -5,10 +5,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -93,9 +95,13 @@ public final class TransferRun {
     private Stage stage = Stage.IDLE;
     private Move move;
     private final Deque<MenuClick> pressing = new ArrayDeque<>();
+    /** 这一笔已经点过的格子：之后的重验不再比对它们（改动出自本笔自己）。 */
+    private final Set<Integer> touched = new HashSet<>();
     /** 动手前冻结的证据：核对要的格子、配对总数与光标；第一下点出去之前抄下来，还没动手时为 null。 */
     private Evidence before;
     private int quietTicks;
+    /** 发之前重验发现格子被换过：亲手抓到的证据，不再等同步，直接按对不上收场。 */
+    private boolean shifted;
 
     public TransferRun(OpenedMenu menu) {
         this.menu = Objects.requireNonNull(menu, "menu");
@@ -107,8 +113,10 @@ public final class TransferRun {
         this.move = Objects.requireNonNull(next, "move");
         this.pressing.clear();
         this.pressing.addAll(next.clicks());
+        this.touched.clear();
         this.before = null;
         this.quietTicks = 0;
+        this.shifted = false;
         this.stage = Stage.PRESSING;
     }
 
@@ -160,8 +168,19 @@ public final class TransferRun {
         if (reading.isEmpty()) return menuGone();
         if (before == null) before = Evidence.freeze(menu, reading.get(), move.check());
         MenuClick click = pressing.peek();
+        // 发之前重验这一笔还没动过的格子：点击串按冻结快照的槽位号算，两次读数之间槽位里可能被换上
+        // 别的东西（服务端重同步、背包变动），照旧槽位的"右键拿半堆"会拿走它当下装着的——羽毛进包就是这么来的。
+        // 对不上就不再发剩下的几下（发出去的收不回来），按核对式对现场出结论，不盲目重发。
+        if (shiftedSince(reading.get(), click.slotId())) {
+            pressing.clear();
+            shifted = true;
+            stage = Stage.SETTLING;
+            quietTicks = 0;
+            return Progress.Waiting.WAITING;
+        }
         boolean sent = send(click);
         if (!sent) return Progress.Waiting.WAITING;
+        touched.add(click.slotId());
         pressing.poll();
         if (pressing.isEmpty()) {
             stage = Stage.SETTLING;
@@ -170,8 +189,22 @@ public final class TransferRun {
         return Progress.Advanced.ADVANCED;
     }
 
+    // 这一格现场装的东西和动手前冻的证据还是不是同一种：这笔自己点过的格子不比对（改动出自本笔）。
+    private boolean shiftedSince(MenuContent.Reading reading, int slotId) {
+        if (touched.contains(slotId)) return false;
+        SlotSnapshot live = snapshot(reading, slotId);
+        SlotSnapshot frozen = before.slot(slotId);
+        if (live.isEmpty() || frozen.isEmpty()) return live.isEmpty() != frozen.isEmpty();
+        return !live.sameIdentity(frozen);
+    }
+
     // 一笔的几下都点完了：等两侧内容按核对式对上；宽限内定不下来就承认没能确认。
     private Progress settle() {
+        // 发之前亲手发现格子被换过：不等同步了，直接按对不上收场。
+        if (shifted) {
+            stage = Stage.IDLE;
+            return new Progress.Settled(MoveResult.Diverged.DIVERGED);
+        }
         Optional<MenuContent.Reading> reading = menu.reading();
         if (reading.isEmpty()) return menuGone();
         Outcome outcome = outcome(reading.get());

@@ -9,6 +9,12 @@ final class FurnaceLeaving {
 
     /** 这一炉还要烧这么久以上（一分钟）就装好炉先走：小活站着等完，不来回跑。 */
     static final int LEAVE_AFTER_TICKS = 20 * 60;
+    /** 关着界面最少等多久再回来看（刻）。 */
+    private static final long MIN_AWAY_TICKS = 40;
+    /** 最多隔多久回来收一次货（刻）。 */
+    private static final long MAX_AWAY_TICKS = 20L * 60;
+    /** 估摸烧好的时刻再多等一会儿：宁可晚回来一点，也别回来看见还差一件又得再等。 */
+    private static final int RETURN_MARGIN_TICKS = 20;
 
     private FurnaceLeaving() {}
 
@@ -51,5 +57,11 @@ final class FurnaceLeaving {
     /** 回哪台取什么：attempts 里那一条的 tried。 */
     static String returnTried(LeftCooking cooking) {
         return "回 " + cooking.where() + " 的" + cooking.kind().displayName() + "取" + cooking.resultName();
+    }
+
+    /** 投入口 loaded 件、手上这件烧了 cooking 成，估摸多久烧完再回来看（有上下限）。 */
+    static long waitTicks(int loaded, float cooking, int cookTicks) {
+        return Math.max(MIN_AWAY_TICKS, Math.min(MAX_AWAY_TICKS,
+                cookTicksLeft(loaded, cooking, cookTicks) + RETURN_MARGIN_TICKS));
     }
 }

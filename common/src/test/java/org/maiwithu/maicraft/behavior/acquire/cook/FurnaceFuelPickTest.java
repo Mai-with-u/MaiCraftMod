@@ -60,10 +60,10 @@ class FurnaceFuelPickTest {
     @Test
     void waitsUntilTheLoadedItemsShouldBeDoneWithinBounds() {
         // 投入口三件、手上这件烧了一半：两件半的时间再多等一秒回来；八件要七件半的时间，封顶一分钟回来收一次。
-        assertEquals(520, FurnaceRun.waitTicks(3, 0.5f, 200));
-        assertEquals(20 * 60, FurnaceRun.waitTicks(8, 0.5f, 200), "最多隔一分钟回来看一眼");
-        assertEquals(220, FurnaceRun.waitTicks(1, 0f, 200));
-        assertTrue(FurnaceRun.waitTicks(1, 1f, 200) >= 40, "刚烧完也至少等一会儿再回来");
+        assertEquals(520, FurnaceLeaving.waitTicks(3, 0.5f, 200));
+        assertEquals(20 * 60, FurnaceLeaving.waitTicks(8, 0.5f, 200), "最多隔一分钟回来看一眼");
+        assertEquals(220, FurnaceLeaving.waitTicks(1, 0f, 200));
+        assertTrue(FurnaceLeaving.waitTicks(1, 1f, 200) >= 40, "刚烧完也至少等一会儿再回来");
     }
 
     @Test

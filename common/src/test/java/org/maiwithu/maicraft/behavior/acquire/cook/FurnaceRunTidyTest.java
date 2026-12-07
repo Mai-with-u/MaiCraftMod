@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.cook;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,9 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Change;
+import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
@@ -137,7 +141,66 @@ class FurnaceRunTidyTest {
         assertEquals(List.of(2, 0), furnace.quickMovedSlots);
     }
 
+    /** 记账替身：收下每一次"试过但没成"的上报。 */
+    private static final class RecordingRecords implements TaskRecords {
+        final List<String> attempts = new ArrayList<>();
+
+        @Override public void change(Change change) { }
+        @Override public void unconfirmed(Change change) { }
+        @Override public void attempt(String tried, String whatHappened) {
+            attempts.add(tried + "：" + whatHappened);
+        }
+    }
+
     private static FurnaceRun createRun(Path temp, FakeFurnaceMenu furnace, FurnacesLeftCooking left) {
+        return createRun(temp, furnace, left, null, null);
+    }
+
+    @Test
+    void 炉子正忙_记一阵_下一轮不再排它(@TempDir Path temp) {
+        // 投入口在烧别人的东西：不动它，一句"正忙"收场；这台记进刚没用上的名单里。
+        FakeFurnaceMenu furnace = new FakeFurnaceMenu();
+        furnace.container.set(0, new ItemStack(Items.FEATHER, 2));
+        long[] now = {1_000_000L};
+        BusyStoves busy = new BusyStoves(() -> now[0]);
+        FurnaceRun run = createRun(temp, furnace, new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE),
+                busy, null);
+        assertInstanceOf(ActionStatus.Failed.class, driveToEnd(run, 40));
+        assertTrue(busy.recent(FURNACE_AT), "正忙的炉子记了一阵");
+        now[0] += BusyStoves.REMEMBER_MILLIS;
+        assertFalse(busy.recent(FURNACE_AT), "过了这一阵重新算回候选");
+    }
+
+    @Test
+    void 收尾时投入口被换上配方外的陌生物品_如实记一笔不静默(@TempDir Path temp) {
+        // 回到留下的那台：投入口剩 3 块自装生牛肉、产出格有 1 块熟牛肉。收完成品之后、
+        // 收拾之前，投入口被换成了羽毛（投料途中错位）——收尾如实记一笔，不当没发生。
+        FakeFurnaceMenu furnace = new FakeFurnaceMenu();
+        furnace.container.set(0, new ItemStack(Items.BEEF, 3));
+        furnace.container.set(2, new ItemStack(Items.COOKED_BEEF, 1));
+        FurnacesLeftCooking left = new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE);
+        left.leave(new LeftCooking(FURNACE_AT, WorkstationRecipe.Kind.SMELTING, RECIPE_ID,
+                "minecraft:cooked_beef", "熟牛肉", "minecraft:beef", "生牛肉", null,
+                3, 3, 0, 0, 600, null));
+        RecordingRecords records = new RecordingRecords();
+        FurnaceRun run = createRun(temp, furnace, left, null, records);
+
+        // 推进到收成品那一笔结清（产出格进了背包），这时投入口被换上羽毛，再推到收场。
+        StubTick tick = new StubTick();
+        for (int i = 0; i < 20 && furnace.quickMovedSlots.isEmpty(); i++) {
+            run.tick(tick);
+            tick.advance();
+        }
+        assertFalse(furnace.quickMovedSlots.isEmpty(), "成品已收进背包");
+        furnace.container.set(0, new ItemStack(Items.FEATHER, 2));
+        assertInstanceOf(ActionStatus.Done.class, driveToEnd(run, 40));
+        assertTrue(records.attempts.stream().anyMatch(a -> a.contains("不是这次要烧的原料")),
+                "错位如实记一笔：" + records.attempts);
+    }
+
+
+    private static FurnaceRun createRun(Path temp, FakeFurnaceMenu furnace, FurnacesLeftCooking left,
+            BusyStoves busyStoves, TaskRecords records) {
         RecipeHolder<?> holder = new RecipeHolder<>(ResourceLocation.parse(RECIPE_ID),
                 new SmeltingRecipe("", CookingBookCategory.FOOD,
                         Ingredient.of(Items.BEEF), new ItemStack(Items.COOKED_BEEF), 0.35f, 200));
@@ -154,7 +217,7 @@ class FurnaceRunTidyTest {
             @Override public void close() {}
         };
         return new FurnaceRun(holder, recipe, List.of(FURNACE_AT), 1, pos -> opening,
-                fuels, memory, null, left, false);
+                fuels, memory, records, left, false, busyStoves);
     }
 
     private static ActionStatus driveToEnd(FurnaceRun run, int maxTicks) {

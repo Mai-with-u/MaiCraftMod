@@ -94,6 +94,8 @@ final class FurnaceRun implements Action {
     private final WorldMemory memory;
     /** 装炉就走留下的那几台：走的时候记一笔、挂计时，回到记着的那台时核对并划掉。 */
     private final FurnacesLeftCooking leftCooking;
+    /** 刚用过但没用上的炉子（正忙、投料被拒）：记一阵，排路线时先划掉；没接上（离线替身）为 null。 */
+    private final BusyStoves busyStoves;
     /** 这一场能不能装好炉就走：只有 obtain 这一场能，别的能力途中缺料来烧照旧在旁边等。 */
     private final boolean leavesLongCooking;
     private final int targetItems;
@@ -151,7 +153,7 @@ final class FurnaceRun implements Action {
      */
     FurnaceRun(RecipeHolder<?> holder, WorkstationRecipe recipe, List<WorldPosition> stations, int times,
             Function<WorldPosition, ? extends StationOpening> visits, ReadsFuels fuels, WorldMemory memory,
-            TaskRecords records, FurnacesLeftCooking leftCooking, boolean leavesLongCooking) {
+            TaskRecords records, FurnacesLeftCooking leftCooking, boolean leavesLongCooking, BusyStoves busyStoves) {
         this.holder = Objects.requireNonNull(holder, "holder");
         this.recipe = Objects.requireNonNull(recipe, "recipe");
         this.choices = new FurnaceChoices(stations);
@@ -162,6 +164,7 @@ final class FurnaceRun implements Action {
         this.memory = Objects.requireNonNull(memory, "memory");
         this.records = records;
         this.leftCooking = Objects.requireNonNull(leftCooking, "leftCooking");
+        this.busyStoves = busyStoves;
         this.leavesLongCooking = leavesLongCooking;
         this.targetItems = times * recipe.resultCount();
         this.cookTicks = holder.value() instanceof AbstractCookingRecipe cooking && cooking.getCookingTime() > 0
@@ -362,16 +365,10 @@ final class FurnaceRun implements Action {
             Optional<ActionStatus> topUp = topUpFuel(open, left);
             return topUp.isPresent() ? topUp.get() : leaveCooking(tick, open, loaded, left);
         }
-        awayTicks = waitTicks(loaded, cooking, cookTicks);
+        awayTicks = FurnaceLeaving.waitTicks(loaded, cooking, cookTicks);
         awayAfterClose = true;
         stage = Stage.CLOSE;
         return ActionStatus.progressed();
-    }
-
-    /** 投入口 loaded 件、手上这件烧了 cooking 成，估摸多久烧完再回来看（有上下限）。 */
-    static long waitTicks(int loaded, float cooking, int cookTicks) {
-        long left = FurnaceLeaving.cookTicksLeft(loaded, cooking, cookTicks) + CHECK_MARGIN_TICKS;
-        return Math.max(MIN_AWAY_TICKS, Math.min(MAX_AWAY_TICKS, left));
     }
 
     // 装好就走前看燃料槽里的够不够烧完这一炉：按槽里那种燃料一件烧多久乘件数算，正在烧的那块剩的不算，
@@ -467,6 +464,12 @@ final class FurnaceRun implements Action {
             inputTidied = true;
         }
         if (index < 0) {
+            // 错位事后补救：这一趟装过东西的炉子，收尾时炉格里出现配方外的陌生物品，如实记一笔。
+            String misplaced = MisplacedGoods.report(!nothingOfOursInside(),
+                    open.containerSnapshots().get(INPUT), open.containerSnapshots().get(OUTPUT),
+                    this::isIngredient, this::isResult);
+            if (misplaced != null && records != null)
+                records.attempt("用" + stove() + "烧" + recipe.result().describe(), misplaced);
             if (produced > 0) {
                 memory.rememberWorkstationUsed(station, MenuRecipeRuns.workstationBlockType(recipe.kind()), Instant.now());
             }
@@ -533,8 +536,9 @@ final class FurnaceRun implements Action {
     }
 
     // 炉子正忙：不动别人的东西。这台里没有这次放的东西就换下一台；放过的收拾自己放进去的就走。
-    // 只记得这一台时照旧一句"正忙"收场，由引擎换别的路。
+    // 只记得这一台时照旧一句"正忙"收场，由引擎换别的路。正忙的这台记一阵，排路线时先划掉，不反复撞同一台。
     private ActionStatus busy(String what) {
+        if (busyStoves != null) busyStoves.note(station);
         if (nothingOfOursInside() && choices.skip("正忙，" + what)) {
             return moveOn();
         }
@@ -653,6 +657,8 @@ final class FurnaceRun implements Action {
                 if (result instanceof TransferRun.MoveResult.Confirmed) {
                     return ActionStatus.progressed();
                 }
+                // 投料被游戏拒了（含槽位中途错位、搬运对不上）：这台记一阵，下一轮不再排它。
+                if (busyStoves != null) busyStoves.note(station);
                 return fail(Problem.Kind.REFUSED_BY_GAME, moveWhat + "没能得到游戏确认");
             }
             case CLEAR_FUEL -> {
@@ -683,7 +689,7 @@ final class FurnaceRun implements Action {
     // 还要烧几件原料才做够：按配方单次产出折算。
     private int stillToSmelt() {
         int missing = Math.max(0, targetItems - produced);
-        return (int) ceilDiv(missing, Math.max(1, recipe.resultCount()));
+        return (int) FurnaceFuel.ceilDiv(missing, Math.max(1, recipe.resultCount()));
     }
 
     private boolean lit(TickContext tick) {
@@ -740,10 +746,6 @@ final class FurnaceRun implements Action {
         moveKind = MoveKind.CLEAR_FUEL;
         moveWhat = fuel.stack().getHoverName().getString();
         return ActionStatus.progressed();
-    }
-
-    private static long ceilDiv(long value, long divisor) {
-        return FurnaceFuel.ceilDiv(value, divisor);
     }
 
     private static String itemId(ItemStack stack) {
