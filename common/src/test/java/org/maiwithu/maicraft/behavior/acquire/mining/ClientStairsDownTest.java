@@ -166,6 +166,28 @@ class ClientStairsDownTest {
     }
 
     @Test
+    void 家的覆盖里找不到出口_先直走一段挪了找窗再找_找到就走过去开挖() {
+        // 营地设施的覆盖连成一片：半径 31 格以内都是"家"，28 格找窗连三格余量全被占满，原样找不到出口。
+        Campground covered = position -> Math.hypot(position.x(), position.z()) <= 31.0;
+        PermissionCheck check = new PermissionCheck(
+                new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
+                        name -> Optional.empty(), "self", SeesVillagers.NOBODY, ReadsOwnHome.NOWHERE, id -> id,
+                        position -> StructureProtection.NONE, FarmlandIrrigation.WaterGrid.EMPTY),
+                new ReadsCreatureSituation() {
+                    @Override public Optional<CreatureSituation> situationOf(UUID entityId) {
+                        return Optional.empty();
+                    }
+                });
+        ClientStairsDown stairs = new ClientStairsDown(world, digs, new Drops(), check, covered);
+        ActionStatus status = run(stairs.digDown(type -> type.equals("minecraft:stone"), 3, Permissions.DEFAULT));
+        assertInstanceOf(ActionStatus.Done.class, status, "挪了窗之后挖到了家外：收工");
+        assertFalse(digs.dug.isEmpty(), "挪窗直走之后开挖了");
+        for (BlockPos cell : digs.dug) {
+            assertTrue(Math.hypot(cell.getX(), cell.getZ()) > 31.0, "一格挖在了覆盖里：" + cell);
+        }
+    }
+
+    @Test
     void 家外的地挑最近的一格_四周三格外也不在家里_找不到就为空() {
         Predicate<BlockPos> flat = cell -> cell.getY() == 64;
         Predicate<BlockPos> home = cell -> Math.sqrt(cell.distSqr(BlockPos.ZERO.above(64))) <= 8.0;

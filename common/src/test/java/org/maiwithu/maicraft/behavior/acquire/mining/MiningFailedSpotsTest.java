@@ -104,6 +104,11 @@ class MiningFailedSpotsTest {
     }
 
     private MiningSource source(ScansMinables minables, CollectsBlocks collects, ItemNeeds needs) {
+        return source(minables, collects, needs, new NoStairs());
+    }
+
+    private MiningSource source(ScansMinables minables, CollectsBlocks collects, ItemNeeds needs,
+            DigsStairsDown stairs) {
         PermissionCheck check = new PermissionCheck(
                 new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
                         name -> Optional.empty(), "self"),
@@ -112,7 +117,7 @@ class MiningFailedSpotsTest {
                         return Optional.empty();
                     }
                 });
-        return new MiningSource(minables, collects, new NoStairs(), new NoTools(), check, backpack, offhand,
+        return new MiningSource(minables, collects, stairs, new NoTools(), check, backpack, offhand,
                 new FakeTags(), needs, null, () -> now);
     }
 
@@ -152,6 +157,26 @@ class MiningFailedSpotsTest {
     }
 
     @Test
+    void 营地里挖楼梯走不出去_这一阵不再选同一条路线_改报原因换路() {
+        MiningSource source = source(new BuriedStone(), new Unreachable(), new NoNeeds(), new NoExitStairs());
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:stone"), 1, "石头");
+
+        // 问价给的是挖楼梯那条路；动手挖到"家里走不出去"收场。
+        assertInstanceOf(SourceQuote.Offer.class, source.quote(request, CONTEXT));
+        Action stairs = beginWith(source, request);
+        assertInstanceOf(ActionStatus.Failed.class, stairs.tick(null));
+
+        // 这一阵再问价：不再选这条路线，改报原因让引擎换路（或让 LLM 先把人带到空地）。
+        SourceQuote again = source.quote(request, CONTEXT);
+        String reason = assertInstanceOf(SourceQuote.Unavailable.class, again).reason();
+        assertTrue(reason.contains("不再选这条路线"), reason);
+
+        // 过了这一阵：现场可能变了（人挪了窝），路线再算回候选。
+        now += FailedRoutes.REMEMBER_MILLIS;
+        assertInstanceOf(SourceQuote.Offer.class, source.quote(request, CONTEXT), "五分钟后重新可选");
+    }
+
+    @Test
     void 备工具没备来_不算只坏在几格() {
         // 挖煤要铁镐，身上没有、也弄不来：这不是哪一格的事，整个来源这次走不通。
         Unreachable collects = new Unreachable();
@@ -165,6 +190,40 @@ class MiningFailedSpotsTest {
     private Action beginWith(MiningSource source, ItemRequest request) {
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request, CONTEXT));
         return source.begin(request, offer, CONTEXT).orElseThrow();
+    }
+
+    /** 替身：脚下埋着石头，看不见别的会掉的方块——走往下挖楼梯那条路。 */
+    private record BuriedStone() implements ScansMinables {
+        @Override public List<MinableSpot> minable(WantedItem wanted, DropsFrom dropsFrom, WorldPosition center, int radiusBlocks) {
+            return List.of();
+        }
+        @Override public boolean anyBlockDrops(WantedItem wanted, DropsFrom dropsFrom) {
+            return true;
+        }
+        @Override public boolean scanComplete() {
+            return true;
+        }
+        @Override public boolean buriedUnderfoot(WantedItem wanted) {
+            return true;
+        }
+        @Override public boolean dropsWanted(WantedItem wanted, DropsFrom dropsFrom, String blockTypeId) {
+            return true;
+        }
+    }
+
+    /** 替身：楼梯动作以"营地里走不到家外能站的天然地面"路线级失败收场。 */
+    private static final class NoExitStairs implements DigsStairsDown {
+        @Override public Action digDown(Predicate<String> yields, int wantedCells, Permissions permissions) {
+            return new Action() {
+                @Override public ActionStatus tick(TickContext context) {
+                    return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND, "人在自己家里，"
+                            + StairsOutsideHome.RADIUS + " 格内找不到家外能站的天然地面，不在自家底下往下挖楼梯"));
+                }
+                @Override public String describe() {
+                    return "往下挖楼梯";
+                }
+            };
+        }
     }
 
     /** 替身：不用往下挖楼梯。 */

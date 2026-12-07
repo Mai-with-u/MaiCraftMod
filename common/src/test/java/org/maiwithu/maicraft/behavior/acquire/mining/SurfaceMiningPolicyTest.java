@@ -60,6 +60,48 @@ class SurfaceMiningPolicyTest {
     }
 
     @Test
+    void campgroundCoverageAnchorsAtNearestLandmarkAndDistantStraysDropOut(@TempDir Path temp) {
+        WorldMemory memory = new WorldMemory(new DocumentStore(temp.resolve("state-cap.sqlite")), "world-1");
+        PermissionCheck permission = new PermissionCheck(
+                new Protection((d, x, y, z) -> Optional.empty(), memory, memory, "self",
+                        SeesVillagers.NOBODY, ReadsOwnHome.NOWHERE, id -> id),
+                new ReadsCreatureSituation() {
+                    @Override public Optional<CreatureSituation> situationOf(UUID entityId) {
+                        return Optional.empty();
+                    }
+                });
+        Campground camp = Campground.of(permission, memory);
+        Instant when = Instant.parse("2026-11-08T13:30:00Z");
+        memory.remember("基地", new WorldPosition(0, 64, 0, "minecraft:overworld"));
+        // 地标 8 格内的机器算营地：它自己的十格圆照常盖到（覆盖 = 地标十格 + 散布 12 格 + 设施十格）。
+        memory.rememberMachine(new WorldPosition(8, 64, 0, "minecraft:overworld"), "熔炉", when);
+        assertTrue(camp.covers(new WorldPosition(16, 64, 0, "minecraft:overworld")));
+
+        // 离地标 40 格的孤机：机器旁 6 格不算营地了——散布开的机器不再把"家"的覆盖并集撑到四五十格。
+        memory.rememberMachine(new WorldPosition(40, 64, 0, "minecraft:overworld"), "熔炉", when);
+        assertFalse(camp.covers(new WorldPosition(46, 64, 0, "minecraft:overworld")));
+        assertFalse(camp.covers(new WorldPosition(36, 64, 0, "minecraft:overworld")));
+
+    }
+
+    @Test
+    void withoutCampLandmarkFacilityCirclesStillCover(@TempDir Path temp) {
+        WorldMemory memory = new WorldMemory(new DocumentStore(temp.resolve("state-noanchor.sqlite")), "world-2");
+        PermissionCheck permission = new PermissionCheck(
+                new Protection((d, x, y, z) -> Optional.empty(), memory, memory, "self",
+                        SeesVillagers.NOBODY, ReadsOwnHome.NOWHERE, id -> id),
+                new ReadsCreatureSituation() {
+                    @Override public Optional<CreatureSituation> situationOf(UUID entityId) {
+                        return Optional.empty();
+                    }
+                });
+        Campground camp = Campground.of(permission, memory);
+        memory.rememberContainerOpened(new WorldPosition(-100, 65, 0, "minecraft:overworld"),
+                "minecraft:chest", List.of("minecraft:cobblestone"), Instant.parse("2026-11-08T13:30:00Z"));
+        assertTrue(camp.covers(new WorldPosition(-106, 65, 0, "minecraft:overworld")));
+    }
+
+    @Test
     void outsideCampFiltersFlatGroundButKeepsLogsAndExposedSlope() {
         Campground camp = pos -> Math.abs(pos.x()) <= 10 && Math.abs(pos.z()) <= 10;
         MinableSpot campFlatDirt = new MinableSpot(new BlockPos(2, 63, 2), "minecraft:dirt", "minecraft:dirt", false);

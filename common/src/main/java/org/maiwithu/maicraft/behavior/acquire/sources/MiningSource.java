@@ -52,6 +52,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.StepwiseActions;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.acquire.mining.FailedRoutes;
 import org.maiwithu.maicraft.behavior.acquire.mining.FailedSpots;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsWorkTools;
@@ -102,6 +103,8 @@ public final class MiningSource implements ItemSource {
     private Supplier<List<ItemRequest>> chain = List::of;
     /** 刚试过做不成的格：记一阵，先挑别处。 */
     private final FailedSpots failedSpots;
+    /** 刚试过走不通的采掘路线：记一阵，改报原因让引擎换路（见 FailedRoutes）。 */
+    private final FailedRoutes failedRoutes;
     /** 按标签要东西时数身上有几件用。 */
     private final ReadsItemTags tags;
     /** 砾石放在脚边再挖；为 null 时不放，只挖天然的。 */
@@ -125,6 +128,7 @@ public final class MiningSource implements ItemSource {
             ReadsToolRequirements tools, PermissionCheck permission, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ItemNeeds needs, PlacesBlockBeside placer, LongSupplier clock) {
         this.failedSpots = new FailedSpots(clock);
+        this.failedRoutes = new FailedRoutes(clock);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;
@@ -250,8 +254,11 @@ public final class MiningSource implements ItemSource {
             return Optional.empty();
         }
         if (spots.isEmpty() && minables.buriedUnderfoot(request.wanted())) {
+            // 这一片刚试过路线走不通：不动手，引擎按问价时的"换别的路"交代处理。
+            WorldPosition here = context.characterAt();
+            if (failedRoutes.recent(here.dimension(), here.x(), here.z())) return Optional.empty();
             // 往下挖楼梯要边走边挖脚下的天然方块，挖哪一格由路决定，点名工具在这里没有可作用的对象，按自动挑走。
-            return Optional.of(digStairs(request, context.permissions()));
+            return Optional.of(digStairs(request, context.permissions(), here));
         }
         Optional<Deposit> deposit = spots.isEmpty() ? deposit(request, context) : Optional.empty();
         if (deposit.isPresent()) return prospect(request, context, deposit.get());
@@ -474,6 +481,13 @@ public final class MiningSource implements ItemSource {
     // 附近看不见石头：从脚下往下挖楼梯去找。要挖天然方块，change_blocks 不到 natural 就说清要开哪一档；
     // 代价按"就在脚下、挖几级楼梯"估，石头里一级挖三格，要几件大约再挖几格。
     private SourceQuote stairsQuote(ItemRequest request, SourceContext context) {
+        // 这一片刚试过"家里走不出去"的楼梯路线：这一阵不再选它，改报原因让引擎换路或让 LLM 先把人带到空地。
+        WorldPosition here = context.characterAt();
+        if (failedRoutes.recent(here.dimension(), here.x(), here.z())) {
+            return new SourceQuote.Unavailable(describe(), "刚在这片营地里试过挖楼梯，"
+                    + FailedRoutes.REMEMBER_MILLIS / 60_000 + " 分钟内不再选这条路线（营地的覆盖里走不到家外能站的天然地面）；"
+                    + "先走到营地外的空地上再要，或换别的路");
+        }
         Permissions.BlockChanges changes = context.permissions().changeBlocks();
         if (changes == Permissions.BlockChanges.NONE || changes == Permissions.BlockChanges.TEMPORARY) {
             return new SourceQuote.NeedsApproval(describe(), Problem.of(Problem.Kind.NEED_APPROVAL,
@@ -593,12 +607,40 @@ public final class MiningSource implements ItemSource {
     }
 
     // 先备好挖石头的镐（身上没有才去弄），再往下挖楼梯；挖到会掉想要东西的方块才算数。
-    private Action digStairs(ItemRequest request, Permissions permissions) {
+    // 路线级失败（人在营地里走不出去这类）记入失败路线：下轮不再把人带回营地原样重来。
+    private Action digStairs(ItemRequest request, Permissions permissions, WorldPosition here) {
         List<Action> steps = new ArrayList<>();
         toolStep(BURIED_STONE, request, permissions).ifPresent(steps::add);
         steps.add(stairs.digDown(blockType -> minables.dropsWanted(request.wanted(), request.dropsFrom(), blockType),
                 request.count(), permissions));
-        return new StepwiseActions("往下挖楼梯找" + request.wanted().describe(), steps.toArray(Action[]::new));
+        return new NotesRouteFailure(new StepwiseActions("往下挖楼梯找" + request.wanted().describe(),
+                steps.toArray(Action[]::new)), here);
+    }
+
+    /** 记路线失败的壳：楼梯收场只剩"营地里走不到家外能站的天然地面"这类路线级 NOT_FOUND 时记下这一片。 */
+    private final class NotesRouteFailure implements Action {
+        private final Action inner;
+        private final WorldPosition here;
+
+        NotesRouteFailure(Action inner, WorldPosition here) {
+            this.inner = inner;
+            this.here = here;
+        }
+
+        @Override public ActionStatus tick(TickContext context) {
+            ActionStatus status = inner.tick(context);
+            if (status instanceof ActionStatus.Failed failed
+                    && failed.problem().kind() == Problem.Kind.NOT_FOUND
+                    && failed.problem().message().contains("家外能站的天然地面")) {
+                failedRoutes.note(here.dimension(), here.x(), here.z());
+            }
+            return status;
+        }
+
+        @Override public void pause() { inner.pause(); }
+        @Override public void close() { inner.close(); }
+        @Override public Interruptibility interruptibility() { return inner.interruptibility(); }
+        @Override public String describe() { return inner.describe(); }
     }
 
     /** 连通矿脉或地形从本次搜索半径边缘自然往外延伸时允许顺带并入连锁的余量（格）。 */

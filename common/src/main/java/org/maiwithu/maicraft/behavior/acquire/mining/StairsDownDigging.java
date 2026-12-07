@@ -110,6 +110,10 @@ final class StairsDownDigging implements Action {
     private boolean booked;
     /** 开挖前看过一次在不在自己家里（在就先走出去了）：只看一次，走出去以后不再找。 */
     private boolean leftHome;
+    /** 家里走不出去时已经直走过一段挪了窗再重找过了：每趟只挪一次，不产生来回踱步的循环。 */
+    private boolean walkedAway;
+    /** 挪窗直走的步数（格）：远过营地设施的单圆半径，挪完找窗就换了一片地方。 */
+    private static final int WALK_AWAY_BLOCKS = 12;
     /** 被叫先到安全处再停、手上那一下（走下一级、挖、垫、捡）说要先收尾：只推进它到停稳；暂停时清掉。 */
     private boolean stopping;
 
@@ -385,11 +389,24 @@ final class StairsDownDigging implements Action {
         return Optional.empty();
     }
 
-    // 挑家外最近、站得住的一格走过去；找不到、走不过去就如实停下，不在家里挖。
+    // 挑家外最近、站得住的一格走过去；找不到先直走一段挪了再重找一次（每趟一次），
+    // 走不到、重找仍无解就如实停下，不在家里挖。
     private ActionStatus walkOut(TickContext context) {
         Optional<BlockPos> spot = StairsOutsideHome.pick(feet, cell -> atHome(context, cell),
                 cell -> site.standable(context, cell));
         if (spot.isEmpty()) {
+            // 28 格找窗常被营地设施的覆盖并整片占满（家是每台机器每个箱子十格圆的并集），原地再找还是空的：
+            // 先朝一个方向直走一段——哪怕还不出营地，挪了找窗往往就找得到；走一步也迈不出去才收场。
+            if (!walkedAway) {
+                BlockPos away = walkAwayCell(context);
+                if (away != null) {
+                    walkedAway = true;
+                    stage = Stage.WALK_OUT;
+                    stepTarget = away;
+                    step = site.stepTo(away);
+                    return ActionStatus.progressed();
+                }
+            }
             return finish(Problem.of(Problem.Kind.NOT_FOUND, "人在自己家里，" + StairsOutsideHome.RADIUS
                     + " 格内找不到家外能站的天然地面，不在自家底下往下挖楼梯", "先走出营地到空地上再要"));
         }
@@ -397,6 +414,15 @@ final class StairsDownDigging implements Action {
         stepTarget = spot.get();
         step = site.stepTo(stepTarget);
         return ActionStatus.progressed();
+    }
+
+    // 家里走不出去时往哪挪：四面各看 WALK_AWAY_BLOCKS 格外有没有站得住的格子，挑一个直走过去（不必已出营地）。
+    private BlockPos walkAwayCell(TickContext context) {
+        for (Direction toward : StairStepShape.headingOrder(null, site.facing(context))) {
+            BlockPos cell = feet.relative(toward, WALK_AWAY_BLOCKS);
+            if (site.standable(context, cell)) return cell;
+        }
+        return null;
     }
 
     // 走到了家外那一格：从这里重新看第一级；走不过去如实停下。
