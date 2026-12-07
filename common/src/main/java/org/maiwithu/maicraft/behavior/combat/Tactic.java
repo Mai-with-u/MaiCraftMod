@@ -162,6 +162,15 @@ public final class Tactic {
                             && (foe.attacker() || foe.imminent()))) {
                 return new Withdraw("够不着还在射我的远程怪，先撤出它的射程");
             }
+            // 打过我、我却够不着它的（悬在头顶半空挥爪的、已记成走不到的）：它的危险半径是零，避开避不开，
+            // 守在原地就是白白挨打——撤出它的攻击范围。有弓且这一刻射得着就照常射，不撤；
+            // 它落下来贴到够得着（打得到我、我打得到它）时，够不着自然不成立，照常近身还手。
+            if (!memory.cornered() && field.chasers().stream().anyMatch(foe -> foe.attacker()
+                    && (foe.threat().kind() != ThreatAssessment.Kind.RANGED || !foe.threat().visible())
+                    && !shootable(me, memory, foe)
+                    && (!foe.threat().canHitMe() || memory.unreachable().contains(foe.id())))) {
+                return new Withdraw("够不着它，它却在打我，先拉开距离");
+            }
             // 残血不砍的苦力怕走近了也算压着：先避开它，不当"打完了"收手站着等它过来。
             boolean pressed = field.chasers().stream()
                     .anyMatch(foe -> foe.fusing() || foe.attacker() || foe.imminent()
@@ -186,6 +195,12 @@ public final class Tactic {
                     RangedCombat.ENGAGE_RANGE - BOW_APPROACH_MARGIN));
         }
         return new HoldOutsideIgnite(!threat.visible() || Math.abs(threat.y() - me.y()) > CombatGeometry.LEVEL_GAP);
+    }
+
+    // 这一刻用弓射得着它：有弓、看得见、在射程内、它不会躲箭。够不着的骚扰目标有弓就不撤，射它。
+    private static boolean shootable(Battlefield.Me me, Memory memory, Battlefield.Foe foe) {
+        return me.canShoot() && !memory.bowGivenUp() && foe.threat().visible()
+                && !foe.threat().dodgesArrows() && foe.distance() <= RangedCombat.ENGAGE_RANGE;
     }
 
     // 被追上了：追兵里有一只十秒内真打过我、又已经贴到够得着我的距离——空手也躲不开，只能还手。

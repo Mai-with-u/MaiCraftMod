@@ -209,6 +209,30 @@ class TacticTest {
         assertNull(((Tactic.Melee) decide(me(20, true, false), Tactic.Memory.FRESH, zombie(1, 5))).approach());
     }
 
+    @Test
+    void withdrawsFromAnAttackerItCannotReachInsteadOfStandingStill() {
+        // 悬在半空打我的怪（近战分类却够不着它，引擎已把它记成走不到）：没弓不守在原地空转挨打，撤离拉开距离。
+        Tactic.Memory unreachable = new Tactic.Memory(-1, false, false, Set.of(1), false, false);
+        Battlefield.Foe harasser = new Battlefield.Foe(hovering(1, 3.0, false), true, true, true, false);
+        assertInstanceOf(Tactic.Withdraw.class, decide(me(20, true, false), unreachable, harasser),
+                "够不着它却在打我：撤");
+        Battlefield.Foe outOfReach = new Battlefield.Foe(hovering(1, 6.0, false), true, true, true, false);
+        assertInstanceOf(Tactic.Withdraw.class, decide(me(20, true, false), unreachable, outOfReach),
+                "打我、已记成走不到：撤");
+        assertInstanceOf(Tactic.Shoot.class, decide(me(20, true, true), unreachable, outOfReach),
+                "有弓射得着：射，不撤");
+        // 它落下来贴到够得着：够不着不成立，照常近身还手。
+        Battlefield.Foe landed = new Battlefield.Foe(hovering(1, 2.0, true), true, true, true, false);
+        assertInstanceOf(Tactic.Melee.class, decide(me(20, true, false), Tactic.Memory.FRESH, landed),
+                "落下来够得着：正常交战");
+    }
+
+    /** 悬空骚扰的一只：种类近战、危险半径为零（避开避不开它），打不打得到我由调用方定。 */
+    private static CombatSenses.Threat hovering(int id, double distance, boolean canHitMe) {
+        return new CombatSenses.Threat(id, UUID.randomUUID(), "妖精", distance, 66, 0, distance,
+                ThreatAssessment.Kind.MELEE, false, true, true, 0.3, distance, canHitMe, 0.0, false);
+    }
+
     private static int target(Tactic.Plan plan) {
         return assertInstanceOf(Tactic.Melee.class, plan).target().id();
     }
