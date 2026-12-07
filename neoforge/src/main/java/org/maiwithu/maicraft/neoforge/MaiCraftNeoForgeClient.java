@@ -11,6 +11,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -19,6 +20,7 @@ import net.neoforged.neoforge.event.GameShuttingDownEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.maiwithu.maicraft.bootstrap.Bootstrap;
 import org.maiwithu.maicraft.bootstrap.ClientLifecycle;
+import org.maiwithu.maicraft.bootstrap.MaiCraftClientCommands;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.serverlink.LinkTransport;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
@@ -52,6 +54,13 @@ public final class MaiCraftNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(this::onHudRendered);
         NeoForge.EVENT_BUS.addListener(this::onScreenRendered);
         NeoForge.EVENT_BUS.addListener(this::onLevelRendered);
+        NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+    }
+
+    // /maicraft 本地命令（搬移内嵌 MCP 监听端口）：命令树公共、源类型按加载器挂；反馈出口写聊天栏。
+    private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(MaiCraftClientCommands.rootNode(client,
+                line -> Minecraft.getInstance().gui.getChat().addMessage(line)));
     }
 
     // 调试面板画在原版 HUD 层之上；容器界面打开时界面每帧画完后再补画一次，调试界面流程时也看得到。

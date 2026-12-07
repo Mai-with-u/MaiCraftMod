@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.fabric;
 
 import com.google.gson.JsonObject;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -14,6 +15,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import org.maiwithu.maicraft.bootstrap.Bootstrap;
 import org.maiwithu.maicraft.bootstrap.ClientLifecycle;
+import org.maiwithu.maicraft.bootstrap.MaiCraftClientCommands;
 import org.maiwithu.maicraft.game.serverlink.LinkTransport;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
 import java.util.List;
@@ -33,6 +35,10 @@ public final class MaiCraftFabricClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(minecraft -> client.started());
         ClientTickEvents.END_CLIENT_TICK.register(client::tickEnd);
         ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> client.stopping());
+        // /maicraft 本地命令（搬移内嵌 MCP 监听端口）：命令树公共、源类型按加载器挂；反馈出口写聊天栏。
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+                dispatcher.register(MaiCraftClientCommands.rootNode(client,
+                        line -> Minecraft.getInstance().gui.getChat().addMessage(line))));
         ClientPlayNetworking.registerGlobalReceiver(MaiCraftPayload.TYPE, (payload, context) ->
                 client.serverLinkReceived(Minecraft.getInstance(), payload.json()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, minecraft) ->

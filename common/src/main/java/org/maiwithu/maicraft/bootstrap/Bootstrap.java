@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
-import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -98,8 +97,6 @@ import org.maiwithu.maicraft.behavior.combat.CombatMemory;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.interrupt.DeathDecisionHost;
-import org.maiwithu.maicraft.kernel.goal.DeathRecovery;
-import org.maiwithu.maicraft.kernel.goal.DeathRecoveryActions;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
@@ -109,17 +106,16 @@ import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.goal.GoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.InMemoryGoalRunStore;
-import org.maiwithu.maicraft.kernel.goal.PlayerControlHandover;
 import org.maiwithu.maicraft.kernel.goal.RemembersPlaces;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 import org.maiwithu.maicraft.mcp.tool.LookupTool;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 import org.maiwithu.maicraft.mcp.skill.SkillLibrary;
-import org.maiwithu.maicraft.mcp.transport.EmbeddedMcpService;
 import org.maiwithu.maicraft.mcp.transport.McpConfig;
 import org.maiwithu.maicraft.server.OwnershipQuery;
 import org.maiwithu.maicraft.server.ServerConfirmations;
 import org.maiwithu.maicraft.server.compat.ServerCompatModule;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
@@ -213,7 +209,6 @@ public final class Bootstrap {
         private final RestStatistics restStatistics = new RestStatistics();
         private final UseKeyHold useKeyHold = new UseKeyHold();
         private final SubtitleFeed subtitles = new SubtitleFeed();
-        private final McpConfig mcpConfig = McpConfig.localForProcess(8766);
         // 能力注册表客户端全程一份：进世界时按清单把各能力登记进来，退世界清掉，不跨世界残留；能力需要的模组装没装由加载器回答，没装的能力不登记。
         private final AbilityRegistry abilities;
         // sequence 做完一步时看后面哪几步此刻不用走路就能做，附在步骤结束的事件上。
@@ -248,9 +243,8 @@ public final class Bootstrap {
         /** 寻路与吃饭是客户端全程一份：寻死出路每次问当前世界那一份，不在世界里不提。 */
         private final SuicideWayOut wayOutInWorld = () -> worldScope[0] == null ? Optional.empty()
                 : worldScope[0].suicideWayOut().line();
-        private EmbeddedMcpService mcp;
-        /** MCP 入口启动失败的原因；启动成功时为 null。调试面板照实显示。 */
-        private String mcpStartFailure;
+        // 内嵌 MCP 服务的生命周期单独一份：启动、搬移端口、停服关闭都在它身上，字段改完面板下一刻就显示。
+        private final ClientMcpService mcp = new ClientMcpService();
         // MCP 入口最近收到的工具调用：调用分发处记，调试面板读它看 LLM 发了什么、成没成。
         private final RecentToolCalls recentCalls = new RecentToolCalls();
         /** F9 调试面板：启动完成后建，只读各层现状。 */
@@ -276,7 +270,6 @@ public final class Bootstrap {
         /** 夜晚生存需求与睡觉能力之间的晚接：能力进世界登记后接上真实现。 */
         private final SurvivalWiring survivalWiring = new SurvivalWiring();
         private Interactions interactions;
-        private ToolDispatcher tools;
         private GoalRunTable goals;
         /** 当期会发事件的目标存储：停滞提醒每刻在这里查（离开世界时摘下）。 */
         private EventPublishingGoalRunStore publishingGoalRuns;
@@ -306,6 +299,8 @@ public final class Bootstrap {
             // 实例配置启动时读一次：所有者在 config/maicraft.json 里放的开关，全进程只认这份文件。
             this.loader = loader;
             instanceConfig = InstanceConfig.read(loader.configDirectory());
+            // 端口取值顺序：启动参数 -Dmaicraft.mcp.port 优先，其次配置文件的 port 项，都缺省 8766。
+            mcp.configure(McpConfig.localForProcess(instanceConfig.socketNumber()));
             // 实例额外允许路上挖的方块（config/maicraft-clearance.json）也在启动时读一次；读不出来就关掉自动清障。
             ClearanceWhitelist.initialize(loader.gameDirectory());
             furnaceFuels = loader.furnaceFuels();
@@ -513,28 +508,36 @@ public final class Bootstrap {
             walks.reportTo(taskEvents);
             // 卡在坑里出不去、水下从这里到不了时，走不通的建议末尾接寻死出路。
             walks.offerSuicideWith(wayOutInWorld);
-            tools = McpTools.dispatcher(abilities, goals, clientWork, taskEvents, chatEvents, () -> worldScope[0], recentCalls,
+            ToolDispatcher tools = McpTools.dispatcher(abilities, goals, clientWork, taskEvents, chatEvents,
+                    () -> worldScope[0], recentCalls,
                     lookupTool(), () -> reminders == null ? List.of() : reminders.snapshot(), reserved, cameraPictures);
             // 随包的玩法技能按联动登记表筛：需要的模组都真的接上了才发布，没接上的不进目录。
             // 每次问登记表此刻的样子：运行中某个联动因版本对不上停用时，靠它的技能也跟着消失。
-            SkillLibrary skills = new SkillLibrary(modId -> compat.installedModIds().contains(modId));
-            try {
-                mcp = EmbeddedMcpService.startWithFallback(mcpConfig, 2, tools, skills);
-                LOG.info("{} MCP 服务已启动（端口 {}；五个工具与 {} 项技能都已接上）",
-                        ModIdentity.NAME, mcp.port(), skills.catalog().size());
-            } catch (IOException exception) {
-                LOG.error("{} MCP 服务启动失败", ModIdentity.NAME, exception);
-                mcpStartFailure = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
-            }
+            mcp.start(tools, new SkillLibrary(modId -> compat.installedModIds().contains(modId)));
             startDebugPanel();
-            if (mcp != null) {
+            if (mcp.current() != null) {
                 LOG.info("{} 客户端启动完成；生存需求、控制循环、目标执行与能力清单已接入", ModIdentity.NAME);
             }
         }
 
+        /** 把内嵌 MCP 服务搬到新端口：机制在服务生命周期那份里，这里只按需把最终端口写回配置文件。 */
+        @Override
+        public ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist) {
+            ListeningSocketSwitchResult result = mcp.switchTo(socketNumber);
+            // 没搬成功的现场不写配置，写了会把文件改成没生效的值。
+            if (persist && result.failure() == null && result.listeningSocketNumber() >= 0) {
+                if (instanceConfig.withSocketNumber(result.listeningSocketNumber()).save(loader.configDirectory())) {
+                    result = result.withPersisted();
+                } else {
+                    result = result.withPersistFailure("端口搬了，但写不回 config/maicraft.json，重启游戏后会丢；看日志");
+                }
+            }
+            return result;
+        }
+
         // 调试面板：只拿各层的只读现状和正在走的路线；MCP 没起来也照样建，面板上要说清 MCP 没在监听。
         private void startDebugPanel() {
-            StatusReader reader = new PanelStatusReader(() -> mcp, () -> mcpStartFailure, recentCalls, session,
+            StatusReader reader = new PanelStatusReader(mcp::current, mcp::startFailure, recentCalls, session,
                     playerControl, goals, controlLoop, taskEvents);
             debugPanel = new DebugPanel(reader, walks::currentPath, blueprintOverlay, new PanelSettings(loader.configDirectory()));
         }
@@ -743,7 +746,7 @@ public final class Bootstrap {
             blockScans.dropAll();
             leaveWorld();
             if (walks != null) walks.close();
-            if (mcp != null) mcp.stop();
+            mcp.stop();
             LOG.info("{} 客户端即将退出", ModIdentity.NAME);
         }
 

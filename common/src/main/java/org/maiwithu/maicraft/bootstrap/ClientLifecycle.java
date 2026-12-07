@@ -8,6 +8,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
+import org.maiwithu.maicraft.server.control.ListeningSocketSwitchResult;
 
 /**
  * 加载器把客户端事件转交给公共代码的接收端。
@@ -18,6 +19,12 @@ public interface ClientLifecycle {
 
     /** 客户端启动完成、主线程可以安全访问游戏对象之后调用一次：创建内核与能力，并开放 MCP 入口。 */
     void started();
+
+    /**
+     * 把内嵌 MCP 服务搬到新监听端口；persist 为 true 时把最终实际监听的端口写回 config/maicraft.json。
+     * 在客户端主线程的命令里调用；旧宿主连接全部断开，宿主需要改连新端口重新初始化。
+     */
+    ListeningSocketSwitchResult switchListeningSocket(int socketNumber, boolean persist);
 
     /** 每个客户端刻结束时调用：核对角色控制权、写本刻输入，推进等待中的世界扫描，并推进与服务端的会话。 */
     void tickEnd(Minecraft minecraft);

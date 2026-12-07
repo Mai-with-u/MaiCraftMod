@@ -134,4 +134,34 @@ class InstanceConfigTest {
                 "{\"machineBlockLimits\": {\"create:chain_conveyor\": 0}}", StandardCharsets.UTF_8);
         assertEquals(Map.of("create:chain_conveyor", 1), InstanceConfig.read(configDir).machineBlockLimits());
     }
+
+    @Test
+    void socketNumberReadFromFile() throws IOException {
+        // 没写这一项：按默认 8766；默认文件里写出这一项，所有者照着改。
+        assertEquals(InstanceConfig.DEFAULT_SOCKET_NUMBER, InstanceConfig.read(configDir).socketNumber());
+        assertTrue(Files.readString(configDir.resolve("maicraft.json"), StandardCharsets.UTF_8).contains("port"));
+
+        Files.writeString(configDir.resolve("maicraft.json"),
+                "{\"port\": 8790, \"allowGameCommands\": true}", StandardCharsets.UTF_8);
+        assertEquals(8790, InstanceConfig.read(configDir).socketNumber());
+        assertTrue(InstanceConfig.read(configDir).allowGameCommands());
+
+        // 越界端口：整份按坏文件收场，用默认值。
+        Files.writeString(configDir.resolve("maicraft.json"), "{\"port\": 70000}", StandardCharsets.UTF_8);
+        assertEquals(InstanceConfig.DEFAULT_SOCKET_NUMBER, InstanceConfig.read(configDir).socketNumber());
+    }
+
+    @Test
+    void saveWritesPortBackAndKeepsExistingKeys() throws IOException {
+        Files.writeString(configDir.resolve("maicraft.json"),
+                "{\"allowGameCommands\": true, \"idleLooking\": false}", StandardCharsets.UTF_8);
+        InstanceConfig config = InstanceConfig.read(configDir).withSocketNumber(8790);
+
+        assertTrue(config.save(configDir), "正常目录要写回去");
+
+        InstanceConfig reloaded = InstanceConfig.read(configDir);
+        assertEquals(8790, reloaded.socketNumber());
+        assertTrue(reloaded.allowGameCommands(), "写回端口不能冲掉已有开关");
+        assertFalse(reloaded.idleLooking(), "写回端口不能冲掉已有开关");
+    }
 }
