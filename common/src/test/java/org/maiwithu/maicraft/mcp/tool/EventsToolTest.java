@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.behavior.inventory.drops.ItemsTossed;
 import org.maiwithu.maicraft.game.ReceivedChat;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -18,6 +20,7 @@ import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.ChatEvent;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
+import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.goal.Goal;
@@ -31,15 +34,21 @@ import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.param.ParamValues;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * events 工具回包序列化测试：确认 items_tossed 结构化事实沿 events(topic="self") 原样返回。
+ * events 工具回包序列化测试：确认 items_tossed 结构化事实沿 events(topic="self") 原样返回，
+ * 以及服务端模式读写事件走持久化日志时跨重启按游标续读、无效游标按文档重新对齐。
  */
 class EventsToolTest {
 
     private static final String PLAYER_A_UUID = "00000000-0000-0000-0000-00000000000a";
+    private static final String WORLD_KEY = "a".repeat(64);
+
+    @TempDir
+    Path tempDir;
 
     private static EventsTool newTool(TaskEventLog log) {
         AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
@@ -182,5 +191,109 @@ class EventsToolTest {
             count++;
         }
         return count;
+    }
+
+    /** 服务端模式的事件工具：读写事件走给定的持久化日志，内存事件流照旧作为内部快路径。 */
+    private static EventsTool newServerTool(TaskEventLog log, ChatEventLog chat,
+                                            StoredEventJournal selfJournal, StoredEventJournal chatJournal) {
+        AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
+        GoalRunTable table = new GoalRunTable(registry,
+                new EventPublishingGoalRunStore(new InMemoryGoalRunStore(), log),
+                (name, position) -> { }, new ControlLoop(List.of()), new PlayerControlHandover() {
+                    @Override public boolean automationOwnsControls() { return true; }
+                    @Override public void requestControl() { }
+                });
+        GameThread gameThread = new GameThread() {
+            @Override public <T> T call(Function<TickContext, T> action) {
+                return action.apply(null);
+            }
+        };
+        return new EventsTool(log, chat, selfJournal, chatJournal, table, gameThread, () -> null);
+    }
+
+    /** 往持久化日志写一条最小的事件载荷。 */
+    private static void appendTaskEvent(StoredEventJournal journal, String kind, String message) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("kind", kind);
+        payload.addProperty("message", message);
+        journal.append(payload);
+    }
+
+    @Test
+    void 服务端模式跨重启按游标续读持久化事件流() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        TaskEventLog log = new TaskEventLog();
+        ChatEventLog chat = new ChatEventLog();
+        StoredEventJournal selfJournal = new StoredEventJournal(store, WORLD_KEY, "self");
+        appendTaskEvent(selfJournal, "session_started", "服务端角色上线");
+        appendTaskEvent(selfJournal, "finished", "整理完仓库");
+
+        EventsTool beforeRestart = newServerTool(log, chat, selfJournal,
+                new StoredEventJournal(store, WORLD_KEY, "chat"));
+        JsonObject firstPage = beforeRestart.call(new JsonObject()).getAsJsonObject("data");
+        assertEquals(2, firstPage.getAsJsonArray("events").size());
+        String streamId = firstPage.get("stream_id").getAsString();
+        long cursor = firstPage.get("cursor").getAsLong();
+
+        // 角色带着最后一条事件下线：停机前的最后一批事件已经落盘，重开同一个存档库模拟重启。
+        appendTaskEvent(selfJournal, "session_handover", "服务端角色下线");
+        StoredEventJournal reopened = new StoredEventJournal(store, WORLD_KEY, "self");
+        EventsTool afterRestart = newServerTool(log, chat, reopened,
+                new StoredEventJournal(store, WORLD_KEY, "chat"));
+
+        JsonObject arguments = new JsonObject();
+        arguments.addProperty("stream_id", streamId);
+        arguments.addProperty("after_cursor", cursor);
+        JsonObject resumed = afterRestart.call(arguments).getAsJsonObject("data");
+
+        assertEquals("valid", resumed.get("cursor_status").getAsString(), "重启前拿到的流编号与游标照常可用");
+        assertEquals(streamId, resumed.get("stream_id").getAsString(), "同一世界的持久化流编号跨重启不变");
+        JsonArray events = resumed.getAsJsonArray("events");
+        assertEquals(1, events.size());
+        assertEquals("session_handover", events.get(0).getAsJsonObject().get("kind").getAsString());
+        assertEquals(cursor + 1, events.get(0).getAsJsonObject().get("cursor").getAsLong(),
+                "回包游标用持久化流自己的序号");
+    }
+
+    @Test
+    void 服务端模式聊天事件走持久化流且游标不落内存流编号() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        StoredEventJournal chatJournal = new StoredEventJournal(store, WORLD_KEY, "chat");
+        // 落库的聊天载荷不带游标（游标以持久化流为准），读回时补上。
+        JsonObject payload = new JsonObject();
+        payload.addProperty("kind", "system");
+        payload.addProperty("text", "服务器保存完毕");
+        chatJournal.append(payload);
+
+        EventsTool tool = newServerTool(new TaskEventLog(), new ChatEventLog(),
+                new StoredEventJournal(store, WORLD_KEY, "self"), chatJournal);
+        JsonObject arguments = new JsonObject();
+        arguments.addProperty("topic", "chat");
+        JsonObject data = tool.call(arguments).getAsJsonObject("data");
+
+        JsonArray events = data.getAsJsonArray("events");
+        assertEquals(1, events.size());
+        JsonObject event = events.get(0).getAsJsonObject();
+        assertEquals("服务器保存完毕", event.get("text").getAsString());
+        assertEquals(1L, event.get("cursor").getAsLong());
+    }
+
+    @Test
+    void 服务端模式无效游标按文档重新对齐() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        StoredEventJournal selfJournal = new StoredEventJournal(store, WORLD_KEY, "self");
+        appendTaskEvent(selfJournal, "started", "整理仓库");
+        EventsTool tool = newServerTool(new TaskEventLog(), new ChatEventLog(),
+                selfJournal, new StoredEventJournal(store, WORLD_KEY, "chat"));
+
+        JsonObject arguments = new JsonObject();
+        arguments.addProperty("stream_id", selfJournal.streamId());
+        arguments.addProperty("after_cursor", 99);
+        JsonObject data = tool.call(arguments).getAsJsonObject("data");
+
+        // 游标比最新还大说明拿着另一轮的进度：按 stream_changed 从这一轮开头重读，不丢事件。
+        assertEquals("stream_changed", data.get("cursor_status").getAsString());
+        assertEquals(1, data.getAsJsonArray("events").size());
+        assertEquals(1L, data.get("cursor").getAsLong());
     }
 }

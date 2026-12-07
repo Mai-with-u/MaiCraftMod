@@ -146,6 +146,41 @@ class StoredEventJournalTest {
     }
 
     @Test
+    void waitingReadReturnsWhenNewEventArrivesOrReadersAreWoken() throws Exception {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        StoredEventJournal journal = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
+        String streamId = journal.streamId();
+
+        // 没有新事件时空手等满一小段就返回，状态仍算游标有效。
+        long startedAt = System.nanoTime();
+        Page<Entry> idle = journal.read(streamId, 0, 10, 60);
+        assertTrue(idle.events().isEmpty());
+        assertEquals(CursorStatus.VALID, idle.cursorStatus());
+        assertTrue(System.nanoTime() - startedAt < 5_000_000_000L, "空等不该超过远超等待时限的时间");
+
+        // 等待期间来了新事件立即返回；被 wakeReaders 叫醒时也立即带着眼下这一页返回。
+        Thread appender = new Thread(() -> {
+            try {
+                Thread.sleep(50);
+                JsonObject payload = new JsonObject();
+                payload.addProperty("kind", "started");
+                journal.append(payload);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        appender.start();
+        Page<Entry> woken = journal.read(streamId, 0, 10, 5_000);
+        appender.join();
+        assertEquals(1, woken.events().size());
+
+        journal.wakeReaders();
+        Page<Entry> wideAwake = journal.read(streamId, 1, 10, 5_000);
+        assertTrue(wideAwake.events().isEmpty());
+        assertEquals(CursorStatus.VALID, wideAwake.cursorStatus());
+    }
+
+    @Test
     void persistsReadyNowStepsForStepFinishedTaskEvent() {
         DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
         StoredEventJournal journal = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
