@@ -182,7 +182,7 @@ public final class ServerBotStageThreeGameChecks {
                                                 session.executeAndAwait("deposit.to_chest",
                                                         json("{\"goal\":{\"ability\":\"maicraft:deposit\",\"purpose\":\"向箱子存入多余木板\","
                                                                 + "\"target\":" + positionTarget(chestPos) + ","
-                                                                + "\"parameters\":{\"items\":[\"minecraft:oak_planks\"],\"count\":2}}}"),
+                                                                + "\"parameters\":{\"items\":[{\"item\":\"minecraft:oak_planks\",\"count\":2}]}}}"),
                                                         Set.of("done"), depReply -> {
                                                             if (!verifyChestContents(level, chestPos, 10, 4, 2)) {
                                                                 session.fail("存取箱子后箱内库存与预期不符："
