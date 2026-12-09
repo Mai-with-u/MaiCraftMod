@@ -152,7 +152,10 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final ServerBotHost host;
     private final SaveIdentity saveIdentity;
     private final DocumentStore store;
+    private final boolean ownsStore;
     private final Path designsFile;
+    private final DocumentStore designStore;
+    private final boolean ownsDesignStore;
     private final CompatRegistry compat;
     private final DirectServerReads serverReads;
     private final BuildingArchives buildingArchives;
@@ -193,6 +196,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final AbilityRegistry abilities;
     private final ModFeatures.WorldAbilities worldAbilities;
     private final ControlLoop controlLoop;
+    private final DocumentGoalRunStore goalRunStore;
     private final EventPublishingGoalRunStore publishingGoalRuns;
     private final GoalRunTable goals;
     private final GameTickWork tickWork = new GameTickWork("服务端");
@@ -237,14 +241,16 @@ final class ServerBotWorldScope implements AutoCloseable {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(configDirectory, "configDirectory");
         Objects.requireNonNull(clock, "clock");
-        Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
-                botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
-        // 独立加载服务端角色安全联动登记表，并经进程内直通只读入口连回本服操作表。
-        this.compat = CompatRegistry.load(resolvedBotCompat.apply(this::onlineBot), loader);
+        this.compat = loadBotCompat(botCompatFactory, this::onlineBot, loader);
         this.serverReads = ServerBotAbilities.directServerReads(this::onlineBot, operations, server::getTickCount);
         Path stateDir = server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("maicraft");
-        this.store = resolveAuthorityStore(server, documents, stateDir);
+        DocumentStore sharedState = documents != null ? documents : ServerStartup.authorityStateStore(server);
+        this.ownsStore = sharedState == null;
+        this.store = sharedState != null ? sharedState : DocumentStore.persistent(stateDir.resolve(DocumentStore.FILE_NAME));
         this.designsFile = resolveAuthorityDesignsFile(server, stateDir);
+        DocumentStore sharedDesigns = ServerStartup.authorityDesignStore(server);
+        this.ownsDesignStore = sharedDesigns == null;
+        this.designStore = sharedDesigns != null ? sharedDesigns : DocumentStore.persistent(designsFile);
         String worldKey = host.worldKey();
         this.saveIdentity = new SaveIdentity(worldKey, SaveIdentity.Source.WORLD_ID_FILE,
                 ServerBotRuntime.readLevelName(server), worldKey, stateDir, server.usesAuthentication());
@@ -252,7 +258,6 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
         this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
-        // 服务端周期写盘交给后台合并去重线程，避免在机械盘或 Btrfs 上每 5 秒同步刷盘阻塞服务端主线程。
         this.memory = WorldMemory.withAsyncPeriodicFlush(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
         this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
@@ -265,8 +270,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 buildingArchives, MachineAbilities.archivedMachines(store, worldKey), nowMillis);
         Supplier<PlayerContext> now = this::currentContext;
         this.protection = buildProtection(now);
-        this.othersNotice = new OthersThingsNotice(protection, kinds::isNaturalLootContainer,
-                LowValueTerrainBlocks::isLowValueTerrainLive, taskEvents);
+        this.othersNotice = new OthersThingsNotice(protection, kinds::isNaturalLootContainer, LowValueTerrainBlocks::isLowValueTerrainLive, taskEvents);
         this.rareLootNotice = new RareLootNotice(protection, kinds::isNaturalLootContainer, memory, taskEvents);
         ClientCreatureSituations creatures = new ClientCreatureSituations(now, trusted);
         this.campPitSight = buildCampPitSight(creatures);
@@ -291,9 +295,9 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.worldAbilities = registerAbilities(now, configDirectory, worldKey, kept, instanceConfig,
                 loader.furnaceFuels(), lightLevels, new LiveLightingWorld(now), interactions, toMainhand,
                 diggings, digTools, creatures, combatSenses, rangedWeapons);
-        this.controlLoop = buildControlLoop(now, interactions, diggings, toMainhand, combatSenses, rangedWeapons,
-                foods, kept, lightLevels);
-        this.publishingGoalRuns = buildGoalRunStore(store, worldKey, now);
+        this.controlLoop = buildControlLoop(now, interactions, diggings, toMainhand, combatSenses, rangedWeapons, foods, kept, lightLevels);
+        this.goalRunStore = DocumentGoalRunStore.withAsyncFlush(store, worldKey, abilities);
+        this.publishingGoalRuns = buildGoalRunStore(goalRunStore, now);
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
         this.gameThread = new ServerBotGameThread();
         this.selfJournal = selfJournal;
@@ -301,23 +305,24 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
         this.dispatcher = ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
                 kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
-                selfJournal, chatJournal, saveIdentity,
-                server.getServerVersion(), this::selfIdentity, this::afterDeath);
+                selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity, this::afterDeath);
         this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
         this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
         attachHostAndRosterHooks();
+    }
+
+    private static CompatRegistry loadBotCompat(
+            @Nullable Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> factory,
+            Supplier<ServerPlayer> botSupplier, LoaderEnvironment loader) {
+        Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolved =
+                factory == null ? ignored -> List.of() : factory;
+        return CompatRegistry.load(resolved.apply(botSupplier), loader);
     }
 
     private static RegionsSnapshot freshRegions(WorldMemory memory) {
         RegionsSnapshot snapshot = new RegionsSnapshot(memory);
         snapshot.refresh();
         return snapshot;
-    }
-
-    private static DocumentStore resolveAuthorityStore(MinecraftServer server, @Nullable DocumentStore provided, Path stateDir) {
-        if (provided != null) return provided;
-        DocumentStore shared = ServerStartup.authorityStateStore(server);
-        return shared != null ? shared : new DocumentStore(stateDir.resolve(DocumentStore.FILE_NAME));
     }
 
     private static Path resolveAuthorityDesignsFile(MinecraftServer server, Path stateDir) {
@@ -342,7 +347,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 navigation.placedBlocks(), navigation.sneaks(), navigation.obstacles(), travelProgress,
                 new UnreachableFromHere(this::activeGoalRun), protection, trusted, creatures, othersNotice,
                 rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner, keepInventory,
-                survivalWiring, compat, serverReads));
+                survivalWiring, compat, serverReads), designStore);
     }
 
     private ControlLoop buildControlLoop(Supplier<PlayerContext> now, Interactions interactions,
@@ -377,10 +382,8 @@ final class ServerBotWorldScope implements AutoCloseable {
         return items;
     }
 
-    private EventPublishingGoalRunStore buildGoalRunStore(DocumentStore store, String worldKey,
-                                                          Supplier<PlayerContext> now) {
-        GoalRunStore docGoalRuns = new SettlesReservations(
-                new NotesGoalGains(new DocumentGoalRunStore(store, worldKey, abilities), itemsInUse), reserved);
+    private EventPublishingGoalRunStore buildGoalRunStore(DocumentGoalRunStore docStore, Supplier<PlayerContext> now) {
+        GoalRunStore docGoalRuns = new SettlesReservations(new NotesGoalGains(docStore, itemsInUse), reserved);
         return new EventPublishingGoalRunStore(docGoalRuns, taskEvents, this::selfBrief,
                 new ReadySequenceSteps(abilities, now));
     }
@@ -494,13 +497,16 @@ final class ServerBotWorldScope implements AutoCloseable {
         host.setHostEventListener(null);
         host.setActiveGoalSummarySupplier(null);
         detachSession("服务端运行现场关闭");
-        // 关闭世界记忆、聊天事件日志与寻路算路池，确保后台写盘线程落盘退出不泄漏。
+        // 关闭世界记忆、目标运行、聊天事件日志与寻路算路池，最后释放本作用域自建的文档库长连接。
         memory.close();
+        goalRunStore.close();
         if (chatJournal != null) {
             chatJournal.close();
         }
         navigation.close();
         blockScans.dropAll();
+        if (ownsDesignStore) designStore.close();
+        if (ownsStore) store.close();
     }
 
     private void advanceOfflineTick() {
@@ -539,9 +545,10 @@ final class ServerBotWorldScope implements AutoCloseable {
         }
     }
 
-    /** 重载权威库中的世界记忆、预留、吃亏方块与保护快照，保证双端交接零失忆。 */
+    /** 重载权威库中的世界记忆、目标运行、预留、吃亏方块与保护快照，保证双端交接零失忆。 */
     void reloadSharedWorldState() {
         memory.reload();
+        goalRunStore.reload();
         reserved.reload();
         painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
         regions.refresh();
@@ -577,8 +584,9 @@ final class ServerBotWorldScope implements AutoCloseable {
         menuActions.revokeForBoundary(reason);
         expireActiveContext();
         currentBot = null;
-        // 交接或休眠时先将世界记忆与事件日志同步落盘并核对权威版本号，确保随后登录的真人客户端立刻拉到最新状态。
+        // 交接或休眠时先将世界记忆、目标运行与事件日志同步落盘并核对权威版本号，确保真人客户端立刻拉到最新状态。
         memory.flush();
+        goalRunStore.flush();
         reconcileAuthoritySafely();
         journalSync.syncNow();
         if (selfJournal != null) selfJournal.flush();

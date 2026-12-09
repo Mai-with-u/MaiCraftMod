@@ -138,12 +138,12 @@ final class ServerStartup {
         botHosts.attachIfAbsent(server, loader, () -> ServerLinkServices.worldId(server), operations, botCompatFactory);
     }
 
-    /** 基于世界存档目录创建共享的权威世界状态中枢（权威 state.sqlite 与 designs.sqlite 统一收口）。 */
+    /** 基于世界存档目录创建共享的权威世界状态中枢（权威 state.sqlite 与 designs.sqlite 统一走常驻长连接）。 */
     static WorldStateAuthority createAuthority(Path worldRoot, String worldId) {
         Path stateFile = WorldStateAuthority.defaultStateFile(worldRoot);
         Path designsFile = WorldStateAuthority.defaultDesignsFile(worldRoot);
-        DocumentStore stateStore = new DocumentStore(stateFile);
-        DocumentStore designStore = new DocumentStore(designsFile);
+        DocumentStore stateStore = DocumentStore.persistent(stateFile);
+        DocumentStore designStore = DocumentStore.persistent(designsFile);
         return new WorldStateAuthority(stateFile, designsFile, worldId,
                 new AuthorityStorage(stateStore, designStore));
     }
@@ -153,6 +153,15 @@ final class ServerStartup {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         if (authority != null && authority.storage() instanceof AuthorityStorage storage) {
             return storage.stateStore();
+        }
+        return null;
+    }
+
+    /** 取出当前服务端挂接的权威设计文档库实例，供服务端角色图纸能力复用同一条长连接。 */
+    static @Nullable DocumentStore authorityDesignStore(MinecraftServer server) {
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        if (authority != null && authority.storage() instanceof AuthorityStorage storage) {
+            return storage.designStore();
         }
         return null;
     }
@@ -240,6 +249,17 @@ final class ServerStartup {
 
         DocumentStore stateStore() {
             return stateStore;
+        }
+
+        DocumentStore designStore() {
+            return designStore;
+        }
+
+        @Override
+        public synchronized void close() {
+            // 停服时依次关闭两份权威文档库长连接，触发最终 WAL 合并并释放数据库连接。
+            stateStore.close();
+            designStore.close();
         }
 
         @Override

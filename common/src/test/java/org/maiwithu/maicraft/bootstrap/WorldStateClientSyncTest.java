@@ -150,214 +150,219 @@ class WorldStateClientSyncTest {
     @Test
     void 多人服首次拉取合入并双向同步_交接前后零失忆且无回声循环(@TempDir Path temp) throws IOException {
         Path serverWorldRoot = temp.resolve("server-world");
-        WorldStateAuthority authority = ServerStartup.createAuthority(serverWorldRoot, WORLD_ID);
-        DocumentStore serverState = new DocumentStore(authority.stateFile());
-        DocumentStore serverDesigns = new DocumentStore(authority.designsFile());
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(serverWorldRoot, WORLD_ID)) {
+            DocumentStore serverState = new DocumentStore(authority.stateFile());
+            DocumentStore serverDesigns = new DocumentStore(authority.designsFile());
 
-        // 模拟服务端角色离线交接前落盘了新地标、预留与图纸，同时另一个世界的数据严格隔离。
-        WorldMemory serverBotMemory = new WorldMemory(serverState, WORLD_ID);
-        WorldPosition botHome = new WorldPosition(120, 64, -40, "minecraft:overworld");
-        serverBotMemory.remember("服务端基地", botHome);
-        serverBotMemory.flush();
-        ReservedItems serverBotReserved = new ReservedItems(id -> Set.of(), Map::of);
-        serverBotReserved.attach(new StoredReservations(serverState, WORLD_ID));
-        serverBotReserved.set(List.of(new ReservedItems.Reservation("minecraft:torch", 32)));
-        String designId = UUID.randomUUID().toString();
-        serverDesigns.write(DesignStore.SCOPE, DesignStore.INSTANCE, designId,
-                "{\"design_id\":\"" + designId + "\",\"drawing\":{\"name\":\"塔楼\"}}", false);
-        // 写入另一个世界的记忆：验证世界编号隔离，绝不串到当前客户端。
-        WorldMemory otherWorldMemory = new WorldMemory(serverState, OTHER_WORLD_ID);
-        otherWorldMemory.remember("别的世界", new WorldPosition(999, 70, 999, "minecraft:overworld"));
-        otherWorldMemory.flush();
+            // 模拟服务端角色离线交接前落盘了新地标、预留与图纸，同时另一个世界的数据严格隔离。
+            WorldMemory serverBotMemory = new WorldMemory(serverState, WORLD_ID);
+            WorldPosition botHome = new WorldPosition(120, 64, -40, "minecraft:overworld");
+            serverBotMemory.remember("服务端基地", botHome);
+            serverBotMemory.flush();
+            ReservedItems serverBotReserved = new ReservedItems(id -> Set.of(), Map::of);
+            serverBotReserved.attach(new StoredReservations(serverState, WORLD_ID));
+            serverBotReserved.set(List.of(new ReservedItems.Reservation("minecraft:torch", 32)));
+            String designId = UUID.randomUUID().toString();
+            serverDesigns.write(DesignStore.SCOPE, DesignStore.INSTANCE, designId,
+                    "{\"design_id\":\"" + designId + "\",\"drawing\":{\"name\":\"塔楼\"}}", false);
+            // 写入另一个世界的记忆：验证世界编号隔离，绝不串到当前客户端。
+            WorldMemory otherWorldMemory = new WorldMemory(serverState, OTHER_WORLD_ID);
+            otherWorldMemory.remember("别的世界", new WorldPosition(999, 70, 999, "minecraft:overworld"));
+            otherWorldMemory.flush();
 
-        // 直播客户端连接并握手同步。
-        DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
-        DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
-        WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
-        ReservedItems clientReserved = new ReservedItems(id -> Set.of(), Map::of);
-        clientReserved.attach(new StoredReservations(clientState, WORLD_ID));
-        int[] refreshCount = {0};
-        LinkHarness harness = new LinkHarness(authority, true);
-        WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {
-            clientMemory.reload();
-            clientReserved.reload();
-            refreshCount[0]++;
-        });
+            // 直播客户端连接并握手同步。
+            DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
+            DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
+            WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
+            ReservedItems clientReserved = new ReservedItems(id -> Set.of(), Map::of);
+            clientReserved.attach(new StoredReservations(clientState, WORLD_ID));
+            int[] refreshCount = {0};
+            LinkHarness harness = new LinkHarness(authority, true);
+            WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {
+                clientMemory.reload();
+                clientReserved.reload();
+                refreshCount[0]++;
+            });
 
-        long now = 10_000L;
-        harness.pump(sync, now, 12);
+            long now = 10_000L;
+            harness.pump(sync, now, 12);
 
-        assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
-        assertEquals(1, refreshCount[0], "首次拉取完成后应刷新一次本地内存模型");
-        assertEquals(Optional.of(botHome), clientMemory.place("服务端基地"));
-        assertFalse(clientMemory.place("别的世界").isPresent(), "不同世界编号的记录不得泄漏");
-        assertEquals(32, clientReserved.keep("minecraft:torch"));
-        assertTrue(clientDesigns.contains(DesignStore.SCOPE, DesignStore.INSTANCE, designId));
+            assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
+            assertEquals(1, refreshCount[0], "首次拉取完成后应刷新一次本地内存模型");
+            assertEquals(Optional.of(botHome), clientMemory.place("服务端基地"));
+            assertFalse(clientMemory.place("别的世界").isPresent(), "不同世界编号的记录不得泄漏");
+            assertEquals(32, clientReserved.keep("minecraft:torch"));
+            assertTrue(clientDesigns.contains(DesignStore.SCOPE, DesignStore.INSTANCE, designId));
 
-        // 保持空闲继续推进：不应触发回声推送（pushRequests 必须为 0）。
-        int pushesAfterPull = harness.pushRequests;
-        harness.pump(sync, now + 500L, 6);
-        assertEquals(pushesAfterPull, harness.pushRequests, "合入远端状态不得触发回声推送");
+            // 保持空闲继续推进：不应触发回声推送（pushRequests 必须为 0）。
+            int pushesAfterPull = harness.pushRequests;
+            harness.pump(sync, now + 500L, 6);
+            assertEquals(pushesAfterPull, harness.pushRequests, "合入远端状态不得触发回声推送");
 
-        // 真人客户端写入新地标与新预留，自动增量推回服务端权威库。
-        WorldPosition clientMine = new WorldPosition(-30, 12, 88, "minecraft:overworld");
-        clientMemory.remember("铁矿洞", clientMine);
-        clientReserved.set(List.of(new ReservedItems.Reservation("minecraft:iron_pickaxe", 2)));
-        harness.pump(sync, now + 3_000L, 12);
-        assertTrue(harness.pushRequests > pushesAfterPull, "本地写入应自动触发 world_state.push");
+            // 真人客户端写入新地标与新预留，自动增量推回服务端权威库。
+            WorldPosition clientMine = new WorldPosition(-30, 12, 88, "minecraft:overworld");
+            clientMemory.remember("铁矿洞", clientMine);
+            clientReserved.set(List.of(new ReservedItems.Reservation("minecraft:iron_pickaxe", 2)));
+            harness.pump(sync, now + 3_000L, 12);
+            assertTrue(harness.pushRequests > pushesAfterPull, "本地写入应自动触发 world_state.push");
 
-        // 模拟服务端角色再次唤醒时重载权威库：立刻看见真人客户端写入的新地标与新预留。
-        serverBotMemory.reload();
-        serverBotReserved.reload();
-        assertEquals(Optional.of(clientMine), serverBotMemory.place("铁矿洞"));
-        assertEquals(2, serverBotReserved.keep("minecraft:iron_pickaxe"));
+            // 模拟服务端角色再次唤醒时重载权威库：立刻看见真人客户端写入的新地标与新预留。
+            serverBotMemory.reload();
+            serverBotReserved.reload();
+            assertEquals(Optional.of(clientMine), serverBotMemory.place("铁矿洞"));
+            assertEquals(2, serverBotReserved.keep("minecraft:iron_pickaxe"));
 
-        // 模拟服务端角色撤掉火把预留并新增箱子记录后，客户端在周期拉取中收到删除与新增并刷新。
-        serverBotReserved.cancel(List.of("minecraft:torch"));
-        serverBotMemory.rememberContainerOpened(botHome, "minecraft:chest", List.of("minecraft:coal"), NOW);
-        serverBotMemory.flush();
-        harness.pump(sync, now + 3_000L + WorldStateClientSync.PULL_INTERVAL_MILLIS + 100L, 12);
-        assertEquals(0, clientReserved.keep("minecraft:torch"));
-        assertEquals(List.of("minecraft:coal"),
-                clientMemory.recordAt(MemoryKind.CONTAINER, botHome).orElseThrow().contents());
+            // 模拟服务端角色撤掉火把预留并新增箱子记录后，客户端在周期拉取中收到删除与新增并刷新。
+            serverBotReserved.cancel(List.of("minecraft:torch"));
+            serverBotMemory.rememberContainerOpened(botHome, "minecraft:chest", List.of("minecraft:coal"), NOW);
+            serverBotMemory.flush();
+            harness.pump(sync, now + 3_000L + WorldStateClientSync.PULL_INTERVAL_MILLIS + 100L, 12);
+            assertEquals(0, clientReserved.keep("minecraft:torch"));
+            assertEquals(List.of("minecraft:coal"),
+                    clientMemory.recordAt(MemoryKind.CONTAINER, botHome).orElseThrow().contents());
+        }
     }
 
     @Test
     void 客户端超大文档自动分片推送且新客户端完整拉回不截断(@TempDir Path temp) throws IOException {
-        WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID);
-        DocumentStore clientStateA = new DocumentStore(temp.resolve("client-a/state.sqlite"));
-        DocumentStore clientDesignsA = new DocumentStore(temp.resolve("client-a/designs.sqlite"));
-        WorldMemory memoryA = new WorldMemory(clientStateA, WORLD_ID);
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID)) {
+            DocumentStore clientStateA = new DocumentStore(temp.resolve("client-a/state.sqlite"));
+            DocumentStore clientDesignsA = new DocumentStore(temp.resolve("client-a/designs.sqlite"));
+            WorldMemory memoryA = new WorldMemory(clientStateA, WORLD_ID);
 
-        LinkHarness harnessA = new LinkHarness(authority, true);
-        WorldStateClientSync syncA = new WorldStateClientSync(true, harnessA.router, clientStateA, clientDesignsA, WORLD_ID, () -> {});
-        harnessA.pump(syncA, 1_000L, 8);
-        assertEquals(WorldStateClientSync.Phase.IDLE, syncA.phase());
+            LinkHarness harnessA = new LinkHarness(authority, true);
+            WorldStateClientSync syncA = new WorldStateClientSync(true, harnessA.router, clientStateA, clientDesignsA, WORLD_ID, () -> {});
+            harnessA.pump(syncA, 1_000L, 8);
+            assertEquals(WorldStateClientSync.Phase.IDLE, syncA.phase());
 
-        // 写入超过 7000 字符请求上限的超大世界记忆（180 个命名地点，JSON 体积约 15KB+）。
-        for (int i = 0; i < 180; i++) {
-            memoryA.remember("长地标名称编号_" + i + "_仓库坐标记录",
-                    new WorldPosition(i * 10, 64, -i * 5, "minecraft:overworld"));
+            // 写入超过 7000 字符请求上限的超大世界记忆（180 个命名地点，JSON 体积约 15KB+）。
+            for (int i = 0; i < 180; i++) {
+                memoryA.remember("长地标名称编号_" + i + "_仓库坐标记录",
+                        new WorldPosition(i * 10, 64, -i * 5, "minecraft:overworld"));
+            }
+            memoryA.flush();
+            harnessA.pump(syncA, 5_000L, 40);
+            assertTrue(harnessA.pushRequests >= 3, "超大文档必须自动拆成多片安全上传");
+
+            // 另一客户端接入并拉取全量：全部 180 个地标完好无损。
+            DocumentStore clientStateB = new DocumentStore(temp.resolve("client-b/state.sqlite"));
+            DocumentStore clientDesignsB = new DocumentStore(temp.resolve("client-b/designs.sqlite"));
+            WorldMemory memoryB = new WorldMemory(clientStateB, WORLD_ID);
+            LinkHarness harnessB = new LinkHarness(authority, true);
+            WorldStateClientSync syncB = new WorldStateClientSync(true, harnessB.router, clientStateB, clientDesignsB, WORLD_ID, memoryB::reload);
+            harnessB.pump(syncB, 10_000L, 60);
+
+            assertEquals(180, memoryB.places().size());
+            assertEquals(Optional.of(new WorldPosition(1790, 64, -895, "minecraft:overworld")),
+                    memoryB.place("长地标名称编号_179_仓库坐标记录"));
         }
-        memoryA.flush();
-        harnessA.pump(syncA, 5_000L, 40);
-        assertTrue(harnessA.pushRequests >= 3, "超大文档必须自动拆成多片安全上传");
-
-        // 另一客户端接入并拉取全量：全部 180 个地标完好无损。
-        DocumentStore clientStateB = new DocumentStore(temp.resolve("client-b/state.sqlite"));
-        DocumentStore clientDesignsB = new DocumentStore(temp.resolve("client-b/designs.sqlite"));
-        WorldMemory memoryB = new WorldMemory(clientStateB, WORLD_ID);
-        LinkHarness harnessB = new LinkHarness(authority, true);
-        WorldStateClientSync syncB = new WorldStateClientSync(true, harnessB.router, clientStateB, clientDesignsB, WORLD_ID, memoryB::reload);
-        harnessB.pump(syncB, 10_000L, 60);
-
-        assertEquals(180, memoryB.places().size());
-        assertEquals(Optional.of(new WorldPosition(1790, 64, -895, "minecraft:overworld")),
-                memoryB.place("长地标名称编号_179_仓库坐标记录"));
     }
 
     @Test
     void 退服收尾主动把未推送变更提交给服务端权威库(@TempDir Path temp) throws IOException {
-        WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID);
-        DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
-        DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
-        WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
-        LinkHarness harness = new LinkHarness(authority, true);
-        WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {});
-        harness.pump(sync, 1_000L, 8);
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID)) {
+            DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
+            DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
+            WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
+            LinkHarness harness = new LinkHarness(authority, true);
+            WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {});
+            harness.pump(sync, 1_000L, 8);
 
-        // 写入本地记忆后不走常规 tick，直接模拟 WorldScope.leave() 刷盘推送。
-        WorldPosition portal = new WorldPosition(42, 65, 99, "minecraft:overworld");
-        clientMemory.remember("下界门", portal);
-        clientMemory.flush();
-        sync.flushBeforeLeave();
-        harness.flushLink();
+            // 写入本地记忆后不走常规 tick，直接模拟 WorldScope.leave() 刷盘推送。
+            WorldPosition portal = new WorldPosition(42, 65, 99, "minecraft:overworld");
+            clientMemory.remember("下界门", portal);
+            clientMemory.flush();
+            sync.flushBeforeLeave();
+            harness.flushLink();
 
-        WorldMemory serverMemory = new WorldMemory(new DocumentStore(authority.stateFile()), WORLD_ID);
-        assertEquals(Optional.of(portal), serverMemory.place("下界门"));
+            WorldMemory serverMemory = new WorldMemory(new DocumentStore(authority.stateFile()), WORLD_ID);
+            assertEquals(Optional.of(portal), serverMemory.place("下界门"));
+        }
     }
 
     @Test
     void 单人世界与旧服务端自动静默降级为纯本地存储(@TempDir Path temp) {
-        WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID);
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID)) {
+            // 场景一：单人世界（remoteMultiplayer=false）直接禁用网络同步，零请求、零报错。
+            LinkHarness singleplayerHarness = new LinkHarness(authority, true);
+            DocumentStore localState = new DocumentStore(temp.resolve("sp/state.sqlite"));
+            DocumentStore localDesigns = new DocumentStore(temp.resolve("sp/designs.sqlite"));
+            WorldStateClientSync singleplayerSync = new WorldStateClientSync(
+                    false, singleplayerHarness.router, localState, localDesigns, WORLD_ID, () -> {});
+            assertEquals(WorldStateClientSync.Phase.DISABLED, singleplayerSync.phase());
+            singleplayerHarness.pump(singleplayerSync, 1_000L, 6);
+            assertEquals(0, singleplayerHarness.syncRequests);
+            assertEquals(0, singleplayerHarness.pushRequests);
 
-        // 场景一：单人世界（remoteMultiplayer=false）直接禁用网络同步，零请求、零报错。
-        LinkHarness singleplayerHarness = new LinkHarness(authority, true);
-        DocumentStore localState = new DocumentStore(temp.resolve("sp/state.sqlite"));
-        DocumentStore localDesigns = new DocumentStore(temp.resolve("sp/designs.sqlite"));
-        WorldStateClientSync singleplayerSync = new WorldStateClientSync(
-                false, singleplayerHarness.router, localState, localDesigns, WORLD_ID, () -> {});
-        assertEquals(WorldStateClientSync.Phase.DISABLED, singleplayerSync.phase());
-        singleplayerHarness.pump(singleplayerSync, 1_000L, 6);
-        assertEquals(0, singleplayerHarness.syncRequests);
-        assertEquals(0, singleplayerHarness.pushRequests);
-
-        // 场景二：多人服未支持 world_state.sync（旧服务端），握手后静默切为 DISABLED，零报错。
-        LinkHarness legacyServerHarness = new LinkHarness(authority, false);
-        WorldStateClientSync legacySync = new WorldStateClientSync(
-                true, legacyServerHarness.router, localState, localDesigns, WORLD_ID, () -> {});
-        legacyServerHarness.pump(legacySync, 1_000L, 8);
-        assertEquals(WorldStateClientSync.Phase.DISABLED, legacySync.phase());
-        assertEquals(0, legacyServerHarness.syncRequests);
-        assertEquals(0, legacyServerHarness.pushRequests);
+            // 场景二：多人服未支持 world_state.sync（旧服务端），握手后静默切为 DISABLED，零报错。
+            LinkHarness legacyServerHarness = new LinkHarness(authority, false);
+            WorldStateClientSync legacySync = new WorldStateClientSync(
+                    true, legacyServerHarness.router, localState, localDesigns, WORLD_ID, () -> {});
+            legacyServerHarness.pump(legacySync, 1_000L, 8);
+            assertEquals(WorldStateClientSync.Phase.DISABLED, legacySync.phase());
+            assertEquals(0, legacyServerHarness.syncRequests);
+            assertEquals(0, legacyServerHarness.pushRequests);
+        }
     }
 
     @Test
     void 推送超过六十四条短文档时自动拆批且不触发服务端条目超限拒绝(@TempDir Path temp) throws IOException {
-        WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID);
-        DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
-        DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
-        LinkHarness harness = new LinkHarness(authority, true);
-        WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {});
-        harness.pump(sync, 1_000L, 8);
-        assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID)) {
+            DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
+            DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
+            LinkHarness harness = new LinkHarness(authority, true);
+            WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {});
+            harness.pump(sync, 1_000L, 8);
+            assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
 
-        // 连续写入 70 条极短建筑档案，总字节数远低于 5200 但条目数超过 64，必须被客户端自动拆为至少 2 包。
-        for (int i = 0; i < 70; i++) {
-            clientState.write(WorldStateAuthority.SCOPE_BUILDING_ARCHIVE, WORLD_ID, "b" + i, "{}", false);
+            // 连续写入 70 条极短建筑档案，总字节数远低于 5200 但条目数超过 64，必须被客户端自动拆为至少 2 包。
+            for (int i = 0; i < 70; i++) {
+                clientState.write(WorldStateAuthority.SCOPE_BUILDING_ARCHIVE, WORLD_ID, "b" + i, "{}", false);
+            }
+            harness.pump(sync, 3_000L, 20);
+
+            assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
+            assertTrue(harness.pushRequests >= 2, "超过 64 条短文档必须按上限切分成多包推送");
+            WorldStateAuthority.SyncSnapshot snapshot = authority.readSince(0L, Set.of(WorldStateAuthority.SCOPE_BUILDING_ARCHIVE));
+            assertEquals(70, snapshot.entries().size());
         }
-        harness.pump(sync, 3_000L, 20);
-
-        assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
-        assertTrue(harness.pushRequests >= 2, "超过 64 条短文档必须按上限切分成多包推送");
-        WorldStateAuthority.SyncSnapshot snapshot = authority.readSince(0L, Set.of(WorldStateAuthority.SCOPE_BUILDING_ARCHIVE));
-        assertEquals(70, snapshot.entries().size());
     }
 
     @Test
     void 推送前服务端发生并发写入时保留旧游标并立即补拉绝不跳过并发变更(@TempDir Path temp) throws IOException {
-        WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID);
-        DocumentStore serverState = new DocumentStore(authority.stateFile());
-        DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
-        DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
-        WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
-        ReservedItems clientReserved = new ReservedItems(id -> Set.of(), Map::of);
-        clientReserved.attach(new StoredReservations(clientState, WORLD_ID));
+        try (WorldStateAuthority authority = ServerStartup.createAuthority(temp.resolve("server-world"), WORLD_ID)) {
+            DocumentStore serverState = new DocumentStore(authority.stateFile());
+            DocumentStore clientState = new DocumentStore(temp.resolve("client/state.sqlite"));
+            DocumentStore clientDesigns = new DocumentStore(temp.resolve("client/designs.sqlite"));
+            WorldMemory clientMemory = new WorldMemory(clientState, WORLD_ID);
+            ReservedItems clientReserved = new ReservedItems(id -> Set.of(), Map::of);
+            clientReserved.attach(new StoredReservations(clientState, WORLD_ID));
 
-        LinkHarness harness = new LinkHarness(authority, true);
-        WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {
-            clientMemory.reload();
-            clientReserved.reload();
-        });
+            LinkHarness harness = new LinkHarness(authority, true);
+            WorldStateClientSync sync = new WorldStateClientSync(true, harness.router, clientState, clientDesigns, WORLD_ID, () -> {
+                clientMemory.reload();
+                clientReserved.reload();
+            });
 
-        long now = 1_000L;
-        harness.pump(sync, now, 8);
-        assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
+            long now = 1_000L;
+            harness.pump(sync, now, 8);
+            assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
 
-        // 客户端与服务端对齐后，服务端角色先并发写入一条预留（rev=1），此时客户端尚未到 30 秒拉取周期。
-        ReservedItems serverReserved = new ReservedItems(id -> Set.of(), Map::of);
-        serverReserved.attach(new StoredReservations(serverState, WORLD_ID));
-        serverReserved.set(List.of(new ReservedItems.Reservation("minecraft:golden_apple", 5)));
+            // 客户端与服务端对齐后，服务端角色先并发写入一条预留（rev=1），此时客户端尚未到 30 秒拉取周期。
+            ReservedItems serverReserved = new ReservedItems(id -> Set.of(), Map::of);
+            serverReserved.attach(new StoredReservations(serverState, WORLD_ID));
+            serverReserved.set(List.of(new ReservedItems.Reservation("minecraft:golden_apple", 5)));
 
-        // 客户端随后写入本地地标并推送（服务端 rev=2, applied=1，大于 syncedRevision + 1）。
-        WorldPosition harbor = new WorldPosition(66, 63, -12, "minecraft:overworld");
-        clientMemory.remember("港口", harbor);
-        clientMemory.flush();
-        // 时间仅前进 1 秒（远小于 30 秒定期拉取间隔），验证推送发现版本号跳跃后立刻主动补拉并发变更。
-        harness.pump(sync, now + 1_000L, 16);
+            // 客户端随后写入本地地标并推送（服务端 rev=2, applied=1，大于 syncedRevision + 1）。
+            WorldPosition harbor = new WorldPosition(66, 63, -12, "minecraft:overworld");
+            clientMemory.remember("港口", harbor);
+            clientMemory.flush();
+            // 时间仅前进 1 秒（远小于 30 秒定期拉取间隔），验证推送发现版本号跳跃后立刻主动补拉并发变更。
+            harness.pump(sync, now + 1_000L, 16);
 
-        assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
-        assertEquals(5, clientReserved.keep("minecraft:golden_apple"), "并发写入的金苹果预留必须立即补拉到位，绝不能被跳过");
-        assertEquals(Optional.of(harbor), new WorldMemory(serverState, WORLD_ID).place("港口"));
+            assertEquals(WorldStateClientSync.Phase.IDLE, sync.phase());
+            assertEquals(5, clientReserved.keep("minecraft:golden_apple"), "并发写入的金苹果预留必须立即补拉到位，绝不能被跳过");
+            assertEquals(Optional.of(harbor), new WorldMemory(serverState, WORLD_ID).place("港口"));
+        }
     }
 }

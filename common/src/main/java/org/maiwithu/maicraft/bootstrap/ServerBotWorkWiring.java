@@ -159,6 +159,7 @@ final class ServerBotWorkWiring {
             String worldKey,
             Path configDirectory,
             Path designsFile,
+            @Nullable DocumentStore designDocuments,
             BuildingArchives buildingArchives,
             FacilityKinds facilities,
             ClientCampPitSight campPitSight,
@@ -277,7 +278,10 @@ final class ServerBotWorkWiring {
     /** 登记建筑设计、建造施工与全部六项机器能力，统一读写服务端权威图纸库与建筑/机器档案。 */
     static void registerConstructionAndMachines(AbilityRegistry registry, Deps deps,
                                                 Function<Permissions, ConstructionServices> construction) {
-        DesignStore designs = new DesignStore(deps.designsFile());
+        // 优先复用服务端共享的权威设计库长连接，避免同进程重复打开第二份 designs.sqlite。
+        DesignStore designs = deps.designDocuments() != null
+                ? new DesignStore(deps.designDocuments())
+                : new DesignStore(deps.designsFile());
         AnchorResolver anchors = anchors(deps);
         Path schematics = deps.configDirectory().resolveSibling("schematics");
         // 建筑完工建档时同步写入 WorldMemory，自动触发 world_memory_changed 事件与双端交接同步。

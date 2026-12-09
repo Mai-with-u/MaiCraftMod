@@ -152,8 +152,11 @@ public final class WorldScope {
     private final StructureProtectionSnapshot structureProtection;
     /** 角色此刻所在的维度：寻路在后台线程上问保护时按它定位置。 */
     private volatile String dimension;
-    /** 这个世界的目标运行存盘：退出游戏、换世界之后，没做完的目标从这里读回来。 */
-    private final GoalRunStore goalRuns;
+    /** 这个世界的权威状态文档库与实例设计图纸文档库：全程复用常驻长连接，离世界时统一释放。 */
+    private final DocumentStore documents;
+    private final DocumentStore designDocuments;
+    /** 这个世界的目标运行存盘：退出游戏、换世界之后，没做完的目标从这里读回来；生产运行走后台合并异步落盘。 */
+    private final DocumentGoalRunStore goalRuns;
     /** 设施分类：容器与工作设施按这个世界同步过来的方块标签认。 */
     private final FacilityKinds kinds;
     private final Scene scene;
@@ -267,8 +270,9 @@ public final class WorldScope {
                 save.directory().resolve(DocumentStore.FILE_NAME), "state");
         this.blockScans = Objects.requireNonNull(blockScans, "blockScans");
         this.subtitles = Objects.requireNonNull(observation.subtitles(), "subtitles");
-        // 世界记忆与目标运行存在同一个文档库里，按世界身份分开；目标读回时按能力清单的参数规格整理参数。
-        DocumentStore documents = new DocumentStore(identity.databaseFile());
+        // 世界记忆与目标运行存在同一个文档库里，按世界身份分开；状态库与设计库均开启常驻长连接复用。
+        this.documents = DocumentStore.persistent(identity.databaseFile());
+        this.designDocuments = DocumentStore.persistent(DesignStore.fileIn(configDirectory));
         // 旧版本按存档目录或服务器地址存的记忆：第一次用世界编号进这个世界时决定搬不搬，先于读记忆、读目标。
         // 同一个决定也答出这个世界的数据在旧版本里存在哪个编号名下，宿主按它搬自己的旧数据。
         String worldKey = adoptLegacyMemory(documents, save, minecraft.level.getGameTime());
@@ -278,7 +282,7 @@ public final class WorldScope {
         this.memory = WorldMemory.withAsyncPeriodicFlush(documents, identity.key()); // 客户端周期写盘交由后台合并去重守护线程，避免阻塞渲染主线程。
         // 吃过亏的方块：碰着就掉血的那几种记在所有世界共用的一份里，进世界读出来交给寻路绕开。
         this.pains = new PainfulBlocks(documents);
-        this.goalRuns = new DocumentGoalRunStore(documents, identity.key(), abilities);
+        this.goalRuns = DocumentGoalRunStore.withAsyncFlush(documents, identity.key(), abilities);
         // 预留跟着世界存：进这个世界读出上次写下的，之后每改一次写回同一个文档库。
         reserved.attach(new StoredReservations(documents, identity.key()));
         this.kinds = new FacilityKinds(new RegistryBlockTags());
@@ -314,36 +318,53 @@ public final class WorldScope {
         // 原生挖掘走生存需求共用的那套挖掘基础代码，每次要挖一格开一份；动了别人放的方块一并入账。
         Supplier<NativeBlockBreaking> diggings = diggingsOnSurvivalBases(interactionSender, menuActions, digTools, othersNotice);
         // 能力按清单登记进客户端全程共用的注册表，并拿回当前世界的随身背包、挖掘加速与连锁统计账本。
-        this.worldAbilities = AbilityCatalog.registerInWorld(new AbilityCatalog.Deps(
+        this.worldAbilities = registerWorldAbilities(minecraft, playerControl, session, abilities, observation,
+                interactionEntries, walks, eventFeeds, senses, nonverbal, sparPartner, instanceConfig, configDirectory,
+                compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, furnaceFuels,
+                obstacles, now, creatures, generatedTerrain, rareLootNotice, diggings, identity.key());
+        // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；与设计能力共用同一份设计库长连接。
+        this.worldStateSync = createWorldStateSync(minecraft, session, documents, designDocuments, identity.key(), reserved);
+    }
+
+    private ModFeatures.WorldAbilities registerWorldAbilities(
+            Minecraft minecraft, PlayerControlBoundary playerControl, ServerLinkSession session,
+            AbilityRegistry abilities, ObservationSources observation, InteractionEntries interactionEntries,
+            WalkSources walks, EventFeeds eventFeeds, CombatSenses senses, NonverbalExchange nonverbal,
+            SparPartner sparPartner, InstanceConfig instanceConfig, Path configDirectory, CompatRegistry compat,
+            SurvivalWiring survivalWiring, FollowLighting followLighting, ShowsPreview preview, ItemsInUse itemsInUse,
+            ReservedItems reserved, DropConfirmations dropConfirmations, FurnaceFuels furnaceFuels,
+            NavigationObstacles obstacles, Supplier<PlayerContext> now, ClientCreatureSituations creatures,
+            GeneratedTerrain generatedTerrain, RareLootNotice rareLootNotice, Supplier<NativeBlockBreaking> diggings,
+            String worldKey) {
+        return AbilityCatalog.registerInWorld(new AbilityCatalog.Deps(
                 characterReads(now, suicideWayOut),
                 new ItemReads(LiveCarryReads.itemTags(), LiveCarryReads.itemRegistry(), new RegistryToolRequirements(), furnaceFuels),
                 new WorldReads(scene, memory, blockScans, kinds, observation.lightLevels(), observation.lightingWorld(),
                         keepInventory, nonverbal, generatedTerrain, campPitSight, observation.cameraPictures()),
                 senses,
-                new Hands(interactions, interactionEntries.useKeyProjection(), diggings::get,
-                        new InputDriver(playerControl), digTools),
+                new Hands(interactionEntries.interactions(), interactionEntries.useKeyProjection(), diggings::get,
+                        new InputDriver(playerControl), interactionEntries.digTools()),
                 new Travel(walks.walksOnFoot(), walks.placedBlocks(), new ClientTravelWorldView(now),
                         travelProgress, walks.unreachable()),
                 new Guards(protection, creatures, trusted, othersNotice, rareLootNotice),
-                channels(minecraft, now, events, eventFeeds.timers(), session, eventFeeds.chatEvents()),
-                new Stores(documents, identity.key(), configDirectory),
-                compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, instanceConfig, sparPartner, obstacles), abilities);
-        // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；单人世界（集成服务端）静默退回本地存储。
-        this.worldStateSync = createWorldStateSync(minecraft, session, documents, configDirectory, identity.key(), reserved);
+                channels(minecraft, now, eventFeeds.events(), eventFeeds.timers(), session, eventFeeds.chatEvents()),
+                new Stores(documents, designDocuments, worldKey, configDirectory),
+                compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations,
+                instanceConfig, sparPartner, obstacles), abilities);
     }
 
     private WorldStateClientSync createWorldStateSync(Minecraft minecraft, ServerLinkSession session,
-                                                      DocumentStore documents, Path configDirectory,
+                                                      DocumentStore stateDocuments, DocumentStore designStore,
                                                       String worldKey, ReservedItems reserved) {
         boolean remoteMultiplayer = minecraft.getSingleplayerServer() == null;
-        DocumentStore designDocuments = new DocumentStore(DesignStore.fileIn(configDirectory));
         return new WorldStateClientSync(remoteMultiplayer, session.router(),
-                documents, designDocuments, worldKey, () -> refreshModelsAfterSync(reserved));
+                stateDocuments, designStore, worldKey, () -> refreshModelsAfterSync(reserved));
     }
 
-    // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案、预留与吃亏方块当刻生效。
+    // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案、目标与吃亏方块当刻生效。
     private void refreshModelsAfterSync(ReservedItems reserved) {
         memory.reload();
+        goalRuns.reload();
         reserved.reload();
         pains.reload();
         regions.refresh();
@@ -487,14 +508,17 @@ public final class WorldScope {
         othersNotice.flushDue(gameTick);
     }
 
-    /** 离开这个世界：先落盘并关闭世界记忆写盘线程再尽力推送权威同步，再冲刷连拆账、卸下寻路保护与障碍来源，记下的归属作废。 */
+    /** 离开这个世界：先落盘并停掉世界记忆与目标运行写盘线程、尽力推送权威同步，再卸下保护并释放文档库长连接。 */
     public void leave() {
         memory.close();
+        goalRuns.close();
         worldStateSync.flushBeforeLeave();
         othersNotice.flushNow();
         NavigationProtection.installWorldRule(NavigationProtection.CellRule.NONE);
         obstacles.uninstall();
         ownership.forgetAll();
+        documents.close();
+        designDocuments.close();
     }
 
     /** 动了别人放的东西的通报器：每刻看连拆收段，目标收尾或暂停前也先冲刷它。 */

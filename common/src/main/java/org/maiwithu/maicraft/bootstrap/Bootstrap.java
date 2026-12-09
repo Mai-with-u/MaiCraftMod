@@ -635,8 +635,8 @@ public final class Bootstrap {
             if (worldScope[0] != null) {
                 WorldScope leaving = worldScope[0];
                 goals.leaveWorld();
+                // leave 内部先同步冲刷并停掉世界记忆与目标运行写盘线程，再推送同步并释放文档库长连接。
                 leaving.leave();
-                leaving.memory().flush();
                 blockScans.dropAll();
                 // 先摘掉现场再叫醒读事件的一方：被叫醒的那一页读到的已经是"不在世界里"。
                 worldScope[0] = null;

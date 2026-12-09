@@ -53,6 +53,7 @@ public final class ServerBotRuntime implements AutoCloseable {
     private final ServerBotRoster roster;
     private final ServerBotHost host;
     private final @Nullable ServerBotWorldScope worldScope;
+    private final @Nullable DocumentStore ownedDocuments;
     private final Clock clock;
     private final Function<ServerBotHost, ToolDispatcher> toolFactory;
     // 搬端口要停旧起新，运行期替换；配置未启用或启动失败时为 null。
@@ -60,12 +61,14 @@ public final class ServerBotRuntime implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private ServerBotRuntime(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-                             @Nullable ServerBotWorldScope worldScope, @Nullable EmbeddedMcpService httpService,
-                             Clock clock, Function<ServerBotHost, ToolDispatcher> toolFactory) {
+                             @Nullable ServerBotWorldScope worldScope, @Nullable DocumentStore ownedDocuments,
+                             @Nullable EmbeddedMcpService httpService, Clock clock,
+                             Function<ServerBotHost, ToolDispatcher> toolFactory) {
         this.server = server;
         this.roster = roster;
         this.host = host;
         this.worldScope = worldScope;
+        this.ownedDocuments = ownedDocuments;
         this.httpService = httpService;
         this.clock = clock;
         this.toolFactory = toolFactory;
@@ -102,8 +105,10 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
         String worldKey = resolveWorldKey(worldRoot, worldId);
-        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，与真人客户端同步读写同一权威库。
-        DocumentStore documents = resolveAuthorityDocuments(server, worldRoot);
+        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，未挂接时自建常驻长连接并在停服时归属释放。
+        DocumentStore sharedDocuments = ServerStartup.authorityStateStore(server);
+        DocumentStore ownedDocuments = sharedDocuments == null ? openDocumentsSafely(worldRoot) : null;
+        DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         ServerBotWorldScope scope = createWorldScopeSafely(
@@ -116,7 +121,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         EmbeddedMcpService httpService = config.enabled()
                 ? startHttpServiceSafely(config, host, clock, toolFactory)
                 : null;
-        return attachAndBuild(server, roster, host, scope, httpService, clock, toolFactory);
+        return attachAndBuild(server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory);
     }
 
     /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现。 */
@@ -131,21 +136,25 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
         String worldKey = resolveWorldKey(worldRoot, worldId);
-        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，与真人客户端同步读写同一权威库。
-        DocumentStore documents = resolveAuthorityDocuments(server, worldRoot);
+        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，未挂接时自建常驻长连接并在停服时归属释放。
+        DocumentStore sharedDocuments = ServerStartup.authorityStateStore(server);
+        DocumentStore ownedDocuments = sharedDocuments == null ? openDocumentsSafely(worldRoot) : null;
+        DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         EmbeddedMcpService httpService = config.enabled()
                 ? startHttpServiceSafely(config, host, clock, toolFactory)
                 : null;
-        return attachAndBuild(server, roster, host, null, httpService, clock, toolFactory);
+        return attachAndBuild(server, roster, host, null, ownedDocuments, httpService, clock, toolFactory);
     }
 
     /** 组装运行现场并把 HTTP 搬移能力登记到宿主，让 /mai bot port 能触达切换而宿主不持有 HTTP 服务。 */
     private static ServerBotRuntime attachAndBuild(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-            @Nullable ServerBotWorldScope scope, @Nullable EmbeddedMcpService httpService, Clock clock,
+            @Nullable ServerBotWorldScope scope, @Nullable DocumentStore ownedDocuments,
+            @Nullable EmbeddedMcpService httpService, Clock clock,
             Function<ServerBotHost, ToolDispatcher> toolFactory) {
-        ServerBotRuntime runtime = new ServerBotRuntime(server, roster, host, scope, httpService, clock, toolFactory);
+        ServerBotRuntime runtime = new ServerBotRuntime(
+                server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory);
         host.attachHttpServiceSwitch(runtime::switchHttpService);
         return runtime;
     }
@@ -271,6 +280,7 @@ public final class ServerBotRuntime implements AutoCloseable {
             host.detachHooks();
             closeHttpSafely();
             closeJournalSafely();
+            closeOwnedDocumentsSafely();
         }
     }
 
@@ -307,6 +317,15 @@ public final class ServerBotRuntime implements AutoCloseable {
         }
     }
 
+    private void closeOwnedDocumentsSafely() {
+        if (ownedDocuments == null) return;
+        try {
+            ownedDocuments.close();
+        } catch (RuntimeException failure) {
+            LOG.warn("关闭服务端角色自建状态库长连接时出错", failure);
+        }
+    }
+
     private static String resolveWorldKey(Path worldRoot, @Nullable String worldId) {
         return worldId != null && !worldId.isBlank()
                 ? worldId
@@ -323,15 +342,10 @@ public final class ServerBotRuntime implements AutoCloseable {
         }
     }
 
-    private static @Nullable DocumentStore resolveAuthorityDocuments(MinecraftServer server, Path worldRoot) {
-        DocumentStore shared = ServerStartup.authorityStateStore(server);
-        return shared != null ? shared : openDocumentsSafely(worldRoot);
-    }
-
     private static @Nullable DocumentStore openDocumentsSafely(Path worldRoot) {
         Path storePath = worldRoot.resolve("data").resolve("maicraft").resolve(DocumentStore.FILE_NAME);
         try {
-            return new DocumentStore(storePath);
+            return DocumentStore.persistent(storePath);
         } catch (RuntimeException failure) {
             LOG.error("打开服务端角色世界存储失败（{}），本次将跳过状态落盘", storePath, failure);
             return null;

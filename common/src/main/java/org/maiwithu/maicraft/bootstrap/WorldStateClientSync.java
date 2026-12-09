@@ -96,6 +96,7 @@ final class WorldStateClientSync {
     private final Map<DocKey, String> syncedDigests = new HashMap<>();
     /** 各状态库作用域上次检查时的内存写入版本号。 */
     private final Map<String, Long> observedStateVersions = new HashMap<>();
+    private long observedDesignScopeVersion = -1L;
     private long observedDesignRevision;
 
     private UUID activeRequestId;
@@ -263,6 +264,7 @@ final class WorldStateClientSync {
                 // 服务端权威库全新为空：不清空本地已有进度，保留空白基线以便随后将本地既有记录推送上去。
                 syncedDigests.clear();
                 observedStateVersions.clear();
+                observedDesignScopeVersion = -1L;
                 observedDesignRevision = -1L;
             } else {
                 refreshObservedVersions();
@@ -347,7 +349,10 @@ final class WorldStateClientSync {
                 dirty.add(scope);
             }
         }
-        if (lastDesignPollMillis == Long.MIN_VALUE || nowMillis - lastDesignPollMillis >= DESIGN_POLL_INTERVAL_MILLIS) {
+        long currentDesignScopeVersion = designStore.scopeVersion(DesignStore.SCOPE);
+        if (currentDesignScopeVersion != observedDesignScopeVersion) {
+            dirty.add(DesignStore.SCOPE);
+        } else if (lastDesignPollMillis == Long.MIN_VALUE || nowMillis - lastDesignPollMillis >= DESIGN_POLL_INTERVAL_MILLIS) {
             lastDesignPollMillis = nowMillis;
             try {
                 long designRev = designStore.currentRevision();
@@ -510,6 +515,7 @@ final class WorldStateClientSync {
                 observedStateVersions.put(scope, stateStore.scopeVersion(scope));
             }
         }
+        observedDesignScopeVersion = designStore.scopeVersion(DesignStore.SCOPE);
         try {
             observedDesignRevision = designStore.currentRevision();
         } catch (IOException unreadable) {

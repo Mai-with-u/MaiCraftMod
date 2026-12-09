@@ -285,8 +285,8 @@ public final class AbilityCatalog {
         // 采集：挖、收、捡、打展示框，接线见 gatherModule。
         registry.register(gatherModule(deps, shared));
 
-        // 建筑设计与施工：画图不控制角色，施工经玩家行为层的施工引擎，见 registerConstruction。
-        DesignStore designs = new DesignStore(DesignStore.fileIn(deps.stores().configDirectory()));
+        // 建筑设计与施工：画图不控制角色，施工经玩家行为层的施工引擎，见 registerConstruction；复用共享设计库长连接。
+        DesignStore designs = new DesignStore(deps.stores().designDocuments());
         // 施工引擎与现场部件共用一套：谁放的方块都能按图建、按图改。
         Function<Permissions, ConstructionServices> construction = constructionServices(deps, shared);
         registerConstruction(registry, deps, designs, construction);

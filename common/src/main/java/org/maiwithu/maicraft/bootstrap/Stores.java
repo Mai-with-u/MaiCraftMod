@@ -4,21 +4,30 @@ package org.maiwithu.maicraft.bootstrap;
 import java.nio.file.Path;
 import java.util.Objects;
 
+import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
 /**
- * 存放位置：这个世界的文档库与世界身份编号、实例的配置目录——
+ * 存放位置：这个世界的文档库、实例设计文档库与世界身份编号、实例的配置目录——
  * 设计库、机器档案与导出按它们落盘。新加一个落盘的去处，加在这里并传入所在组即可。
  */
 record Stores(
         DocumentStore worldDocuments,
+        /** 实例共享的设计图纸文档库：建筑设计能力与双端同步器共用同一条常驻长连接。 */
+        DocumentStore designDocuments,
         /** 这个世界的身份编号：机器档案按它分开存。 */
         String worldKey,
         /** 这个游戏实例的配置目录：设计库放在这里，导出写到实例的 schematics 目录。 */
         Path configDirectory) {
 
+    Stores(DocumentStore worldDocuments, String worldKey, Path configDirectory) {
+        this(worldDocuments, new DocumentStore(DesignStore.fileIn(Objects.requireNonNull(configDirectory, "configDirectory"))),
+                worldKey, configDirectory);
+    }
+
     Stores {
         Objects.requireNonNull(worldDocuments, "worldDocuments");
+        Objects.requireNonNull(designDocuments, "designDocuments");
         Objects.requireNonNull(worldKey, "worldKey");
         Objects.requireNonNull(configDirectory, "configDirectory");
     }

@@ -264,6 +264,12 @@ final class ServerBotAbilities {
 
     /** 在服务端能力注册表中登记全部原版与联动能力，并返回观察视图共用的模组能力实例。 */
     static ModFeatures.WorldAbilities registerAll(AbilityRegistry registry, Parts parts) {
+        return registerAll(registry, parts, null);
+    }
+
+    /** 在服务端能力注册表中登记全部原版与联动能力，并复用可选的权威设计库长连接。 */
+    static ModFeatures.WorldAbilities registerAll(
+            AbilityRegistry registry, Parts parts, @Nullable DocumentStore designDocuments) {
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(parts, "parts");
         registry.clearRegistered();
@@ -273,7 +279,7 @@ final class ServerBotAbilities {
         ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps);
         registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
 
-        ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared);
+        ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared, designDocuments);
         Function<Permissions, ConstructionServices> construction = ServerBotWorkWiring.constructionServices(workDeps);
         ItemAcquisition containerOnly = AcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps);
 
@@ -342,10 +348,11 @@ final class ServerBotAbilities {
                 shared.chainMining(), shared.space(), shared.drops(), shared.dropping().stepsAside());
     }
 
-    private static ServerBotWorkWiring.Deps workDeps(Parts parts, Shared shared) {
+    private static ServerBotWorkWiring.Deps workDeps(
+            Parts parts, Shared shared, @Nullable DocumentStore designDocuments) {
         return new ServerBotWorkWiring.Deps(
                 parts.now(), parts.scene(), parts.memory(), parts.worldDocuments(), parts.worldKey(),
-                parts.configDirectory(), parts.designsFile(), parts.buildingArchives(), parts.facilities(),
+                parts.configDirectory(), parts.designsFile(), designDocuments, parts.buildingArchives(), parts.facilities(),
                 parts.campPitSight(), parts.blockScans(), parts.generatedTerrain(), parts.lightLevels(),
                 parts.lightingWorld(), parts.followLighting(), parts.instanceConfig(), shared.backpack(),
                 shared.offhand(), shared.itemTags(), shared.itemRegistry(), shared.position(), parts.itemsInUse(),
