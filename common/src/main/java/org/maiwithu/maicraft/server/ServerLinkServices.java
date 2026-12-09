@@ -62,7 +62,8 @@ public final class ServerLinkServices {
     public static void detach(MinecraftServer server) {
         Services removed = ATTACHED.remove(server);
         if (removed != null && removed.worldStateAuthority() != null) {
-            removed.worldStateAuthority().clearAllStaged();
+            // 停服摘除服务时关闭权威状态中枢，释放 state.sqlite 与 designs.sqlite 的常驻长连接。
+            removed.worldStateAuthority().close();
         }
     }
 

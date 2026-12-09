@@ -197,11 +197,11 @@ final class MachineArchives implements ArchivedMachines {
             if (json.getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) {
                 return false;
             }
-            if (!documents.write(SCOPE, worldKey, key(archive.name()), json, false)) {
-                return false;
-            }
-            // 每次写入推进修订记号，结构保护快照据此决定是否重读机器档案库。
-            documents.write(META_SCOPE, worldKey, REVISION_KEY, UUID.randomUUID().toString(), false);
+            // 将机器档案正文与修订记号合并在同一写事务内原子落盘，减少事务开销并防止快照读到半套状态。
+            documents.applyMutations(List.of(
+                    new DocumentStore.SyncMutation(SCOPE, worldKey, key(archive.name()), false, json),
+                    new DocumentStore.SyncMutation(META_SCOPE, worldKey, REVISION_KEY, false,
+                            UUID.randomUUID().toString())), DOCUMENT_LIMIT);
             return true;
         } catch (IOException | RuntimeException failure) {
             return false;

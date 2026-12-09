@@ -20,7 +20,7 @@ import java.util.UUID;
  * <p>本类位于服务端层，通过 {@link Storage} 接口与底层文档库解耦，保持分层单向；
  * 服务端角色与直播客户端均经由同一份权威存储读写世界记忆、建筑/机器档案、预留、吃亏方块、目标运行与设计图纸。</p>
  */
-public final class WorldStateAuthority {
+public final class WorldStateAuthority implements AutoCloseable {
 
     /** 权威状态库文件名，与文档库固定文件名一致。 */
     public static final String STATE_FILE_NAME = "state.sqlite";
@@ -89,6 +89,9 @@ public final class WorldStateAuthority {
 
         /** 在当前世界身份下原子写入或删除一批文档，返回提交后的最新全局版本号。 */
         long applyMutations(String worldId, List<Mutation> mutations) throws IOException;
+
+        /** 停服释放底层长连接等存储资源；默认无操作，供内存替身实现忽略。 */
+        default void close() {}
     }
 
     private record UploadKey(UUID playerId, String uploadId) {}
@@ -240,6 +243,13 @@ public final class WorldStateAuthority {
     /** 停服时清理全部未收尾的临时上传分片。 */
     public synchronized void clearAllStaged() {
         stagedUploads.clear();
+    }
+
+    /** 停服时清理临时上传分片并释放底层权威状态库与设计库长连接。 */
+    @Override
+    public void close() {
+        clearAllStaged();
+        storage.close();
     }
 
     /**

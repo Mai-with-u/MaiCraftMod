@@ -66,15 +66,18 @@ public final class BuildingArchives {
         try {
             String json = encode(archive);
             if (json.getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) return false;
-            if (!documents.write(SCOPE, worldKey, key(archive.name()), json, false)) return false;
+            List<DocumentStore.SyncMutation> batch = new ArrayList<>(3);
+            batch.add(new DocumentStore.SyncMutation(SCOPE, worldKey, key(archive.name()), false, json));
             Set<String> names = names();
             if (names.add(archive.name())) {
                 JsonArray list = new JsonArray();
                 names.forEach(list::add);
-                documents.write(NAMES_SCOPE, worldKey, NAMES_KEY, list.toString(), false);
+                batch.add(new DocumentStore.SyncMutation(NAMES_SCOPE, worldKey, NAMES_KEY, false, list.toString()));
             }
-            // 每存一次换一个不会重复的记号，读快照的一侧只比相等不相等。
-            documents.write(NAMES_SCOPE, worldKey, REVISION_KEY, UUID.randomUUID().toString(), false);
+            // 每存一次换一个不会重复的记号，并与档案正文、名册合并在单个事务内原子落盘。
+            batch.add(new DocumentStore.SyncMutation(NAMES_SCOPE, worldKey, REVISION_KEY, false,
+                    UUID.randomUUID().toString()));
+            documents.applyMutations(batch, DOCUMENT_LIMIT);
             return true;
         } catch (IOException | RuntimeException failure) {
             return false;

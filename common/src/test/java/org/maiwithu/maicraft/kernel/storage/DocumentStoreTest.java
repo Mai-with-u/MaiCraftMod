@@ -269,6 +269,44 @@ class DocumentStoreTest {
         assertEquals("{\"v\":2}", reopened.read("world-memory", identity("world-a"), "memory", LIMIT));
     }
 
+    @Test
+    void persistentConnectionReusesHandleAcrossOperationsAndClosesCleanly(@TempDir Path temp) throws IOException {
+        Path dbFile = temp.resolve("state.sqlite");
+        String worldA = identity("world-persistent");
+        try (DocumentStore store = DocumentStore.persistent(dbFile)) {
+            // 首次建库前只读不建库也不占连接。
+            assertNull(store.read("world-memory", worldA, "memory", LIMIT));
+            assertFalse(store.hasOpenPersistentConnection());
+
+            assertTrue(store.write("world-memory", worldA, "memory", "{\"v\":1}", false));
+            assertTrue(store.hasOpenPersistentConnection(), "首次写入后应保持常驻长连接复用");
+            assertEquals("{\"v\":1}", store.read("world-memory", worldA, "memory", LIMIT));
+            assertEquals("{\"v\":2}", store.update("world-memory", worldA, "memory", LIMIT, old -> "{\"v\":2}"));
+            assertTrue(store.hasOpenPersistentConnection(), "连续读写与更新后仍应复用同一长连接");
+
+            // 事务内超预算回滚后长连接必须保持健康，后续写入不受影响。
+            String huge = "x".repeat(LIMIT + 1);
+            assertThrows(DocumentStore.OverBudget.class,
+                    () -> store.update("world-memory", worldA, "memory", LIMIT, old -> huge));
+            assertTrue(store.hasOpenPersistentConnection());
+            assertEquals("{\"v\":2}", store.read("world-memory", worldA, "memory", LIMIT));
+            assertTrue(store.write("world-memory", worldA, "extra", "{\"ok\":true}", false));
+
+            // 同文件其他只读实例应能通过 WAL 立即读到最新提交。
+            var reader = new DocumentStore(dbFile);
+            assertEquals("{\"ok\":true}", reader.read("world-memory", worldA, "extra", LIMIT));
+        }
+
+        // close 后幂等释放数据库连接，且重新打开后数据完整留存。
+        try (DocumentStore reopened = DocumentStore.persistent(dbFile)) {
+            assertEquals("{\"v\":2}", reopened.read("world-memory", worldA, "memory", LIMIT));
+            assertEquals("{\"ok\":true}", reopened.read("world-memory", worldA, "extra", LIMIT));
+            reopened.close();
+            assertFalse(reopened.hasOpenPersistentConnection());
+            reopened.close();
+        }
+    }
+
     /** 测试里直接用明文算出世界身份键，行为与世界身份判别用的一致。 */
     private static String identity(String world) {
         try {
