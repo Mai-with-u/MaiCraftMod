@@ -235,7 +235,10 @@ public final class ReservedItems implements ItemsToKeep {
     }
 
     private void replace(Map<String, Reservation> next) {
-        reservations = next.isEmpty() ? Map.of() : next;
+        Map<String, Reservation> normalized = next.isEmpty() ? Map.of() : next;
+        // 预留清单实质未变化时跳过空写，避免重复触发 SQLite 写盘与多人同步推包。
+        if (normalized.equals(reservations)) return;
+        reservations = normalized;
         storage.save(list());
     }
 }

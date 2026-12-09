@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.Logger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,8 +51,6 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private static final int DOCUMENT_LIMIT = 8 * 1024 * 1024;
     /** 改过的记忆最多隔多久存一次盘：感知每隔几刻就会写一笔，逐笔落盘会让游戏卡顿。 */
     private static final long FLUSH_INTERVAL_NANOS = 5_000_000_000L;
-    /** 仅外观/远望（SEEN）的重复观察至少隔这么久才重刷一次记录时刻，避免每刻复制整册并触发存盘。 */
-    static final long SIGHTING_REFRESH_MILLIS = 60_000L;
     private static final Logger LOG = LoggerFactory.getLogger(WorldMemory.class);
 
     /** 重要记忆变更通知（地标、地盘、加工站、建筑或机器档案）：供上层发出 world_memory_changed 事件。 */
@@ -550,13 +547,13 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         indexedBook = current;
     }
 
+    // 已有记忆的来源不弱于新观察、维度已完备且类型与内容均未变化时直接跳过，
+    // 避免角色原地反复看见同一设施时仅因刷新记录时刻而周期性标脏写盘并触发多人同步推包。
     private static boolean sightingUnchanged(MemoryRecord existing, MemoryRecord incoming) {
         if (MemoryOrigin.stronger(existing.origin(), incoming.origin()) != existing.origin()) return false;
         if (existing.position().dimension() == null && incoming.position().dimension() != null) return false;
         if (incoming.blockType() != null && !incoming.blockType().equals(existing.blockType())) return false;
-        if (incoming.contents() != null && !incoming.contents().equals(existing.contents())) return false;
-        return Math.abs(Duration.between(existing.recordedAt(), incoming.recordedAt()).toMillis())
-                < SIGHTING_REFRESH_MILLIS;
+        return incoming.contents() == null || incoming.contents().equals(existing.contents());
     }
 
     // 修改只改内存里的这一册并记下"改过了"；距上次存盘够久才落盘或投递异步写盘器，逐笔落盘会拖慢游戏刻。

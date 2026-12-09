@@ -273,7 +273,7 @@ class WorldMemoryTest {
     }
 
     @Test
-    void 六十秒内重复看见同一设施不重复写盘且开箱后照常升级(@TempDir Path temp) {
+    void 重复看见无事实变化的同一设施永不重复写盘_仅事实变化时更新并落盘(@TempDir Path temp) {
         DocumentStore store = store(temp);
         WorldMemory memory = new WorldMemory(store, "a".repeat(64));
         WorldPosition furnace = new WorldPosition(104, 64, -30, "minecraft:overworld");
@@ -282,26 +282,34 @@ class WorldMemoryTest {
         memory.flush();
         long savedVersion = store.scopeVersion(WorldMemory.SCOPE);
 
-        // 60 秒内以相同外形与来源重复看见：不置脏、flush 不写 SQLite。
+        // 短时间及跨越数分钟后以相同外形与来源重复看见：均不置脏、flush 不写 SQLite，也不伪刷新旧时刻。
         memory.containerSeen(CHEST, "minecraft:chest", NOW.plusSeconds(10));
         memory.workstationSeen(furnace, "minecraft:furnace", NOW.plusSeconds(20));
+        memory.workstationSeen(furnace, "minecraft:furnace", NOW.plusSeconds(600));
         memory.flush();
         assertEquals(savedVersion, store.scopeVersion(WorldMemory.SCOPE), "无事实变化的重复看见不应触发存盘");
+        assertEquals(NOW, memory.recordAt(MemoryKind.WORKSTATION, furnace).orElseThrow().recordedAt());
 
-        // 开箱升级来源与清单不受节流影响，立刻生效并落盘。
+        // 开箱升级来源与清单立刻生效并落盘。
         memory.rememberContainerOpened(CHEST, "minecraft:chest", List.of("minecraft:diamond"), NOW.plusSeconds(25));
         memory.flush();
         assertTrue(store.scopeVersion(WorldMemory.SCOPE) > savedVersion);
         assertEquals(List.of("minecraft:diamond"),
                 memory.recordAt(MemoryKind.CONTAINER, CHEST).orElseThrow().contents());
 
-        // 超过 60 秒后仅看见允许刷新记录时刻。
+        // 开箱之后很久再路过看一眼：不回退来源、不刷新开箱时刻、也不触发写盘。
         long afterOpenVersion = store.scopeVersion(WorldMemory.SCOPE);
-        memory.workstationSeen(furnace, "minecraft:furnace", NOW.plusSeconds(61));
+        memory.containerSeen(CHEST, "minecraft:chest", NOW.plusSeconds(900));
+        memory.flush();
+        assertEquals(afterOpenVersion, store.scopeVersion(WorldMemory.SCOPE));
+        assertEquals(NOW.plusSeconds(25), memory.recordAt(MemoryKind.CONTAINER, CHEST).orElseThrow().recordedAt());
+
+        // 方块类型真的变了时立刻更新并写盘。
+        memory.workstationSeen(furnace, "minecraft:blast_furnace", NOW.plusSeconds(905));
         memory.flush();
         assertTrue(store.scopeVersion(WorldMemory.SCOPE) > afterOpenVersion);
-        assertEquals(NOW.plusSeconds(61),
-                memory.recordAt(MemoryKind.WORKSTATION, furnace).orElseThrow().recordedAt());
+        assertEquals("minecraft:blast_furnace",
+                memory.recordAt(MemoryKind.WORKSTATION, furnace).orElseThrow().blockType());
     }
 
     @Test

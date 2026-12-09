@@ -70,9 +70,12 @@ public final class StoredEventJournal implements AutoCloseable {
     private long wakeups;
     /** 异步合并落盘互斥、最新待写快照与后台写盘单线程；仅经 withAsyncFlush 开启。 */
     private final Object writeLock = new Object();
-    private final AtomicReference<String> pendingJson = new AtomicReference<>();
+    private final AtomicReference<JournalSnapshot> pendingSnapshot = new AtomicReference<>();
     private final AtomicBoolean flushScheduled = new AtomicBoolean();
     private final ExecutorService flusher;
+
+    /** 供后台写盘线程编码与预算裁剪的轻量不可变快照。 */
+    private record JournalSnapshot(String streamId, long latestCursor, List<Entry> entries) {}
 
     /** 一条持久化落盘的事件记录。 */
     public record Entry(long cursor, Instant recordedAt, JsonObject payload) {
@@ -135,15 +138,15 @@ public final class StoredEventJournal implements AutoCloseable {
         Objects.requireNonNull(payload, "payload");
         Instant now = clock.instant();
         if (flusher != null) {
-            // 异步模式先在内存原子推进游标并通知等待读者，再将整份最新快照交后台单线程合并写盘。
+            // 异步模式仅在内存推进游标、按容量滚动并投递轻量快照，JSON 编码与字节预算裁剪全部交给后台单线程合并执行。
             long nextCursor = latestCursor + 1;
             Entry entry = new Entry(nextCursor, now, payload);
-            Deque<Entry> nextEntries = new ArrayDeque<>(entries);
-            nextEntries.addLast(entry);
-            JournalState state = new JournalState(streamId, nextCursor, nextEntries);
-            trimToCapacityAndBudget(state);
-            applyState(state);
-            pendingJson.set(encodeState(state).toString());
+            entries.addLast(entry);
+            while (entries.size() > capacity) {
+                entries.removeFirst();
+            }
+            latestCursor = nextCursor;
+            pendingSnapshot.set(new JournalSnapshot(streamId, latestCursor, List.copyOf(entries)));
             notifyAll();
             scheduleAsyncFlush();
             return entry;
@@ -158,10 +161,10 @@ public final class StoredEventJournal implements AutoCloseable {
                 Entry entry = new Entry(nextCursor, now, payload);
                 state.latestCursor = nextCursor;
                 state.entries.addLast(entry);
-                trimToCapacityAndBudget(state);
+                String encoded = trimAndEncode(state);
                 appended[0] = entry;
                 committed[0] = state;
-                return encodeState(state).toString();
+                return encoded;
             });
         } catch (IOException failure) {
             throw new UncheckedIOException("event_journal_write_failed", failure);
@@ -253,7 +256,7 @@ public final class StoredEventJournal implements AutoCloseable {
         JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
         String encoded = encodeState(fresh).toString();
         synchronized (writeLock) {
-            pendingJson.set(null);
+            pendingSnapshot.set(null);
             try {
                 documents.write(SCOPE, worldKey, topic, encoded, false);
             } catch (IOException failure) {
@@ -270,11 +273,11 @@ public final class StoredEventJournal implements AutoCloseable {
             return;
         }
         synchronized (writeLock) {
-            String latest = pendingJson.getAndSet(null);
+            JournalSnapshot latest = pendingSnapshot.getAndSet(null);
             if (latest == null) {
                 return;
             }
-            writeEncodedLocked(latest);
+            writeSnapshotLocked(latest);
         }
     }
 
@@ -312,24 +315,28 @@ public final class StoredEventJournal implements AutoCloseable {
     private void drainAsyncFlush() {
         while (true) {
             flushScheduled.set(false);
-            String latest = pendingJson.getAndSet(null);
-            if (latest != null) {
-                synchronized (writeLock) {
-                    writeEncodedLocked(latest);
+            // 先持写锁再取最新快照，保证后台线程与显式 flush 不会乱序用旧快照覆写新快照。
+            synchronized (writeLock) {
+                JournalSnapshot latest = pendingSnapshot.getAndSet(null);
+                if (latest != null) {
+                    writeSnapshotLocked(latest);
                 }
             }
-            if (pendingJson.get() == null || !flushScheduled.compareAndSet(false, true)) {
+            if (pendingSnapshot.get() == null || !flushScheduled.compareAndSet(false, true)) {
                 return;
             }
         }
     }
 
-    private void writeEncodedLocked(String encoded) {
+    private void writeSnapshotLocked(JournalSnapshot snapshot) {
         try {
+            JournalState state = new JournalState(snapshot.streamId(), snapshot.latestCursor(),
+                    new ArrayDeque<>(snapshot.entries()));
+            String encoded = trimAndEncode(state);
             documents.write(SCOPE, worldKey, topic, encoded, false);
         } catch (IOException | RuntimeException failure) {
             // 写盘失败时若期间没有更新快照则放回待写引用，等下一次写入或 flush 重试。
-            pendingJson.compareAndSet(null, encoded);
+            pendingSnapshot.compareAndSet(null, snapshot);
             LOG.warn("异步落盘事件日志失败（topic={}），将在下次同步重试", topic, failure);
         }
     }
@@ -366,15 +373,18 @@ public final class StoredEventJournal implements AutoCloseable {
         this.entries.addAll(state.entries);
     }
 
-    // 超出条数上限或接近文档字节预算时滚动丢弃最早条目，保证新事件可以持续写入。
-    private void trimToCapacityAndBudget(JournalState state) {
+    // 超出条数上限或超过文档字节预算时滚动丢弃最早条目，并在绝大多数未超限时仅编码一次直接返回。
+    private String trimAndEncode(JournalState state) {
         while (state.entries.size() > capacity) {
             state.entries.removeFirst();
         }
+        String encoded = encodeState(state).toString();
         while (state.entries.size() > 1
-                && encodeState(state).toString().getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) {
+                && encoded.getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) {
             state.entries.removeFirst();
+            encoded = encodeState(state).toString();
         }
+        return encoded;
     }
 
     private JournalState parseState(String raw) {

@@ -173,4 +173,36 @@ class DocumentGoalRunStoreTest {
                 .stream().map(GoalRun::id).toList());
         assertTrue(after.unfinished().stream().allMatch(GoalRun::unfinished));
     }
+
+    @Test
+    void asyncFlushPersistsIdsAndRunsOnCloseAndReloadAdoptsRemoteState() {
+        AbilityRegistry registry = registry("maicraft:dig");
+        try (DocumentStore persistent = DocumentStore.persistent(temp.resolve("async-goal-runs.sqlite"));
+             DocumentGoalRunStore asyncStore = DocumentGoalRunStore.withAsyncFlush(persistent, KEY, registry)) {
+            GoalRun first = new GoalRun(asyncStore.nextId(), Goal.of("maicraft:dig", new Target.Here(), ParamValues.EMPTY));
+            GoalRun second = new GoalRun(asyncStore.nextId(), Goal.of("maicraft:dig", null, ParamValues.EMPTY));
+            asyncStore.save(first);
+            asyncStore.save(second);
+            first.finish(TaskResult.done("完工"), 80);
+            asyncStore.save(first);
+            asyncStore.flush();
+
+            // 模拟对端（如真人客户端权威同步）在文档库推进了编号并新增未完成目标。
+            DocumentGoalRunStore remote = new DocumentGoalRunStore(persistent, KEY, registry);
+            GoalRun remoteRun = new GoalRun(remote.nextId(), Goal.of("maicraft:dig", new Target.Here(), ParamValues.EMPTY));
+            remote.save(remoteRun);
+
+            // reload 后立刻看到对端最新编号与目标，且不会用旧内存覆盖权威库。
+            asyncStore.reload();
+            assertEquals(List.of(2L, 3L), asyncStore.unfinished().stream().map(GoalRun::id).toList());
+            assertEquals(4L, asyncStore.nextId());
+        }
+
+        // 关闭后重新打开核对最终落盘完整一致。
+        try (DocumentStore verify = DocumentStore.persistent(temp.resolve("async-goal-runs.sqlite"))) {
+            DocumentGoalRunStore reopened = new DocumentGoalRunStore(verify, KEY, registry);
+            assertEquals(5L, reopened.nextId());
+            assertEquals(List.of(2L, 3L), reopened.unfinished().stream().map(GoalRun::id).toList());
+        }
+    }
 }

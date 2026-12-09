@@ -237,4 +237,35 @@ class StoredEventJournalTest {
         assertEquals(3L, resumed.events().getFirst().cursor());
         assertEquals(5, resumed.events().getLast().payload().get("seq").getAsInt());
     }
+
+    @Test
+    void asyncFlushTrimsRollingCapacityOverPersistentConnection() {
+        Path dbFile = tempDir.resolve("persistent-events.sqlite");
+        String streamId;
+        try (DocumentStore persistent = DocumentStore.persistent(dbFile);
+             StoredEventJournal asyncJournal = StoredEventJournal.withAsyncFlush(
+                     persistent, WORLD_KEY, "self", 4, FIXED_CLOCK)) {
+            streamId = asyncJournal.streamId();
+            // 连续追加超出容量上限的事件，验证后台编码与滚动裁剪在长连接下保持游标连续且只保留最新 4 条。
+            for (int i = 1; i <= 12; i++) {
+                JsonObject event = new JsonObject();
+                event.addProperty("seq", i);
+                asyncJournal.append(event);
+            }
+            asyncJournal.flush();
+            assertEquals(12L, asyncJournal.latestCursor());
+            assertEquals(4, asyncJournal.read(streamId, 0, 10).events().size());
+        }
+
+        try (DocumentStore verify = DocumentStore.persistent(dbFile)) {
+            StoredEventJournal reopened = new StoredEventJournal(verify, WORLD_KEY, "self", 4, FIXED_CLOCK);
+            assertEquals(streamId, reopened.streamId());
+            assertEquals(12L, reopened.latestCursor());
+            Page<Entry> page = reopened.read(streamId, 8, 10);
+            assertEquals(CursorStatus.VALID, page.cursorStatus());
+            assertEquals(4, page.events().size());
+            assertEquals(9L, page.events().getFirst().cursor());
+            assertEquals(12, page.events().getLast().payload().get("seq").getAsInt());
+        }
+    }
 }
