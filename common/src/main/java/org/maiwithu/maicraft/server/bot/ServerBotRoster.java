@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.server.bot;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -105,6 +108,12 @@ public final class ServerBotRoster {
         void tickBot(UUID uuid, @Nullable ServerBotPlayer bot);
 
         boolean isBotPresent(UUID uuid, @Nullable ServerBotPlayer bot);
+
+        /** 在唤醒前后台预取角色签名皮肤；waitMillis 大于 0 时仅应在非主线程短暂等待。 */
+        default void prepareSkin(UUID uuid, long waitMillis) {}
+
+        /** 停服清理世界接入资源（例如停止后台皮肤拉取线程）。 */
+        default void closeSeat() {}
     }
 
     private static final class AccountSlot {
@@ -348,7 +357,13 @@ public final class ServerBotRoster {
         }
     }
 
-    /** 停服清理：对所有仍在线的服务端角色执行强制落盘下线。 */
+    /** 后台预取指定角色的签名皮肤（不持名册锁，可在启动或 HTTP 唤醒线程调用，避免阻塞主刻线程）。 */
+    public void prepareSkin(UUID uuid, long waitMillis) {
+        Objects.requireNonNull(uuid, "uuid");
+        this.seat.prepareSkin(uuid, waitMillis);
+    }
+
+    /** 停服清理：对所有仍在线的服务端角色执行强制落盘下线，并关闭皮肤预取线程。 */
     public synchronized void shutdownAll() {
         List<UUID> active = new ArrayList<>();
         for (Map.Entry<UUID, AccountSlot> entry : this.slots.entrySet()) {
@@ -359,6 +374,7 @@ public final class ServerBotRoster {
         for (UUID uuid : active) {
             sleep(uuid, SleepMode.FORCE, "server_shutdown");
         }
+        this.seat.closeSeat();
     }
 
     private void onExternalBotDisconnect(UUID uuid) {
@@ -447,9 +463,11 @@ public final class ServerBotRoster {
     /** 生产环境的世界接入实现：通过原版 PlayerList 加载存档、加入世界与同步落盘移出。 */
     private static final class MinecraftWorldSeat implements WorldSeat {
         private final MinecraftServer server;
+        private final ServerBotSkins skins;
 
         private MinecraftWorldSeat(MinecraftServer server) {
             this.server = server;
+            this.skins = ServerBotSkins.forServer(server);
         }
 
         @Override
@@ -515,18 +533,55 @@ public final class ServerBotRoster {
             return this.server.getPlayerList().getPlayer(uuid) == bot;
         }
 
+        @Override
+        public void prepareSkin(UUID uuid, long waitMillis) {
+            if (waitMillis <= 0L) {
+                this.skins.prefetch(uuid, null);
+            } else {
+                this.skins.awaitPrefetch(uuid, waitMillis);
+            }
+        }
+
+        @Override
+        public void closeSeat() {
+            this.skins.close();
+        }
+
         private GameProfile resolveProfile(GameProfile requested) {
+            GameProfile base = requested;
             GameProfileCache cache = this.server.getProfileCache();
             if (cache != null) {
                 Optional<GameProfile> cached = cache.get(requested.getId());
                 if (cached.isPresent()) {
                     GameProfile found = cached.get();
                     if (!found.getProperties().isEmpty() || requested.getName() == null || requested.getName().isBlank()) {
-                        return found;
+                        base = found;
                     }
                 }
             }
-            return requested;
+            // 原版 usercache.json 不存 textures，优先合并已缓存的签名皮肤；未命中时后台拉取并在到达后刷新外观。
+            GameProfile withSkin = this.skins.applyCachedTextures(base);
+            if (withSkin.getProperties().get(ServerBotSkins.TEXTURES_PROPERTY).isEmpty()) {
+                UUID uuid = withSkin.getId();
+                this.skins.prefetch(uuid, textures -> refreshOnlineBotSkin(uuid, textures));
+            }
+            return withSkin;
+        }
+
+        // 后台拉到签名皮肤后切回服务端主线程写入在线角色档案并广播玩家列表刷新包，让附近玩家及时看到真实皮肤。
+        private void refreshOnlineBotSkin(UUID uuid, List<Property> textures) {
+            this.server.execute(() -> {
+                ServerPlayer player = this.server.getPlayerList().getPlayer(uuid);
+                if (!(player instanceof ServerBotPlayer bot) || bot.isRemoved()) {
+                    return;
+                }
+                if (!bot.getGameProfile().getProperties().get(ServerBotSkins.TEXTURES_PROPERTY).isEmpty()) {
+                    return;
+                }
+                bot.getGameProfile().getProperties().putAll(ServerBotSkins.TEXTURES_PROPERTY, textures);
+                this.server.getPlayerList().broadcastAll(new ClientboundPlayerInfoRemovePacket(List.of(uuid)));
+                this.server.getPlayerList().broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(bot)));
+            });
         }
     }
 }

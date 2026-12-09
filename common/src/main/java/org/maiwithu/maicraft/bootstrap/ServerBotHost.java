@@ -55,6 +55,8 @@ public final class ServerBotHost implements ServerBotControlHost {
 
     /** HTTP 线程切回服务端主线程等待执行的默认超时毫秒数。 */
     static final long SERVER_THREAD_TIMEOUT_MILLIS = 10_000L;
+    /** HTTP 唤醒前在非主线程等待签名皮肤预取的上限（毫秒），超限直接放行入服不拖慢唤醒。 */
+    static final long SKIN_PREFETCH_WAIT_MILLIS = 1_500L;
     private static final String DEFAULT_DIMENSION = "minecraft:overworld";
     private static final String DEFAULT_BOT_NAME = "MaiCraftBot";
     private static final String RUNTIME_MODE_SERVER_BOT = "server_bot";
@@ -109,6 +111,10 @@ public final class ServerBotHost implements ServerBotControlHost {
         } else if (this.access.isSameThread()) {
             configuredProfile();
         }
+        // 开服启用服务端角色时立即在后台预热签名皮肤，首次唤醒时零等待直接带真实皮肤入服。
+        if (this.config.enabled()) {
+            configuredUuid().ifPresent(uuid -> this.access.prepareSkin(uuid, 0L));
+        }
     }
 
     /** 根据服务端平均每刻耗时纳秒换算实时 TPS（上限 20.0）。 */
@@ -141,6 +147,10 @@ public final class ServerBotHost implements ServerBotControlHost {
     @Override
     public WakeResult wake(WakeRequest request) {
         Objects.requireNonNull(request, "request");
+        // 若由 HTTP 等非主线程触发唤醒，先在切主线程前短暂等待皮肤预热，避免主线程等待网络。
+        if (!access.isSameThread()) {
+            configuredUuid().ifPresent(uuid -> access.prepareSkin(uuid, SKIN_PREFETCH_WAIT_MILLIS));
+        }
         return runOnServerThread(() -> wakeOnServerThread(request));
     }
 

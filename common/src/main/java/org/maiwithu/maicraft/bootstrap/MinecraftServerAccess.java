@@ -140,6 +140,10 @@ final class MinecraftServerAccess implements ServerAccess {
         updatedConfig.save(configDirectory);
     }
 
+    @Override public void prepareSkin(UUID uuid, long waitMillis) {
+        roster.prepareSkin(uuid, waitMillis);
+    }
+
     private static ServerBotHost.PlayerLocation snapshotOf(ServerPlayer player) {
         String dimension = player.serverLevel().dimension().location().toString();
         ServerBotControlHost.Coordinates position =

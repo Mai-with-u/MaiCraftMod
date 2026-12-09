@@ -45,4 +45,7 @@ interface ServerAccess {
     void removePresenceHook(ServerBotRoster.PresenceHook hook);
 
     void saveConfig(ServerBotConfig updatedConfig) throws IOException;
+
+    /** 在非主线程预取角色签名皮肤；离线测试替身默认空实现。 */
+    default void prepareSkin(UUID uuid, long waitMillis) {}
 }
