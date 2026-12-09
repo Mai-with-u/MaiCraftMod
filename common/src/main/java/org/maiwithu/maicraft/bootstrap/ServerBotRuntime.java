@@ -270,6 +270,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         } finally {
             host.detachHooks();
             closeHttpSafely();
+            closeJournalSafely();
         }
     }
 
@@ -293,6 +294,16 @@ public final class ServerBotRuntime implements AutoCloseable {
             httpService.close();
         } catch (RuntimeException failure) {
             LOG.warn("关闭服务端角色内嵌 HTTP 服务时出错", failure);
+        }
+    }
+
+    private void closeJournalSafely() {
+        StoredEventJournal journal = host.journal();
+        if (journal == null) return;
+        try {
+            journal.close();
+        } catch (RuntimeException failure) {
+            LOG.warn("关闭服务端角色持久化事件日志时出错", failure);
         }
     }
 
@@ -327,15 +338,39 @@ public final class ServerBotRuntime implements AutoCloseable {
         }
     }
 
-    private static @Nullable StoredEventJournal openJournalSafely(
+    static @Nullable StoredEventJournal openJournalSafely(
             @Nullable DocumentStore documents, String worldKey, Clock clock) {
+        return openJournalSafely(documents, worldKey, SELF_EVENT_TOPIC, clock);
+    }
+
+    static @Nullable StoredEventJournal openJournalSafely(
+            @Nullable DocumentStore documents, String worldKey, String topic, Clock clock) {
         if (documents == null) return null;
         try {
-            return new StoredEventJournal(documents, worldKey, SELF_EVENT_TOPIC,
+            // 服务端事件日志改用后台合并异步落盘，避免每次事件同步写 SQLite 阻塞主刻线程。
+            return StoredEventJournal.withAsyncFlush(documents, worldKey, topic,
                     StoredEventJournal.DEFAULT_CAPACITY, clock);
         } catch (RuntimeException failure) {
-            LOG.error("打开服务端角色持久化事件日志失败，本次将跳过事件落盘", failure);
+            LOG.error("打开服务端角色持久化事件日志失败（topic={}），本次将跳过事件落盘", topic, failure);
             return null;
+        }
+    }
+
+    static String readLevelName(MinecraftServer server) {
+        try {
+            String name = server.getWorldData().getLevelName();
+            return name == null ? "" : name;
+        } catch (RuntimeException unavailable) {
+            return "";
+        }
+    }
+
+    static InstanceConfig readInstanceConfigSafely(Path configDirectory) {
+        try {
+            return InstanceConfig.read(configDirectory);
+        } catch (RuntimeException failure) {
+            LOG.warn("读取实例配置失败，纯服务端模式将使用默认配置", failure);
+            return InstanceConfig.defaults();
         }
     }
 

@@ -22,11 +22,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
 import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 基于 {@link DocumentStore} 的滚动持久化事件日志：使用独立存储范围保存每个世界的最近 N 条事件与单调递增游标。
@@ -34,7 +40,8 @@ import org.maiwithu.maicraft.kernel.storage.DocumentStore;
  * <p>服务端角色休眠、被真人顶下线或服务器重启后，重新打开同一世界与主题的日志会沿用同一个 {@code streamId}
  * 并接着上一次的游标递增，保证外部 Agent 重连后可以按上次游标无缝续读离线前最后一批事件，不丢交接与里程碑记录。
  */
-public final class StoredEventJournal {
+public final class StoredEventJournal implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(StoredEventJournal.class);
     /** 文档库里专供事件日志使用的独立范围，与目标运行、世界记忆互不覆盖。 */
     public static final String SCOPE = "event-journal";
     /** 默认保留最近多少条事件。 */
@@ -61,6 +68,11 @@ public final class StoredEventJournal {
     private long latestCursor;
     /** 被叫醒过几次：等着的读者看到它变了就带着眼下这一页返回。 */
     private long wakeups;
+    /** 异步合并落盘互斥、最新待写快照与后台写盘单线程；仅经 withAsyncFlush 开启。 */
+    private final Object writeLock = new Object();
+    private final AtomicReference<String> pendingJson = new AtomicReference<>();
+    private final AtomicBoolean flushScheduled = new AtomicBoolean();
+    private final ExecutorService flusher;
 
     /** 一条持久化落盘的事件记录。 */
     public record Entry(long cursor, Instant recordedAt, JsonObject payload) {
@@ -77,14 +89,34 @@ public final class StoredEventJournal {
         this(documents, worldKey, topic, DEFAULT_CAPACITY, Clock.systemUTC());
     }
 
-    /** 指定保留条数与时钟打开持久化事件日志；若库里已有记录则直接恢复原有流编号、游标与历史条目。 */
+    /** 指定保留条数与时钟打开持久化事件日志（同步写盘）；若库里已有记录则直接恢复原有流编号、游标与历史条目。 */
     public StoredEventJournal(DocumentStore documents, String worldKey, String topic, int capacity, Clock clock) {
+        this(documents, worldKey, topic, capacity, clock, false);
+    }
+
+    /**
+     * 启用后台合并去重落盘的持久化事件日志：追加事件只在内存立即推进游标并叫醒等待读者，
+     * 实际 SQLite 写盘交由后台单线程合并执行，避免服务端主刻线程因落盘阻塞；
+     * 休眠、交接或停服前须调用 {@link #flush()} 或 {@link #close()} 确保待写条目落盘。
+     */
+    public static StoredEventJournal withAsyncFlush(
+            DocumentStore documents, String worldKey, String topic, int capacity, Clock clock) {
+        return new StoredEventJournal(documents, worldKey, topic, capacity, clock, true);
+    }
+
+    private StoredEventJournal(DocumentStore documents, String worldKey, String topic,
+                               int capacity, Clock clock, boolean asyncFlush) {
         this.documents = Objects.requireNonNull(documents, "documents");
         this.worldKey = requireNonBlank(worldKey, "worldKey");
         this.topic = requireNonBlank(topic, "topic");
         if (capacity < 1) throw new IllegalArgumentException("至少保留一条事件：" + capacity);
         this.capacity = capacity;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.flusher = asyncFlush ? Executors.newSingleThreadExecutor(task -> {
+            Thread worker = new Thread(task, "maicraft-event-journal-flush-" + this.topic);
+            worker.setDaemon(true);
+            return worker;
+        }) : null;
         loadFromStore();
     }
 
@@ -98,10 +130,24 @@ public final class StoredEventJournal {
         return latestCursor;
     }
 
-    /** 追加一条 JSON 事件并原子落盘；超容量时滚动挤掉最早条目，返回分配到单调游标的记录。 */
+    /** 追加一条 JSON 事件并落盘（同步或后台合并异步）；超容量时滚动挤掉最早条目，返回分配到单调游标的记录。 */
     public synchronized Entry append(JsonObject payload) {
         Objects.requireNonNull(payload, "payload");
         Instant now = clock.instant();
+        if (flusher != null) {
+            // 异步模式先在内存原子推进游标并通知等待读者，再将整份最新快照交后台单线程合并写盘。
+            long nextCursor = latestCursor + 1;
+            Entry entry = new Entry(nextCursor, now, payload);
+            Deque<Entry> nextEntries = new ArrayDeque<>(entries);
+            nextEntries.addLast(entry);
+            JournalState state = new JournalState(streamId, nextCursor, nextEntries);
+            trimToCapacityAndBudget(state);
+            applyState(state);
+            pendingJson.set(encodeState(state).toString());
+            notifyAll();
+            scheduleAsyncFlush();
+            return entry;
+        }
         Entry[] appended = new Entry[1];
         JournalState[] committed = new JournalState[1];
         try {
@@ -205,13 +251,87 @@ public final class StoredEventJournal {
     /** 显式开启全新事件流（换新流编号、清空旧条目并把游标归零），用于世界重置。 */
     public synchronized void reset() {
         JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
-        try {
-            documents.write(SCOPE, worldKey, topic, encodeState(fresh).toString(), false);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("event_journal_reset_failed", failure);
+        String encoded = encodeState(fresh).toString();
+        synchronized (writeLock) {
+            pendingJson.set(null);
+            try {
+                documents.write(SCOPE, worldKey, topic, encoded, false);
+            } catch (IOException failure) {
+                throw new UncheckedIOException("event_journal_reset_failed", failure);
+            }
         }
         applyState(fresh);
         notifyAll();
+    }
+
+    /** 同步冲刷后台待写快照到磁盘，用于休眠、真人交接或停服收尾，保证重连续读零丢事件。 */
+    public void flush() {
+        if (flusher == null) {
+            return;
+        }
+        synchronized (writeLock) {
+            String latest = pendingJson.getAndSet(null);
+            if (latest == null) {
+                return;
+            }
+            writeEncodedLocked(latest);
+        }
+    }
+
+    /** 冲刷尚未落盘的事件快照并停止后台写盘线程。 */
+    @Override
+    public void close() {
+        flush();
+        if (flusher == null) {
+            return;
+        }
+        flusher.shutdown();
+        try {
+            if (!flusher.awaitTermination(2, TimeUnit.SECONDS)) {
+                flusher.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            flusher.shutdownNow();
+        }
+    }
+
+    private void scheduleAsyncFlush() {
+        if (flusher == null || flusher.isShutdown()) {
+            return;
+        }
+        if (flushScheduled.compareAndSet(false, true)) {
+            try {
+                flusher.execute(this::drainAsyncFlush);
+            } catch (RuntimeException rejected) {
+                flushScheduled.set(false);
+            }
+        }
+    }
+
+    private void drainAsyncFlush() {
+        while (true) {
+            flushScheduled.set(false);
+            String latest = pendingJson.getAndSet(null);
+            if (latest != null) {
+                synchronized (writeLock) {
+                    writeEncodedLocked(latest);
+                }
+            }
+            if (pendingJson.get() == null || !flushScheduled.compareAndSet(false, true)) {
+                return;
+            }
+        }
+    }
+
+    private void writeEncodedLocked(String encoded) {
+        try {
+            documents.write(SCOPE, worldKey, topic, encoded, false);
+        } catch (IOException | RuntimeException failure) {
+            // 写盘失败时若期间没有更新快照则放回待写引用，等下一次写入或 flush 重试。
+            pendingJson.compareAndSet(null, encoded);
+            LOG.warn("异步落盘事件日志失败（topic={}），将在下次同步重试", topic, failure);
+        }
     }
 
     /**

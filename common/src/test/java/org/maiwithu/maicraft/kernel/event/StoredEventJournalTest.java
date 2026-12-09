@@ -207,4 +207,34 @@ class StoredEventJournalTest {
         assertFalse(second.has("purpose"));
         assertEquals("直接说话", second.get("how").getAsString());
     }
+
+    @Test
+    void asyncFlushAdvancesCursorImmediatelyAndPersistsOnClose() {
+        DocumentStore store = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
+        String streamId;
+        try (StoredEventJournal asyncJournal = StoredEventJournal.withAsyncFlush(
+                store, WORLD_KEY, "self", 8, FIXED_CLOCK)) {
+            streamId = asyncJournal.streamId();
+            for (int i = 1; i <= 5; i++) {
+                JsonObject event = new JsonObject();
+                event.addProperty("seq", i);
+                Entry entry = asyncJournal.append(event);
+                assertEquals(i, entry.cursor());
+            }
+            // 写入后内存立即对等待/轮询读者可见，不等待后台写盘完成。
+            Page<Entry> livePage = asyncJournal.read(streamId, 0, 10);
+            assertEquals(5, livePage.events().size());
+            assertEquals(5L, livePage.cursor());
+        }
+
+        // close 冲刷结束后，重新打开同一文档库可以按旧游标完整续读。
+        StoredEventJournal reopened = new StoredEventJournal(store, WORLD_KEY, "self", 8, FIXED_CLOCK);
+        assertEquals(streamId, reopened.streamId());
+        assertEquals(5L, reopened.latestCursor());
+        Page<Entry> resumed = reopened.read(streamId, 2, 10);
+        assertEquals(CursorStatus.VALID, resumed.cursorStatus());
+        assertEquals(3, resumed.events().size());
+        assertEquals(3L, resumed.events().getFirst().cursor());
+        assertEquals(5, resumed.events().getLast().payload().get("seq").getAsInt());
+    }
 }

@@ -205,6 +205,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final @Nullable StoredEventJournal chatJournal;
     private final ServerBotRoster.SleepHook sleepHook;
     private final ServerBotRoster.HandoverHook handoverHook;
+    /** 服务端每刻各子系统故障隔离与慢刻分段诊断观察器。 */
+    private final ServerBotTickWatch tickWatch = new ServerBotTickWatch();
 
     private volatile @Nullable ServerBotPlayer currentBot;
     private volatile @Nullable ServerBotPlayerContext activeContext;
@@ -245,12 +247,13 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.designsFile = resolveAuthorityDesignsFile(server, stateDir);
         String worldKey = host.worldKey();
         this.saveIdentity = new SaveIdentity(worldKey, SaveIdentity.Source.WORLD_ID_FILE,
-                readLevelName(server), worldKey, stateDir, server.usesAuthentication());
-        InstanceConfig instanceConfig = readInstanceConfigSafely(configDirectory);
+                ServerBotRuntime.readLevelName(server), worldKey, stateDir, server.usesAuthentication());
+        InstanceConfig instanceConfig = ServerBotRuntime.readInstanceConfigSafely(configDirectory);
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
         this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
-        this.memory = new WorldMemory(store, worldKey);
+        // 服务端周期写盘交给后台合并去重线程，避免在机械盘或 Btrfs 上每 5 秒同步刷盘阻塞服务端主线程。
+        this.memory = WorldMemory.withAsyncPeriodicFlush(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
         this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
         this.regions = freshRegions(memory);
@@ -294,7 +297,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
         this.gameThread = new ServerBotGameThread();
         this.selfJournal = selfJournal;
-        this.chatJournal = openChatJournalSafely(store, worldKey, clock);
+        this.chatJournal = ServerBotRuntime.openJournalSafely(store, worldKey, CHAT_EVENT_TOPIC, clock);
         this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
         this.dispatcher = ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
                 kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
@@ -448,23 +451,31 @@ final class ServerBotWorldScope implements AutoCloseable {
         activeContext = ctx;
         TickContext tickContext = new ServerTickContext(tick, ctx);
         try {
-            interactionSender.advance(ctx);
-            menuActions.advance(ctx);
-            blockScans.tick(bot.serverLevel());
-            long nowMillis = System.currentTimeMillis() + snapshotClockBoostMillis;
-            ownHome.refresh(nowMillis);
-            structureProtection.refresh(nowMillis);
-            regions.refresh();
-            sceneRefresh.refresh(ctx, tick, goals.mainGoal().isPresent());
-            // 先排空挂起的 MCP 请求，使 execute/observe/goal 在本刻立即生效并进入控制循环推进。
-            tickWork.drain(tickContext);
-            goals.tickAside(tickContext);
-            survivalWiring.tick(tick, taskEvents);
-            controlLoop.tick(tickContext);
-            othersNotice.flushDue(tick);
-            timers.tick(ctx);
-            publishingGoalRuns.tick();
-            journalSync.syncNow();
+            tickWatch.runTick(
+                    () -> {
+                        interactionSender.advance(ctx);
+                        menuActions.advance(ctx);
+                    },
+                    () -> blockScans.tick(bot.serverLevel()),
+                    () -> {
+                        long nowMillis = System.currentTimeMillis() + snapshotClockBoostMillis;
+                        ownHome.refresh(nowMillis);
+                        structureProtection.refresh(nowMillis);
+                        regions.refresh();
+                    },
+                    () -> sceneRefresh.refresh(ctx, tick, goals.mainGoal().isPresent()),
+                    sceneRefresh::lastRefreshBreakdown,
+                    // 先排空挂起的 MCP 请求，使 execute/observe/goal 在本刻立即生效并进入控制循环推进。
+                    () -> tickWork.drain(tickContext),
+                    () -> {
+                        goals.tickAside(tickContext);
+                        survivalWiring.tick(tick, taskEvents);
+                        controlLoop.tick(tickContext);
+                        othersNotice.flushDue(tick);
+                        timers.tick(ctx);
+                        publishingGoalRuns.tick();
+                    },
+                    journalSync::syncNow);
         } finally {
             ctx.expire();
             if (activeContext == ctx) {
@@ -483,7 +494,11 @@ final class ServerBotWorldScope implements AutoCloseable {
         host.setHostEventListener(null);
         host.setActiveGoalSummarySupplier(null);
         detachSession("服务端运行现场关闭");
-        // 关闭寻路驱动与算路守护线程池，防止停服或反复建服残留后台线程。
+        // 关闭世界记忆、聊天事件日志与寻路算路池，确保后台写盘线程落盘退出不泄漏。
+        memory.close();
+        if (chatJournal != null) {
+            chatJournal.close();
+        }
         navigation.close();
         blockScans.dropAll();
     }
@@ -562,10 +577,12 @@ final class ServerBotWorldScope implements AutoCloseable {
         menuActions.revokeForBoundary(reason);
         expireActiveContext();
         currentBot = null;
-        // 交接或休眠时先将世界记忆落盘并核对权威同步版本号，确保随后登录的真人客户端立刻拉到最新状态。
+        // 交接或休眠时先将世界记忆与事件日志同步落盘并核对权威版本号，确保随后登录的真人客户端立刻拉到最新状态。
         memory.flush();
         reconcileAuthoritySafely();
         journalSync.syncNow();
+        if (selfJournal != null) selfJournal.flush();
+        if (chatJournal != null) chatJournal.flush();
         taskEvents.wakeReaders();
         chatEvents.wakeReaders();
         if (selfJournal != null) selfJournal.wakeReaders();
@@ -763,34 +780,6 @@ final class ServerBotWorldScope implements AutoCloseable {
             if (activeContext == temporary) {
                 activeContext = null;
             }
-        }
-    }
-
-    private static String readLevelName(MinecraftServer server) {
-        try {
-            String name = server.getWorldData().getLevelName();
-            return name == null ? "" : name;
-        } catch (RuntimeException unavailable) {
-            return "";
-        }
-    }
-
-    private static InstanceConfig readInstanceConfigSafely(Path configDirectory) {
-        try {
-            return InstanceConfig.read(configDirectory);
-        } catch (RuntimeException failure) {
-            LOG.warn("读取实例配置失败，纯服务端模式将使用默认配置", failure);
-            return InstanceConfig.defaults();
-        }
-    }
-
-    private static @Nullable StoredEventJournal openChatJournalSafely(DocumentStore store, String worldKey, Clock clock) {
-        try {
-            return new StoredEventJournal(store, worldKey, CHAT_EVENT_TOPIC,
-                    StoredEventJournal.DEFAULT_CAPACITY, clock);
-        } catch (RuntimeException failure) {
-            LOG.warn("打开服务端聊天持久化事件日志失败，将跳过聊天事件落盘", failure);
-            return null;
         }
     }
 }
