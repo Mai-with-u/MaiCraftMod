@@ -392,6 +392,14 @@ public final class Protection {
     }
 
     /**
+     * 指定维度内是否存在任何已登记建筑或在役世界机器的结构保护格；
+     * 无结构保护格时寻路快照可整段跳过逐格查结构表，避免无谓分配。
+     */
+    public boolean hasStructureProtectionIn(String dimension) {
+        return structures.hasAnyBlocksIn(dimension);
+    }
+
+    /**
      * 一片范围（以 center 为心、radius 格为半径的球）碰不碰得到记住的区域或这次任务额外保护的地标的地盘：
      * 碰得到就说是哪一块，例如"记住的区域「河东的农场」"。
      *

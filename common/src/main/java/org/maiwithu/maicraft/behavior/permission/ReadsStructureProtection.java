@@ -26,6 +26,24 @@ public interface ReadsStructureProtection {
         return blockAt(position);
     }
 
+    /**
+     * 指定维度内是否存在任何已登记建筑或机器的结构保护格；
+     * 无保护格时寻路快照可整段跳过逐格查结构表，避免无谓的坐标对象分配。
+     */
+    default boolean hasAnyBlocksIn(String dimension) {
+        return true;
+    }
+
     /** 还没接上或世界里没有任何建筑与机器档案时：一格都不保护。 */
-    ReadsStructureProtection NONE = position -> StructureProtection.NONE;
+    ReadsStructureProtection NONE = new ReadsStructureProtection() {
+        @Override
+        public StructureProtection blockAt(WorldPosition position) {
+            return StructureProtection.NONE;
+        }
+
+        @Override
+        public boolean hasAnyBlocksIn(String dimension) {
+            return false;
+        }
+    };
 }

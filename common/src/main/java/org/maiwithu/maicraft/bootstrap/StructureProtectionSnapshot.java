@@ -124,6 +124,16 @@ final class StructureProtectionSnapshot implements ReadsStructureProtection {
         return blockAt(current, position);
     }
 
+    @Override
+    public boolean hasAnyBlocksIn(String dimension) {
+        Snapshot snapshot = current;
+        if (dimension == null) {
+            return !snapshot.protectedBlocks().isEmpty();
+        }
+        Map<BlockPos, StructureProtection> inDim = snapshot.protectedBlocks().get(dimension);
+        return inDim != null && !inDim.isEmpty();
+    }
+
     // 在同一份不可变快照内查找方块级结构保护（在役机器优先于建筑档案）。
     private static StructureProtection blockAt(Snapshot snapshot, WorldPosition position) {
         BlockPos cell = new BlockPos(position.x(), position.y(), position.z());

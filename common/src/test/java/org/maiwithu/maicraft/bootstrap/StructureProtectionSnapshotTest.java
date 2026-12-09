@@ -75,6 +75,8 @@ class StructureProtectionSnapshotTest {
         };
 
         StructureProtectionSnapshot snapshot = new StructureProtectionSnapshot(buildings, machines, 1_000L);
+        assertTrue(snapshot.hasAnyBlocksIn(DIM), "存在在役建筑与机器时目标维度应报告有结构保护");
+        assertFalse(snapshot.hasAnyBlocksIn("minecraft:the_nether"), "无结构保护的维度应直接返回 false 供寻路跳过");
 
         // 建筑非空气格：方块与流体均保护。
         WorldPosition wall = new WorldPosition(10, 64, 10, DIM);
@@ -109,6 +111,7 @@ class StructureProtectionSnapshotTest {
         machineRev[0] = "rev-2";
         snapshot.refresh(1_000L + StructureProtectionSnapshot.REFRESH_MILLIS * 2);
         assertFalse(snapshot.fluidAt(mWater).protects(), "拆除后机器结构保护解除");
+        assertFalse(snapshot.hasAnyBlocksIn(DIM), "全部建筑退役且机器拆除后目标维度应无结构保护");
     }
 
     @Test
