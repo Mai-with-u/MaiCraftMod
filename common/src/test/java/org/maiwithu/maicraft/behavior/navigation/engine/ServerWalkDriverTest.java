@@ -360,6 +360,32 @@ class ServerWalkDriverTest {
         assertTrue(rig.driver.placedDuringCurrentWalk().contains(placedExample), "续走不清垫块账本");
     }
 
+    @Test
+    void 悬空算路无路时等待落地或短暂退避_不在半空连刻重复采集快照() {
+        // 全空无地面导致起点悬空算路立即返回 UNREACHABLE，且角色处于悬空态（onGround=false）。
+        NavWorldSnapshot emptyAir = NavWorldSnapshot.builder(0, 0, 0, 8, 5, 4).fillAir().build();
+        TestRig rig = new TestRig(new BlockPos(1, 2, 1), (center, sacred, obstacles) -> emptyAir);
+        rig.onGround = false;
+        WalkRun run = rig.driver.start(GoalCompiler.standOn(new BlockPos(6, 2, 1)), TerrainPermit.WALK_ONLY);
+
+        // 第 1 刻首次采集并返回 UNREACHABLE，进入悬空等待退避。
+        rig.tick(run);
+        assertEquals(1, rig.captureCount.get());
+        assertEquals(WalkReport.State.PLANNING, run.report().state());
+
+        // 连续 3 刻仍悬在同一脚位：等待落地，不重复采集快照。
+        rig.tick(run);
+        rig.tick(run);
+        rig.tick(run);
+        assertEquals(1, rig.captureCount.get(), "原地悬空退避窗内不应连刻重复采集整图快照");
+
+        // 角色落回地面后立即触发重算并如实结算无路。
+        rig.onGround = true;
+        rig.tick(run);
+        assertEquals(2, rig.captureCount.get(), "落地站稳后应立刻触发重试");
+        assertEquals(WalkReport.State.FAILED, run.report().state());
+    }
+
     /** 离线驱动测试台：用同步算路调度与可控步进替身精确驱动 ServerWalkDriver 状态机。 */
     private static final class TestRig {
         final StubInput input = new StubInput();

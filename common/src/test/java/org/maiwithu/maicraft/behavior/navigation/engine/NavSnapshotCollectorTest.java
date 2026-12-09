@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.Optional;
@@ -13,6 +14,8 @@ import java.util.stream.Stream;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Lifecycle;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -300,5 +303,46 @@ class NavSnapshotCollectorTest {
         assertTrue(gridCellsOf(cabin).stream().anyMatch(cell ->
                         stillBlocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ()))),
                 "没登记乘坐时轿厢照常算障碍");
+    }
+
+    @Test
+    void sparseFluidFallingAndPointOverlayKeepExactCellSemantics() {
+        // 3x3x3 网格（x=0..2, y=0..2, z=0..2）：中心 (1,1,1) 放流体，(2,2,2) 放重力方块，其余填可挖实心格，
+        // 另将 (0,0,0) 留为 UNLOADED 验证稀疏点叠加不会误标未加载区块。
+        int size = 3;
+        int[] cells = new int[size * size * size];
+        int breakableSolid = NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS,
+                NavCell.FLAG_CAN_WALK_ON | NavCell.FLAG_BREAKABLE, 1);
+        int unbreakableSolid = NavCell.pack(NavCell.SOLID, NavCell.FULL_TOP_SIXTEENTHS, NavCell.FLAG_CAN_WALK_ON, 15);
+        Arrays.fill(cells, breakableSolid);
+        cells[0] = NavCell.UNLOADED; // (0,0,0) 未加载
+        cells[(1 * size + 1) * size + 0] = unbreakableSolid; // (0,1,1) 不可破坏
+
+        LongArrayList fluids = new LongArrayList();
+        fluids.add(BlockPos.asLong(1, 1, 1));
+        LongArrayList fallings = new LongArrayList();
+        fallings.add(BlockPos.asLong(2, 2, 2));
+        NavSnapshotCollector.propagateInternalFluidAndFalling(fluids, fallings, 0, 0, 0, size, size, size, cells);
+
+        // 流体正下方与可破坏水平邻格应标 FLAG_BREAK_FLUID；正上方与不可破坏邻格不标。
+        assertTrue(NavCell.hasFlag(cells[(0 * size + 1) * size + 1], NavCell.FLAG_BREAK_FLUID), "流体正下方可挖格应标释液");
+        assertTrue(NavCell.hasFlag(cells[(1 * size + 1) * size + 2], NavCell.FLAG_BREAK_FLUID), "流体东侧可挖格应标释液");
+        assertTrue(NavCell.hasFlag(cells[(1 * size + 0) * size + 1], NavCell.FLAG_BREAK_FLUID), "流体北侧可挖格应标释液");
+        assertTrue(NavCell.hasFlag(cells[(1 * size + 2) * size + 1], NavCell.FLAG_BREAK_FLUID), "流体南侧可挖格应标释液");
+        assertFalse(NavCell.hasFlag(cells[(2 * size + 1) * size + 1], NavCell.FLAG_BREAK_FLUID), "流体正上方不应标释液");
+        assertFalse(NavCell.hasFlag(cells[(1 * size + 1) * size + 0], NavCell.FLAG_BREAK_FLUID), "不可破坏格不应标释液");
+
+        // 重力方块正下方应标 FLAG_BREAK_FALLING，水平邻格不标。
+        assertTrue(NavCell.hasFlag(cells[(1 * size + 2) * size + 2], NavCell.FLAG_BREAK_FALLING), "落沙正下方应标塌落");
+        assertFalse(NavCell.hasFlag(cells[(2 * size + 2) * size + 1], NavCell.FLAG_BREAK_FALLING), "落沙侧面不应标塌落");
+
+        // 稀疏点叠加只标已加载且在界内的点，未加载格与越界点静默跳过。
+        LongOpenHashSet points = new LongOpenHashSet();
+        points.add(BlockPos.asLong(0, 0, 0)); // 未加载
+        points.add(BlockPos.asLong(1, 2, 1)); // 已加载
+        points.add(BlockPos.asLong(9, 9, 9)); // 越界
+        NavSnapshotCollector.applySparsePointFlags(cells, 0, 0, 0, size, size, size, points, NavCell.FLAG_DYNAMIC_OBSTACLE);
+        assertFalse(NavCell.hasFlag(cells[0], NavCell.FLAG_DYNAMIC_OBSTACLE), "未加载格不得叠加动态障碍");
+        assertTrue(NavCell.hasFlag(cells[(2 * size + 1) * size + 1], NavCell.FLAG_DYNAMIC_OBSTACLE), "已加载格应叠加动态障碍");
     }
 }

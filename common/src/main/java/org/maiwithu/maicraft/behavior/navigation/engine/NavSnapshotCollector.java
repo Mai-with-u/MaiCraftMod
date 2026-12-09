@@ -2,11 +2,14 @@
 package org.maiwithu.maicraft.behavior.navigation.engine;
 
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
@@ -20,22 +23,27 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractSkullBlock;
 import net.minecraft.world.level.block.AmethystClusterBlock;
 import net.minecraft.world.level.block.AzaleaBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.CauldronBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -54,6 +62,7 @@ import org.maiwithu.maicraft.behavior.permission.FunctionalBlocks;
 import org.maiwithu.maicraft.behavior.permission.LowValueTerrainBlocks;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.game.player.FallDamage;
+import org.maiwithu.maicraft.game.world.InitTag;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,6 +139,15 @@ final class NavSnapshotCollector {
         }
     }
 
+    /** 单次快照采集期内的本地缓存工作区：随调用创建、用完即丢，无跨快照静态状态。 */
+    private static final class CaptureScratch {
+        final IdentityHashMap<BlockState, Integer> staticCellCache = new IdentityHashMap<>(128);
+        final IdentityHashMap<BlockState, Boolean> harvestCache = new IdentityHashMap<>(128);
+        final LongArrayList fluidPositions = new LongArrayList(64);
+        final LongArrayList fallingPositions = new LongArrayList(64);
+        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+    }
+
     /**
      * 在游戏主线程执行一次紧凑快照采集。未加载区块保持 {@link NavCell#UNLOADED}，
      * 绝不触发同步区块加载。
@@ -154,9 +172,10 @@ final class NavSnapshotCollector {
         boolean checkStructureProtection = request.protection() != null
                 && request.protection().hasStructureProtectionIn(dimension);
         LongSet dynamicBlocked = collectDynamicObstacles(request, minX, minY, minZ, maxX, maxY, maxZ);
+        long obstacleDoneNanos = System.nanoTime();
 
-        // 按区块遍历已加载区块，避免逐格查表开销，并复用单个可变坐标减少主线程对象分配。
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        // 按区块与区段直读方块并按 BlockState 缓存静态编码，神圣格与动态障碍推迟至全图填完后稀疏叠加。
+        CaptureScratch scratch = new CaptureScratch();
         int minChunkX = minX >> 4;
         int maxChunkX = maxX >> 4;
         int minChunkZ = minZ >> 4;
@@ -165,25 +184,35 @@ final class NavSnapshotCollector {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
                 if (chunk == null) continue;
-                fillChunk(request, chunk, dimension, checkAreaProtection, checkStructureProtection,
-                        dynamicBlocked, cursor, minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeZ, cells);
+                fillChunk(request, scratch, chunk, dimension, checkAreaProtection, checkStructureProtection,
+                        minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeZ, cells);
             }
         }
+        long chunkDoneNanos = System.nanoTime();
+
+        // 以稀疏推式传播流体与落沙破坏风险，再直接按坐标叠加神圣格与动态障碍标记，避免数十万次逐格邻接查表。
+        propagateFluidAndFallingFlags(level, scratch, minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeY, sizeZ, cells);
+        applySparsePointFlags(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, request.sacred(), NavCell.FLAG_SACRED);
+        applySparsePointFlags(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, dynamicBlocked, NavCell.FLAG_DYNAMIC_OBSTACLE);
+        long overlayDoneNanos = System.nanoTime();
 
         // 在已加载邻域内检测起点 3 格是否有岩浆，生成脱困放行策略。
         HazardEscapePolicy escape = HazardEscapePolicy.detect(level, center, level::isLoaded);
-        long elapsedNanos = System.nanoTime() - startNanos;
+        long endNanos = System.nanoTime();
+        long elapsedNanos = endNanos - startNanos;
         if (elapsedNanos >= SLOW_CAPTURE_NANOS) {
-            LOG.warn("寻路快照采集耗时偏高：{}ms（范围 {}×{}×{}，区域保护={}，结构保护={}，动态障碍={} 格）",
-                    elapsedNanos / 1_000_000L, sizeX, sizeY, sizeZ,
-                    checkAreaProtection, checkStructureProtection, dynamicBlocked.size());
+            LOG.warn("寻路快照采集耗时偏高：{}ms（障碍={}ms 区块={}ms 叠加={}ms 脱困={}ms，范围 {}×{}×{}，静态缓存={}种，动态障碍={} 格）",
+                    elapsedNanos / 1_000_000L, (obstacleDoneNanos - startNanos) / 1_000_000L,
+                    (chunkDoneNanos - obstacleDoneNanos) / 1_000_000L,
+                    (overlayDoneNanos - chunkDoneNanos) / 1_000_000L,
+                    (endNanos - overlayDoneNanos) / 1_000_000L,
+                    sizeX, sizeY, sizeZ, scratch.staticCellCache.size(), dynamicBlocked.size());
         }
         return new NavWorldSnapshot(minX, minY, minZ, sizeX, sizeY, sizeZ, cells, escape);
     }
 
-    private static void fillChunk(CaptureRequest request, LevelChunk chunk, String dimension,
+    private static void fillChunk(CaptureRequest request, CaptureScratch scratch, LevelChunk chunk, String dimension,
                                   boolean checkAreaProtection, boolean checkStructureProtection,
-                                  LongSet dynamicBlocked, BlockPos.MutableBlockPos cursor,
                                   int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
                                   int sizeX, int sizeZ, int[] cells) {
         int xStart = Math.max(minX, chunk.getPos().getMinBlockX());
@@ -192,77 +221,110 @@ final class NavSnapshotCollector {
         int zEnd = Math.min(maxZ, chunk.getPos().getMaxBlockZ());
         int minSec = chunk.getSectionIndex(minY);
         int maxSec = chunk.getSectionIndex(maxY);
-        boolean fastPlainAir = !checkAreaProtection && !checkStructureProtection
-                && request.sacred().isEmpty() && dynamicBlocked.isEmpty();
+        boolean checkProtection = checkAreaProtection || checkStructureProtection;
         for (int secIdx = minSec; secIdx <= maxSec; secIdx++) {
-            int secMinY = Math.max(minY, chunk.getSectionYFromSectionIndex(secIdx) << 4);
-            int secMaxY = Math.min(maxY, ((chunk.getSectionYFromSectionIndex(secIdx) << 4) + 15));
+            int secBaseY = chunk.getSectionYFromSectionIndex(secIdx) << 4;
+            int secMinY = Math.max(minY, secBaseY);
+            int secMaxY = Math.min(maxY, secBaseY + 15);
             LevelChunkSection section = chunk.getSection(secIdx);
-            boolean onlyAir = section.hasOnlyAir();
-            if (onlyAir && fastPlainAir) {
-                // 无保护区且无神圣/动态障碍时，纯空气区段直接按行批量填充，省去全部逐格对象分配与查表。
-                int fillFrom = xStart - minX;
-                int fillTo = xEnd - minX + 1;
-                for (int y = secMinY; y <= secMaxY; y++) {
-                    int yOffset = (y - minY) * sizeZ;
-                    for (int z = zStart; z <= zEnd; z++) {
-                        int rowOffset = (yOffset + (z - minZ)) * sizeX;
-                        Arrays.fill(cells, rowOffset + fillFrom, rowOffset + fillTo, PLAIN_AIR_CELL);
-                    }
-                }
+            if (section.hasOnlyAir()) {
+                fillAirSection(request, dimension, checkAreaProtection, checkStructureProtection,
+                        xStart, xEnd, secMinY, secMaxY, zStart, zEnd, minX, minY, minZ, sizeX, sizeZ, cells);
                 continue;
             }
+            fillNonAirSection(request, scratch, section, dimension, checkProtection, checkAreaProtection,
+                    checkStructureProtection, xStart, xEnd, secMinY, secMaxY, zStart, zEnd,
+                    minX, minY, minZ, sizeX, sizeZ, cells);
+        }
+    }
+
+    private static void fillAirSection(CaptureRequest request, String dimension,
+                                       boolean checkAreaProtection, boolean checkStructureProtection,
+                                       int xStart, int xEnd, int secMinY, int secMaxY, int zStart, int zEnd,
+                                       int minX, int minY, int minZ, int sizeX, int sizeZ, int[] cells) {
+        if (!checkAreaProtection && !checkStructureProtection) {
+            // 无保护区时整段纯空气直接按行批填，不受动态实体障碍存在与否干扰。
+            int fillFrom = xStart - minX;
+            int fillTo = xEnd - minX + 1;
             for (int y = secMinY; y <= secMaxY; y++) {
                 int yOffset = (y - minY) * sizeZ;
                 for (int z = zStart; z <= zEnd; z++) {
                     int rowOffset = (yOffset + (z - minZ)) * sizeX;
-                    for (int x = xStart; x <= xEnd; x++) {
-                        cursor.set(x, y, z);
-                        int encoded = onlyAir
-                                ? encodeFastAir(request, dimension, checkAreaProtection, checkStructureProtection,
-                                        dynamicBlocked, x, y, z)
-                                : encodeState(request, chunk.getBlockState(cursor), dimension,
-                                        checkAreaProtection, checkStructureProtection, dynamicBlocked, cursor);
-                        cells[rowOffset + (x - minX)] = encoded;
-                    }
+                    Arrays.fill(cells, rowOffset + fillFrom, rowOffset + fillTo, PLAIN_AIR_CELL);
+                }
+            }
+            return;
+        }
+        for (int y = secMinY; y <= secMaxY; y++) {
+            int yOffset = (y - minY) * sizeZ;
+            for (int z = zStart; z <= zEnd; z++) {
+                int rowOffset = (yOffset + (z - minZ)) * sizeX;
+                for (int x = xStart; x <= xEnd; x++) {
+                    int encoded = isProtectedAt(request, dimension, checkAreaProtection, checkStructureProtection, x, y, z)
+                            ? (PLAIN_AIR_CELL | NavCell.FLAG_PROTECTED) : PLAIN_AIR_CELL;
+                    cells[rowOffset + (x - minX)] = encoded;
                 }
             }
         }
     }
 
-    // 纯空气区段快速编码：无需访问碰撞箱与流体，只叠加密集保护、神圣格与动态障碍标记。
-    private static int encodeFastAir(CaptureRequest request, String dimension,
-                                     boolean checkAreaProtection, boolean checkStructureProtection,
-                                     LongSet dynamicBlocked, int x, int y, int z) {
-        if (!checkAreaProtection && !checkStructureProtection
-                && request.sacred().isEmpty() && dynamicBlocked.isEmpty()) {
-            return PLAIN_AIR_CELL;
+    private static void fillNonAirSection(CaptureRequest request, CaptureScratch scratch, LevelChunkSection section,
+                                          String dimension, boolean checkProtection, boolean checkAreaProtection,
+                                          boolean checkStructureProtection, int xStart, int xEnd,
+                                          int secMinY, int secMaxY, int zStart, int zEnd,
+                                          int minX, int minY, int minZ, int sizeX, int sizeZ, int[] cells) {
+        BlockPos.MutableBlockPos cursor = scratch.cursor;
+        for (int y = secMinY; y <= secMaxY; y++) {
+            int localY = y & 15;
+            int yOffset = (y - minY) * sizeZ;
+            for (int z = zStart; z <= zEnd; z++) {
+                int localZ = z & 15;
+                int rowOffset = (yOffset + (z - minZ)) * sizeX;
+                for (int x = xStart; x <= xEnd; x++) {
+                    BlockState state = section.getBlockState(x & 15, localY, localZ);
+                    int encoded;
+                    if (state.isAir()) {
+                        encoded = PLAIN_AIR_CELL;
+                    } else {
+                        if (!state.getFluidState().isEmpty()) {
+                            scratch.fluidPositions.add(BlockPos.asLong(x, y, z));
+                        }
+                        if (state.getBlock() instanceof FallingBlock) {
+                            scratch.fallingPositions.add(BlockPos.asLong(x, y, z));
+                        }
+                        encoded = encodeBlockState(request, scratch, state, cursor, x, y, z);
+                    }
+                    if (checkProtection && isProtectedAt(
+                            request, dimension, checkAreaProtection, checkStructureProtection, x, y, z)) {
+                        encoded |= NavCell.FLAG_PROTECTED;
+                    }
+                    cells[rowOffset + (x - minX)] = encoded;
+                }
+            }
         }
-        long key = BlockPos.asLong(x, y, z);
-        int flags = NavCell.FLAG_REPLACEABLE;
-        if (request.sacred().contains(key)) flags |= NavCell.FLAG_SACRED;
-        if (dynamicBlocked.contains(key)) flags |= NavCell.FLAG_DYNAMIC_OBSTACLE;
-        if (isProtectedAt(request, dimension, checkAreaProtection, checkStructureProtection, x, y, z)) {
-            flags |= NavCell.FLAG_PROTECTED;
-        }
-        return NavCell.pack(NavCell.AIR, 0, flags, 0);
     }
 
-    private static int encodeState(CaptureRequest request, BlockState state, String dimension,
-                                   boolean checkAreaProtection, boolean checkStructureProtection,
-                                   LongSet dynamicBlocked, BlockPos.MutableBlockPos pos) {
-        int x = pos.getX();
-        int y = pos.getY();
-        int z = pos.getZ();
-        if (state.isAir()) {
-            return encodeFastAir(request, dimension, checkAreaProtection, checkStructureProtection,
-                    dynamicBlocked, x, y, z);
+    // 静态非流体、无方块实体、无动态形状的方块在单次快照内按 BlockState 单例缓存全部静态位域，省去数十万次重复查表与碰撞计算。
+    private static int encodeBlockState(CaptureRequest request, CaptureScratch scratch, BlockState state,
+                                        BlockPos.MutableBlockPos cursor, int x, int y, int z) {
+        if (state.getFluidState().isEmpty() && !state.hasBlockEntity() && !state.getBlock().hasDynamicShape()) {
+            Integer cached = scratch.staticCellCache.get(state);
+            if (cached != null) return cached;
+            cursor.set(x, y, z);
+            int computed = encodeNonAirState(request, scratch, state, cursor);
+            scratch.staticCellCache.put(state, computed);
+            return computed;
         }
-        long key = BlockPos.asLong(x, y, z);
+        cursor.set(x, y, z);
+        return encodeNonAirState(request, scratch, state, cursor);
+    }
+
+    private static int encodeNonAirState(CaptureRequest request, CaptureScratch scratch,
+                                         BlockState state, BlockPos.MutableBlockPos pos) {
         Level level = request.level();
-        int flags = collectOverlayFlags(request, state, dimension, checkAreaProtection, checkStructureProtection,
-                dynamicBlocked, pos, key);
         FluidState fluid = state.getFluidState();
+        float hardness = state.getDestroySpeed(level, pos);
+        int flags = collectStaticOverlayFlags(request, scratch, level, pos, state, fluid, hardness);
         if (!fluid.isEmpty()) {
             if (!fluid.is(FluidTags.WATER)) {
                 return NavCell.pack(NavCell.HAZARD, 0, flags | NavCell.FLAG_PAINFUL, 0);
@@ -277,14 +339,12 @@ final class NavSnapshotCollector {
         if (isHazardBlock(request, state, level, pos)) {
             return NavCell.pack(NavCell.HAZARD, 0, flags | NavCell.FLAG_PAINFUL, 0);
         }
-        return encodeSolidOrPassage(request, level, pos, state, flags);
+        return encodeSolidOrPassage(level, pos, state, flags, breakTierFromHardness(hardness));
     }
 
-    private static int encodeSolidOrPassage(CaptureRequest request, Level level, BlockPos pos,
-                                            BlockState state, int baseFlags) {
+    private static int encodeSolidOrPassage(Level level, BlockPos pos, BlockState state, int baseFlags, int breakTier) {
         int flags = baseFlags;
         Block block = state.getBlock();
-        int breakTier = breakTierOf(level, pos, state);
         if (BlockPassability.isOpenableDoor(state)) {
             return encodeDoor(state, flags, breakTier);
         }
@@ -357,45 +417,219 @@ final class NavSnapshotCollector {
         return NavCell.pack(kind, top, flags, breakTier);
     }
 
-    private static int collectOverlayFlags(CaptureRequest request, BlockState state, String dimension,
-                                           boolean checkAreaProtection, boolean checkStructureProtection,
-                                           LongSet dynamicBlocked, BlockPos pos, long key) {
-        Level level = request.level();
+    // 直接基于已取出的 BlockState 与缓存背包采收表计算静态叠加标志，不重复回查世界方块与邻接流体/落沙。
+    private static int collectStaticOverlayFlags(CaptureRequest request, CaptureScratch scratch, Level level,
+                                                 BlockPos pos, BlockState state, FluidState fluid, float hardness) {
         int flags = 0;
-        if (request.sacred().contains(key)) flags |= NavCell.FLAG_SACRED;
-        if (dynamicBlocked.contains(key)) flags |= NavCell.FLAG_DYNAMIC_OBSTACLE;
-        if (isProtectedAt(request, dimension, checkAreaProtection, checkStructureProtection,
-                pos.getX(), pos.getY(), pos.getZ())) {
-            flags |= NavCell.FLAG_PROTECTED;
-        }
-        if (BlockPassability.isReplaceableForPlacement(level, pos)) flags |= NavCell.FLAG_REPLACEABLE;
-        if (canAttachScaffoldTo(level, pos)) flags |= NavCell.FLAG_PLACE_SUPPORT;
-        if (BlockPassability.isBreakable(level, pos)) {
+        if (state.canBeReplaced()) flags |= NavCell.FLAG_REPLACEABLE;
+        if (canAttachScaffoldTo(level, pos, state)) flags |= NavCell.FLAG_PLACE_SUPPORT;
+        if (fluid.isEmpty() && hardness >= 0.0f) {
             flags |= NavCell.FLAG_BREAKABLE;
             if (LowValueTerrainBlocks.isLowValueTerrain(state) || state.is(BlockTags.LOGS)
                     || state.is(BlockTags.LEAVES)) {
                 flags |= NavCell.FLAG_NATURAL_BREAK;
             }
-            if (request.inventory() == null || BlockPassability.canHarvest(request.inventory(), state)) {
+            if (canHarvestCached(request.inventory(), scratch, state)) {
                 flags |= NavCell.FLAG_CAN_HARVEST;
             }
-            if (BlockPassability.shouldAvoidBreaking(level, pos)) {
+            if (state.is(InitTag.DO_NOT_BREAK)) {
                 flags |= NavCell.FLAG_DO_NOT_BREAK;
             } else if (FunctionalBlocks.functional(state)) {
                 flags |= NavCell.FLAG_SOFT_AVOID_BREAK;
             }
-            if (BlockPassability.breakWouldCreateFlow(level, pos)) flags |= NavCell.FLAG_BREAK_FLUID;
-            if (BlockPassability.breakReleasesFallingBlock(level, pos)) flags |= NavCell.FLAG_BREAK_FALLING;
         }
         return flags;
     }
 
-    private static boolean canAttachScaffoldTo(Level level, BlockPos pos) {
-        if (BlockPassability.canPlaceAgainst(level, pos, Direction.UP)) return true;
+    private static boolean canHarvestCached(Container inventory, CaptureScratch scratch, BlockState state) {
+        if (inventory == null) return true;
+        Boolean cached = scratch.harvestCache.get(state);
+        if (cached != null) return cached;
+        boolean result = BlockPassability.canHarvest(inventory, state);
+        scratch.harvestCache.put(state, result);
+        return result;
+    }
+
+    private static boolean canAttachScaffoldTo(Level level, BlockPos pos, BlockState state) {
+        Block block = state.getBlock();
+        if (block instanceof BambooStalkBlock || block instanceof MovingPistonBlock
+                || block instanceof ScaffoldingBlock || block instanceof ShulkerBoxBlock
+                || block instanceof PointedDripstoneBlock || block instanceof AmethystClusterBlock) {
+            return false;
+        }
+        if (state.isFaceSturdy(level, pos, Direction.UP)) return true;
         for (Direction dir : HORIZONTAL) {
-            if (BlockPassability.canPlaceAgainst(level, pos, dir)) return true;
+            if (state.isFaceSturdy(level, pos, dir)) return true;
         }
         return false;
+    }
+
+    // 稀疏推式传播流体与落沙标记：先按快照内实际遇到的流体与重力方块回标邻格，再补检外缘 1 格边界保语义完全等价。
+    private static void propagateFluidAndFallingFlags(Level level, CaptureScratch scratch,
+                                                      int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                                                      int sizeX, int sizeY, int sizeZ, int[] cells) {
+        propagateInternalFluidAndFalling(scratch.fluidPositions, scratch.fallingPositions,
+                minX, minY, minZ, sizeX, sizeY, sizeZ, cells);
+        scanOuterTopBorder(level, minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeZ, cells);
+        scanOuterSideBorders(level, minX, minY, minZ, maxX, maxY, maxZ, sizeX, sizeZ, cells);
+    }
+
+    // 包级可见供离线单测验证：流体向下方及水平四邻传播释液标记，重力方块仅向正下方传播塌落标记。
+    static void propagateInternalFluidAndFalling(LongArrayList fluidPositions, LongArrayList fallingPositions,
+                                                 int minX, int minY, int minZ,
+                                                 int sizeX, int sizeY, int sizeZ, int[] cells) {
+        for (int i = 0; i < fluidPositions.size(); i++) {
+            long packed = fluidPositions.getLong(i);
+            int fx = BlockPos.getX(packed);
+            int fy = BlockPos.getY(packed);
+            int fz = BlockPos.getZ(packed);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, fx, fy - 1, fz, NavCell.FLAG_BREAK_FLUID);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, fx - 1, fy, fz, NavCell.FLAG_BREAK_FLUID);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, fx + 1, fy, fz, NavCell.FLAG_BREAK_FLUID);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, fx, fy, fz - 1, NavCell.FLAG_BREAK_FLUID);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ, fx, fy, fz + 1, NavCell.FLAG_BREAK_FLUID);
+        }
+        for (int i = 0; i < fallingPositions.size(); i++) {
+            long packed = fallingPositions.getLong(i);
+            markBreakableFlag(cells, minX, minY, minZ, sizeX, sizeY, sizeZ,
+                    BlockPos.getX(packed), BlockPos.getY(packed) - 1, BlockPos.getZ(packed),
+                    NavCell.FLAG_BREAK_FALLING);
+        }
+    }
+
+    private static void markBreakableFlag(int[] cells, int minX, int minY, int minZ,
+                                          int sizeX, int sizeY, int sizeZ, int x, int y, int z, int flag) {
+        int lx = x - minX;
+        int ly = y - minY;
+        int lz = z - minZ;
+        if (lx < 0 || lx >= sizeX || ly < 0 || ly >= sizeY || lz < 0 || lz >= sizeZ) return;
+        int idx = (ly * sizeZ + lz) * sizeX + lx;
+        if ((cells[idx] & NavCell.FLAG_BREAKABLE) != 0) {
+            cells[idx] |= flag;
+        }
+    }
+
+    // 顶面外一层（maxY + 1）：补检可能从顶层外部灌入的流体或塌落的重力方块。
+    private static void scanOuterTopBorder(Level level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                                           int sizeX, int sizeZ, int[] cells) {
+        int topY = maxY + 1;
+        if (topY >= level.getMaxBuildHeight()) return;
+        int innerYOffset = (maxY - minY) * sizeZ;
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) continue;
+                LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(topY));
+                if (section.hasOnlyAir()) continue;
+                int xStart = Math.max(minX, chunk.getPos().getMinBlockX());
+                int xEnd = Math.min(maxX, chunk.getPos().getMaxBlockX());
+                int zStart = Math.max(minZ, chunk.getPos().getMinBlockZ());
+                int zEnd = Math.min(maxZ, chunk.getPos().getMaxBlockZ());
+                int localY = topY & 15;
+                for (int z = zStart; z <= zEnd; z++) {
+                    int rowOffset = (innerYOffset + (z - minZ)) * sizeX;
+                    int localZ = z & 15;
+                    for (int x = xStart; x <= xEnd; x++) {
+                        int idx = rowOffset + (x - minX);
+                        if ((cells[idx] & NavCell.FLAG_BREAKABLE) == 0) continue;
+                        BlockState above = section.getBlockState(x & 15, localY, localZ);
+                        if (!above.getFluidState().isEmpty()) cells[idx] |= NavCell.FLAG_BREAK_FLUID;
+                        if (above.getBlock() instanceof FallingBlock) cells[idx] |= NavCell.FLAG_BREAK_FALLING;
+                    }
+                }
+            }
+        }
+    }
+
+    // 四侧面外一层：仅对内侧可破坏且尚未标释液的边界格检查相邻外部流体。
+    private static void scanOuterSideBorders(Level level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                                             int sizeX, int sizeZ, int[] cells) {
+        scanOuterXFace(level, minX - 1, minX, minX, minY, minZ, maxY, maxZ, sizeX, sizeZ, cells);
+        scanOuterXFace(level, maxX + 1, maxX, minX, minY, minZ, maxY, maxZ, sizeX, sizeZ, cells);
+        scanOuterZFace(level, minZ - 1, minZ, minX, minY, minZ, maxX, maxY, sizeX, sizeZ, cells);
+        scanOuterZFace(level, maxZ + 1, maxZ, minX, minY, minZ, maxX, maxY, sizeX, sizeZ, cells);
+    }
+
+    private static void scanOuterXFace(Level level, int outerX, int innerX, int minX, int minY, int minZ,
+                                       int maxY, int maxZ, int sizeX, int sizeZ, int[] cells) {
+        int outerChunkX = outerX >> 4;
+        int localX = outerX & 15;
+        int innerLx = innerX - minX;
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(outerChunkX, cz);
+            if (chunk == null) continue;
+            int zStart = Math.max(minZ, chunk.getPos().getMinBlockZ());
+            int zEnd = Math.min(maxZ, chunk.getPos().getMaxBlockZ());
+            for (int secIdx = chunk.getSectionIndex(minY); secIdx <= chunk.getSectionIndex(maxY); secIdx++) {
+                LevelChunkSection section = chunk.getSection(secIdx);
+                if (section.hasOnlyAir()) continue;
+                int baseY = chunk.getSectionYFromSectionIndex(secIdx) << 4;
+                int yStart = Math.max(minY, baseY);
+                int yEnd = Math.min(maxY, baseY + 15);
+                for (int y = yStart; y <= yEnd; y++) {
+                    int localY = y & 15;
+                    int yOffset = (y - minY) * sizeZ;
+                    for (int z = zStart; z <= zEnd; z++) {
+                        int idx = (yOffset + (z - minZ)) * sizeX + innerLx;
+                        int cell = cells[idx];
+                        if ((cell & NavCell.FLAG_BREAKABLE) == 0 || (cell & NavCell.FLAG_BREAK_FLUID) != 0) continue;
+                        if (!section.getBlockState(localX, localY, z & 15).getFluidState().isEmpty()) {
+                            cells[idx] = cell | NavCell.FLAG_BREAK_FLUID;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void scanOuterZFace(Level level, int outerZ, int innerZ, int minX, int minY, int minZ,
+                                       int maxX, int maxY, int sizeX, int sizeZ, int[] cells) {
+        int outerChunkZ = outerZ >> 4;
+        int localZ = outerZ & 15;
+        int innerLz = innerZ - minZ;
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(cx, outerChunkZ);
+            if (chunk == null) continue;
+            int xStart = Math.max(minX, chunk.getPos().getMinBlockX());
+            int xEnd = Math.min(maxX, chunk.getPos().getMaxBlockX());
+            for (int secIdx = chunk.getSectionIndex(minY); secIdx <= chunk.getSectionIndex(maxY); secIdx++) {
+                LevelChunkSection section = chunk.getSection(secIdx);
+                if (section.hasOnlyAir()) continue;
+                int baseY = chunk.getSectionYFromSectionIndex(secIdx) << 4;
+                int yStart = Math.max(minY, baseY);
+                int yEnd = Math.min(maxY, baseY + 15);
+                for (int y = yStart; y <= yEnd; y++) {
+                    int localY = y & 15;
+                    int rowOffset = ((y - minY) * sizeZ + innerLz) * sizeX;
+                    for (int x = xStart; x <= xEnd; x++) {
+                        int idx = rowOffset + (x - minX);
+                        int cell = cells[idx];
+                        if ((cell & NavCell.FLAG_BREAKABLE) == 0 || (cell & NavCell.FLAG_BREAK_FLUID) != 0) continue;
+                        if (!section.getBlockState(x & 15, localY, localZ).getFluidState().isEmpty()) {
+                            cells[idx] = cell | NavCell.FLAG_BREAK_FLUID;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 稀疏点集后置叠加（神圣格与动态障碍）：仅遍历实际命中的几十格，避免在全图循环里做数十万次哈希查询。
+    static void applySparsePointFlags(int[] cells, int minX, int minY, int minZ,
+                                      int sizeX, int sizeY, int sizeZ, LongSet points, int flag) {
+        if (points.isEmpty()) return;
+        LongIterator iterator = points.iterator();
+        while (iterator.hasNext()) {
+            long packed = iterator.nextLong();
+            int lx = BlockPos.getX(packed) - minX;
+            int ly = BlockPos.getY(packed) - minY;
+            int lz = BlockPos.getZ(packed) - minZ;
+            if (lx < 0 || lx >= sizeX || ly < 0 || ly >= sizeY || lz < 0 || lz >= sizeZ) continue;
+            int idx = (ly * sizeZ + lz) * sizeX + lx;
+            if (cells[idx] != NavCell.UNLOADED) {
+                cells[idx] |= flag;
+            }
+        }
     }
 
     // 区块循环前先按包围球粗筛区域与额外保护地标交叠，无交叠时跳过全快照数十万次区域遍历。
@@ -464,8 +698,7 @@ final class NavSnapshotCollector {
         }
     }
 
-    private static int breakTierOf(Level level, BlockPos pos, BlockState state) {
-        float hardness = state.getDestroySpeed(level, pos);
+    private static int breakTierFromHardness(float hardness) {
         if (hardness < 0.0f) return 15;
         if (hardness <= 0.1f) return 0;
         if (hardness <= 0.8f) return 1;

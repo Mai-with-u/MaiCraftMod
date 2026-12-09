@@ -39,6 +39,8 @@ final class ServerWalkRun implements WalkRun {
     private static final int PARTIAL_PREFETCH_REMAINING_STEPS = 2;
     /** 刚离地或刚入水时短暂无路的重算容忍次数，避免空中一瞬间误判不可达。 */
     private static final int UNSETTLED_NO_ROUTE_RETRIES = 2;
+    /** 悬空无路时等待落地再重试的最长退避刻数，避免在半空连刻重复采快照。 */
+    private static final long UNSETTLED_RETRY_WAIT_TICKS = 4L;
     /** 连续算路耗时超过该刻数仍无路线时止损，防止后台异常长期空转。 */
     private static final long PLANNING_TIMEOUT_TICKS = 300L;
     /** 拥有控制权却连续多刻无人驱动时让给排队运行。 */
@@ -78,6 +80,8 @@ final class ServerWalkRun implements WalkRun {
     private NavPlanPool.PlanTicket pendingPlan;
     private long planningSinceTick = Long.MIN_VALUE;
     private int unsettledNoRouteRetries;
+    private long unsettledRetryAtTick = Long.MIN_VALUE;
+    private BlockPos unsettledFeet;
     private BlockPos lastFeet;
     private PlayerContext lastContext;
     private long lastDrivenTick = Long.MIN_VALUE;
@@ -153,7 +157,7 @@ final class ServerWalkRun implements WalkRun {
         coordinators.resetForReplan();
         stepDriver.resetCourse();
         planningSinceTick = Long.MIN_VALUE;
-        unsettledNoRouteRetries = 0;
+        resetUnsettledRetry();
         breathAscentActive = false;
         breathAscentTicks = 0;
         stallTracker.onResume();
@@ -171,7 +175,7 @@ final class ServerWalkRun implements WalkRun {
         GoalCompiler.Compiled previous = this.target;
         this.target = next;
         stallTracker.onRetarget();
-        unsettledNoRouteRetries = 0;
+        resetUnsettledRetry();
         breathAscentTicks = 0;
 
         if (report.state() == WalkReport.State.STOPPED || stopRequested) {
@@ -352,7 +356,7 @@ final class ServerWalkRun implements WalkRun {
         stepDriver.resetCourse();
         coordinators.resetForReplan();
         planningSinceTick = Long.MIN_VALUE;
-        unsettledNoRouteRetries = 0;
+        resetUnsettledRetry();
         breathAscentActive = false;
         breathAscentTicks = 0;
         report = WalkReport.planning();
@@ -451,15 +455,29 @@ final class ServerWalkRun implements WalkRun {
                 stallTracker.confirmProgress(position, gameTick);
                 return;
             }
-            drivePlanningState(context, feet, gameTick);
+            drivePlanningState(context, feet, onGround, inWater, gameTick);
             return;
         }
 
         driveOnTheWay(tick, context, feet, position, onGround, inWater, eyeInWater, airSupply, gameTick);
     }
 
-    private void drivePlanningState(PlayerContext context, BlockPos feet, long gameTick) {
+    private void drivePlanningState(PlayerContext context, BlockPos feet, boolean onGround,
+                                    boolean inWater, long gameTick) {
         if (pendingPlan == null) {
+            if (unsettledRetryAtTick != Long.MIN_VALUE) {
+                boolean settled = onGround || inWater || !feet.equals(unsettledFeet);
+                if (!settled && gameTick < unsettledRetryAtTick) {
+                    // 角色仍在同一悬空脚位下落中：停步等待落地或满短暂退避窗后再重采快照。
+                    report = WalkReport.planning();
+                    if (context.player() != null) {
+                        context.input().halt(context.player());
+                    }
+                    return;
+                }
+                unsettledRetryAtTick = Long.MIN_VALUE;
+                unsettledFeet = null;
+            }
             submitPlan(context, feet, gameTick);
             // 同步直跑调度提交当刻即完成，立即消费一次免空耗一整刻。
             if (pendingPlan != null && pendingPlan.isDone()) {
@@ -661,7 +679,7 @@ final class ServerWalkRun implements WalkRun {
                 }
             }
             case COMPLETE, PARTIAL -> {
-                unsettledNoRouteRetries = 0;
+                resetUnsettledRetry();
                 if (plan.isComplete()) {
                     stallTracker.resetPartialWatch();
                 }
@@ -679,8 +697,10 @@ final class ServerWalkRun implements WalkRun {
             }
             case UNREACHABLE -> {
                 if (!onGround && !inWater && unsettledNoRouteRetries < UNSETTLED_NO_ROUTE_RETRIES) {
-                    // 刚起跳或落地瞬间无路：等角色站稳后重试，不立即误判。
+                    // 刚起跳或落地瞬间无路：先等待角色落回地面、脚位变化或短暂退避后再重试，不在半空连刻白采快照。
                     unsettledNoRouteRetries++;
+                    unsettledRetryAtTick = gameTick + UNSETTLED_RETRY_WAIT_TICKS;
+                    unsettledFeet = feet;
                     report = WalkReport.planning();
                     return;
                 }
@@ -690,6 +710,12 @@ final class ServerWalkRun implements WalkRun {
                 settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE, detail, null));
             }
         }
+    }
+
+    private void resetUnsettledRetry() {
+        unsettledNoRouteRetries = 0;
+        unsettledRetryAtTick = Long.MIN_VALUE;
+        unsettledFeet = null;
     }
 
     private void beginCurrentStep() {
