@@ -18,9 +18,11 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
@@ -452,6 +454,21 @@ public final class ServerBotHost implements ServerBotControlHost {
             @Override public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {
                 ServerBotPacketListener.FeedbackSink listener = feedbackListener;
                 if (listener != null) listener.onTakeItemEntity(packet);
+            }
+
+            @Override public void onEntitySwing(int entityId, boolean mainHand) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onEntitySwing(entityId, mainHand);
+            }
+
+            @Override public void onBlockDestruction(int entityId, BlockPos pos, int progress) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onBlockDestruction(entityId, pos, progress);
+            }
+
+            @Override public void onEntityDamageEvent(ClientboundDamageEventPacket packet) {
+                ServerBotPacketListener.FeedbackSink listener = feedbackListener;
+                if (listener != null) listener.onEntityDamageEvent(packet);
             }
         };
         ServerBotRoster.WakeResult spawned = access.wakeBot(profile, config.botViewDistance(), feedbackSink);

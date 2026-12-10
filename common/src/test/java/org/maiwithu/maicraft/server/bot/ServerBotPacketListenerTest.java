@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.server.bot;
 
+import io.netty.buffer.Unpooled;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,8 +9,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderOwner;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.ChatTypeDecoration;
 import net.minecraft.network.chat.Component;
@@ -18,14 +22,22 @@ import net.minecraft.network.chat.LastSeenMessages;
 import net.minecraft.network.chat.SignedMessageBody;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
+import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -169,5 +181,73 @@ class ServerBotPacketListenerTest {
         assertTrue(ServerBotPacketListener.dispatchFeedback(bundlePacket, sink));
         assertTrue(ServerBotPacketListener.dispatchFeedback(takePacket, sink));
         assertEquals(List.of("add:301", "sync:301", "take:301:42:3"), events);
+    }
+
+    @Test
+    void dispatchesMotionExplosionSwingDiggingAndDamagePackets() {
+        List<String> motionEvents = new ArrayList<>();
+        ServerBotPacketListener.MotionSink motionSink = new ServerBotPacketListener.MotionSink() {
+            @Override
+            public void onEntityMotion(int entityId, double velocityX, double velocityY, double velocityZ) {
+                motionEvents.add(String.format("motion:%d:%.2f:%.2f:%.2f", entityId, velocityX, velocityY, velocityZ));
+            }
+
+            @Override
+            public void onExplosionImpulse(double impulseX, double impulseY, double impulseZ) {
+                motionEvents.add(String.format("explode:%.2f:%.2f:%.2f", impulseX, impulseY, impulseZ));
+            }
+        };
+
+        ClientboundSetEntityMotionPacket motionPacket =
+                new ClientboundSetEntityMotionPacket(42, new Vec3(-0.35, 0.40, 0.25));
+        ClientboundExplodePacket explodePacket = new ClientboundExplodePacket(
+                10.0, 64.0, 20.0, 3.0F, List.of(), new Vec3(-0.20, 0.50, 0.15),
+                Explosion.BlockInteraction.KEEP, ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER,
+                SoundEvents.GENERIC_EXPLODE);
+        assertTrue(ServerBotPacketListener.dispatchMotion(
+                new ClientboundBundlePacket(List.of(motionPacket, explodePacket)), motionSink));
+        assertFalse(ServerBotPacketListener.dispatchMotion(new ClientboundKeepAlivePacket(9L), motionSink));
+        assertFalse(ServerBotPacketListener.dispatchMotion(null, motionSink));
+        assertEquals(List.of("motion:42:-0.35:0.40:0.25", "explode:-0.20:0.50:0.15"), motionEvents);
+
+        List<String> feedbackEvents = new ArrayList<>();
+        ServerBotPacketListener.FeedbackSink feedbackSink = new ServerBotPacketListener.FeedbackSink() {
+            @Override
+            public void onEntitySwing(int entityId, boolean mainHand) {
+                feedbackEvents.add("swing:" + entityId + ":" + mainHand);
+            }
+
+            @Override
+            public void onBlockDestruction(int entityId, BlockPos pos, int progress) {
+                feedbackEvents.add("dig:" + entityId + ":" + pos.getX() + "," + pos.getY() + "," + pos.getZ() + ":" + progress);
+            }
+
+            @Override
+            public void onEntityDamageEvent(ClientboundDamageEventPacket packet) {
+                feedbackEvents.add("damage:" + packet.entityId());
+            }
+        };
+
+        ClientboundAnimatePacket mainSwing = decodeAnimate(77, ClientboundAnimatePacket.SWING_MAIN_HAND);
+        ClientboundAnimatePacket offSwing = decodeAnimate(78, ClientboundAnimatePacket.SWING_OFF_HAND);
+        ClientboundAnimatePacket wakeUp = decodeAnimate(79, ClientboundAnimatePacket.WAKE_UP);
+        ClientboundBlockDestructionPacket digPacket =
+                new ClientboundBlockDestructionPacket(77, new BlockPos(3, 64, -2), 6);
+        ClientboundDamageEventPacket damagePacket = new ClientboundDamageEventPacket(
+                77, Holder.direct(new DamageType("mob_attack", 0.1F)), 12, 12, Optional.empty());
+
+        assertTrue(ServerBotPacketListener.dispatchFeedback(mainSwing, feedbackSink));
+        assertTrue(ServerBotPacketListener.dispatchFeedback(offSwing, feedbackSink));
+        assertFalse(ServerBotPacketListener.dispatchFeedback(wakeUp, feedbackSink));
+        assertTrue(ServerBotPacketListener.dispatchFeedback(digPacket, feedbackSink));
+        assertTrue(ServerBotPacketListener.dispatchFeedback(damagePacket, feedbackSink));
+        assertEquals(List.of("swing:77:true", "swing:78:false", "dig:77:3,64,-2:6", "damage:77"), feedbackEvents);
+    }
+
+    private static ClientboundAnimatePacket decodeAnimate(int entityId, int action) {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        buffer.writeVarInt(entityId);
+        buffer.writeByte(action);
+        return ClientboundAnimatePacket.STREAM_CODEC.decode(buffer);
     }
 }

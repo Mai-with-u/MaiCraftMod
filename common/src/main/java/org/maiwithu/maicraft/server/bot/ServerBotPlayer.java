@@ -41,6 +41,8 @@ public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
     private volatile ServerBotPacketListener.FeedbackSink feedbackSink;
     private volatile int botViewDistance;
     private int lastDrivenServerTick = Integer.MIN_VALUE;
+    private @Nullable Vec3 pendingClientboundMotion;
+    private @Nullable Vec3 pendingExplosionImpulse;
     private @Nullable BlockPos editingSignPos;
     private @Nullable ResourceKey<Level> editingSignDimension;
     private boolean editingSignFront;
@@ -186,19 +188,22 @@ public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
     @Override
     public void disconnect() {
         clearSignEdit();
+        clearPendingMotion();
         super.disconnect();
     }
 
     @Override
     public void remove(RemovalReason reason) {
         clearSignEdit();
+        clearPendingMotion();
         super.remove(reason);
     }
 
     @Override
     public @Nullable Entity changeDimension(DimensionTransition transition) {
-        // 切换维度前清理旧维度的告示牌编辑会话，防止跨维度误写或残留编辑锁。
+        // 切换维度前清理旧维度的告示牌编辑会话与待应用冲量，防止跨维度误写或带入旧速度。
         clearSignEdit();
+        clearPendingMotion();
         return super.changeDimension(transition);
     }
 
@@ -253,6 +258,7 @@ public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
         }
         ServerBotMoveInput.Frame frame = this.moveInput.consumeTick(this.getYRot(), this.getXRot());
         applyInputFrame(frame);
+        applyPendingMotion();
         double prevX = this.getX();
         double prevY = this.getY();
         double prevZ = this.getZ();
@@ -274,7 +280,63 @@ public class ServerBotPlayer extends ServerPlayer implements SignEditSession {
         this.connection.resetPosition();
     }
 
+    /** 暂存下发给本角色的速度包（如受击击退与外部推力），等下一刻物理推进前生效。 */
+    public void queueClientboundMotion(double velocityX, double velocityY, double velocityZ) {
+        if (!Double.isFinite(velocityX) || !Double.isFinite(velocityY) || !Double.isFinite(velocityZ)) {
+            return;
+        }
+        if (this.isRemoved() || this.isDeadOrDying() || this.isSleeping()) {
+            return;
+        }
+        // 客户端收到 SetEntityMotion 时直接以新速度覆盖当前初速度，这里保留同一语义。
+        this.pendingClientboundMotion = new Vec3(velocityX, velocityY, velocityZ);
+    }
+
+    /** 累计下发给本角色的爆炸冲量；同刻内多次爆炸会逐次叠加并在下一刻物理步统一作用。 */
+    public void queueExplosionImpulse(double impulseX, double impulseY, double impulseZ) {
+        if (!Double.isFinite(impulseX) || !Double.isFinite(impulseY) || !Double.isFinite(impulseZ)) {
+            return;
+        }
+        if (this.isRemoved() || this.isDeadOrDying() || this.isSleeping()) {
+            return;
+        }
+        if (impulseX == 0.0 && impulseY == 0.0 && impulseZ == 0.0) {
+            return;
+        }
+        Vec3 impulse = new Vec3(impulseX, impulseY, impulseZ);
+        this.pendingExplosionImpulse =
+                this.pendingExplosionImpulse == null ? impulse : this.pendingExplosionImpulse.add(impulse);
+    }
+
+    /**
+     * 合成速度包与爆炸冲量后的下一帧初速度纯函数：
+     * 有速度包时以速度包作基准，否则沿用当前速度，再叠加爆炸瞬时冲量。
+     */
+    static Vec3 resolvePendingVelocity(
+            Vec3 currentVelocity, @Nullable Vec3 pendingMotion, @Nullable Vec3 pendingExplosion) {
+        Vec3 base = pendingMotion != null ? pendingMotion : currentVelocity;
+        return pendingExplosion != null ? base.add(pendingExplosion) : base;
+    }
+
+    private void applyPendingMotion() {
+        Vec3 pendingMotion = this.pendingClientboundMotion;
+        Vec3 pendingExplosion = this.pendingExplosionImpulse;
+        clearPendingMotion();
+        if (pendingMotion == null && pendingExplosion == null) {
+            return;
+        }
+        // 在 doTick 跑重力和碰撞前把击退与爆炸冲量写进实体速度，让原版 travel 顺着物理规则滑行并受阻挡。
+        this.setDeltaMovement(resolvePendingVelocity(this.getDeltaMovement(), pendingMotion, pendingExplosion));
+        this.hasImpulse = true;
+    }
+
+    private void clearPendingMotion() {
+        this.pendingClientboundMotion = null;
+        this.pendingExplosionImpulse = null;
+    }
+
     private void clearActiveMovementState() {
+        clearPendingMotion();
         this.moveInput.clearMovement();
         this.xxa = 0.0F;
         this.zza = 0.0F;

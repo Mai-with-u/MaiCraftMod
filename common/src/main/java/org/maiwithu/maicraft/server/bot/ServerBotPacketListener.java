@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.server.bot;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketSendListener;
@@ -11,11 +12,16 @@ import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
+import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
+import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
@@ -55,6 +61,24 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
 
         /** 收到掉落物或箭矢拾取确认包（用于准确确认是否是本服务端角色拾入背包）。 */
         default void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {}
+
+        /** 收到其他实体的挥手动画广播包（仅传出主手 0 与副手 3 动作）。 */
+        default void onEntitySwing(int entityId, boolean mainHand) {}
+
+        /** 收到方块挖掘破坏进度包，供肢体动作观察区分挖矿与打招呼挥手。 */
+        default void onBlockDestruction(int entityId, BlockPos pos, int progress) {}
+
+        /** 收到实体伤害事件包，供挨打记忆与肢体交互观察对齐客户端视角口径。 */
+        default void onEntityDamageEvent(ClientboundDamageEventPacket packet) {}
+    }
+
+    /** 服务端角色位移速度接收口：把客户端速度包与爆炸冲量转交服务端角色在下一次物理步前生效。 */
+    public interface MotionSink {
+        /** 收到实体线性速度更新包；协议单位为方块每刻。 */
+        default void onEntityMotion(int entityId, double velocityX, double velocityY, double velocityZ) {}
+
+        /** 收到爆炸包附带的瞬时击退冲量。 */
+        default void onExplosionImpulse(double impulseX, double impulseY, double impulseZ) {}
     }
 
     /** 什么都不做的默认空监听器，避免未挂接事件系统时产生空判断分支。 */
@@ -130,6 +154,49 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
             sink.onTakeItemEntity(takeItem);
             return true;
         }
+        // 实体挥手动画包：只转发主手与副手挥手，给肢体语言观察分辨挥手与日常交互。
+        if (packet instanceof ClientboundAnimatePacket animate) {
+            int action = animate.getAction();
+            if (action == ClientboundAnimatePacket.SWING_MAIN_HAND
+                    || action == ClientboundAnimatePacket.SWING_OFF_HAND) {
+                sink.onEntitySwing(animate.getId(), action == ClientboundAnimatePacket.SWING_MAIN_HAND);
+                return true;
+            }
+            return false;
+        }
+        // 方块破坏进度包：记录周边玩家正在挖哪一格，排除挖方块连带的挥手动作。
+        if (packet instanceof ClientboundBlockDestructionPacket destruction) {
+            sink.onBlockDestruction(destruction.getId(), destruction.getPos(), destruction.getProgress());
+            return true;
+        }
+        // 伤害事件包：转交自我受击与周边实体命中观察。
+        if (packet instanceof ClientboundDamageEventPacket damageEvent) {
+            sink.onEntityDamageEvent(damageEvent);
+            return true;
+        }
+        return false;
+    }
+
+    /** 按下行包类型分发实体速度更新与爆炸击退冲量；组合包逐条拆开处理。 */
+    public static boolean dispatchMotion(@Nullable Packet<?> packet, @Nullable MotionSink sink) {
+        if (packet == null || sink == null) {
+            return false;
+        }
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            boolean handled = false;
+            for (Packet<?> sub : bundle.subPackets()) {
+                handled |= dispatchMotion(sub, sink);
+            }
+            return handled;
+        }
+        if (packet instanceof ClientboundSetEntityMotionPacket motion) {
+            sink.onEntityMotion(motion.getId(), motion.getXa(), motion.getYa(), motion.getZa());
+            return true;
+        }
+        if (packet instanceof ClientboundExplodePacket explode) {
+            sink.onExplosionImpulse(explode.getKnockbackX(), explode.getKnockbackY(), explode.getKnockbackZ());
+            return true;
+        }
         return false;
     }
 
@@ -152,7 +219,27 @@ public class ServerBotPacketListener extends ServerGamePacketListenerImpl {
             this.chunkSender.onChunkBatchReceivedByClient(PlayerChunkSender.MAX_CHUNKS_PER_TICK);
             return;
         }
+        if (this.player instanceof ServerBotPlayer bot) {
+            dispatchMotion(packet, motionSinkFor(bot));
+        }
         dispatchFeedback(packet, this.feedbackSink);
+    }
+
+    private static MotionSink motionSinkFor(ServerBotPlayer bot) {
+        int botEntityId = bot.getId();
+        return new MotionSink() {
+            @Override
+            public void onEntityMotion(int entityId, double velocityX, double velocityY, double velocityZ) {
+                if (entityId == botEntityId) {
+                    bot.queueClientboundMotion(velocityX, velocityY, velocityZ);
+                }
+            }
+
+            @Override
+            public void onExplosionImpulse(double impulseX, double impulseY, double impulseZ) {
+                bot.queueExplosionImpulse(impulseX, impulseY, impulseZ);
+            }
+        };
     }
 
     /** 服务端角色不经客户端连接保活超时与防飞行计时踢人，每刻只同步基础位置基线。 */
