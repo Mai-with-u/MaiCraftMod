@@ -295,12 +295,14 @@ class ApproachTest {
     @Test
     void 许可允许改方块时收场建议指到垫方块这条路() {
         world.hidden = (eye, target) -> true;
-        // 允许动天然方块但没有补救动作可用：候选位耗尽直接收场，此时建议给垫高这一档。
+        // 允许动天然方块但没有补救动作可用：候选位耗尽直接收场，非投喂目标不误写“再投喂”。
         Approach approach = approach(new StubMoves(world), null, Permissions.DEFAULT);
         approach.tick(new StubTick(1));
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, approach.tick(new StubTick(2)));
         assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
         assertTrue(failed.problem().suggestion().contains("垫方块"), failed.problem().suggestion());
+        assertFalse(failed.problem().suggestion().contains("投喂"),
+                "方块交互被挡住时不应给出再投喂建议：" + failed.problem().suggestion());
     }
 
     @Test

@@ -241,12 +241,15 @@ public final class EmbeddedMcpService implements AutoCloseable {
         // 先查是否停服、浏览器来源是否允许、口令是否正确，再按 POST／DELETE 处理请求。
         try {
             if (!checkAccess(exchange)) return;
-            switch (exchange.getRequestMethod().toUpperCase(Locale.ROOT)) {
+            String method = exchange.getRequestMethod().toUpperCase(Locale.ROOT);
+            switch (method) {
                 case "POST" -> handlePost(exchange);
                 case "DELETE" -> handleDelete(exchange);
                 default -> {
+                    // 浏览器/健康检查 GET 探测按 405 拒回并降为调试日志，其余非支持方法照旧记警告。
                     exchange.getResponseHeaders().set("Allow", "POST, DELETE");
-                    LOG.warn("MCP 请求用了不支持的方法 {}", exchange.getRequestMethod());
+                    if ("GET".equals(method)) LOG.debug("MCP 收到 GET 探测请求，按 405 拒回");
+                    else LOG.warn("MCP 请求用了不支持的方法 {}", exchange.getRequestMethod());
                     sendStatus(exchange, 405, "Method not allowed");
                 }
             }

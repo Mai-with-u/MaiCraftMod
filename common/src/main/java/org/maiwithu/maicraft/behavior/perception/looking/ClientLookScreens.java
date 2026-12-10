@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.recipe.OpensRecipePage;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.menu.GlanceScreens;
+import org.maiwithu.maicraft.game.menu.GuiPreparation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -28,6 +29,8 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 闲时看开、关界面的生产实现：背包经菜单入口打开，手边的容器站在原地点开（不走过去），
@@ -37,6 +40,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 这期间出现的界面（背包下一刻才画出来、箱子等服务器回话）都算自己的，不当成别人开的。
  */
 final class ClientLookScreens implements LookScreens {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ClientLookScreens.class);
 
     private final Supplier<PlayerContext> contexts;
     private final MenuLayouts layouts;
@@ -67,7 +72,14 @@ final class ClientLookScreens implements LookScreens {
         PlayerContext player = contexts.get();
         if (player == null || player.menuActions() == null) return false;
         ours = true;
-        return player.menuActions().ensureVisible(player);
+        try {
+            return player.menuActions().ensureVisible(player);
+        } catch (GuiPreparation.Failure failure) {
+            // 闲时翻背包只是顺便动作：前置退出旧界面若未拿到确认，复位标记并记调试日志，避免抛出中断主循环。
+            LOG.debug("闲时看打开背包失败（{}）：{}", failure.uncertain() ? "状态不确定" : "状态已确认", failure.getMessage());
+            ours = false;
+            return false;
+        }
     }
 
     // 站在原地点开：靠近这一步原地就算到了，点不着也不挪地方再试；开着了把里面有什么记进世界记忆。

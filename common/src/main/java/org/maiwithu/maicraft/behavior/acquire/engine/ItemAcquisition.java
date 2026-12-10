@@ -318,6 +318,12 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         return priceAsks.ask(request, permissions, includeMaking).looking();
     }
 
+    // 排做法候选时一次合并取回最省代价与“还在看现场”，问不出价时不再重复第二遍全源问价。
+    @Override public PriceQuote priceOf(ItemRequest request, Permissions permissions, boolean includeMaking) {
+        PriceAsks.Price price = priceAsks.ask(request, permissions, includeMaking);
+        return new PriceQuote(price.cost(), price.looking());
+    }
+
     @Override public boolean quoteBudgetExhausted() {
         return priceAsks.budgetExhausted();
     }

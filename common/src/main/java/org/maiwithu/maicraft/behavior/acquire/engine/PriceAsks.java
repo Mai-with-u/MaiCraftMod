@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,7 +105,7 @@ final class PriceAsks {
         return consultScanProbes == null ? List.of() : List.copyOf(consultScanProbes);
     }
 
-    /** 查记忆中的价：先查无环通用键（跨外层分支 100% 复用），未命中再查带外层隔离键与同刻无环缓存。 */
+    /** 查记忆中的价：先查无环通用键（跨外层分支 100% 复用），未命中再查带外层隔离键、重入帧内局部缓存与同刻无环缓存。 */
     SourceQuote cached(QuoteQuestion question) {
         QuoteQuestion base = question.withoutOuter();
         if (remembered != null) {
@@ -113,6 +114,22 @@ final class PriceAsks {
             if (question.hasOuter()) {
                 SourceQuote scoped = remembered.get(question);
                 if (scoped != null) return scoped;
+            }
+            // 同源重入短路结果仅随该外层调用帧存活：同一帧后续候选问同原料可直接命中，外层帧弹栈即失效。
+            if (!frames.isEmpty() && question.source() != null) {
+                Iterator<AskFrame> bottomToTop = frames.descendingIterator();
+                while (bottomToTop.hasNext()) {
+                    AskFrame open = bottomToTop.next();
+                    if (open.source == question.source() && open.reentrantCache != null) {
+                        SourceQuote local = open.reentrantCache.get(base);
+                        if (local != null) return local;
+                        if (question.hasOuter()) {
+                            SourceQuote scopedLocal = open.reentrantCache.get(question);
+                            if (scopedLocal != null) return scopedLocal;
+                        }
+                        break;
+                    }
+                }
             }
         }
         if (sameTickActive) {
@@ -204,10 +221,14 @@ final class PriceAsks {
         AskFrame frame = new AskFrame();
         frame.source = source;
         // 同一来源的报价还没算完又被问到（做法来源排先后时回头问原料价）：里层这趟是重入短路，
-        // 拿不到排好的完整答案，由引擎在压帧时认出来，不等来源自己报告。
-        for (AskFrame open : frames) {
+        // 拿不到排好的完整答案，由引擎在压帧时认出来，并记下最外层同源帧供本次排法内局部复用。
+        AskFrame reentrantOwner = null;
+        Iterator<AskFrame> bottomToTop = frames.descendingIterator();
+        while (bottomToTop.hasNext()) {
+            AskFrame open = bottomToTop.next();
             if (open.source == source) {
                 frame.degraded = true;
+                reentrantOwner = open;
                 break;
             }
         }
@@ -238,6 +259,10 @@ final class PriceAsks {
                     && sameTickCache.size() < SAME_TICK_MAX_ENTRIES) {
                 sameTickCache.put(storeKey, fresh);
             }
+        } else if (remembered != null && reentrantOwner != null && !frame.budgetCut && !frame.touchedCycle) {
+            // 重入降级结果绝不进入本轮 remembered 与同刻缓存，仅挂载到同源外层帧上，供本帧内后续变体零开销复用。
+            QuoteQuestion storeKey = frame.touchedOuter ? question : question.withoutOuter();
+            reentrantOwner.cacheReentrant(storeKey, fresh);
         }
         return fresh;
     }
@@ -431,6 +456,13 @@ final class PriceAsks {
         boolean touchedCycle;
         boolean budgetCut;
         boolean degraded;
+        /** 同源外层帧生命周期内的重入局部缓存：帧弹出即随帧丢弃，绝不外泄给本轮共享或同刻缓存。 */
+        Map<QuoteQuestion, SourceQuote> reentrantCache;
+
+        void cacheReentrant(QuoteQuestion key, SourceQuote quote) {
+            if (reentrantCache == null) reentrantCache = new HashMap<>();
+            reentrantCache.put(key, quote);
+        }
 
         void absorb(AskFrame child) {
             touchedOuter |= child.touchedOuter;

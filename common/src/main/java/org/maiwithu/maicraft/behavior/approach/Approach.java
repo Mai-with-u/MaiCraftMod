@@ -535,12 +535,18 @@ public final class Approach implements Action {
         } else if (!rejected.isEmpty()) {
             message.append("，附近 ").append(rejected.size()).append(" 个候选位置都被拒：").append(breakdown());
         }
-        // 三档出路：不许动方块时点破放行许可；允许动方块而剩下的候选位比落点低或悬空时，指到垫高这条路。
+        // 三档出路：不许动方块时点破放行许可；允许动方块时区分抛投、遮挡与落脚受限，避免非投喂场景误报"再投喂"。
         String suggestion;
         if (blocked != null && !mayChangeBlocks) {
             suggestion = "允许挖开遮挡或垫方块的话，" + blocked.feet().toShortString() + " 附近也许能过去";
         } else if (blocked != null) {
-            suggestion = "周围站位比落点低或悬空：可以垫方块到能够着的高度再投喂";
+            if (target.kind() == InteractionKind.TOSS) {
+                suggestion = "周围站位比落点低或悬空：可以垫方块到能够着的高度再投喂";
+            } else if ("看不见".equals(blocked.failedItem())) {
+                suggestion = "附近视线被方块或作物挡住：可先清理遮挡，或垫方块换个角度再试";
+            } else {
+                suggestion = "周围站位受地形限制或高度不够：可以清理遮挡或垫方块到能够着的位置再试";
+            }
         } else {
             suggestion = null;
         }

@@ -7,6 +7,7 @@ import java.util.function.LongConsumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
@@ -137,6 +138,11 @@ public final class ServerBotPlayerContext implements PlayerContext {
     @Override public long mainHandHeldSince() { return mainHandHeldSince; }
 
     @Override public long respawns() { return respawns; }
+
+    // 服务端根据世界规则判断是否弹死亡界面：开启立即重生时不弹出死亡界面。
+    @Override public boolean showsDeathScreen() {
+        return !level.getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
+    }
 
     // 服务端权威读取死亡现场事实：分数、维度、位置、极限模式与战斗追踪器里的死亡原因。
     @Override public DeathFacts deathFacts() {

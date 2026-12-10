@@ -596,4 +596,62 @@ class ItemAcquisitionPriceMemoryTest {
         assertEquals(2, craftQuotes[0], "等待冷索引期间不应重复展开大配方，仅首刻与扫完后各展开 1 次");
         assertTrue(scanCalls[0] >= 5, "冷索引扫描探针应每刻被持续推进");
     }
+
+    @Test
+    void 重入帧内多配方变体反复问同一原料_命中帧内局部缓存不重复扣预算_帧结束后不泄露() {
+        // 模拟外层做法来源（如 #minecraft:planks / pink_bed 展开多个变体）在同帧内 16 次重入询问同一原料：
+        // 第 1 次真实重入问价记入外层帧的 reentrantCache，后 15 次全命中局部缓存且不额外扣 QuoteBudget；
+        // 外层帧结束后，木棍报价绝不留在共享 remembered 或同刻缓存中。
+        CountingChest chest = new CountingChest(new SourceQuote.Unavailable("记得的箱子", "没有木棍"));
+        PriceAsks[] holder = new PriceAsks[1];
+        int[] reentrantCalls = {0};
+        ItemSource craft = new ItemSource() {
+            @Override public String describe() { return "多变体合成"; }
+            @Override public AcquireVia via() { return AcquireVia.CRAFT; }
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                if (!PLANKS.equals(request.wanted().specifier())) {
+                    reentrantCalls[0]++;
+                    return new SourceQuote.Unavailable(describe(), "重入短路返回");
+                }
+                for (int variant = 0; variant < 16; variant++) {
+                    holder[0].ask(want("minecraft:stick", 1), PERMISSIONS, true);
+                }
+                return new SourceQuote.Offer(describe(), request.count(), new AcquisitionCost(0, 4), null);
+            }
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+                return Optional.empty();
+            }
+        };
+        PriceAsks asks = new PriceAsks(List.of(chest, craft), new FixedSpot(0, 64, 0), List::of);
+        holder[0] = asks;
+        QuoteBudget budget = new QuoteBudget(20);
+        asks.during(budget, () -> {
+            QuoteQuestion planksQ = asks.questionOf(craft, want(PLANKS, 4), PERMISSIONS, true, null);
+            asks.quoteRemembered(craft, planksQ, want(PLANKS, 4),
+                    SourceContext.unscoped(new FixedSpot(0, 64, 0).currentPosition(), PERMISSIONS));
+            assertEquals(1, reentrantCalls[0], "16 个变体在同帧内共享重入结果，来源只真实重入问 1 次");
+            assertEquals(1, budget.used(), "后 15 次 allKnown 为真，不再重复扣减原料问价预算（used=" + budget.used() + "）");
+            QuoteQuestion stickQ = asks.questionOf(craft, want("minecraft:stick", 1), PERMISSIONS, true, null);
+            assertEquals(null, asks.cached(stickQ), "外层帧已弹栈，重入缓存不泄露到共享 remembered");
+            return null;
+        });
+
+        // 动手问价启用同刻缓存时：16 个变体同样只真实重入问 1 次，且结束后同刻缓存不得残留先前重入结果。
+        asks.duringConsult(want(PLANKS, 4), 120L, "0,64,0|inv=", () -> {
+            QuoteQuestion planksQ = asks.questionOf(craft, want(PLANKS, 4), PERMISSIONS, true, null);
+            asks.quoteRemembered(craft, planksQ, want(PLANKS, 4),
+                    SourceContext.unscoped(new FixedSpot(0, 64, 0).currentPosition(), PERMISSIONS));
+            return null;
+        });
+        assertEquals(2, reentrantCalls[0], "动手问价 16 个变体仍应只在同帧内共享 1 次重入调用");
+
+        // 同一游戏刻再次独立开启 consult 询问木棍（此时非重入）：同刻缓存不得残留先前重入结果。
+        asks.duringConsult(want("minecraft:stick", 1), 120L, "0,64,0|inv=", () -> {
+            QuoteQuestion stickQ = asks.questionOf(craft, want("minecraft:stick", 1), PERMISSIONS, true, null);
+            asks.quoteRemembered(craft, stickQ, want("minecraft:stick", 1),
+                    SourceContext.unscoped(new FixedSpot(0, 64, 0).currentPosition(), PERMISSIONS));
+            return null;
+        });
+        assertEquals(3, reentrantCalls[0], "同刻非重入询问时必须重新计算，不命中重入历史");
+    }
 }

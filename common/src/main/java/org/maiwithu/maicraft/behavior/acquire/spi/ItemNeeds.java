@@ -136,6 +136,18 @@ public interface ItemNeeds {
         return Optional.empty();
     }
 
+    /** 一遍原料问价的合并结果：最省总代价（问不出时为空）以及是否还有来源没扫完现场。 */
+    record PriceQuote(Optional<Double> cost, boolean stillLooking) {}
+
+    /**
+     * 一次合并查询 {@link #cheapestCost} 与 {@link #priceStillLooking}：排配方候选时同一样缺失原料
+     * 只需问一遍价即可同时拿到代价与是否仍在看现场，避免价问不出时整套全源询问再重复走一遍。
+     */
+    default PriceQuote priceOf(ItemRequest request, Permissions permissions, boolean includeMaking) {
+        Optional<Double> cost = cheapestCost(request, permissions, includeMaking);
+        return new PriceQuote(cost, cost.isEmpty() && priceStillLooking(request, permissions, includeMaking));
+    }
+
     /**
      * 与 cheapestCost 同一把问法：这一刻是不是还有来源没看清现场（附近的方块还没扫完）。
      * cheapestCost 问不出价有两种可能——真没有来路，或者只是还没看完；做法排先后要把这两种分开，

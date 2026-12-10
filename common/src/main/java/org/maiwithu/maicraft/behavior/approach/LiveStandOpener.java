@@ -188,6 +188,8 @@ final class LiveStandOpener implements StandOpener {
         private PlayerContext last;
         private BlockPos watchedCell;
         private OthersThingsNotice.BlockOwner watchedOwner;
+        /** 绕路走到补救站位时上一次看到进展时的脚格，用于向 ProgressTracker 上报真实移动进展。 */
+        private BlockPos lastWalkFeet;
 
         ClearSight(BlockPos feet, List<BlockPos> cells, String what) {
             this.feet = feet;
@@ -200,12 +202,24 @@ final class LiveStandOpener implements StandOpener {
             PlayerContext player = tick.player();
             last = player;
             if (!arrived) {
+                BlockPos currentFeet = feetOf(player);
                 if (walk == null) {
                     walk = walks.start(GoalCompiler.standOn(feet), permit);
+                    lastWalkFeet = currentFeet;
                 }
                 ActionStatus walking = walk.tick(tick);
-                if (!(walking instanceof ActionStatus.Done)) return walking;
+                if (!(walking instanceof ActionStatus.Done)) {
+                    // 正常十几秒绕路走到站位期间，角色脚格真实推进时向任务进度追踪器报告进展，避免误判卡死。
+                    if (walking instanceof ActionStatus.Running running && !running.progressed()
+                            && currentFeet != null && !currentFeet.equals(lastWalkFeet)) {
+                        lastWalkFeet = currentFeet;
+                        return ActionStatus.progressed();
+                    }
+                    return walking;
+                }
                 arrived = true;
+                lastWalkFeet = null;
+                return ActionStatus.progressed();
             }
             while (index < cells.size() && cleared(player, cells.get(index))) index++;
             if (index >= cells.size()) return ActionStatus.done();
@@ -236,6 +250,10 @@ final class LiveStandOpener implements StandOpener {
             };
         }
 
+        private static BlockPos feetOf(PlayerContext player) {
+            return player == null || player.player() == null ? null : player.player().blockPosition();
+        }
+
         private void snapshotOwner(PlayerContext player, BlockPos cell) {
             if (player == null || player.gameLevel() == null || cell.equals(watchedCell) || cleared(player, cell)) return;
             watchedCell = cell;
@@ -256,6 +274,7 @@ final class LiveStandOpener implements StandOpener {
                 walk.close();
                 walk = null;
             }
+            lastWalkFeet = null;
             if (digger != null && last != null) digger.cancel(last);
         }
 

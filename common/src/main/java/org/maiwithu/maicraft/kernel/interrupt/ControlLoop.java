@@ -83,6 +83,8 @@ public final class ControlLoop {
     private final DeathDecisionHost deathDecisions;
     /** 上一刻是否已在死亡停摆里；只在本刻刚看到死亡时收尾插着的任务、发一次事件。 */
     private boolean waitingRespawn;
+    /** 本次死亡停摆是否真的向决策宿主挂出了死亡恢复问题（立即重生模式下不挂出）。 */
+    private boolean deathDecisionPosted;
     /** 上一刻看到的重生次数；还没看过为 -1。 */
     private long seenRespawns = -1;
     /** 最近一次推进看到的游戏刻，取消主任务计算交接窗口用。 */
@@ -202,6 +204,7 @@ public final class ControlLoop {
         brokenNeeds.clear();
         parkedWhere = null;
         waitingRespawn = false;
+        deathDecisionPosted = false;
         lastGameTick = Long.MIN_VALUE;
         routineOffHoldUntil = Long.MIN_VALUE;
     }
@@ -357,9 +360,12 @@ public final class ControlLoop {
             if (missedDeath) return diedBetweenTicks(context);
         }
         if (waitingRespawn) {
-            // 从死亡停摆里走出来（重生或以别的方式回到活体）：本轮死亡决策了结，下次死亡再挂新的。
+            // 从死亡停摆里走出来（重生或以别的方式回到活体）：只了结确实挂出过的死亡决策。
             waitingRespawn = false;
-            deathDecisions.characterAliveAgain();
+            if (deathDecisionPosted) {
+                deathDecisionPosted = false;
+                deathDecisions.characterAliveAgain();
+            }
         }
         if (stack.isEmpty()) {
             // 手上没有任务，没有东西要保护：任何生存需求此刻都能插进来，找空当的也不例外。
@@ -475,7 +481,6 @@ public final class ControlLoop {
         if (!waitingRespawn) {
             waitingRespawn = true;
             endTempTasks();
-            // 死亡是 LLM 该拿主意的事：把现场事实交给挂决策的一方，连接还在才提供切观战这个选项。
             PlayerContext body = context.player();
             DeathFacts facts = body == null ? null : body.deathFacts();
             // 死因照死亡界面上那句原话带上（被谁、怎么死的），LLM 才知道下回该防什么。
@@ -483,13 +488,23 @@ public final class ControlLoop {
             // 主任务是谁带着：对面按编号记账，只说"主任务"它对不上是哪条目标停了。
             String main = stack.isEmpty() ? "手上没有主任务"
                     : "它下的目标停在原地：" + stack.getFirst().task.describe();
-            events.publish(TaskEvent.Kind.CHARACTER_DIED,
-                    "角色死了" + cause + "，等重生；" + main + "，重生后接着做");
-            // 经双端会话标识判断连接是否仍在，避免内核层依赖客户端连接类型。
-            deathDecisions.characterDied(facts, body != null && body.sessionToken() != null);
-            LOG.info("角色死亡：控制循环停摆，等重生");
-        } else {
-            // 还死着：到点没人选，普通世界直接点重生（像真人看一眼死亡界面就点），掉的东西还来得及捡。
+            // 服务器开启立即重生时不显示死亡界面，只停摆并收尾临时任务，不挂“选重生/观战”负号决策。
+            boolean immediateRespawn = body != null && !body.showsDeathScreen();
+            if (immediateRespawn) {
+                deathDecisionPosted = false;
+                events.publish(TaskEvent.Kind.CHARACTER_DIED,
+                        "角色死了" + cause + "（服务器立即重生，等重生）；" + main);
+                LOG.info("角色死亡（服务器立即重生）：控制循环停摆等待重生，不挂死亡决策");
+            } else {
+                events.publish(TaskEvent.Kind.CHARACTER_DIED,
+                        "角色死了" + cause + "，等重生；" + main + "，重生后接着做");
+                // 经双端会话标识判断连接是否仍在，避免内核层依赖客户端连接类型。
+                deathDecisionPosted = true;
+                deathDecisions.characterDied(facts, body != null && body.sessionToken() != null);
+                LOG.info("角色死亡：控制循环停摆，等重生");
+            }
+        } else if (deathDecisionPosted) {
+            // 还死着且确实挂过决策：到点没人选，普通世界直接点重生（像真人看一眼死亡界面就点），掉的东西还来得及捡。
             deathDecisions.stillDead(context.gameTick());
         }
         return new Decision.WaitingRespawn(stack.isEmpty() ? null : stack.getFirst().task);

@@ -474,14 +474,14 @@ public final class RecipeSource implements ItemSource {
             if (carried >= needed) continue;
             ItemRequest ask = new ItemRequest(pick(ingredient, needed - carried, context), needed - carried,
                     "补" + recipe.result().describe() + "的原料");
-            Optional<Double> price = needs.cheapestCost(ask, context.permissions(), true);
-            if (price.isEmpty()) {
+            ItemNeeds.PriceQuote priceQuote = needs.priceOf(ask, context.permissions(), true);
+            if (priceQuote.cost().isEmpty()) {
                 // 问不出价：真没有来路的按最贵垫底；只是还没看清现场的记下来，让报价改答"还在看现场"。
-                stillLooking |= needs.priceStillLooking(ask, context.permissions(), true);
+                stillLooking |= priceQuote.stillLooking();
                 worst = Double.MAX_VALUE;
                 continue;
             }
-            worst = Math.max(worst, price.get());
+            worst = Math.max(worst, priceQuote.cost().get());
         }
         return new Availability(worst, stillLooking);
     }

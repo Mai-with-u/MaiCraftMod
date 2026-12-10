@@ -200,6 +200,39 @@ class ControlLoopDeathTest {
         assertEquals(0, night.created, "包里有剑，不插备武器");
     }
 
+    @Test
+    void noDeathScreenSkipsPostingDeathDecisionPrompt() {
+        // 服务器开启立即重生且死亡瞬间落在刻内：停摆、收尾临时任务并发事件，但不向宿主挂出死亡决策问题。
+        FakeTask main = new FakeTask("挖矿", Interruptibility.WORKING);
+        FakeNeed night = FakeNeed.of("夜晚", Urgency.SOON, null);
+        RecordingEvents events = new RecordingEvents();
+        RecordingDeathDecisions decisions = new RecordingDeathDecisions();
+        ControlLoop loop = new ControlLoop(List.of(night), events, decisions);
+        loop.setMainTask(main);
+
+        DyingPlayer body = new DyingPlayer();
+        loop.tick(new Tick(body));
+        FakeTask bedHunt = (FakeTask) loop.currentTask();
+        assertFalse(bedHunt.closed);
+
+        body.dead = true;
+        body.showsDeathScreen = false;
+        assertInstanceOf(ControlLoop.Decision.WaitingRespawn.class, loop.tick(new Tick(body)));
+        assertTrue(bedHunt.closed, "立即重生模式下插着的临时任务仍收尾");
+        assertEquals(0, decisions.deaths, "不弹出死亡界面时不挂死亡决策");
+        assertEquals(0, decisions.stillDeadCalls, "不曾挂出就不调用 stillDead");
+        assertTrue(events.published.stream().anyMatch(line -> line.contains("服务器立即重生")),
+                "仍发布死亡事件：" + events.published);
+
+        // 重生恢复：因未挂出决策，也不调用 characterAliveAgain。
+        body.dead = false;
+        body.respawns = 1;
+        ControlLoop.Decision.Advanced advanced = assertInstanceOf(
+                ControlLoop.Decision.Advanced.class, loop.tick(new Tick(body)));
+        assertSame(main, advanced.task());
+        assertEquals(0, decisions.aliveAgain, "未挂出过死亡决策不额外结案");
+    }
+
     /** 夜晚需求替身：背包没到时读到的是空背包（没剑→备武器），到了就看见剑、不插；记下被问了几次、建了几次任务。 */
     private static final class AsksAboutBackpack implements SurvivalNeed {
         private final DyingPlayer body;
@@ -226,6 +259,7 @@ class ControlLoopDeathTest {
     /** 记下死亡决策挂载口被叫了几次：断言一个死亡过程只挂一次、活过来才了结。 */
     private static final class RecordingDeathDecisions implements DeathDecisionHost {
         int deaths;
+        int stillDeadCalls;
         int aliveAgain;
         DeathFacts facts;
         boolean connectionAlive;
@@ -236,6 +270,10 @@ class ControlLoopDeathTest {
             connectionAlive = aliveConnection;
         }
 
+        @Override public void stillDead(long gameTick) {
+            stillDeadCalls++;
+        }
+
         @Override public void characterAliveAgain() {
             aliveAgain++;
         }
@@ -244,6 +282,7 @@ class ControlLoopDeathTest {
     /** 只回答"死没死、背包到没到"的角色上下文替身；其他入口这些测试用不到，如实报缺。 */
     private static final class DyingPlayer implements PlayerContext {
         boolean dead;
+        boolean showsDeathScreen = true;
         long respawns;
         /** 这具身体的背包服务器发来没有：默认当作到了，只有换身体的测试把它拨回去。 */
         boolean backpackReceived = true;
@@ -266,6 +305,7 @@ class ControlLoopDeathTest {
         @Override public boolean canInteractThisTick() { return false; }
         @Override public boolean tryClaimInteraction() { return false; }
         @Override public boolean isDeadOrDying() { return dead; }
+        @Override public boolean showsDeathScreen() { return showsDeathScreen; }
         @Override public DeathFacts deathFacts() { return facts; }
         @Override public long respawns() { return respawns; }
         @Override public boolean backpackReceived() { return backpackReceived; }
