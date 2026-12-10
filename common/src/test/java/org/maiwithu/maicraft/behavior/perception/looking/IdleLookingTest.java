@@ -7,6 +7,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.ActionStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -181,5 +184,33 @@ class IdleLookingTest {
         for (int i = 0; i < 400; i++) off.tick(clock.next(), IdleLooking.Availability.FREE);
         assertEquals(0, head.turns);
         assertEquals(0, screens.inventoryOpens);
+    }
+
+    @Test
+    void 服务端仅转头界面屏蔽一切界面操作且仍支持转头看向说话人() {
+        LookScreens serverScreens = IdleLooking.serverHeadOnlyScreens();
+        assertFalse(serverScreens.othersOpen());
+        assertFalse(serverScreens.oursOpen());
+        assertFalse(serverScreens.showInventory());
+        assertFalse(serverScreens.opensRecipePages());
+        assertFalse(serverScreens.openRecipePage("minecraft:torch", false));
+        serverScreens.closeOurs();
+
+        Action peekAction = serverScreens.peek(new LookPlans.Screen.Container(WorldPosition.here(1, 0, 1), null));
+        ActionStatus status = peekAction.tick(clock.next());
+        assertTrue(status instanceof ActionStatus.Failed failed && failed.problem().kind() == Problem.Kind.UNSUPPORTED);
+
+        UUID friend = new UUID(0, 9);
+        world.around.add(player("e7", friend, -110f, 8, false));
+        world.things.put("e7", new Aim(-110f, 0f));
+        IdleLooking serverLooking = new IdleLooking(context -> head, world, serverScreens, new Random(6), true);
+        serverLooking.tick(clock.next(), IdleLooking.Availability.HEAD_ONLY);
+        serverLooking.someoneSpoke(friend);
+        float mostNegative = 0f;
+        for (int i = 0; i < 200; i++) {
+            serverLooking.tick(clock.next(), IdleLooking.Availability.HEAD_ONLY);
+            mostNegative = Math.min(mostNegative, head.yaw);
+        }
+        assertTrue(mostNegative < -95f, "服务端仅转头模式能转向说话玩家：" + mostNegative);
     }
 }

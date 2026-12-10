@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
@@ -55,6 +56,8 @@ import org.maiwithu.maicraft.behavior.lighting.LiveLightingWorld;
 import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
+import org.maiwithu.maicraft.behavior.perception.bodylanguage.LookBackNeed;
+import org.maiwithu.maicraft.behavior.perception.bodylanguage.PokesFelt;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
@@ -222,6 +225,7 @@ class ServerBotAbilitiesTest {
                 ServerBotNavigation.class,
                 ServerBotTravelWiring.class,
                 ServerBotSurvival.class,
+                ServerBotSenses.class,
                 ServerBotOpenScreenReads.class,
                 ServerBotChat.class,
                 ServerBotPlayerInput.class,
@@ -274,6 +278,43 @@ class ServerBotAbilitiesTest {
             assertFalse(needNames.contains("换气"));
             assertFalse(needNames.contains("落地防护"));
             // 重复关闭寻路驱动应安全幂等。
+            navigation.close();
+        }
+    }
+
+    @Test
+    void 传入回头看需求后服务端控制循环自动并入肢体回应() {
+        DocumentStore documents = new DocumentStore(tempDir.resolve("lookback-" + DocumentStore.FILE_NAME));
+        WorldMemory memory = new WorldMemory(documents, WORLD_KEY);
+        ReservedItems reserved = new ReservedItems(LiveCarryReads.itemTags(), () -> null);
+        ItemsToKeep kept = reserved.plus(id -> 0);
+        Interactions interactions = new Interactions(ServerBotAbilities.serverUseKeyProjection());
+        ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(() -> null);
+        LiveDigToolRule digTools = new LiveDigToolRule(reserved, VanillaBlockDrops::dropSensitive);
+        ServerBotMenuActions menuActions = new ServerBotMenuActions();
+        ServerBotInteractionSender interactionSender = new ServerBotInteractionSender(menuActions);
+        Protection protection = new Protection(
+                (dim, x, y, z) -> Optional.empty(), List::of, memory, "server-bot-test");
+        LiveCombatSenses senses = new LiveCombatSenses(
+                new CombatMemory(), PlayerViews.foods(() -> null), ModRangedWeapons.none(), () -> protection);
+        LookBackNeed lookBack = new LookBackNeed(new PokesFelt() {
+            @Override public Optional<Poke> latestPoke() { return Optional.empty(); }
+            @Override public long lastActTowardMe(UUID who) { return Long.MIN_VALUE; }
+        });
+
+        try (ServerBotNavigation navigation = new ServerBotNavigation(
+                () -> null, interactions, toMainhand, digTools, protection, Set::of, () -> kept, documents)) {
+            ControlLoop loop = ServerBotSurvival.controlLoop(new ServerBotSurvival.Parts(
+                    new TaskEventLog(), interactions,
+                    () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
+                    toMainhand, navigation.walks(), senses, ModRangedWeapons.none(),
+                    new ClientDropPickup(() -> null, navigation.walks(), new DropConfirmations()),
+                    memory, uuid -> false, PlayerViews.foods(() -> null), PlayerViews.backpack(() -> null),
+                    kept, SuicideWayOut.NONE, new SurvivalWiring(), new ClientLightLevels(() -> null),
+                    protection, new FollowLighting(), () -> Permissions.DEFAULT.changeBlocks(), lookBack));
+            List<String> needNames = loop.needs().stream().map(need -> need.name()).toList();
+            assertEquals(10, needNames.size());
+            assertTrue(needNames.contains("回头看"));
             navigation.close();
         }
     }

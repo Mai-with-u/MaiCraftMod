@@ -182,7 +182,67 @@ final class ServerBotAbilities {
             KeepInventoryRule keepInventory,
             SurvivalWiring survivalWiring,
             CompatRegistry compat,
-            ServerReads serverReads) {
+            ServerReads serverReads,
+            NonverbalExchange nonverbalExchange) {
+
+        Parts(
+                Supplier<PlayerContext> now,
+                Scene scene,
+                WorldMemory memory,
+                DocumentStore worldDocuments,
+                String worldKey,
+                Path configDirectory,
+                Path designsFile,
+                BuildingArchives buildingArchives,
+                FacilityKinds facilities,
+                ClientCampPitSight campPitSight,
+                BlockScanService blockScans,
+                GeneratedTerrain generatedTerrain,
+                FurnaceFuels furnaceFuels,
+                ReadsLightLevels lightLevels,
+                LightingWorld lightingWorld,
+                FollowLighting followLighting,
+                ReservedItems reserved,
+                ItemsInUse itemsInUse,
+                ItemsToKeep kept,
+                SendsChatMessage chatSender,
+                ReadsChatEcho chatEcho,
+                Timers timers,
+                TaskEventSink taskEvents,
+                InstanceConfig instanceConfig,
+                DropConfirmations dropConfirmations,
+                Interactions interactions,
+                ClientMovesToMainhand toMainhand,
+                InputDriver inputDriver,
+                Supplier<BlockBreaking> diggings,
+                LiveDigToolRule digTools,
+                WalkTo walks,
+                ReadsPlacedBlocks placedBlocks,
+                HoldsSneak sneaks,
+                NavigationObstacles obstacles,
+                TravelProgressListener travelProgress,
+                UnreachableFromHere unreachable,
+                Protection protection,
+                TrustedPlayers trusted,
+                ClientCreatureSituations creatures,
+                OthersThingsNotice othersNotice,
+                RareLootNotice rareLootNotice,
+                ClientGameRefusals refusals,
+                CombatSenses combatSenses,
+                ModRangedWeapons rangedWeapons,
+                SparPartner sparPartner,
+                KeepInventoryRule keepInventory,
+                SurvivalWiring survivalWiring,
+                CompatRegistry compat,
+                ServerReads serverReads) {
+            this(now, scene, memory, worldDocuments, worldKey, configDirectory, designsFile, buildingArchives,
+                    facilities, campPitSight, blockScans, generatedTerrain, furnaceFuels, lightLevels, lightingWorld,
+                    followLighting, reserved, itemsInUse, kept, chatSender, chatEcho, timers, taskEvents,
+                    instanceConfig, dropConfirmations, interactions, toMainhand, inputDriver, diggings, digTools,
+                    walks, placedBlocks, sneaks, obstacles, travelProgress, unreachable, protection, trusted,
+                    creatures, othersNotice, rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner,
+                    keepInventory, survivalWiring, compat, serverReads, NonverbalExchange.NONE);
+        }
 
         Parts {
             Objects.requireNonNull(now, "now");
@@ -233,6 +293,7 @@ final class ServerBotAbilities {
             Objects.requireNonNull(survivalWiring, "survivalWiring");
             Objects.requireNonNull(compat, "compat");
             Objects.requireNonNull(serverReads, "serverReads");
+            Objects.requireNonNull(nonverbalExchange, "nonverbalExchange");
         }
 
         OffhandContents offhand() {
@@ -367,7 +428,7 @@ final class ServerBotAbilities {
     private static void registerCoreAbilities(AbilityRegistry registry, Parts parts, Shared shared) {
         Supplier<PlayerContext> now = parts.now();
         registry.register(NonverbalModule.live(
-                new LiveNonverbalMoves(parts.scene().seen(), NonverbalExchange.NONE, parts.toMainhand(),
+                new LiveNonverbalMoves(parts.scene().seen(), parts.nonverbalExchange(), parts.toMainhand(),
                         parts.walks(), shared.drops(), serverNonverbalKeys(now)),
                 new ItemsTossedNotice(parts.taskEvents())));
         registry.register(new EatModule(shared.backpack(), shared.offhand(), PlayerViews.hunger(now),

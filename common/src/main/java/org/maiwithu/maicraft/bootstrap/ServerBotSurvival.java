@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.behavior.combat.LiveBattleMoves;
 import org.maiwithu.maicraft.behavior.combat.ModRangedWeapons;
@@ -18,6 +20,7 @@ import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LiveTorchMoves;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
+import org.maiwithu.maicraft.behavior.perception.bodylanguage.LookBackNeed;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.survival.DarknessNeed;
 import org.maiwithu.maicraft.behavior.survival.LiveDarkView;
@@ -76,7 +79,33 @@ final class ServerBotSurvival {
             ReadsLightLevels lightLevels,
             Protection protection,
             FollowLighting followLighting,
-            Supplier<Permissions.BlockChanges> mainBlockChanges) {
+            Supplier<Permissions.BlockChanges> mainBlockChanges,
+            @Nullable LookBackNeed lookBackNeed) {
+
+        Parts(
+                TaskEventSink taskEvents,
+                Interactions interactions,
+                Supplier<BlockBreaking> diggings,
+                ClientMovesToMainhand toMainhand,
+                WalkTo walks,
+                CombatSenses combatSenses,
+                ModRangedWeapons rangedWeapons,
+                PicksUpDrops dropPickup,
+                WorldMemory memory,
+                Predicate<UUID> trusted,
+                ReadsFoodValues foods,
+                BackpackView backpack,
+                ItemsToKeep kept,
+                SuicideWayOut suicideWayOut,
+                SurvivalWiring survivalWiring,
+                ReadsLightLevels lightLevels,
+                Protection protection,
+                FollowLighting followLighting,
+                Supplier<Permissions.BlockChanges> mainBlockChanges) {
+            this(taskEvents, interactions, diggings, toMainhand, walks, combatSenses, rangedWeapons, dropPickup,
+                    memory, trusted, foods, backpack, kept, suicideWayOut, survivalWiring, lightLevels,
+                    protection, followLighting, mainBlockChanges, null);
+        }
 
         Parts {
             Objects.requireNonNull(taskEvents, "taskEvents");
@@ -139,7 +168,12 @@ final class ServerBotSurvival {
                 // 死亡后五分钟内尝试跑回死亡点捡回掉落物。
                 new LostItemsNeed(LiveNightAndEdgeMoves.players(),
                         LiveNightAndEdgeMoves.lostItems(parts.walks(), parts.dropPickup())));
-        ControlLoop loop = new ControlLoop(needs, parts.taskEvents());
+        List<SurvivalNeed> allNeeds = new ArrayList<>(needs);
+        // 有其他玩家拍了角色时插入低打扰回头看需要，既回应互动也不抢走生存脱险或正在动手的活。
+        if (parts.lookBackNeed() != null) {
+            allNeeds.add(parts.lookBackNeed());
+        }
+        ControlLoop loop = new ControlLoop(List.copyOf(allNeeds), parts.taskEvents());
         // 切换主任务或临时任务前先安全关闭上一件事遗留的容器界面。
         loop.onTaskSwitch(context -> LeftoverScreens.close(context.player()));
         return loop;

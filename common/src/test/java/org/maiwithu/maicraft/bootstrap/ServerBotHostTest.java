@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
@@ -45,6 +46,7 @@ import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.mcp.skill.SkillLibrary;
 import org.maiwithu.maicraft.mcp.tool.McpTool;
 import org.maiwithu.maicraft.mcp.tool.ToolCatalog;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
@@ -454,6 +456,61 @@ class ServerBotHostTest {
 
         assertEquals(SleepStatus.SLEPT, host.sleep(new SleepRequest(SleepMode.GRACEFUL, "正版服休眠")).status());
         assertEquals(List.of(TaskEvent.Kind.SESSION_STARTED, TaskEvent.Kind.SESSION_HANDOVER), forwarded);
+    }
+
+    @Test
+    void 服务端运行时启动的HTTP端点暴露技能目录并支持按URI读取原文() throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
+        FakeServerAccess access = new FakeServerAccess(tempDir);
+        ServerBotConfig config = enabledConfig(ServerBotGuardrail.defaults());
+        ServerBotHost host = new ServerBotHost(access, config, WORLD_KEY, null, clock);
+        String token = config.bearerToken();
+
+        httpService = ServerBotRuntime.startHttpService(
+                config, 0, host, clock, ignored -> new ToolDispatcher(List.of()), new SkillLibrary(mod -> false));
+        HttpClient client = HttpClient.newHttpClient();
+        URI mcpUri = URI.create("http://127.0.0.1:" + httpService.port() + "/mcp");
+
+        HttpResponse<String> initResp = client.send(HttpRequest.newBuilder(mcpUri)
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, initResp.statusCode());
+        String sessionId = initResp.headers().firstValue("MCP-Session-Id").orElseThrow();
+        JsonObject capabilities = JsonParser.parseString(initResp.body()).getAsJsonObject()
+                .getAsJsonObject("result").getAsJsonObject("capabilities");
+        assertNotNull(capabilities.getAsJsonObject("resources"));
+
+        HttpResponse<String> listResp = client.send(HttpRequest.newBuilder(mcpUri)
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .header("MCP-Session-Id", sessionId)
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/list\",\"params\":{}}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listResp.statusCode());
+        JsonArray resources = JsonParser.parseString(listResp.body()).getAsJsonObject()
+                .getAsJsonObject("result").getAsJsonArray("resources");
+        assertFalse(resources.isEmpty(), "服务端运行时 HTTP /mcp 必须暴露随包技能目录");
+
+        HttpResponse<String> readResp = client.send(HttpRequest.newBuilder(mcpUri)
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .header("MCP-Session-Id", sessionId)
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/read\","
+                                        + "\"params\":{\"uri\":\"skill://survival/survival-opening/SKILL.md\"}}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, readResp.statusCode());
+        String text = JsonParser.parseString(readResp.body()).getAsJsonObject()
+                .getAsJsonObject("result").getAsJsonArray("contents")
+                .get(0).getAsJsonObject().get("text").getAsString();
+        assertTrue(text.startsWith("---\nname: survival-opening\n"));
     }
 
     @Test

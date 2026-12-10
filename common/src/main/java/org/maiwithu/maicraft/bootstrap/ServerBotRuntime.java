@@ -22,9 +22,11 @@ import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.mcp.skill.SkillLibrary;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 import org.maiwithu.maicraft.mcp.transport.EmbeddedMcpService;
 import org.maiwithu.maicraft.mcp.transport.McpConfig;
+import org.maiwithu.maicraft.mcp.transport.McpResources;
 import org.maiwithu.maicraft.mcp.transport.ProtectedRoute;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
@@ -56,6 +58,7 @@ public final class ServerBotRuntime implements AutoCloseable {
     private final @Nullable DocumentStore ownedDocuments;
     private final Clock clock;
     private final Function<ServerBotHost, ToolDispatcher> toolFactory;
+    private final McpResources resources;
     // 搬端口要停旧起新，运行期替换；配置未启用或启动失败时为 null。
     private @Nullable EmbeddedMcpService httpService;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -63,7 +66,7 @@ public final class ServerBotRuntime implements AutoCloseable {
     private ServerBotRuntime(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
                              @Nullable ServerBotWorldScope worldScope, @Nullable DocumentStore ownedDocuments,
                              @Nullable EmbeddedMcpService httpService, Clock clock,
-                             Function<ServerBotHost, ToolDispatcher> toolFactory) {
+                             Function<ServerBotHost, ToolDispatcher> toolFactory, McpResources resources) {
         this.server = server;
         this.roster = roster;
         this.host = host;
@@ -72,6 +75,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         this.httpService = httpService;
         this.clock = clock;
         this.toolFactory = toolFactory;
+        this.resources = resources;
     }
 
     /** 为指定服务端创建完整运行现场（启动时创建服务端世界作用域并登记首批 11 项能力五工具）。 */
@@ -118,10 +122,13 @@ public final class ServerBotRuntime implements AutoCloseable {
             relay.attach(scope.dispatcher());
         }
         Function<ServerBotHost, ToolDispatcher> toolFactory = ignored -> relay.dispatcher();
+        // 挂载技能库资源：已创建的纯服务端作用域能反映实际已装模组，失败降级时按加载器环境过滤。
+        McpResources resources = new SkillLibrary(
+                modId -> scope != null ? scope.compat().installedModIds().contains(modId) : loader.isModLoaded(modId));
         EmbeddedMcpService httpService = config.enabled()
-                ? startHttpServiceSafely(config, host, clock, toolFactory)
+                ? startHttpServiceSafely(config, host, clock, toolFactory, resources)
                 : null;
-        return attachAndBuild(server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory);
+        return attachAndBuild(server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory, resources);
     }
 
     /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现。 */
@@ -142,19 +149,20 @@ public final class ServerBotRuntime implements AutoCloseable {
         DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
+        McpResources resources = new SkillLibrary(ignored -> false);
         EmbeddedMcpService httpService = config.enabled()
-                ? startHttpServiceSafely(config, host, clock, toolFactory)
+                ? startHttpServiceSafely(config, host, clock, toolFactory, resources)
                 : null;
-        return attachAndBuild(server, roster, host, null, ownedDocuments, httpService, clock, toolFactory);
+        return attachAndBuild(server, roster, host, null, ownedDocuments, httpService, clock, toolFactory, resources);
     }
 
     /** 组装运行现场并把 HTTP 搬移能力登记到宿主，让 /mai bot port 能触达切换而宿主不持有 HTTP 服务。 */
     private static ServerBotRuntime attachAndBuild(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
             @Nullable ServerBotWorldScope scope, @Nullable DocumentStore ownedDocuments,
             @Nullable EmbeddedMcpService httpService, Clock clock,
-            Function<ServerBotHost, ToolDispatcher> toolFactory) {
+            Function<ServerBotHost, ToolDispatcher> toolFactory, McpResources resources) {
         ServerBotRuntime runtime = new ServerBotRuntime(
-                server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory);
+                server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory, resources);
         host.attachHttpServiceSwitch(runtime::switchHttpService);
         return runtime;
     }
@@ -218,7 +226,7 @@ public final class ServerBotRuntime implements AutoCloseable {
         closeHttpSafely();
         httpService = null;
         try {
-            httpService = startHttpService(currentConfig(), socketNumber, host, clock, toolFactory);
+            httpService = startHttpService(currentConfig(), socketNumber, host, clock, toolFactory, resources);
             LOG.info("服务端角色 HTTP 服务已搬到 {}:{}（原端口 {}）",
                     currentConfig().bindHost(), httpService.port(), previous);
             return ListeningSocketSwitchResult.moved(socketNumber, previous, httpService.port());
@@ -235,7 +243,7 @@ public final class ServerBotRuntime implements AutoCloseable {
             return ListeningSocketSwitchResult.failed(requested, previous, -1, reason);
         }
         try {
-            httpService = startHttpService(currentConfig(), previous, host, clock, toolFactory);
+            httpService = startHttpService(currentConfig(), previous, host, clock, toolFactory, resources);
             LOG.info("服务端角色 HTTP 服务已恢复监听原端口 {}", previous);
             return ListeningSocketSwitchResult.failed(requested, previous, previous, reason);
         } catch (IOException | RuntimeException restoreFailure) {
@@ -419,9 +427,10 @@ public final class ServerBotRuntime implements AutoCloseable {
     // 开服阶段容错起服务：失败只报错跳过，不拖崩正常启动；运行期搬移走 switchHttpService 的回退路径。
     private static @Nullable EmbeddedMcpService startHttpServiceSafely(
             ServerBotConfig config, ServerBotHost host, Clock clock,
-            Function<ServerBotHost, ToolDispatcher> toolFactory) {
+            Function<ServerBotHost, ToolDispatcher> toolFactory, McpResources resources) {
         try {
-            EmbeddedMcpService service = startHttpService(config, config.socketNumber(), host, clock, toolFactory);
+            EmbeddedMcpService service = startHttpService(
+                    config, config.socketNumber(), host, clock, toolFactory, resources);
             LOG.info("服务端角色 HTTP 服务已启动（{}:{}，已挂载 /mcp 与 /control/*）",
                     config.bindHost(), service.port());
             return service;
@@ -433,13 +442,13 @@ public final class ServerBotRuntime implements AutoCloseable {
     }
 
     /** 按给定端口新建 HTTP 现场（含 /control/* 受保护路由）；绑不上或启动失败关掉半成品并原样抛出。 */
-    private static EmbeddedMcpService startHttpService(
+    static EmbeddedMcpService startHttpService(
             ServerBotConfig config, int socketNumber, ServerBotHost host, Clock clock,
-            Function<ServerBotHost, ToolDispatcher> toolFactory) throws IOException {
+            Function<ServerBotHost, ToolDispatcher> toolFactory, McpResources resources) throws IOException {
         McpConfig mcpConfig = new McpConfig(config.bindHost(), socketNumber, config.bearerToken(),
                 McpConfig.DEFAULT_MAX_REQUEST_BYTES, DEFAULT_HTTP_TIMEOUT);
         ToolDispatcher tools = Objects.requireNonNull(toolFactory.apply(host), "tools");
-        EmbeddedMcpService service = new EmbeddedMcpService(mcpConfig, tools);
+        EmbeddedMcpService service = new EmbeddedMcpService(mcpConfig, tools, resources);
         ServerControlRoutes routes = new ServerControlRoutes(host, clock);
         try {
             // 启动前在同端口挂载 /control/* 受保护前缀，与 /mcp 复用停服检查、来源检查与 Bearer 口令鉴权。

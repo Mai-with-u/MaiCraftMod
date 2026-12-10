@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.recipe.OpensRecipePage;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -115,6 +116,22 @@ public final class IdleLooking implements LooksAfterReading, LooksForPicture {
         return new IdleLooking(TurnsHead::of, new ClientLookingWorld(scene, memory, kinds, protection),
                 new ClientLookScreens(contexts, layouts, interactions, memory, pages), RandomGenerator.getDefault(),
                 enabled);
+    }
+
+    /**
+     * 接在服务端角色上的仅转头闲时看：不打开任何容器与配方界面，只沿用视线与目标解析做自然转头、
+     * 说话人回望与拍画面配合。
+     *
+     * @param enabled 所有者实例配置里的「闲时看」
+     */
+    public static IdleLooking serverHeadOnly(Scene scene, WorldMemory memory, FacilityKinds kinds,
+            Protection protection, boolean enabled) {
+        return new IdleLooking(TurnsHead::of, new ClientLookingWorld(scene, memory, kinds, protection),
+                serverHeadOnlyScreens(), RandomGenerator.getDefault(), enabled);
+    }
+
+    static LookScreens serverHeadOnlyScreens() {
+        return new ServerHeadOnlyScreens();
     }
 
     // 读信息的路径读完交过来：只留最新一条，下一刻开始算它到了多久。
@@ -347,5 +364,44 @@ public final class IdleLooking implements LooksAfterReading, LooksForPicture {
         Map<String, Long> ago = new HashMap<>();
         heardSince.forEach((key, since) -> ago.put(key, now - since));
         return ago;
+    }
+
+    /** 服务端角色专用的仅转头界面空实现：任何开箱、翻背包与翻配方页请求都明确拒绝。 */
+    private static final class ServerHeadOnlyScreens implements LookScreens {
+        @Override public boolean othersOpen() {
+            return false;
+        }
+
+        @Override public boolean oursOpen() {
+            return false;
+        }
+
+        @Override public boolean showInventory() {
+            return false;
+        }
+
+        @Override public Action peek(LookPlans.Screen.Container container) {
+            return new Action() {
+                @Override public ActionStatus tick(TickContext context) {
+                    return ActionStatus.failed(Problem.of(Problem.Kind.UNSUPPORTED, "服务端不开界面", null));
+                }
+
+                @Override public String describe() {
+                    return "服务端不开界面";
+                }
+            };
+        }
+
+        @Override public boolean opensRecipePages() {
+            return false;
+        }
+
+        @Override public boolean openRecipePage(String itemId, boolean uses) {
+            return false;
+        }
+
+        @Override public void closeOurs() {
+            // 纯服务端无本地界面可关，保持幂等空操作。
+        }
     }
 }

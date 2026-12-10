@@ -14,9 +14,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.ChatType;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -65,6 +62,7 @@ import org.maiwithu.maicraft.behavior.perception.OverheadGrid;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.SceneRefresher;
 import org.maiwithu.maicraft.behavior.perception.SceneSelf;
+import org.maiwithu.maicraft.behavior.perception.looking.IdleLooking;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.ClientVillagers;
 import org.maiwithu.maicraft.behavior.permission.FarmlandIrrigation;
@@ -129,7 +127,6 @@ import org.maiwithu.maicraft.server.BlockOwnershipRecord;
 import org.maiwithu.maicraft.server.ServerLinkServices;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
-import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;
 import org.maiwithu.maicraft.server.bot.ServerBotState;
@@ -191,6 +188,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final ReservedItems reserved;
     private final CombatMemory combatMemory = new CombatMemory();
     private final SparPartner sparPartner = new SparPartner();
+    private final ServerBotSenses senses;
     private final SurvivalWiring survivalWiring = new SurvivalWiring();
     private final ServerBotNavigation navigation;
     private final AbilityRegistry abilities;
@@ -290,6 +288,8 @@ final class ServerBotWorldScope implements AutoCloseable {
         LiveCombatSenses combatSenses = new LiveCombatSenses(combatMemory, foods, rangedWeapons, () -> protection);
         this.navigation = new ServerBotNavigation(now, interactions, toMainhand, digTools, protection,
                 this::activeProtectedLandmarks, () -> kept, this::painfulBlocks, compat.obstacleSources());
+        this.senses = new ServerBotSenses(now, scene, memory, kinds, protection, taskEvents,
+                combatMemory, sparPartner, instanceConfig.idleLooking());
         this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
         ReadsLightLevels lightLevels = new ClientLightLevels(now);
         this.worldAbilities = registerAbilities(now, configDirectory, worldKey, kept, instanceConfig,
@@ -305,7 +305,8 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
         this.dispatcher = ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
                 kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
-                selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity, this::afterDeath);
+                selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity, this::afterDeath,
+                senses.idleLooking(), senses.idleLooking());
         this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
         this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
         attachHostAndRosterHooks();
@@ -347,7 +348,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 navigation.placedBlocks(), navigation.sneaks(), navigation.obstacles(), travelProgress,
                 new UnreachableFromHere(this::activeGoalRun), protection, trusted, creatures, othersNotice,
                 rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner, keepInventory,
-                survivalWiring, compat, serverReads), designStore);
+                survivalWiring, compat, serverReads, senses.nonverbalExchange()), designStore);
     }
 
     private ControlLoop buildControlLoop(Supplier<PlayerContext> now, Interactions interactions,
@@ -359,7 +360,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 taskEvents, interactions, diggings, toMainhand, navigation.walks(), combatSenses,
                 rangedWeapons, dropPickup, memory, uuid -> trusted.includes(uuid.toString()), foods,
                 PlayerViews.backpack(now), kept, new LiveSuicideWayOut(now, keepInventory),
-                survivalWiring, lightLevels, protection, followLighting, this::activeBlockChanges));
+                survivalWiring, lightLevels, protection, followLighting, this::activeBlockChanges, senses.lookBack()));
     }
 
     private ClientCampPitSight buildCampPitSight(ClientCreatureSituations creatures) {
@@ -389,26 +390,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     }
 
     private void attachHostAndRosterHooks() {
-        host.setFeedbackListener(new ServerBotPacketListener.FeedbackSink() {
-            @Override public void onSystemChat(Component content, boolean overlay) { chat.onSystemChat(content, overlay); }
-            @Override public void onPlayerChat(UUID sender, Component content, ChatType.Bound chatType) { chat.onPlayerChat(sender, content, chatType); }
-            @Override public void onActionBar(Component text) { chat.onActionBar(text); }
-
-            @Override public void onEntityAdded(int entityId) {
-                ServerBotPlayer bot = onlineBot();
-                if (bot != null) dropConfirmations.entityAdded(bot, bot.serverLevel(), entityId);
-            }
-
-            @Override public void onEntitySynced(int entityId) {
-                ServerBotPlayer bot = onlineBot();
-                if (bot != null) dropConfirmations.rememberDropItem(bot, bot.serverLevel(), entityId);
-            }
-
-            @Override public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet) {
-                ServerBotPlayer bot = onlineBot();
-                if (bot != null) dropConfirmations.taking(bot, bot.serverLevel(), packet);
-            }
-        });
+        host.setFeedbackListener(senses.feedbackSink(chat, dropConfirmations, this::onlineBot));
         host.setHostEventListener(this::forwardHostEvent);
         host.setActiveGoalSummarySupplier(this::activeGoalSummary);
         roster.addSleepHook(sleepHook);
@@ -417,6 +399,12 @@ final class ServerBotWorldScope implements AutoCloseable {
 
     /** 返回供 {@link ServerBotToolRelay} 挂接的完整五工具分发器。 */
     ToolDispatcher dispatcher() { return dispatcher; }
+
+    /** 返回本服务端世界作用域加载的联动注册表（供构建技能资源库过滤已安装模组）。 */
+    CompatRegistry compat() { return compat; }
+
+    /** 返回本服务端世界作用域感知与闲时转头组装器（供测试核对）。 */
+    ServerBotSenses senses() { return senses; }
 
     /** 返回本服务端世界作用域已登记的能力注册表（供单测核对）。 */
     AbilityRegistry abilities() { return abilities; }
@@ -473,7 +461,8 @@ final class ServerBotWorldScope implements AutoCloseable {
                     () -> {
                         goals.tickAside(tickContext);
                         survivalWiring.tick(tick, taskEvents);
-                        controlLoop.tick(tickContext);
+                        senses.tick(tickContext, controlLoop, goals);
+                        senses.pointAtFinished(controlLoop.tick(tickContext));
                         othersNotice.flushDue(tick);
                         timers.tick(ctx);
                         publishingGoalRuns.tick();
@@ -529,6 +518,7 @@ final class ServerBotWorldScope implements AutoCloseable {
             lastInteractionTick = Long.MIN_VALUE;
             combatMemory.clear();
             sparPartner.end();
+            senses.forget();
             interactionSender.revokeForBoundary("服务端角色重新上线");
             menuActions.revokeForBoundary("服务端角色重新上线");
             if (!enteredWorld) {
@@ -578,6 +568,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         }
         combatMemory.clear();
         sparPartner.end();
+        senses.forget();
         timers.clear();
         input.releaseAll();
         interactionSender.revokeForBoundary(reason);

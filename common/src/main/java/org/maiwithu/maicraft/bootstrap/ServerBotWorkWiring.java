@@ -417,24 +417,41 @@ final class ServerBotWorkWiring {
             @Nullable StoredEventJournal selfJournal, @Nullable StoredEventJournal chatJournal,
             SaveIdentity saveIdentity, String serverVersion,
             Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath) {
+        return buildDispatcher(now, abilities, compat, scene, memory, buildingArchives, kinds, protection, reserved,
+                worldAbilities, goals, gameThread, taskEvents, chatEvents, selfJournal, chatJournal, saveIdentity,
+                serverVersion, selfIdentity, afterDeath, LooksAfterReading.NONE, LooksForPicture.NONE);
+    }
+
+    /** 组装纯服务端五工具 MCP 分发器（可传入闲时转头看接口，让查资料、看与执行结果能自然带动视线）。 */
+    static ToolDispatcher buildDispatcher(
+            Supplier<PlayerContext> now, AbilityRegistry abilities, CompatRegistry compat,
+            Scene scene, WorldMemory memory, BuildingArchives buildingArchives, FacilityKinds kinds,
+            Protection protection, ReservedItems reserved, ModFeatures.WorldAbilities worldAbilities,
+            GoalRunTable goals, GameThread gameThread, TaskEventLog taskEvents, ChatEventLog chatEvents,
+            @Nullable StoredEventJournal selfJournal, @Nullable StoredEventJournal chatJournal,
+            SaveIdentity saveIdentity, String serverVersion,
+            Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath,
+            LooksAfterReading looks, LooksForPicture pictureLook) {
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
+        LooksAfterReading resolvedLooks = looks == null ? LooksAfterReading.NONE : looks;
+        LooksForPicture resolvedPictureLook = pictureLook == null ? LooksForPicture.NONE : pictureLook;
         LookupTool lookup = LookupSources.lookupTool(abilities, compat, now,
-                gameThread, false, serverVersion, LooksAfterReading.NONE);
+                gameThread, false, serverVersion, resolvedLooks);
         MenuView.Reads menuReads = new MenuView.Reads(
                 new ServerBotOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now));
         ObserveTool.Pictures pictures = new ObserveTool.Pictures(
-                null, () -> LooksForPicture.NONE, () -> buildingArchives);
+                null, () -> resolvedPictureLook, () -> buildingArchives);
         ObserveTool observe = new ObserveTool(() -> scene, () -> memory, goals, gameThread, List::of, () -> menuReads,
                 () -> reserved.list().stream()
                         .map(entry -> new SelfView.Reserved(entry.item(), entry.atLeast(), reserved.carriedFor(entry)))
                         .toList(),
-                LooksAfterReading.NONE, selfIdentity, afterDeath, pictures, () -> protection,
+                resolvedLooks, selfIdentity, afterDeath, pictures, () -> protection,
                 () -> carriedBackpacksOf(worldAbilities),
                 () -> ModFeatures.activeInWorld(compat, worldAbilities.breakAccelerators(), kinds.hasLootrContainers()),
                 () -> worldAbilities.chainMining().lastSummary().orElse(null),
                 () -> rememberedNetworksOf(worldAbilities),
                 localizedNames);
-        ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, LooksAfterReading.NONE, localizedNames);
+        ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, resolvedLooks, localizedNames);
         GoalTool goal = new GoalTool(goals, gameThread);
         EventsTool events = new EventsTool(taskEvents, chatEvents, selfJournal, chatJournal, goals, gameThread,
                 () -> saveIdentity);
