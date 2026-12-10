@@ -29,6 +29,8 @@ import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.LineMaterials;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.ability.machine.spi.MountedPart;
+import org.maiwithu.maicraft.ability.machine.spi.NetworkKind;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkSummary;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
@@ -117,6 +119,152 @@ class MachineConnectTaskTest {
         assertTrue(result.problem().message().contains("还不是同一张"), result.problem().message());
         MachineConnectDetails details = (MachineConnectDetails) result.details();
         assertFalse(details.joined());
+    }
+
+    @Test
+    void 网络型线缆指到非网机器且旁有唯一贴面部件格_自动改接部件格并铺线完成() {
+        Rig rig = new Rig(tempDir);
+        BlockPos busCell = TARGET.east();
+        BlockPos meSource = new BlockPos(10, 64, 6);
+        NetworkKind meKind = new NetworkKind("me", "ME 网络");
+        MachineTestDoubles.FakeMachineType cableBusType = new MachineTestDoubles.FakeMachineType(
+                "ae2:cable_bus", "ME 线缆", MachineRole.CABLE, state -> state.is(Blocks.GLASS));
+        // 线缆格西面（朝向 TARGET）装着输入总线，北面空着可以接 ME 线缆。
+        cableBusType.parts = pos -> pos.equals(busCell)
+                ? List.of(new MountedPart(Direction.WEST, "ae2:import_bus",
+                        MachineState.unknown("未接网")))
+                : List.of();
+        cableBusType.portsAt = pos -> List.of(
+                new ExchangePoint(pos, Direction.NORTH, null, meKind, ExchangePoint.Flow.BOTH, "空着"));
+        rig.type.portsAt = pos -> List.of();
+
+        MachineTestDoubles.FakeNetworkReader meReader = new MachineTestDoubles.FakeNetworkReader("me", "ME 网络");
+        meReader.lines = new MeCableLines(meKind);
+        meReader.put(meSource, "me1");
+        MachineTestDoubles.FakeMachineType controllerType = new MachineTestDoubles.FakeMachineType(
+                "ae2:controller", "ME 控制器", MachineRole.POWER_SOURCE, state -> state.is(Blocks.OBSIDIAN));
+        controllerType.portsAt = pos -> List.of(
+                new ExchangePoint(pos, Direction.NORTH, null, meKind, ExchangePoint.Flow.BOTH, "控制器"));
+
+        rig.world.blocks.put(busCell, Blocks.GLASS.defaultBlockState());
+        rig.world.blocks.put(meSource, Blocks.OBSIDIAN.defaultBlockState());
+        for (int x = 6; x <= 11; x++) {
+            rig.world.blocks.put(new BlockPos(x, 64, 5), Blocks.AIR.defaultBlockState());
+            rig.world.blocks.put(new BlockPos(x, 63, 5), Blocks.STONE.defaultBlockState());
+        }
+        MachineServices meServices = new MachineServices(() -> null, rig.world,
+                List.of(rig.type, cableBusType, controllerType), List.of(meReader),
+                rig.area, new RecipeLookup(List.of(), new GameRecipeTable(Optional::empty)),
+                new MachineTestDoubles.FakeNeeds(), new MachineTestDoubles.FakeClose(),
+                new MachineTestDoubles.FakeClicks(), new MachineTestDoubles.FakeSeen(),
+                new MachineTestDoubles.FakePlaces());
+        DocumentStore docs = new DocumentStore(tempDir.resolve("me-redirect.sqlite"));
+        MachineConnectTask task = new MachineConnectTask(
+                input("me", positionOf(TARGET), positionOf(meSource)),
+                meServices, new MachineArchives(docs, "world1"), new WorldMemory(docs, "world1"),
+                line -> new LaidAtOnce(() -> meReader.put(busCell, "me1")));
+        task.start(rig.tick());
+        TaskResult result = null;
+        for (long i = 0; i < 2000; i++) {
+            if (task.tick(rig.tick()) instanceof TickResult.Finished finished) {
+                result = finished.result();
+                break;
+            }
+        }
+        assertNotNull(result);
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains(busCell.toShortString()),
+                "摘要应写明已自动改接相邻贴面部件格坐标：" + result.summary());
+        assertTrue(result.summary().contains("ae2:import_bus"), result.summary());
+    }
+
+    @Test
+    void 网络型线缆指到非网机器且旁有多个贴面部件格_报错列出全部候选() {
+        Rig rig = new Rig(tempDir);
+        NetworkKind meKind = new NetworkKind("me", "ME 网络");
+        BlockPos eastBus = TARGET.east();
+        BlockPos westBus = TARGET.west();
+        MachineTestDoubles.FakeMachineType cableBusType = new MachineTestDoubles.FakeMachineType(
+                "ae2:cable_bus", "ME 线缆", MachineRole.CABLE, state -> state.is(Blocks.GLASS));
+        cableBusType.parts = pos -> {
+            if (pos.equals(eastBus)) return List.of(new MountedPart(Direction.WEST, "ae2:import_bus", MachineState.unknown("")));
+            if (pos.equals(westBus)) return List.of(new MountedPart(Direction.EAST, "ae2:export_bus", MachineState.unknown("")));
+            return List.of();
+        };
+        cableBusType.portsAt = pos -> List.of(
+                new ExchangePoint(pos, Direction.UP, null, meKind, ExchangePoint.Flow.BOTH, "空着"));
+        rig.type.portsAt = pos -> List.of();
+        MachineTestDoubles.FakeNetworkReader meReader = new MachineTestDoubles.FakeNetworkReader("me", "ME 网络");
+        meReader.lines = new MeCableLines(meKind);
+        meReader.put(new BlockPos(10, 64, 6), "me1");
+        rig.world.blocks.put(eastBus, Blocks.GLASS.defaultBlockState());
+        rig.world.blocks.put(westBus, Blocks.GLASS.defaultBlockState());
+        rig.world.blocks.put(new BlockPos(10, 64, 6), Blocks.GLASS.defaultBlockState());
+
+        MachineServices meServices = new MachineServices(() -> null, rig.world,
+                List.of(rig.type, cableBusType), List.of(meReader),
+                rig.area, new RecipeLookup(List.of(), new GameRecipeTable(Optional::empty)),
+                new MachineTestDoubles.FakeNeeds(), new MachineTestDoubles.FakeClose(),
+                new MachineTestDoubles.FakeClicks(), new MachineTestDoubles.FakeSeen(),
+                new MachineTestDoubles.FakePlaces());
+        DocumentStore docs = new DocumentStore(tempDir.resolve("me-multi.sqlite"));
+        MachineConnectTask task = new MachineConnectTask(
+                input("me", positionOf(TARGET), positionOf(new BlockPos(10, 64, 6))),
+                meServices, new MachineArchives(docs, "world1"), new WorldMemory(docs, "world1"),
+                line -> { throw new AssertionError("多个候选时不该进入施工"); });
+        task.start(rig.tick());
+        TaskResult result = null;
+        for (long i = 0; i < 200; i++) {
+            if (task.tick(rig.tick()) instanceof TickResult.Finished finished) {
+                result = finished.result();
+                break;
+            }
+        }
+        assertNotNull(result);
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        assertEquals(Problem.Kind.INVALID_PARAMETER, result.problem().kind());
+        assertTrue(result.problem().message().contains(eastBus.toShortString())
+                && result.problem().message().contains(westBus.toShortString()), result.problem().message());
+    }
+
+    @Test
+    void 网络型线缆指到非网机器且旁无贴面部件格_明确提示先装总线或接口() {
+        Rig rig = new Rig(tempDir);
+        NetworkKind meKind = new NetworkKind("me", "ME 网络");
+        rig.type.portsAt = pos -> List.of();
+        MachineTestDoubles.FakeNetworkReader meReader = new MachineTestDoubles.FakeNetworkReader("me", "ME 网络");
+        meReader.lines = new MeCableLines(meKind);
+        BlockPos meSource = new BlockPos(10, 64, 6);
+        meReader.put(meSource, "me1");
+        MachineTestDoubles.FakeMachineType controllerType = new MachineTestDoubles.FakeMachineType(
+                "ae2:controller", "ME 控制器", MachineRole.POWER_SOURCE, state -> state.is(Blocks.OBSIDIAN));
+        controllerType.portsAt = pos -> List.of(
+                new ExchangePoint(pos, Direction.NORTH, null, meKind, ExchangePoint.Flow.BOTH, "控制器"));
+        rig.world.blocks.put(meSource, Blocks.OBSIDIAN.defaultBlockState());
+
+        MachineServices meServices = new MachineServices(() -> null, rig.world,
+                List.of(rig.type, controllerType), List.of(meReader),
+                rig.area, new RecipeLookup(List.of(), new GameRecipeTable(Optional::empty)),
+                new MachineTestDoubles.FakeNeeds(), new MachineTestDoubles.FakeClose(),
+                new MachineTestDoubles.FakeClicks(), new MachineTestDoubles.FakeSeen(),
+                new MachineTestDoubles.FakePlaces());
+        DocumentStore docs = new DocumentStore(tempDir.resolve("me-nobus.sqlite"));
+        MachineConnectTask task = new MachineConnectTask(
+                input("me", positionOf(TARGET), positionOf(meSource)),
+                meServices, new MachineArchives(docs, "world1"), new WorldMemory(docs, "world1"),
+                line -> { throw new AssertionError("无接入面时不该进入施工"); });
+        task.start(rig.tick());
+        TaskResult result = null;
+        for (long i = 0; i < 200; i++) {
+            if (task.tick(rig.tick()) instanceof TickResult.Finished finished) {
+                result = finished.result();
+                break;
+            }
+        }
+        assertNotNull(result);
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        assertEquals(Problem.Kind.NOT_POSSIBLE_HERE, result.problem().kind());
+        assertTrue(result.problem().message().contains("总线或接口"), result.problem().message());
     }
 
     @Test
@@ -422,6 +570,23 @@ class MachineConnectTaskTest {
         @Override public String describe() {
             return "一刻铺完的线路";
         }
+    }
+
+    /** 测试用网络线材：按 NetworkKind 匹配，不依赖实物方块。 */
+    private static final class MeCableLines implements LineMaterials {
+        private final NetworkKind kind;
+
+        MeCableLines(NetworkKind kind) { this.kind = kind; }
+
+        @Override public ExchangePoint.Medium medium() { return ExchangePoint.Medium.ITEM; }
+        @Override public NetworkKind network() { return kind; }
+        @Override public BlockState straight(Direction.Axis axis) { return Blocks.GLASS.defaultBlockState(); }
+        @Override public Optional<BlockState> turn(Direction.Axis in, Direction.Axis out) {
+            return Optional.of(Blocks.GLASS.defaultBlockState());
+        }
+        @Override public boolean joins(BlockState neighbor) { return false; }
+        @Override public Set<Direction> connectedFaces(BlockState piece) { return EnumSet.allOf(Direction.class); }
+        @Override public Optional<Span> span() { return Optional.empty(); }
     }
 
     /** 测试用的线缆：不分方向、六面都接，接的是能量；不会把旁边的方块一起接上。 */

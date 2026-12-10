@@ -378,6 +378,21 @@ class MachineRunTaskTest {
     }
 
     @Test
+    void 出口在界面里_新出零件但收走开工前原有的两件_摘要写明新出零件与收进既有存货() {
+        Rig rig = new Rig();
+        rig.menuMachineMakes(0);
+        rig.clicks.menu.put(PLATE, 2);
+        TaskResult result = rig.run(new MachineRunInput(positionOf(CELL), PLATE, 4, true, 300,
+                Permissions.DEFAULT));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        MachineRunDetails details = (MachineRunDetails) result.details();
+        assertEquals(0, details.produced());
+        assertEquals(2, details.collected());
+        assertTrue(result.summary().contains("新出 0 / 4 件"), result.summary());
+        assertTrue(result.summary().contains("原有的 2 件收进背包"), result.summary());
+    }
+
+    @Test
     void 出口在界面里_等的时候被叫走_回来接着等同一批() {
         Rig rig = new Rig();
         rig.menuMachineMakes(2);

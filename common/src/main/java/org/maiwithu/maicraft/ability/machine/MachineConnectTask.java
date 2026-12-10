@@ -6,14 +6,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.LineMaterials;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
+import org.maiwithu.maicraft.ability.machine.spi.MountedPart;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkKind;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkReader;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkSummary;
@@ -79,6 +82,11 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
     private MachineJoined.Outcome joined;
     /** 等整网读数已经等了几刻。 */
     private int summaryWaits;
+    /** 目标格本身不能接网、已自动改接相邻贴面部件格时的说明；未改接时为空串。 */
+    private String redirectedNote = "";
+
+    private record AdjacentPartHost(BlockPos pos, String partItemId) {
+    }
 
     /** @param lineBuilding 线路写成的机器施工输入怎么建成任务：平时是按蓝图施工的同一套任务，离线测试换成替身 */
     MachineConnectTask(MachineConnectInput input, MachineServices services, MachineArchives archives,
@@ -143,6 +151,10 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         if (services.world().stateAt(targetCell).isEmpty()) {
             return Next.fail(Problem.of(Problem.Kind.UNREACHABLE, "目标那一格还没加载，看不了机器", "先走近一点再试"));
         }
+        Optional<Problem> redirectProblem = tryRedirectAdjacentPartHost();
+        if (redirectProblem.isPresent()) {
+            return Next.fail(redirectProblem.get());
+        }
         if (input.source().isPresent()) {
             MachineTargets.Resolution source = targets.resolve(input.source().get());
             if (source instanceof MachineTargets.Resolution.DeadEnd dead) {
@@ -174,6 +186,57 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
             return new MachineTargets.Resolution.Found(representativeCell(), null, input.archive().dimension());
         }
         return targets.resolve(input.target());
+    }
+
+    /**
+     * 目标是普通机器（自身不在网上、也没有网络线缆接口面）时，查找正交相邻的线缆/部件宿主格上
+     * 是否有朝向目标格的贴面部件（如 ME 输入/输出/存储总线或接口）：唯一命中则自动改接到该部件格，
+     * 命中多格则报错列出各候选坐标由调用方显式指定。
+     */
+    private Optional<Problem> tryRedirectAdjacentPartHost() {
+        Optional<LineMaterials> maybeMaterials = reader.lineMaterials();
+        if (input.archive() != null || maybeMaterials.isEmpty() || maybeMaterials.get().network() == null) {
+            return Optional.empty();
+        }
+        LineMaterials materials = maybeMaterials.get();
+        if (reader.membership(targetCell).isPresent()
+                || !routes.attaches(List.of(targetCell), materials, ExchangePoint.Flow.INPUT).isEmpty()) {
+            return Optional.empty();
+        }
+        List<AdjacentPartHost> hosts = new ArrayList<>();
+        for (Direction dir : Direction.values()) {
+            BlockPos neighbor = targetCell.relative(dir);
+            Optional<BlockState> neighborState = services.world().stateAt(neighbor);
+            if (neighborState.isEmpty()) continue;
+            MachineType neighborType = services.claiming(neighborState.get());
+            if (neighborType == null || neighborType.parts().isEmpty()) continue;
+            Direction facingTarget = dir.getOpposite();
+            Optional<MountedPart> facingPart = neighborType.parts().get().mountedParts(neighbor).stream()
+                    .filter(part -> part.side() == facingTarget)
+                    .findFirst();
+            if (facingPart.isEmpty()) continue;
+            if (reader.membership(neighbor).isPresent()
+                    || !routes.attaches(List.of(neighbor), materials, ExchangePoint.Flow.INPUT).isEmpty()) {
+                hosts.add(new AdjacentPartHost(neighbor.immutable(), facingPart.get().itemId()));
+            }
+        }
+        if (hosts.size() == 1) {
+            AdjacentPartHost host = hosts.getFirst();
+            redirectedNote = "目标格本身不能直接接 " + kind.id() + " 网，已自动改接相邻贴面部件格 "
+                    + host.pos().toShortString() + "（" + host.partItemId() + "）";
+            targetCell = host.pos();
+            recordAttempt("自动改接相邻部件格", redirectedNote);
+            return Optional.empty();
+        }
+        if (hosts.size() > 1) {
+            String candidatesText = hosts.stream()
+                    .map(host -> host.pos().toShortString() + "（" + host.partItemId() + "）")
+                    .collect(Collectors.joining("、"));
+            return Optional.of(Problem.of(Problem.Kind.INVALID_PARAMETER,
+                    "目标格本身不是 " + kind.id() + " 网设备，周围有多个贴面部件格都对着它：" + candidatesText,
+                    "请直接把 target 写成要接的那一个部件格坐标再调用 machine_connect"));
+        }
+        return Optional.empty();
     }
 
     // 档案的代表格：先挑已经挂在这种网上的，再挑能接这种线的，都没有就用锚点。
@@ -304,9 +367,17 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         LineMaterials materials = reader.lineMaterials().orElseThrow();
         List<BlockPos> sourceCells = sourceNetworkCells();
         List<BlockPos> targetCells = input.archive() != null ? LineRoutes.cellsOf(input.archive()) : List.of(targetCell);
+        List<RoutePlanner.Attach> targetAttaches = routes.attaches(targetCells, materials, ExchangePoint.Flow.INPUT);
+        // 网络型线缆（如 ME 网）目标既无网络接入面又未在先前改接到相邻部件格时，直接给出明确提示。
+        if (targetAttaches.isEmpty() && materials.network() != null) {
+            return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                    "目标格不是 " + kind.id() + " 网设备，周围也没有紧贴它的总线或接口部件格；不能把线缆直接接到普通机器上（"
+                            + where() + "）",
+                    "先在机器旁放置并贴面安装总线或接口部件（如输入/输出/存储总线），再把 target 指到该部件格调用 machine_connect"));
+        }
         RoutePlanner.Result result = RoutePlanner.plan(routes.attaches(sourceCells, materials, ExchangePoint.Flow.OUTPUT),
                 routes.spanEnds(sourceCells, materials),
-                routes.attaches(targetCells, materials, ExchangePoint.Flow.INPUT), materials,
+                targetAttaches, materials,
                 routes.ground(), routes.spanAllowed(materials, input.archive()));
         if (result instanceof RoutePlanner.NotFound notFound) {
             return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, notFound.why() + "（" + where() + "）",
@@ -396,8 +467,9 @@ final class MachineConnectTask extends PhasedTask<MachineConnectTask.Phase> {
         if (input.archive() != null && network.isPresent()) {
             rememberJoined(network.get());
         }
+        String redirectSuffix = redirectedNote.isEmpty() ? "" : "（" + redirectedNote + "）";
         String line = outcome.note() + describeSummary(summary)
-                + (preferredRunning ? "；来源挑了在转的机器旁那格" : "");
+                + (preferredRunning ? "；来源挑了在转的机器旁那格" : "") + redirectSuffix;
         return Next.done(TaskResult.done(line));
     }
 

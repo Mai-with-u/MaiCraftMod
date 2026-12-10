@@ -507,9 +507,9 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         if (watch.collected > 0) {
             recordChange(Change.of(Change.Kind.ITEM_GAINED, input.item(), watch.collected));
         }
-        if (watch.collected > watch.produced) {
-            notes.add("收进背包的 " + watch.collected + " 件里有 " + (watch.collected - watch.produced)
-                    + " 件是开工前就在出口里的");
+        int preExistingCollected = Math.max(0, watch.collected - watch.produced);
+        if (preExistingCollected > 0) {
+            notes.add("收进背包的 " + watch.collected + " 件里有 " + preExistingCollected + " 件是开工前就在出口里的");
         }
         if (lookBack.leftInExit() > 0) {
             notes.add(lookBack.leftInExit() + " 件 " + input.item() + " 留在出口"
@@ -518,16 +518,25 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         String looked = "，投完料等了 " + lookBack.waitedTicks() / 20 + " 秒、回去点开看了 " + lookBack.looks() + " 回";
         String machine = describeState(type.state(cell)) + describeNetworks();
         if (problem == null && lookBack.ending() == MenuOutputLookBack.Ending.ENOUGH) {
+            String preExistingNote = preExistingCollected > 0
+                    ? "（另把开工前出口里原有的 " + preExistingCollected + " 件一并收进背包）" : "";
             return Next.done(TaskResult.done(describeMachine() + "做出了 " + watch.produced + " 件 " + input.item()
-                    + (input.collect() ? "，已收进背包" : "，留在出口") + looked));
+                    + (input.collect() ? "，已收进背包" : "，留在出口") + preExistingNote + looked));
         }
         Problem why = problem != null ? problem
                 : lookBack.ending() == MenuOutputLookBack.Ending.NOTHING_NEW
                 ? Problem.of(Problem.Kind.STUCK, "连着 " + LookBackSchedule.EMPTY_LOOKS_LIMIT
                         + " 回点开看都没出新的 " + input.item() + "；机器读数：" + machine)
                 : Problem.of(Problem.Kind.STUCK, "到了等待上限 " + input.maxSeconds() + " 秒还没出够；机器读数：" + machine);
-        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, describeMachine() + "出了 " + watch.produced
-                + " / " + input.count() + " 件 " + input.item() + looked).problem(why).build());
+        // 新产出为 0 但把开工前原有的存货收进背包时，在总结首句直接写清，免得上层只看“出了 0 件”误以为包里没多东西。
+        String partialSummary = watch.produced == 0 && preExistingCollected > 0
+                ? describeMachine() + "新出 0 / " + input.count() + " 件 " + input.item()
+                        + "，但已把开工前出口里原有的 " + preExistingCollected + " 件收进背包" + looked
+                : describeMachine() + "出了 " + watch.produced + " / " + input.count() + " 件 " + input.item()
+                        + (preExistingCollected > 0
+                        ? "（另把开工前出口里原有的 " + preExistingCollected + " 件一并收进背包）" : "")
+                        + looked;
+        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, partialSummary).problem(why).build());
     }
 
     // 收产物：拿得进背包就拿回，拿不进或不要了就留在出口，都如实写。
