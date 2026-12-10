@@ -150,4 +150,24 @@ public final class MekanismCompat extends CompatModule {
     public void nextConfiguratorMode(Player player) {
         run("给配置器换模式", () -> reads.nextConfiguratorMode(player));
     }
+
+    /** 开启当前打开机器界面的侧面配置自动弹出状态追踪；见 {@link MekanismReads#startTrackSideConfig}。 */
+    public void startTrackSideConfig(Player player, BlockPos at) {
+        run("追踪机器自动弹出状态", () -> reads.startTrackSideConfig(player, at));
+    }
+
+    /** 停止机器界面的侧面配置同步追踪；见 {@link MekanismReads#stopTrackSideConfig}。 */
+    public void stopTrackSideConfig(Player player, BlockPos at) {
+        run("停止追踪机器自动弹出状态", () -> reads.stopTrackSideConfig(player, at));
+    }
+
+    /** 读当前打开机器界面同步过来的各介质自动弹出状态；见 {@link MekanismReads#openSideConfigEject}。 */
+    public Optional<Map<String, Boolean>> openSideConfigEject(Player player, BlockPos at) {
+        return call("读机器自动弹出状态", () -> reads.openSideConfigEject(player, at));
+    }
+
+    /** 切换指定介质的自动弹出开关；见 {@link MekanismReads#toggleAutoEject(Player, BlockPos, String)}。 */
+    public void toggleAutoEject(Player player, BlockPos at, String medium) {
+        run("切换机器自动弹出开关", () -> reads.toggleAutoEject(player, at, medium));
+    }
 }

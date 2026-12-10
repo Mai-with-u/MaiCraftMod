@@ -33,7 +33,9 @@ final class MekanismMachineKnowledge implements KnowledgeSource {
                 .append("- `machine_configure` 的键写 `side.方向.介质`（方向 north/south/east/west/up/down，介质 item/fluid/energy），")
                 .append("值写模式名，例如 `{\"side.north.item\": \"output\"}`。化学品与热只看不改。\n")
                 .append("- 改的时候角色手持配置器、调到那种介质的模式、潜行右键那一面，每点一下往后换一种，读回对上为止；")
-                .append("身上没有配置器会先去拿。\n\n");
+                .append("身上没有配置器会先去拿。\n")
+                .append("- 自动弹出开关的键写 `eject.item` / `eject.fluid` / `eject.chemical`，值写 `on` / `off`（支持哪些看 `machine_inspect`）；")
+                .append("默认多为 off（不自动往相邻箱子/管道/ME 总线推送产出）。打开时会空手点开机器界面同步状态并切换，客户端开界面前读数可能为 unknown。\n\n");
         text.append("## 物流分拣器\n\n")
                 .append("- `sorter.item` 写一样物品的 ID：分拣器只放行这一样（一条精确的单物品规则）；没有规则就新建，")
                 .append("只有一条同物品规则就改成精确的，已经有别的规则时报冲突、不删。\n")
@@ -41,7 +43,7 @@ final class MekanismMachineKnowledge implements KnowledgeSource {
                 .append("- 规则只在开着界面时同步：改的时候角色会空着手点开它的界面再改，读数是上次打开时看见的。\n\n");
         text.append("## 投料\n\n")
                 .append("- `machine_run` 对加工机器会走过去点开界面，把料搬进去；格子在界面里，站在外面看不见出口，")
-                .append("投完就收手，做没做好用 `use` 打开它看。\n")
+                .append("投完料默认会隔加工周期回去点开界面看产出并按 `collect` 收进背包，连着几回无新产出才按部分完成收场并附机器读数。\n")
                 .append("- 能开界面看、存取的：加工机器、能量立方、各级工厂与发电机；升级、配方显示这类虚拟格不点。\n")
                 .append("- 灌注物（碳、红石、钻石……）在 1.21 里是化学品，背包带不进去：冶金灌注机这类从附加格吃物品再换成它。")
                 .append("`machine_run` 会挑一样能换的物品（煤、红石、钻石粉……，身上带够的先用）先投进附加格再投主料；")

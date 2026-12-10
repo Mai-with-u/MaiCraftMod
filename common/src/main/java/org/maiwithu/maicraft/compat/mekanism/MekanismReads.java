@@ -118,6 +118,34 @@ public interface MekanismReads {
         setSorterItemRule(at, itemId);
     }
 
+    /**
+     * 在当前打开着的机器界面里向服务器开启侧面配置自动弹出状态同步追踪；
+     * 纯服务端读取无需追踪。
+     */
+    default void startTrackSideConfig(Player player, BlockPos at) {
+    }
+
+    /** 关掉这台机器界面时停止侧面配置同步追踪，免得服务端容器继续留着已关闭窗口的追踪项。 */
+    default void stopTrackSideConfig(Player player, BlockPos at) {
+    }
+
+    /**
+     * 读取此刻打开着的机器界面同步过来的各介质自动弹出状态（介质 -> 是否自动弹出）；
+     * 客户端尚未收到首帧追踪同步或界面未打开时给空。
+     */
+    default Optional<Map<String, Boolean>> openSideConfigEject(Player player, BlockPos at) {
+        return Optional.empty();
+    }
+
+    /** 在打开着的机器界面上切换指定介质（item / fluid / chemical）的自动弹出开关。 */
+    default void toggleAutoEject(BlockPos at, String medium) {
+    }
+
+    /** 带角色上下文切换指定介质的自动弹出开关：服务端校验距离与权限后直接改并落盘，客户端发包请求服务端切换。 */
+    default void toggleAutoEject(Player player, BlockPos at, String medium) {
+        toggleAutoEject(at, medium);
+    }
+
     /** 分拣器界面里的样子：没规则对得上时往不往外送，每条规则按界面里的顺序。 */
     record SorterState(boolean autoEject, List<SorterRule> rules) {
 
@@ -140,15 +168,26 @@ public interface MekanismReads {
     /**
      * 一台机器的侧面配置。
      *
-     * @param facing  机器朝向（侧面配置按相对朝向存，这里已经换成世界方向）
-     * @param sides   每种介质（item、fluid、chemical、energy、heat）每个世界方向现在是什么（none、input、output……）
-     * @param choices 每种介质能选哪几种
+     * @param facing    机器朝向（侧面配置按相对朝向存，这里已经换成世界方向）
+     * @param sides     每种介质（item、fluid、chemical、energy、heat）每个世界方向现在是什么（none、input、output……）
+     * @param choices   每种介质能选哪几种
+     * @param ejectable 支持自动弹出开关的介质集合（item、fluid、chemical 里这台机器允许自动弹出的那几种）
+     * @param ejecting  已知每种支持介质当前是否开启自动弹出（服务端权威可读；客户端仅在追踪同步后才已知）
      */
-    record SideConfig(Direction facing, Map<String, Map<Direction, String>> sides, Map<String, List<String>> choices) {
+    record SideConfig(Direction facing, Map<String, Map<Direction, String>> sides, Map<String, List<String>> choices,
+            Set<String> ejectable, Map<String, Boolean> ejecting) {
         public SideConfig {
             Objects.requireNonNull(facing, "facing");
             sides = Map.copyOf(sides);
             choices = Map.copyOf(choices);
+            ejectable = Set.copyOf(ejectable);
+            ejecting = Map.copyOf(ejecting);
+        }
+
+        /** 不带自动弹出状态的兼容构造：适用于只测侧面方向配置的离线测试。 */
+        public SideConfig(Direction facing, Map<String, Map<Direction, String>> sides,
+                Map<String, List<String>> choices) {
+            this(facing, sides, choices, Set.of(), Map.of());
         }
     }
 

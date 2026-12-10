@@ -19,7 +19,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -30,15 +32,27 @@ import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.IngredientFeed;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
+import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkReader;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
+import org.maiwithu.maicraft.behavior.menu.MenuChannel;
+import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
+import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
+import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
+import org.maiwithu.maicraft.game.interaction.FakePlayerContext;
+import org.maiwithu.maicraft.game.menu.MenuActions;
+import org.maiwithu.maicraft.game.menu.MenuConfirmation;
+import org.maiwithu.maicraft.game.menu.PendingMenuAction;
+import org.maiwithu.maicraft.game.menu.TestPendingMenuActions;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
@@ -52,7 +66,11 @@ import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
+import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.TickContext;
+import net.minecraft.world.entity.player.Player;
 
 /** 通用机械的联动：交出的机器类型与管网读取器、侧面配置的设置项写法、管道连成哪一片。 */
 class MekanismCompatTest {
@@ -63,13 +81,21 @@ class MekanismCompatTest {
         Bootstrap.bootStrap();
     }
 
-    /** 读写实现替身：按测试摆的管道回答，没有机器。 */
+    /** 读写实现替身：按测试摆的管道与机器侧面配置回答。 */
     static final class StubReads implements MekanismReads {
         final Map<BlockPos, Transmitter> pipes = new HashMap<>();
+        final Map<BlockPos, SideConfig> sideConfigs = new HashMap<>();
+        final Map<String, Boolean> openEject = new HashMap<>();
+        boolean trackStarted;
+        boolean trackStopped;
+        boolean ejectSynced;
+        int ejectToggles;
         Set<Integer> machineSlots = Set.of();
         final Map<String, List<Conversion>> conversions = new HashMap<>();
 
-        @Override public Optional<SideConfig> sideConfig(Level level, BlockPos at) { return Optional.empty(); }
+        @Override public Optional<SideConfig> sideConfig(Level level, BlockPos at) {
+            return Optional.ofNullable(sideConfigs.get(at));
+        }
         @Override public Optional<FixedSides> fixedSides(Level level, BlockPos at) { return Optional.empty(); }
         @Override public boolean configurable(BlockState state) { return false; }
         @Override public Optional<Transmitter> transmitter(Level level, BlockPos at) {
@@ -85,6 +111,15 @@ class MekanismCompatTest {
         @Override public Optional<SorterState> openSorter(BlockPos at) { return Optional.empty(); }
         @Override public void toggleSorterAutoEject(BlockPos at) { }
         @Override public void setSorterItemRule(BlockPos at, String itemId) { }
+        @Override public void startTrackSideConfig(Player player, BlockPos at) { trackStarted = true; }
+        @Override public void stopTrackSideConfig(Player player, BlockPos at) { trackStopped = true; }
+        @Override public Optional<Map<String, Boolean>> openSideConfigEject(Player player, BlockPos at) {
+            return ejectSynced ? Optional.of(Map.copyOf(openEject)) : Optional.empty();
+        }
+        @Override public void toggleAutoEject(Player player, BlockPos at, String medium) {
+            ejectToggles++;
+            openEject.computeIfPresent(medium, (k, v) -> !v);
+        }
     }
 
     @Test
@@ -101,6 +136,8 @@ class MekanismCompatTest {
         assertTrue(registry.knowledgeSources().getFirst().entriesAbout("mekanism:metallurgic_infuser").size() == 1);
         assertTrue(registry.knowledgeSources().getFirst().read(MekanismMachineKnowledge.INDEX).text()
                 .contains("side.north.item"));
+        assertTrue(registry.knowledgeSources().getFirst().read(MekanismMachineKnowledge.INDEX).text()
+                .contains("eject.item"));
     }
 
     @Test
@@ -312,6 +349,179 @@ class MekanismCompatTest {
         List<MachineSetting> seen = SorterSettings.of(Optional.of(none));
         assertEquals("on", seen.stream().filter(setting -> setting.key().equals(SorterSettings.AUTO_EJECT))
                 .findFirst().orElseThrow().value());
+    }
+
+    @Test
+    void 支持自动弹出的介质列入设置项与状态读数_未开界面前读作unknown() {
+        MekanismReads.SideConfig clientUnsynced = new MekanismReads.SideConfig(Direction.NORTH,
+                Map.of("item", emptySides()), Map.of("item", List.of("none", "input", "output")),
+                Set.of("item", "chemical"), Map.of());
+        List<MachineSetting> unsynced = SideSettings.of(clientUnsynced);
+        MachineSetting itemEject = unsynced.stream().filter(s -> s.key().equals("eject.item")).findFirst().orElseThrow();
+        assertEquals(SideSettings.UNKNOWN, itemEject.value());
+        assertEquals(List.of("on", "off"), itemEject.choices());
+        assertEquals(Optional.of("item"), SideSettings.parseEject("eject.item"));
+        assertEquals(Optional.of("chemical"), SideSettings.parseEject("eject.chemical"));
+        assertTrue(SideSettings.parseEject("eject.energy").isEmpty(), "能量没有自动弹出开关");
+        assertTrue(SideSettings.parseEject("side.north.item").isEmpty());
+
+        MekanismReads.SideConfig serverKnown = new MekanismReads.SideConfig(Direction.NORTH,
+                Map.of("item", emptySides()), Map.of(), Set.of("item"), Map.of("item", true));
+        MachineSetting knownSetting = SideSettings.of(serverKnown).stream()
+                .filter(s -> s.key().equals("eject.item")).findFirst().orElseThrow();
+        assertEquals("on", knownSetting.value());
+    }
+
+    @Test
+    void 自动弹出开机器界面追踪同步后切换并写回读数_已对时不再多按() {
+        StubReads reads = new StubReads();
+        reads.ejectSynced = true;
+        reads.openEject.put("item", false);
+        FakePlayerContext player = new FakePlayerContext(null);
+        player.menu = noOpMenuActions();
+        Map<BlockPos, Map<String, Boolean>> seen = new HashMap<>();
+        FakeEjectMenu menu = new FakeEjectMenu(player);
+        AutoEjectChange turnOn = new AutoEjectChange(new MekanismCompat(reads), servicesWith(player),
+                BlockPos.ZERO, "item", "on", Permissions.DEFAULT, seen, (pos, perms) -> instantOpen(menu));
+
+        ActionStatus status = ActionStatus.running();
+        for (int t = 1; t <= 20 && status instanceof ActionStatus.Running; t++) {
+            status = turnOn.tick(new TestTick(t, player));
+        }
+        assertEquals(ActionStatus.done(), status);
+        assertTrue(reads.trackStarted, "开界面后应开启侧面配置追踪");
+        assertTrue(reads.trackStopped, "关界面前应停止侧面配置追踪");
+        assertEquals(1, reads.ejectToggles, "从 off 切到 on 应发 1 次切换包");
+        assertTrue(menu.closed, "完成后关闭机器界面");
+        assertEquals(Boolean.TRUE, seen.get(BlockPos.ZERO).get("item"), "同步后的新状态写回本地读数缓存");
+
+        // 已经是 on 时再次要求 on：开界面同步核实后直接关窗完成，不再发切换包。
+        FakeEjectMenu menu2 = new FakeEjectMenu(player);
+        AutoEjectChange alreadyOn = new AutoEjectChange(new MekanismCompat(reads), servicesWith(player),
+                BlockPos.ZERO, "item", "on", Permissions.DEFAULT, seen, (pos, perms) -> instantOpen(menu2));
+        ActionStatus second = ActionStatus.running();
+        for (int t = 1; t <= 20 && second instanceof ActionStatus.Running; t++) {
+            second = alreadyOn.tick(new TestTick(t, player));
+        }
+        assertEquals(ActionStatus.done(), second);
+        assertEquals(1, reads.ejectToggles, "目标已为 on 时不再发第二次切换");
+    }
+
+    private static Map<Direction, String> emptySides() {
+        Map<Direction, String> sides = new EnumMap<>(Direction.class);
+        for (Direction side : Direction.values()) sides.put(side, "none");
+        return sides;
+    }
+
+    private static PlayerServices servicesWith(PlayerContext player) {
+        Protection nobodyOwns = new Protection((dimension, x, y, z) -> Optional.empty(), List::of,
+                name -> Optional.empty(), "self");
+        return new PlayerServices(() -> player, (target, permissions) -> null, new Interactions(null),
+                itemId -> Optional.empty(), new GearChanges() {
+                    @Override public Optional<Action> wear(String itemId, GearSlotName slot) { return Optional.empty(); }
+                    @Override public Optional<Action> takeOff(GearSlotName slot) { return Optional.empty(); }
+                }, inner -> inner, (request, permissions) -> null, nobodyOwns, itemId -> Set.of(),
+                MenuLayouts.VANILLA, new BlockScanService(), ServerReads.NONE, emptyBackpack(), DigToolRule.HELD);
+    }
+
+    private static MenuActions noOpMenuActions() {
+        return new MenuActions() {
+            @Override public boolean hasPendingTransaction() { return false; }
+            @Override public boolean ensureWorldVisible(PlayerContext context) { return true; }
+            @Override public boolean ensureVisible(PlayerContext context) { return true; }
+            @Override public void interactionSubmitted(PlayerContext context) { }
+            @Override public PendingMenuAction click(PlayerContext context, int slot, int button, ClickType clickType,
+                    MenuConfirmation confirmation, int timeoutTicks) {
+                return TestPendingMenuActions.pendingClick(context, slot, timeoutTicks);
+            }
+            @Override public PendingMenuAction swapInventoryToHotbar(PlayerContext context, int sourceInventorySlot,
+                    int hotbarSlot, int timeoutTicks) {
+                return TestPendingMenuActions.pendingClick(context, sourceInventorySlot, timeoutTicks);
+            }
+            @Override public PendingMenuAction placeRecipe(PlayerContext context, RecipeHolder<?> recipe, boolean shift,
+                    MenuConfirmation confirmation, int timeoutTicks) {
+                return TestPendingMenuActions.pendingClick(context, 0, timeoutTicks);
+            }
+            @Override public PendingMenuAction close(PlayerContext context, int timeoutTicks) {
+                PendingMenuAction p = TestPendingMenuActions.pendingClick(context, 0, timeoutTicks);
+                TestPendingMenuActions.finish(p, PendingMenuAction.Status.CONFIRMED_APPLIED, "closed");
+                return p;
+            }
+            @Override public PendingMenuAction closeForTaskBoundary(PlayerContext context, int timeoutTicks,
+                    String boundaryReason) {
+                return close(context, timeoutTicks);
+            }
+            @Override public PendingMenuAction poll(PlayerContext context, PendingMenuAction pending) { return pending; }
+        };
+    }
+
+    private static MenuOpening instantOpen(OpenedMenu menu) {
+        return new MenuOpening() {
+            @Override public Optional<OpenedMenu> opened() { return Optional.of(menu); }
+            @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+            @Override public String describe() { return "假开窗"; }
+        };
+    }
+
+    private record TestTick(long gameTick, PlayerContext player) implements TickContext { }
+
+    /** 离线假机器菜单：提交模组切换包后若状态匹配即立刻落定为已应用。 */
+    private static final class FakeEjectMenu implements OpenedMenu {
+        private final PlayerContext player;
+        boolean closed;
+
+        FakeEjectMenu(PlayerContext player) {
+            this.player = player;
+        }
+
+        @Override public Optional<MenuContent.Reading> reading() {
+            MenuChannel channel = new MenuChannel() {
+                @Override public boolean stillOpen() { return !closed; }
+                @Override public boolean cursorCarrying() { return false; }
+                @Override public SlotSnapshot cursor() { return SlotSnapshot.empty(); }
+                @Override public boolean click(int slot, int button) { return false; }
+                @Override public boolean quickMove(int slot) { return false; }
+                @Override public boolean selectTradeOffer(int offerIndex) { return false; }
+                @Override public void requestClose() { closed = true; }
+            };
+            MenuSlots slots = new MenuSlots() {
+                @Override public String menuTypeId() { return "mekanism:enrichment_chamber"; }
+                @Override public int slotCount() { return 0; }
+                @Override public boolean playerBacked(int slot) { return false; }
+                @Override public int playerInventoryIndex(int slot) { return 0; }
+            };
+            return Optional.of(new MenuContent.Reading(channel, slots, List.of(), List.of(), List.of(),
+                    List.of(), List.of()));
+        }
+
+        @Override public boolean busy() { return false; }
+        @Override public boolean cursorEmpty() { return true; }
+        @Override public SlotSnapshot cursor() { return SlotSnapshot.empty(); }
+        @Override public boolean quickMove(int slotId) { return false; }
+        @Override public boolean click(int slotId, int button) { return false; }
+        @Override public void noteCursorTakenFrom(int slotId) { }
+
+        @Override public Optional<PendingMenuAction> submitModAction(String what, Runnable send,
+                MenuConfirmation confirmation, int timeoutTicks) {
+            send.run();
+            PendingMenuAction pending = TestPendingMenuActions.pendingClick(player, 0, timeoutTicks);
+            if (confirmation.observe(player, pending) == MenuConfirmation.Outcome.APPLIED) {
+                TestPendingMenuActions.finish(pending, PendingMenuAction.Status.CONFIRMED_APPLIED, "synced");
+            }
+            return Optional.of(pending);
+        }
+
+        @Override public Action closing() {
+            return new Action() {
+                @Override public ActionStatus tick(TickContext context) {
+                    closed = true;
+                    return ActionStatus.done();
+                }
+                @Override public String describe() { return "假关窗"; }
+            };
+        }
+
+        @Override public void abandon() { closed = true; }
     }
 
     private static PlayerServices offline() {

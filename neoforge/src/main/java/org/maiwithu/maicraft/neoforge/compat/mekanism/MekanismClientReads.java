@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.neoforge.compat.mekanism;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import mekanism.api.RelativeSide;
@@ -23,9 +26,12 @@ import mekanism.common.block.attribute.Attribute;
 import mekanism.common.block.attribute.AttributeSideConfig;
 import mekanism.common.content.transporter.SorterFilter;
 import mekanism.common.content.transporter.SorterItemStackFilter;
+import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.slot.ContainerSlotType;
 import mekanism.common.inventory.container.slot.IVirtualSlot;
 import mekanism.common.inventory.container.slot.InventoryContainerSlot;
+import mekanism.common.inventory.container.sync.ISyncableData;
+import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.inventory.container.tile.MekanismTileContainer;
 import mekanism.common.item.ItemConfigurator;
 import mekanism.common.item.interfaces.IModeItem;
@@ -35,6 +41,7 @@ import mekanism.common.network.PacketUtils;
 import mekanism.common.network.to_server.PacketGuiInteract;
 import mekanism.common.network.to_server.PacketGuiInteract.GuiInteraction;
 import mekanism.common.network.to_server.PacketModeChange;
+import mekanism.common.network.to_server.configuration_update.PacketEjectConfiguration;
 import mekanism.common.network.to_server.filter.PacketEditFilter;
 import mekanism.common.network.to_server.filter.PacketNewFilter;
 import mekanism.common.recipe.MekanismRecipeType;
@@ -71,6 +78,9 @@ public final class MekanismClientReads implements MekanismReads {
 
     private final Supplier<Player> playerSupplier;
     private final Supplier<Level> levelSupplier;
+    /** 记录已经发起过侧面配置同步追踪、且已收到至少一次服务端布尔同步的容器界面。 */
+    private final Map<MekanismContainer, AtomicBoolean> trackedSideConfigs =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     /** 客户端默认构造：经惰性内部类取当前本地玩家与客户端世界，服务端模式不触发该内部类加载。 */
     public MekanismClientReads() {
@@ -98,6 +108,9 @@ public final class MekanismClientReads implements MekanismReads {
         Direction facing = machine.getDirection();
         Map<String, Map<Direction, String>> sides = new LinkedHashMap<>();
         Map<String, List<String>> choices = new LinkedHashMap<>();
+        Set<String> ejectable = new LinkedHashSet<>();
+        Map<String, Boolean> ejecting = new LinkedHashMap<>();
+        boolean canReadEject = !level.isClientSide() || hasTrackedSideConfig(playerSupplier.get(), at);
         for (TransmissionType type : machine.getConfig().getTransmissions()) {
             ConfigInfo info = machine.getConfig().getConfig(type);
             if (info == null) continue;
@@ -111,8 +124,12 @@ public final class MekanismClientReads implements MekanismReads {
             List<String> options = new ArrayList<>();
             for (DataType data : info.getSupportedDataTypes()) options.add(data.getSerializedName());
             choices.put(medium, options);
+            if (info.canEject() && isEjectMedium(type)) {
+                ejectable.add(medium);
+                if (canReadEject) ejecting.put(medium, info.isEjecting());
+            }
         }
-        return Optional.of(new SideConfig(facing, sides, choices));
+        return Optional.of(new SideConfig(facing, sides, choices, ejectable, ejecting));
     }
 
     // 不能配侧面的机器（发电机）：按面问它的物品格、储罐、电量容器挂在哪几面，模组按朝向写死，双端方块实体上都有。
@@ -311,6 +328,115 @@ public final class MekanismClientReads implements MekanismReads {
                 && old.getItemStack().is(item.get())) {
             PacketUtils.sendToServer(new PacketEditFilter<>(at, old, wanted));
         }
+    }
+
+    @Override public void startTrackSideConfig(Player player, BlockPos at) {
+        if (player == null || player instanceof ServerPlayer) return;
+        MekanismTileContainer<?> container = openSideConfigContainer(player, at);
+        if (container == null || trackedSideConfigs.containsKey(container)) return;
+        TileEntityMekanism tile = container.getTileEntity();
+        if (!(tile instanceof ISideConfiguration sideConfig)) return;
+        // Mekanism 更新包默认不同步 isEjecting，仅在打开界面后请求侧面配置追踪才通过容器同步项收到服务器布尔值。
+        AtomicBoolean synced = new AtomicBoolean(sideConfig.getConfig().getTransmissions().isEmpty());
+        trackedSideConfigs.put(container, synced);
+        container.startTracking(MekanismContainer.SIDE_CONFIG_WINDOW, () -> {
+            List<ISyncableData> list = new ArrayList<>();
+            for (TransmissionType transmission : sideConfig.getConfig().getTransmissions()) {
+                ConfigInfo info = sideConfig.getConfig().getConfig(transmission);
+                list.add(SyncableBoolean.create(info::isEjecting, value -> {
+                    info.setEjecting(value);
+                    synced.set(true);
+                }));
+            }
+            return list;
+        });
+        PacketUtils.sendToServer(new PacketGuiInteract(GuiInteraction.CONTAINER_TRACK_SIDE_CONFIG, tile,
+                MekanismContainer.SIDE_CONFIG_WINDOW));
+    }
+
+    @Override public void stopTrackSideConfig(Player player, BlockPos at) {
+        if (player == null || player instanceof ServerPlayer) return;
+        MekanismTileContainer<?> container = openSideConfigContainer(player, at);
+        if (container == null || trackedSideConfigs.remove(container) == null) return;
+        TileEntityMekanism tile = container.getTileEntity();
+        PacketUtils.sendToServer(new PacketGuiInteract(GuiInteraction.CONTAINER_STOP_TRACKING, tile,
+                MekanismContainer.SIDE_CONFIG_WINDOW));
+        container.stopTracking(MekanismContainer.SIDE_CONFIG_WINDOW);
+    }
+
+    @Override public Optional<Map<String, Boolean>> openSideConfigEject(Player player, BlockPos at) {
+        MekanismTileContainer<?> container = openSideConfigContainer(player, at);
+        if (container == null || !(container.getTileEntity() instanceof ISideConfiguration sideConfig)) {
+            return Optional.empty();
+        }
+        if (!(player instanceof ServerPlayer)) {
+            AtomicBoolean synced = trackedSideConfigs.get(container);
+            if (synced == null || !synced.get()) return Optional.empty();
+        }
+        Map<String, Boolean> ejects = new LinkedHashMap<>();
+        for (TransmissionType type : sideConfig.getConfig().getTransmissions()) {
+            ConfigInfo info = sideConfig.getConfig().getConfig(type);
+            if (info != null && info.canEject() && isEjectMedium(type)) {
+                ejects.put(type.name().toLowerCase(Locale.ROOT), info.isEjecting());
+            }
+        }
+        return Optional.of(Map.copyOf(ejects));
+    }
+
+    @Override public void toggleAutoEject(BlockPos at, String medium) {
+        toggleAutoEject(playerSupplier.get(), at, medium);
+    }
+
+    @Override public void toggleAutoEject(Player player, BlockPos at, String medium) {
+        TransmissionType type = parseEjectTransmission(medium);
+        if (player == null || type == null) return;
+        if (player instanceof ServerPlayer serverPlayer) {
+            Level level = serverPlayer.level();
+            if (!level.isLoaded(at)) return;
+            BlockEntity entity = level.getBlockEntity(at);
+            if (!(entity instanceof TileEntityMekanism tile) || !(entity instanceof ISideConfiguration sideConfig)) {
+                return;
+            }
+            if (!canModifyOnServer(serverPlayer, at, tile)) return;
+            ConfigInfo info = sideConfig.getConfig().getConfig(type);
+            if (info != null && info.canEject()) {
+                info.setEjecting(!info.isEjecting());
+                tile.markForSave();
+            }
+            return;
+        }
+        MekanismTileContainer<?> container = openSideConfigContainer(player, at);
+        if (container == null || !(container.getTileEntity() instanceof ISideConfiguration sideConfig)) return;
+        ConfigInfo info = sideConfig.getConfig().getConfig(type);
+        if (info == null || !info.canEject()) return;
+        PacketUtils.sendToServer(new PacketEjectConfiguration(at, type));
+    }
+
+    private boolean hasTrackedSideConfig(Player player, BlockPos at) {
+        MekanismTileContainer<?> container = openSideConfigContainer(player, at);
+        if (container == null) return false;
+        AtomicBoolean synced = trackedSideConfigs.get(container);
+        return synced != null && synced.get();
+    }
+
+    private static MekanismTileContainer<?> openSideConfigContainer(Player player, BlockPos at) {
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) return null;
+        TileEntityMekanism tile = container.getTileEntity();
+        return tile instanceof ISideConfiguration && tile.getBlockPos().equals(at) ? container : null;
+    }
+
+    private static boolean isEjectMedium(TransmissionType type) {
+        return type == TransmissionType.ITEM || type == TransmissionType.FLUID || type == TransmissionType.CHEMICAL;
+    }
+
+    private static TransmissionType parseEjectTransmission(String medium) {
+        if (medium == null) return null;
+        return switch (medium.toLowerCase(Locale.ROOT)) {
+            case "item" -> TransmissionType.ITEM;
+            case "fluid" -> TransmissionType.FLUID;
+            case "chemical" -> TransmissionType.CHEMICAL;
+            default -> null;
+        };
     }
 
     // 服务端权威修改前复核角色交互距离与通用机械安全权限，避免越距或越权改动他人机器。

@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.List;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
@@ -55,6 +54,8 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     private final ConfiguratorClicks configurator;
     /** 每台分拣器上次打开界面时看见的规则与开关：规则只在开着界面时同步。 */
     private final Map<BlockPos, MekanismReads.SorterState> sorterSeen = new HashMap<>();
+    /** 每台机器最近一次同步到的各介质自动弹出开关（服务端直接可读，客户端只在追踪同步过后可读）。 */
+    private final Map<BlockPos, Map<String, Boolean>> ejectSeen = new HashMap<>();
     /** 这次 machine_run 定下要往附加格投的换料：投的时候按它扣掉机器储罐里已有的，投完就去掉。 */
     private final Map<ConversionAt, ChemicalConversions.Plan> conversionFeeds = new HashMap<>();
 
@@ -147,8 +148,16 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
             });
             readings.put("side_" + medium, line.isEmpty() ? "none" : String.join("，", line));
         });
+        // 同步并列出支持自动弹出的介质当前开关：未打开过界面同步的客户端如实写明未知。
+        Map<String, Boolean> ejects = knownEject(at, config.get());
+        for (String medium : SideSettings.EJECTABLE) {
+            if (!config.get().ejectable().contains(medium) && !ejects.containsKey(medium)) continue;
+            readings.put("eject_" + medium, ejects.containsKey(medium)
+                    ? (ejects.get(medium) ? "on" : "off")
+                    : "unknown（未开界面看过）");
+        }
         return new MachineState(MachineState.Activity.UNKNOWN, null, null, List.of(), readings,
-                "侧面配置看得见；在不在干活、进度、电量要打开界面看");
+                "侧面配置看得见；自动弹出（eject_*）开界面后同步，在不在干活、进度、电量要打开界面看");
     }
 
     // 发电机看得见的只有朝向与出电的那几面；在不在发电、存了多少电、燃料剩多少只在界面里。
@@ -164,11 +173,12 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                 "出电的面看得见；在不在发电、存了多少电、燃料还剩多少要打开界面看");
     }
 
-    // 侧面配置随同步包下发，随时读得到；分拣器的规则与开关只在开着界面时同步，读的是上次打开时看见的。
+    // 侧面配置随同步包下发，随时读得到；自动弹出与分拣器规则只在开着界面时同步，读的是当前同步或上次打开看见的。
     @Override public List<MachineSetting> settings(BlockPos at) {
         Level level = machineKind.level();
         if (level == null) return List.of();
-        List<MachineSetting> settings = new ArrayList<>(compat.sideConfig(level, at).map(SideSettings::of)
+        List<MachineSetting> settings = new ArrayList<>(compat.sideConfig(level, at)
+                .map(config -> SideSettings.of(config, knownEject(at, config)))
                 .orElse(List.of()));
         if (sorter()) {
             compat.openSorter(player(), at).ifPresent(state -> sorterSeen.put(at.immutable(), state));
@@ -177,12 +187,30 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         return settings;
     }
 
-    // 改一项：分拣器的规则与开关开界面改；侧面配置是配置器点一下，读回与循环由 machine_configure 做。
+    // 改一项：自动弹出开机器界面同步后切开关；分拣器开界面改；侧面配置用配置器点一下，读回与循环由 machine_configure 做。
     @Override public Optional<Action> change(BlockPos at, String key, String value, Permissions permissions) {
+        Optional<String> ejectMedium = SideSettings.parseEject(key);
+        if (ejectMedium.isPresent()) {
+            return Optional.of(new AutoEjectChange(compat, services, at, ejectMedium.get(), value,
+                    permissions, ejectSeen));
+        }
         if (sorter() && (key.equals(SorterSettings.ITEM) || key.equals(SorterSettings.AUTO_EJECT))) {
             return Optional.of(new SorterChange(compat, services, at, key, value, permissions, sorterSeen));
         }
         return SideSettings.parse(key).map(parsed -> configurator.once(at, parsed, permissions));
+    }
+
+    // 合并此前打开界面记住的值、本次侧面配置可读到的权威值，以及当前开着界面同步到的最新值。
+    private Map<String, Boolean> knownEject(BlockPos at, MekanismReads.SideConfig config) {
+        Map<String, Boolean> merged = new LinkedHashMap<>();
+        Map<String, Boolean> remembered = ejectSeen.get(at);
+        if (remembered != null) merged.putAll(remembered);
+        merged.putAll(config.ejecting());
+        compat.openSideConfigEject(player(), at).ifPresent(opened -> {
+            merged.putAll(opened);
+            ejectSeen.put(at.immutable(), Map.copyOf(merged));
+        });
+        return merged;
     }
 
     // Mekanism 的机器收料、有侧面配置这些设置项；安装段与部件它都没有，不答那些问题。
