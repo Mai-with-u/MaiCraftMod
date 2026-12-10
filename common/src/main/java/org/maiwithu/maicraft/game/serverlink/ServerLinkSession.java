@@ -2,9 +2,12 @@
 package org.maiwithu.maicraft.game.serverlink;
 
 import com.google.gson.JsonObject;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import org.maiwithu.maicraft.network.CharacterReachTolerance;
 import org.maiwithu.maicraft.network.ProtocolJson;
@@ -21,6 +24,8 @@ public final class ServerLinkSession {
     public static final String WORLD_STATE_PUSH_OPERATION = "world_state.push";
     /** 世界状态同步协议版本。 */
     public static final int WORLD_STATE_SYNC_VERSION = 1;
+    // Replay Mod / ReForgedPlay 回放使用 Netty 嵌入式通道，远端地址类名为 EmbeddedSocketAddress，不引用包外内部类型名。
+    private static final String EMBEDDED_SOCKET_ADDRESS = "io.netty.channel.embedded.EmbeddedSocketAddress";
 
     private final RequestRouter router;
     private final ReceivedConfirmations confirmations = new ReceivedConfirmations();
@@ -65,17 +70,49 @@ public final class ServerLinkSession {
     /** 和服务端 MaiCraft 握手到哪一步、没握手好的原因；只读，给调试面板说清"服务端那边怎么了"。 */
     public ServerCapabilityState capabilities() { return router.session().capabilities; }
 
+    /**
+     * 当前客户端连接是否属于本地离线回放。
+     * 单人存档与局域网主机有内置服务端必须正常握手；没有内置服务端时，本地内存通道、Netty 嵌入式通道，
+     * 或既无服务器列表条目又不是真实网络套接字地址的连接，属于离线回放（没有真实服务器），保持客户端静默。
+     */
+    public static boolean isOfflineReplay(Minecraft minecraft) {
+        if (minecraft == null) return false;
+        ClientPacketListener listener = minecraft.getConnection();
+        if (listener == null) return false;
+        Connection network = listener.getConnection();
+        if (network == null || !network.isConnected()) return false;
+        return isOfflineReplayConnection(
+                minecraft.hasSingleplayerServer(),
+                minecraft.getCurrentServer() != null,
+                network.isMemoryConnection(),
+                network.getRemoteAddress());
+    }
+
+    // 只按传输层通道与内置服状态区分真实服务器和离线回放：真实多人服和局域网客机均走 IP 套接字，不会命中；
+    // 单人世界与局域网主机由 hasSingleplayerServer() 放行并继续要求服务端确认。
+    static boolean isOfflineReplayConnection(boolean hasSingleplayerServer, boolean hasServerEntry,
+                                             boolean memoryConnection, SocketAddress remoteAddress) {
+        if (hasSingleplayerServer) return false;
+        if (memoryConnection) return true;
+        if (remoteAddress == null || EMBEDDED_SOCKET_ADDRESS.equals(remoteAddress.getClass().getName())) {
+            return true;
+        }
+        return !hasServerEntry && !(remoteAddress instanceof InetSocketAddress);
+    }
+
     /** 每个客户端刻结束调用：跟随当前连接与世界绑定会话，推进握手、分发与核对。 */
     public void tick(Minecraft minecraft) {
         requireClientThread(minecraft);
         tick++;
         var current = minecraft.getConnection();
+        boolean offlineReplay = isOfflineReplay(minecraft);
+        // 离线回放没有真实服务端：保持未绑定状态，不发送 hello、不计时超时，也不踢断回放观看。
         if (minecraft.player == null || minecraft.level == null || current == null
-                || !current.getConnection().isConnected()) {
+                || !current.getConnection().isConnected() || offlineReplay) {
             connection = null;
             connectionRevision = -1;
             bindingRevision = -1;
-            router.disconnect();
+            router.disconnect(offlineReplay ? ServerCapabilityState.OFFLINE_REPLAY : "disconnected");
         } else {
             // 换了连接就换一个会话身份，旧服务器的确认作废；同一连接换维度只更新绑定，握手沿用。
             // 重绑只发生在连接或维度真正变化时——每刻重绑会重置握手随机数，welcome 永远对不上。
@@ -108,6 +145,8 @@ public final class ServerLinkSession {
     /** 加载器在收到服务端信封时调用；解析后转交客户端线程处理。 */
     public void received(Minecraft minecraft, String json) {
         requireClientThread(minecraft);
+        // 离线回放可能回放出录制时录下的旧下行信封：直接忽略，避免历史确认或规则改变污染当前客户端状态。
+        if (isOfflineReplay(minecraft)) return;
         JsonObject envelope;
         try { envelope = ProtocolJson.decode(json); }
         catch (RuntimeException malformed) { return; }

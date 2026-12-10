@@ -16,6 +16,8 @@ public final class ServerCapabilityState {
     public enum State { DISCONNECTED, NEGOTIATING, READY, UNCONFIRMED, DENIED, LOST }
     /** 服务端拒绝握手的原因之一：这个号不是服务器认的角色账号，服主要把它写进服务端配置才开放。 */
     public static final String NOT_CHARACTER_ACCOUNT = ServerProtocolDispatcher.NOT_CHARACTER_ACCOUNT;
+    /** 客户端处于本地离线回放连接：没有真实服务器，不发起握手、不断开连接，也不开放感知与自动化。 */
+    public static final String OFFLINE_REPLAY = "offline_replay";
     public record Scope(long connection, String sessionId, String dimension) {}
     /** 方块 ID 的样子：命名空间加路径，都是小写；欢迎包里别的样子的条目不收。 */
     private static final Pattern BLOCK_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");

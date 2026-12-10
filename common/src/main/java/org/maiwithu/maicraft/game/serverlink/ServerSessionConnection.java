@@ -214,14 +214,18 @@ final class ServerSessionConnection {
     }
 
     void disconnect() {
-        // 断线后清掉服主支持的证据，下一台服务器必须重新完成握手。
+        disconnect("disconnected");
+    }
+
+    void disconnect(String reason) {
+        // 断线或进入离线回放后清掉服主支持的证据，下一台服务器必须重新完成握手。
         serverConfirmed = false;
         connection = -1;
         binding = -1;
         allowed = false;
         acknowledged = false;
         nonce = "";
-        capabilities.reset(ServerCapabilityState.State.DISCONNECTED, "disconnected");
+        capabilities.reset(ServerCapabilityState.State.DISCONNECTED, reason);
     }
 
     void close() {

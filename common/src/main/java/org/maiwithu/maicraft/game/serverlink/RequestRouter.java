@@ -94,10 +94,15 @@ public final class RequestRouter {
     }
 
     public void disconnect() {
+        disconnect("disconnected");
+    }
+
+    /** 断开或停用当前服务端链路连接并记下原因；清掉会话状态并让未决请求作废。 */
+    public void disconnect(String reason) {
         requireThread.run();
         clearRenewal();
         revokeReadRefresh();
-        session.disconnect();
+        session.disconnect(reason);
         ledger.retire(request -> true, "disconnected; submitted effects remain unknown until reconciled");
     }
 

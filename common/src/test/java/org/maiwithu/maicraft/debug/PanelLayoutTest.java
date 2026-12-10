@@ -223,6 +223,24 @@ class PanelLayoutTest {
     }
 
     @Test
+    void serverLinkOfflineReplayShowsQuietNoticeWithoutError() {
+        PanelScene replay = new PanelScene();
+        replay.serverLink = new StatusSnapshot.ServerLink(ServerCapabilityState.State.DISCONNECTED,
+                ServerCapabilityState.OFFLINE_REPLAY, false, false);
+
+        List<PanelLine> brief = lay(replay, PanelLevel.BRIEF);
+        List<PanelLine> full = lay(replay, PanelLevel.FULL);
+        PanelLine briefLink = brief.stream().filter(line -> "连接".equals(line.label())).findFirst().orElseThrow();
+        PanelLine fullLink = full.stream().filter(line -> "服务端".equals(line.label())).findFirst().orElseThrow();
+
+        assertEquals("离线回放中，MaiCraft 未接入", briefLink.text());
+        assertEquals(PanelColor.MINOR, briefLink.pieces().getFirst().color());
+        assertEquals("离线回放中，MaiCraft 未接入", fullLink.text());
+        assertEquals(PanelColor.MINOR, fullLink.pieces().getFirst().color());
+        assertFalse(flat(brief).contains("多半没装"));
+    }
+
+    @Test
     void timelineMergesRepeatedCallsAndShowsTheCallBeforeTheEventItCaused() {
         PanelScene scene = new PanelScene().working("maicraft:obtain", "做一把铁镐", "采掘");
         for (int i = 0; i < 4; i++) scene.calls.add(PanelScene.succeeded("events", NOW - 100_000 + i * 1000));

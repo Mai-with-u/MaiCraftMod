@@ -74,6 +74,11 @@ final class StatusSentences {
         StatusSnapshot.ServerLink link = connection.serverLink();
         if (!connection.control().inWorld()) return Optional.empty();
         if (link.state() == ServerCapabilityState.State.READY && link.confirmed()) return Optional.empty();
+        // 离线回放没有真实服务器，不接入也不报错：用次要文字颜色说明即可。
+        if (link.state() == ServerCapabilityState.State.DISCONNECTED
+                && ServerCapabilityState.OFFLINE_REPLAY.equals(link.reason())) {
+            return Optional.of(new PanelLine.Piece("离线回放中，MaiCraft 未接入", PanelColor.MINOR));
+        }
         String why = link.reason().isBlank() ? "" : "（" + link.reason() + "）";
         // 服务器装了 MaiCraft，只是没把这个号当角色：说清该找服主写名单，不能等握手超时后说成"多半没装 MaiCraft"。
         if (link.state() == ServerCapabilityState.State.DENIED

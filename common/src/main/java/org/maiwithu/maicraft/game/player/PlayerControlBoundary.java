@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
 import org.maiwithu.maicraft.game.menu.MenuActions;
+import org.maiwithu.maicraft.game.serverlink.ServerLinkSession;
 
 /**
  * 玩家控制权的每刻边界：每个客户端刻先确认“现在操作哪个玩家、自动化是否拥有控制权”，
@@ -95,7 +96,7 @@ public final class PlayerControlBoundary {
         mutationClaimedTick = Long.MIN_VALUE;
         activeContext = null;
 
-        LocalPlayer player = minecraft.player;
+        LocalPlayer player = controllablePlayer();
         LocalPlayer previousPlayer = observedPlayer;
         boolean playerChanged = player != previousPlayer;
         boolean ownedAtStart = input.automationOwnsControls();
@@ -360,6 +361,11 @@ public final class PlayerControlBoundary {
     /** 同一身份死亡重生过几次。 */
     long respawns() {
         return respawns;
+    }
+
+    // 离线回放里的相机实体不是真实可控制角色：回放期间屏蔽为 null，避免按 F8 替换相机输入。
+    private LocalPlayer controllablePlayer() {
+        return ServerLinkSession.isOfflineReplay(minecraft) ? null : minecraft.player;
     }
 
     private void requireClientThread() {

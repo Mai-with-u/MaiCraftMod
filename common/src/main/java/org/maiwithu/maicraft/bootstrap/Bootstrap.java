@@ -555,8 +555,9 @@ public final class Bootstrap {
             lastObserveNanos = 0L; lastControlLoopNanos = 0L; lastPanelNanos = 0L;
             // 先核对这一刻谁能操作角色，再推进世界扫描与控制循环，最后把本刻输入写进玩家。
             var context = playerControl.beginTick();
-            // 下面每一项各自兜底：某一项这一刻出错只跳过它，后面的照常推进，游戏不崩。
-            if (minecraft.level != null) tickGuard.run("方块扫描", () -> blockScans.tick(minecraft.level));
+            boolean offlineReplay = ServerLinkSession.isOfflineReplay(minecraft);
+            // 离线回放期间不扫描回放世界，避免旧回放方块残留到客户端扫描索引里。
+            if (minecraft.level != null && !offlineReplay) tickGuard.run("方块扫描", () -> blockScans.tick(minecraft.level));
             tickGuard.run("进出世界", () -> keepWorldScopeFresh(minecraft, context));
             // 进了世界、握手还没认出是哪个世界时现场还没建：MCP 请求按不在世界里答，角色这几刻不动，
             // 只收尾这一刻的控制边界；认出世界、现场建好的下一刻起照常推进。
@@ -614,7 +615,7 @@ public final class Bootstrap {
                 chatEvents.wakeReaders();
                 // 开关开启时，这次进世界要逐刻请求控制权直到拿到；还没有目标时也守得住角色。
                 startupAutomationPending = automationOnJoin;
-            } else if (minecraft.level == null) {
+            } else if (minecraft.level == null || ServerLinkSession.isOfflineReplay(minecraft)) {
                 leaveWorld();
             }
         }
@@ -757,7 +758,8 @@ public final class Bootstrap {
         // 聊天栏收到玩家说的话：认出发言人、私聊与自己的回显后记进聊天流；不在世界里时没有角色，不记。
         @Override public void playerChatReceived(Minecraft minecraft, Component line, Component content, UUID senderId,
                                                  String sender, ChatType.Bound chatType) {
-            if (minecraft.player == null) return;
+            // 离线回放播放的历史聊天不录入事件流，避免退出回放后残留到下一趟真实游戏。
+            if (minecraft.player == null || ServerLinkSession.isOfflineReplay(minecraft)) return;
             ClientReceivedChat.player(minecraft, line, content, senderId, sender, chatType).ifPresent(chatEvents::append);
             // 有人在聊天里说话：角色闲着时转过去看他；自己说的回显不算。
             if (worldScope[0] != null && senderId != null && !senderId.equals(minecraft.player.getUUID())) {
@@ -768,7 +770,7 @@ public final class Bootstrap {
         // 服务器的系统消息全收（进出、死亡播报、公告、命令反馈），动作栏提示不算聊天；
         // 没有签名的服务器转来的公屏聊天读成那个玩家说的话，角色自己说话的回显不记。
         @Override public void systemMessageReceived(Minecraft minecraft, Component message, boolean actionBar) {
-            if (minecraft.player == null) return;
+            if (minecraft.player == null || ServerLinkSession.isOfflineReplay(minecraft)) return;
             ClientReceivedChat.system(minecraft, message, actionBar).ifPresent(chatEvents::append);
         }
     }
