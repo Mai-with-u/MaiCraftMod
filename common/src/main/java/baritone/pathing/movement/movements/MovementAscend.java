@@ -18,6 +18,7 @@ package baritone.pathing.movement.movements;
 
 import baritone.Baritone;
 import baritone.api.IBaritone;
+import baritone.api.pathing.movement.ActionCosts;
 import baritone.api.pathing.movement.MovementStatus;
 import baritone.api.utils.BetterBlockPos;
 import baritone.api.utils.input.Input;
@@ -122,8 +123,10 @@ public class MovementAscend extends Movement {
         if (!MovementHelper.ascendReachable(srcDown, toPlace)) {
             return COST_INF;
         }
-        if (toPlace.is(Blocks.FARMLAND)) {
-            return COST_INF; // 跳跃落在耕地顶面会把耕地踩回泥土,落点禁耕地
+        // 跳跃提升时最高抬升超过一格、回落高度会踩塌耕地，仍禁落；无跳跃提升时 1 格正跳落差小于 0.5 格不踩塌，施以高惩罚尽量绕行、仅作脱困与无别路时的通路。
+        double farmlandPenalty = farmlandAscendPenalty(context.hasJumpBoost, toPlace);
+        if (farmlandPenalty >= COST_INF) {
+            return COST_INF;
         }
         double walk;
         if (jumpingToBottomSlab) {
@@ -145,7 +148,7 @@ public class MovementAscend extends Movement {
             walk += context.jumpPenalty;
         }
 
-        double totalCost = walk + additionalPlacementCost;
+        double totalCost = walk + additionalPlacementCost + farmlandPenalty;
         // start with srcUp2 since we already have its state
         // includeFalling isn't needed because of the falling check above -- if srcUp3 is falling we will have already exited with COST_INF if we'd actually have to break it
         totalCost += MovementHelper.getMiningDurationTicks(context, x, y + 2, z, srcUp2, false);
@@ -158,6 +161,17 @@ public class MovementAscend extends Movement {
         }
         totalCost += MovementHelper.getMiningDurationTicks(context, destX, y + 2, destZ, true);
         return totalCost;
+    }
+
+    /**
+     * 计算 1 格正跳登上耕地的附加代价：无跳跃提升时 1 格正跳落差小于 0.5 格、不触发原版踩塌（FarmBlock.fallOn），
+     * 施以两倍耕地行走惩罚使寻路优先绕开、仅无别路可走时作为脱困/通行通道；带跳跃提升时回落可能踩塌，一律禁止。
+     */
+    static double farmlandAscendPenalty(boolean hasJumpBoost, BlockState toPlace) {
+        if (!toPlace.is(Blocks.FARMLAND)) {
+            return 0;
+        }
+        return hasJumpBoost ? ActionCosts.COST_INF : MovementHelper.FARMLAND_WALK_PENALTY * 2.0;
     }
 
     @Override

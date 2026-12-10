@@ -31,6 +31,7 @@ import baritone.utils.pathing.BetterWorldBorder;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.*;
@@ -120,6 +121,8 @@ public class CalculationContext {
     public final int flyUpMaxBlocks;
     /** 往上飞一格大约几刻；不能飞时不用。 */
     public final double flyUpTicksPerBlock;
+    /** 开算这一刻角色是否带有跳跃提升效果：无跳跃提升时 1 格正跳上耕地回落高度小于半格不会踩塌，有跳跃提升时仍禁落耕地。 */
+    public final boolean hasJumpBoost;
     /** 用船接住的条件：身上带着哪种船、附近停着哪些空船、够得着的距离；不许用落地办法时为 null。 */
     private final BoatOptions boatOptions;
     /** 有计划地往下跳时，留不留得出倒水的那一刻。 */
@@ -202,6 +205,7 @@ public class CalculationContext {
                 () -> Baritone.obstaclesOf(baritone).capture(world, player).all(),
                 player.getBbWidth(), player.getBbHeight());
         this.fallDamageBudget = FallDamage.capture(player);
+        this.hasJumpBoost = player.hasEffect(MobEffects.JUMP);
         this.maxHealth = player.getMaxHealth();
         this.fallOrigin = baritone.getPlayerContext().playerFeet().immutable();
         this.fallOriginY = player.getY();
