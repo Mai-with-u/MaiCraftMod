@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.use;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
+import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
@@ -33,14 +35,14 @@ final class UseSummary {
     record Facts(String targetLabel, String requestedItem, long appliedTimes, String tail,
             boolean placedIntoUnrecognizedProcessor,
             boolean openedUnrecognizedBlockMenu, boolean consumedHeldInUse,
-            String openedMenu, boolean menuUnreadable, String disassembledSummary,
+            String openedMenu, boolean menuUnreadable, String unrecognizedSnapshotNote, String disassembledSummary,
             UseApi.MenuLook.Insertion menuInsertion, String menuInsertItem,
             String campfireSummary) {}
 
-    /** 手持物品或实体点开了不在支持布局里的界面时的明确失败结论。 */
-    static Problem unrecognizedMenuProblem(String targetLabel) {
+    /** 手持物品或实体点开了不在支持布局里的界面时的明确失败结论；关窗前抓到的只读现场附在句尾。 */
+    static Problem unrecognizedMenuProblem(String targetLabel, String snapshotNote) {
         return Problem.of(Problem.Kind.UNSUPPORTED,
-                targetLabel + "：点开了不在支持布局里的界面，看不出里面有什么，已关上界面",
+                targetLabel + "：点开了不在支持布局里的界面，看不出里面有什么，已关上界面" + snapshotNote,
                 null);
     }
 
@@ -85,7 +87,7 @@ final class UseSummary {
             String note = facts.requestedItem() != null
                     ? "：点开了不认识的加工或容器界面，手上的 " + facts.requestedItem() + " 没有放进去，不确认会不会做出东西，已关上界面"
                     : "：点开了不认识的界面，看不出里面有什么、也不确认会不会做出东西，已关上界面";
-            return TaskResult.done(facts.targetLabel() + note + facts.tail());
+            return TaskResult.done(facts.targetLabel() + note + facts.unrecognizedSnapshotNote() + facts.tail());
         }
         if (facts.disassembledSummary() != null) {
             return TaskResult.done(facts.targetLabel() + "：手上的 " + facts.disassembledSummary() + facts.tail());
@@ -122,6 +124,24 @@ final class UseSummary {
         }
         return "；" + facts.requestedItem() + " 是容器类物品：倒空后空容器往往留在机器的槽里占位，"
                 + "放别的料前先腾出这个槽";
+    }
+
+    /**
+     * 未识别界面关窗前抓下的只读现场那句：菜单类型与背包外的槽里可能有什么，读到了就写出来；
+     * 截图拍到时附上保存路径。抓到但槽是空的写"没看到东西"，不当成断言；快照没抓到给空串——
+     * 为什么抓不到（界面认不出、槽位没同步完）已由收场句自己说明，不重复。
+     */
+    static String unrecognizedSnapshotNote(MenuContent.UnrecognizedMenuSnapshot snapshot, Path screenshot) {
+        if (snapshot == null) return "";
+        List<String> parts = new ArrayList<>();
+        if (!snapshot.menuTypeId().isBlank()) parts.add("界面类型 " + snapshot.menuTypeId());
+        if (snapshot.possibleContainerItems().isEmpty()) {
+            parts.add("背包外的槽里没看到东西");
+        } else {
+            parts.add("背包外的槽里可能有：" + formatMenuContents(snapshot.possibleContainerItems()));
+        }
+        if (screenshot != null) parts.add("截图已存到 " + screenshot);
+        return "（" + String.join("；", parts) + "）";
     }
 
     /** 把点开的容器/界面内容表格式化为可读清单（空表返回“空的”）。 */

@@ -13,6 +13,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.nio.file.Path;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
@@ -20,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
+import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.approach.ProtectedCells;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
@@ -450,6 +452,10 @@ final class UseTaskTestDoubles {
         private final Map<String, Integer> contents;
         boolean unrecognized;
         boolean closed;
+        /** 认不出布局时关窗前抓下的只读现场；测试按需摆上，不摆等于没抓到。 */
+        MenuContent.UnrecognizedMenuSnapshot unrecognizedSnapshot;
+        /** 认不出布局时关窗前抓到的截图保存路径；不摆等于没拍到。 */
+        Path unrecognizedSnapshotImage;
         private int ran;
 
         FakeLook(Map<String, Integer> contents) {
@@ -461,6 +467,12 @@ final class UseTaskTestDoubles {
         }
         @Override public boolean unrecognizedLayout() {
             return unrecognized;
+        }
+        @Override public Optional<MenuContent.UnrecognizedMenuSnapshot> unrecognizedSnapshot() {
+            return Optional.ofNullable(unrecognizedSnapshot);
+        }
+        @Override public Optional<Path> unrecognizedSnapshotImage() {
+            return Optional.ofNullable(unrecognizedSnapshotImage);
         }
         @Override public ActionStatus tick(TickContext context) {
             return ++ran >= 2 ? ActionStatus.done() : ActionStatus.progressed();

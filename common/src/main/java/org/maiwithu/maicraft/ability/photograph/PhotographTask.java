@@ -4,7 +4,6 @@ package org.maiwithu.maicraft.ability.photograph;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 
 import net.minecraft.core.BlockPos;
 
@@ -236,7 +235,7 @@ final class PhotographTask extends PhasedTask<PhotographTask.Phase> {
             }
             return Next.stay();
         }
-        CameraPicture picture = readCompletedFrame(pendingFrame);
+        CameraPicture picture = CameraPictures.readCompleted(pendingFrame);
         pendingFrame = null;
         // 取到帧的同一刻立即还原视角与转头，让外部视角闪烁时间压到最短。
         cleanupGuard.restoreCameraAndHead();
@@ -275,18 +274,6 @@ final class PhotographTask extends PhasedTask<PhotographTask.Phase> {
             return Next.stay();
         }
         return Next.fail(Problem.of(Problem.Kind.WRONG_TIME, "画面取帧通道持续繁忙，请稍后再拍", null));
-    }
-
-    private static CameraPicture readCompletedFrame(CompletableFuture<CameraPicture> future) {
-        if (future.isCancelled()) return null;
-        try {
-            return future.get();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException failure) {
-            return null;
-        }
     }
 
     private Next<Phase> tickCloseMenu(TickContext context) {

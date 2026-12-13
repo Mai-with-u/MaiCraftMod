@@ -145,6 +145,7 @@ import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.game.ChatChannel;
 import org.maiwithu.maicraft.game.interaction.ClientChatDraftScreen;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
+import org.maiwithu.maicraft.game.picture.ClientCameraBooth;
 import org.maiwithu.maicraft.game.player.ClientFishingHookFacts;
 import org.maiwithu.maicraft.game.serverlink.SessionServerReads;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -757,6 +758,7 @@ public final class AbilityCatalog {
     /** 用东西能力的一份：游戏拒绝读取接口看动作栏与服务端确认流，与睡觉能力共用一份；线缆终端面板对准与终端存货查看接联动网络存储。 */
     private static UseModule useModule(Deps deps, Shared shared) {
         // 要空手却腾不出格子时，用和拿东西同一份背包空间先腾一格。
+        // 认不出布局的界面关窗前抓截图：走拍照能力同一个取帧通道与落盘目录；离线清单没有取帧口，快照只出清单。
         return UseModule.live(deps.character().context(), deps.hands().interactions(), shared.bringClose(),
                 shared.toMainhand(), shared.innerNeeds(), deps.world()::scene, deps.world().blockScans(),
                 shared.refusals(), deps.travel().walks(), deps.dropConfirmations(), deps.world().memory(),
@@ -764,7 +766,9 @@ public final class AbilityCatalog {
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), deps.compat().menuLayouts(),
                 deps.hands().digging(), deps.guards().othersNotice(), deps.guards().rareLootNotice(),
                 () -> shared.networks().stream().findFirst(),
-                deps.compat().subWorldBlockAccesses(shared.playerServices()));
+                deps.compat().subWorldBlockAccesses(shared.playerServices()),
+                new ClientCameraBooth(deps.world().cameraPictures()),
+                deps.stores().configDirectory().resolveSibling("screenshots").resolve("maicraft"));
     }
 
     /**

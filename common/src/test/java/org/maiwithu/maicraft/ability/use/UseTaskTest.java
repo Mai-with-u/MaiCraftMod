@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
+import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -57,6 +58,7 @@ import static org.maiwithu.maicraft.ability.use.UseTaskTestDoubles.LEVER;
 import static org.maiwithu.maicraft.ability.use.UseTaskTestDoubles.OVERWORLD;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -769,6 +771,91 @@ class UseTaskTest {
         assertProblem(result, Problem.Kind.UNSUPPORTED);
         assertTrue(result.problem().message().contains("不在支持布局里的界面"), result.problem().message());
         assertTrue(unknownLook.closed, "不在支持布局里的界面同样必须关上");
+    }
+
+    @Test
+    void 点开认不出布局的界面_关窗前抓下的快照清单与截图附进结果() {
+        // 未联动的模组界面：认不出布局，但关窗前抓到了菜单类型、背包外的槽里的东西与一张截图。
+        Rig rig = new Rig();
+        rig.world.blocks.put(LEVER, "farmersdelight:cooking_pot");
+        rig.world.blockEntities.add(LEVER);
+        rig.interactions.applied("点开了界面");
+        FakeLook unknownLook = new FakeLook(null);
+        unknownLook.unrecognized = true;
+        // 清单按槽位先后合并：牛肉在前、纸在后，收场句的顺序照这份走。
+        Map<String, Integer> snapshotItems = new LinkedHashMap<>();
+        snapshotItems.put("minecraft:beef", 2);
+        snapshotItems.put("minecraft:paper", 32);
+        unknownLook.unrecognizedSnapshot = new MenuContent.UnrecognizedMenuSnapshot(
+                "farmersdelight:cooking_pot_menu", snapshotItems);
+        unknownLook.unrecognizedSnapshotImage = Path.of("screenshots", "maicraft", "snap.jpg");
+        rig.menus.look = unknownLook;
+
+        TaskResult result = rig.run(rig.input(position(LEVER), null, null, null, 1));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("已关上界面"), result.summary());
+        assertTrue(result.summary().contains("界面类型 farmersdelight:cooking_pot_menu"), result.summary());
+        // 近似分侧不可断言：清单说"可能有"，不当成事实。
+        assertTrue(result.summary().contains("背包外的槽里可能有：minecraft:beef ×2、minecraft:paper ×32"),
+                result.summary());
+        assertTrue(result.summary().contains("截图已存到"), result.summary());
+        assertTrue(result.summary().contains("snap.jpg"), result.summary());
+        assertTrue(unknownLook.closed, "抓完快照照常关上");
+    }
+
+    @Test
+    void 实体点开认不出布局的界面_失败结论附上快照清单() {
+        // 流浪商人这类实体界面：仍按不支持失败收场（这个收场判断不在本单改动），但关窗前抓到的现场随结论带出去。
+        Rig rig = new Rig();
+        rig.seen.put("e7", new ResolvesSeen.Resolved(WorldPosition.here(2, 64, 2), "minecraft:wandering_trader", 21));
+        rig.world.entities.put(21,
+                new UseApi.ReadsWorld.SeenEntity("minecraft:wandering_trader", new BlockPos(2, 64, 2), true));
+        rig.interactions.applied("点开了界面");
+        FakeLook unknownLook = new FakeLook(null);
+        unknownLook.unrecognized = true;
+        unknownLook.unrecognizedSnapshot = new MenuContent.UnrecognizedMenuSnapshot("minecraft:merchant",
+                new LinkedHashMap<>(Map.of("minecraft:emerald", 1)));
+        rig.menus.look = unknownLook;
+
+        TaskResult result = rig.run(rig.input(new Target.Seen("e7"), null, null, null, 1));
+        assertEquals(TaskResult.Status.FAILED, result.status(), result.summary());
+        assertProblem(result, Problem.Kind.UNSUPPORTED);
+        assertTrue(result.problem().message().contains("minecraft:merchant"), result.problem().message());
+        assertTrue(result.problem().message().contains("背包外的槽里可能有：minecraft:emerald ×1"),
+                result.problem().message());
+        assertTrue(unknownLook.closed, "认不出的界面照样关上");
+    }
+
+    @Test
+    void 认不出布局的界面_空槽与没抓到快照的说明不冒充有货() {
+        // 快照抓到了但背包外的槽是空的：写"没看到东西"，不写成清单，也不把空当成"没抓到"。
+        Rig emptyRig = new Rig();
+        emptyRig.world.blocks.put(LEVER, "somemod:weird_block");
+        emptyRig.world.blockEntities.add(LEVER);
+        emptyRig.interactions.applied("点开了界面");
+        FakeLook emptyLook = new FakeLook(null);
+        emptyLook.unrecognized = true;
+        emptyLook.unrecognizedSnapshot = new MenuContent.UnrecognizedMenuSnapshot("somemod:weird_menu", Map.of());
+        emptyRig.menus.look = emptyLook;
+
+        TaskResult emptyResult = emptyRig.run(emptyRig.input(position(LEVER), null, null, null, 1));
+        assertEquals(TaskResult.Status.DONE, emptyResult.status(), emptyResult.summary());
+        assertTrue(emptyResult.summary().contains("背包外的槽里没看到东西"), emptyResult.summary());
+        assertFalse(emptyResult.summary().contains("可能有："), emptyResult.summary());
+
+        // 快照没抓到（槽位一直没同步完这类）：不附快照句，也不把没同步的槽位当成空的。
+        Rig missingRig = new Rig();
+        missingRig.world.blocks.put(LEVER, "somemod:weird_block");
+        missingRig.world.blockEntities.add(LEVER);
+        missingRig.interactions.applied("点开了界面");
+        FakeLook missingLook = new FakeLook(null);
+        missingLook.unrecognized = true;
+        missingRig.menus.look = missingLook;
+
+        TaskResult missingResult = missingRig.run(missingRig.input(position(LEVER), null, null, null, 1));
+        assertEquals(TaskResult.Status.DONE, missingResult.status(), missingResult.summary());
+        assertFalse(missingResult.summary().contains("背包外的槽里"), missingResult.summary());
+        assertTrue(missingResult.summary().contains("已关上界面"), missingResult.summary());
     }
 
     @Test

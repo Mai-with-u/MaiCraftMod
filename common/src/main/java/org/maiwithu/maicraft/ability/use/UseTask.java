@@ -97,6 +97,8 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     /** 本次交互有没有把手中物品放进不认识的加工容器，或点开了不认识的方块界面。 */
     private boolean placedIntoUnrecognizedProcessor;
     private boolean openedUnrecognizedBlockMenu;
+    /** 认不出的方块界面关窗前抓下的只读现场那句（菜单类型、背包外的槽里可能有什么）；没抓到为空串。 */
+    private String unrecognizedSnapshotNote = "";
     /** 手持物品或实体点开了不在支持布局里的界面时记下失败原因，收场不再报成完成。 */
     private Problem unrecognizedMenuProblem;
     /** 点开了界面但内容一直没同步完（非认不出布局）：收场如实附上一句未能列出里面有什么。 */
@@ -615,10 +617,12 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
             recordProgress("看清了点开的界面");
         } else if (looking.unrecognizedLayout() && (target == null || target.isEntity())) {
             // 手持物品（如随身背包或模组手持器）或实体点开了未证明布局的界面：不在静默报完成里带过，改为明确失败收场。
+            // 关窗前抓下的只读现场附在失败结论里，"点开了但看不懂"留得下判断依据。
             recordAttempt("列出点开的界面", "这个界面不在已支持布局里，看不出里面有什么，已关上界面");
-            unrecognizedMenuProblem = UseSummary.unrecognizedMenuProblem(describeTarget());
+            unrecognizedMenuProblem = UseSummary.unrecognizedMenuProblem(describeTarget(), snapshotNote());
         } else if (looking.unrecognizedLayout()) {
             openedUnrecognizedBlockMenu = true;
+            unrecognizedSnapshotNote = snapshotNote();
             recordAttempt("列出点开的界面", "这个方块的界面不在已支持的布局里，看不出里面有什么、也不确认怎么加工，已关上界面");
         } else {
             menuUnreadable = true;
@@ -727,8 +731,14 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         String campfireSummary = campfirePlacement.summary(services.world(), target, disassembledSummary != null);
         return Next.done(UseSummary.finish(new UseSummary.Facts(describeTarget(), input.item(), appliedTimes, tail,
                 placedIntoUnrecognizedProcessor, openedUnrecognizedBlockMenu,
-                consumedHeldInUse, openedMenu, menuUnreadable, disassembledSummary,
+                consumedHeldInUse, openedMenu, menuUnreadable, unrecognizedSnapshotNote, disassembledSummary,
                 menuInsertion, menuInsertItem, campfireSummary)));
+    }
+
+    // 认不出布局的界面关窗前抓下的只读现场那句：菜单类型与背包外的槽里可能有什么，附进失败结论或收场摘要。
+    private String snapshotNote() {
+        return UseSummary.unrecognizedSnapshotNote(looking.unrecognizedSnapshot().orElse(null),
+                looking.unrecognizedSnapshotImage().orElse(null));
     }
 
     // 开关门、活板门、栅栏门：收场时按现场写明门现在开着还是关着，点两下回到原样也看得出来；别的方块不加。

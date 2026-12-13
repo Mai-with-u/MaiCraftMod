@@ -135,6 +135,47 @@ class ClientMenuContentTest {
     }
 
     @Test
+    void 认不出的模组界面抓下菜单类型与背包外的槽里的近似清单() {
+        // 槽位 0..3 背后不是角色背包（近似当容器侧），4..9 是角色背包（抄清单时排除）；
+        // 0、1 各摆几叠泥土合并成一条，2 空着不出现，角色侧那叠木头绝不混进清单。
+        Map<Integer, SlotSnapshot> contents = new HashMap<>();
+        contents.put(0, SlotSnapshot.of(new ItemStack(Items.DIRT, 1)));
+        contents.put(1, SlotSnapshot.of(new ItemStack(Items.DIRT, 2)));
+        contents.put(4, SlotSnapshot.of(new ItemStack(Items.OAK_LOG, 8)));
+        MenuSlots slots = new FakeSlots("somemod:weird_screen", 10,
+                Set.of(4, 5, 6, 7, 8, 9));
+        Optional<MenuContent.UnrecognizedMenuSnapshot> snapshot =
+                ClientMenuContent.unrecognizedSnapshot(slots, slot -> contents.getOrDefault(slot, SlotSnapshot.empty()));
+        assertTrue(snapshot.isPresent());
+        assertEquals("somemod:weird_screen", snapshot.get().menuTypeId());
+        Map<String, Integer> items = snapshot.get().possibleContainerItems();
+        assertEquals(Map.of("minecraft:dirt", 3), items);
+        assertFalse(items.containsKey("minecraft:oak_log"), "角色背包那一侧的格子不进近似清单");
+    }
+
+    @Test
+    void 认得出布局的界面不给近似清单() {
+        // 布局证明得了两侧就走正式的分侧读数，近似清单只服务认不出的界面。
+        Map<Integer, SlotSnapshot> contents = new HashMap<>();
+        contents.put(0, SlotSnapshot.of(new ItemStack(Items.OAK_LOG, 8)));
+        MenuSlots slots = new FakeSlots("minecraft:generic_9x3", 63,
+                IntStream.rangeClosed(27, 62).boxed().collect(Collectors.toSet()), 27);
+        assertTrue(ClientMenuContent.unrecognizedSnapshot(slots,
+                slot -> contents.getOrDefault(slot, SlotSnapshot.empty())).isEmpty());
+    }
+
+    @Test
+    void 认不出的模组界面近似清单为空时快照本身在() {
+        // 界面认不出、槽也全是空的：快照本身在（菜单类型在），清单是空的，结果里说"没看到东西"而不是"没抓到"。
+        MenuSlots slots = new FakeSlots("somemod:weird_screen", 10,
+                Set.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9));
+        Optional<MenuContent.UnrecognizedMenuSnapshot> snapshot =
+                ClientMenuContent.unrecognizedSnapshot(slots, slot -> SlotSnapshot.empty());
+        assertTrue(snapshot.isPresent());
+        assertTrue(snapshot.get().possibleContainerItems().isEmpty());
+    }
+
+    @Test
     void 服务端权威端打开当刻立即视为已同步而客户端按版本或窗口等待() {
         // 纯服务端权威端：即使在同一刻且菜单版本号尚未变化，也立即视为已同步，不空等同步窗口。
         assertTrue(ClientMenuContent.isSynced(true, 1, 1, 100L, 100L, 0));

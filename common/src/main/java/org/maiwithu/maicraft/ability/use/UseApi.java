@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.use;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
 import org.maiwithu.maicraft.behavior.interaction.ItemUseAim;
 import org.maiwithu.maicraft.behavior.interaction.SignEditor;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
+import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -420,6 +422,19 @@ final class UseApi {
         /** 点开的界面是不是不在已支持的容器布局里（例如未专门联动的模组厨锅界面）。 */
         default boolean unrecognizedLayout() {
             return false;
+        }
+
+        /**
+         * 认不出布局时关窗前抓下的只读现场：菜单类型加上不是角色背包的槽里可能有什么。
+         * 没抓到（槽位一直没同步完、界面先一步没了）或认得出布局时为空。
+         */
+        default Optional<MenuContent.UnrecognizedMenuSnapshot> unrecognizedSnapshot() {
+            return Optional.empty();
+        }
+
+        /** 未识别界面关窗前抓的那张连界面截图保存到了哪；没接画面取帧通道或没拍到时为空。 */
+        default Optional<Path> unrecognizedSnapshotImage() {
+            return Optional.empty();
         }
 
         /** 点开的是不是物流网络终端界面（不是普通箱子容器，不写进世界记忆容器表）。 */

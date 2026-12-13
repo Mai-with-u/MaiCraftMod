@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.use;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -31,6 +32,7 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.ModIdentity;
+import org.maiwithu.maicraft.game.picture.ClientCameraBooth;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.StackKey;
 import org.maiwithu.maicraft.game.world.BlockScanService;
@@ -163,6 +165,23 @@ public final class UseModule implements AbilityModule {
             FacilityKinds facilities, HoldsSneak sneak, MenuLayouts layouts, Supplier<BlockBreaking> diggings,
             OthersThingsNotice othersNotice, RareLootNotice rareLootNotice,
             Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks) {
+        return live(context, interactions, close, toMainhand, needs, scene, scans, refusals, walks, confirmations,
+                memory, protection, creatures, space, facilities, sneak, layouts, diggings, othersNotice,
+                rareLootNotice, networkStorage, subWorldBlocks, null, null);
+    }
+
+    /**
+     * 生产完整入口：再接入客户端画面取帧机位与截图落盘目录，认不出布局的界面关窗前抓一张连界面的截图。
+     * 纯服务端模式没有画面通道，两样传 null：快照只出清单。
+     */
+    public static UseModule live(Supplier<PlayerContext> context, Interactions interactions, BringsPlayerClose close,
+            ClientMovesToMainhand toMainhand, ItemNeeds needs, Supplier<Scene> scene, BlockScanService scans,
+            ClientGameRefusals refusals, WalkTo walks, DropConfirmations confirmations, WorldMemory memory,
+            Supplier<Protection> protection, ReadsCreatureSituation creatures, InventorySpace space,
+            FacilityKinds facilities, HoldsSneak sneak, MenuLayouts layouts, Supplier<BlockBreaking> diggings,
+            OthersThingsNotice othersNotice, RareLootNotice rareLootNotice,
+            Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks,
+            ClientCameraBooth snapshotCamera, Path snapshotScreenshots) {
         return new UseModule(new UseServices(
                 new LiveUseWorld(context, networkStorage, subWorldBlocks),
                 new LiveUseInteractions(interactions, sneak, context, networkStorage, subWorldBlocks),
@@ -191,7 +210,7 @@ public final class UseModule implements AbilityModule {
                 new MenuSignEditors(context),
                 new ClientDropPickup(context, walks, confirmations),
                 new LiveUseTravel(walks),
-                new LiveMenuLooks(context, layouts, networkStorage),
+                new LiveMenuLooks(context, layouts, networkStorage, snapshotCamera, snapshotScreenshots),
                 memory,
                 new LiveOthersThings(context, protection, creatures, othersNotice, rareLootNotice),
                 space,

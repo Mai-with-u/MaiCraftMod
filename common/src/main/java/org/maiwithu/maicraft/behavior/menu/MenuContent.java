@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.menu;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -24,6 +26,15 @@ public interface MenuContent {
     /** 当前打开的界面是不是不在已支持的布局里（例如未联动的模组厨锅、村民交易界面）；默认按假算。 */
     default boolean unrecognizedLayout() {
         return false;
+    }
+
+    /**
+     * 未识别界面的只读现场快照：菜单类型加上不是角色背包的槽里各有什么，关窗前留给结果说明用。
+     * 界面认得出布局、内容还没同步完、没有打开的界面时给空。快照只读槽位，一格都不点：
+     * 认不出的界面一格都不点是安全底线，"读得出槽"不构成任何点击的依据。
+     */
+    default Optional<UnrecognizedMenuSnapshot> unrecognizedSnapshot() {
+        return Optional.empty();
     }
 
     /**
@@ -86,6 +97,21 @@ public interface MenuContent {
                 }
             }
             return SlotSnapshot.empty();
+        }
+    }
+
+    /**
+     * 未识别界面关窗前抓下的只读现场：菜单类型，加上"不是角色背包的槽"里各有什么（按物品合并，槽位在前的先列）。
+     * 这份分侧是近似：槽位背后不是角色背包就当容器那一侧，某些模组界面内嵌第二个容器或摆着非储物的格，
+     * 会被算进这份清单，所以说"可能有"，不当成事实断言。菜单类型读不到注册 ID 时为空串。
+     *
+     * @param menuTypeId             菜单类型的注册 ID（不是方块 ID）
+     * @param possibleContainerItems 不是角色背包的槽里的东西，按物品 ID 合计件数
+     */
+    record UnrecognizedMenuSnapshot(String menuTypeId, Map<String, Integer> possibleContainerItems) {
+        public UnrecognizedMenuSnapshot {
+            possibleContainerItems = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(Objects.requireNonNull(possibleContainerItems, "possibleContainerItems")));
         }
     }
 }

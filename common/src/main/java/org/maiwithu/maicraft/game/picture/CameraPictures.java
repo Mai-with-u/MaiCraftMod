@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -96,6 +97,22 @@ public final class CameraPictures {
         Pending current = pending.get();
         if (current != null && current.picture() == picture && pending.compareAndSet(current, null)) {
             picture.cancel(false);
+        }
+    }
+
+    /**
+     * 读一幅已经出帧的画面：被撤掉、中断或渲染读取异常时给 null（中断时保留中断标记）。
+     * 调用前先确认 {@code future.isDone()}，没出帧时不阻塞等。
+     */
+    public static CameraPicture readCompleted(CompletableFuture<CameraPicture> future) {
+        if (future.isCancelled()) return null;
+        try {
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException failure) {
+            return null;
         }
     }
 

@@ -2,7 +2,9 @@
 package org.maiwithu.maicraft.behavior.menu;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntFunction;
@@ -117,6 +119,16 @@ public final class ClientMenuContent implements MenuContent {
         return !(layouts.classify(slots) instanceof MenuLayout.Supported);
     }
 
+    @Override
+    public Optional<UnrecognizedMenuSnapshot> unrecognizedSnapshot() {
+        bindOnce();
+        PlayerContext context = contexts.get();
+        if (context == null || channel == null || slots == null) return Optional.empty();
+        // 服务端的槽位同步还没到时不抄：本地预测里的旧样子不冒充现场。
+        if (!synced(context)) return Optional.empty();
+        return unrecognizedSnapshot(slots, snapshotAt);
+    }
+
     // 同步判断：服务端权威端打开当刻即为最新内容，无需跨刻等待；
     // 客户端需看到菜单版本变过，或稳定地过了不止一次往返窗口，才算同步到了。
     private boolean synced(PlayerContext context) {
@@ -143,6 +155,23 @@ public final class ClientMenuContent implements MenuContent {
      */
     static Optional<Reading> reading(MenuSlots slots, MenuChannel channel, IntFunction<SlotSnapshot> snapshotAt) {
         return reading(MenuLayout.classify(slots), slots, channel, snapshotAt);
+    }
+
+    /**
+     * 未识别界面的只读现场：菜单类型加上"不是角色背包的槽"里的东西（按物品合并，槽位在前的先列）。
+     * 分侧按近似判：槽位背后不是角色背包就当容器那一侧，内嵌第二个容器或非储物格的模组界面可能抄进不是
+     * 储物的格，所以叫"可能有"。布局证明得了两侧时给空：近似清单只服务认不出的界面。纯函数，离线测试用。
+     */
+    static Optional<UnrecognizedMenuSnapshot> unrecognizedSnapshot(MenuSlots slots,
+            IntFunction<SlotSnapshot> snapshotAt) {
+        if (MenuLayout.classify(slots) instanceof MenuLayout.Supported) return Optional.empty();
+        Map<String, Integer> items = new LinkedHashMap<>();
+        for (int slot = 0; slot < slots.slotCount(); slot++) {
+            if (slots.playerBacked(slot)) continue;
+            SlotSnapshot snapshot = snapshotAt.apply(slot);
+            if (!snapshot.isEmpty()) items.merge(snapshot.key(), snapshot.count(), Integer::sum);
+        }
+        return Optional.of(new UnrecognizedMenuSnapshot(slots.menuTypeId(), items));
     }
 
     // 布局已经判过：按判出的两侧逐格抄快照。
