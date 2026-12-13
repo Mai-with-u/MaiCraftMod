@@ -66,6 +66,12 @@ final class DeferredInnerNeeds implements ItemNeeds {
         return engine == null ? ItemNeeds.super.estimate(request, permissions) : engine.estimate(request, permissions);
     }
 
+    // 问价与估算同族（只看不拿）：经引擎此刻会走的路报价，还没建好时按接口默认落回。
+    @Override public PriceQuote priceOf(ItemRequest request, Permissions permissions, boolean includeMaking) {
+        return engine == null ? ItemNeeds.super.priceOf(request, permissions, includeMaking)
+                : engine.priceOf(request, permissions, includeMaking);
+    }
+
     private ItemNeeds attached() {
         if (engine == null) {
             throw new IllegalStateException("拿到物品的引擎还没建好，内需没有可以回的地方");
