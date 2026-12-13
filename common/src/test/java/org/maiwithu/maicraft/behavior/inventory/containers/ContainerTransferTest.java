@@ -131,6 +131,8 @@ class ContainerTransferTest {
         final List<ItemStack> player = new ArrayList<>();
         private ItemStack cursor = ItemStack.EMPTY;
         private final boolean instantConsume;
+        /** 放进瞬间留在格子里的是这一堆而不是放进去的那堆（倒岩浆桶留空桶这类机器）；null 为照原样放进。 */
+        ItemStack convertsTo;
         boolean closed;
         String menuType = "test:machine";
         int withdrawals;
@@ -201,7 +203,8 @@ class ContainerTransferTest {
             if (moving.isEmpty()) return true;
             for (int i = 0; i < container.size(); i++) {
                 if (container.get(i).isEmpty()) {
-                    container.set(i, instantConsume ? ItemStack.EMPTY : moving.copy());
+                    container.set(i, convertsTo != null ? convertsTo.copy()
+                            : instantConsume ? ItemStack.EMPTY : moving.copy());
                     player.set(pIndex, ItemStack.EMPTY);
                     return true;
                 }

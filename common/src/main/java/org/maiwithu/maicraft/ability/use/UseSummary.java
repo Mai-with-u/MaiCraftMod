@@ -12,13 +12,15 @@ import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
+import org.maiwithu.maicraft.game.world.ContainerItems;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 /**
- * 组装 use 任务最终一句话结论与打开容器记录的助手：把各类特殊现场（未能放入而落块在旁格、放进未知加工容器、
- * 点开未知界面、拆解转化、顺手塞入模组界面、营火放食、普通生效）以及容器归属与世界记忆更新统一收口。
+ * 组装 use 任务最终一句话结论与打开容器记录的助手：把各类特殊现场（未能放入而落块在旁格、放进未知加工容器——
+ * 摘要带上点开的界面内容与容器类物品的去向说明、点开未知界面、拆解转化、顺手塞入模组界面、营火放食、普通生效）
+ * 以及容器归属与世界记忆更新统一收口。
  */
 final class UseSummary {
 
@@ -71,10 +73,13 @@ final class UseSummary {
 
     /** 根据交互后的真实世界变化拼出面向玩家与上层 Agent 的最终任务结果。 */
     static TaskResult finish(Facts facts) {
+        String openedNote = openedNote(facts);
         if (facts.placedIntoUnrecognizedProcessor()
                 || (facts.openedUnrecognizedBlockMenu() && facts.consumedHeldInUse())) {
+            // 提前收场的这两种同样带上点开的界面内容：机器格里有什么（倒进去的桶换成的空桶占着槽这类）读到了不丢。
             return TaskResult.done(facts.targetLabel()
-                    + "：放进去了，不确认会不会做出东西（确认生效了 " + facts.appliedTimes() + " 次）" + facts.tail());
+                    + "：放进去了，不确认会不会做出东西（确认生效了 " + facts.appliedTimes() + " 次）"
+                    + openedNote + containerDestinationNote(facts) + facts.tail());
         }
         if (facts.openedUnrecognizedBlockMenu()) {
             String note = facts.requestedItem() != null
@@ -82,9 +87,6 @@ final class UseSummary {
                     : "：点开了不认识的界面，看不出里面有什么、也不确认会不会做出东西，已关上界面";
             return TaskResult.done(facts.targetLabel() + note + facts.tail());
         }
-        String openedNote = facts.openedMenu() == null || facts.openedMenu().isBlank()
-                ? (facts.menuUnreadable() ? "（界面开了，但内容未同步完，未能列出里面有什么）" : "")
-                : "（里面有：" + facts.openedMenu() + "）";
         if (facts.disassembledSummary() != null) {
             return TaskResult.done(facts.targetLabel() + "：手上的 " + facts.disassembledSummary() + facts.tail());
         }
@@ -101,6 +103,25 @@ final class UseSummary {
         }
         return TaskResult.done(facts.targetLabel() + "：确认生效了 " + facts.appliedTimes() + " 次"
                 + openedNote + facts.tail());
+    }
+
+    /** 点开的界面内容那句：读到了有什么写什么，没同步完如实说；没点开或不用提为空串。 */
+    private static String openedNote(Facts facts) {
+        return facts.openedMenu() == null || facts.openedMenu().isBlank()
+                ? (facts.menuUnreadable() ? "（界面开了，但内容未同步完，未能列出里面有什么）" : "")
+                : "（里面有：" + facts.openedMenu() + "）";
+    }
+
+    // 容器类物品（桶这类）塞进未知加工容器的去向说明：倒空后空容器往往留在机器的槽里占位，
+    // 不腾出来别的料放不进这个槽。塞进的是哪种机器、空容器到底留没留下，use 不掌握（界面内容没读到时更没有），
+    // 所以说"往往"，不当成事实断言；机器自己投料那一侧读到过机器格，说的才是事实。
+    private static String containerDestinationNote(Facts facts) {
+        if (!facts.placedIntoUnrecognizedProcessor() || !facts.consumedHeldInUse()
+                || !ContainerItems.isContainerItem(facts.requestedItem())) {
+            return "";
+        }
+        return "；" + facts.requestedItem() + " 是容器类物品：倒空后空容器往往留在机器的槽里占位，"
+                + "放别的料前先腾出这个槽";
     }
 
     /** 把点开的容器/界面内容表格式化为可读清单（空表返回“空的”）。 */

@@ -32,7 +32,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 经界面存放与机器投料测试：按 #标签 经界面向机器投料能确认送达件数；
- * 机器附加格或漏斗在放进瞬间吃掉物品（passedThrough）时计入已投件数，不重复多投也不误判零件失败。
+ * 机器附加格或漏斗在放进瞬间吃掉物品（passedThrough）时计入已投件数，不重复多投也不误报零件失败；
+ * 倒桶进机器后空容器的去向（留在机器格里占位、或没留下）写进说明。
  */
 class StoresInContainerTest {
 
@@ -179,5 +180,58 @@ class StoresInContainerTest {
         assertEquals(4, menu.player.get(0).getCount(), "只投了要的 1 件，没有因为容器格被吃空再多投一轮");
         assertTrue(!feed.notes().isEmpty(), "留下一条背包与容器变化不一致的说明");
         assertTrue(feed.notes().stream().noneMatch(note -> note.contains("抽走")), feed.notes().toString());
+    }
+
+    @Test
+    void 倒桶进发电机_空桶留在机器格里_说明写明占着槽位() {
+        // 热能发电机这类：岩浆桶放进燃料格的瞬间岩浆被抽走，空桶留在格里占位。
+        ContainerTransferTest.FakeTransferMenu menu = new ContainerTransferTest.FakeTransferMenu(true);
+        menu.convertsTo = new ItemStack(Items.BUCKET);
+        menu.player.set(0, new ItemStack(Items.LAVA_BUCKET, 1));
+        MenuFeed feed = new MenuFeed("热能发电机", AT, "mekanismgenerators:heat_generator",
+                "minecraft:lava_bucket", 1, Permissions.DEFAULT, null, null, (cell, allowed) -> instantOpen(menu));
+
+        ActionStatus last = ActionStatus.running();
+        for (int i = 0; i < 40 && !(last instanceof ActionStatus.Done); i++) {
+            last = feed.tick(TickContext.of(i, null));
+        }
+        assertInstanceOf(ActionStatus.Done.class, last);
+        assertEquals(1, feed.delivered());
+        assertTrue(feed.notes().stream().anyMatch(note -> note.contains("minecraft:lava_bucket 是容器类物品")
+                        && note.contains("minecraft:bucket ×1") && note.contains("留在了机器的槽里占位")
+                        && note.contains("不腾出来别的料放不进这个槽")),
+                feed.notes().toString());
+    }
+
+    @Test
+    void 倒桶进发电机_空桶没留在机器格里_照实说可能被机器收走() {
+        ContainerTransferTest.FakeTransferMenu menu = new ContainerTransferTest.FakeTransferMenu(true);
+        menu.player.set(0, new ItemStack(Items.LAVA_BUCKET, 1));
+        MenuFeed feed = new MenuFeed("热能发电机", AT, "mekanismgenerators:heat_generator",
+                "minecraft:lava_bucket", 1, Permissions.DEFAULT, null, null, (cell, allowed) -> instantOpen(menu));
+
+        ActionStatus last = ActionStatus.running();
+        for (int i = 0; i < 40 && !(last instanceof ActionStatus.Done); i++) {
+            last = feed.tick(TickContext.of(i, null));
+        }
+        assertInstanceOf(ActionStatus.Done.class, last);
+        assertTrue(feed.notes().stream().anyMatch(note -> note.contains("没有容器留在机器格里")),
+                feed.notes().toString());
+    }
+
+    @Test
+    void 投的不是容器类物品_不加去向说明() {
+        ContainerTransferTest.FakeTransferMenu menu = new ContainerTransferTest.FakeTransferMenu(false);
+        menu.player.set(0, new ItemStack(Items.COAL, 2));
+        MenuFeed feed = new MenuFeed("富集仓", AT, "mekanism:enrichment_chamber", "minecraft:coal", 2,
+                Permissions.DEFAULT, null, null, (cell, allowed) -> instantOpen(menu));
+
+        ActionStatus last = ActionStatus.running();
+        for (int i = 0; i < 40 && !(last instanceof ActionStatus.Done); i++) {
+            last = feed.tick(TickContext.of(i, null));
+        }
+        assertInstanceOf(ActionStatus.Done.class, last);
+        assertTrue(feed.notes().stream().noneMatch(note -> note.contains("容器类物品")),
+                feed.notes().toString());
     }
 }

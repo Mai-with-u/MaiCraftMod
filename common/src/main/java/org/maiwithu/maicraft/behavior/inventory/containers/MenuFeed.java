@@ -3,13 +3,16 @@ package org.maiwithu.maicraft.behavior.inventory.containers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.game.world.ContainerItems;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -26,6 +29,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  *
  * <p>做完交出实情：放进去几件（{@link #delivered()}）、过程中的说明（{@link #notes()}）；
  * 放不下（输入格满了、这样东西它不收）、两边件数对不上的写进说明。一件都没放进去时失败。
+ * 投的是容器类物品（桶这类）时，投完料把机器格里还剩的空容器写进说明：倒空后占着机器的槽，
+ * 不腾出来别的料放不进这个槽。
  *
  * <p>机器里已经有的够几件就少投几件的（按机器储罐或格子里现成的扣），由构造方给 {@link TopUp}：
  * 界面一打开、第一次要搬之前问一次要扣掉几件，扣完不用投就算做完。
@@ -174,7 +179,27 @@ public final class MenuFeed implements Action, FeedReport {
         if (stored < asked) {
             notes.add("界面里放进去 " + stored + " 件 " + itemId + "，要的是 " + asked + " 件：收它的格满了，或身上不够");
         }
+        noteContainerLeftover();
         return status;
+    }
+
+    // 容器类物品（桶这类）投进机器后，空容器的去向要说出去：倒空后空容器留在机器的槽里占位，
+    // 槽腾不出来别的料放不进去（通用机械的发电机燃料格就是这样，投煤前得先把空桶腾出来）。
+    // 机器格里现在有什么是搬运刚结算完、界面还开着的那阵读下来的，照实写；没读到就不说，不猜。
+    private void noteContainerLeftover() {
+        if (!ContainerItems.isContainerItem(itemId)) return;
+        Optional<Map<String, Integer>> after = storing.contentsAfter();
+        if (after.isEmpty()) return;
+        List<String> leftovers = after.get().entrySet().stream()
+                .filter(left -> ContainerItems.isContainerItem(left.getKey()))
+                .map(left -> left.getKey() + " ×" + left.getValue())
+                .toList();
+        if (leftovers.isEmpty()) {
+            notes.add("投进去的 " + itemId + " 是容器类物品：倒空后没有容器留在机器格里（可能被机器收走或从别的口送出）");
+        } else {
+            notes.add("投进去的 " + itemId + " 是容器类物品：倒空后 " + String.join("、", leftovers)
+                    + " 留在了机器的槽里占位，不腾出来别的料放不进这个槽");
+        }
     }
 
     // 失败先经记账口补机器槽内的现场实情，再交回给调用方。

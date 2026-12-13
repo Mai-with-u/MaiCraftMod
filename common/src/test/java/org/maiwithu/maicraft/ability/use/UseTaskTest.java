@@ -722,6 +722,40 @@ class UseTaskTest {
     }
 
     @Test
+    void 倒桶进未知加工容器_摘要带上点开的界面内容与容器类物品的去向说明() {
+        // 手持岩浆桶塞进不认识的加工容器：桶被吃掉，点开的界面里读得到空桶留在机器格里。
+        Rig rig = new Rig();
+        rig.world.blocks.put(LEVER, "mekanismgenerators:heat_generator");
+        rig.world.blockEntities.add(LEVER);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:lava_bucket", 1);
+        rig.interactions.placed("minecraft:lava_bucket", "倒进去了", () -> rig.world.held = null);
+        rig.menus.look = new FakeLook(Map.of("minecraft:bucket", 1));
+
+        TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:lava_bucket", null, null, 1));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("里面有：minecraft:bucket ×1"), result.summary());
+        assertTrue(result.summary().contains("minecraft:lava_bucket 是容器类物品"), result.summary());
+        assertTrue(result.summary().contains("往往留在机器的槽里占位"), result.summary());
+    }
+
+    @Test
+    void 倒桶进未知加工容器_界面没读出来时只附去向说明() {
+        Rig rig = new Rig();
+        rig.world.blocks.put(LEVER, "mekanismgenerators:heat_generator");
+        rig.world.blockEntities.add(LEVER);
+        rig.world.held = new UseApi.ReadsWorld.Held("minecraft:lava_bucket", 1);
+        rig.interactions.placed("minecraft:lava_bucket", "倒进去了", () -> rig.world.held = null);
+        rig.menus.look = new FakeLook(null);
+
+        TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:lava_bucket", null, null, 1));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("minecraft:lava_bucket 是容器类物品"), result.summary());
+        // 界面内容没读到：不报"有什么"，只带一句没同步完的说明与去向提示。
+        assertFalse(result.summary().contains("里面有："), result.summary());
+        assertTrue(result.summary().contains("往往留在机器的槽里占位"), result.summary());
+    }
+
+    @Test
     void 手持物品点开不在支持布局里的界面_关窗并按不支持失败_不静默报完成() {
         Rig rig = new Rig();
         rig.world.held = new UseApi.ReadsWorld.Held("sophisticatedbackpacks:diamond_backpack", 1);
