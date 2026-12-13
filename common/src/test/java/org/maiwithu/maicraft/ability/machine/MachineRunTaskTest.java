@@ -412,6 +412,28 @@ class MachineRunTaskTest {
     }
 
     @Test
+    void 出口在两次看之间变少_说明产出可能被外部抽走了() {
+        Rig rig = new Rig();
+        rig.menuMachineMakes(0);
+        // 开工前出口里就有 2 件旧货；collect=false，回头看只数不收。
+        rig.clicks.menu.put(PLATE, 2);
+        MachineRunTask task = rig.start(new MachineRunInput(positionOf(CELL), PLATE, 2, false, true, 300,
+                Permissions.DEFAULT));
+        // 走到回头看的第一眼：这两眼里出口都是那 2 件。
+        for (int i = 0; i < 3000 && rig.clicks.lookTicks.size() < 2; i++) {
+            rig.step(task);
+        }
+        // 两眼之间被外部（ME 输入总线这类）抽走了：下一眼只看到 0 件。
+        rig.clicks.menu.clear();
+        TaskResult result = rig.finish(task);
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        MachineRunDetails details = (MachineRunDetails) result.details();
+        assertTrue(details.notes().stream().anyMatch(note -> note.contains("出口在两次看之间少了 2 件")
+                && note.contains("外部抽走")), details.notes().toString());
+        assertEquals(0, details.produced(), "被抽走的旧货不算这次做的");
+    }
+
+    @Test
     void 出口在界面里_等的时候被叫走_回来接着等同一批() {
         Rig rig = new Rig();
         rig.menuMachineMakes(2);

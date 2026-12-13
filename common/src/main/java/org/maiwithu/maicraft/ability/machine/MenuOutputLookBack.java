@@ -105,7 +105,8 @@ final class MenuOutputLookBack implements Action {
         return ActionStatus.progressed();
     }
 
-    // 一眼收场：看完了按看到的记一回；没看完（看不成、被叫走）只把已经收进背包的记上，不当成一回没出。
+    // 一眼收场：看完了按看到的记一回；没看完（看不成、被叫走）只把已经收进背包的记上，不当成一回没出，
+    // 半截眼没数完，出口变少不作数。
     private void settleLook(boolean looked) {
         OutputLook done = looking;
         looking = null;
@@ -113,7 +114,7 @@ final class MenuOutputLookBack implements Action {
         if (looked) {
             schedule.record(done.seen(), done.taken());
         } else if (done.taken() > 0) {
-            schedule.record(done.seen(), done.taken());
+            schedule.recordInterrupted(done.seen(), done.taken());
         }
     }
 
@@ -152,9 +153,11 @@ final class MenuOutputLookBack implements Action {
         return schedule.leftInExit();
     }
 
-    /** 看的那几趟里值得知道的事：点不开、搬不动、没能确认的那几下。 */
+    /** 看的那几趟里值得知道的事：点不开、搬不动、没能确认的那几下，加上出口在两眼之间被外部抽取的说明。 */
     List<String> notes() {
-        return List.copyOf(notes);
+        List<String> all = new ArrayList<>(notes);
+        all.addAll(schedule.notes());
+        return List.copyOf(all);
     }
 
     // 等着的时候手上没有动作，是两件事之间的空当；看的时候照那一眼手上的动作说。

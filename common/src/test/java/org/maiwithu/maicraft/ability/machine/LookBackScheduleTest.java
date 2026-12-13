@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.machine;
 
 import com.google.gson.JsonObject;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,6 +72,28 @@ class LookBackScheduleTest {
         schedule.record(0, 0);
         assertTrue(schedule.gaveUp());
         assertEquals(1, schedule.collected());
+    void 出口比上一眼收完剩下的还少_记一条可能被外部抽走的说明() {
+        LookBackSchedule schedule = new LookBackSchedule(200, 0);
+        // 第一眼看到 2 件、不收：出口里留着 2 件，没少不少。
+        schedule.record(2, 0);
+        assertTrue(schedule.notes().isEmpty());
+        // 第二眼只看到 0 件：机器自己不会让出口里的东西变少，少掉的 2 件是被外部抽走的。
+        assertEquals(0, schedule.record(0, 0));
+        assertEquals(List.of("出口在两次看之间少了 2 件：产出可能被外部抽走了（ME 输入总线、漏斗、管道这类）"),
+                schedule.notes());
+        // 之后又多出 1 件：新出照算，抽取的说明不重复加。
+        assertEquals(1, schedule.record(1, 0));
+        assertEquals(1, schedule.notes().size());
+    }
+
+    @Test
+    void 半截眼不作数_出口变少不记外部抽取的说明() {
+        LookBackSchedule schedule = new LookBackSchedule(200, 0);
+        schedule.record(2, 0);
+        // 看到一半被叫走：只把已经收进背包的记上，出口没数完，变少可能只是没数到。
+        schedule.recordInterrupted(0, 2);
+        assertTrue(schedule.notes().isEmpty());
+        assertEquals(2, schedule.collected());
     }
 
     @Test

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.google.gson.JsonElement;
@@ -8,7 +9,8 @@ import com.google.gson.JsonObject;
 
 /**
  * 出口要点开界面才看得见的机器，投完料怎么回头看产物：隔多久走过去看一眼、这一眼新出了几件、
- * 连着几回都没出就收手。纯判断，不动手；看一眼与收产物的动作由 {@link MenuOutputLookBack} 做。
+ * 连着几回都没出就收手；出口比上一眼收完剩下的还少时，少掉的那几件是被外部抽走了，记下来报出去。
+ * 纯判断，不动手；看一眼与收产物的动作由 {@link MenuOutputLookBack} 做。
  *
  * <p>真人往通用机械的机器里放了料，不会贴着界面干等，也不会转身就走：估摸一个加工周期回来打开看看，
  * 出了就拿走，还没出就再等一会儿，看了几回都没动静就去查机器是不是没电、配方对不对。
@@ -40,6 +42,8 @@ final class LookBackSchedule {
     private int collected;
     private int looks;
     private int emptyLooks;
+    /** 值得让调用方知道的事：出口在两次看之间被外部抽取的那几件，一句一条。 */
+    private final List<String> notes = new ArrayList<>();
 
     /**
      * @param cycleTicks 估的一个加工周期（刻）
@@ -70,12 +74,30 @@ final class LookBackSchedule {
 
     /**
      * 记下一眼：看的那一刻出口里有 seen 件，收走了 taken 件。新出的件数是比上一眼收完剩下的多出来的部分，
-     * 出口被别的东西（漏斗、别的玩家）拿走了不倒扣；一件没新出就记一回没出。
+     * 出口被别的东西拿走了不倒扣；一件没新出就记一回没出。比上一眼收完剩下的还少时，机器自己不会让出口里的
+     * 东西变少，少掉的那几件是在两次看之间被外部抽走了（ME 输入总线、漏斗、管道这类），记进说明报出去；
+     * 抽取的到底是哪一种，账本认不出来，交给 LLM 拿着读数去查。
      *
      * @return 这一眼新出了几件
      */
     int record(int seen, int taken) {
+        return record(seen, taken, true);
+    }
+
+    /**
+     * 记半截眼：看到一半被叫走或界面被关掉，只把已经收进背包的记上。没数完的一眼出口变少可能只是没数到，
+     * 不记外部抽取的说明。
+     */
+    int recordInterrupted(int seen, int taken) {
+        return record(seen, taken, false);
+    }
+
+    private int record(int seen, int taken, boolean countedFully) {
         looks++;
+        if (countedFully && seen < leftInExit) {
+            notes.add("出口在两次看之间少了 " + (leftInExit - seen) + " 件：产出可能被外部抽走了"
+                    + "（ME 输入总线、漏斗、管道这类）");
+        }
         int fresh = Math.max(0, seen - leftInExit);
         produced += fresh;
         collected += Math.max(0, taken);
@@ -122,6 +144,11 @@ final class LookBackSchedule {
     /** 最后一眼收完还留在出口里几件。 */
     int leftInExit() {
         return leftInExit;
+    }
+
+    /** 出口在两次看之间被外部抽取的说明，一句一条；没有为空表。 */
+    List<String> notes() {
+        return List.copyOf(notes);
     }
 
     private static int clamp(long ticks) {
