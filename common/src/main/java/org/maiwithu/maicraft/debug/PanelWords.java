@@ -82,6 +82,7 @@ final class PanelWords {
             case ASKED -> "提问";
             case PAUSED -> "暂停";
             case RESUMED -> "恢复";
+            case STEP_STARTED -> "开始一步";
             case STEP_FINISHED -> "一步做完";
             case FINISHED -> "结束";
             case STALLED -> "停滞提醒";

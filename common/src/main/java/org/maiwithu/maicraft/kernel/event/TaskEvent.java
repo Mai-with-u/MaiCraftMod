@@ -156,7 +156,9 @@ public record TaskEvent(long cursor, Kind kind, long goalRunId, String message, 
          */
         PLAYER_JOINED,
         /** 服务器上有其他玩家退服：是谁在附带的 player 里；角色休眠离线期间发生的一样照记。 */
-        PLAYER_LEFT
+        PLAYER_LEFT,
+        /** 一步开始执行，沿用整件任务的编号，能力取当前这一步。 */
+        STEP_STARTED
     }
 
     /** 不附自身摘要的事件：开始、提问、暂停、生存需求这些都是这一种。 */

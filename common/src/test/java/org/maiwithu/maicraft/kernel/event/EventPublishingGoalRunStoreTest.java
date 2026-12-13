@@ -86,14 +86,15 @@ class EventPublishingGoalRunStoreTest {
         store.save(step);
 
         List<TaskEvent> events = events(log);
-        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.ASKED, TaskEvent.Kind.STEP_FINISHED),
+        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.STEP_STARTED, TaskEvent.Kind.ASKED, TaskEvent.Kind.STEP_FINISHED),
                 events.stream().map(TaskEvent::kind).toList());
         assertEquals(sequence.id(), events.get(1).goalRunId());
         assertEquals(sequence.id(), events.get(2).goalRunId());
-        assertEquals(TaskResult.Status.FAILED, events.get(2).status());
+        assertEquals(sequence.id(), events.get(3).goalRunId());
+        assertEquals(TaskResult.Status.FAILED, events.get(3).status());
         // 带问题的终态摘要末尾拼上下一步建议：异步失败自带出路，不只同步拒绝经 ResultJson 有 suggestion 字段。
         assertEquals("第 1 步（maicraft:test）：没拆；建议：同意的话把对应的许可放开再下达一次同样的目标；不同意就换个做法",
-                events.get(2).message());
+                events.get(3).message());
     }
 
     @Test
@@ -113,11 +114,11 @@ class EventPublishingGoalRunStoreTest {
         store.save(step);
 
         List<TaskEvent> events = events(log);
-        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.PAUSED, TaskEvent.Kind.RESUMED,
+        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.STEP_STARTED, TaskEvent.Kind.PAUSED, TaskEvent.Kind.RESUMED,
                 TaskEvent.Kind.STEP_FINISHED), events.stream().map(TaskEvent::kind).toList());
         assertEquals("maicraft:sequence", events.get(0).ability());
-        assertEquals(List.of("maicraft:suicide", "maicraft:suicide", "maicraft:suicide"),
-                events.subList(1, 4).stream().map(TaskEvent::ability).toList());
+        assertEquals(List.of("maicraft:suicide", "maicraft:suicide", "maicraft:suicide", "maicraft:suicide"),
+                events.subList(1, 5).stream().map(TaskEvent::ability).toList());
         assertTrue(events.stream().allMatch(event -> event.goalRunId() == sequence.id()));
     }
 
@@ -231,12 +232,12 @@ class EventPublishingGoalRunStoreTest {
         store.save(sequence);
 
         List<TaskEvent> events = events(log);
-        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.STEP_FINISHED, TaskEvent.Kind.FINISHED),
+        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.STEP_STARTED, TaskEvent.Kind.STEP_FINISHED, TaskEvent.Kind.FINISHED),
                 events.stream().map(TaskEvent::kind).toList());
         assertNull(events.get(0).selfBrief());
-        assertEquals("在 minecraft:overworld 12, 64, -8；血 18，饱食 15；两手空着", events.get(1).selfBrief());
-        assertNull(events.get(2).selfBrief(), "读不到角色时不附，事件照发");
-        assertEquals("都做完了", events.get(2).message(), "结论句不变，摘要另放一处");
+        assertEquals("在 minecraft:overworld 12, 64, -8；血 18，饱食 15；两手空着", events.get(2).selfBrief());
+        assertNull(events.get(3).selfBrief(), "读不到角色时不附，事件照发");
+        assertEquals("都做完了", events.get(3).message(), "结论句不变，摘要另放一处");
     }
 
     @Test

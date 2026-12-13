@@ -20,7 +20,7 @@ import java.util.function.LongSupplier;
  * 再和这条记录上次的处境比较，把变化发成任务事件。目标推进器因此不用在每个分支里记得发事件。
  *
  * <p>sequence 的每一步都有自己的目标运行记录，但 LLM 只认识自己下达的那个编号：
- * 步骤的提问、暂停、结束都记在整个 sequence 的编号上，步骤开始不单独发事件；步骤结束的消息带上第几步与能力。
+ * 步骤的开始、提问、暂停、结束都记在整个 sequence 的编号上，开始和结束附上第几步与能力。
  *
  * <p>目标或某一步结束时，事件上附结束那一刻角色的一行自身摘要：LLM 读到结束接着决定下一步，
  * 不用先再看一次自己在哪、血够不够、手上拿着什么、界面关没关。
@@ -145,8 +145,13 @@ public final class EventPublishingGoalRunStore implements GoalRunStore {
         long id = step ? run.parentRunId() : run.id();
         switch (run.state()) {
             case RUNNING -> {
-                if (before == null && !step) {
-                    event(TaskEvent.Kind.STARTED, id, run, "开始：" + describe(run));
+                if (before == null) {
+                    // 只在轮到这一步时告知宿主，避免把计划中的动作当成正在做的事。
+                    if (step) {
+                        event(TaskEvent.Kind.STEP_STARTED, id, run, "开始：" + run.goal().stepLabel(run.stepOfParent()));
+                    } else {
+                        event(TaskEvent.Kind.STARTED, id, run, "开始：" + describe(run));
+                    }
                 } else if (before == GoalRunState.PAUSED) {
                     event(TaskEvent.Kind.RESUMED, id, run, "接着推进：" + describe(run));
                 }

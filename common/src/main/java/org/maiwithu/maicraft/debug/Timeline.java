@@ -112,7 +112,7 @@ final class Timeline {
             case OTHERS_BLOCKS_BROKEN, OTHERS_FOOD_TAKEN, OTHERS_THINGS_TOUCHED -> PanelColor.WAITING;
             // 别人冲角色蹲起、挥手：有人在找角色玩，用等待色让主播看一眼角色回没回他
             case PLAYER_BODY_LANGUAGE -> PanelColor.WAITING;
-            case STEP_FINISHED, TEMPORARY_TASK_FINISHED, DEATH_RECOVERY_APPLIED -> PanelColor.MINOR;
+            case STEP_STARTED, STEP_FINISHED, TEMPORARY_TASK_FINISHED, DEATH_RECOVERY_APPLIED -> PanelColor.MINOR;
             case DISCOVERED -> PanelColor.MINOR;
             // 打开战利品箱看到稀罕贵重物、眼前看见 Boss 或稀有矿脉都是值得播报的高光发现，用成功色点亮
             case RARE_LOOT_FOUND, RARE_SIGHTING -> PanelColor.GOOD;
