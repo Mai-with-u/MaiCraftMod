@@ -18,12 +18,14 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.compat.AskedCell;
+import org.maiwithu.maicraft.server.compat.DeviceReply;
+import org.maiwithu.maicraft.server.compat.DeviceReply.DeviceSnapshot;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
-import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeDeviceQuery.DeviceSnapshot;
 
 /**
  * ExtendedAE 服务端只读操作 extendedae.device 离线单元测试：
  * 覆盖模块注册、128 格距离与同维已加载边界校验、未命中回答与完整设备快照 JSON 序列化。
+ * 问答骨架本身（边界、JSON 写法）在 DeviceReply，这里核对 ExtendedAE 登记出的操作行为。
  */
 class ExtendedAeServerCompatTest {
 
@@ -31,9 +33,10 @@ class ExtendedAeServerCompatTest {
     void registersExtendedAeDeviceOperationVersion1() {
         ServerOperationRegistry operations = new ServerOperationRegistry();
         ServerCompatRegistry compatRegistry = new ServerCompatRegistry(operations);
-        compatRegistry.add(new ExtendedAeServerCompat(ExtendedAeDeviceQuery.Reader.NONE));
+        compatRegistry.add(new ExtendedAeServerCompat(DeviceReply.Reader.NONE));
         assertTrue(operations.registered(ExtendedAeServerCompat.OPERATION));
-        assertEquals(Optional.empty(), ExtendedAeDeviceQuery.Reader.NONE.read(null, BlockPos.ZERO));
+        assertEquals(1, ExtendedAeServerCompat.VERSION);
+        assertEquals(Optional.empty(), DeviceReply.Reader.NONE.read(null, BlockPos.ZERO, null));
     }
 
     @Test
@@ -41,34 +44,34 @@ class ExtendedAeServerCompatTest {
         BlockPos playerAt = new BlockPos(100, 64, -50);
         JsonObject onEdge = coords(100 + AskedCell.MAX_DISTANCE, 64, -50);
         assertEquals(new BlockPos(228, 64, -50),
-                ExtendedAeDeviceQuery.validateNearCell(playerAt, true, true, onEdge));
+                DeviceReply.validateNearCell(playerAt, true, true, onEdge));
 
         // 超过 128 格必须按 too_far 拒绝。
         JsonObject tooFar = coords(100 + AskedCell.MAX_DISTANCE + 1, 64, -50);
         ServerOperationException farErr = assertThrows(ServerOperationException.class,
-                () -> ExtendedAeDeviceQuery.validateNearCell(playerAt, true, true, tooFar));
+                () -> DeviceReply.validateNearCell(playerAt, true, true, tooFar));
         assertEquals("too_far", farErr.code());
 
         // 未加载或跨维度必须按 not_loaded 拒绝。
         ServerOperationException unloadedErr = assertThrows(ServerOperationException.class,
-                () -> ExtendedAeDeviceQuery.validateNearCell(playerAt, true, false, onEdge));
+                () -> DeviceReply.validateNearCell(playerAt, true, false, onEdge));
         assertEquals("not_loaded", unloadedErr.code());
 
         ServerOperationException crossDimErr = assertThrows(ServerOperationException.class,
-                () -> ExtendedAeDeviceQuery.validateNearCell(playerAt, false, true, onEdge));
+                () -> DeviceReply.validateNearCell(playerAt, false, true, onEdge));
         assertEquals("not_loaded", crossDimErr.code());
 
         // 缺少坐标按 bad_request 拒绝。
         JsonObject bad = new JsonObject();
         bad.addProperty("x", 100);
         ServerOperationException badErr = assertThrows(ServerOperationException.class,
-                () -> ExtendedAeDeviceQuery.validateNearCell(playerAt, true, true, bad));
+                () -> DeviceReply.validateNearCell(playerAt, true, true, bad));
         assertEquals("bad_request", badErr.code());
     }
 
     @Test
     void serializesDeviceSnapshotAndNotFoundCleanly() {
-        JsonObject notFound = ExtendedAeDeviceQuery.notFound();
+        JsonObject notFound = DeviceReply.notFound();
         assertFalse(notFound.get("found").getAsBoolean());
 
         Map<String, Object> readings = new LinkedHashMap<>();
@@ -81,7 +84,7 @@ class ExtendedAeServerCompatTest {
                 Map.of("auto_export", "yes"),
                 List.of("ae2:speed_card", "", "", ""),
                 readings);
-        JsonObject json = ExtendedAeDeviceQuery.toJson(snapshot);
+        JsonObject json = DeviceReply.toJson(snapshot);
         assertTrue(json.get("found").getAsBoolean());
         assertEquals("crystal_assembler", json.get("kind").getAsString());
         assertEquals("extendedae:crystal_assembler", json.get("block_id").getAsString());

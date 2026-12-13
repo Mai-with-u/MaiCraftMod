@@ -63,8 +63,8 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
+import org.maiwithu.maicraft.server.compat.DeviceReply;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
-import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2NetworkServerExtras;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2ServerCompat;
 
@@ -235,7 +235,7 @@ class Ae2FullWiringTest {
         Ae2ServerCompat serverCompat = new Ae2ServerCompat(
                 (level, at) -> Optional.empty(),
                 Ae2NetworkServerExtras.NONE,
-                Ae2DeviceServerReads.Reader.NONE);
+                DeviceReply.Reader.NONE);
         new ServerCompatRegistry(serverOps).add(serverCompat);
         assertTrue(serverOps.registered(Ae2ServerCompat.OPERATION));
         assertTrue(serverOps.registered(Ae2ServerCompat.DEVICE_OPERATION));
@@ -342,7 +342,7 @@ class Ae2FullWiringTest {
 
     @Test
     void 服务端设备读数未找到返回标准JSON() {
-        JsonObject none = Ae2DeviceServerReads.notFound();
+        JsonObject none = DeviceReply.notFound();
         assertFalse(none.get("found").getAsBoolean());
     }
 }

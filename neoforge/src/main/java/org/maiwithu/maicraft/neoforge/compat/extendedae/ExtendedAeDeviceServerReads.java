@@ -43,18 +43,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeDeviceQuery;
+import org.maiwithu.maicraft.server.compat.DeviceReply;
 import org.maiwithu.maicraft.compat.extendedae.ExtendedAeReplyFields;
-import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeDeviceQuery.DeviceSnapshot;
+import org.maiwithu.maicraft.server.compat.DeviceReply.DeviceSnapshot;
 
 /**
  * ExtendedAE 服务端权威设备读数（{@code extendedae.device}）的 NeoForge 零反射实现：
  * 按目标格实际方块实体类型读取储罐、进度、输出面、4 页压印进度、36 槽样板与接口明细、
  * 8 线程组装进度、无线连接对端与能耗以及组装矩阵多方块统计。只读，不修改世界状态。
  */
-public final class ExtendedAeDeviceServerReads implements ExtendedAeDeviceQuery.Reader {
+public final class ExtendedAeDeviceServerReads implements DeviceReply.Reader {
 
-    @Override public Optional<DeviceSnapshot> read(ServerLevel level, BlockPos at) {
+    // ExtendedAE 的设备都是整格方块：问答骨架不解析面名，side 恒为 null，照整格读。
+    @Override public Optional<DeviceSnapshot> read(ServerLevel level, BlockPos at, Direction side) {
         BlockEntity entity = level.getBlockEntity(at);
         if (entity == null) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(entity.getBlockState().getBlock()).toString();

@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.compat.ae2.Ae2SemanticsLayout;
  * 空间塔、空间传输站与空间锚一次性接入 {@link Ae2Compat}、设备目录与语义界面证明。
  *
  * <p>服务端侧的 {@code ae2.device} 注册与 {@code ae2.network} 扩展写出因归属服务端层，
- * 分别由 {@code server.compat.ae2.Ae2DeviceServerReads#register} 与
+ * 分别由 {@code server.compat.DeviceReply#register} 与
  * {@code server.compat.ae2.Ae2NetworkServerExtras#appendTo} 提供，不跨层引入此处。
  */
 public final class Ae2Advanced {

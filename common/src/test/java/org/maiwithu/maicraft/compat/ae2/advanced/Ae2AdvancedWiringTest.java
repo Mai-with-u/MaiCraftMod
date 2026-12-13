@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.compat.ae2.Ae2MachineCatalog;
 import org.maiwithu.maicraft.compat.ae2.Ae2MenuSlots;
 import org.maiwithu.maicraft.compat.ae2.Ae2SemanticsLayout;
-import org.maiwithu.maicraft.server.compat.ae2.Ae2DeviceServerReads;
+import org.maiwithu.maicraft.server.compat.ae2.Ae2ServerCompat;
 
 /** AE2 高级机制汇编入口测试：核对设备目录增补、语义菜单白名单、排除空间锚与服务端操作名一致性。 */
 class Ae2AdvancedWiringTest {
@@ -95,7 +95,7 @@ class Ae2AdvancedWiringTest {
 
     @Test
     void 客户端与服务端ae2点device只读操作名及版本号完全一致() {
-        assertEquals(Ae2DeviceServerReads.OPERATION, Ae2Advanced.DEVICE_OPERATION);
-        assertEquals(Ae2DeviceServerReads.VERSION, Ae2Advanced.DEVICE_OPERATION_VERSION);
+        assertEquals(Ae2ServerCompat.DEVICE_OPERATION, Ae2Advanced.DEVICE_OPERATION);
+        assertEquals(Ae2ServerCompat.DEVICE_OPERATION_VERSION, Ae2Advanced.DEVICE_OPERATION_VERSION);
     }
 }

@@ -21,22 +21,24 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.entities.ReactionChamberEntity;
 
 import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeReads;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeReplyFields;
-import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads;
-import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerReads.DeviceSnapshot;
+import org.maiwithu.maicraft.server.compat.DeviceReply;
+import org.maiwithu.maicraft.server.compat.DeviceReply.DeviceSnapshot;
 
 /**
  * 高级 AE 服务端只读操作（advanced_ae.device）的 NeoForge 读写实现：
  * 零反射直接读取 ReactionChamberEntity 的双流体槽（槽 1 输入、槽 0 输出）、
  * 输入输出物品槽快照、加工进度、缓冲电量、自动输出开关、允许输出面、升级卡与缺电/输出告警。
  */
-public final class AdvancedAeDeviceServerReads implements AdvancedAeServerReads.Reader {
+public final class AdvancedAeDeviceServerReads implements DeviceReply.Reader {
 
-    @Override public Optional<DeviceSnapshot> read(ServerLevel level, BlockPos at) {
+    // 反应仓是整格方块：问答骨架不解析面名，side 恒为 null，照整格读。
+    @Override public Optional<DeviceSnapshot> read(ServerLevel level, BlockPos at, Direction side) {
         BlockEntity entity = level.getBlockEntity(at);
         if (!(entity instanceof ReactionChamberEntity chamber)) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(chamber.getBlockState().getBlock()).toString();

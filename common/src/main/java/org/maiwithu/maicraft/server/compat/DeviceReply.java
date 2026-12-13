@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.server.compat.ae2;
+package org.maiwithu.maicraft.server.compat;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,60 +18,51 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 import org.maiwithu.maicraft.network.ServerOperationException;
-import org.maiwithu.maicraft.server.compat.AskedCell;
-import org.maiwithu.maicraft.server.compat.ServerCompatModule;
-import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
 
 /**
- * AE2 服务端设备级只读操作 {@code ae2.device}（版本 1）：
- * 按格坐标及可选面名 {@code side} 回答客户端方块实体流不同步的权威字段——
- * 线缆部件（升级卡、配置项、过滤/备料槽、优先级、发信阈值与触发态、P2P 出入端与频率、破坏面板附魔）、
- * 无线访问点（增幅卡数量、最大范围与耗电）、振动室/物质聚合器/压印器/分子组装室/元件工作台/ME IO 传输站
- * （非同步配置、升级卡、内部进度与缓冲电量）、量子环与链接仓（奇点频率与对端跨维连通）、
- * 空间塔/空间传输站/空间锚（区域尺寸、塔块数、效率、切换能耗、已加载区块与多维统计）。
- *
- * <p>请求 JSON 约定：{@code { "x": int, "y": int, "z": int, "side": "north|south|east|west|up|down"(可选) }}。
- * 响应 JSON 约定：{@code { "found": boolean, "kind": string, "block_id": string, "side": string,
- * "part_id": string, "settings": { key: value }, "upgrades": [ itemId... ], "readings": { ... } }}。
- * 严格经过 {@link AskedCell#nearPlayer} 限制在角色所在维度、已加载且距离不超过 128 格范围内。
+ * 按格回答一台设备权威读数的只读操作骨架：先核问话的格在角色同维已加载且不超过 128 格，
+ * 要面名的先解析面名，再经模组给的读取实现读出一份 {@link DeviceSnapshot}，答成
+ * {@code found/kind/block_id/side/part_id/settings/upgrades/readings} 形状的 JSON；
+ * 不是设备或读取实现交不出就答 {@code found=false}。回答 JSON 的写法全仓只有这一份，
+ * ae2、extendedae、advanced_ae 三个设备读数操作共用：各模组登记自己的操作名、版本、
+ * 读取实现与要不要面名，只有这格设备特有的读数由读取实现给出。
  */
-public final class Ae2DeviceServerReads {
-
-    /** 只读操作名：与客户端按格查询设备权威读数的请求名一致。 */
-    public static final String OPERATION = "ae2.device";
-    /** 当前只读操作版本号。 */
-    public static final int VERSION = 1;
+public final class DeviceReply {
 
     private final ServerCompatModule module;
+    private final String readDescription;
+    private final boolean asksSide;
     private final Reader reader;
 
     /**
-     * 服务端读取单格 AE2 设备或线缆部件权威状态的接口；直接调 AE2 公开接口的实现在 NeoForge 模块。
+     * 服务端读取单格设备（或线缆部件某一面）权威状态的接口；直接调模组公开接口的实现
+     * 在 NeoForge 模块。不要面名的模组，side 恒为 null，实现照整格设备读。
      */
     public interface Reader {
 
-        /** 没接读写实现时的空实现：任何格子都返回空。 */
+        /** 没接读取实现时的空实现：任何格子都返回空。 */
         Reader NONE = (level, at, side) -> Optional.empty();
 
         /**
-         * 读取指定已加载格的 AE2 设备或某面部件的权威快照；非 AE2 设备或指定面无部件时返回空。
+         * 读取指定已加载格的设备或某面部件的权威快照；非本模组设备或指定面无部件时返回空。
          *
          * @param level 服务端世界
          * @param at    目标坐标
-         * @param side  可选面方向；非空时优先读线缆宿主该面上的部件
+         * @param side  可选面方向；只给登记了要面名的模组，非空时优先读线缆宿主该面上的部件
          */
         Optional<DeviceSnapshot> read(ServerLevel level, BlockPos at, Direction side);
     }
 
     /**
-     * 一台 AE2 设备或一面线缆部件的权威只读快照。
+     * 一台设备或一面线缆部件的权威只读快照。不要面名的模组用五个参数的构造，side 与 partId 记空串，
+     * 回答里也不写这两键。
      *
-     * @param kind     设备分类标识（如 cable_part、wireless_access_point、quantum_link、spatial_anchor）
+     * @param kind     设备分类标识（如 cable_part、crystal_assembler、reaction_chamber）
      * @param blockId  方块注册 ID
      * @param side     查询的是线缆某面部件时为小写面名，否则为空串
      * @param partId   线缆部件注册 ID，否则为空串
      * @param settings 由配置项导出的权威设置键值
-     * @param upgrades 已安装的升级卡物品注册 ID 列表
+     * @param upgrades 已安装的升级卡物品注册 ID 列表（空槽为空串）
      * @param readings 该设备或部件特有的权威标量、列表或嵌套映射字段
      */
     public record DeviceSnapshot(String kind, String blockId, String side, String partId,
@@ -86,60 +77,52 @@ public final class Ae2DeviceServerReads {
             upgrades = List.copyOf(Objects.requireNonNull(upgrades, "upgrades"));
             readings = Map.copyOf(new LinkedHashMap<>(Objects.requireNonNull(readings, "readings")));
         }
+
+        /** 不要面名的整格设备用这个构造：回答里不带 side 与 part_id。 */
+        public DeviceSnapshot(String kind, String blockId, Map<String, String> settings,
+                              List<String> upgrades, Map<String, Object> readings) {
+            this(kind, blockId, "", "", settings, upgrades, readings);
+        }
     }
 
-    public Ae2DeviceServerReads(ServerCompatModule module, Reader reader) {
+    public DeviceReply(ServerCompatModule module, String readDescription, boolean asksSide, Reader reader) {
         this.module = Objects.requireNonNull(module, "module");
+        this.readDescription = Objects.requireNonNull(readDescription, "readDescription");
+        this.asksSide = asksSide;
         this.reader = Objects.requireNonNull(reader, "reader");
     }
 
-    /** 向服务端联动登记表注册 ae2.device 只读操作（供服务端入口汇总接线调用）。 */
-    public static void register(ServerCompatModule module, ServerCompatRegistry registry, Reader reader) {
+    /**
+     * 向服务端联动登记表注册一个设备读数只读操作：操作名、版本、要不要面名、读动作的名字
+     * 与读取实现一次给全，之后客户端问这个操作名就走同一份问答骨架。
+     */
+    public static void register(ServerCompatModule module, ServerCompatRegistry registry, String operation,
+            int version, boolean asksSide, String readDescription, Reader reader) {
         Objects.requireNonNull(registry, "registry");
-        Ae2DeviceServerReads handler = new Ae2DeviceServerReads(module, reader);
-        registry.readOperation(module, OPERATION, VERSION, handler::answer);
+        DeviceReply reply = new DeviceReply(module, readDescription, asksSide, reader);
+        registry.readOperation(module, operation, version, reply::answer);
     }
 
     /**
-     * 回答一次 ae2.device 查询：先校验坐标在角色同维已加载 128 格内，再解析可选面名并读取设备快照。
+     * 回答一次设备读数查询：先核坐标在角色同维已加载 128 格内，登记了要面名的解析可选面名，
+     * 再经模组的读取实现读快照；读取实现交不出按未找到回答。
      */
     public JsonObject answer(ServerPlayer player, JsonObject request) {
         AskedCell cell = AskedCell.nearPlayer(player, request);
-        Direction side = parseSide(request);
-        Optional<DeviceSnapshot> snapshot = module.call("读 AE2 设备权威状态",
+        Direction side = asksSide ? parseSide(request) : null;
+        Optional<DeviceSnapshot> snapshot = module.call(readDescription,
                 () -> reader.read(cell.level(), cell.at(), side));
-        return snapshot.map(Ae2DeviceServerReads::toJson).orElseGet(Ae2DeviceServerReads::notFound);
+        return snapshot.map(DeviceReply::toJson).orElseGet(DeviceReply::notFound);
     }
 
-    /** 构造“该格不是 AE2 设备或该面无部件”的标准回答。 */
+    /** 构造"该格不是本模组的设备"的标准回答。 */
     public static JsonObject notFound() {
         JsonObject out = new JsonObject();
         out.addProperty("found", false);
         return out;
     }
 
-    /**
-     * 离线复用与 {@link AskedCell#nearPlayer} 相同的 128 格同维已加载约束（用于单元测试覆盖边界语义）。
-     */
-    static BlockPos validateNearCell(BlockPos playerAt, boolean sameDimension, boolean loaded, JsonObject request) {
-        BlockPos at = new BlockPos(readInt(request, "x"), readInt(request, "y"), readInt(request, "z"));
-        if (!sameDimension || !loaded) {
-            throw ServerOperationException.notApplied("not_loaded", "那一格没加载或不在角色当前维度");
-        }
-        if (playerAt.distSqr(at) > (double) AskedCell.MAX_DISTANCE * AskedCell.MAX_DISTANCE) {
-            throw ServerOperationException.notApplied("too_far", "那一格离角色太远，只答附近的设备");
-        }
-        return at;
-    }
-
-    private static int readInt(JsonObject request, String key) {
-        if (!request.has(key) || !request.get(key).isJsonPrimitive()) {
-            throw ServerOperationException.notApplied("bad_request", "请求缺坐标 " + key);
-        }
-        return request.get(key).getAsInt();
-    }
-
-    /** 把设备快照序列化为稳定 JSON：顶层保留统一元信息，特有字段写入 readings。 */
+    /** 把设备快照写成回答 JSON：统一元信息在顶层，设备特有的读数写进 readings。 */
     public static JsonObject toJson(DeviceSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         JsonObject out = new JsonObject();
@@ -167,7 +150,7 @@ public final class Ae2DeviceServerReads {
     }
 
     /** 从请求体解析可选面方向；缺省返回 null，给了非法方向按 bad_request 拒绝。 */
-    static Direction parseSide(JsonObject request) {
+    public static Direction parseSide(JsonObject request) {
         if (!request.has("side") || request.get("side").isJsonNull()) return null;
         if (!request.get("side").isJsonPrimitive()) {
             throw ServerOperationException.notApplied("bad_request", "side 必须是方向字符串");
@@ -181,6 +164,30 @@ public final class Ae2DeviceServerReads {
         return side;
     }
 
+    /**
+     * 离线复用与 {@link AskedCell#nearPlayer} 相同的同维已加载 128 格约束：坐标齐不齐、
+     * 那一格加载了没有、离角色多远都按同一套规矩核，测试拿它覆盖边界。
+     */
+    public static BlockPos validateNearCell(BlockPos playerAt, boolean sameDimension, boolean loaded,
+            JsonObject request) {
+        BlockPos at = new BlockPos(readInt(request, "x"), readInt(request, "y"), readInt(request, "z"));
+        if (!sameDimension || !loaded) {
+            throw ServerOperationException.notApplied("not_loaded", "那一格没加载或不在角色当前维度");
+        }
+        if (playerAt.distSqr(at) > (double) AskedCell.MAX_DISTANCE * AskedCell.MAX_DISTANCE) {
+            throw ServerOperationException.notApplied("too_far", "那一格离角色太远，只答附近的设备");
+        }
+        return at;
+    }
+
+    private static int readInt(JsonObject request, String key) {
+        if (request == null || !request.has(key) || !request.get(key).isJsonPrimitive()) {
+            throw ServerOperationException.notApplied("bad_request", "请求缺坐标 " + key);
+        }
+        return request.get(key).getAsInt();
+    }
+
+    // readings 里的值按它实际是什么写：布尔、数、字符串照写，列表与嵌套映射递归，别的不认识的翻成字符串如实带上。
     private static JsonElement toElement(Object value) {
         if (value instanceof Boolean flag) return new JsonPrimitive(flag);
         if (value instanceof Number number) return new JsonPrimitive(number);

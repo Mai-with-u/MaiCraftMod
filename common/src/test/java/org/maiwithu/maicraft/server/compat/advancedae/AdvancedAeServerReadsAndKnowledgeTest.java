@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeKnowledge;
 import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
+import org.maiwithu.maicraft.server.compat.DeviceReply;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
 
 /**
@@ -31,11 +32,11 @@ class AdvancedAeServerReadsAndKnowledgeTest {
     void 服务端入口注册版本号为一的只读设备操作() {
         ServerOperationRegistry operations = new ServerOperationRegistry();
         ServerCompatRegistry registry = new ServerCompatRegistry(operations);
-        registry.add(new AdvancedAeServerCompat(AdvancedAeServerReads.Reader.NONE));
+        registry.add(new AdvancedAeServerCompat(DeviceReply.Reader.NONE));
 
         assertTrue(operations.registered("advanced_ae.device"));
         assertEquals(1, registry.modules().size());
-        assertEquals(1, AdvancedAeServerReads.VERSION);
+        assertEquals(1, AdvancedAeServerCompat.VERSION);
     }
 
     @Test
@@ -44,21 +45,21 @@ class AdvancedAeServerReadsAndKnowledgeTest {
         // 刚好 128 格边界放行。
         JsonObject atEdge = coords(138, 64, 10);
         assertEquals(new BlockPos(138, 64, 10),
-                AdvancedAeServerReads.validateNearCell(playerAt, true, true, atEdge));
+                DeviceReply.validateNearCell(playerAt, true, true, atEdge));
 
         // 129 格超距拒绝。
         ServerOperationException tooFar = assertThrows(ServerOperationException.class,
-                () -> AdvancedAeServerReads.validateNearCell(playerAt, true, true, coords(139, 64, 10)));
+                () -> DeviceReply.validateNearCell(playerAt, true, true, coords(139, 64, 10)));
         assertEquals("too_far", tooFar.code());
 
         // 未加载区块拒绝。
         ServerOperationException unloaded = assertThrows(ServerOperationException.class,
-                () -> AdvancedAeServerReads.validateNearCell(playerAt, true, false, coords(12, 64, 10)));
+                () -> DeviceReply.validateNearCell(playerAt, true, false, coords(12, 64, 10)));
         assertEquals("not_loaded", unloaded.code());
 
         // 跨维拒绝。
         ServerOperationException otherDim = assertThrows(ServerOperationException.class,
-                () -> AdvancedAeServerReads.validateNearCell(playerAt, false, true, coords(12, 64, 10)));
+                () -> DeviceReply.validateNearCell(playerAt, false, true, coords(12, 64, 10)));
         assertEquals("not_loaded", otherDim.code());
 
         // 缺少坐标字段拒绝。
@@ -66,7 +67,7 @@ class AdvancedAeServerReadsAndKnowledgeTest {
         missingZ.addProperty("x", 10);
         missingZ.addProperty("y", 64);
         ServerOperationException badReq = assertThrows(ServerOperationException.class,
-                () -> AdvancedAeServerReads.validateNearCell(playerAt, true, true, missingZ));
+                () -> DeviceReply.validateNearCell(playerAt, true, true, missingZ));
         assertEquals("bad_request", badReq.code());
     }
 
@@ -92,14 +93,14 @@ class AdvancedAeServerReadsAndKnowledgeTest {
         readings.put("input_items", List.of("ae2:charged_certus_quartz_crystal x32", "minecraft:redstone x32"));
         readings.put("output_items", List.of("ae2:fluix_crystal x64"));
 
-        AdvancedAeServerReads.DeviceSnapshot snapshot = new AdvancedAeServerReads.DeviceSnapshot(
+        DeviceReply.DeviceSnapshot snapshot = new DeviceReply.DeviceSnapshot(
                 "reaction_chamber",
                 "advanced_ae:reaction_chamber",
                 Map.of("auto_export", "yes"),
                 List.of("ae2:speed_card", "ae2:speed_card", "", ""),
                 readings);
 
-        JsonObject json = AdvancedAeServerReads.toJson(snapshot);
+        JsonObject json = DeviceReply.toJson(snapshot);
         assertTrue(json.get("found").getAsBoolean());
         assertEquals("reaction_chamber", json.get("kind").getAsString());
         assertEquals("advanced_ae:reaction_chamber", json.get("block_id").getAsString());
@@ -115,7 +116,7 @@ class AdvancedAeServerReadsAndKnowledgeTest {
         JsonArray sides = r.getAsJsonArray("output_sides");
         assertEquals(2, sides.size());
         assertEquals("top", sides.get(0).getAsString());
-        assertFalse(AdvancedAeServerReads.notFound().get("found").getAsBoolean());
+        assertFalse(DeviceReply.notFound().get("found").getAsBoolean());
     }
 
     @Test
