@@ -39,6 +39,7 @@ import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.interaction.DefaultInteractionSender;
+import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.interaction.ScriptedInteractionSender;
@@ -424,6 +425,25 @@ class AimAndInteractTest {
         runUntilSubmitted(new AimAndInteract(InteractionTarget.BlockTarget.facing(TARGET, Direction.UP),
                 c -> InteractionConfirmation.Outcome.PENDING, player -> scene), context);
         assertEquals(1, sender.submissions.size());
+    }
+
+    @Test
+    void machineClickKeepsTheSideUsedForApproachEvenAtAnEdge() {
+        // 从东边看底边和西侧的薄框，命中点可以落在框内，游戏实际修改的面仍必须是点名的面。
+        for (Direction side : new Direction[]{Direction.DOWN, Direction.WEST}) {
+            ScriptedInteractionSender sender = new ScriptedInteractionSender();
+            InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
+            InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
+            Vec3 edge = Vec3.atLowerCornerOf(TARGET).add(side == Direction.DOWN
+                    ? new Vec3(1, 0.01, 0.5) : new Vec3(0.01, 0.5, 0.5));
+            scene.ray = new BlockHitResult(edge, Direction.EAST, TARGET, false);
+            ApproachTarget target = ApproachTarget.ofBlockFace(TARGET, side);
+            assertTrue(target.bounds().inflate(0.001).contains(edge));
+            runUntilSubmitted(new Interactions(null).useBlockTarget(target,
+                    c -> InteractionConfirmation.Outcome.PENDING, player -> scene), context);
+            assertEquals(1, sender.submissions.size());
+            assertEquals(side, sender.submissions.getFirst().hit().getDirection());
+        }
     }
 
     @Test

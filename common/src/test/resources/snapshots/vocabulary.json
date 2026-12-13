@@ -201,7 +201,8 @@
     "session_handover",
     "world_memory_changed",
     "player_joined",
-    "player_left"
+    "player_left",
+    "step_started"
   ],
   "chat_kinds": [
     "player",

@@ -31,8 +31,7 @@ public final class HandThenClick implements Action {
 
     private final PlayerServices services;
     private final String what;
-    private final BlockPos cell;
-    private final AABB face;
+    private final ApproachTarget target;
     private final Permissions permissions;
     private final Supplier<Optional<Action>> hand;
     private final Supplier<InteractionConfirmation> confirmation;
@@ -50,10 +49,15 @@ public final class HandThenClick implements Action {
      */
     public HandThenClick(PlayerServices services, String what, BlockPos cell, AABB face, Permissions permissions,
             Supplier<Optional<Action>> hand, Supplier<InteractionConfirmation> confirmation) {
+        this(services, what, ApproachTarget.ofBlockPart(cell.immutable(), face), permissions, hand, confirmation);
+    }
+
+    /** 站位和右键共用同一目标。机器按点击方向切换设置，光标落在棱边也不能改到相邻面。 */
+    public HandThenClick(PlayerServices services, String what, ApproachTarget target, Permissions permissions,
+            Supplier<Optional<Action>> hand, Supplier<InteractionConfirmation> confirmation) {
         this.services = Objects.requireNonNull(services, "services");
         this.what = Objects.requireNonNull(what, "what");
-        this.cell = Objects.requireNonNull(cell, "cell").immutable();
-        this.face = Objects.requireNonNull(face, "face");
+        this.target = Objects.requireNonNull(target, "target");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.hand = Objects.requireNonNull(hand, "hand");
         this.confirmation = Objects.requireNonNull(confirmation, "confirmation");
@@ -96,9 +100,9 @@ public final class HandThenClick implements Action {
                 yield next();
             }
             case APPROACH -> blockedStand == null
-                    ? services.approach().toward(ApproachTarget.ofBlockPart(cell, face), permissions)
-                    : services.approach().toward(ApproachTarget.ofBlockPart(cell, face), permissions, blockedStand::equals);
-            case CLICK -> services.interactions().useBlockPart(cell, face, confirmation.get());
+                    ? services.approach().toward(target, permissions)
+                    : services.approach().toward(target, permissions, blockedStand::equals);
+            case CLICK -> services.interactions().useBlockTarget(target, confirmation.get(), FirstPersonScene::of);
         };
     }
 

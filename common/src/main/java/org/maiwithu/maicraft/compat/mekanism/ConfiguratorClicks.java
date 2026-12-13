@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
-import org.maiwithu.maicraft.behavior.approach.PlacementSpots;
+import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.interaction.HandThenClick;
 import org.maiwithu.maicraft.behavior.interaction.StepsInOrder;
@@ -61,8 +61,8 @@ final class ConfiguratorClicks {
     // 潜行右键那一面：那一面这种介质的模式和点之前不一样了才算点上。
     private Action click(BlockPos at, SideSettings.Key key, Permissions permissions) {
         String before = current(at, key).orElse("");
-        return services.sneak().sneaking(new HandThenClick(services, "配置器点 " + key.side().getName() + " 面", at,
-                PlacementSpots.faceBox(at, key.side()), permissions, Optional::empty,
+        return services.sneak().sneaking(new HandThenClick(services, "配置器点 " + key.side().getName() + " 面",
+                ApproachTarget.ofBlockFace(at, key.side()), permissions, Optional::empty,
                 () -> context -> current(at, key).map(now -> !now.equals(before)).orElse(false)
                         ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
     }

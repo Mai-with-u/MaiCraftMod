@@ -91,6 +91,10 @@ class CompatAction implements Action {
             this.report = report;
         }
 
+        @Override public List<Change> recovered() {
+            return report.recovered();
+        }
+
         @Override public int delivered() {
             return report.delivered();
         }

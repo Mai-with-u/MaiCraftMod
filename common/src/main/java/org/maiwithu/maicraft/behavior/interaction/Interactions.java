@@ -9,6 +9,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 
+import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.UseKeyPress;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -59,6 +60,13 @@ public final class Interactions {
     public AimAndInteract useBlockPart(BlockPos target, AABB part, InteractionConfirmation confirmation) {
         return new AimAndInteract(new InteractionTarget.BlockTarget(target, part), confirmation,
                 FirstPersonScene::of);
+    }
+
+    /** 站位选定后保留面向约束。只有按部件点选的交互才以部件框为准。 */
+    AimAndInteract useBlockTarget(ApproachTarget target, InteractionConfirmation confirmation,
+                                   Function<PlayerContext, FirstPersonScene> scenes) {
+        if (target.face() != null) return useBlockFace(target.block(), target.face(), confirmation, scenes);
+        return new AimAndInteract(new InteractionTarget.BlockTarget(target.block(), target.bounds()), confirmation, scenes);
     }
 
     /**
