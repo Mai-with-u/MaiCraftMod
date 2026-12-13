@@ -283,8 +283,11 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         return List.of();
     }
 
+    // 机器槽里的东西要点名取出来（燃料格里的空桶、输出格压着的旧货）：点开机器的界面拿进背包，
+    // 管道与分拣器没有能存取的物品格给空。取法必须左键拿起、放进背包——收东西的格上整堆快速移动会把东西塞回机器。
     @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
-        return Optional.empty();
+        if (kind.role() == MachineRole.CABLE || kind.role() == MachineRole.LOGISTICS) return Optional.empty();
+        return Optional.of(new MekanismMachineTake(services, kind.name(), at, itemId, count, permissions));
     }
 
     private Player player() {

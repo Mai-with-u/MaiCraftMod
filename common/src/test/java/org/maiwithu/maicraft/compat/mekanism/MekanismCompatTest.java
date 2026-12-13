@@ -218,6 +218,25 @@ class MekanismCompatTest {
     }
 
     @Test
+    void 点名取东西_管道与分拣器给空_机器给点开界面取的动作() {
+        StubReads reads = new StubReads();
+        MekanismCompat compat = new MekanismCompat(reads);
+        for (String id : List.of("mekanism:basic_universal_cable", "mekanism:basic_logistical_transporter",
+                "mekanism:logistical_sorter")) {
+            MekanismMachineCatalog.Kind kind = MekanismMachineCatalog.kinds().stream()
+                    .filter(candidate -> candidate.id().equals(id)).findFirst().orElseThrow();
+            MekanismMachineType noSlots = new MekanismMachineType(kind, compat, offline(), kind.blocks());
+            assertTrue(noSlots.take(BlockPos.ZERO, "minecraft:bucket", 1, Permissions.DEFAULT).isEmpty(),
+                    id + " 没有能存取的物品格，取不了东西");
+        }
+        MekanismMachineCatalog.Kind generator = MekanismMachineCatalog.kinds().stream()
+                .filter(candidate -> candidate.id().equals("mekanismgenerators:heat_generator")).findFirst().orElseThrow();
+        MekanismMachineType heatGenerator = new MekanismMachineType(generator, compat, offline(), generator.blocks());
+        assertTrue(heatGenerator.take(BlockPos.ZERO, "minecraft:bucket", 1, Permissions.DEFAULT).isPresent(),
+                "发电机有燃料格，点名取东西给得出取的动作");
+    }
+
+    @Test
     void 发电机分烧燃料与不吃料_出电面往外送_燃料面往里收() {
         Map<String, FuelUse.Kind> fuels = new HashMap<>();
         for (MekanismMachineCatalog.Kind kind : MekanismMachineCatalog.kinds()) {

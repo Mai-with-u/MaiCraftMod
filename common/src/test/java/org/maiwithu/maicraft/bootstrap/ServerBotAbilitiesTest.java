@@ -130,6 +130,7 @@ class ServerBotAbilitiesTest {
             "maicraft:machine_review",
             "maicraft:machine_configure",
             "maicraft:machine_run",
+            "maicraft:machine_take",
             "maicraft:machine_build",
             "maicraft:machine_connect",
             "maicraft:light",

@@ -188,6 +188,18 @@
         "mode": "controls_player"
       },
       {
+        "ability": "maicraft:machine_take",
+        "summary": "从一台机器的界面格子里取东西：燃料格、输入格、输出格里的几件拿回背包",
+        "parameters": "item: string, count: integer (1..64) = 1",
+        "targets": [
+          "here",
+          "landmark",
+          "position",
+          "seen"
+        ],
+        "mode": "controls_player"
+      },
+      {
         "ability": "maicraft:machine_build",
         "summary": "按机器蓝图在 target 处建一台机器：逐格施工、装安装段与部件、改装后设置，显式起名或指向记住的地标时才建成入档；target 指已有档案就是修改，operation=remove 拆档案里的整台",
         "parameters": "blueprint?: object, design_id?: string, name?: string, operation: string = build",
@@ -1282,6 +1294,37 @@
       "required_mods": [],
       "knowledge": [],
       "doc_resource": "assets/maicraft/abilities/machine_run.md"
+    },
+    {
+      "ability": "maicraft:machine_take",
+      "summary": "从一台机器的界面格子里取东西：燃料格、输入格、输出格里的几件拿回背包",
+      "parameters": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "doc": "要拿出什么（具体物品 ID）"
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "required": false,
+          "doc": "要拿几件；机器里现成的不够时拿光现有的并写明",
+          "default": 1,
+          "min": 1,
+          "max": 64
+        }
+      ],
+      "targets": [
+        "here",
+        "landmark",
+        "position",
+        "seen"
+      ],
+      "mode": "controls_player",
+      "required_mods": [],
+      "knowledge": [],
+      "doc_resource": "assets/maicraft/abilities/machine_take.md"
     },
     {
       "ability": "maicraft:machine_build",

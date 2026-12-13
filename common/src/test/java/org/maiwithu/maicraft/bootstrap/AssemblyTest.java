@@ -62,7 +62,7 @@ class AssemblyTest {
         // 存东西与记地点能力接上了：找容器、界面读数、整堆搬运与挖盖子都有实现方；记地点只改记忆。
         // 画图与施工也接上了：图纸存在按实例的设计库里，施工把蓝图落到锚点交给施工任务。
         // 任务书也接上了：离线清单当作 FTB 任务装着，操作来自登记表（空登记表时它如实说用不了）。
-        // 机器的六个能力也接上了：机器类型与网络读取器由登记表按装了的模组建，离线一份没有也照常登记，
+        // 机器的七个能力也接上了：机器类型与网络读取器由登记表按装了的模组建，离线一份没有也照常登记，
         // 施工与接网络只认这两样接口，放方块不需要认识机器。
         // 钓鱼与附魔也接上了：钓位几何、咬钩收竿、装料与报价都组合玩家行为层已有的模型。
         // 组装载具也接上了：物理组装器的办法由登记表按装了的 Simulated 建，离线一份没有也照常登记（如实说用不了）。
@@ -75,7 +75,7 @@ class AssemblyTest {
         // 搜刮也接上了：挑箱子的价值分级与稀有度判断离线照常登记，开箱交给共用的点开容器那套。
         // 填坑也接上了：扫描复用场景那份营地地面坑读取接口，回填只取扣除预留后的现成多余废料。
         assertEquals(Set.of("use", "eat", "equip", "drop", "suicide", "obtain", "gather", "deposit", "sleep", "design", "build",
-                "machine_inspect", "machine_review", "machine_configure", "machine_run",
+                "machine_inspect", "machine_review", "machine_configure", "machine_run", "machine_take",
                 "machine_build", "machine_connect", "light",
                 "fight", "follow", "timer", "travel", "find", "explore", "chat", "maid_configure", "gomoku_play", "reserve",
                 "remember", "sequence", "quest", "photograph", "vehicle_assemble",
