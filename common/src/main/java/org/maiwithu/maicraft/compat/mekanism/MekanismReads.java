@@ -71,6 +71,22 @@ public interface MekanismReads {
     }
 
     /**
+     * 此刻打开着的界面是 at 这台机器的界面时，机器那一侧的格按角色分组读出的内容：
+     * input 输入格、output 输出格、power 电池格、extra 附加格（发电机的燃料格是这一类）。
+     * 界面上有这一类格就有一组，组里全空着列表为空——这说明这组格确实是空的，和"读不到"是两回事；
+     * 没打开界面或不是这台机器的界面给空。只读界面此刻同步到的样子，界面关上后不再刷新。
+     */
+    Optional<Map<String, List<SlotContent>>> openMachineSlotContents(Player player, BlockPos at);
+
+    /** 机器界面里的一叠东西：物品的注册 ID 与件数。 */
+    record SlotContent(String itemId, int count) {
+
+        public SlotContent {
+            Objects.requireNonNull(itemId, "itemId");
+        }
+    }
+
+    /**
      * 哪些物品能在机器的附加格里换成这种化学品、一件换多少：通用机械的化学品转化配方（煤换碳、红石换红石灌注物），
      * 读的是配方表。没有能换它的物品给空表。
      */

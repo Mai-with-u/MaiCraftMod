@@ -29,6 +29,8 @@ public final class MekanismCompat extends CompatModule {
     public static final String MOD_ID = MekanismMachineCatalog.MOD_ID;
     /** 问管网存量的服务端只读操作：服务器装了 MaiCraft 的通用机械读数才答。 */
     public static final String NETWORK_OPERATION = "mekanism.network";
+    /** 问一格机器运行读数（在不在干活、进度、电量、格内容）的服务端只读操作：服务器装了 MaiCraft 的通用机械读数才答。 */
+    public static final String MACHINE_OPERATION = "mekanism.machine";
 
     /** 别的能配侧面的 Mekanism 机器：看得出侧面配置、能改，说不出它是什么机器。 */
     static final MekanismMachineCatalog.Kind OTHER = new MekanismMachineCatalog.Kind(MOD_ID + ":other_machine",
@@ -51,6 +53,7 @@ public final class MekanismCompat extends CompatModule {
             registry.networkReader(this, services -> new PipeNetworkReader(medium, this, services));
         }
         registry.serverRead(this, NETWORK_OPERATION, 1);
+        registry.serverRead(this, MACHINE_OPERATION, 1);
         registry.knowledgeSource(this, new MekanismMachineKnowledge());
         // 机器的界面：认出哪几格是真的机器格，投料、开界面看、存取都认得它。
         registry.menuLayout(this, new MekanismMachineLayout(this));
@@ -99,6 +102,11 @@ public final class MekanismCompat extends CompatModule {
     /** 指定角色打开着的机器界面里储罐装着的化学品；见 {@link MekanismReads#openMachineChemicals(Player, BlockPos)}。 */
     public Optional<Map<String, Long>> openMachineChemicals(Player player, BlockPos at) {
         return call("读机器储罐里的化学品", () -> reads.openMachineChemicals(player, at));
+    }
+
+    /** 指定角色打开着的机器界面里各格的内容；见 {@link MekanismReads#openMachineSlotContents}。 */
+    public Optional<Map<String, List<MekanismReads.SlotContent>>> openMachineSlotContents(Player player, BlockPos at) {
+        return call("读机器界面的格内容", () -> reads.openMachineSlotContents(player, at));
     }
 
     /** 能换成这种化学品的物品；见 {@link MekanismReads#conversionsTo}。 */

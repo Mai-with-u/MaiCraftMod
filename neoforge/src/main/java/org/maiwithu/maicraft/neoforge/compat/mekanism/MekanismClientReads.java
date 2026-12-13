@@ -235,6 +235,34 @@ public final class MekanismClientReads implements MekanismReads {
         return Optional.of(held);
     }
 
+    @Override public Optional<Map<String, List<SlotContent>>> openMachineSlotContents(Player player, BlockPos at) {
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> container)) {
+            return Optional.empty();
+        }
+        TileEntityMekanism tile = container.getTileEntity();
+        if (tile == null || !tile.getBlockPos().equals(at)) return Optional.empty();
+        Map<String, List<SlotContent>> groups = new LinkedHashMap<>();
+        for (int index = 0; index < container.slots.size(); index++) {
+            if (!(container.slots.get(index) instanceof InventoryContainerSlot slot) || slot instanceof IVirtualSlot
+                    || slot.getSlotType() == ContainerSlotType.IGNORED
+                    || slot.getSlotType() == ContainerSlotType.VALIDITY) {
+                continue;
+            }
+            String kind = switch (slot.getSlotType()) {
+                case INPUT -> "input";
+                case OUTPUT -> "output";
+                case POWER -> "power";
+                default -> "extra";
+            };
+            List<SlotContent> stacks = groups.computeIfAbsent(kind, key -> new ArrayList<>());
+            ItemStack held = slot.getItem();
+            if (!held.isEmpty()) {
+                stacks.add(new SlotContent(BuiltInRegistries.ITEM.getKey(held.getItem()).toString(), held.getCount()));
+            }
+        }
+        return Optional.of(groups);
+    }
+
     @Override public List<Conversion> conversionsTo(String chemicalId) {
         return conversionsTo(levelSupplier.get(), chemicalId);
     }

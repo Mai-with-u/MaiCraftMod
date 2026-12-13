@@ -42,7 +42,9 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 通用机械的一种机器或管道：机器按侧面配置给进出口与设置项（side.方向.介质），用配置器一下一下改；
  * 发电机不能配侧面，按模组写死的那几面给进出口（正面出电）；
  * 管道（线缆、管道、导管）按连着的面给进出口，连着别的管道、机器的面是通的，空着的面能再接。
- * 运行状态只说看得见的：每一面的侧面配置（化学品、热也列出来，只读），机器内部的东西要打开界面看。
+ * 运行状态：每一面的侧面配置（化学品、热也列出来，只读）客户端随时读得到；
+ * 在不在干活、加工进度、电量与格内容经服务端只读操作 mekanism.machine 问（界面开着时的格内容直接读界面），
+ * 读不到的如实说明原因，不拿"要打开界面看"搪塞。
  */
 final class MekanismMachineType implements MachineType, MachineFeeding, MachineSettings {
 
@@ -55,6 +57,8 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
     private final MachineKind machineKind;
     private final ConfiguratorClicks configurator;
+    /** 向服务端要这台机器的运行读数（在不在干活、进度、电量、格内容）：问、收、没答上重问与数据时刻都在里面。 */
+    private final MekanismMachineRuntime runtime;
     /** 每台分拣器上次打开界面时看见的规则与开关：规则只在开着界面时同步。 */
     private final Map<BlockPos, MekanismReads.SorterState> sorterSeen = new HashMap<>();
     /** 每台机器最近一次同步到的各介质自动弹出开关（服务端直接可读，客户端只在追踪同步过后可读）。 */
@@ -75,6 +79,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         this.machineKind = new MachineKind(kind.id(), kind.name(), MekanismCompat.MOD_ID,
                 kind.role(), blockIds, services);
         this.configurator = new ConfiguratorClicks(compat, services);
+        this.runtime = new MekanismMachineRuntime(services.serverReads());
     }
 
     /** 按方块性质认领的兜底机器（别的能配侧面的 Mekanism 机器）：给一句它自己怎么认的办法，不写方块名单。 */
@@ -86,6 +91,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         this.machineKind = new MachineKind(kind.id(), kind.name(), MekanismCompat.MOD_ID,
                 kind.role(), covers, services);
         this.configurator = new ConfiguratorClicks(compat, services);
+        this.runtime = new MekanismMachineRuntime(services.serverReads());
     }
 
     @Override public String id() { return machineKind.id(); }
@@ -159,11 +165,53 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                     ? (ejects.get(medium) ? "on" : "off")
                     : "unknown（未开界面看过）");
         }
-        return new MachineState(MachineState.Activity.UNKNOWN, null, null, List.of(), readings,
-                "侧面配置看得见；自动弹出（eject_*）开界面后同步，在不在干活、进度、电量要打开界面看");
+        MekanismMachineRuntime.Answer server = runtime.latest(at);
+        return composeState(readings, server, menuGroups(at), false, false, server.staleness());
     }
 
-    // 发电机看得见的只有朝向与出电的那几面；在不在发电、存了多少电、燃料剩多少只在界面里。
+    // 此刻打开着的这台机器界面里各格的内容；没开着或不是这台机器的界面给空表。
+    private Map<String, List<MekanismReads.SlotContent>> menuGroups(BlockPos at) {
+        return compat.openMachineSlotContents(player(), at).orElse(Map.of());
+    }
+
+    // 组装一格机器或发电机的运行状态（纯函数，离线测试覆盖）：侧面配置打底；服务端答上的运行读数
+    // （在不在干活、进度、电量、格内容）盖上去，在不在干活进 activity、进度进 progress；
+    // 服务端还没答上时界面开着读到的格内容顶上，并写明这份是开界面读的；读不到的一概不编，如实说明原因。
+    static MachineState composeState(Map<String, Object> baseReadings, MekanismMachineRuntime.Answer server,
+            Map<String, List<MekanismReads.SlotContent>> menuGroups, boolean powerSource, boolean fuelBurner,
+            String staleness) {
+        Map<String, Object> readings = new LinkedHashMap<>(baseReadings);
+        MachineState.Activity activity = MachineState.Activity.UNKNOWN;
+        Double progress = null;
+        String note;
+        if (server.reply().isPresent()) {
+            MekanismMachineRuntime.Fold fold = MekanismMachineRuntime.fold(server.reply().get(), fuelBurner);
+            activity = fold.working() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+            progress = fold.progress().orElse(null);
+            readings.putAll(fold.readings());
+            note = powerSource
+                    ? "出电的面看得见；在不在发电、电量与燃料格里有什么是服务端读数；燃料还剩多少读不出"
+                    : "侧面配置看得见；自动弹出（eject_*）开界面后同步；在不在干活、进度、电量与格内容是服务端读数";
+        } else {
+            readings.putAll(MekanismMachineRuntime.slotReadings(menuGroups, fuelBurner));
+            String runtimeNote = !server.available()
+                    ? (powerSource
+                            ? "在不在发电、电量、燃料格内容读不到：服务器没装 MaiCraft 的通用机械读数（或所有者关了），"
+                                    + "打开机器界面能看到；燃料还剩多少读不出"
+                            : "在不在干活、进度、电量、格内容读不到：服务器没装 MaiCraft 的通用机械读数（或所有者关了），"
+                                    + "打开机器界面能看到")
+                    : (powerSource
+                            ? "在不在发电、电量与燃料格内容正在向服务端要，稍后再看；燃料还剩多少读不出"
+                            : "在不在干活、进度、电量与格内容正在向服务端要，稍后再看");
+            note = (powerSource ? "出电的面看得见；" : "侧面配置看得见；自动弹出（eject_*）开界面后同步；")
+                    + runtimeNote
+                    + (menuGroups.isEmpty() ? "" : "；格内容是开着界面读的");
+        }
+        return new MachineState(activity, null, progress, List.of(), readings, note).withTiming(staleness);
+    }
+
+    // 发电机看得见的只有朝向与出电的那几面；在不在发电、电量与燃料格内容经服务端读数或开界面补上，
+    // 燃料还剩多少（还能烧多久）在发电机附属的私有接口里，读不出，说明里如实写。
     private MachineState generatorState(Level level, BlockPos at) {
         Optional<MekanismReads.FixedSides> fixed = compat.fixedSides(level, at);
         if (fixed.isEmpty()) return MachineState.unknown("这一格读不到 Mekanism 发电机（没加载，或已经不是它）");
@@ -172,8 +220,9 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         List<String> out = fixed.get().sides().getOrDefault("energy", Set.of()).stream()
                 .map(Direction::getName).sorted().toList();
         readings.put("energy_out", out.isEmpty() ? "none" : String.join("，", out));
-        return new MachineState(MachineState.Activity.UNKNOWN, null, null, List.of(), readings,
-                "出电的面看得见；在不在发电、存了多少电、燃料还剩多少要打开界面看");
+        MekanismMachineRuntime.Answer server = runtime.latest(at);
+        return composeState(readings, server, menuGroups(at), true,
+                kind.fuel().kind() == FuelUse.Kind.FUEL, server.staleness());
     }
 
     // 侧面配置随同步包下发，随时读得到；自动弹出与分拣器规则只在开着界面时同步，读的是当前同步或上次打开看见的。

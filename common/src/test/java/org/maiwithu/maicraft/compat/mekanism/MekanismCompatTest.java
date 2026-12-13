@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.compat.mekanism;
 import org.maiwithu.maicraft.game.interaction.DigToolRule;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 
+import com.google.gson.JsonObject;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -63,7 +65,10 @@ import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.compat.VerifiedVersions;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.player.GearSlotName;
+import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
+import org.maiwithu.maicraft.server.compat.mekanism.MekanismMachineReads;
+import org.maiwithu.maicraft.server.compat.mekanism.MekanismServerCompat;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -92,6 +97,8 @@ class MekanismCompatTest {
         int ejectToggles;
         Set<Integer> machineSlots = Set.of();
         final Map<String, List<Conversion>> conversions = new HashMap<>();
+        /** 打开着的机器界面里各格的内容：测试摆出来给状态读数折。 */
+        Optional<Map<String, List<SlotContent>>> openSlotContents = Optional.empty();
 
         @Override public Optional<SideConfig> sideConfig(Level level, BlockPos at) {
             return Optional.ofNullable(sideConfigs.get(at));
@@ -105,6 +112,9 @@ class MekanismCompatTest {
         @Override public void nextConfiguratorMode() { }
         @Override public Set<Integer> openMachineSlots() { return machineSlots; }
         @Override public Optional<Map<String, Long>> openMachineChemicals(BlockPos at) { return Optional.empty(); }
+        @Override public Optional<Map<String, List<SlotContent>>> openMachineSlotContents(Player player, BlockPos at) {
+            return openSlotContents;
+        }
         @Override public List<Conversion> conversionsTo(String chemicalId) {
             return conversions.getOrDefault(chemicalId, List.of());
         }
@@ -389,6 +399,103 @@ class MekanismCompatTest {
         MachineSetting knownSetting = SideSettings.of(serverKnown).stream()
                 .filter(s -> s.key().equals("eject.item")).findFirst().orElseThrow();
         assertEquals("on", knownSetting.value());
+    }
+
+    /** 服务端按它自己的写法写一份加工中的机器回答：字段名与客户端折读数的键靠这份回答对齐验证。 */
+    private static JsonObject processingReply() {
+        return MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(true,
+                Optional.of(0.4), Optional.of(new MekanismMachineReads.Energy(48_000L, 96_000L)),
+                List.of(new MekanismMachineReads.Slots("input",
+                                List.of(new MekanismMachineReads.Stack("minecraft:iron_ore", 3))),
+                        new MekanismMachineReads.Slots("output", List.of()))));
+    }
+
+    @Test
+    void 服务端答上的机器运行读数折进状态_在不在干活进活动_电量与格内容进读数() {
+        MachineState state = MekanismMachineType.composeState(Map.of("facing", "north"),
+                new MekanismMachineRuntime.Answer(true, Optional.of(processingReply()), ""), Map.of(),
+                false, false, "");
+        assertEquals(MachineState.Activity.RUNNING, state.activity());
+        assertEquals(0.4, state.progress(), 1e-9);
+        assertEquals(48_000L, state.readings().get("energy_stored"));
+        assertEquals(96_000L, state.readings().get("energy_max"));
+        assertEquals("minecraft:iron_ore ×3", state.readings().get("slots_input"));
+        assertEquals("空", state.readings().get("slots_output"), "输出格空着写空，不当成读不到");
+        assertFalse(state.readings().containsKey("slots_extra"), "没有这一类格就不写，和空着是两回事");
+        assertTrue(state.note().contains("服务端读数"), state.note());
+        assertFalse(state.note().contains("打开界面看"), state.note());
+    }
+
+    @Test
+    void 发电机的附加格读数叫燃料格_说明写明燃料存量读不出() {
+        JsonObject reply = MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(true,
+                Optional.empty(), Optional.of(new MekanismMachineReads.Energy(2_000L, 20_000L)),
+                List.of(new MekanismMachineReads.Slots("extra",
+                        List.of(new MekanismMachineReads.Stack("minecraft:lava_bucket", 1))))));
+        MachineState state = MekanismMachineType.composeState(Map.of("energy_out", "south"),
+                new MekanismMachineRuntime.Answer(true, Optional.of(reply), ""), Map.of(), true, true, "");
+        assertEquals("minecraft:lava_bucket ×1", state.readings().get("slots_fuel"), "发电机的附加格就是燃料格");
+        assertFalse(state.readings().containsKey("slots_extra"));
+        assertNull(state.progress(), "发电机没有加工进度");
+        assertTrue(state.note().contains("燃料还剩多少读不出"), state.note());
+    }
+
+    @Test
+    void 服务端没装读数时说明读不到并保留侧面配置_界面开着时格内容顶上_答上了以服务端为准() {
+        MachineState none = MekanismMachineType.composeState(Map.of("side_item", "north=output"),
+                new MekanismMachineRuntime.Answer(false, Optional.empty(), ""), Map.of(), false, false, "");
+        assertEquals(MachineState.Activity.UNKNOWN, none.activity());
+        assertEquals("north=output", none.readings().get("side_item"), "侧面配置照给");
+        assertTrue(none.note().contains("服务器没装 MaiCraft"), none.note());
+        assertFalse(none.note().contains("打开界面看"), none.note());
+
+        Map<String, List<MekanismReads.SlotContent>> menu = Map.of(
+                "input", List.of(new MekanismReads.SlotContent("minecraft:iron_ore", 2)),
+                "extra", List.of(new MekanismReads.SlotContent("minecraft:bucket", 1)));
+        MachineState opened = MekanismMachineType.composeState(Map.of(),
+                new MekanismMachineRuntime.Answer(true, Optional.empty(), ""), menu, false, false, "");
+        assertEquals("minecraft:iron_ore ×2", opened.readings().get("slots_input"));
+        assertEquals("minecraft:bucket ×1", opened.readings().get("slots_extra"));
+        assertTrue(opened.note().contains("开着界面读"), opened.note());
+
+        JsonObject idleReply = MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(false,
+                Optional.empty(), Optional.empty(),
+                List.of(new MekanismMachineReads.Slots("output",
+                        List.of(new MekanismMachineReads.Stack("minecraft:iron_ingot", 2))))));
+        MachineState fromServer = MekanismMachineType.composeState(Map.of(),
+                new MekanismMachineRuntime.Answer(true, Optional.of(idleReply), "；这是 6 秒前的读数，正在重读"),
+                menu, false, false, "；这是 6 秒前的读数，正在重读");
+        assertEquals(MachineState.Activity.IDLE, fromServer.activity());
+        assertEquals("minecraft:iron_ingot ×2", fromServer.readings().get("slots_output"),
+                "服务端答上的格内容盖过界面读数");
+        assertFalse(fromServer.readings().containsKey("slots_input"), "界面读数只在服务端没答上时顶上");
+        assertTrue(fromServer.note().contains("6 秒前"), fromServer.note());
+    }
+
+    @Test
+    void 机器读数问话答上才折_不是机器或没装读数时如实给空() {
+        DirectServerReads direct = new DirectServerReads(MekanismCompat.MACHINE_OPERATION::equals,
+                (op, body) -> processingReply(), () -> 200L);
+        MekanismMachineRuntime runtime = new MekanismMachineRuntime(direct, () -> 1_000_000L);
+        assertTrue(runtime.latest(BlockPos.ZERO).reply().isEmpty(), "问话刚交出去，还没有回答");
+        MekanismMachineRuntime.Answer answered = runtime.latest(BlockPos.ZERO);
+        assertTrue(answered.available());
+        assertTrue(answered.reply().isPresent());
+        assertTrue(MekanismMachineRuntime.fold(answered.reply().get(), false).working());
+        assertTrue(answered.staleness().isEmpty(), "保质期内的回答标当拍");
+
+        DirectServerReads notMachine = new DirectServerReads(MekanismCompat.MACHINE_OPERATION::equals,
+                (op, body) -> {
+                    JsonObject none = new JsonObject();
+                    none.addProperty("found", false);
+                    return none;
+                }, () -> 200L);
+        MekanismMachineRuntime gone = new MekanismMachineRuntime(notMachine, () -> 1_000_000L);
+        gone.latest(BlockPos.ZERO);
+        assertTrue(gone.latest(BlockPos.ZERO).reply().isEmpty(), "服务端说这格不是机器时不冒充读数");
+
+        MekanismMachineRuntime off = new MekanismMachineRuntime(ServerReads.NONE, () -> 1_000_000L);
+        assertFalse(off.latest(BlockPos.ZERO).available(), "没装读数时问都不问");
     }
 
     @Test

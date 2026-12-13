@@ -38,7 +38,7 @@ target 指跟到船上的机器档案名（组装后档案会跟着船走）时�
 - `unloaded_cells`：范围内没加载的格数，这些格是什么不知道，不按空气算。
 - `scan_complete`：范围扫完了没有；没扫完时列出的只是已经看到的部分。
 - `archive`、`check`：指档案名时，和档案的整机蓝图比一遍。`check.counts` 是每种结论几格（matches、wrong_block、wrong_state、missing、unknown、checked_by_machine、extra），`check.differences` 列出每一格没对上的位置、结论、蓝图要的、现场是什么，`check.extra` 是蓝图范围里没声明却有东西的格（只作信息，水流、产物这些正常变化也会出现在这里），`check.installations` 与 `check.parts` 是安装段、部件装没装成；有格没加载时 `check.complete` 为 false，不下"整机一致"的结论。
-- 机器能不能转以各设备的 `state` 为准：结构和档案一致不等于能转。机器内部与箱子里的东西这里看不到，要看就 use 打开界面。有格落在所看档案里的设备与网带 `archive`。
+- 机器能不能转以各设备的 `state` 为准：结构和档案一致不等于能转。通用机械（Mekanism）的机器与发电机的 `state` 里直接给出在不在干活（`activity`）、加工进度（`progress`）、电量（readings 的 `energy_stored` / `energy_max`，按 FE）与各格现在有什么（readings 的 `slots_input` / `slots_output` / `slots_power` / `slots_extra`，发电机的附加格就是燃料格，叫 `slots_fuel`；空格写"空"；发电机燃料还剩多少读不出），要服务端也装了 MaiCraft，几秒前的读数会标明数据时刻；没装时写明读不到。别的机器内部与箱子里的东西这里看不到，要看就 use 打开界面。有格落在所看档案里的设备与网带 `archive`。
 - `site`（只有 read_site 才有）：`devices` 抄进来的是这一眼里的哪些设备（连接件随设备一起抄，不另列）、`archive` 档案名、`archived` 这次建没建档、`anchor` 锚点、`size` 包围盒东西上下南北各几格、`blueprint` 蓝图参数、`cells` / `installations` / `parts` 各几条、`unread` 没加载的格数、`complete`、`notes`。
 
 ## 问题种类
