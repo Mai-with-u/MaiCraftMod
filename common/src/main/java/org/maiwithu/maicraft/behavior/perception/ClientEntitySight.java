@@ -71,6 +71,7 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  * 每刻一小批：到期、挪出位移阈或瞬移触发提前的实体排进候选，按威胁与远近挑预算内的
  * 重算，没轮到的沿用上一次的结论，下一刻仍是候选。眼睛小幅挪动不触发重算——走路
  * 每刻挪 0.2 格，过去"挪过 0.1 格就全体立刻重算"等于边走边把整张表打一遍。
+ * 类型注册名、UUID、名字、驯服者与特征表按同一套远近档期缓存，不在每刻全量重造。
  */
 public final class ClientEntitySight implements EntitySight {
 
@@ -99,10 +100,37 @@ public final class ClientEntitySight implements EntitySight {
     private final Supplier<PlayerContext> context;
     private final TrustedPlayers trusted;
     private final Map<Integer, CachedVisibility> visibilityCache = new HashMap<>();
+    private final Map<Integer, CachedTraits> traitsCache = new HashMap<>();
     private Level cachedLevel;
     private long lastTick = Long.MIN_VALUE;
     private Vec3 lastEye;
     private long sweepSeq;
+
+    /**
+     * 一只实体的观察静态面缓存：类型注册名、UUID、名字、驯服者与特征表。这些每刻全量重造的话，
+     * 掉落物堆积时是每刻几万次注册表查询与小分配，按与可见性同一套远近档期重建，其余刻直接复用；
+     * 坐标、血量、敌对这类便宜的读数仍每刻现读。
+     */
+    static final class CachedTraits {
+        final String typeId;
+        final String uuid;
+        final String name;
+        final TamedBy tamedBy;
+        final Map<String, String> traits;
+        /** 下次重建这一面的刻，按远近档期错峰。 */
+        final long nextRebuildTick;
+        long sweepSeq;
+
+        CachedTraits(String typeId, String uuid, String name, TamedBy tamedBy,
+                Map<String, String> traits, long nextRebuildTick) {
+            this.typeId = typeId;
+            this.uuid = uuid;
+            this.name = name;
+            this.tamedBy = tamedBy;
+            this.traits = traits;
+            this.nextRebuildTick = nextRebuildTick;
+        }
+    }
 
     static final class CachedVisibility {
         final boolean visible;
@@ -184,21 +212,26 @@ public final class ClientEntitySight implements EntitySight {
             EntitySight.Health health = entity instanceof LivingEntity living
                     ? new EntitySight.Health(living.getHealth(), living.getMaxHealth())
                     : null;
-            TamedBy tamedBy = ClientCreatureSituations.tamedBy(entity, player, trusted);
+            CachedTraits staticFace = traitsCache.get(entity.getId());
+            if (staticFace == null || gameTick >= staticFace.nextRebuildTick) {
+                staticFace = buildStaticFace(entity, player, trusted, distSq, hostile, gameTick);
+                traitsCache.put(entity.getId(), staticFace);
+            }
+            staticFace.sweepSeq = currentSweep;
             found.add(new Observation(
                     entity.getId(),
-                    BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
-                    entityName(entity),
-                    entity.getStringUUID(),
+                    staticFace.typeId,
+                    staticFace.name,
+                    staticFace.uuid,
                     WorldPosition.here((int) Math.floor(entity.getX()),
                             (int) Math.floor(entity.getY()), (int) Math.floor(entity.getZ())),
                     visible,
                     hostile,
                     targetsPlayer(entity, player),
                     health,
-                    traits(entity, player, trusted, tamedBy),
+                    staticFace.traits,
                     // 谁驯服的都算有主：场景里带上它的 UUID，宿主才认得出主播身边的女仆、狗是哪一只。
-                    tamedBy != TamedBy.NOBODY,
+                    staticFace.tamedBy != TamedBy.NOBODY,
                     inView));
         }
         if (due != null) {
@@ -207,6 +240,7 @@ public final class ClientEntitySight implements EntitySight {
             }
         }
         visibilityCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
+        traitsCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
         return found;
     }
 
@@ -218,6 +252,19 @@ public final class ClientEntitySight implements EntitySight {
         visibilityCache.put(entity.getId(), new CachedVisibility(visible,
                 entity.getX(), entity.getY(), entity.getZ(),
                 nextRefreshTick(gameTick, entity.getId(), interval), currentSweep));
+    }
+
+    /** 造一只实体的观察静态面：类型注册名、UUID、名字、驯服者与特征表；下次重建时刻按远近档期错峰。 */
+    static CachedTraits buildStaticFace(Entity entity, Player player, TrustedPlayers trusted,
+            double distSq, boolean hostile, long gameTick) {
+        TamedBy tamedBy = ClientCreatureSituations.tamedBy(entity, player, trusted);
+        return new CachedTraits(
+                BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
+                entity.getStringUUID(),
+                entityName(entity),
+                tamedBy,
+                traits(entity, player, trusted, tamedBy),
+                gameTick + refreshIntervalTicks(distSq, hostile, entity instanceof Player));
     }
 
     static int refreshIntervalTicks(double distSq, boolean hostile, boolean isPlayer) {

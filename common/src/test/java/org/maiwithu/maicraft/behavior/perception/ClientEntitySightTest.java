@@ -18,13 +18,19 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.MinecartChest;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.PushReaction;
+
+import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 实体观察过滤规则测试：剔除无交互入口的技术标记与强力胶附着实体，保留动态装置、座椅、战利品矿车与掉落物。 */
@@ -193,5 +199,20 @@ class ClientEntitySightTest {
             assertEquals(jumped, again, "连刻瞬移不把档期往后推");
             assertTrue(ClientEntitySight.jumpedNextTick(1002L, 1000L, id) <= 1002L, "再怎么错峰也绝不比原档期更晚");
         }
+    }
+
+    @Test
+    void staticFaceBuildsTypeIdItemTraitsAndUuidForDrops() {
+        // 掉落物的观察静态面：类型注册名与 UUID 现成，特征表带物品与数量，下次重建按远近档期错峰。
+        ItemEntity drop = new ItemEntity(EntityType.ITEM, null);
+        drop.setItem(new ItemStack(Items.COBBLESTONE, 1));
+        ClientEntitySight.CachedTraits face = ClientEntitySight.buildStaticFace(
+                drop, null, TrustedPlayers.NOBODY, 40.0, false, 100L);
+        assertEquals("minecraft:item", face.typeId);
+        assertNotNull(face.uuid);
+        assertNull(face.name, "没有名字牌的掉落物不带名字");
+        assertEquals("minecraft:cobblestone", face.traits.get("物品"));
+        assertEquals("1", face.traits.get("数量"));
+        assertEquals(104L, face.nextRebuildTick, "16 格内按近档 4 刻后重建");
     }
 }
