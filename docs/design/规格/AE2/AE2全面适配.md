@@ -151,7 +151,7 @@
 | `compat.ae2.part` | 全线缆部件按面配置（输入/输出/存储总线、ME 接口、成型/破坏面板、标准/能量发信器、存储/转换监视器、6 种 P2P）、元件工作台、ME IO 传输站（`CellTransfer`）、无线访问点增幅卡与公式 |
 | `compat.ae2.tool` | 石英扳手（`DismantleTool` / `PlacementRules`）、10 种便携存储元件（`PortableCellBackpack` / `PortableCellSource`）、石英切割刀、上色器、内存卡、网络工具箱、物质炮（`MatterCannonWeapon`）、熵变仪、充能法杖、陨石罗盘（`MeteoriteCompassSight`）、GuideME 知识源（`Ae2GuideKnowledge`） |
 | `compat.ae2.advanced` | 量子环与量子链接仓（`QuantumRing` / `QuantumLink`）、奇点爆炸转化来源（`Ae2ExplosionTransformSource`）、空间存储（`SpatialPylons` / `SpatialTransfer` / `SpatialAnchor`） |
-| `server.compat.ae2` | 扩展 `ae2.network`（耗电分组、CPU 在途明细、样板容器总览），新增 `ae2.device`（`Ae2DeviceServerReads`），全部经 `AskedCell.nearPlayer` 限视距已加载格 |
+| `server.compat.ae2` | 扩展 `ae2.network`（耗电分组、CPU 在途明细、样板容器总览），新增 `ae2.device`（回答经 `server.compat` 包根的 `DeviceReply` 统一写出），全部经 `AskedCell.nearPlayer` 限视距已加载格 |
 | `neoforge.compat.ae2` | 直接调用 `appeng.*` 的读写实现，按同样四路拆分（`AppliedEnergisticsMachines`、`AppliedEnergisticsParts`、`AppliedEnergisticsTools`、`AppliedEnergisticsAdvanced`、`AppliedEnergisticsDeviceServerReads`），只翻译不判断，禁用反射 |
 
 ## 8 不做的事
