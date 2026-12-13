@@ -63,6 +63,11 @@ public final class PendingMenuAction {
     public String detail() { return detail; }
     public boolean terminal() { return status != Status.PENDING; }
 
+    /** 收尾和接手的动作可能都要求关闭同一界面。只复用同一角色、同一菜单尚未结束的关窗。 */
+    boolean closing(PlayerContext context, AbstractContainerMenu menu) {
+        return kind == Kind.CLOSE && !terminal() && fromSamePlayer(context) && submittedMenu == menu;
+    }
+
     boolean fromSamePlayer(PlayerContext context) {
         return submittedPlayer == context.player();
     }

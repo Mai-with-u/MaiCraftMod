@@ -229,9 +229,11 @@ public final class DefaultMenuActions implements MenuActions {
     public PendingMenuAction close(PlayerContext context, int timeoutTicks) {
         // 已经没有界面、光标和背包合成格都为空时直接完成；否则记下正在关闭的菜单，逐刻处理。
         requireSubmission(context);
-        requireIdle();
         LocalPlayer player = context.localPlayer();
         AbstractContainerMenu menu = player.containerMenu;
+        // 换手遇到分歧时收尾已在关背包。下一格挖掘接着等同一笔确认，保留原期限和光标收纳进度。
+        if (active != null && active.closing(context, menu)) return active;
+        requireIdle();
         if (menu == player.inventoryMenu && Minecraft.getInstance().screen == null
                 && menu.getCarried().isEmpty() && !GuiPreparation.inventoryGridOccupied(player)) {
             PendingMenuAction pending = create(PendingMenuAction.Kind.CLOSE, context, menu, -1, timeoutTicks, true,

@@ -50,6 +50,23 @@ class ServerBotMenuActionsTest {
     }
 
     @Test
+    void 换手分歧后只有同一背包可以接着等关窗() {
+        ServerOnlyContext context = new ServerOnlyContext(200L);
+        SimpleButtonMenu menu = new SimpleButtonMenu(true);
+        PendingMenuAction swap = PendingMenuAction.forMenu(PendingMenuAction.Kind.SWAP_TO_HOTBAR,
+                context, menu, 15, 100, false, MenuConfirmation.closedToInventory());
+        assertFalse(swap.closing(context, menu));
+        swap.finish(PendingMenuAction.Status.DIVERGED, "快捷栏与预期不同");
+        PendingMenuAction close = PendingMenuAction.forMenu(PendingMenuAction.Kind.CLOSE,
+                context, menu, -1, 100, true, MenuConfirmation.closedToInventory());
+        assertTrue(close.closing(context, menu));
+        assertFalse(close.closing(context, new SimpleButtonMenu(true)), "换了菜单即使编号相同也不能复用");
+        assertEquals(300L, close.deadlineTick());
+        close.finish(PendingMenuAction.Status.CONFIRMED_APPLIED, "关好了");
+        assertFalse(close.closing(context, menu));
+    }
+
+    @Test
     void 待确认菜单动作在纯服务端上下文下记录期限并正常结算() {
         ServerOnlyContext context = new ServerOnlyContext(200L);
         PendingMenuAction pending = new PendingMenuAction(
