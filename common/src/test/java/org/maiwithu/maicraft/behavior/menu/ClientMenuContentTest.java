@@ -95,15 +95,15 @@ class ClientMenuContentTest {
     }
 
     @Test
-    void 交易界面的分侧读数给出四格交易格() {
-        // 村民与流浪商人的交易界面（minecraft:merchant，共 40 格）：容器侧 0..3 是付款、结果与报价选择格，
-        // 角色侧 4..39；分侧读数照四格交易格回显，报价列表本身另经交易的读取接口读。
-        MenuSlots slots = new FakeSlots("minecraft:merchant", 40,
-                IntStream.rangeClosed(4, 39).boxed().collect(Collectors.toSet()), 4);
+    void 交易界面的分侧读数给出三格交易格() {
+        // 村民与流浪商人的交易界面（minecraft:merchant，共 39 格）：容器侧 0/1 是付款格、2 是结果格，
+        // 角色侧 3..38；分侧读数照三格交易格回显，报价列表本身另经交易的读取接口读。
+        MenuSlots slots = new FakeSlots("minecraft:merchant", 39,
+                IntStream.rangeClosed(3, 38).boxed().collect(Collectors.toSet()), 3);
         Optional<MenuContent.Reading> reading = ClientMenuContent.reading(
                 slots, emptyChannel(), slot -> SlotSnapshot.empty());
         assertTrue(reading.isPresent(), "交易界面认得出两侧，读数不为空");
-        assertEquals(List.of(0, 1, 2, 3), reading.get().containerSlotIds());
+        assertEquals(List.of(0, 1, 2), reading.get().containerSlotIds());
         assertEquals(36, reading.get().playerSlotIds().size());
     }
 

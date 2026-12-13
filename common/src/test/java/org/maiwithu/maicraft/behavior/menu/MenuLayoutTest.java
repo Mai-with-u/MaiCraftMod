@@ -98,16 +98,16 @@ class MenuLayoutTest {
     }
 
     @Test
-    void 交易界面按四格交易格认出() {
-        // 村民与流浪商人共用 minecraft:merchant：容器侧固定四格（0/1 付款、2 结果、3 报价选择），都按普通槽核对。
-        Layout layout = MenuLayout.classify(slots("minecraft:merchant", 40, 36));
+    void 交易界面按三格交易格认出() {
+        // 村民与流浪商人共用 minecraft:merchant，MerchantMenu 共 39 格：0/1 付款、2 结果，角色格在 3..38，都按普通槽核对。
+        Layout layout = MenuLayout.classify(slots("minecraft:merchant", 39, 36));
         Supported supported = assertInstanceOf(Supported.class, layout);
-        assertEquals(List.of(0, 1, 2, 3), supported.containerSlots());
+        assertEquals(List.of(0, 1, 2), supported.containerSlots());
         assertTrue(supported.machineSlots().isEmpty());
-        // 容器侧形状对不上（不是四格交易格）时不冒充认得出。
-        Layout wrongShape = MenuLayout.classify(slots("minecraft:merchant", 41, 36));
+        // 容器侧形状对不上（不是三格交易格）时不冒充认得出。
+        Layout wrongShape = MenuLayout.classify(slots("minecraft:merchant", 40, 36));
         assertTrue(wrongShape instanceof Unsupported unsupported
-                && unsupported.reason().contains("四格交易格"), "原因里写明交易界面的形状对不上");
+                && unsupported.reason().contains("三格交易格"), "原因里写明交易界面的形状对不上");
     }
 
     @Test
