@@ -54,6 +54,7 @@ metadata: {"requires-mods": "ae2"}
 
 ## 磁盘分区、倒盘与网络运维
 
+- **ME 驱动器（`ae2:drive`）** 先用 `machine_inspect` 看空槽。装盘用 `use` 指向驱动器，在 `parameters.item` 指定存储元件并保持非潜行。省略 `item` 只查看，开过界面不代表装盘成功。
 - **元件工作台（`ae2:cell_workbench`）**：配 `cell=in:<元件 ID>|out`、`copy_mode`（`clear_on_remove`/`keep_on_remove`）、`fuzzy_mode`、`action=partition|clear`、`filter.0..62`、`upgrade.0..7`（升级槽数随当前元件动态变化）。
 - **ME IO 传输站（游戏方块 `ae2:io_port`）**：
   - 配 `operation_mode`（`empty` 盘→网 / `fill` 网→盘）、`fullness_mode`（`empty`/`half`/`full`）、`redstone_mode`、`upgrade.0..2`；用 `machine_run` 把存储元件、物质炮或上色器放进输入格批量倒盘或装填弹药/颜料，完成后自动从输出格收回。

@@ -1,5 +1,7 @@
 改一台机器的设置：侧面配置、过滤规则、模式、样板，按已装模组的机器类型来。target 指哪台机器：它的某一格（观察编号或坐标）。settings 写要改成什么：键是这台机器认的设置项，值统一写字符串，例如通用机械的侧面配置 {"side.north.item": "output"}（键是 side.方向.介质，值是 none、input、output……）；能设哪些项先 machine_inspect 看这台机器，或 lookup 查它的资料。
 
+ME 驱动器（`ae2:drive`）的存储元件是实物。安装时用 `use` 指向驱动器，在 `parameters.item` 指定元件。
+
 改身上物品自己的设置（机械动力的过滤器、属性过滤器写规则）时给 `item`（物品 ID），不看 target：身上有几件时 `inventory_slot` 指改第几格那件（0~35，副手 40），不给改第一件。角色把那件拿到主手、右键打开它自己的界面、逐项改、关上；关上后读主手那件的数据核对，结果写明改的是原来哪一格那件（`changed`），改完它在主手。能写哪些键先 machine_inspect(item=...) 看。
 
 target 给物理结构的观察编号 `s#` 时改的是这辆载具的**操纵表**（不碰方块）：settings 的键写输入（`打字机:W`、`油门:0,1,-2` 或单台简写 `油门`、`舵轮:0,1,-2:左` / `舵轮:0,1,-2:右` 或单台简写 `舵轮:左` / `舵轮:右`、`讲台:0,1,-2:上` 或单台简写 `讲台:上`、`遥控器:上`，取自 machine_inspect 的 `controls`）、值写角色——power 动力 / reverse 倒车 / brake 刹车 / lift 升力 / descend 下降 / yaw_left、yaw_right 左右偏航 / pitch_up、pitch_down 抬头低头 / roll_left、roll_right 左右横滚 / steer_left、steer_right 左右转向（车）/ none 不用它；键 `forward` 写车头朝结构自己的哪根水平轴（`+x` / `-x` / `+z` / `-z`，造的时候朝南那头是 `+z`）。你定的以你为准，之后试按不会盖掉；结果的 `control_map` 是合上推出来的、试过的之后的整张表，`missing` 写开这一类载具还缺哪个必需角色（飞艇要动力、升力、偏航，车要动力、转向，船要动力、偏航）。
