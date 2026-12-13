@@ -72,6 +72,9 @@ class LookBackScheduleTest {
         schedule.record(0, 0);
         assertTrue(schedule.gaveUp());
         assertEquals(1, schedule.collected());
+    }
+
+    @Test
     void 出口比上一眼收完剩下的还少_记一条可能被外部抽走的说明() {
         LookBackSchedule schedule = new LookBackSchedule(200, 0);
         // 第一眼看到 2 件、不收：出口里留着 2 件，没少不少。
