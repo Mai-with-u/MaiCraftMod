@@ -214,9 +214,29 @@ class ObtainTaskTest {
         TaskResult finished = runTask(task);
         assertEquals(TaskResult.Status.PARTIAL, finished.status());
         assertEquals(Problem.Kind.NEED_ITEM, finished.problem().kind());
+        assertTrue(finished.summary().contains("拿到 2 个"), finished.summary());
+        assertTrue(finished.summary().contains("身上现在有 5 个"), finished.summary());
         assertEquals(List.of("还差 6 个" + new WantedItem("minecraft:torch").describe()),
                 finished.remaining());
         assertEquals(2, finished.changes().get(0).count());
+    }
+
+    @Test
+    void 掉落走不到时已有数量和差额分别交代并保留原因() {
+        FakeBackpack backpack = new FakeBackpack();
+        backpack.add("minecraft:torch", 2);
+        ScriptedAcquisition acquisition = new ScriptedAcquisition();
+        acquisition.backpack = backpack;
+        acquisition.failure = Problem.of(Problem.Kind.STUCK, "走不到掉落的位置；路线中断");
+        ObtainTask task = new ObtainTask(input(4, ItemAcquisition.Scope.ALL),
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none());
+        task.start(tick(0));
+        TaskResult finished = runTask(task);
+        assertEquals(TaskResult.Status.FAILED, finished.status());
+        assertTrue(finished.summary().contains("身上现在有 2 个"), finished.summary());
+        assertTrue(finished.summary().contains("还差 4 个"), finished.summary());
+        assertEquals(acquisition.failure, finished.problem());
+        assertTrue(finished.changes().isEmpty());
     }
 
     @Test

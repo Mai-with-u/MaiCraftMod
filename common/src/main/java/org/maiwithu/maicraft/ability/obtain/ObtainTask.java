@@ -171,17 +171,23 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                             : String.join("、", parts));
             return Next.done(TaskResult.builder(TaskResult.Status.DONE, got).details(details()).build());
         }
+        // 单物品同时报本次净新增与当前持有。已有存货不抵消这次要求再拿的数量。
+        String stock = input.requests().size() == 1 ? "，身上现在有 " + carriedInAll + " 个" : "";
         if (gainedInAll > 0) {
             String got = input.requests().size() == 1
                     ? "部分拿到：经 " + viaText() + " 拿到 " + parts.getFirst()
                     : "部分拿到：这次经 " + viaText() + " 拿到 " + String.join("、", parts);
             return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                    got + (input.requests().size() == 1 ? "，" : "；") + String.join("、", missing))
+                    got + stock + (input.requests().size() == 1 ? "，" : "；") + String.join("、", missing))
                     .problem(failure)
                     .remaining(List.copyOf(missing))
                     .details(details()).build());
         }
-        return Next.fail(failure);
+        String shortage = String.join("、", missing);
+        String reason = failure.headline();
+        return Next.done(TaskResult.builder(TaskResult.Status.FAILED, "拿东西没有完成：这次未新增" + stock
+                        + "；" + (reason.contains(shortage) ? reason : shortage + "；" + reason))
+                .remaining(List.copyOf(missing)).problem(failure).build());
     }
 
     // 装好炉先走了：东西在炉子里烧着，一件都还没进包也是 partial，不算失败。结论句说拿到了什么、几炉留着烧、
