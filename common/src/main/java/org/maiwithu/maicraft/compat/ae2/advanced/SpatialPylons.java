@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
@@ -123,8 +124,7 @@ public final class SpatialPylons implements Ae2DeviceOps {
         } else {
             note.append("合围尺寸、塔块数与切换总能耗需经服务端 ae2.device 或空间传输站界面读取");
         }
-        MachineState.Activity activity = !cell.powered() ? MachineState.Activity.OFFLINE
-                : cell.online() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity = MachineStateComposer.activity(cell.powered(), cell.online());
         return new MachineState(activity, null, null, List.of(), readings, note.toString());
     }
 }

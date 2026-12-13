@@ -19,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -116,8 +117,7 @@ final class ExInscriberOps implements ExtendedAeDeviceOps {
         readingsMap.put("pages", pageList);
         cached.ifPresent(menu -> applyMenuCache(readingsMap, menu));
         serverReply.ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(readingsMap, reply));
-        MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                : view.smashing() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity = MachineStateComposer.activity(view.powered(), view.smashing());
         return new MachineState(activity, null, null, List.copyOf(shown), readingsMap,
                 "除正面外五面可连 ME 网受电；共 4 个独立工作页并行压印");
     }

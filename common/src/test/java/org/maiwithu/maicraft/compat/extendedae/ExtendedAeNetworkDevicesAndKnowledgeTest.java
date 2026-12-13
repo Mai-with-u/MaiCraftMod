@@ -199,6 +199,47 @@ class ExtendedAeNetworkDevicesAndKnowledgeTest {
         assertTrue(knowledge.entriesAbout("minecraft:stone").isEmpty());
     }
 
+    @Test
+    void canerStateMergesViewMenuCacheAndServerReplyWithActivityMapping() {
+        // 开窗缓存里的模式盖上客户端同步态，服务端 readings 再整体覆盖同名键。
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        JsonObject r = new JsonObject();
+        r.addProperty("mode", "empty");
+        reply.add("readings", r);
+
+        MachineState running = ExtendedAeFacilityOps.CanerOps.buildState(
+                new ExtendedAeReads.CanerView(Direction.UP, Direction.DOWN, true, true, "fill"),
+                Optional.of(new ExtendedAeReads.CanerMenuView("empty")), Optional.empty(), "");
+        assertEquals(MachineState.Activity.RUNNING, running.activity());
+        assertEquals("empty", running.readings().get("mode"), "开窗缓存看到的模式盖上客户端同步态");
+        assertEquals("仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式", running.note());
+
+        MachineState withServer = ExtendedAeFacilityOps.CanerOps.buildState(
+                new ExtendedAeReads.CanerView(Direction.UP, Direction.DOWN, true, false, ""),
+                Optional.empty(), Optional.of(reply), "；这是 6 秒前的读数，正在重读");
+        assertEquals(MachineState.Activity.IDLE, withServer.activity());
+        assertEquals("empty", withServer.readings().get("mode"));
+        assertEquals("仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式"
+                + "；这是 6 秒前的读数，正在重读", withServer.note(), "数据时刻接在说明最后");
+
+        assertEquals(MachineState.Activity.OFFLINE, ExtendedAeFacilityOps.CanerOps.buildState(
+                new ExtendedAeReads.CanerView(Direction.UP, Direction.DOWN, false, true, "fill"),
+                Optional.empty(), Optional.empty(), "").activity());
+    }
+
+    @Test
+    void networkDeviceActivityMapsPoweredAndActiveToOfflineRunningIdle() {
+        // 没读到网络视图时如实报读不出；没电停机，有电干活或空转按 active 分。
+        assertEquals(MachineState.Activity.UNKNOWN, ExtendedAeNetworkOps.activityOf(Optional.empty()));
+        assertEquals(MachineState.Activity.OFFLINE, ExtendedAeNetworkOps.activityOf(Optional.of(
+                new ExtendedAeReads.NetworkDeviceView(false, true))));
+        assertEquals(MachineState.Activity.RUNNING, ExtendedAeNetworkOps.activityOf(Optional.of(
+                new ExtendedAeReads.NetworkDeviceView(true, true))));
+        assertEquals(MachineState.Activity.IDLE, ExtendedAeNetworkOps.activityOf(Optional.of(
+                new ExtendedAeReads.NetworkDeviceView(true, false))));
+    }
+
     private static ServerReads stubServerReads(JsonObject reply) {
         UUID id = UUID.randomUUID();
         return new ServerReads() {

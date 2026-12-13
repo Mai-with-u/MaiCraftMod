@@ -14,6 +14,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
@@ -412,9 +413,9 @@ final class ExtendedAeNetworkOps {
     }
 
     static MachineState.Activity activityOf(Optional<ExtendedAeReads.NetworkDeviceView> net) {
-        if (net.isEmpty()) return MachineState.Activity.UNKNOWN;
-        if (!net.get().powered()) return MachineState.Activity.OFFLINE;
-        return net.get().active() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        // 读不到网络视图时如实报读不出，不冒充停机。
+        return net.isEmpty() ? MachineState.Activity.UNKNOWN
+                : MachineStateComposer.activity(net.get().powered(), net.get().active());
     }
 
     private static MenuOpening openingFor(BlockPos target, Permissions permissions, PlayerServices services,

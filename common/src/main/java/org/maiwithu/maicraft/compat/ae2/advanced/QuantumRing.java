@@ -12,6 +12,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
@@ -167,8 +168,8 @@ public final class QuantumRing {
         } else if (cell.hasSingularity()) {
             notes.add(CHUNK_LOAD_REMINDER);
         }
-        MachineState.Activity activity = !cell.powered() ? MachineState.Activity.OFFLINE
-                : cell.hasSingularity() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity =
+                MachineStateComposer.activity(cell.powered(), cell.hasSingularity());
         return new MachineState(activity, null, null, List.of(), readings, String.join("；", notes));
     }
 

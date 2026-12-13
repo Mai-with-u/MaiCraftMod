@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -88,8 +89,8 @@ final class MolecularAssemblerOps implements Ae2DeviceOps {
             readings.put("standalone_pattern", "unknown");
             note.append("进度、5 个加速卡槽与单机样板须打开界面或经服务端 ae2.device 补读");
         }
-        MachineState.Activity activity = !live.powered() ? MachineState.Activity.OFFLINE
-                : progress != null && progress > 0 ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity =
+                MachineStateComposer.activity(live.powered(), progress != null && progress > 0);
         return new MachineState(activity, null, progress, List.of(), readings, note.toString());
     }
 

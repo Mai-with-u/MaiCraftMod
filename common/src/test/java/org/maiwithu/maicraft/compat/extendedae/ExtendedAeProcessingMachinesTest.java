@@ -337,6 +337,52 @@ class ExtendedAeProcessingMachinesTest {
         assertTrue(fireAndForget.notes().stream().anyMatch(n -> n.contains("wait=false")));
     }
 
+    @Test
+    void exInscriberStateMergesClientViewMenuCacheAndServerReplyWithActivityMapping() {
+        List<ExtendedAeReads.InscriberPageView> pages = List.of(new ExtendedAeReads.InscriberPageView(1,
+                new MachineState.Shown("ae2:printed_silicon", 2),
+                new MachineState.Shown("ae2:logic_processor_press", 1),
+                new MachineState.Shown("minecraft:redstone", 8),
+                new MachineState.Shown("ae2:logic_processor", 1)));
+        ExtendedAeReads.ExInscriberView view = new ExtendedAeReads.ExInscriberView(
+                Direction.NORTH, true, true, true, 64, pages);
+        ExtendedAeReads.ExInscriberMenuView menu = new ExtendedAeReads.ExInscriberMenuView(
+                1, "yes", "yes", 0, 12, 120, List.of("ae2:speed_card", ""), false);
+
+        // 服务端读数最后盖上：readings 整体覆盖同名键，settings 只在缺的时候补，upgrades 逐槽写。
+        JsonObject reply = new JsonObject();
+        reply.addProperty("found", true);
+        JsonObject readings = new JsonObject();
+        readings.addProperty("input_capacity", "999");
+        reply.add("readings", readings);
+        JsonObject settings = new JsonObject();
+        settings.addProperty("auto_export", "no");
+        reply.add("settings", settings);
+        JsonArray upgrades = new JsonArray();
+        upgrades.add("ae2:speed_card");
+        reply.add("upgrades", upgrades);
+
+        MachineState state = ExInscriberOps.buildState(view, Optional.of(menu), Optional.of(reply));
+        assertEquals(MachineState.Activity.RUNNING, state.activity());
+        assertEquals(true, state.readings().get("powered"));
+        assertEquals("999", state.readings().get("input_capacity"), "服务端 readings 覆盖开窗缓存同名键");
+        assertEquals("yes", state.readings().get("separate_sides"));
+        assertEquals("yes", state.readings().get("auto_export"), "settings 只补缺，开窗缓存里已有的不覆盖");
+        assertEquals(12L, state.readings().get("processing_time"));
+        assertEquals(120L, state.readings().get("max_processing_time"));
+        assertEquals("", state.readings().get("upgrade.1"), "开窗缓存的空槽按原样空串写；服务端 upgrades 分支才写 empty");
+        assertEquals(4, state.shown().size());
+        assertEquals("除正面外五面可连 ME 网受电；共 4 个独立工作页并行压印", state.note());
+
+        // 没电停机；有电不在压印空转。
+        assertEquals(MachineState.Activity.OFFLINE, ExInscriberOps.buildState(
+                new ExtendedAeReads.ExInscriberView(Direction.NORTH, false, true, true, 64, pages),
+                Optional.empty(), Optional.empty()).activity());
+        assertEquals(MachineState.Activity.IDLE, ExInscriberOps.buildState(
+                new ExtendedAeReads.ExInscriberView(Direction.NORTH, true, true, false, 64, pages),
+                Optional.empty(), Optional.empty()).activity());
+    }
+
     private static PlayerServices offlineServices() {
         Protection nobodyOwns = new Protection((dimension, x, y, z) -> Optional.empty(), List::of,
                 name -> Optional.empty(), "self");

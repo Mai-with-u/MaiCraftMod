@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -125,8 +126,7 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
         serverReply.ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(readingsMap, reply));
         readingsMap.putIfAbsent("tank_fluid", "empty");
         readingsMap.putIfAbsent("tank_amount_mb", 0L);
-        MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                : view.working() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity = MachineStateComposer.activity(view.powered(), view.working());
         String note = "非顶面五面可连 ME 网受电；流体需打开界面往储罐槽倒桶，固体放 9 格输入槽";
         return new MachineState(activity, null, null, List.of(), readingsMap, note);
     }

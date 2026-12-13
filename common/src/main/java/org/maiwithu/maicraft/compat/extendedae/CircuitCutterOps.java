@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
@@ -108,8 +109,7 @@ final class CircuitCutterOps implements ExtendedAeDeviceOps {
         }
         cached.ifPresent(menu -> applyMenuCache(readingsMap, menu));
         serverReply.ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(readingsMap, reply));
-        MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                : view.working() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity = MachineStateComposer.activity(view.powered(), view.working());
         return new MachineState(activity, null, null, List.copyOf(shown), readingsMap,
                 "除前后外四面可连 ME 网受电；投入整块原料可一次切出多张电路板");
     }

@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.inventory.containers.FeedReport;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -83,8 +84,8 @@ final class CrystalFixerOps implements ExtendedAeDeviceOps {
             readings.put("fuel_count", view.fuelCount());
             shown.add(new MachineState.Shown(view.fuelItemId(), view.fuelCount()));
         }
-        MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                : (facingBudding && view.fuelCount() > 0) ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity =
+                MachineStateComposer.activity(view.powered(), facingBudding && view.fuelCount() > 0);
         String note = facingBudding
                 ? "正前方已对准可修复母岩；仅背面受电，修赛特斯母岩喂充能赛特斯水晶，修恩特罗母岩喂末影珍珠粉"
                 : "提示：正前方当前方块为 " + facingBlockId + "（不是已知可修复母岩）；仅背面受电，仍可直接喂燃料";

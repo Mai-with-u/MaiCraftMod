@@ -33,6 +33,7 @@ import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.MachineKind;
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -186,7 +187,8 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         String note;
         if (server.reply().isPresent()) {
             MekanismMachineRuntime.Fold fold = MekanismMachineRuntime.fold(server.reply().get(), fuelBurner);
-            activity = fold.working() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+            // 通用机械读不出有没有供电，判据只有干活与停着两态，按有电进判据。
+            activity = MachineStateComposer.activity(true, fold.working());
             progress = fold.progress().orElse(null);
             readings.putAll(fold.readings());
             note = powerSource
@@ -207,7 +209,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                     + runtimeNote
                     + (menuGroups.isEmpty() ? "" : "；格内容是开着界面读的");
         }
-        return new MachineState(activity, null, progress, List.of(), readings, note).withTiming(staleness);
+        return MachineStateComposer.compose(activity, progress, List.of(), readings, note, staleness);
     }
 
     // 发电机看得见的只有朝向与出电的那几面；在不在发电、电量与燃料格内容经服务端读数或开界面补上，

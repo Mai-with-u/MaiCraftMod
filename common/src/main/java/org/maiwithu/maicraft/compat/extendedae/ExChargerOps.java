@@ -18,6 +18,7 @@ import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -76,8 +77,7 @@ final class ExChargerOps implements ExtendedAeDeviceOps {
                 }
             }
         }
-        MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                : view.working() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
+        MachineState.Activity activity = MachineStateComposer.activity(view.powered(), view.working());
         return new MachineState(activity, null, null, List.copyOf(shown), readings,
                 "无界面机器，最多 4 槽并发充能；主手持可充能物品右键放入，空手右键依次弹出");
     }

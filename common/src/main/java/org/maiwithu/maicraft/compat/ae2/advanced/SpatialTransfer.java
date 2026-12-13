@@ -14,6 +14,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceReplyFields;
@@ -107,7 +108,8 @@ public final class SpatialTransfer implements Ae2DeviceOps {
         }
 
         String note = buildStateNote(cell.active(), readings);
-        MachineState.Activity activity = !cell.active() ? MachineState.Activity.OFFLINE : MachineState.Activity.IDLE;
+        // 空间传输站从不在干活：只分离线与待命两态，运行判据恒为否。
+        MachineState.Activity activity = MachineStateComposer.activity(cell.active(), false);
         return new MachineState(activity, null, null, List.copyOf(shown), readings, note);
     }
 

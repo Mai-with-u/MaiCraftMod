@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
@@ -62,8 +63,9 @@ final class ExtendedAeFacilityOps {
             // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
             ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
             timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
-            return Optional.of(new MachineState(MachineState.Activity.IDLE, null, null, List.of(), map,
-                    "36 格 ME 原料缓存器，同时容纳物品与流体").withTiming(timed.staleness()));
+            // 缓存器只是存东西的格，没有运转判据，恒为待命。
+            return Optional.of(MachineStateComposer.compose(MachineState.Activity.IDLE, null, List.of(), map,
+                    "36 格 ME 原料缓存器，同时容纳物品与流体", timed.staleness()));
         }
     }
 
@@ -98,20 +100,25 @@ final class ExtendedAeFacilityOps {
             if (level == null) return Optional.of(MachineState.unknown("角色不在世界里，读不到 ME 装罐机"));
             Optional<ExtendedAeReads.CanerView> found = compat.canerAt(level, at);
             if (found.isEmpty()) return Optional.empty();
-            ExtendedAeReads.CanerView view = found.get();
+            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
+            Optional<ExtendedAeReads.CanerMenuView> cached = readings.caner(at);
+            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
+            return Optional.of(buildState(found.get(), cached, timed.reply(), timed.staleness()));
+        }
+
+        /** 纯函数：整合装罐机客户端同步态、开窗缓存里的模式与服务端权威读数，数据时刻接在说明最后。 */
+        static MachineState buildState(ExtendedAeReads.CanerView view,
+                Optional<ExtendedAeReads.CanerMenuView> cached, Optional<JsonObject> serverReply,
+                String staleness) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("powered", view.powered());
             map.put("active", view.active());
             if (!view.mode().isEmpty()) map.put("mode", view.mode());
-            readings.caner(at).ifPresent(c -> map.put("mode", c.mode()));
-            // 服务端读数不是当拍时写明数据时刻，不把几秒前的读数当现在的实况。
-            ExtendedAeDeviceReadings.Latest timed = readings.latest(at);
-            timed.reply().ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
-            MachineState.Activity activity = !view.powered() ? MachineState.Activity.OFFLINE
-                    : view.active() ? MachineState.Activity.RUNNING : MachineState.Activity.IDLE;
-            return Optional.of(new MachineState(activity, null, null, List.of(), map,
-                    "仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式")
-                    .withTiming(timed.staleness()));
+            cached.ifPresent(c -> map.put("mode", c.mode()));
+            serverReply.ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
+            MachineState.Activity activity = MachineStateComposer.activity(view.powered(), view.active());
+            return MachineStateComposer.compose(activity, null, List.of(), map,
+                    "仅顶面与底面两面连 ME 网受电；支持 fill（灌装）与 empty（抽空）两种模式", staleness);
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
@@ -185,8 +192,8 @@ final class ExtendedAeFacilityOps {
             String note = hub
                     ? "ME 无线集线器（最多 8 条无线配对通道，拿 extendedae:wireless_tool 依次右键绑定）"
                     : "ME 无线连接器（点对点无线传输频道，拿 extendedae:wireless_tool 依次右键两端配对）";
-            return Optional.of(new MachineState(activity, null, null, List.of(), map, note)
-                    .withTiming(timed.staleness()));
+            return Optional.of(MachineStateComposer.compose(activity, null, List.of(), map, note,
+                    timed.staleness()));
         }
 
         @Override public Optional<MachineSettings> settings(BlockPos pos, PlayerServices services) {
@@ -284,14 +291,9 @@ final class ExtendedAeFacilityOps {
             map.put("powered", view.powered());
             map.put("active", view.active());
             serverReply.ifPresent(reply -> ExtendedAeDeviceReadings.mergeServerReply(map, reply));
-            MachineState.Activity activity;
-            if (!view.formed() || !view.powered()) {
-                activity = MachineState.Activity.OFFLINE;
-            } else if (view.active()) {
-                activity = MachineState.Activity.RUNNING;
-            } else {
-                activity = MachineState.Activity.IDLE;
-            }
+            // 没成型与没电一样停摆：成型且供电才看在不在干活。
+            MachineState.Activity activity =
+                    MachineStateComposer.activity(view.formed() && view.powered(), view.active());
             String note = view.formed()
                     ? "组装矩阵已成型；配置 cancel_all=true 可取消全部在途合成作业"
                     : "组装矩阵尚未成型（需用框架/墙壁/玻璃围成至少 3×3×3 完整长方体外壳，内部填样板/合成/速度核心）";

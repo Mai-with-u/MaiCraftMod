@@ -16,6 +16,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2DeviceOps;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -59,8 +60,7 @@ final class MeChestOps implements Ae2DeviceOps {
         if (!"empty".equals(cell)) {
             shown.add(new MachineState.Shown(cell, 1));
         }
-        MachineState.Activity activity = !view.online() ? MachineState.Activity.OFFLINE
-                : "empty".equals(cell) ? MachineState.Activity.IDLE : MachineState.Activity.RUNNING;
+        MachineState.Activity activity = MachineStateComposer.activity(view.online(), !"empty".equals(cell));
         String note = "相对顶面（" + topName + "）右键打开存储终端界面（ae2:basic_cell_chest）存取盘内物品，"
                 + "其余 5 面右键打开元件插槽界面（ae2:me_chest）换盘";
         return new MachineState(activity, null, null, List.copyOf(shown), readings, note);
