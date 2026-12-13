@@ -27,7 +27,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * <li>在役世界机器档案：未拆除且当前在世界里（非物理结构地块上），全部非空气格（含流体源格）进入方块与流体保护。</li>
  * </ul>
  */
-final class StructureProtectionSnapshot implements ReadsStructureProtection {
+public final class StructureProtectionSnapshot implements ReadsStructureProtection {
 
     /** 建筑档案至少需要这么多非空气格才生效，过滤历史上误存的单格残档。 */
     static final int MIN_VALID_BUILDING_CELLS = 2;
@@ -57,14 +57,14 @@ final class StructureProtectionSnapshot implements ReadsStructureProtection {
         static final Snapshot EMPTY = new Snapshot(Map.of(), List.of());
     }
 
-    StructureProtectionSnapshot(BuildingArchives buildingArchives, ArchivedMachines machineArchives, long nowMillis) {
+    public StructureProtectionSnapshot(BuildingArchives buildingArchives, ArchivedMachines machineArchives, long nowMillis) {
         this.buildingArchives = Objects.requireNonNull(buildingArchives, "buildingArchives");
         this.machineArchives = Objects.requireNonNull(machineArchives, "machineArchives");
         refresh(nowMillis);
     }
 
     /** 客户端刻调用：节流检查两个档案库的修订记号，任一有变时整份重抄为不可变快照。 */
-    void refresh(long nowMillis) {
+    public void refresh(long nowMillis) {
         if (refreshedAtMillis != Long.MIN_VALUE && nowMillis - refreshedAtMillis < REFRESH_MILLIS) return;
         refreshedAtMillis = nowMillis;
         String buildingRev = buildingArchives.revision();

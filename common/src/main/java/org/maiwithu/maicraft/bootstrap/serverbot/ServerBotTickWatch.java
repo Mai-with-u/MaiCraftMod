@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import java.util.function.Supplier;
+import org.maiwithu.maicraft.bootstrap.TickGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

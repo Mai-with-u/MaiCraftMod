@@ -26,10 +26,10 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * <p>保护判断在后台线程上也会问，世界记忆和档案库只在客户端线程上读，所以客户端刻里每隔 {@link #REFRESH_MILLIS}
  * 毫秒抄一次，问的时候读这份任何线程都能读的快照。档案库每读一栋要把整张蓝图解出来，只在档案库的记号变了才重读。
  */
-final class OwnHomeSnapshot implements ReadsOwnHome {
+public final class OwnHomeSnapshot implements ReadsOwnHome {
 
     /** 多久重抄一次：刚睡过的床、刚盖好的房子几秒内就算进家里。 */
-    static final long REFRESH_MILLIS = 5_000L;
+    public static final long REFRESH_MILLIS = 5_000L;
 
     private final WorldMemory memory;
     private final BuildingArchives archives;
@@ -53,14 +53,14 @@ final class OwnHomeSnapshot implements ReadsOwnHome {
     private String archivesRevision;
 
     /** 进世界时建好就先抄一次：刚进来就动手的任务也认得出家。 */
-    OwnHomeSnapshot(WorldMemory memory, BuildingArchives archives, long nowMillis) {
+    public OwnHomeSnapshot(WorldMemory memory, BuildingArchives archives, long nowMillis) {
         this.memory = Objects.requireNonNull(memory, "memory");
         this.archives = Objects.requireNonNull(archives, "archives");
         refresh(nowMillis);
     }
 
     /** 客户端刻里调：离上次抄过了 {@link #REFRESH_MILLIS} 才重抄。只在客户端线程调用。 */
-    void refresh(long nowMillis) {
+    public void refresh(long nowMillis) {
         if (refreshedAtMillis != Long.MIN_VALUE && nowMillis - refreshedAtMillis < REFRESH_MILLIS) return;
         refreshedAtMillis = nowMillis;
         // 床几秒一抄：刚睡下的床马上算进家里。
@@ -108,7 +108,7 @@ final class OwnHomeSnapshot implements ReadsOwnHome {
         bounds.add(new Bounds(dimension, minX, minY, minZ, maxX, maxY, maxZ));
     }
 
-    boolean insideArchivedBuilding(WorldPosition position) {
+    public boolean insideArchivedBuilding(WorldPosition position) {
         if (archivedBuildingAt(position).isPresent()) return true;
         for (Bounds bound : archivedBounds) {
             if (bound.contains(position)) return true;

@@ -84,7 +84,7 @@ import java.util.function.Supplier;
  * 离线拼一份能力清单的依赖：全部用离线可构造的实例，不碰任何真实游戏对象。
  * 总装测试拿它验证装得上、推得动；接口快照拿它列出生产清单里的全部能力。
  */
-final class OfflineCatalog {
+public final class OfflineCatalog {
 
     /** 测试专用的世界身份编号：任意一个合法的 SHA-256 形状。 */
     static final String WORLD_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -138,7 +138,7 @@ final class OfflineCatalog {
     }
 
     /** 一份依赖，聊天逐字打字按默认开着：离线替身测的是逐字路径。 */
-    static AbilityCatalog.Deps deps(Path tempDir) {
+    public static AbilityCatalog.Deps deps(Path tempDir) {
         return deps(tempDir, true);
     }
 

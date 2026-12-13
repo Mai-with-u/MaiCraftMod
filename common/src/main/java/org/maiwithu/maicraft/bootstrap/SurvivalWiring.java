@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 在客户端启动时就登记进控制循环。这里先接住接口，能力建好之后接上真实现；
  * 没接上时（还没进世界）按"弄不到床""弄不了吃的"对待，夜里照旧按处境接着干活。
  */
-final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, NightfallNeed.NightRestMoves,
+public final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, NightfallNeed.NightRestMoves,
         NightfallNeed.PreparesNightBed, NightfallNeed.PreparesNightWeapon {
 
     private NightfallNeed.ReadsBedAvailability beds;
@@ -37,12 +37,12 @@ final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, Nightf
     /** 夜里自动去睡的开关：夜晚需求读它，睡觉能力改它，两边拿的是同一份。 */
     private final AutoSleep autoSleep = new AutoSleep();
 
-    AutoSleep autoSleep() {
+    public AutoSleep autoSleep() {
         return autoSleep;
     }
 
     /** 每刻核对临时关掉的夜里自动去睡到点没有：到点自动恢复为开并发一条提醒告诉宿主。 */
-    void tick(long gameTick, TaskEventSink events) {
+    public void tick(long gameTick, TaskEventSink events) {
         if (autoSleep.tick(gameTick)) {
             events.publish(TaskEvent.Kind.REMINDER,
                     "夜里自动去睡的临时关闭已到期，已自动恢复为开（天黑了有床会在干活间隙自己去睡）");
@@ -55,12 +55,12 @@ final class SurvivalWiring implements NightfallNeed.ReadsBedAvailability, Nightf
     }
 
     /** 弄口粮用的拿东西引擎；还没进世界为空。 */
-    Optional<ItemNeeds> food() {
+    public Optional<ItemNeeds> food() {
         return Optional.ofNullable(food);
     }
 
     /** 睡觉能力登记好后接上：找床读取接口、夜间休息与备床的落地都来自它。 */
-    void attach(NightfallNeed.ReadsBedAvailability beds, NightfallNeed.NightRestMoves nightRest,
+    public void attach(NightfallNeed.ReadsBedAvailability beds, NightfallNeed.NightRestMoves nightRest,
             NightfallNeed.PreparesNightBed bedPreparer, Supplier<GoalEstimate> tonightsBed) {
         this.beds = Objects.requireNonNull(beds, "beds");
         this.nightRest = Objects.requireNonNull(nightRest, "nightRest");

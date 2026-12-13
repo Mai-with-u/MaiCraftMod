@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  * 建好才建得出来。这里先接住内需、引擎建好后接上，来源用它时不觉得有先后。
  * 内需的每一问都原样转给引擎，不落回接口的默认实现：默认实现会丢掉"这一层是备工具""顺手一起拿的几样"这类信息。
  */
-final class DeferredInnerNeeds implements ItemNeeds {
+public final class DeferredInnerNeeds implements ItemNeeds {
 
     private ItemNeeds engine;
 

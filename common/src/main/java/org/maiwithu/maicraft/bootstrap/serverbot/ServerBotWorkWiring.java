@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -109,6 +109,10 @@ import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.bootstrap.InstanceConfig;
+import org.maiwithu.maicraft.bootstrap.LookupSources;
+import org.maiwithu.maicraft.bootstrap.ModFeatures;
+import org.maiwithu.maicraft.bootstrap.PlayerViews;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.ClientFishingHookFacts;

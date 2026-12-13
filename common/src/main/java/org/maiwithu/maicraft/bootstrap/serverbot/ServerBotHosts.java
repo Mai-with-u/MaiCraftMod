@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -29,19 +29,19 @@ import org.maiwithu.maicraft.server.control.ServerBotGuardrail;
  * 本类以实例字段（无静态全局状态）隔离不同服务端，并向提前注册的 {@code /mai bot} 命令提供延迟解析代理宿主，
  * 避免命令登记早于首个服务端刻导致读到空宿主。
  */
-final class ServerBotHosts {
+public final class ServerBotHosts {
     private final Map<MinecraftServer, ServerBotRuntime> runtimes = new IdentityHashMap<>();
     private final ServerBotControlHost proxy = new ActiveServerProxy();
     private volatile @Nullable ServerBotRuntime latestActive;
 
     /** 尚未为该服务端建立运行现场时按需创建并绑定（传入真实加载器环境以读取模组列表）。 */
-    synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
+    public synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
                                                  Supplier<String> worldIdSupplier) {
         return attachIfAbsent(server, loader, worldIdSupplier, null, ignored -> List.of());
     }
 
     /** 尚未为该服务端建立运行现场时按需创建并绑定，同时透传本服操作注册表与纯服务端安全联动清单工厂。 */
-    synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
+    public synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, LoaderEnvironment loader,
                                                  Supplier<String> worldIdSupplier,
                                                  @Nullable ServerOperationRegistry operations,
                                                  Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
@@ -60,7 +60,7 @@ final class ServerBotHosts {
     }
 
     /** 尚未为该服务端建立运行现场时按需创建并绑定；同一服务端重复调用保持既有现场。 */
-    synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, Path configDirectory,
+    public synchronized ServerBotRuntime attachIfAbsent(MinecraftServer server, Path configDirectory,
                                                  Supplier<String> worldIdSupplier) {
         Objects.requireNonNull(server, "server");
         ServerBotRuntime existing = runtimes.get(server);
@@ -75,7 +75,7 @@ final class ServerBotHosts {
     }
 
     /** 推进该服务端本刻的服务端角色物理与自动休眠巡检。 */
-    void tickEnd(MinecraftServer server) {
+    public void tickEnd(MinecraftServer server) {
         ServerBotRuntime runtime = runtimeOf(server);
         if (runtime != null) {
             runtime.tickEnd(server);
@@ -83,7 +83,7 @@ final class ServerBotHosts {
     }
 
     /** 玩家断连时同步通知所在服务端的角色名册。 */
-    void playerDisconnected(ServerPlayer player) {
+    public void playerDisconnected(ServerPlayer player) {
         if (player == null || player.serverLevel() == null) return;
         MinecraftServer server = player.serverLevel().getServer();
         ServerBotRuntime runtime = runtimeOf(server);
@@ -98,7 +98,7 @@ final class ServerBotHosts {
     }
 
     /** 停服时彻底释放该服务端的角色名册、钩子与内嵌 HTTP 服务，并移除绑定。 */
-    void stopped(MinecraftServer server) {
+    public void stopped(MinecraftServer server) {
         ServerBotRuntime removed;
         synchronized (this) {
             removed = runtimes.remove(server);
@@ -117,7 +117,7 @@ final class ServerBotHosts {
     }
 
     /** 返回供 {@code /mai bot} 命令长期持有的延迟解析代理宿主。 */
-    ServerBotControlHost commandProxy() {
+    public ServerBotControlHost commandProxy() {
         return proxy;
     }
 

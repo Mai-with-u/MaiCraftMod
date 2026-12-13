@@ -22,6 +22,8 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.design.DesignLimits;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotHost;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotHosts;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.ModIdentity;
@@ -54,7 +56,7 @@ import org.slf4j.LoggerFactory;
  * 只读的归属查询与服务端联动读数，服务端链路只对角色账号开放（服主用 /mai 管名单）。
  * 不引用任何仅客户端的类。
  */
-final class ServerStartup {
+public final class ServerStartup {
     private static final Logger LOG = LoggerFactory.getLogger(ServerStartup.class);
 
     /** 方块归属记录有改动时多久存一次盘：五分钟，和原版自动存档的节奏一样。 */
@@ -149,7 +151,7 @@ final class ServerStartup {
     }
 
     /** 取出当前服务端挂接的权威状态文档库实例，供服务端角色与客户端同步共用同一份库。 */
-    static @Nullable DocumentStore authorityStateStore(MinecraftServer server) {
+    public static @Nullable DocumentStore authorityStateStore(MinecraftServer server) {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         if (authority != null && authority.storage() instanceof AuthorityStorage storage) {
             return storage.stateStore();
@@ -158,7 +160,7 @@ final class ServerStartup {
     }
 
     /** 取出当前服务端挂接的权威设计文档库实例，供服务端角色图纸能力复用同一条长连接。 */
-    static @Nullable DocumentStore authorityDesignStore(MinecraftServer server) {
+    public static @Nullable DocumentStore authorityDesignStore(MinecraftServer server) {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         if (authority != null && authority.storage() instanceof AuthorityStorage storage) {
             return storage.designStore();
@@ -167,7 +169,7 @@ final class ServerStartup {
     }
 
     /** 取出当前服务端挂接的权威设计库路径，未挂接时返回 null。 */
-    static @Nullable Path authorityDesignsFile(MinecraftServer server) {
+    public static @Nullable Path authorityDesignsFile(MinecraftServer server) {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         return authority == null ? null : authority.designsFile();
     }

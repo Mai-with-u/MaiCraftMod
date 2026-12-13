@@ -14,12 +14,12 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
  * 目标结束时记下它拿到了什么：下一个目标路上垫脚不先动这些（挖来做石镐的圆石，爬上来时不垫下去）。
  * 其余原样交给真正的存储；sequence 的每一步结束也算一个目标结束。
  */
-final class NotesGoalGains implements GoalRunStore {
+public final class NotesGoalGains implements GoalRunStore {
 
     private final GoalRunStore delegate;
     private final ItemsInUse inUse;
 
-    NotesGoalGains(GoalRunStore delegate, ItemsInUse inUse) {
+    public NotesGoalGains(GoalRunStore delegate, ItemsInUse inUse) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.inUse = Objects.requireNonNull(inUse, "inUse");
     }

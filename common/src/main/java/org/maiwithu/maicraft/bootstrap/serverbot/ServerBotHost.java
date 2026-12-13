@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import com.mojang.authlib.GameProfile;
 import java.io.IOException;
@@ -126,7 +126,7 @@ public final class ServerBotHost implements ServerBotControlHost {
     }
 
     /** 存档尚无持久化世界编号时，用归一化存档根路径的 SHA-256（64 位小写十六进制）作为兜底世界键。 */
-    static String fallbackWorldKey(Path worldRoot) {
+    public static String fallbackWorldKey(Path worldRoot) {
         String normalized = Objects.requireNonNull(worldRoot, "worldRoot").toAbsolutePath().normalize().toString();
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(normalized.getBytes(StandardCharsets.UTF_8));

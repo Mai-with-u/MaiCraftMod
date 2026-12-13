@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +41,7 @@ import org.maiwithu.maicraft.behavior.survival.night.LiveNightView;
 import org.maiwithu.maicraft.behavior.survival.night.NightfallNeed;
 import org.maiwithu.maicraft.behavior.survival.recover.LostItemsNeed;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.bootstrap.SurvivalWiring;
 import org.maiwithu.maicraft.game.menu.LeftoverScreens;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.ReadsFoodValues;

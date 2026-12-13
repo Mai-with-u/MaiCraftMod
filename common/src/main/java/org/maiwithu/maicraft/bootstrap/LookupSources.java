@@ -31,7 +31,7 @@ import org.maiwithu.maicraft.mcp.tool.LookupTool;
  * 知识库 = 物品资料页（总入口）+ 本实例的群系与结构目录 + 联动模组登记的资料来源，物品资料页列各来源跟这件物品有关的条目；
  * 联网查 Wiki 按启动开关建，关着就不发任何请求。启动在联动清单检查完、登记表定下来之后建一次。
  */
-final class LookupSources {
+public final class LookupSources {
 
     private LookupSources() {}
 
@@ -44,7 +44,7 @@ final class LookupSources {
      * @param minecraftVersion 本实例的 Minecraft 版本：联网查到的网页随回答带上它，版本对不上时一眼看得出
      * @param looks      查完配方告诉闲时看：角色闲着时翻开那一页给观众看
      */
-    static LookupTool lookupTool(AbilityRegistry abilities, CompatRegistry compat, Supplier<PlayerContext> now,
+    public static LookupTool lookupTool(AbilityRegistry abilities, CompatRegistry compat, Supplier<PlayerContext> now,
             GameThread gameThread, boolean wikiOnline, String minecraftVersion, LooksAfterReading looks) {
         RecipeLookup recipes = new RecipeLookup(compat.recipeViewers(), new GameRecipeTable(GameRecipes.fromPlayer(now)));
         ReadsItemDescriptions items = new ClientItemDescriptions(now);

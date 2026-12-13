@@ -15,12 +15,12 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
  * 下令的目标结束时给预留结账：这个目标动了几件预留的，就从预留里扣几件，并在那几条变化上记清 from_reserved。
  * 只结一步一步做的那些目标自己的账；按顺序做事的整个目标由它的每一步各自结过，不再结一遍。其余原样交给真正的存储。
  */
-final class SettlesReservations implements GoalRunStore {
+public final class SettlesReservations implements GoalRunStore {
 
     private final GoalRunStore delegate;
     private final ReservedItems reserved;
 
-    SettlesReservations(GoalRunStore delegate, ReservedItems reserved) {
+    public SettlesReservations(GoalRunStore delegate, ReservedItems reserved) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.reserved = Objects.requireNonNull(reserved, "reserved");
     }

@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * 在每刻结束时按排队顺序做完，结果交回等着的请求线程。这样下达目标、暂停、回答都和控制循环推进
  * 同一个目标的代码在同一个线程上，不会互相踩到。角色不在世界里时，排着的工作都以"不在世界里"结束。
  */
-final class GameTickWork implements GameThread {
+public final class GameTickWork implements GameThread {
     /** 请求线程最多等几秒；正常情况下一刻（50 毫秒）之内就轮到。 */
     static final long WAIT_SECONDS = 5;
 
@@ -27,16 +27,16 @@ final class GameTickWork implements GameThread {
     private final ConcurrentLinkedQueue<Job<?>> queue = new ConcurrentLinkedQueue<>();
 
     /** 客户端默认工作队列：沿用客户端提示文案与 5 秒等待上限。 */
-    GameTickWork() {
+    public GameTickWork() {
         this("客户端", TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
     }
 
     /** 按运行端标签创建工作队列，供客户端与纯服务端模式共用同一套排队排空逻辑。 */
-    GameTickWork(String threadLabel) {
+    public GameTickWork(String threadLabel) {
         this(threadLabel, TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
     }
 
-    GameTickWork(String threadLabel, long waitMillis) {
+    public GameTickWork(String threadLabel, long waitMillis) {
         this.threadLabel = Objects.requireNonNull(threadLabel, "threadLabel");
         if (waitMillis <= 0L) throw new IllegalArgumentException("waitMillis 必须大于 0");
         this.waitMillis = waitMillis;
@@ -71,14 +71,14 @@ final class GameTickWork implements GameThread {
      *
      * @param context 本刻的上下文；角色不在世界里时为 null
      */
-    void drain(TickContext context) {
+    public void drain(TickContext context) {
         drain(context, NotInWorld::new);
     }
 
     /**
      * 每个游戏刻调用一次，做完此刻排着的全部工作；角色不在世界里时按给定的异常工厂说明当前状态。
      */
-    void drain(TickContext context, Supplier<NotInWorld> absentException) {
+    public void drain(TickContext context, Supplier<NotInWorld> absentException) {
         Objects.requireNonNull(absentException, "absentException");
         Job<?> job;
         while ((job = queue.poll()) != null) {

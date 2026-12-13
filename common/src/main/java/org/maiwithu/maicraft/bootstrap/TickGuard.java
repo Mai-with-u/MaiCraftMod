@@ -14,14 +14,14 @@ import org.slf4j.LoggerFactory;
  * <p>同一个子系统连着出错只在第一次记完整堆栈，之后只计数；再次跑通时记一行"恢复了、期间失败几次"，
  * 免得每刻刷一屏日志。
  */
-final class TickGuard {
+public final class TickGuard {
     private static final Logger LOG = LoggerFactory.getLogger(TickGuard.class);
 
     /** 每个子系统从第一次出错到恢复之间失败了几次；不在表里的就是眼下好好的。 */
     private final Map<String, Integer> failing = new HashMap<>();
 
     /** 推进一个子系统；它抛异常时记下来并跳过这一刻，返回假。 */
-    boolean run(String part, Runnable work) {
+    public boolean run(String part, Runnable work) {
         try {
             work.run();
         } catch (RuntimeException failure) {

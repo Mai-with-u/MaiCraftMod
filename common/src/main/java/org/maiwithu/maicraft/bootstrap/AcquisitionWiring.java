@@ -102,12 +102,12 @@ import org.maiwithu.maicraft.kernel.ability.AbilityModule;
  * 附魔用的"只有容器一条来源"的受限引擎也在这。客户端模式与纯服务端模式共用这一份创建代码，
  * 两边只把各自的现场服务按 {@link Deps} 注入进来；纯服务端模式下全部现场实现零客户端依赖。
  */
-final class AcquisitionWiring {
+public final class AcquisitionWiring {
 
     private AcquisitionWiring() {}
 
     /** 创建拿东西与附魔受限补齐两台引擎都需要的全部现场服务，按执行端各注入一份。 */
-    record Deps(
+    public record Deps(
             Supplier<PlayerContext> now,
             BackpackView backpack,
             OffhandContents offhand,
@@ -143,7 +143,7 @@ final class AcquisitionWiring {
             ClientDropPickup drops,
             Optional<StepsAside> stepsAside) {
 
-        Deps {
+        public Deps {
             Objects.requireNonNull(now, "now");
             Objects.requireNonNull(backpack, "backpack");
             Objects.requireNonNull(offhand, "offhand");
@@ -184,7 +184,7 @@ final class AcquisitionWiring {
      * 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份）。
      * 谁放的箱子都能翻，只有地标旁与记住的区域里的跳过。供拿东西全量引擎与附魔受限补齐引擎共用。
      */
-    static ContainerSource containerSource(Deps deps) {
+    public static ContainerSource containerSource(Deps deps) {
         return new ContainerSource(
                 new ClientSpotsContainers(deps.blockScans(), deps.now(), deps.memory(),
                         deps.protection(), deps.facilities()),
@@ -201,7 +201,7 @@ final class AcquisitionWiring {
      * 来源备料缺原料缺工具时回到引擎自己再问一遍，
      * 引擎要等来源清单建好才建得出来，所以内需入口先接住、引擎建好后接上。
      */
-    static AbilityModule obtainModule(Deps deps, ContainerSource containerSource) {
+    public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource) {
         RegistryRecipeReads recipeReads = new RegistryRecipeReads(deps.now(), deps.itemTags(), deps.furnaceFuels());
         FurnacesLeftCooking.SetsTimers timerHook = timersOf(deps.timers());
         FurnacesLeftCooking leftCooking = new FurnacesLeftCooking(timerHook);
@@ -319,7 +319,7 @@ final class AcquisitionWiring {
     }
 
     /** 附魔专用的受限补齐引擎：仅查身上与已知容器，不擅自下矿或合成。 */
-    static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps) {
+    public static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps) {
         return new ItemAcquisition(List.of(containerSource),
                 deps.backpack(), deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 
@@ -100,6 +100,12 @@ import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.bootstrap.AcquisitionWiring;
+import org.maiwithu.maicraft.bootstrap.DeferredInnerNeeds;
+import org.maiwithu.maicraft.bootstrap.InstanceConfig;
+import org.maiwithu.maicraft.bootstrap.ModFeatures;
+import org.maiwithu.maicraft.bootstrap.PlayerViews;
+import org.maiwithu.maicraft.bootstrap.SurvivalWiring;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.BackpackView;

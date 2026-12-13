@@ -28,7 +28,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
-import org.maiwithu.maicraft.bootstrap.ServerBotRuntime;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotRuntime;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.control.ServerBotConfig;
 import org.maiwithu.maicraft.server.control.ServerBotGuardrail;

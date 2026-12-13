@@ -30,11 +30,11 @@ public final class ModFeatures {
             Map.entry("touhou_little_maid", "touhou_little_maid"));
 
     /** 进世界登记全部能力时顺带交回给世界现场复用的实例。 */
-    record WorldAbilities(List<CarriedBackpack> carriedBackpacks,
+    public record WorldAbilities(List<CarriedBackpack> carriedBackpacks,
             List<BreakAccelerator> breakAccelerators,
             ChainMiningLedger chainMining,
             List<NetworkStorage> networks) {
-        WorldAbilities(List<CarriedBackpack> carriedBackpacks,
+        public WorldAbilities(List<CarriedBackpack> carriedBackpacks,
                 List<BreakAccelerator> breakAccelerators,
                 ChainMiningLedger chainMining) {
             this(carriedBackpacks, breakAccelerators, chainMining, List.of());

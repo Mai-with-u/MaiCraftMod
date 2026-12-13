@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,8 +40,8 @@ import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.maiwithu.maicraft.bootstrap.ServerBotHost.PlayerLocation;
-import org.maiwithu.maicraft.bootstrap.ServerAccess;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotHost.PlayerLocation;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerAccess;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;

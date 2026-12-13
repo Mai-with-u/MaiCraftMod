@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.bootstrap;
+package org.maiwithu.maicraft.bootstrap.serverbot;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -78,6 +78,17 @@ import org.maiwithu.maicraft.behavior.survival.beds.SleptBeds;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.bootstrap.GameTickWork;
+import org.maiwithu.maicraft.bootstrap.InstanceConfig;
+import org.maiwithu.maicraft.bootstrap.ModFeatures;
+import org.maiwithu.maicraft.bootstrap.NotesGoalGains;
+import org.maiwithu.maicraft.bootstrap.OwnHomeSnapshot;
+import org.maiwithu.maicraft.bootstrap.PlayerViews;
+import org.maiwithu.maicraft.bootstrap.ReadySequenceSteps;
+import org.maiwithu.maicraft.bootstrap.ServerStartup;
+import org.maiwithu.maicraft.bootstrap.SettlesReservations;
+import org.maiwithu.maicraft.bootstrap.StructureProtectionSnapshot;
+import org.maiwithu.maicraft.bootstrap.SurvivalWiring;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.compat.SupportedMod;

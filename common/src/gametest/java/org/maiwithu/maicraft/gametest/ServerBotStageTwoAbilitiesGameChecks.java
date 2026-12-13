@@ -45,7 +45,7 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.maiwithu.maicraft.bootstrap.ServerBotRuntime;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotRuntime;
 import org.maiwithu.maicraft.server.bot.ServerBotPacketListener;
 import org.maiwithu.maicraft.server.bot.ServerBotPlayer;
 import org.maiwithu.maicraft.server.bot.ServerBotRoster;

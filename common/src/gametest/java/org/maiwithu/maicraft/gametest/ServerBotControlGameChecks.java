@@ -36,7 +36,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import org.maiwithu.maicraft.bootstrap.ServerBotRuntime;
+import org.maiwithu.maicraft.bootstrap.serverbot.ServerBotRuntime;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.server.CharacterAccountCommand;
