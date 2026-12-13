@@ -164,4 +164,28 @@ class WorldMemoryNetworkStockTest {
         assertTrue(allFour.has("records_not_listed"));
         assertTrue(allFour.getAsJsonArray("network_stock").get(0).getAsJsonObject().get("items_not_listed").getAsInt() > 0);
     }
+
+    @Test
+    void rendersUnlimitedSupplyAsSeparateIdListOutsideCounts() {
+        WorldMemory memory = new WorldMemory(new DocumentStore(temp.resolve("unlimited.sqlite")), "d".repeat(64));
+        SceneSelf self = selfAtOrigin();
+        List<NetworkStorage.RememberedNetwork> networks = List.of(
+                NetworkStorage.RememberedNetwork.placed("ae2:terminal",
+                        new WorldPosition(12, 64, 0, OVERWORLD), Direction.WEST,
+                        true, true, Map.of("minecraft:torch", 32L), Set.of(),
+                        Set.of("minecraft:cobblestone", "minecraft:dirt"), NOW));
+
+        JsonObject view = WorldMemoryView.of(memory, self, OVERWORLD, null, null, null, ignored -> { },
+                Set.of("network_stock"), networks);
+        JsonObject entry = view.getAsJsonArray("network_stock").get(0).getAsJsonObject();
+        assertEquals(1, entry.get("item_types").getAsInt(), "无限供应不进现货种类数");
+        assertEquals(32L, entry.get("total_items").getAsLong(), "无限供应不进现货总件数");
+        assertEquals(1, entry.getAsJsonArray("contents").size(), "件数清单里没有无限供应的物品");
+
+        JsonArray unlimited = entry.getAsJsonArray("unlimited");
+        assertEquals(2, unlimited.size());
+        assertEquals("minecraft:cobblestone", unlimited.get(0).getAsString());
+        assertEquals("minecraft:dirt", unlimited.get(1).getAsString(), "无限供应按物品 ID 字母序列");
+        assertFalse(entry.has("unlimited_not_listed"));
+    }
 }

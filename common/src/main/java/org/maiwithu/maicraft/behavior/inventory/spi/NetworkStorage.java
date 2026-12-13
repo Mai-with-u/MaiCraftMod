@@ -100,11 +100,12 @@ public interface NetworkStorage {
      * @param complete       存货表是否同步齐了
      * @param storedByItem   现货物品 ID → 件数（long，只含有货项）
      * @param craftableItems 网络里有样板能自动合成的物品 ID 集合
+     * @param unlimitedItems 网络能无限供应的物品 ID 集合（创造存储元件这类无限来源，不占件数）
      * @param recordedAt     看到的时刻
      */
     record RememberedNetwork(String terminal, boolean wireless, WorldPosition position, Direction side,
             boolean linked, boolean complete, Map<String, Long> storedByItem, Set<String> craftableItems,
-            Instant recordedAt) {
+            Set<String> unlimitedItems, Instant recordedAt) {
         public RememberedNetwork {
             Objects.requireNonNull(terminal, "terminal");
             Objects.requireNonNull(storedByItem, "storedByItem");
@@ -115,21 +116,37 @@ public interface NetworkStorage {
             }
             storedByItem = Map.copyOf(storedByItem);
             craftableItems = craftableItems == null ? Set.of() : Set.copyOf(craftableItems);
+            unlimitedItems = unlimitedItems == null ? Set.of() : Set.copyOf(unlimitedItems);
         }
 
-        /** 装在线缆格某一面上的固定终端记忆快照。 */
+        /** 装在线缆格某一面上的固定终端记忆快照；没有记无限供应清单时用。 */
         public static RememberedNetwork placed(String terminal, WorldPosition position, Direction side,
                 boolean linked, boolean complete, Map<String, Long> storedByItem, Set<String> craftableItems,
                 Instant recordedAt) {
-            return new RememberedNetwork(terminal, false, position, side, linked, complete, storedByItem,
-                    craftableItems, recordedAt);
+            return placed(terminal, position, side, linked, complete, storedByItem, craftableItems,
+                    Set.of(), recordedAt);
         }
 
-        /** 随身无线终端打开过的网络记忆快照。 */
+        /** 装在线缆格某一面上的固定终端记忆快照，带无限供应物品清单。 */
+        public static RememberedNetwork placed(String terminal, WorldPosition position, Direction side,
+                boolean linked, boolean complete, Map<String, Long> storedByItem, Set<String> craftableItems,
+                Set<String> unlimitedItems, Instant recordedAt) {
+            return new RememberedNetwork(terminal, false, position, side, linked, complete, storedByItem,
+                    craftableItems, unlimitedItems, recordedAt);
+        }
+
+        /** 随身无线终端打开过的网络记忆快照；没有记无限供应清单时用。 */
         public static RememberedNetwork wireless(String terminal, boolean linked, boolean complete,
                 Map<String, Long> storedByItem, Set<String> craftableItems, Instant recordedAt) {
+            return wireless(terminal, linked, complete, storedByItem, craftableItems, Set.of(), recordedAt);
+        }
+
+        /** 随身无线终端打开过的网络记忆快照，带无限供应物品清单。 */
+        public static RememberedNetwork wireless(String terminal, boolean linked, boolean complete,
+                Map<String, Long> storedByItem, Set<String> craftableItems, Set<String> unlimitedItems,
+                Instant recordedAt) {
             return new RememberedNetwork(terminal, true, null, null, linked, complete, storedByItem,
-                    craftableItems, recordedAt);
+                    craftableItems, unlimitedItems, recordedAt);
         }
     }
 

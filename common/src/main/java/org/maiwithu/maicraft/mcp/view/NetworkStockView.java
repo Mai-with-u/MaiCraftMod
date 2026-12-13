@@ -105,7 +105,9 @@ final class NetworkStockView {
         }
         int contentBudget = Math.max(0, budget - shellChars);
         int usedContentChars = writeContents(item, entry.storedByItem(), contentBudget, notes, entry.terminal());
-        writeCraftable(item, entry.craftableItems(), Math.max(0, contentBudget - usedContentChars));
+        int usedAfterUnlimited = writeUnlimited(item, entry.unlimitedItems(),
+                Math.max(0, contentBudget - usedContentChars));
+        writeCraftable(item, entry.craftableItems(), Math.max(0, contentBudget - usedContentChars - usedAfterUnlimited));
         item.addProperty("recorded_at", recordedAt);
         return item;
     }
@@ -137,6 +139,31 @@ final class NetworkStockView {
             item.addProperty("items_not_listed", omitted);
             notes.accept("终端 " + terminal + " 共有 " + sorted.size() + " 种现货，按件数从多到少列出了前 "
                     + contents.size() + " 种，其余 " + omitted + " 种见 items_not_listed");
+        }
+        return used;
+    }
+
+    // 无限供应的物品单独一节列物品 ID：网络能无限供这种东西，不是大数字；件数清单与总数里都没有它。
+    private static int writeUnlimited(JsonObject item, Set<String> unlimitedItems, int budget) {
+        if (unlimitedItems == null || unlimitedItems.isEmpty()) return 0;
+        List<String> sorted = unlimitedItems.stream().sorted().toList();
+        JsonArray unlimited = new JsonArray();
+        int used = 16;
+        int omitted = 0;
+        for (int i = 0; i < sorted.size(); i++) {
+            String itemId = sorted.get(i);
+            int entryChars = itemId.length() + 3;
+            if (used + entryChars <= budget) {
+                unlimited.add(itemId);
+                used += entryChars;
+            } else {
+                omitted = sorted.size() - i;
+                break;
+            }
+        }
+        item.add("unlimited", unlimited);
+        if (omitted > 0) {
+            item.addProperty("unlimited_not_listed", omitted);
         }
         return used;
     }

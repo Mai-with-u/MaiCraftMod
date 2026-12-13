@@ -42,9 +42,11 @@ public final class SeenNetworkStock {
     private String lastWireless;
 
     /** 一台终端最近一次看到的网络特有读法。 */
-    private record NetworkRead(boolean linked, Set<String> craftableItems, boolean complete, String terminalId) {
+    private record NetworkRead(boolean linked, Set<String> craftableItems, Set<String> unlimitedItems,
+            boolean complete, String terminalId) {
         NetworkRead {
             craftableItems = Set.copyOf(craftableItems);
+            unlimitedItems = Set.copyOf(unlimitedItems);
         }
     }
 
@@ -67,7 +69,8 @@ public final class SeenNetworkStock {
             List<Ae2TerminalMenu.StockEntry> stock, Instant when, boolean complete) {
         TerminalAt key = TerminalAt.of(dimension, terminal);
         placed.saw(key, countsOf(stock), when);
-        placedReads.put(key, new NetworkRead(linked, craftableOf(stock), complete, terminal.partId()));
+        placedReads.put(key, new NetworkRead(linked, craftableOf(stock), unlimitedItemsOf(stock), complete,
+                terminal.partId()));
     }
 
     /** 打开身上的无线终端、存货同步过来之后记一笔，盖掉以前的记录。 */
@@ -86,7 +89,8 @@ public final class SeenNetworkStock {
         String resolvedId = terminalId == null || terminalId.isBlank() ? DEFAULT_WIRELESS_TERMINAL : terminalId;
         lastWireless = resolvedId;
         wireless.saw(resolvedId, countsOf(stock), when);
-        wirelessReads.put(resolvedId, new NetworkRead(linked, craftableOf(stock), complete, resolvedId));
+        wirelessReads.put(resolvedId, new NetworkRead(linked, craftableOf(stock), unlimitedItemsOf(stock), complete,
+                resolvedId));
     }
 
     /** 身上的无线终端上次打开时的样子；没开过或过了时效都给空。 */
@@ -127,11 +131,11 @@ public final class SeenNetworkStock {
     }
 
     // 界面存货表 → 行为层记账的件数：同一种物品的几个变体（耐久、附魔不同）合在一起记，
-    // 要东西时按物品 ID 或标签认，不细分变体。
+    // 要东西时按物品 ID 或标签认，不细分变体；无限供应的那几条件数是哨兵值，不进件数账。
     private static Map<String, Long> countsOf(List<Ae2TerminalMenu.StockEntry> stock) {
         Map<String, Long> storedByItem = new LinkedHashMap<>();
         for (Ae2TerminalMenu.StockEntry entry : stock) {
-            if (entry.stored() <= 0) continue;
+            if (entry.stored() <= 0 || entry.unlimited()) continue;
             String itemId = BuiltInRegistries.ITEM.getKey(entry.sample().getItem()).toString();
             storedByItem.merge(itemId, entry.stored(), Long::sum);
         }
@@ -147,34 +151,60 @@ public final class SeenNetworkStock {
         return craftable;
     }
 
+    // 报成"无限供应"的物品单记一份：创造存储元件这类无限来源把件数报成整型上限，不是真实库存数，
+    // 要的话有多少拿多少；件数账与总数里都不出现这个数。
+    private static Set<String> unlimitedItemsOf(List<Ae2TerminalMenu.StockEntry> stock) {
+        Set<String> unlimited = new LinkedHashSet<>();
+        for (Ae2TerminalMenu.StockEntry entry : stock) {
+            if (entry.unlimited()) unlimited.add(BuiltInRegistries.ITEM.getKey(entry.sample().getItem()).toString());
+        }
+        return unlimited;
+    }
+
     // 记账的存货加上这台终端的网络特有读法，拼成调用方要看的快照。
     private static Sighting sightingOf(NetworkRead read, SeenStock.Sighting seen) {
-        return new Sighting(read.linked(), seen.stacksByItem(), seen.seenAt(), read.craftableItems(), read.complete());
+        return new Sighting(read.linked(), seen.stacksByItem(), seen.seenAt(), read.craftableItems(), read.complete(),
+                read.unlimitedItems());
     }
 
     /** 这台终端上次看到的样子。 */
     public record Sighting(boolean linked, Map<String, Long> storedByItem, Instant seenAt, Set<String> craftableItems,
-            boolean complete) {
+            boolean complete, Set<String> unlimitedItems) {
         public Sighting {
             Objects.requireNonNull(storedByItem, "storedByItem");
             Objects.requireNonNull(seenAt, "seenAt");
             storedByItem = Map.copyOf(storedByItem);
             craftableItems = craftableItems == null ? Set.of() : Set.copyOf(craftableItems);
+            unlimitedItems = unlimitedItems == null ? Set.of() : Set.copyOf(unlimitedItems);
         }
 
         /** 只记现货、没记样板的写法（测试与旧调用用），按同步齐了算。 */
         public Sighting(boolean linked, Map<String, Long> storedByItem, Instant seenAt) {
-            this(linked, storedByItem, seenAt, Set.of(), true);
+            this(linked, storedByItem, seenAt, Set.of(), true, Set.of());
         }
 
         /** 按同步齐了算。 */
         public Sighting(boolean linked, Map<String, Long> storedByItem, Instant seenAt, Set<String> craftableItems) {
-            this(linked, storedByItem, seenAt, craftableItems, true);
+            this(linked, storedByItem, seenAt, craftableItems, true, Set.of());
+        }
+
+        /** 现货与样板之外再带无限供应清单的写法，按同步齐了算（测试与旧调用用）。 */
+        public Sighting(boolean linked, Map<String, Long> storedByItem, Instant seenAt, Set<String> craftableItems,
+                Set<String> unlimitedItems) {
+            this(linked, storedByItem, seenAt, craftableItems, true, unlimitedItems);
         }
 
         /** 想要的东西网络里有没有样板能做。 */
         public boolean craftable(Predicate<String> wanted) {
             for (String itemId : craftableItems) {
+                if (wanted.test(itemId)) return true;
+            }
+            return false;
+        }
+
+        /** 想要的东西这台终端的网络能不能无限供应（创造存储元件这类来源，有多少拿多少）。 */
+        public boolean unlimited(Predicate<String> wanted) {
+            for (String itemId : unlimitedItems) {
                 if (wanted.test(itemId)) return true;
             }
             return false;

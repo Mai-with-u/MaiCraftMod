@@ -148,12 +148,14 @@ public final class AppliedEnergisticsTerminalMenu implements Ae2TerminalMenu {
     private static List<StockEntry> readClientRepo(IClientRepo repo) {
         List<StockEntry> entries = new ArrayList<>();
         for (GridInventoryEntry entry : repo.getAllEntries()) {
+            // 创造存储元件这类无限来源把件数报成整型上限：标成无限供应让展示单列清单，件数不再当真实库存数。
+            boolean unlimited = entry.getStoredAmount() >= Integer.MAX_VALUE;
             if (entry.getWhat() instanceof AEItemKey item) {
                 entries.add(new StockEntry(entry.getSerial(), item.toStack(1),
-                        Math.max(0, entry.getStoredAmount()), entry.isCraftable()));
+                        Math.max(0, entry.getStoredAmount()), entry.isCraftable(), false, unlimited));
             } else if (entry.getWhat() instanceof AEFluidKey fluid && fluid.getFluid().getBucket() != Items.AIR) {
                 entries.add(new StockEntry(entry.getSerial(), new ItemStack(fluid.getFluid().getBucket()),
-                        Math.max(0, entry.getStoredAmount()) / AEFluidKey.AMOUNT_BUCKET, false, true));
+                        Math.max(0, entry.getStoredAmount()) / AEFluidKey.AMOUNT_BUCKET, false, true, unlimited));
             }
         }
         return List.copyOf(entries);
@@ -180,13 +182,15 @@ public final class AppliedEnergisticsTerminalMenu implements Ae2TerminalMenu {
         for (var entry : combined.entrySet()) {
             AEKey key = entry.getKey();
             long stored = Math.max(0L, entry.getValue());
+            // 同客户端存货表的读法：达到整型上限的件数是"无限供应"的哨兵值，标出来单列清单。
+            boolean unlimited = stored >= Integer.MAX_VALUE;
             boolean craftable = craftables.contains(key);
             long serial = book.serialFor(key);
             if (key instanceof AEItemKey item) {
-                entries.add(new StockEntry(serial, item.toStack(1), stored, craftable));
+                entries.add(new StockEntry(serial, item.toStack(1), stored, craftable, false, unlimited));
             } else if (key instanceof AEFluidKey fluid && fluid.getFluid().getBucket() != Items.AIR) {
                 entries.add(new StockEntry(serial, new ItemStack(fluid.getFluid().getBucket()),
-                        stored / AEFluidKey.AMOUNT_BUCKET, false, true));
+                        stored / AEFluidKey.AMOUNT_BUCKET, false, true, unlimited));
             }
         }
         return Optional.of(List.copyOf(entries));

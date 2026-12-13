@@ -155,11 +155,13 @@ public final class Ae2TerminalSource implements ItemSource {
     static SourceQuote quoteFrom(TerminalChooser.Choice choice, ItemRequest request, String source, Instant now) {
         return switch (choice) {
             case TerminalChooser.Known known -> new SourceQuote.Offer(source,
-                    known.craftable() ? request.count() : SeenStockQuotes.withinRequest(known.count(), request),
+                    known.craftable() || known.unlimited()
+                            ? request.count() : SeenStockQuotes.withinRequest(known.count(), request),
                     new AcquisitionCost(known.candidate().distance(), ACTIONS_PER_VISIT)
                             .withWait(orderWait(known.craftable(), known.count(), request)),
                     "记的是" + SeenStockQuotes.ago(known.candidate().seen().orElseThrow().seenAt(), now) + "在终端里看到的"
-                            + (known.craftable() ? "：现货 " + known.count() + " 件，不够的在网络里下单合成" : "数")
+                            + (known.unlimited() ? "：网络里能无限供应这种东西"
+                            : known.craftable() ? "：现货 " + known.count() + " 件，不够的在网络里下单合成" : "数")
                             + "，到了以终端里为准",
                     hint(known.candidate().terminal()));
             case TerminalChooser.Unknown unknown -> new SourceQuote.Offer(source, SourceQuote.Offer.UNKNOWN_COUNT,
@@ -280,6 +282,11 @@ public final class Ae2TerminalSource implements ItemSource {
         if (seen.craftable(wanted)) {
             return new SourceQuote.Offer(source, request.count(), ordering,
                     "网络里没现货但有样板，用身上的无线终端下单合成，等做好再取", hint);
+        }
+        // 创造存储元件这类无限来源：件数是哨兵值不进件数账，记得能无限供应就按够数报。
+        if (seen.unlimited(wanted)) {
+            return new SourceQuote.Offer(source, request.count(), cost,
+                    "用身上的无线终端取，网络里能无限供应这种东西，有多少拿多少", hint);
         }
         // 上次只看到了第一包存货（取到想要的就关了，后面的包还没到）：没看见不等于没有，打开再看一眼。
         // 原先照着第一包说"没有"，AE 里明明有木头，拿木板、箱子五分钟内一律说网络里没有。

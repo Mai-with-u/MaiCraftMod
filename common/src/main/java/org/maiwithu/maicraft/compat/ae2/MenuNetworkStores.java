@@ -109,7 +109,8 @@ public final class MenuNetworkStores implements NetworkStorage {
         seen.activeWireless(now).ifPresent(wireless -> {
             SeenNetworkStock.Sighting sighting = wireless.sighting();
             result.add(RememberedNetwork.wireless(wireless.terminalId(), sighting.linked(), sighting.complete(),
-                    sighting.storedByItem(), sighting.craftableItems(), sighting.seenAt()));
+                    sighting.storedByItem(), sighting.craftableItems(), sighting.unlimitedItems(),
+                    sighting.seenAt()));
         });
         for (SeenNetworkStock.PlacedSighting placed : seen.activeSightings(now)) {
             if (terminalCheck.check(placed.dimension(), placed.block(), placed.side())
@@ -123,7 +124,7 @@ public final class MenuNetworkStores implements NetworkStorage {
             result.add(RememberedNetwork.placed(placed.terminalId(),
                     new WorldPosition(block.getX(), block.getY(), block.getZ(), placed.dimension()),
                     placed.side(), sighting.linked(), sighting.complete(), sighting.storedByItem(),
-                    sighting.craftableItems(), sighting.seenAt()));
+                    sighting.craftableItems(), sighting.unlimitedItems(), sighting.seenAt()));
         }
         return List.copyOf(result);
     }

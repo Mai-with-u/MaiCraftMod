@@ -75,6 +75,10 @@ term 读写端 已改名：直接调用模组类读与写的实现叫“读写�
 term 接缝 已改名：一个包收拢对外窄接口的容器叫“接口”，类名用 XxxApi
 term 判定 已改名：说“判断”；一次判断的多状态结论按实义叫 Outcome / Decision / Finding
 
+# AE2 网络存货认出的"无限供应"：创造存储元件这类无限来源把件数报成整型上限，单列清单
+word Infinity 概念叫 unlimited（unlimitedItems）：Infinity 是无限存储元件的类名用词，不是概念名；字段与清单统一叫 unlimited
+term 无限存储 网络能无限供应说"无限供应"（unlimited）：存货读数只有"无限供应"的物品清单，没有"无限存储"这个量
+
 # 成员名里词的本义正好就是要说的，逐个放行（MemberNamesTest 读）
 allow mcp.transport.McpConfig.port MCP 服务真的在监听这个网络端口
 allow mcp.transport.EmbeddedMcpService.port MCP 服务真的在监听这个网络端口

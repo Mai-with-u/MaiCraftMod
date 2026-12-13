@@ -142,12 +142,15 @@ public interface Ae2TerminalMenu {
      *
      * @param serial    这一条在这份界面里的编号，取货时指明取哪一条用它
      * @param sample    这种东西的样子（一件），组件与网络里的一致；比对"是不是同一种"用它
-     * @param stored    网络里现有的件数
+     * @param stored    网络里现有的件数；无限供应的这一条报的是来源给的哨兵值，不当真实库存数用
      * @param craftable 网络里有样板能做出它
      * @param fillsBucket 这一条是流体（水、岩浆这类有桶的）：按一桶一件列，样子是装满的桶，
      *                    取的时候像玩家拿空桶点它，装满一桶放进背包
+     * @param unlimited 这一条是无限供应：创造存储元件这类无限来源把件数报成整型上限（2147483647），
+     *                  记忆与展示单列清单、不计件数；要的话有多少拿多少
      */
-    record StockEntry(long serial, ItemStack sample, long stored, boolean craftable, boolean fillsBucket) {
+    record StockEntry(long serial, ItemStack sample, long stored, boolean craftable, boolean fillsBucket,
+            boolean unlimited) {
         public StockEntry {
             Objects.requireNonNull(sample, "sample");
             sample = sample.copyWithCount(1);
@@ -156,7 +159,12 @@ public interface Ae2TerminalMenu {
 
         /** 物品那一条。 */
         public StockEntry(long serial, ItemStack sample, long stored, boolean craftable) {
-            this(serial, sample, stored, craftable, false);
+            this(serial, sample, stored, craftable, false, false);
+        }
+
+        /** 不标无限供应的写法（流体按一桶一件列时用）。 */
+        public StockEntry(long serial, ItemStack sample, long stored, boolean craftable, boolean fillsBucket) {
+            this(serial, sample, stored, craftable, fillsBucket, false);
         }
     }
 }

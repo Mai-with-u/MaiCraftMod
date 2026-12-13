@@ -29,7 +29,14 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AE2 网络存货记忆快照、存入关闭前刷新记忆、拆掉已加载终端淘汰、线缆面板挑选与终端查看器测试。
+ * AE2 网络存货记忆快照、无限供应哨兵识别、存入关闭前刷新记忆、拆掉已加载终端淘汰、
+ * 线缆面板挑选与终端查看器测试。
  */
 class Ae2NetworkStockTest {
 
@@ -246,6 +254,72 @@ class Ae2NetworkStockTest {
         runLookUntilDone(unlinkedLook);
         assertEquals("没连上 ME 网络（超出无线范围）", unlinkedLook.summary().orElseThrow());
         assertFalse(seen.lastSeenWireless(NOW).orElseThrow().linked());
+    }
+
+    @Test
+    void unlimitedSupplyKeptOutOfCountsListedSeparatelyAndNormalCountsUnaffected() {
+        SeenNetworkStock seen = new SeenNetworkStock();
+        seen.saw(OVERWORLD, NORTH_TERMINAL, true, List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.COBBLESTONE), Integer.MAX_VALUE, false, false,
+                        true),
+                new Ae2TerminalMenu.StockEntry(2L, new ItemStack(Items.DIRT), 96L, false),
+                new Ae2TerminalMenu.StockEntry(3L, new ItemStack(Items.PISTON), 0L, true)),
+                NOW, true);
+
+        SeenNetworkStock.Sighting sighting = seen.lastSeen(OVERWORLD, NORTH_TERMINAL, NOW).orElseThrow();
+        assertEquals(Set.of("minecraft:cobblestone"), sighting.unlimitedItems(), "无限供应的物品单记一份");
+        assertFalse(sighting.storedByItem().containsKey("minecraft:cobblestone"), "哨兵值不进件数账");
+        assertEquals(96L, sighting.storedByItem().get("minecraft:dirt"), "普通现货的计数不受影响");
+        assertTrue(sighting.craftableItems().contains("minecraft:piston"));
+
+        // 无限供应条目跟着 RememberedNetwork 快照一起进世界记忆。
+        Ae2Compat compat = new Ae2Compat(emptyTerminals(), new TerminalFlowFakes.Reads(), new NoGrid());
+        MenuNetworkStores stores = new MenuNetworkStores(compat, TerminalFlowFakes.services(() -> null),
+                seen, () -> NOW);
+        List<NetworkStorage.RememberedNetwork> remembered = stores.rememberedNetworks();
+        assertEquals(1, remembered.size());
+        assertEquals(Set.of("minecraft:cobblestone"), remembered.getFirst().unlimitedItems());
+        assertFalse(remembered.getFirst().storedByItem().containsKey("minecraft:cobblestone"));
+    }
+
+    @Test
+    void summaryListsUnlimitedSupplyWithoutSentinelCountAndDoesNotCallItEmpty() {
+        List<Ae2TerminalMenu.StockEntry> mixed = List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.COBBLESTONE), Integer.MAX_VALUE, false, false,
+                        true),
+                new Ae2TerminalMenu.StockEntry(2L, new ItemStack(Items.IRON_INGOT), 64L, false));
+        String summary = TerminalMenuLook.formatSummary(true, null, mixed);
+        assertEquals("minecraft:iron_ingot ×64（共 1 种物品；无限供应：minecraft:cobblestone）", summary);
+        assertFalse(summary.contains("2147483647"), "摘要不出现哨兵值的数字");
+
+        String onlyUnlimited = TerminalMenuLook.formatSummary(true, null, List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.COBBLESTONE), Integer.MAX_VALUE, false, false,
+                        true)));
+        assertEquals("没有报得出件数的现货（已连上 ME 网络；无限供应：minecraft:cobblestone）", onlyUnlimited);
+
+        List<Ae2TerminalMenu.StockEntry> none = List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.PISTON), 0L, true));
+        assertEquals("空的（已连上 ME 网络，0 种物品；可下单合成：minecraft:piston）",
+                TerminalMenuLook.formatSummary(true, null, none), "既没现货也没无限供应时才是空网络");
+    }
+
+    @Test
+    void chooserTreatsUnlimitedSupplyAsKnownAndQuoteReportsItWithoutCounts() {
+        Predicate<String> wanted = "minecraft:cobblestone"::equals;
+        SeenNetworkStock.Sighting sighting = new SeenNetworkStock.Sighting(true, Map.of(), NOW, Set.of(),
+                Set.of("minecraft:cobblestone"));
+        TerminalChooser.Candidate candidate = new TerminalChooser.Candidate(NORTH_TERMINAL, 5, true,
+                Optional.of(sighting));
+        TerminalChooser.Known known = assertInstanceOf(TerminalChooser.Known.class,
+                TerminalChooser.choose(List.of(candidate), wanted, "minecraft:cobblestone", 64));
+        assertTrue(known.unlimited(), "记得能无限供应算有货，不当成上次看网络里没有");
+
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:cobblestone"), 16, "取材");
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class,
+                Ae2TerminalSource.quoteFrom(known, request, "ME 终端", NOW));
+        assertTrue(offer.risk().contains("无限供应"), "报价写明能无限供应：" + offer.risk());
+        assertFalse(offer.risk().contains("2147483647"));
+        assertEquals(16, offer.obtainableCount(), "无限供应按够数报");
     }
 
     private static int runLookUntilDone(TerminalMenuLook look) {

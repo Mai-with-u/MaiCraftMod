@@ -32,8 +32,9 @@ final class TerminalMenuLook implements NetworkStorage.TerminalLook {
     static final int STOCK_WAIT_TICKS = 40;
     /** 空表或未连上时再多等几刻（刻）：防着首包还没同步到就把网络误判成空的。 */
     static final int STOCK_SETTLE_TICKS = 10;
-    /** 摘要末尾最多点名几种可下单合成样板；超出部分给总数。 */
+    /** 摘要末尾最多点名几种可下单合成样板与几种无限供应物品；超出部分给总数。 */
     private static final int MAX_LISTED_CRAFTABLE = 10;
+    private static final int MAX_LISTED_UNLIMITED = 10;
 
     /** 同步完成后把网络状态与存货写进记忆的回调。 */
     @FunctionalInterface
@@ -132,7 +133,7 @@ final class TerminalMenuLook implements NetworkStorage.TerminalLook {
         return stage == Stage.WAIT_SYNC ? "等 ME 终端的网络存货同步完" : "关上点开的 ME 终端界面";
     }
 
-    /** 把终端界面的连接状态、现货与样板整理成 {@code use} 结果里可读的一段摘要文字。 */
+    /** 把终端界面的连接状态、现货、无限供应与样板整理成 {@code use} 结果里可读的一段摘要文字。 */
     static String formatSummary(boolean linked, String unlinkedWhy, List<Ae2TerminalMenu.StockEntry> stock) {
         if (!linked) {
             String why = unlinkedWhy == null || unlinkedWhy.isBlank() ? "没电或没频道" : unlinkedWhy;
@@ -140,32 +141,54 @@ final class TerminalMenuLook implements NetworkStorage.TerminalLook {
         }
         Map<String, Long> storedByItem = new LinkedHashMap<>();
         Set<String> craftable = new TreeSet<>();
+        Set<String> unlimited = new TreeSet<>();
         for (Ae2TerminalMenu.StockEntry entry : stock) {
             String itemId = BuiltInRegistries.ITEM.getKey(entry.sample().getItem()).toString();
             if (entry.craftable()) craftable.add(itemId);
+            // 无限供应的件数是"拿不完"的哨兵值，不进件数清单，单独点名。
+            if (entry.unlimited()) {
+                unlimited.add(itemId);
+                continue;
+            }
             if (entry.stored() > 0) storedByItem.merge(itemId, entry.stored(), Long::sum);
         }
         String craftSuffix = formatCraftableSuffix(craftable);
-        if (storedByItem.isEmpty()) {
+        if (storedByItem.isEmpty() && unlimited.isEmpty()) {
             return "空的（已连上 ME 网络，0 种物品" + craftSuffix + "）";
         }
-        List<Map.Entry<String, Long>> sorted = new ArrayList<>(storedByItem.entrySet());
-        sorted.sort(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue).reversed()
-                .thenComparing(Map.Entry::getKey));
-        List<String> lines = new ArrayList<>(sorted.size());
-        for (Map.Entry<String, Long> entry : sorted) {
-            lines.add(entry.getKey() + " ×" + entry.getValue());
+        List<String> lines = new ArrayList<>(storedByItem.size());
+        if (!storedByItem.isEmpty()) {
+            List<Map.Entry<String, Long>> sorted = new ArrayList<>(storedByItem.entrySet());
+            sorted.sort(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue).reversed()
+                    .thenComparing(Map.Entry::getKey));
+            for (Map.Entry<String, Long> entry : sorted) {
+                lines.add(entry.getKey() + " ×" + entry.getValue());
+            }
+            return String.join("、", lines) + "（共 " + storedByItem.size() + " 种物品"
+                    + formatUnlimitedSuffix(unlimited) + craftSuffix + "）";
         }
-        return String.join("、", lines) + "（共 " + storedByItem.size() + " 种物品" + craftSuffix + "）";
+        // 网络里只有报不出件数的无限供应：也如实列出来，不当成空网络。
+        return "没有报得出件数的现货（已连上 ME 网络；无限供应：" + formatNames(unlimited, MAX_LISTED_UNLIMITED)
+                + craftSuffix + "）";
     }
 
     private static String formatCraftableSuffix(Set<String> craftable) {
         if (craftable.isEmpty()) return "";
-        List<String> names = List.copyOf(craftable);
-        if (names.size() <= MAX_LISTED_CRAFTABLE) {
-            return "；可下单合成：" + String.join("、", names);
+        return "；可下单合成：" + formatNames(craftable, MAX_LISTED_CRAFTABLE);
+    }
+
+    // 点名清单：不超过上限就全列，超出点前几名再报总数。
+    private static String formatNames(Set<String> names, int maxListed) {
+        List<String> list = List.copyOf(names);
+        if (list.size() <= maxListed) {
+            return String.join("、", list);
         }
-        return "；可下单合成：" + String.join("、", names.subList(0, MAX_LISTED_CRAFTABLE))
-                + " 等 " + names.size() + " 种";
+        return String.join("、", list.subList(0, maxListed)) + " 等 " + list.size() + " 种";
+    }
+
+    // 无限供应物品跟在件数清单后面点名：这是"能无限供"的事实，不是大数字。
+    private static String formatUnlimitedSuffix(Set<String> unlimited) {
+        if (unlimited.isEmpty()) return "";
+        return "；无限供应：" + formatNames(unlimited, MAX_LISTED_UNLIMITED);
     }
 }
