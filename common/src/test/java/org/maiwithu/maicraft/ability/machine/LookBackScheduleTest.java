@@ -60,6 +60,20 @@ class LookBackScheduleTest {
     }
 
     @Test
+    void 已出一件随后停滞时不把空等时间算进加工速度() {
+        LookBackSchedule schedule = new LookBackSchedule(200, 0);
+        schedule.record(1, 1);
+        assertEquals(600, schedule.nextWait(200, 4));
+        schedule.record(0, 0);
+        assertEquals(200, schedule.nextWait(800, 4));
+        schedule.record(0, 0);
+        assertEquals(200, schedule.nextWait(1000, 4));
+        schedule.record(0, 0);
+        assertTrue(schedule.gaveUp());
+        assertEquals(1, schedule.collected());
+    }
+
+    @Test
     void 出过以后按出货快慢估剩下的_一件没出就再等一个周期() {
         LookBackSchedule schedule = new LookBackSchedule(200, 0);
         schedule.record(0, 0);

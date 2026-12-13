@@ -97,7 +97,8 @@ final class LookBackSchedule {
      * @param wanted      一共要几件
      */
     int nextWait(long waitedTicks, int wanted) {
-        if (produced == 0) return clamp(cycleTicks);
+        // 上一回没看到新增，空等时间不能再折算成加工耗时。按一个周期复查，避免越等越久。
+        if (produced == 0 || emptyLooks > 0) return firstWait();
         long rest = Math.max(1, wanted - produced);
         long perItem = Math.max(1, waitedTicks / produced);
         return clamp(perItem * rest);
