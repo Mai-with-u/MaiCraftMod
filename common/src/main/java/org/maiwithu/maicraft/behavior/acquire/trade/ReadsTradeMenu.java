@@ -16,7 +16,11 @@ public interface ReadsTradeMenu {
     /** 现在开着的交易界面的报价列表；没开着交易界面或还没同步完时给空。 */
     Optional<List<TradeOffers.View>> offers();
 
-    /** 付款格（第 0、1 格）与结果格（第 2 格）现在的样子；没开着交易界面时给空。 */
+    /**
+     * 付款格与结果格现在的样子：index 是交易界面容器侧的槽位号；哪几格是付款、哪格是结果，
+     * 以界面布局判断（MenuLayout）对交易界面的分侧结论为准，这里不另记一份槽号。
+     * 没开着交易界面时给空。
+     */
     Optional<TradeOffers.SlotContent> slot(int index);
 
     /**

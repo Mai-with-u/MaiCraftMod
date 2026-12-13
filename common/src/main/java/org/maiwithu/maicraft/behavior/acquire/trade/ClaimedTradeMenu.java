@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -14,6 +15,7 @@ import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuClose;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
+import org.maiwithu.maicraft.behavior.menu.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSession;
 import org.maiwithu.maicraft.behavior.menu.MenuSessionSource;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
@@ -26,7 +28,8 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 认领到的交易界面：界面由搭话的动作点开（不走打开容器的共用人马），这里把此刻开着的这份
  * 绑在对象与编号上，交给搬运执行逐刻点、按核对式出结论。
  *
- * <p>读数按交易界面自己的布局分侧：容器那一侧固定三格（0、1 付款格，2 结果格），其余是角色侧。
+ * <p>读数的两侧怎么分按界面布局判断（MenuLayout.classify）对交易界面的结论：容器侧哪几格、
+ * 角色侧哪几格都从结论里拿，交易界面的槽位分布只在布局判断里写一份，这里不另记槽号。
  * 点选报价不是点格子，仍从界面通道发；点格子、读光标、认来源格与关界面都按搬运执行的界面接口来。
  *
  * <p>不认服务端换页：成交后服务端真换了新的一页，就按"界面中途关上了"照实交回——
@@ -63,42 +66,50 @@ final class ClaimedTradeMenu implements OpenedMenu {
         return channel;
     }
 
-    // 分侧读数：容器侧固定 0、1、2 三格（付款两格加结果格），角色侧照背包格号排；
-    // 布局判断只证明得了原版箱子一族，交易界面的三格是游戏事实，在这里写明。
+    // 分侧读数只认界面布局判断这一处来源：每格背后装的是谁的物品格如实报给它，
+    // 容器侧三格（付款两格加结果格）与角色侧的槽号都从 Supported 结论里拿。
+    // 交易界面的槽位分布只在布局判断里写一份——游戏改动槽位时只改那一处，
+    // 这里的读数与看界面、拍照的分侧读数自动一起跟上，不会改了一处漏一处。
+    // 角色侧照背包格号排：每格的权威背包格号跟着槽位走，不按界面加槽的顺序。
     @Override public Optional<MenuContent.Reading> reading() {
         PlayerContext context = contexts.get();
         var menu = context == null || context.player() == null ? null : context.player().containerMenu;
         if (menu == null || menu.getType() != MenuType.MERCHANT || !stillOpen()) {
             return Optional.empty();
         }
-        List<Integer> containerIds = new ArrayList<>();
-        List<SlotSnapshot> containerSnapshots = new ArrayList<>();
-        for (int slot = 0; slot < 3; slot++) {
-            containerIds.add(slot);
-            containerSnapshots.add(snapshot(menu, slot));
-        }
-        List<Integer> playerIds = new ArrayList<>();
-        List<Integer> playerIndices = new ArrayList<>();
-        List<SlotSnapshot> playerSnapshots = new ArrayList<>();
-        for (int slot = 3; slot < menu.slots.size(); slot++) {
-            if (!(menu.slots.get(slot).container instanceof Inventory)) {
-                continue;
-            }
-            playerIds.add(slot);
-            playerIndices.add(menu.getSlot(slot).getContainerSlot());
-            playerSnapshots.add(snapshot(menu, slot));
-        }
         MenuSlots slots = new MenuSlots() {
-            @Override public String menuTypeId() { return "minecraft:merchant"; }
+            @Override public String menuTypeId() {
+                // 菜单类型取注册 ID；上面已核对过是原版交易菜单，注册表里必有它的 ID。
+                return BuiltInRegistries.MENU.getKey(menu.getType()).toString();
+            }
             @Override public int slotCount() { return menu.slots.size(); }
             @Override public boolean playerBacked(int slot) {
-                return slot >= 3 && slot < menu.slots.size()
+                // 判断依据是槽位背后装的是谁的物品格：角色自己的物品格（主背包、快捷栏）就是角色侧。
+                return slot >= 0 && slot < menu.slots.size()
                         && menu.slots.get(slot).container instanceof Inventory;
             }
             @Override public int playerInventoryIndex(int slot) {
                 return slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getContainerSlot() : -1;
             }
         };
+        // 布局证明不了就不给读数：不照着记住的三格样子硬报两侧，与看界面的读数同一规矩。
+        if (!(MenuLayout.classify(slots) instanceof MenuLayout.Supported supported)) {
+            return Optional.empty();
+        }
+        List<Integer> containerIds = new ArrayList<>();
+        List<SlotSnapshot> containerSnapshots = new ArrayList<>();
+        for (int slot : supported.containerSlots()) {
+            containerIds.add(slot);
+            containerSnapshots.add(snapshot(menu, slot));
+        }
+        List<Integer> playerIds = new ArrayList<>();
+        List<Integer> playerIndices = new ArrayList<>();
+        List<SlotSnapshot> playerSnapshots = new ArrayList<>();
+        for (int slot : supported.playerSlots()) {
+            playerIds.add(slot);
+            playerIndices.add(menu.getSlot(slot).getContainerSlot());
+            playerSnapshots.add(snapshot(menu, slot));
+        }
         return Optional.of(new MenuContent.Reading(channel, slots, List.copyOf(containerIds),
                 List.copyOf(playerIds), List.copyOf(playerIndices), List.copyOf(containerSnapshots),
                 List.copyOf(playerSnapshots)));

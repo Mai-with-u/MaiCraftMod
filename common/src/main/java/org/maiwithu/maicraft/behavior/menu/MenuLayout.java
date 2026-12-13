@@ -141,7 +141,8 @@ public final class MenuLayout {
         }
         if (MERCHANT.equals(typeId)) {
             // 交易界面（村民、流浪商人）容器侧固定三格：0/1 付款、2 结果，都按普通槽核对；
-            // 报价列表与成交另经交易的读取接口读，选报价是菜单按钮不是格子，分侧读数只负责把这三格读出来。
+            // 槽位分布全仓只写这一份，交易认领界面的分侧读数也从 Supported 结论里拿槽号，不自己记一份。
+            // 报价列表与成交另经交易的读取接口读，选报价是菜单按钮不是格子。
             if (!List.of(0, 1, 2).equals(containerSlots)) {
                 return new Unsupported("界面类型 " + typeId + " 的容器侧不是三格交易格，证明不了交易界面布局");
             }
