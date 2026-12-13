@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
 import org.maiwithu.maicraft.compat.ServerNetworkReadings;
+import org.maiwithu.maicraft.compat.ServerReplyField;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 
 /**
@@ -69,29 +70,30 @@ final class MekanismMachineRuntime {
         }
     }
 
-    // 服务端回答里的键名，与服务端写读数的字段一一对应，改要两头一起改。
-    private static final String ENERGY_STORED = "energy_stored";
-    private static final String ENERGY_MAX = "energy_max";
-    private static final String PROGRESS = "progress";
-    private static final String WORKING = "working";
-
     /**
      * 把服务端答的机器读数翻成折出来的读数：在不在干活与进度单独拿出，电量与格内容进读数项；
      * 发电机的附加格就是燃料格，fuelBurner 为真时这一组读数叫 slots_fuel。
+     * 回答里的键名引用 {@link MekanismReplyFields} 的登记，不再各自写字符串。
      */
     static Fold fold(JsonObject reply, boolean fuelBurner) {
         Map<String, Object> readings = new LinkedHashMap<>();
-        if (reply.has(ENERGY_STORED)) readings.put(ENERGY_STORED, reply.get(ENERGY_STORED).getAsLong());
-        if (reply.has(ENERGY_MAX)) readings.put(ENERGY_MAX, reply.get(ENERGY_MAX).getAsLong());
+        if (reply.has(MekanismReplyFields.ENERGY_STORED.name())) {
+            readings.put(MekanismReplyFields.ENERGY_STORED.name(),
+                    reply.get(MekanismReplyFields.ENERGY_STORED.name()).getAsLong());
+        }
+        if (reply.has(MekanismReplyFields.ENERGY_MAX.name())) {
+            readings.put(MekanismReplyFields.ENERGY_MAX.name(),
+                    reply.get(MekanismReplyFields.ENERGY_MAX.name()).getAsLong());
+        }
         for (String kind : List.of("input", "output", "power", "extra")) {
-            String key = "slot_" + kind;
-            if (!reply.has(key)) continue;
-            String contents = reply.get(key).getAsString();
+            ServerReplyField field = MekanismReplyFields.slotField(kind);
+            if (!reply.has(field.name())) continue;
+            String contents = reply.get(field.name()).getAsString();
             readings.put("slots_" + rename(kind, fuelBurner), contents.isEmpty() ? "空" : contents);
         }
-        Optional<Double> progress = reply.has(PROGRESS)
-                ? Optional.of(reply.get(PROGRESS).getAsDouble()) : Optional.empty();
-        return new Fold(reply.get(WORKING).getAsBoolean(), progress, readings);
+        Optional<Double> progress = reply.has(MekanismReplyFields.PROGRESS.name())
+                ? Optional.of(reply.get(MekanismReplyFields.PROGRESS.name()).getAsDouble()) : Optional.empty();
+        return new Fold(reply.get(MekanismReplyFields.WORKING.name()).getAsBoolean(), progress, readings);
     }
 
     /**
