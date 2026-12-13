@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 import org.maiwithu.maicraft.behavior.menu.MenuClick;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
@@ -44,6 +45,10 @@ final class ContainerTransfer implements Action {
     /** 界面被关掉时还没结算的一笔：重新点开同一只容器后按两侧总数补结算。 */
     record Unsettled(String itemId, int playerBefore, int containerBefore) {}
 
+    /** 投料前可取回的残留物，只认指定界面的指定机器格。 */
+    record TakeFirst(String menuType, int slotId, String itemId, IntConsumer recovered) {}
+
+    private TakeFirst takeFirst;
     private final OpenedMenu menu;
     private final List<String> order;
     private final StoresInContainer.Ledger ledger;
@@ -68,6 +73,12 @@ final class ContainerTransfer implements Action {
      * @param carryOver 上一趟界面被关掉时没结算的那一笔；没有为 null
      */
     ContainerTransfer(OpenedMenu menu, List<String> order, StoresInContainer.Ledger ledger, Unsettled carryOver) {
+        this(menu, order, ledger, carryOver, null);
+    }
+
+    ContainerTransfer(OpenedMenu menu, List<String> order, StoresInContainer.Ledger ledger, Unsettled carryOver,
+            TakeFirst takeFirst) {
+        this.takeFirst = takeFirst;
         this.menu = menu;
         this.order = List.copyOf(order);
         this.ledger = ledger;
@@ -104,7 +115,7 @@ final class ContainerTransfer implements Action {
             return ActionStatus.running();
         }
         if (carryOver != null) return settleCarried(reading.get());
-        if (!run.idle()) return run.tickAction(this::onSettled);
+        if (!run.idle()) return run.tickAction(takeFirst == null ? this::onSettled : this::onTaken);
         return startNext(reading.get());
     }
 
@@ -117,6 +128,9 @@ final class ContainerTransfer implements Action {
             int sourceIndex = sourceFor(reading.playerSnapshots(), itemId, left);
             if (sourceIndex < 0) continue;
             SlotSnapshot source = reading.playerSnapshots().get(sourceIndex);
+            // 背包里确实有待投的料才动手。取回结算后下一刻重读现场，仍按机器实际能收的数量搬。
+            if (takeFirst != null && beginTaking(reading, source)) return run.tickAction(this::onTaken);
+            takeFirst = null;
             Optional<List<MenuClick>> clicks = clicksFor(reading, reading.playerSlotIds().get(sourceIndex), source, left);
             if (clicks.isEmpty()) {
                 full.add(itemId);
@@ -132,6 +146,27 @@ final class ContainerTransfer implements Action {
         finished = true;
         contentsAfter = reading.containerContents();
         return ActionStatus.done();
+    }
+
+    private boolean beginTaking(MenuContent.Reading reading, SlotSnapshot source) {
+        if (!takeFirst.menuType().equals(reading.slots().menuTypeId()) || !menu.cursorEmpty()) return false;
+        SlotSnapshot residue = reading.containerSnapshot(takeFirst.slotId());
+        if (residue.isEmpty() || !takeFirst.itemId().equals(residue.key()) || residue.sameIdentity(source)) return false;
+        run.begin(new TransferRun.Move(List.of(new MenuClick(takeFirst.slotId(), true, 0, false)),
+                new TransferRun.Check.IntoBackpack(residue::sameIdentity, residue.count()),
+                "取回 " + takeFirst.itemId()));
+        return true;
+    }
+
+    // 只记背包实际增加的数量。即使没确认取回，别人也可能已经腾空了格子，下一刻照常尝试投料。
+    private ActionStatus onTaken(TransferRun.MoveResult result) {
+        if (result instanceof TransferRun.MoveResult.Confirmed(int count)) {
+            takeFirst.recovered().accept(count);
+        } else {
+            ledger.unconfirmed("未确认取回 " + takeFirst.itemId() + "，请核对背包空间与机器格");
+        }
+        takeFirst = null;
+        return ActionStatus.progressed();
     }
 
     // 上一趟留下的一笔：点过的几下不再点，按两侧总数补结算；宽限内定不下来就再等，

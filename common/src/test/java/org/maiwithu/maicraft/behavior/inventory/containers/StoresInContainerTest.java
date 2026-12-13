@@ -74,6 +74,78 @@ class StoresInContainerTest {
     }
 
     @Test
+    void 发电机燃料格留有空桶时先取回再投煤() {
+        ContainerTransferTest.FakeTransferMenu menu = generator();
+        MenuFeed feed = fuel(menu);
+        assertInstanceOf(ActionStatus.Done.class, run(feed), feed.notes().toString());
+        assertEquals(8, feed.delivered());
+        assertEquals(1, menu.withdrawals);
+        assertEquals("minecraft:bucket", feed.recovered().getFirst().what());
+        assertEquals(1, feed.recovered().getFirst().count());
+        assertTrue(menu.player.get(1).is(Items.BUCKET));
+        assertTrue(menu.container.getFirst().is(Items.COAL));
+        assertTrue(menu.closed);
+    }
+
+    @Test
+    void 发电机背包满时只取一次空桶并关窗交回() {
+        var menu = generator();
+        for (int i = 1; i < menu.player.size(); i++) menu.player.set(i, new ItemStack(Items.STONE, 64));
+        var feed = fuel(menu);
+        assertInstanceOf(ActionStatus.Failed.class, run(feed));
+        assertTrue(feed.recovered().isEmpty());
+        assertEquals(1, menu.withdrawals);
+        assertTrue(menu.container.getFirst().is(Items.BUCKET));
+        assertTrue(menu.closed);
+    }
+
+    @Test
+    void 发电机其他格的桶和燃料格的其他物品不取() {
+        var menu = generator();
+        menu.container.set(0, new ItemStack(Items.LAVA_BUCKET));
+        menu.container.set(1, new ItemStack(Items.BUCKET));
+        assertInstanceOf(ActionStatus.Failed.class, run(fuel(menu)));
+        assertEquals(0, menu.withdrawals);
+        menu = generator();
+        menu.menuType = "mekanism:metallurgic_infuser";
+        assertInstanceOf(ActionStatus.Failed.class, run(fuel(menu)));
+        assertEquals(0, menu.withdrawals);
+    }
+
+    @Test
+    void 发电机燃料格已经空着时直接投煤() {
+        var menu = generator();
+        menu.container.set(0, ItemStack.EMPTY);
+        assertInstanceOf(ActionStatus.Done.class, run(fuel(menu)));
+        assertEquals(0, menu.withdrawals);
+        assertEquals(8, menu.container.getFirst().getCount());
+    }
+
+    private static ContainerTransferTest.FakeTransferMenu generator() {
+        var menu = new ContainerTransferTest.FakeTransferMenu(false);
+        menu.menuType = "mekanismgenerators:heat_generator";
+        menu.player.set(0, new ItemStack(Items.COAL, 8));
+        menu.container.set(0, new ItemStack(Items.BUCKET));
+        // 其他格装着电池等物品，煤只能放进燃料格。
+        for (int i = 1; i < menu.container.size(); i++) menu.container.set(i, new ItemStack(Items.IRON_INGOT));
+        return menu;
+    }
+
+    private static MenuFeed fuel(ContainerTransferTest.FakeTransferMenu menu) {
+        return new MenuFeed("热能发电机", AT, "mekanismgenerators:heat_generator", "minecraft:coal", 8,
+                Permissions.DEFAULT, null, null, (cell, allowed) -> instantOpen(menu))
+                .takeFirst("mekanismgenerators:heat_generator", 0, "minecraft:bucket");
+    }
+
+    private static ActionStatus run(MenuFeed feed) {
+        ActionStatus status = ActionStatus.running();
+        for (int i = 0; i < 40 && status instanceof ActionStatus.Running; i++) {
+            status = feed.tick(TickContext.of(i, null));
+        }
+        return status;
+    }
+
+    @Test
     void 经界面按物品标签投料能确认送达并关上界面() {
         ContainerTransferTest.FakeTransferMenu menu = new ContainerTransferTest.FakeTransferMenu(false);
         menu.player.set(0, new ItemStack(Items.GOLD_INGOT, 4));
@@ -105,6 +177,7 @@ class StoresInContainerTest {
         assertInstanceOf(ActionStatus.Done.class, last);
         assertEquals(1, feed.delivered());
         assertEquals(4, menu.player.get(0).getCount(), "只投了要的 1 件，没有因为容器格被吃空再多投一轮");
-        assertTrue(!feed.notes().isEmpty(), "留下一条瞬间被抽走或吃掉的说明");
+        assertTrue(!feed.notes().isEmpty(), "留下一条背包与容器变化不一致的说明");
+        assertTrue(feed.notes().stream().noneMatch(note -> note.contains("抽走")), feed.notes().toString());
     }
 }

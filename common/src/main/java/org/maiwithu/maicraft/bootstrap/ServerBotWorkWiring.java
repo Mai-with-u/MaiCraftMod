@@ -307,7 +307,7 @@ final class ServerBotWorkWiring {
                 deps.compat().structureWorksites(deps.playerServices()));
         for (AbilityModule module : MachineAbilities.all(deps.now(),
                 deps.compat().machineTypes(deps.playerServices()),
-                deps.compat().networkReaders(deps.playerServices()),
+                deps.compat().networkReaders(deps.playerServices()), deps.networks(),
                 recipes, deps.innerNeeds(), deps.bringsClose(), deps.interactions(),
                 new SceneSeenTargets(deps::scene), deps.memory(), deps.memory(),
                 deps.worldDocuments(), deps.worldKey(), anchors, Optional.of(designs),

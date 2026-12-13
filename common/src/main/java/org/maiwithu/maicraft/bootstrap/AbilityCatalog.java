@@ -447,7 +447,7 @@ public final class AbilityCatalog {
                 new GameRecipeTable(GameRecipes.fromPlayer(deps.character().context())));
         for (AbilityModule module : MachineAbilities.all(deps.character().context(),
                 deps.compat().machineTypes(shared.playerServices()),
-                deps.compat().networkReaders(shared.playerServices()),
+                deps.compat().networkReaders(shared.playerServices()), shared.networks(),
                 recipes, shared.innerNeeds(), shared.bringClose(), deps.hands().interactions(),
                 new SceneSeenTargets(deps.world()::scene), deps.world().memory(), deps.world().memory(),
                 deps.stores().worldDocuments(), deps.stores().worldKey(),

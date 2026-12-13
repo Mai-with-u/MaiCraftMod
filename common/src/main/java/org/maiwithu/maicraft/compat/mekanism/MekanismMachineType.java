@@ -46,6 +46,9 @@ import org.maiwithu.maicraft.kernel.task.Action;
  */
 final class MekanismMachineType implements MachineType, MachineFeeding, MachineSettings {
 
+    /** F 游戏事实，通用机械发电机按燃料格、电池格的顺序登记物品格。 */
+    private static final int FUEL_SLOT = 0;
+
     private final MekanismMachineCatalog.Kind kind;
     private final MekanismCompat compat;
     private final PlayerServices services;
@@ -237,8 +240,12 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
             if (!deduction.note().isEmpty()) notes.add(deduction.note());
             return deduction.skip();
         };
-        return Optional.of(new MenuFeed(services, kind.name(), at, blockId, item.item(),
-                item.count(), permissions, topUp));
+        MenuFeed feed = new MenuFeed(services, kind.name(), at, blockId, item.item(), item.count(), permissions, topUp);
+        // 燃料桶用完会留在原格，补给时只取回空桶，其他机器和电池格不动。
+        if ("mekanismgenerators:heat_generator".equals(kind.id())) {
+            feed.takeFirst(kind.id(), FUEL_SLOT, "minecraft:bucket");
+        }
+        return Optional.of(feed);
     }
 
     // 配方要的化学品（灌注物这类）背包带不进去：加工机器从附加格吃物品再换成它。按化学品转化配方挑一样能换的，

@@ -100,6 +100,7 @@ public final class StoresInContainer implements Action {
     private Stage stage = Stage.OPEN;
     private MenuOpening opening;
     private ContainerTransfer transfer;
+    private ContainerTransfer.TakeFirst takeFirst;
     private Action closing;
     /** 界面被关掉时没结算的那一笔：重新点开后补结算。 */
     private ContainerTransfer.Unsettled carryOver;
@@ -122,6 +123,11 @@ public final class StoresInContainer implements Action {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.parts = Objects.requireNonNull(parts, "parts");
+    }
+
+    // 投料时只在第一次点开后尝试取回指定的残留物，重开界面不能重复拿。
+    void takeFirst(ContainerTransfer.TakeFirst request) {
+        takeFirst = request;
     }
 
     /** 这只容器里放不下的东西；搬完才有。 */
@@ -157,7 +163,9 @@ public final class StoresInContainer implements Action {
         return switch (opening.tick(context)) {
             case ActionStatus.Running running -> running;
             case ActionStatus.Done done -> {
-                transfer = new ContainerTransfer(opening.opened().orElseThrow(), order, countingLedger(), carryOver);
+                transfer = new ContainerTransfer(opening.opened().orElseThrow(), order, countingLedger(),
+                        carryOver, takeFirst);
+                takeFirst = null;
                 carryOver = null;
                 stage = Stage.TRANSFER;
                 yield ActionStatus.progressed();

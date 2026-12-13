@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -60,6 +61,7 @@ public final class MenuFeed implements Action, FeedReport {
     private final Hooks hooks;
     private boolean started;
     private boolean deliveredNoted;
+    private final List<Change> recovered = new ArrayList<>();
 
     /**
      * @param machine     机器叫什么，给描述与说明用，例如"富集仓"
@@ -114,7 +116,7 @@ public final class MenuFeed implements Action, FeedReport {
             @Override public void passedThrough(String id, int amount, String fact) {
                 // 快速加工格在点击瞬间就把物品吃掉或转成灌注物时，物品已离开背包进入机器，计入已投件数并留说明。
                 stored += amount;
-                notes.add(fact);
+                notes.add("投料时有 " + amount + " 件 " + id + " 已离开背包，机器格未见对应增加，去向未确认");
             }
 
             @Override public void unconfirmed(String fact) {
@@ -130,6 +132,19 @@ public final class MenuFeed implements Action, FeedReport {
         this.storing = new StoresInContainer(new KnownContainer(machine,
                 WorldPosition.here(at.getX(), at.getY(), at.getZ()), blockTypeId), List.of(itemId), ledger,
                 permissions, parts);
+    }
+
+    /** 联动指明确认过用途的格子与残留物，只在这份机器界面上快速移回一次。 */
+    public MenuFeed takeFirst(String menuType, int slotId, String residue) {
+        storing.takeFirst(new ContainerTransfer.TakeFirst(menuType, slotId, residue, count -> {
+            recovered.add(new Change(Change.Kind.ITEM_GAINED, residue, count, "投料前从机器取回"));
+            notes.add("投料前已取回 " + count + " 件 " + residue + " 到背包");
+        }));
+        return this;
+    }
+
+    @Override public List<Change> recovered() {
+        return List.copyOf(recovered);
     }
 
     // 搬完确认件数：一件没放进去按失败，带上点开、放不下的经过；放进去的少于要的写一句为什么。

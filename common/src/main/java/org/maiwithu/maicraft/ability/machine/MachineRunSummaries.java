@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkReader;
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 
 /**
@@ -72,10 +74,33 @@ final class MachineRunSummaries {
                 + " 秒，可配 timer 回头收货";
     }
 
-    /** 投料开机即走（wait=false）时的一句话总结。 */
+    static String stockNote(MachineWorldView world, MachineRunInput input, int observed) {
+        return observed < input.count() ? lastStock(world.rememberedNetworks(), input.item()) : "";
+    }
+
+    // 同一网络可能有多个终端，只附最新一次完整读数，不相加，也不据此推算这台机器的产量。
+    static String lastStock(List<NetworkStorage.RememberedNetwork> readings, String item) {
+        return readings.stream().filter(entry -> entry.linked() && entry.complete())
+                .max(Comparator.comparing(NetworkStorage.RememberedNetwork::recordedAt))
+                .map(entry -> "；终端 " + entry.terminal() + " 在 " + entry.recordedAt()
+                        + " 记录的网络库存 " + item + " ×" + entry.storedByItem().getOrDefault(item, 0L)
+                        + "（历史读数，来源未确认）")
+                .orElse("");
+    }
+
+    /** 出口可能被管道或其他玩家取空，看到的新增、实际收到的件数和网络库存要分别说明。 */
+    static String outputSummary(String machine, MachineRunInput input, int seen, int collected, int previous) {
+        String pickup = input.collect() ? "收进背包 " + collected + " 件" : "按要求未收取";
+        if (previous > 0) pickup += "（含开工前出口里原有的 " + previous + " 件）";
+        String uncertainty = seen < input.count() ? "，实际产量未知，可能已被转运，可另查网络库存" : "";
+        return machine + "出口观察到新增 " + seen + " / " + input.count() + " 件 " + input.item()
+                + "，" + pickup + uncertainty;
+    }
+
+    /** 投完料即走时只确认实际动作，运行状态看读数，出货需另查。 */
     static String noWaitSummary(String machineName, boolean fedAny, boolean collectRequested,
             String cycleHint, String machineReading) {
-        String lead = fedAny ? "已把料放进" + machineName + "并启动" : "已启动" + machineName;
+        String lead = (fedAny ? "已把料放进" + machineName : machineName + "本次未投料") + "，未确认出货";
         String tail = collectRequested ? "（不等待出货，已跳过本次收货，稍后自行来取）" : "（不等待出货）";
         return lead + tail + "；" + cycleHint + "；机器读数：" + machineReading;
     }

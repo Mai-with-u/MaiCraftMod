@@ -344,11 +344,15 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             return switch (runAction(context)) {
                 case ActionStatus.Running running -> Next.stay();
                 case ActionStatus.Done done -> {
-                    MachineRunDetails.Fed done1 = settleFeed(toFeed.poll());
+                    settleFeed(toFeed.poll());
                     yield Next.go(toFeed.isEmpty() ? Phase.SWITCH : Phase.FEED,
                             toFeed.isEmpty() ? (fuelRun ? "燃料投完了" : "投料完了，开机") : "投进去一样，接着投下一样");
                 }
-                case ActionStatus.Failed failed -> stop(failed.problem());
+                case ActionStatus.Failed failed -> {
+                    // 取回残留物后燃料也可能放不进去，背包已增加的照样入账。
+                    if (feedReporting != null) feedReporting.recovered().forEach(this::recordChange);
+                    yield stop(failed.problem());
+                }
             };
         }
         FeedPlan.Entry next = toFeed.peek();
@@ -384,6 +388,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     private MachineRunDetails.Fed settleFeed(FeedPlan.Entry asked) {
         int count = feedReporting == null ? asked.count() : feedReporting.delivered();
         if (feedReporting != null) {
+            feedReporting.recovered().forEach(this::recordChange);
             notes.addAll(feedReporting.notes());
             feedReporting = null;
         }
@@ -469,12 +474,12 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             return Next.go(Phase.COLLECT, "出够了 " + watch.produced + " 件");
         }
         if (tick - watch.lastGrowthTick >= NO_GROWTH_LIMIT_TICKS) {
-            notes.add("等了 " + NO_GROWTH_LIMIT_TICKS / 20 + " 秒没有新东西出炉，机器读数："
+            notes.add("等了 " + NO_GROWTH_LIMIT_TICKS / 20 + " 秒没看到出口新增，机器读数："
                     + describeState(type.state(cell)));
             return Next.go(Phase.COLLECT, "久无新货，收手");
         }
         if (tick - watch.startTick >= (long) input.maxSeconds() * 20) {
-            notes.add("等到 " + input.maxSeconds() + " 秒上限，出了 " + watch.produced + " 件，机器读数："
+            notes.add("等到 " + input.maxSeconds() + " 秒上限，出口观察到新增 " + watch.produced + " 件，机器读数："
                     + describeState(type.state(cell)));
             return Next.go(Phase.COLLECT, "到了等待上限，收手");
         }
@@ -507,43 +512,34 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         if (watch.collected > 0) {
             recordChange(Change.of(Change.Kind.ITEM_GAINED, input.item(), watch.collected));
         }
-        int preExistingCollected = Math.max(0, watch.collected - watch.produced);
+        int preExistingCollected = Math.min(watch.baseline, Math.max(0, watch.collected - watch.produced));
         if (preExistingCollected > 0) {
             notes.add("收进背包的 " + watch.collected + " 件里有 " + preExistingCollected + " 件是开工前就在出口里的");
         }
         if (lookBack.leftInExit() > 0) {
-            notes.add(lookBack.leftInExit() + " 件 " + input.item() + " 留在出口"
-                    + (input.collect() ? "（背包放不下，或没搬成）" : "（按要求不收）"));
+            notes.add(lookBack.leftInExit() + " 件 " + input.item() + " 未收进背包"
+                    + (input.collect() ? "（去向未确认）" : "（按要求不收）"));
         }
-        String looked = "，投完料等了 " + lookBack.waitedTicks() / 20 + " 秒、回去点开看了 " + lookBack.looks() + " 回";
-        String machine = describeState(type.state(cell)) + describeNetworks();
+        String summary = MachineRunSummaries.outputSummary(describeMachine(), input, watch.produced, watch.collected,
+                preExistingCollected)
+                + "，投完料等了 " + lookBack.waitedTicks() / 20 + " 秒、回去点开看了 " + lookBack.looks() + " 回" + MachineRunSummaries.stockNote(services.world(), input, watch.produced);
         if (problem == null && lookBack.ending() == MenuOutputLookBack.Ending.ENOUGH) {
-            String preExistingNote = preExistingCollected > 0
-                    ? "（另把开工前出口里原有的 " + preExistingCollected + " 件一并收进背包）" : "";
-            return Next.done(TaskResult.done(describeMachine() + "做出了 " + watch.produced + " 件 " + input.item()
-                    + (input.collect() ? "，已收进背包" : "，留在出口") + preExistingNote + looked));
+            return Next.done(TaskResult.done(summary));
         }
+        String machine = describeState(type.state(cell)) + describeNetworks();
         Problem why = problem != null ? problem
                 : lookBack.ending() == MenuOutputLookBack.Ending.NOTHING_NEW
                 ? Problem.of(Problem.Kind.STUCK, "连着 " + LookBackSchedule.EMPTY_LOOKS_LIMIT
-                        + " 回点开看都没出新的 " + input.item() + "；机器读数：" + machine)
-                : Problem.of(Problem.Kind.STUCK, "到了等待上限 " + input.maxSeconds() + " 秒还没出够；机器读数：" + machine);
-        // 新产出为 0 但把开工前原有的存货收进背包时，在总结首句直接写清，免得上层只看“出了 0 件”误以为包里没多东西。
-        String partialSummary = watch.produced == 0 && preExistingCollected > 0
-                ? describeMachine() + "新出 0 / " + input.count() + " 件 " + input.item()
-                        + "，但已把开工前出口里原有的 " + preExistingCollected + " 件收进背包" + looked
-                : describeMachine() + "出了 " + watch.produced + " / " + input.count() + " 件 " + input.item()
-                        + (preExistingCollected > 0
-                        ? "（另把开工前出口里原有的 " + preExistingCollected + " 件一并收进背包）" : "")
-                        + looked;
-        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, partialSummary).problem(why).build());
+                        + " 回点开看都没看到出口新增 " + input.item() + "；机器读数：" + machine)
+                : Problem.of(Problem.Kind.STUCK, "到了等待上限 " + input.maxSeconds() + " 秒，出口未见足量产物；机器读数：" + machine);
+        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary).problem(why).build());
     }
 
     // 收产物：拿得进背包就拿回，拿不进或不要了就留在出口，都如实写。
     private Next<Phase> collect(TickContext context) {
         if (!input.collect() || watch.produced == 0) {
             if (!input.collect()) {
-                notes.add("按要求把 " + watch.produced + " 件留在出口");
+                notes.add("按要求未收取出口观察到的 " + watch.produced + " 件");
             }
             return finishRun(false);
         }
@@ -555,7 +551,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                     yield finishRun(false);
                 }
                 case ActionStatus.Failed failed -> {
-                    notes.add("从出口拿东西没成：" + failed.problem().message() + "；东西留在出口");
+                    notes.add("从出口拿东西没成：" + failed.problem().message());
                     yield finishRun(false);
                 }
             };
@@ -573,7 +569,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                             : "从出口拿回 " + watch.produced + " 件");
                 })
                 .orElseGet(() -> {
-                    notes.add("这台机器的出口拿不进背包，东西留在出口");
+                    notes.add("这台机器的出口拿不进背包");
                     return finishRun(false);
                 });
     }
@@ -585,7 +581,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             got = look.taken();
             notes.addAll(look.notes());
             if (got < watch.produced) {
-                notes.add("出了 " + watch.produced + " 件，捡进背包 " + got + " 件，其余还在机器旁边地上");
+                notes.add("出了 " + watch.produced + " 件，捡进背包 " + got + " 件，其余去向未确认");
             }
         }
         watch.collected = got;
@@ -664,8 +660,8 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                 : "wait=false 不等待出货，不收产物，可配 timer 稍后查看");
         notes.add(cycleHint + "（按配方或常规周期估，实际受加速升级与转速影响）");
         String machine = describeState(type.state(cell)) + describeNetworks();
-        String summary = MachineRunSummaries.noWaitSummary(describeMachine(), !fed.isEmpty(), input.collect(),
-                cycleHint, machine);
+        boolean fedAny = fed.stream().anyMatch(entry -> entry.count() > 0);
+        String summary = MachineRunSummaries.noWaitSummary(describeMachine(), fedAny, input.collect(), cycleHint, machine);
         return Next.done(TaskResult.done(summary));
     }
 
@@ -673,15 +669,13 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     private Next<Phase> finishRun(boolean justSwitchedOn) {
         String machine = describeState(type.state(cell)) + describeNetworks();
         if (justSwitchedOn) {
-            return Next.done(TaskResult.done("开机了；机器读数：" + machine));
+            String observed = switching != null ? "已拨过开关" : "已查看机器状态";
+            return Next.done(TaskResult.done(observed + "；机器读数：" + machine));
         }
-        if (watch.produced >= input.count()) {
-            return Next.done(TaskResult.done(describeMachine() + "做出了 " + watch.produced + " 件 "
-                    + input.item() + (input.collect() ? "，已收进背包" : "，留在出口")));
-        }
-        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                        describeMachine() + "出了 " + watch.produced + " / " + input.count()
-                                + " 件 " + input.item())
+        String summary = MachineRunSummaries.outputSummary(describeMachine(), input, watch.produced, watch.collected, 0)
+                + MachineRunSummaries.stockNote(services.world(), input, watch.produced);
+        if (watch.produced >= input.count()) return Next.done(TaskResult.done(summary));
+        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary)
                 .problem(Problem.of(Problem.Kind.STUCK, "没等到全部产物；机器读数：" + machine)).build());
     }
 
@@ -763,6 +757,9 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         int left = input.count() - watch.produced;
         if (input.item() == null || left <= 0) {
             return List.of();
+        }
+        if (lookBack != null || watch.startTick >= 0) {
+            return List.of("出口尚未观察到目标中的 " + left + " 件 " + input.item() + "，可另查网络库存");
         }
         return List.of("还差 " + left + " 件 " + input.item());
     }

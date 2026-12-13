@@ -13,6 +13,7 @@ import org.maiwithu.maicraft.ability.machine.api.ArchivedMachines;
 import org.maiwithu.maicraft.ability.machine.spi.ItemSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.ability.machine.spi.NetworkReader;
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.AnchorResolver;
@@ -61,7 +62,7 @@ public final class MachineAbilities {
      * @param drops          捡掉落物：机器弹到地上的产物走过去捡
      */
     public static List<AbilityModule> all(Supplier<PlayerContext> context, List<MachineType> machineTypes,
-            List<NetworkReader> networkReaders, RecipeLookup recipes, ItemNeeds needs,
+            List<NetworkReader> networkReaders, List<NetworkStorage> storage, RecipeLookup recipes, ItemNeeds needs,
             BringsPlayerClose close, Interactions interactions, ReadsSeenTargets seenTargets,
             ReadsRememberedPlaces places, WorldMemory memory, DocumentStore worldDocuments, String worldKey,
             AnchorResolver anchors, Optional<DesignStore> designs,
@@ -81,7 +82,7 @@ public final class MachineAbilities {
         Objects.requireNonNull(anchors, "anchors");
         Objects.requireNonNull(designs, "designs");
         Objects.requireNonNull(construction, "construction");
-        MachineServices services = new MachineServices(context, new LiveMachineWorld(context), machineTypes,
+        MachineServices services = new MachineServices(context, new LiveMachineWorld(context, storage), machineTypes,
                 networkReaders, new LiveMachineArea(context), recipes, needs, close,
                 new LiveMachineInteractions(interactions, close, menuLayouts, drops, context), seenTargets, places,
                 blockLimits, placementRules, itemSettings);

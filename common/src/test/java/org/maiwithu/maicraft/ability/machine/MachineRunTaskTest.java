@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.time.Instant;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +19,7 @@ import net.minecraft.world.phys.AABB;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.inventory.containers.FeedReport;
 import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.IngredientFeed;
@@ -133,7 +136,7 @@ class MachineRunTaskTest {
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(1, rig.close.calls);
         assertEquals(List.of(CELL), rig.clicks.clicked);
-        assertTrue(result.summary().contains("开机了"), result.summary());
+        assertTrue(result.summary().contains("已拨过开关"), result.summary());
     }
 
     @Test
@@ -358,6 +361,19 @@ class MachineRunTaskTest {
     }
 
     @Test
+    void 只附最新完整终端读数_多台终端不相加_缺记录不报零() {
+        var first = NetworkStorage.RememberedNetwork.wireless("a", true, true,
+                Map.of(PLATE, 1L), Set.of(), Instant.EPOCH);
+        var later = NetworkStorage.RememberedNetwork.wireless("b", true, true,
+                Map.of(PLATE, 4L), Set.of(), Instant.EPOCH.plusSeconds(1));
+        var partial = NetworkStorage.RememberedNetwork.wireless("c", true, false,
+                Map.of(), Set.of(), Instant.EPOCH.plusSeconds(2));
+        String line = MachineRunSummaries.lastStock(List.of(later, first, partial), PLATE);
+        assertTrue(line.contains("终端 b") && line.contains(PLATE + " ×4") && line.contains("历史读数"), line);
+        assertEquals("", MachineRunSummaries.lastStock(List.of(partial), PLATE));
+    }
+
+    @Test
     void 出口在界面里_连着三回都没出_按部分完成收场附读数() {
         Rig rig = new Rig();
         rig.menuMachineMakes(0);
@@ -375,6 +391,9 @@ class MachineRunTaskTest {
                 "等了 " + details.waitedSeconds() + " 秒");
         assertEquals(1, rig.needs.requests.size(), "料只备一回、投一回");
         assertTrue(result.summary().contains("看了 3 回"), result.summary());
+        assertTrue(result.summary().contains("出口观察到新增 0 / 2 件"), result.summary());
+        assertTrue(result.summary().contains("实际产量未知"), result.summary());
+        assertTrue(result.summary().contains("收进背包 0 件"), result.summary());
     }
 
     @Test
@@ -388,8 +407,8 @@ class MachineRunTaskTest {
         MachineRunDetails details = (MachineRunDetails) result.details();
         assertEquals(0, details.produced());
         assertEquals(2, details.collected());
-        assertTrue(result.summary().contains("新出 0 / 4 件"), result.summary());
-        assertTrue(result.summary().contains("原有的 2 件收进背包"), result.summary());
+        assertTrue(result.summary().contains("出口观察到新增 0 / 4 件"), result.summary());
+        assertTrue(result.summary().contains("收进背包 2 件（含开工前出口里原有的 2 件）"), result.summary());
     }
 
     @Test
@@ -669,7 +688,8 @@ class MachineRunTaskTest {
         assertEquals(0, details.collected());
         assertEquals(0, details.waitedSeconds());
         assertEquals(0, details.looks());
-        assertTrue(result.summary().contains("已把料放进测试压机并启动"), result.summary());
+        assertTrue(result.summary().contains("已把料放进测试压机"), result.summary());
+        assertFalse(result.summary().contains("并启动"), result.summary());
         assertTrue(result.summary().contains("不等待出货"), result.summary());
         assertTrue(result.summary().contains("跳过本次收货"), result.summary());
         assertTrue(result.summary().contains("单轮约 5 秒") && result.summary().contains("共 3 批约 15 秒"),
@@ -683,6 +703,7 @@ class MachineRunTaskTest {
     void wait为假且出口在界面里_跳过开工前窥视与回头看立即完成() {
         Rig rig = new Rig();
         rig.menuMachineMakes(2);
+        rig.type.state = () -> MachineState.unknown("");
         // 即使出口在界面里且未打开过界面看基线，wait=false 投料启动后也立即成功返回，不阻塞回头看。
         TaskResult result = rig.run(new MachineRunInput(positionOf(CELL), PLATE, 2, false, false, 300,
                 Permissions.DEFAULT));
@@ -690,6 +711,8 @@ class MachineRunTaskTest {
         assertTrue(rig.clicks.lookTicks.isEmpty(), "wait=false 时既不先点开窥视出口基线，也不回头看：" + rig.clicks.lookTicks);
         MachineRunDetails details = (MachineRunDetails) result.details();
         assertEquals(2, details.fed().getFirst().count());
+        assertTrue(result.summary().contains("未确认出货"), result.summary());
+        assertFalse(result.summary().contains("启动"), result.summary());
         assertEquals(0, details.looks());
         assertEquals(0, details.waitedSeconds());
         assertTrue(result.summary().contains("单轮约 10 秒") && result.summary().contains("共 2 批约 20 秒"),

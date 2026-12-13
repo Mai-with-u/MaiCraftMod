@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.machine;
 
 import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -11,6 +12,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -26,8 +28,15 @@ final class LiveMachineWorld implements MachineWorldView {
 
     private final Supplier<PlayerContext> context;
 
-    LiveMachineWorld(Supplier<PlayerContext> context) {
+    private final List<NetworkStorage> storage;
+
+    LiveMachineWorld(Supplier<PlayerContext> context, List<NetworkStorage> storage) {
         this.context = Objects.requireNonNull(context, "context");
+        this.storage = List.copyOf(storage);
+    }
+
+    @Override public List<NetworkStorage.RememberedNetwork> rememberedNetworks() {
+        return storage.stream().flatMap(source -> source.rememberedNetworks().stream()).toList();
     }
 
     @Override public Optional<Spot> playerSpot() {

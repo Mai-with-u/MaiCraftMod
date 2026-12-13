@@ -132,6 +132,8 @@ class ContainerTransferTest {
         private ItemStack cursor = ItemStack.EMPTY;
         private final boolean instantConsume;
         boolean closed;
+        String menuType = "test:machine";
+        int withdrawals;
 
         FakeTransferMenu(boolean instantConsume) {
             this.instantConsume = instantConsume;
@@ -151,8 +153,8 @@ class ContainerTransferTest {
             @Override public void requestClose() { closed = true; }
         };
 
-        private static final MenuSlots SLOTS = new MenuSlots() {
-            @Override public String menuTypeId() { return "test:machine"; }
+        private final MenuSlots SLOTS = new MenuSlots() {
+            @Override public String menuTypeId() { return menuType; }
             @Override public int slotCount() { return CONTAINER_SIZE + 36; }
             @Override public boolean playerBacked(int slot) { return slot >= CONTAINER_SIZE; }
             @Override public int playerInventoryIndex(int slot) { return slot - CONTAINER_SIZE; }
@@ -184,7 +186,16 @@ class ContainerTransferTest {
         }
 
         @Override public boolean quickMove(int slotId) {
-            if (slotId < CONTAINER_SIZE) return true;
+            if (slotId < CONTAINER_SIZE) {
+                withdrawals++;
+                for (int i = 0; i < player.size(); i++) {
+                    if (!player.get(i).isEmpty()) continue;
+                    player.set(i, container.get(slotId));
+                    container.set(slotId, ItemStack.EMPTY);
+                    break;
+                }
+                return true;
+            }
             int pIndex = slotId - CONTAINER_SIZE;
             ItemStack moving = player.get(pIndex);
             if (moving.isEmpty()) return true;

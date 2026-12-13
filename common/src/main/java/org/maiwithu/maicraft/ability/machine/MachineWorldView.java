@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
 /**
@@ -43,6 +45,11 @@ interface MachineWorldView {
      */
     default int carriedCount(WantedItem wanted) {
         return 0;
+    }
+
+    /** 只用已经打开过的终端记录，查产物不额外占用角色或等待界面。 */
+    default List<NetworkStorage.RememberedNetwork> rememberedNetworks() {
+        return List.of();
     }
 
     /** 角色的位置：站位与维度。 */
