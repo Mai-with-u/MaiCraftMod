@@ -587,6 +587,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         expireActiveContext();
         currentBot = null;
         // 交接或休眠时先将世界记忆、目标运行与事件日志同步落盘并核对权威版本号，确保真人客户端立刻拉到最新状态。
+        // 新增可落盘的存储在这里按序加一行：先刷库与镜像，再核对权威，最后叫醒读者。
         memory.flush();
         goalRunStore.flush();
         reconcileAuthoritySafely();
