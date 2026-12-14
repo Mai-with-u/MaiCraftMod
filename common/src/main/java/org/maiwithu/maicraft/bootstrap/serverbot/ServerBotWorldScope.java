@@ -102,8 +102,10 @@ import org.maiwithu.maicraft.game.player.ServerBotPlayerContext;
 import org.maiwithu.maicraft.game.player.StandingFacing;
 import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientLightLevels;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
@@ -179,7 +181,9 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final RareLootNotice rareLootNotice;
     private final FacilityKinds kinds = new FacilityKinds(new RegistryBlockTags());
     private final Scene scene;
-    private final ClientNearbyBlocksSight facilitySight;
+    /** 看得见结论表（实体一张、方块一张）：感知每刻驱动，扫描与逐刻核对读表；纯服务端角色与直播客户端各一份。 */
+    private final EntityVisibilityTable entityVisibility = new EntityVisibilityTable();
+    private final BlockVisibilityTable blockVisibility = new BlockVisibilityTable();
     private final ClientCaveOpeningSight openingSight = new ClientCaveOpeningSight();
     private final ClientCampPitSight campPitSight;
     private final ClientRareSightingWatch rareSightings;
@@ -284,7 +288,6 @@ final class ServerBotWorldScope implements AutoCloseable {
         ClientCreatureSituations creatures = new ClientCreatureSituations(now, trusted);
         this.campPitSight = buildCampPitSight(creatures);
         this.scene = new Scene(memory, kinds);
-        this.facilitySight = new ClientNearbyBlocksSight(blockScans, this::observingContext, kinds, () -> false);
         this.rareSightings = new ClientRareSightingWatch(blockScans, scene.seen(), serverBlockOwnership(), memory, taskEvents);
         this.sceneRefresh = buildSceneRefresher(now);
         this.keepInventory = KeepInventoryRule.forServer(() -> server.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
@@ -383,7 +386,8 @@ final class ServerBotWorldScope implements AutoCloseable {
 
     private SceneRefresher buildSceneRefresher(Supplier<PlayerContext> now) {
         return new SceneRefresher(scene, kinds, new ClientSelfSight(now), new ClientEnvironmentSight(now),
-                new ClientEntitySight(now, trusted), facilitySight, List::of,
+                new ClientEntitySight(now, trusted, entityVisibility),
+                new ClientNearbyBlocksSight(blockScans, this::observingContext, kinds, () -> false, blockVisibility), List::of,
                 ctx -> OverheadGrid.render(ctx.gameLevel(), ctx.player().blockPosition(), OverheadGrid.DEFAULT_RADIUS),
                 openingSight, campPitSight, rareSightings, compat.modSights());
     }

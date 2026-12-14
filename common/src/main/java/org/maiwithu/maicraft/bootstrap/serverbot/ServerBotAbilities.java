@@ -115,6 +115,7 @@ import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
@@ -468,7 +469,8 @@ final class ServerBotAbilities {
         registry.register(ServerBotTravelWiring.exploreAbility(
                 parts.now(), parts.blockScans(), parts.walks(), parts.memory(), parts.taskEvents(), parts.scene()));
         registry.register(ServerBotTravelWiring.findModule(
-                parts.now(), parts.blockScans(), new ClientEntitySight(parts.now(), parts.trusted()),
+                parts.now(), parts.blockScans(),
+                new ClientEntitySight(parts.now(), parts.trusted(), new EntityVisibilityTable()),
                 parts, parts.toMainhand(), shared.drops()));
         registry.register(ServerBotTravelWiring.sleepModule(
                 parts, shared.bringsClose(), shared.collects(), shared.innerNeeds()));

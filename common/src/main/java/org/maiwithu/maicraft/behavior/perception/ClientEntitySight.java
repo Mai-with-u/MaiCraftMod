@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,11 +47,11 @@ import net.minecraft.world.level.material.PushReaction;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation.TamedBy;
 import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FieldOfView;
 import org.maiwithu.maicraft.game.world.Hostility;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.LooksAt;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
@@ -60,18 +59,15 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
 /**
  * 实体观察的读取接口：把角色周围（原版渲染范围内）的实体逐只读成观察事实。
  *
- * <p>每只实体都报告，"此刻视线有没有被挡住"用与观察同一套遮挡判断
- * （{@code ObservationVisibility}，探索看到的和感知看到的同一条事实）；视线被挡住的
+ * <p>每只实体都报告，"此刻视线有没有被挡住"读游戏接口层的实体看得见结论表
+ * （{@code EntityVisibilityTable}，探索看到的和感知看到的同一条事实）；视线被挡住的
  * 实体仍带 {@code visible=false} 报上来，让场景的编号保留期知道它只是暂时看不见，
  * 而不是把它当成已经走掉。还没查过视线的新实体也先按 {@code visible=false} 报——
  * 墙后的东西不能报成看见。活体生物带血量快照，掉落物也算实体——地上的东西是观察的一部分。
  *
- * <p>视线检查一次最多 16 条射线，服务器掉落物堆积时一进服就有几千只实体同时涌进来，
- * 不设预算的话单刻全量重算能把渲染线程按死（实机量到过单刻 2.6 秒）。所以重算是
- * 每刻一小批：到期、挪出位移阈或瞬移触发提前的实体排进候选，按威胁与远近挑预算内的
- * 重算，没轮到的沿用上一次的结论，下一刻仍是候选。眼睛小幅挪动不触发重算——走路
- * 每刻挪 0.2 格，过去"挪过 0.1 格就全体立刻重算"等于边走边把整张表打一遍。
- * 类型注册名、UUID、名字、驯服者与特征表按同一套远近档期缓存，不在每刻全量重造。
+ * <p>本类是结论表的每刻驱动者：开清扫、把这一刻见到的实体登记进表、按预算重算排上的
+ * 候选。类型注册名、UUID、名字、驯服者与特征表不在表的管辖内，它们按同一套远近档期
+ * 在本类里错峰重建，不在每刻全量重造。
  */
 public final class ClientEntitySight implements EntitySight {
 
@@ -84,27 +80,15 @@ public final class ClientEntitySight implements EntitySight {
 
     /** 屏幕前方视野判断的最大有效距离（格），与挨打片段、玩家视野查询共用同一口径。 */
     private static final double ENTITY_VIEW_RANGE = 64.0;
-    private static final double NEAR_RANGE_SQ = 16.0 * 16.0;
-    private static final double MID_RANGE_SQ = 48.0 * 48.0;
-    private static final int NEAR_REFRESH_TICKS = 4;
-    private static final int MID_REFRESH_TICKS = 10;
-    private static final int FAR_REFRESH_TICKS = 20;
-    /** 每刻最多重算几只实体的可见性：射线开销按这个数摊到后面几刻，不再单刻全量。 */
-    static final int VISIBILITY_REFRESH_BUDGET = 24;
-    /** 眼睛瞬移（传送、上下载具）超过这个格数（平方）时，全部缓存检查提前错峰补上；走路的小幅挪动不算。 */
-    private static final double EYE_JUMP_LIMIT_SQ = 2.0 * 2.0;
-    private static final int EYE_JUMP_STAGGER_TICKS = 10;
-    private static final double ENTITY_MOVE_LIMIT_SQ = 0.01;
-    private static final double FAR_ENTITY_MOVE_LIMIT_SQ = 0.25;
 
     private final Supplier<PlayerContext> context;
     private final TrustedPlayers trusted;
-    private final Map<Integer, CachedVisibility> visibilityCache = new HashMap<>();
+    /** 看得见结论表：与战斗、探索等表外读取共用一份，本类每刻推它前进。 */
+    private final EntityVisibilityTable visibility;
     private final Map<Integer, CachedTraits> traitsCache = new HashMap<>();
-    private Level cachedLevel;
-    private long lastTick = Long.MIN_VALUE;
-    private Vec3 lastEye;
-    private long sweepSeq;
+    private Level traitsLevel;
+    private long traitsTick = Long.MIN_VALUE;
+    private long traitsSweep;
 
     /**
      * 一只实体的观察静态面缓存：类型注册名、UUID、名字、驯服者与特征表。这些每刻全量重造的话，
@@ -132,34 +116,18 @@ public final class ClientEntitySight implements EntitySight {
         }
     }
 
-    static final class CachedVisibility {
-        final boolean visible;
-        final double entX;
-        final double entY;
-        final double entZ;
-        /** 下次到期重算的刻；瞬移提前触发只把这个时刻往前挪，不往后推。 */
-        long nextRefreshTick;
-        long sweepSeq;
-
-        CachedVisibility(boolean visible, double entX, double entY, double entZ,
-                long nextRefreshTick, long sweepSeq) {
-            this.visible = visible;
-            this.entX = entX;
-            this.entY = entY;
-            this.entZ = entZ;
-            this.nextRefreshTick = nextRefreshTick;
-            this.sweepSeq = sweepSeq;
-        }
+    public ClientEntitySight(Supplier<PlayerContext> context, EntityVisibilityTable visibility) {
+        this(context, TrustedPlayers.NOBODY, visibility);
     }
 
-    public ClientEntitySight(Supplier<PlayerContext> context) {
-        this(context, TrustedPlayers.NOBODY);
-    }
-
-    /** @param trusted 自家人名单：驯服的生物写清是你的、自家人的还是别人的 */
-    public ClientEntitySight(Supplier<PlayerContext> context, TrustedPlayers trusted) {
+    /**
+     * @param trusted 自家人名单：驯服的生物写清是你的、自家人的还是别人的
+     * @param visibility 看得见结论表：启动侧建一份，感知驱动它，战斗与探索读它
+     */
+    public ClientEntitySight(Supplier<PlayerContext> context, TrustedPlayers trusted, EntityVisibilityTable visibility) {
         this.context = Objects.requireNonNull(context, "context");
         this.trusted = Objects.requireNonNull(trusted, "trusted");
+        this.visibility = Objects.requireNonNull(visibility, "visibility");
     }
 
     @Override
@@ -171,24 +139,17 @@ public final class ClientEntitySight implements EntitySight {
         Player player = current.player();
         Level level = current.gameLevel();
         long gameTick = level.getGameTime();
-        if (cachedLevel != level || gameTick < lastTick) {
-            visibilityCache.clear();
-            cachedLevel = level;
-            lastEye = null;
+        // 观察静态面缓存自己的换世界与刻号倒退清空（看得见结论的清空在结论表里）。
+        if (traitsLevel != level || gameTick < traitsTick) {
+            traitsCache.clear();
+            traitsLevel = level;
         }
-        lastTick = gameTick;
-        long currentSweep = ++sweepSeq;
+        traitsTick = gameTick;
+        long currentSweep = ++traitsSweep;
         Vec3 eye = player.getEyePosition();
+        visibility.beginTick(level, gameTick, eye);
         Vec3 view = player.getViewVector(1.0f);
-        // 眼睛瞬移（传送、上下载具）不是走过去的：全部缓存检查提前到之后几刻错峰补上。
-        // 只提前不推后，驾船疾飞这种连刻瞬移时档期也追得上，不会永远排在后面。
-        if (lastEye != null && squareDistance(lastEye.x, lastEye.y, lastEye.z, eye.x, eye.y, eye.z) > EYE_JUMP_LIMIT_SQ) {
-            visibilityCache.forEach((entityId, entry) ->
-                    entry.nextRefreshTick = jumpedNextTick(entry.nextRefreshTick, gameTick, entityId));
-        }
-        lastEye = eye;
         List<Observation> found = new ArrayList<>();
-        List<Candidate> due = null;
         for (Entity entity : WorldEntities.loaded(level)) {
             // 角色自己不在观察里；末影龙分段与强力胶、技术标记这类无交互入口的附着实体也不发观察编号。
             if (entity == player || !observable(entity)) {
@@ -196,18 +157,8 @@ public final class ClientEntitySight implements EntitySight {
             }
             boolean hostile = Hostility.hostileNow(entity);
             double distSq = squareDistance(eye.x, eye.y, eye.z, entity.getX(), entity.getY(), entity.getZ());
-            double entityMoveLimitSq = distSq > MID_RANGE_SQ ? FAR_ENTITY_MOVE_LIMIT_SQ : ENTITY_MOVE_LIMIT_SQ;
-            CachedVisibility cached = visibilityCache.get(entity.getId());
-            if (cached != null) {
-                // 这一刻沿用上一次的结论；到期或挪了窝的重算已排进下面的预算队列，新结论下一刻生效。
-                cached.sweepSeq = currentSweep;
-            }
-            boolean visible = cached != null && cached.visible;
-            if (dueForRefresh(cached, gameTick, entity.getX(), entity.getY(), entity.getZ(), entityMoveLimitSq)) {
-                if (due == null) due = new ArrayList<>();
-                due.add(new Candidate(entity, hostile, distSq,
-                        refreshPriority(distSq, hostile, entity instanceof Player)));
-            }
+            // 这一刻沿用表内结论；到期或挪了窝的重算已排进表的预算队列，新结论下一刻生效。
+            boolean visible = visibility.seen(entity, distSq, hostile);
             boolean inView = visible && FieldOfView.inFront(eye, view, entity.getBoundingBox(), ENTITY_VIEW_RANGE);
             EntitySight.Health health = entity instanceof LivingEntity living
                     ? new EntitySight.Health(living.getHealth(), living.getMaxHealth())
@@ -234,24 +185,9 @@ public final class ClientEntitySight implements EntitySight {
                     staticFace.tamedBy != TamedBy.NOBODY,
                     inView));
         }
-        if (due != null) {
-            for (Candidate candidate : pickForRefresh(due, VISIBILITY_REFRESH_BUDGET)) {
-                refreshVisibility(player, eye, gameTick, currentSweep, candidate);
-            }
-        }
-        visibilityCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
+        visibility.refreshDue(player, eye);
         traitsCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
         return found;
-    }
-
-    /** 重算一只候选的可见性并把结论写回缓存：以这一刻的眼睛位置打射线，下次到期按远近档期错峰。 */
-    private void refreshVisibility(Player player, Vec3 eye, long gameTick, long currentSweep, Candidate candidate) {
-        Entity entity = candidate.entity();
-        boolean visible = ObservationVisibility.entityFrom(player, eye, entity);
-        int interval = refreshIntervalTicks(candidate.distSq(), candidate.hostile(), entity instanceof Player);
-        visibilityCache.put(entity.getId(), new CachedVisibility(visible,
-                entity.getX(), entity.getY(), entity.getZ(),
-                nextRefreshTick(gameTick, entity.getId(), interval), currentSweep));
     }
 
     /** 造一只实体的观察静态面：类型注册名、UUID、名字、驯服者与特征表；下次重建时刻按远近档期错峰。 */
@@ -264,57 +200,7 @@ public final class ClientEntitySight implements EntitySight {
                 entityName(entity),
                 tamedBy,
                 traits(entity, player, trusted, tamedBy),
-                gameTick + refreshIntervalTicks(distSq, hostile, entity instanceof Player));
-    }
-
-    static int refreshIntervalTicks(double distSq, boolean hostile, boolean isPlayer) {
-        if (distSq <= NEAR_RANGE_SQ || hostile || isPlayer) return NEAR_REFRESH_TICKS;
-        if (distSq <= MID_RANGE_SQ) return MID_REFRESH_TICKS;
-        return FAR_REFRESH_TICKS;
-    }
-
-    static long nextRefreshTick(long gameTick, int entityId, int intervalTicks) {
-        int step = Math.max(1, intervalTicks);
-        long phase = Math.floorMod(entityId, step);
-        return gameTick + step - Math.floorMod(gameTick - phase, step);
-    }
-
-    /** 瞬移提前的到期时刻：按实体号散开在之后 1..10 刻里，且只把原档期往前挪、绝不往后推。 */
-    static long jumpedNextTick(long currentNext, long gameTick, int entityId) {
-        long staggered = gameTick + 1 + Math.floorMod(entityId, EYE_JUMP_STAGGER_TICKS);
-        return staggered < currentNext ? staggered : currentNext;
-    }
-
-    /** 这只实体这一刻要不要重算可见性：还没查过、档期到了、或挪出了当档的位移阈都算要；眼睛小幅挪动不算。 */
-    static boolean dueForRefresh(CachedVisibility cached, long gameTick,
-            double entX, double entY, double entZ, double entityMoveLimitSq) {
-        if (cached == null || gameTick >= cached.nextRefreshTick) return true;
-        return squareDistance(cached.entX, cached.entY, cached.entZ, entX, entY, entZ) > entityMoveLimitSq;
-    }
-
-    /** 候选的优先级：玩家与敌对最优先（挨打与战斗要新鲜结论），其余按近、中、远三档。 */
-    static int refreshPriority(double distSq, boolean hostile, boolean isPlayer) {
-        if (hostile || isPlayer) return 0;
-        if (distSq <= NEAR_RANGE_SQ) return 1;
-        if (distSq <= MID_RANGE_SQ) return 2;
-        return 3;
-    }
-
-    /** 等着重算的候选。 */
-    record Candidate(Entity entity, boolean hostile, double distSq, int priority) implements Comparable<Candidate> {
-        @Override
-        public int compareTo(Candidate other) {
-            int byPriority = Integer.compare(priority, other.priority);
-            return byPriority != 0 ? byPriority : Double.compare(distSq, other.distSq);
-        }
-    }
-
-    /** 挑这一刻重算的候选：按威胁与远近排序后取预算内的前几只，没轮到的下刻仍是候选。 */
-    static List<Candidate> pickForRefresh(List<Candidate> due, int budget) {
-        if (due.size() <= budget) return due;
-        List<Candidate> sorted = new ArrayList<>(due);
-        sorted.sort(Comparator.naturalOrder());
-        return sorted.subList(0, budget);
+                gameTick + EntityVisibilityTable.refreshIntervalTicks(distSq, hostile, entity instanceof Player));
     }
 
     private static double squareDistance(double x1, double y1, double z1, double x2, double y2, double z2) {

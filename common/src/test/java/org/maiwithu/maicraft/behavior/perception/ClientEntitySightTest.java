@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.perception;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -125,80 +123,6 @@ class ClientEntitySightTest {
         assertTrue(ClientEntitySight.observable(new ItemEntity(EntityType.ITEM, null)));
         assertTrue(ClientEntitySight.observable(new ExperienceOrb(EntityType.EXPERIENCE_ORB, null)));
         assertTrue(ClientEntitySight.observable(new ArmorStand(EntityType.ARMOR_STAND, null)));
-    }
-
-    @Test
-    void refreshIntervalScalesByDistanceHostilityAndPlayer() {
-        assertEquals(4, ClientEntitySight.refreshIntervalTicks(100.0, false, false));
-        assertEquals(4, ClientEntitySight.refreshIntervalTicks(2500.0, true, false));
-        assertEquals(4, ClientEntitySight.refreshIntervalTicks(2500.0, false, true));
-        assertEquals(10, ClientEntitySight.refreshIntervalTicks(900.0, false, false));
-        assertEquals(20, ClientEntitySight.refreshIntervalTicks(3600.0, false, false));
-    }
-
-    @Test
-    void staggeredNextRefreshAndEntityMovementStillScheduleRefresh() {
-        for (int id = -5; id < 25; id++) {
-            long next = ClientEntitySight.nextRefreshTick(100L, id, 10);
-            assertTrue(next >= 101L && next <= 110L, "下一次刷新必须严格分散在 1..10 刻窗口内");
-        }
-        ClientEntitySight.CachedVisibility cached =
-                new ClientEntitySight.CachedVisibility(true, 10.0, 64.0, 0.0, 110L, 1L);
-        // 没到期、实体也没挪窝：不重算。眼睛挪多远都不再触发立刻重算——走路每刻挪 0.2 格，
-        // 旧逻辑"挪过 0.1 格全体立刻重算"边走边把整张表打一遍，实机量到过单刻 2.6 秒。
-        assertFalse(ClientEntitySight.dueForRefresh(cached, 109L, 10.05, 64.0, 0.0, 0.01));
-        // 到期、实体挪出位移阈：要重算。
-        assertTrue(ClientEntitySight.dueForRefresh(cached, 110L, 10.0, 64.0, 0.0, 0.01));
-        assertTrue(ClientEntitySight.dueForRefresh(cached, 105L, 10.2, 64.0, 0.0, 0.01));
-        assertTrue(ClientEntitySight.dueForRefresh(cached, 105L, 10.6, 64.0, 0.0, 0.25));
-        assertFalse(ClientEntitySight.dueForRefresh(cached, 105L, 10.2, 64.0, 0.0, 0.25));
-        // 没查过的新实体：要重算。
-        assertTrue(ClientEntitySight.dueForRefresh(null, 105L, 10.0, 64.0, 0.0, 0.01));
-    }
-
-    @Test
-    void refreshPriorityPutsPlayersAndHostilesFirstThenNearerOnes() {
-        assertEquals(0, ClientEntitySight.refreshPriority(2500.0, true, false), "敌对优先，再远也在玩家与怪物一档");
-        assertEquals(0, ClientEntitySight.refreshPriority(3600.0, false, true), "玩家优先");
-        assertEquals(1, ClientEntitySight.refreshPriority(100.0, false, false), "16 格内一档");
-        assertEquals(2, ClientEntitySight.refreshPriority(900.0, false, false), "48 格内一档");
-        assertEquals(3, ClientEntitySight.refreshPriority(3600.0, false, false), "更远一档");
-    }
-
-    @Test
-    void pickForRefreshKeepsHostilesAndNearestWithinBudgetWhenThousandsDue() {
-        // 复现进服一刻涌入大批实体的场景：预算内先重算玩家与敌对，再按近到远补满，远处的留到下一刻。
-        List<ClientEntitySight.Candidate> due = new ArrayList<>();
-        for (int i = 0; i < 3000; i++) {
-            double distSq = 40.0 + i;
-            due.add(new ClientEntitySight.Candidate(null, false, distSq,
-                    ClientEntitySight.refreshPriority(distSq, false, false)));
-        }
-        due.add(new ClientEntitySight.Candidate(null, true, 3600.0, ClientEntitySight.refreshPriority(3600.0, true, false)));
-        List<ClientEntitySight.Candidate> picked = ClientEntitySight.pickForRefresh(due, ClientEntitySight.VISIBILITY_REFRESH_BUDGET);
-        assertEquals(ClientEntitySight.VISIBILITY_REFRESH_BUDGET, picked.size(), "只重算预算内的几只");
-        assertEquals(0, picked.get(0).priority(), "最先的是敌对");
-        for (int i = 1; i < picked.size(); i++) {
-            ClientEntitySight.Candidate previous = picked.get(i - 1);
-            ClientEntitySight.Candidate current = picked.get(i);
-            assertTrue(current.priority() > previous.priority()
-                    || (current.priority() == previous.priority() && current.distSq() >= previous.distSq()),
-                    "按档位升序，同档由近到远");
-        }
-        assertEquals(3, ClientEntitySight.pickForRefresh(due.subList(0, 3), 300).size(),
-                "没超预算时一只不少全保留");
-    }
-
-    @Test
-    void eyeJumpPullsNextRefreshForwardWithoutEverPushingItBack() {
-        // 瞬移后 1..10 刻内错峰补查；连刻瞬移（驾船疾飞）只提前不推后，档期追得上。
-        for (int id = -3; id < 30; id++) {
-            long jumped = ClientEntitySight.jumpedNextTick(5000L, 1000L, id);
-            assertTrue(jumped >= 1001L && jumped <= 1010L, "瞬移后的检查必须散在 1..10 刻窗口内");
-            long again = ClientEntitySight.jumpedNextTick(jumped, 1001L, id);
-            assertEquals(jumped, again, "连刻瞬移不把档期往后推");
-            assertTrue(ClientEntitySight.jumpedNextTick(1002L, 1000L, id) <= 1002L, "再怎么错峰也绝不比原档期更晚");
-        }
     }
 
     @Test

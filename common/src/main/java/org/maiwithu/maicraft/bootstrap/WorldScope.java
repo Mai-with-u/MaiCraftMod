@@ -73,7 +73,9 @@ import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.trade.ClientTradeMenuReads;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryToolRequirements;
 import org.maiwithu.maicraft.behavior.menu.ClientOpenScreenReads;
@@ -168,6 +170,12 @@ public final class WorldScope {
      * 客户端开着文字过滤时读过滤后的那一份。当刻的现场由感知入口每刻在读设施前换上。
      */
     private final ClientNearbyBlocksSight facilitySight;
+    /**
+     * 看得见结论表（实体一张、方块一张）：感知每刻驱动，扫描与逐刻核对读表，这个世界一份。
+     * 拍照取景这类当刻必须准的核对走表上的立即求值入口，当刻现算不读表。
+     */
+    private final EntityVisibilityTable entityVisibility = new EntityVisibilityTable();
+    private final BlockVisibilityTable blockVisibility = new BlockVisibilityTable();
     /** 洞口观察的读取接口：扫一圈要两秒上下，跨刻接着扫，只建一个。 */
     private final ClientCaveOpeningSight openingSight = new ClientCaveOpeningSight();
     /** 营地地面坑的读取接口：每两秒扫一轮营地内的地面竖坑与爆炸弹坑，填坑能力也复用同一份。 */
@@ -289,7 +297,8 @@ public final class WorldScope {
         this.scene = new Scene(memory, kinds);
         // 设施读取接口跨刻复用一个；当刻的现场供给接在感知入口上（它在读设施前先换上这一刻的角色）。
         // 这行先建读取接口、感知入口后建：供给的取数在每刻读设施时才发生，那时入口已经建好。
-        this.facilitySight = new ClientNearbyBlocksSight(blockScans, () -> sceneRefresh.observingContext(), kinds, minecraft::isTextFilteringEnabled);
+        this.facilitySight = new ClientNearbyBlocksSight(blockScans, () -> sceneRefresh.observingContext(), kinds,
+                minecraft::isTextFilteringEnabled, blockVisibility);
         // 保护判断：归属记录按区块问服务端，区域读每刻抄一份的快照，地标问世界记忆。
         this.ownership = new OwnershipMap(session, minecraft.player.getUUID().toString());
         this.regions = freshRegions(memory);
@@ -388,7 +397,7 @@ public final class WorldScope {
         this.sceneRefresh = new SceneRefresher(scene, kinds,
                 new ClientSelfSight(now),
                 new ClientEnvironmentSight(now),
-                new ClientEntitySight(now, trusted),
+                new ClientEntitySight(now, trusted, entityVisibility),
                 facilitySight,
                 new ClientSubtitleEar(() -> subtitles),
                 tickCurrent -> OverheadGrid.render(tickCurrent.level(),

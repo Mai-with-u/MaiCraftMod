@@ -93,6 +93,7 @@ import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.game.interaction.AttackKeyPress;
 import org.maiwithu.maicraft.game.world.ClientCommandTree;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
@@ -563,7 +564,8 @@ public final class AbilityCatalog {
                 ? () -> LookAround.whileWaiting(RandomGenerator.getDefault())
                 : () -> null;
         registry.register(FindModule.live(deps.character().context(), deps.world().blockScans(),
-                new ClientEntitySight(deps.character().context(), deps.guards().trusted()), deps.guards().creatures(),
+                new ClientEntitySight(deps.character().context(), deps.guards().trusted(), new EntityVisibilityTable()),
+                deps.guards().creatures(),
                 deps.world().memory(),
                 deps.world().scene(),
                 new ClientEnderEyes(deps.character().context(), deps.travel().walks(), shared.toMainhand(),
