@@ -303,8 +303,8 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                 plan();
             }
             if (wanted.isEmpty()) {
-                return Next.done(TaskResult.done(input.itemIds().isEmpty() ? "身上没有要存的东西"
-                        : "身上没有要存的 " + String.join("、", input.itemIds())));
+                return Next.done(TaskResult.done(input.itemIds().isEmpty() ? "身上没有可存的东西（这次没有存入任何东西）"
+                        : "身上没有 " + String.join("、", input.itemIds()) + " 可存（这次没有存入任何东西）"));
             }
         }
         Place place = resolvedTargetPlace != null ? resolvedTargetPlace
@@ -627,8 +627,8 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                 return Next.fail(sourceOpenFailures.getFirst());
             }
             return Next.done(TaskResult.done(input.itemIds().isEmpty()
-                    ? "来源容器里没有要搬的东西"
-                    : "来源容器里没有要搬的 " + String.join("、", input.itemIds())));
+                    ? "来源容器里没有可搬的东西（这次没有搬动任何东西）"
+                    : "来源容器里没有 " + String.join("、", input.itemIds()) + " 可搬（这次没有搬动任何东西）"));
         }
         if (!sourceOpenFailures.isEmpty()) {
             return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
