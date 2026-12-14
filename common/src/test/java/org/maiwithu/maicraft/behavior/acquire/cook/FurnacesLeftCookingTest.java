@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.cook;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -112,6 +113,30 @@ class FurnacesLeftCookingTest {
         assertEquals(1, left.cooking("minecraft:dried_kelp", "minecraft:overworld").size());
         assertTrue(left.cooking("minecraft:dried_kelp", "minecraft:the_nether").isEmpty());
         assertTrue(left.cooking("minecraft:iron_ingot", "minecraft:overworld").isEmpty());
+    }
+
+    @Test
+    void sameSpotInAnotherDimensionIsAnotherFurnace() {
+        RecordedTimers timers = new RecordedTimers();
+        FurnacesLeftCooking left = new FurnacesLeftCooking(timers);
+        left.leave(kelp(FURNACE, 64, 0));
+        // 同一坐标、别的维度的炉子是另一台：旧计时不动，两炉都在。
+        WorldPosition nether = new WorldPosition(12, 64, -30, "minecraft:the_nether");
+        left.leave(kelp(nether, 20, 0));
+        assertEquals(List.of(), timers.cancelled);
+        assertEquals(64, left.at(FURNACE).orElseThrow().loaded());
+        assertEquals(20, left.at(nether).orElseThrow().loaded());
+        // 维度有一边没写（就是角色当前的维度）时按坐标对上。
+        assertEquals(64, left.at(new WorldPosition(12, 64, -30, null)).orElseThrow().loaded());
+        assertEquals(1, left.cooking("minecraft:dried_kelp", "minecraft:the_nether").size());
+        assertEquals(2, left.cooking("minecraft:dried_kelp", null).size());
+    }
+
+    @Test
+    void lastLeftWithoutAnyRecordThrows() {
+        FurnacesLeftCooking left = new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE);
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, left::lastLeft);
+        assertEquals("没有留下过一炉，不该问怎么说", thrown.getMessage());
     }
 
     @Test
