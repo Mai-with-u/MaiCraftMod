@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.menu;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -14,8 +15,9 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
  *
  * <p>只认界面类型注册 ID 证明得了的布局：角色侧主背包 36 格齐全（27 主背包 + 9 快捷栏，按背包格号 0–35 认）即认，
  * 同属角色背包的附加格（盔甲、副手，背包格号 36–40）不参与分侧也不点；容器侧是剩下的槽。
- * 认不出的模组界面给"证明不了"的结论，调用方以不支持结束，不照着普通箱子的样子乱点；
- * 模组界面的证明由联动模组登记（MenuLayoutProof），和原版的样子一起经 MenuLayouts 判。
+ * 六族原版界面（只存箱族、熔炉族、合成台、石切台、附魔台、交易）内建为证明条目，是哪一种界面与两侧怎么分
+ * 都从同一张条目表回答；认不出的模组界面给"证明不了"的结论，调用方以不支持结束，不照着普通箱子的样子乱点。
+ * 模组界面的证明由联动模组登记（MenuLayoutProof），只证明模组自己的界面，不能改写原版条目。
  *
  * <p>机器槽（熔炉的燃料与产出格）放进去的物品可能在放置回显到达前就被吃掉，
  * 搬运确认对这些槽换用"源格确切减少 + 光标空"的核对（见 {@link MoveConfirmation}）。
@@ -51,20 +53,83 @@ public final class MenuLayout {
     /** 角色侧主背包固定 36 格：27 格主背包 + 9 格快捷栏，按背包格号 0–35 认。 */
     private static final int PLAYER_SLOTS = 36;
 
+    /**
+     * 原版六族的内建证明条目：是哪一种界面与两侧怎么分同出一表，联动模组的证明挡在这张表后面。
+     * 每族管哪些菜单类型注册 ID、是哪一种界面、两侧怎么分；各族注册 ID 互不相交，条目顺序不影响结论。
+     */
+    private static final List<VanillaFamily> VANILLA_FAMILIES = List.of(
+            new VanillaFamily(OpenScreen.Kind.STORAGE, PLAIN_STORAGE, MenuLayout::storageSides),
+            new VanillaFamily(OpenScreen.Kind.CRAFTING_TABLE, CRAFTING, MenuLayout::craftingSides),
+            new VanillaFamily(OpenScreen.Kind.FURNACE, FURNACE_LIKE, MenuLayout::furnaceSides),
+            new VanillaFamily(OpenScreen.Kind.STONECUTTER, STONECUTTER, MenuLayout::craftingSides),
+            new VanillaFamily(OpenScreen.Kind.ENCHANTING_TABLE, ENCHANTING, MenuLayout::enchantingSides),
+            new VanillaFamily(OpenScreen.Kind.TRADE, Set.of(MERCHANT), MenuLayout::tradeSides));
+
     private MenuLayout() {}
 
+    /** 一族原版界面的内建证明条目：管哪些菜单类型注册 ID、是哪一种界面、两侧怎么分。 */
+    private record VanillaFamily(OpenScreen.Kind kind, Set<String> menuTypes, Sides sides) {
+
+        /** 这一族两侧怎么分：核对容器侧形状后给出两侧槽位号，形状对不上时给写明原因的不支持。 */
+        interface Sides {
+            Layout classify(String typeId, List<Integer> playerSlots, List<Integer> containerSlots);
+        }
+
+        /** 按菜单类型找内建条目：六族都不认的给空。 */
+        static Optional<VanillaFamily> of(String menuTypeId) {
+            for (VanillaFamily family : VANILLA_FAMILIES) {
+                if (family.menuTypes().contains(menuTypeId)) return Optional.of(family);
+            }
+            return Optional.empty();
+        }
+    }
+
+    /** 只存箱族：容器侧每个槽的放取都按普通槽核对，没有机器槽。 */
+    private static Layout storageSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+        return new Supported(playerSlots, containerSlots, Set.of());
+    }
+
+    /** 合成台与石切台：产出格只会被拿走不会被塞进，点击都按普通槽核对。 */
+    private static Layout craftingSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+        return new Supported(playerSlots, containerSlots, Set.of());
+    }
+
+    /** 熔炉一族：投入口在 0、燃料槽在 1、产出格在 2；燃料和产出按机器槽核对，投入口当普通槽。 */
+    private static Layout furnaceSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+        if (containerSlots.size() < 3) {
+            return new Unsupported("界面类型 " + typeId + " 的容器侧不足 3 格，证明不了熔炉布局");
+        }
+        return new Supported(playerSlots, containerSlots, Set.of(1, 2));
+    }
+
+    /** 附魔台：容器侧的两格工作槽都按普通槽核对：放进去的东西不会被立刻吃掉，附魔按按钮结算。 */
+    private static Layout enchantingSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+        if (containerSlots.size() != 2) {
+            return new Unsupported("界面类型 " + typeId + " 的容器侧不是两格工作槽，证明不了附魔台布局");
+        }
+        return new Supported(playerSlots, containerSlots, Set.of());
+    }
+
     /**
-     * 按菜单类型认是哪一种界面，和分侧判断用的是同一份原版菜单类型清单：
-     * 原版里不在清单上的（铁砧、酿造台……）算别的原版界面，命名空间不是 minecraft 的算模组界面。
+     * 交易界面（村民、流浪商人）容器侧固定三格：0/1 付款、2 结果，都按普通槽核对；
+     * 槽位分布全仓只写这一份，交易认领界面的分侧读数也从 Supported 结论里拿槽号，不自己记一份。
+     * 报价列表与成交另经交易的读取接口读，选报价是菜单按钮不是格子。
+     */
+    private static Layout tradeSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+        if (!List.of(0, 1, 2).equals(containerSlots)) {
+            return new Unsupported("界面类型 " + typeId + " 的容器侧不是三格交易格，证明不了交易界面布局");
+        }
+        return new Supported(playerSlots, containerSlots, Set.of());
+    }
+
+    /**
+     * 按菜单类型认是哪一种界面，和分侧判断用的是同一张内建条目表：
+     * 原版里不在条目上的（铁砧、酿造台……）算别的原版界面，命名空间不是 minecraft 的算模组界面。
      */
     public static OpenScreen.Kind kindOf(String menuTypeId) {
         String typeId = menuTypeId == null ? "" : menuTypeId.toLowerCase(Locale.ROOT);
-        if (PLAIN_STORAGE.contains(typeId)) return OpenScreen.Kind.STORAGE;
-        if (CRAFTING.contains(typeId)) return OpenScreen.Kind.CRAFTING_TABLE;
-        if (FURNACE_LIKE.contains(typeId)) return OpenScreen.Kind.FURNACE;
-        if (STONECUTTER.contains(typeId)) return OpenScreen.Kind.STONECUTTER;
-        if (ENCHANTING.contains(typeId)) return OpenScreen.Kind.ENCHANTING_TABLE;
-        if (MERCHANT.equals(typeId)) return OpenScreen.Kind.TRADE;
+        Optional<VanillaFamily> family = VanillaFamily.of(typeId);
+        if (family.isPresent()) return family.get().kind();
         return typeId.startsWith("minecraft:") ? OpenScreen.Kind.OTHER_VANILLA : OpenScreen.Kind.MOD;
     }
 
@@ -117,36 +182,10 @@ public final class MenuLayout {
             }
             return new Unsupported("角色侧是 " + playerSlots.size() + " 格而不是 36 格，证明不了两侧怎么分");
         }
-        if (PLAIN_STORAGE.contains(typeId)) {
-            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
-        }
-        if (FURNACE_LIKE.contains(typeId)) {
-            // 熔炉一族的投入口在 0、燃料槽在 1、产出格在 2；燃料和产出按机器槽核对，投入口当普通槽。
-            if (containerSlots.size() < 3) {
-                return new Unsupported("界面类型 " + typeId + " 的容器侧不足 3 格，证明不了熔炉布局");
-            }
-            Set<Integer> machine = Set.of(1, 2);
-            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), machine);
-        }
-        if (CRAFTING.contains(typeId) || STONECUTTER.contains(typeId)) {
-            // 合成台与石切台的产出格只会被拿走不会被塞进，点击都按普通槽核对。
-            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
-        }
-        if (ENCHANTING.contains(typeId)) {
-            // 附魔台的两格工作槽都按普通槽核对：放进去的东西不会被立刻吃掉，附魔按按钮结算。
-            if (containerSlots.size() != 2) {
-                return new Unsupported("界面类型 " + typeId + " 的容器侧不是两格工作槽，证明不了附魔台布局");
-            }
-            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
-        }
-        if (MERCHANT.equals(typeId)) {
-            // 交易界面（村民、流浪商人）容器侧固定三格：0/1 付款、2 结果，都按普通槽核对；
-            // 槽位分布全仓只写这一份，交易认领界面的分侧读数也从 Supported 结论里拿槽号，不自己记一份。
-            // 报价列表与成交另经交易的读取接口读，选报价是菜单按钮不是格子。
-            if (!List.of(0, 1, 2).equals(containerSlots)) {
-                return new Unsupported("界面类型 " + typeId + " 的容器侧不是三格交易格，证明不了交易界面布局");
-            }
-            return new Supported(List.copyOf(playerSlots), List.copyOf(containerSlots), Set.of());
+        // 原版界面从内建条目表回答两侧怎么分：识别与分侧同出一表，模组的证明改写不了。
+        Optional<VanillaFamily> family = VanillaFamily.of(typeId);
+        if (family.isPresent()) {
+            return family.get().sides().classify(typeId, List.copyOf(playerSlots), List.copyOf(containerSlots));
         }
         // 联动模组证明过的界面：按它的证明分侧；证明的是模组自己的界面，原版类型走不到这里。
         MenuLayoutProof proof = modProofs.apply(typeId);
