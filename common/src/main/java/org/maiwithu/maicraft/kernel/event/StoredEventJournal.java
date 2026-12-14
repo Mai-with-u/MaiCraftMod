@@ -22,14 +22,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
 import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
+import org.maiwithu.maicraft.kernel.storage.DeferredFlusher;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,11 +65,8 @@ public final class StoredEventJournal implements AutoCloseable {
     private long latestCursor;
     /** 被叫醒过几次：等着的读者看到它变了就带着眼下这一页返回。 */
     private long wakeups;
-    /** 异步合并落盘互斥、最新待写快照与后台写盘单线程；仅经 withAsyncFlush 开启。 */
-    private final Object writeLock = new Object();
-    private final AtomicReference<JournalSnapshot> pendingSnapshot = new AtomicReference<>();
-    private final AtomicBoolean flushScheduled = new AtomicBoolean();
-    private final ExecutorService flusher;
+    /** 异步合并落盘交延迟刷盘器：仅经 withAsyncFlush 开启。 */
+    private final DeferredFlusher<JournalSnapshot> flusher;
 
     /** 供后台写盘线程编码与预算裁剪的轻量不可变快照。 */
     private record JournalSnapshot(String streamId, long latestCursor, List<Entry> entries) {}
@@ -115,11 +109,10 @@ public final class StoredEventJournal implements AutoCloseable {
         if (capacity < 1) throw new IllegalArgumentException("至少保留一条事件：" + capacity);
         this.capacity = capacity;
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.flusher = asyncFlush ? Executors.newSingleThreadExecutor(task -> {
-            Thread worker = new Thread(task, "maicraft-event-journal-flush-" + this.topic);
-            worker.setDaemon(true);
-            return worker;
-        }) : null;
+        // 写盘回调：编码（含超预算滚动裁剪）并写库；没写成让延迟刷盘器放回待写槽，等下次同步刷重试。
+        this.flusher = asyncFlush
+                ? new DeferredFlusher<>("maicraft-event-journal-flush-" + this.topic, this::writeJournalSnapshot)
+                : null;
         loadFromStore();
     }
 
@@ -146,9 +139,8 @@ public final class StoredEventJournal implements AutoCloseable {
                 entries.removeFirst();
             }
             latestCursor = nextCursor;
-            pendingSnapshot.set(new JournalSnapshot(streamId, latestCursor, List.copyOf(entries)));
+            flusher.submit(new JournalSnapshot(streamId, latestCursor, List.copyOf(entries)));
             notifyAll();
-            scheduleAsyncFlush();
             return entry;
         }
         Entry[] appended = new Entry[1];
@@ -255,13 +247,11 @@ public final class StoredEventJournal implements AutoCloseable {
     public synchronized void reset() {
         JournalState fresh = new JournalState(UUID.randomUUID().toString(), 0L, new ArrayDeque<>());
         String encoded = encodeState(fresh).toString();
-        synchronized (writeLock) {
-            pendingSnapshot.set(null);
-            try {
-                documents.write(SCOPE, worldKey, topic, encoded, false);
-            } catch (IOException failure) {
-                throw new UncheckedIOException("event_journal_reset_failed", failure);
-            }
+        if (flusher != null) {
+            // 先清掉待写快照再持写锁写新流：在途排空不会拿旧事件把刚重置的库又写回去。
+            flusher.clearPendingAndRun(() -> writeStateNow(encoded));
+        } else {
+            writeStateNow(encoded);
         }
         applyState(fresh);
         notifyAll();
@@ -272,72 +262,39 @@ public final class StoredEventJournal implements AutoCloseable {
         if (flusher == null) {
             return;
         }
-        synchronized (writeLock) {
-            JournalSnapshot latest = pendingSnapshot.getAndSet(null);
-            if (latest == null) {
-                return;
-            }
-            writeSnapshotLocked(latest);
-        }
+        flusher.flush();
     }
 
     /** 冲刷尚未落盘的事件快照并停止后台写盘线程。 */
     @Override
     public void close() {
-        flush();
         if (flusher == null) {
             return;
         }
-        flusher.shutdown();
+        flusher.close();
+    }
+
+    // 把重置后的空流写进文档库；失败如实抛出，让调用方知道这次重置没写成。
+    private void writeStateNow(String encoded) {
         try {
-            if (!flusher.awaitTermination(2, TimeUnit.SECONDS)) {
-                flusher.shutdownNow();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            flusher.shutdownNow();
+            documents.write(SCOPE, worldKey, topic, encoded, false);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("event_journal_reset_failed", failure);
         }
     }
 
-    private void scheduleAsyncFlush() {
-        if (flusher == null || flusher.isShutdown()) {
-            return;
-        }
-        if (flushScheduled.compareAndSet(false, true)) {
-            try {
-                flusher.execute(this::drainAsyncFlush);
-            } catch (RuntimeException rejected) {
-                flushScheduled.set(false);
-            }
-        }
-    }
-
-    private void drainAsyncFlush() {
-        while (true) {
-            flushScheduled.set(false);
-            // 先持写锁再取最新快照，保证后台线程与显式 flush 不会乱序用旧快照覆写新快照。
-            synchronized (writeLock) {
-                JournalSnapshot latest = pendingSnapshot.getAndSet(null);
-                if (latest != null) {
-                    writeSnapshotLocked(latest);
-                }
-            }
-            if (pendingSnapshot.get() == null || !flushScheduled.compareAndSet(false, true)) {
-                return;
-            }
-        }
-    }
-
-    private void writeSnapshotLocked(JournalSnapshot snapshot) {
+    // 后台写盘回调：编码（含超预算滚动裁剪）并写库；没写成记日志并让延迟刷盘器放回待写槽，
+    // 等下一次同步刷或落盘重试。
+    private boolean writeJournalSnapshot(JournalSnapshot snapshot) {
         try {
             JournalState state = new JournalState(snapshot.streamId(), snapshot.latestCursor(),
                     new ArrayDeque<>(snapshot.entries()));
             String encoded = trimAndEncode(state);
             documents.write(SCOPE, worldKey, topic, encoded, false);
+            return true;
         } catch (IOException | RuntimeException failure) {
-            // 写盘失败时若期间没有更新快照则放回待写引用，等下一次写入或 flush 重试。
-            pendingSnapshot.compareAndSet(null, snapshot);
             LOG.warn("异步落盘事件日志失败（topic={}），将在下次同步重试", topic, failure);
+            return false;
         }
     }
 

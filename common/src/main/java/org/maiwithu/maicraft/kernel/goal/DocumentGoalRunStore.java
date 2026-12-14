@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
+import org.maiwithu.maicraft.kernel.storage.DeferredFlusher;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,11 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 /**
@@ -56,10 +52,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
     private final GoalRunCodec codec;
     /** 异步合并落盘开关下的内存权威缓存：主线程仅更新内存并投递快照，后台单线程合并写盘避免卡刻。 */
     private final Object stateLock = new Object();
-    private final Object writeLock = new Object();
-    private final AtomicReference<String> pendingJson = new AtomicReference<>();
-    private final AtomicBoolean flushScheduled = new AtomicBoolean();
-    private final ExecutorService flusher;
+    private final DeferredFlusher<String> flusher;
     private boolean cacheLoaded;
     private long cachedNextId;
     private final Map<String, JsonObject> cachedRuns = new LinkedHashMap<>();
@@ -84,11 +77,9 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
         this.documents = Objects.requireNonNull(documents, "documents");
         this.worldKey = Objects.requireNonNull(worldKey, "worldKey");
         this.codec = new GoalRunCodec(Objects.requireNonNull(registry, "registry"));
-        this.flusher = asyncFlush ? Executors.newSingleThreadExecutor(task -> {
-            Thread worker = new Thread(task, "maicraft-goal-runs-flush");
-            worker.setDaemon(true);
-            return worker;
-        }) : null;
+        // 写盘回调：快照已是编码好的整份 JSON，直接写库；没写成让延迟刷盘器放回待写槽等下次重试。
+        this.flusher = asyncFlush
+                ? new DeferredFlusher<>("maicraft-goal-runs-flush", this::writeEncodedSnapshot) : null;
     }
 
     /**
@@ -112,7 +103,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
             synchronized (stateLock) {
                 ensureCacheLoadedLocked();
                 cachedNextId++;
-                enqueueAsyncFlush(encodeCacheLocked());
+                flusher.submit(encodeCacheLocked());
                 return cachedNextId;
             }
         }
@@ -139,7 +130,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
                     else cachedRuns.remove(key);
                     throw new UncheckedIOException("goal_runs_write_failed", new IOException("document_exceeds_budget"));
                 }
-                enqueueAsyncFlush(snapshot);
+                flusher.submit(snapshot);
             }
             return;
         }
@@ -169,7 +160,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
                 }
                 if (!unreadable.isEmpty()) {
                     unreadable.forEach(cachedRuns::remove);
-                    enqueueAsyncFlush(encodeCacheLocked());
+                    flusher.submit(encodeCacheLocked());
                 }
                 found.sort(Comparator.comparingLong(GoalRun::id));
                 return List.copyOf(found);
@@ -200,42 +191,27 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
     /** 同步冲刷挂起的目标运行快照落盘，供休眠、交接或停服前收尾调用。 */
     public void flush() {
         if (flusher == null) return;
-        synchronized (writeLock) {
-            String latest = pendingJson.getAndSet(null);
-            if (latest == null) return;
-            writeEncodedLocked(latest);
-        }
+        flusher.flush();
     }
 
     /** 清空内存缓存与未落盘快照，下次访问时从文档库重读，供权威同步合入或角色唤醒交接时调用。 */
     public void reload() {
         if (flusher == null) return;
-        pendingJson.set(null);
-        // 统一先取写锁再取状态锁，防止在途后台写盘把旧快照覆写回刚同步的新权威库。
-        synchronized (writeLock) {
+        // 统一先取写锁（清掉未落盘快照）再取状态锁重置缓存，防止在途后台写盘把旧快照覆写回刚同步的新权威库。
+        flusher.clearPendingAndRun(() -> {
             synchronized (stateLock) {
-                pendingJson.set(null);
                 cacheLoaded = false;
                 cachedNextId = 0L;
                 cachedRuns.clear();
             }
-        }
+        });
     }
 
     /** 先同步落盘剩余目标快照，再干净停止后台写盘线程。 */
     @Override
     public void close() {
-        flush();
         if (flusher == null) return;
-        flusher.shutdown();
-        try {
-            if (!flusher.awaitTermination(2, TimeUnit.SECONDS)) {
-                flusher.shutdownNow();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            flusher.shutdownNow();
-        }
+        flusher.close();
     }
 
     private void ensureCacheLoadedLocked() {
@@ -260,39 +236,14 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
         return book.toString();
     }
 
-    private void enqueueAsyncFlush(String snapshot) {
-        pendingJson.set(snapshot);
-        if (flusher.isShutdown()) return;
-        if (flushScheduled.compareAndSet(false, true)) {
-            try {
-                flusher.execute(this::drainAsyncFlush);
-            } catch (RuntimeException rejected) {
-                flushScheduled.set(false);
-            }
-        }
-    }
-
-    private void drainAsyncFlush() {
-        while (true) {
-            flushScheduled.set(false);
-            synchronized (writeLock) {
-                String latest = pendingJson.getAndSet(null);
-                if (latest != null) {
-                    writeEncodedLocked(latest);
-                }
-            }
-            if (pendingJson.get() == null || !flushScheduled.compareAndSet(false, true)) {
-                return;
-            }
-        }
-    }
-
-    private void writeEncodedLocked(String encoded) {
+    // 写盘回调：整份 JSON 直接写库；没写成记日志并让延迟刷盘器放回待写槽，等下一次写入或同步刷重试。
+    private boolean writeEncodedSnapshot(String encoded) {
         try {
             documents.write(SCOPE, worldKey, DOCUMENT_KEY, encoded, false);
+            return true;
         } catch (IOException | RuntimeException failure) {
-            pendingJson.compareAndSet(null, encoded);
             LOG.warn("异步落盘目标运行状态失败，将在下次写入或 flush 重试", failure);
+            return false;
         }
     }
 

@@ -12,11 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -24,6 +19,7 @@ import org.maiwithu.maicraft.behavior.perception.RemembersSightings;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.kernel.goal.RemembersPlaces;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.storage.DeferredFlusher;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
 /**
@@ -73,11 +69,8 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     private long lastFlushNanos = System.nanoTime();
     private ChangeListener changeListener;
     private final long flushIntervalNanos;
-    /** 周期异步写盘互斥与合并队列：仅客户端经由 withAsyncPeriodicFlush 启用，保证渲染主线程零写盘卡顿。 */
-    private final Object writeLock = new Object();
-    private final AtomicReference<MemoryBook> pendingSnapshot = new AtomicReference<>();
-    private final AtomicBoolean flushScheduled = new AtomicBoolean();
-    private final ExecutorService flusher;
+    /** 周期异步写盘交延迟刷盘器：仅客户端经由 withAsyncPeriodicFlush 启用，保证渲染主线程零写盘卡顿。 */
+    private final DeferredFlusher<MemoryBook> flusher;
 
     private record SpotKey(int x, int y, int z) {
         static SpotKey of(WorldPosition position) {
@@ -101,11 +94,10 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         this.documents = documents;
         this.worldKey = worldKey;
         this.flushIntervalNanos = flushIntervalNanos;
-        this.flusher = asyncPeriodicFlush ? Executors.newSingleThreadExecutor(task -> {
-            Thread worker = new Thread(task, "maicraft-world-memory-flush");
-            worker.setDaemon(true);
-            return worker;
-        }) : null;
+        // 写盘回调：编码整册记忆并写库；与上次存盘恒等相同的册子跳过不写。写失败留在内存里
+        // （dirty 仍为真），同步刷与下一次投递都会带最新整册重写，所以恒返回真、不必放回旧快照。
+        this.flusher = asyncPeriodicFlush ? new DeferredFlusher<>("maicraft-world-memory-flush",
+                this::writeSavedSnapshot, snapshot -> snapshot == lastSavedBook) : null;
     }
 
     /** 挂接重要记忆变更监听器（如地标与档案增改删），传 null 表示取消监听。 */
@@ -125,20 +117,12 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      * 存盘失败只记日志、保留在内存里下次再试，不让一次写盘失败打断游戏刻。
      */
     public void flush() {
-        pendingSnapshot.set(null);
-        synchronized (writeLock) {
-            pendingSnapshot.set(null);
-            MemoryBook current = book;
-            if (!dirty || current == null) {
-                return;
-            }
-            if (current == lastSavedBook) {
-                dirty = false;
-                return;
-            }
-            writeSnapshotLocked(current);
-            lastFlushNanos = System.nanoTime();
+        if (flusher == null) {
+            flushBookNow();
+            return;
         }
+        // 先清掉待写快照再持写锁写全量：在途排空不会拿旧快照覆写刚写进库的新册子。
+        flusher.clearPendingAndRun(this::flushBookNow);
     }
 
     /** 离开世界或关闭会话时调用：先同步刷盘当前记忆，再干净停掉后台周期写盘线程。 */
@@ -147,54 +131,42 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         if (flusher == null) {
             return;
         }
-        flusher.shutdown();
-        try {
-            if (!flusher.awaitTermination(2, TimeUnit.SECONDS)) {
-                flusher.shutdownNow();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            flusher.shutdownNow();
-        }
+        flusher.close();
     }
 
-    // 渲染主线程到点只把不可变整册快照投递进合并槽并唤醒单一守护线程，不在主线程做 JSON 编码和 SQLite 事务。
+    // 渲染主线程到点只把不可变整册快照投递进延迟刷盘器并唤醒单一守护线程，不在主线程做 JSON 编码和 SQLite 事务。
     private void enqueueAsyncFlush(MemoryBook snapshot) {
         lastFlushNanos = System.nanoTime();
-        pendingSnapshot.set(snapshot);
-        if (flusher.isShutdown()) {
+        flusher.submit(snapshot);
+    }
+
+    // 持写锁语义下的同步存盘：写内存里最新的整册，而不是待写槽里可能落后的快照，
+    // 保证"明确交代的事"（记地点、圈地盘、忘掉一条）此刻的状态一定落盘。
+    private void flushBookNow() {
+        MemoryBook current = book;
+        if (!dirty || current == null) {
             return;
         }
-        if (flushScheduled.compareAndSet(false, true)) {
-            flusher.execute(this::runPendingAsyncFlush);
+        if (current == lastSavedBook) {
+            dirty = false;
+            return;
         }
+        writeSavedSnapshot(current);
+        lastFlushNanos = System.nanoTime();
     }
 
-    // 守护线程按写锁串行排空最新快照：先持锁再取快照，确保重载或关闭清理待写槽后旧快照绝不覆写新库。
-    private void runPendingAsyncFlush() {
-        while (true) {
-            flushScheduled.set(false);
-            synchronized (writeLock) {
-                MemoryBook target = pendingSnapshot.getAndSet(null);
-                if (target != null && target != lastSavedBook) {
-                    writeSnapshotLocked(target);
-                }
-            }
-            if (pendingSnapshot.get() == null) {
-                return;
-            }
-        }
-    }
-
-    private void writeSnapshotLocked(MemoryBook snapshot) {
+    // 给延迟刷盘器的写盘回调：编码整册记忆并写库，写成了记下"已存到这一版"。
+    private boolean writeSavedSnapshot(MemoryBook snapshot) {
         try {
             documents.write(SCOPE, worldKey, DOCUMENT_KEY, codec.encode(snapshot), false);
             lastSavedBook = snapshot;
             if (book == snapshot) {
                 dirty = false;
             }
+            return true;
         } catch (IOException failure) {
             LOG.warn("世界记忆存盘失败，留在内存里下次再试", failure);
+            return true;
         }
     }
 
@@ -203,21 +175,27 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
      * 供服务端角色重新唤醒或客户端合入权威同步后立刻看到最新地标、箱子与档案引用，不误触变更监听器。
      */
     public void reload() {
-        pendingSnapshot.set(null);
-        synchronized (writeLock) {
-            pendingSnapshot.set(null);
-            book = null;
-            lastSavedBook = null;
-            indexedBook = null;
-            spotIndex.clear();
-            siteIndex.clear();
-            dirty = false;
-            lastFlushNanos = System.nanoTime();
-            MemoryBook fresh = readBook();
-            dirty = false;
-            lastSavedBook = fresh;
-            ensureIndex(fresh);
+        if (flusher == null) {
+            resetFromStore();
+            return;
         }
+        // 重置前先清掉待写快照：在途排空不会拿旧快照覆写刚同步的新库。
+        flusher.clearPendingAndRun(this::resetFromStore);
+    }
+
+    // 持写锁语义下清空内存并从文档库重读整册世界记忆与查询索引，重建后的册子直接记成"已存到这一版"。
+    private void resetFromStore() {
+        book = null;
+        lastSavedBook = null;
+        indexedBook = null;
+        spotIndex.clear();
+        siteIndex.clear();
+        dirty = false;
+        lastFlushNanos = System.nanoTime();
+        MemoryBook fresh = readBook();
+        dirty = false;
+        lastSavedBook = fresh;
+        ensureIndex(fresh);
     }
 
     /**
