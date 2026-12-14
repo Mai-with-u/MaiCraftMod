@@ -16,13 +16,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import org.maiwithu.maicraft.kernel.event.CursorLog.CursorStatus;
 import org.maiwithu.maicraft.kernel.event.CursorLog.Page;
@@ -36,8 +34,10 @@ import org.slf4j.LoggerFactory;
  *
  * <p>服务端角色休眠、被真人顶下线或服务器重启后，重新打开同一世界与主题的日志会沿用同一个 {@code streamId}
  * 并接着上一次的游标递增，保证外部 Agent 重连后可以按上次游标无缝续读离线前最后一批事件，不丢交接与里程碑记录。
+ * 读侧的续读、等待、叫醒与丢历史语义在 {@link ReadsCursorEvents}，与内存 {@link CursorLog} 共用同一份；
+ * 游标跨休眠与重启不失效。
  */
-public final class StoredEventJournal implements AutoCloseable {
+public final class StoredEventJournal implements AutoCloseable, ReadsCursorEvents<StoredEventJournal.Entry> {
     private static final Logger LOG = LoggerFactory.getLogger(StoredEventJournal.class);
     /** 文档库里专供事件日志使用的独立范围，与目标运行、世界记忆互不覆盖。 */
     public static final String SCOPE = "event-journal";
@@ -172,75 +172,47 @@ public final class StoredEventJournal implements AutoCloseable {
         return append(encodeTaskEventPayload(event));
     }
 
+    /** 只要全部事件、不等的一页：其余语义与带过滤的读一致。 */
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit) {
+        return read(expectedStream, afterCursor, entry -> true, limit);
+    }
+
     /**
-     * 按游标读取事件：语义与内存 {@link CursorLog} 一致。
+     * 读一页，不等：拿着上次的流编号与游标从进度之后连续给，
+     * 游标跨休眠重启不失效，页的算法与带等待的读一致。
      * <ul>
      *   <li>首次读取（{@code expectedStream == null && afterCursor == 0}）返回最新的 {@code limit} 条；</li>
-     *   <li>带着上次的流编号与游标读取，从 {@code afterCursor} 之后连续返回，支持休眠重启后无缝续读；</li>
      *   <li>流编号不匹配或游标超前返回 {@link CursorStatus#STREAM_CHANGED}；</li>
      *   <li>落后太多导致中间条目已被滚动淘汰时返回 {@link CursorStatus#HISTORY_LOST}。</li>
      * </ul>
      */
-    public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit) {
-        return read(expectedStream, afterCursor, payload -> true, limit);
-    }
-
-    /** 按游标读事件，只要符合条件的事件；游标照样跳过不符合的，语义与不带过滤的读一致。 */
-    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<JsonObject> filter,
+    @Override
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<Entry> filter,
                                          int limit) {
-        if (afterCursor < 0 || limit < 1) {
-            throw new IllegalArgumentException("游标或读取条数不合法：" + afterCursor + "、" + limit);
-        }
-        boolean changed = (expectedStream != null && !streamId.equals(expectedStream)) || afterCursor > latestCursor;
-        boolean first = expectedStream == null && afterCursor == 0;
-        long from = changed ? 0 : afterCursor;
-        long oldest = entries.isEmpty() ? latestCursor + 1 : entries.peekFirst().cursor();
-        boolean lost = !first && !changed && from < oldest - 1;
-        List<Entry> matching = new ArrayList<>();
-        for (Entry entry : entries) {
-            if (entry.cursor() > from && filter.test(entry.payload())) matching.add(entry);
-        }
-        int start = first ? Math.max(0, matching.size() - limit) : 0;
-        int end = Math.min(matching.size(), start + limit);
-        List<Entry> slice = matching.subList(start, end);
-        boolean hasMore = end < matching.size();
-        long nextCursor = hasMore ? slice.get(slice.size() - 1).cursor() : latestCursor;
-        CursorStatus status = changed ? CursorStatus.STREAM_CHANGED
-                : lost ? CursorStatus.HISTORY_LOST
-                : CursorStatus.VALID;
-        return new Page<>(streamId, nextCursor, slice, hasMore, status);
+        return CursorPages.page(streamId, latestCursor, entries, Entry::cursor,
+                expectedStream, afterCursor, filter, limit);
     }
 
     /** 同带过滤条件的等待读，只要全部事件。 */
     public synchronized Page<Entry> read(String expectedStream, long afterCursor, int limit, long waitMillis)
             throws InterruptedException {
-        return read(expectedStream, afterCursor, payload -> true, limit, waitMillis);
+        return read(expectedStream, afterCursor, entry -> true, limit, waitMillis);
     }
 
     /**
      * 按游标读事件；没有可读的事件时最多等 {@code waitMillis} 毫秒，期间来了事件、流换了或被叫醒就立即返回。
-     * 等待与重新同步的语义与内存 {@link CursorLog#read} 一致，游标跨重启不失效。
+     * 等待与重新对齐的算法在 {@link CursorPages}，与内存 {@link CursorLog#read} 是同一份；游标跨重启不失效。
      *
      * @param filter 只要符合的事件；游标照样跳过不符合的
      */
-    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<JsonObject> filter,
+    @Override
+    public synchronized Page<Entry> read(String expectedStream, long afterCursor, Predicate<Entry> filter,
                                          int limit, long waitMillis) throws InterruptedException {
-        if (afterCursor < 0 || limit < 1 || waitMillis < 0) {
-            throw new IllegalArgumentException("游标、条数或等待时间不合法：" + afterCursor + "、" + limit + "、" + waitMillis);
-        }
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMillis);
-        long woken = wakeups;
-        Page<Entry> page = read(expectedStream, afterCursor, filter, limit);
-        // 只有"游标有效、确实没有新事件"才值得等；流换了或历史丢了要马上告诉读的一方。
-        while (page.events().isEmpty() && page.cursorStatus() == CursorStatus.VALID) {
-            long left = deadline - System.nanoTime();
-            if (left <= 0) break;
-            TimeUnit.NANOSECONDS.timedWait(this, left);
-            page = read(expectedStream, afterCursor, filter, limit);
-            // 等的时候被叫醒（例如角色换了世界）：不再接着等，带着这一页回去，读的一方当场看到变化。
-            if (wakeups != woken) break;
-        }
-        return page;
+        CursorPages.checkReadArguments(afterCursor, limit, waitMillis);
+        return CursorPages.awaited(this, () -> wakeups,
+                () -> CursorPages.page(streamId, latestCursor, entries, Entry::cursor,
+                        expectedStream, afterCursor, filter, limit),
+                waitMillis);
     }
 
     /** 显式开启全新事件流（换新流编号、清空旧条目并把游标归零），用于世界重置。 */

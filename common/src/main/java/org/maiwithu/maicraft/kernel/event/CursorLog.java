@@ -6,7 +6,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
@@ -17,13 +16,14 @@ import java.util.function.ToLongFunction;
  *
  * <p>流有编号。换世界或重启时清空并换一个新编号，拿着旧编号来读的一方会被告知"流换了"，
  * 不会把上一个世界的内容当成现在的。只保留最近若干条：读的一方落后太多、中间的已经被挤掉时，
- * 同样会被告知，而不是悄悄跳过。
+ * 同样会被告知，而不是悄悄跳过。读侧的续读、等待、叫醒与丢历史语义在 {@link ReadsCursorEvents}，
+ * 与持久化事件日志（{@link StoredEventJournal}）共用同一份。
  *
  * <p>写在客户端线程，读在 MCP 的请求线程：所有方法都在本对象的锁上进行，等新内容时在锁上等。
  *
  * @param <E> 一条事件；序号由本流在写入时给出
  */
-public final class CursorLog<E> {
+public final class CursorLog<E> implements ReadsCursorEvents<E> {
     private final int capacity;
     private final ToLongFunction<E> cursorOf;
     private final Deque<E> events = new ArrayDeque<>();
@@ -85,6 +85,12 @@ public final class CursorLog<E> {
         return latest;
     }
 
+    /** 读事件，不等：没有可读的事件时立即返回，页的算法与带等待的读一致。 */
+    @Override
+    public synchronized Page<E> read(String expectedStream, long afterCursor, Predicate<E> filter, int limit) {
+        return CursorPages.page(streamId, latest, events, cursorOf, expectedStream, afterCursor, filter, limit);
+    }
+
     /**
      * 读事件；没有可读的事件时最多等 {@code waitMillis} 毫秒，期间来了事件、流换了或被叫醒就立即返回。
      *
@@ -94,47 +100,14 @@ public final class CursorLog<E> {
      * @param limit          这次最多返回几条，至少 1
      * @param waitMillis     没有新事件时最多等多久；0 表示不等
      */
+    @Override
     public synchronized Page<E> read(String expectedStream, long afterCursor, Predicate<E> filter, int limit,
                                      long waitMillis) throws InterruptedException {
-        if (afterCursor < 0 || limit < 1 || waitMillis < 0) {
-            throw new IllegalArgumentException("游标、条数或等待时间不合法：" + afterCursor + "、" + limit + "、" + waitMillis);
-        }
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMillis);
-        long woken = wakeups;
-        Page<E> page = page(expectedStream, afterCursor, filter, limit);
-        // 只有"游标有效、确实没有新事件"才值得等；流换了或历史丢了要马上告诉读的一方。
-        while (page.events().isEmpty() && page.cursorStatus() == CursorStatus.VALID) {
-            long left = deadline - System.nanoTime();
-            if (left <= 0) break;
-            TimeUnit.NANOSECONDS.timedWait(this, left);
-            page = page(expectedStream, afterCursor, filter, limit);
-            // 等的时候被叫醒（例如角色换了世界）：不再接着等，带着这一页回去，读的一方当场看到变化。
-            if (wakeups != woken) break;
-        }
-        return page;
-    }
-
-    private Page<E> page(String expectedStream, long afterCursor, Predicate<E> filter, int limit) {
-        // 流编号对不上，或游标比最新的还大：读的一方拿着另一轮的进度，从头读这一轮。
-        boolean changed = expectedStream != null && !streamId.equals(expectedStream) || afterCursor > latest;
-        boolean first = expectedStream == null && afterCursor == 0;
-        long from = changed ? 0 : afterCursor;
-        long oldest = events.isEmpty() ? latest + 1 : cursorOf.applyAsLong(events.peekFirst());
-        boolean lost = !first && !changed && from < oldest - 1;
-        List<E> matching = events.stream()
-                .filter(event -> cursorOf.applyAsLong(event) > from)
-                .filter(filter)
-                .toList();
-        // 第一次读、手上没有进度时，只给最近的几条；带着进度读时从进度往后，不跳过中间没读的。
-        int start = first ? Math.max(0, matching.size() - limit) : 0;
-        int end = Math.min(matching.size(), start + limit);
-        List<E> page = matching.subList(start, end);
-        boolean hasMore = end < matching.size();
-        long next = hasMore ? cursorOf.applyAsLong(page.get(page.size() - 1)) : latest;
-        CursorStatus status = changed ? CursorStatus.STREAM_CHANGED
-                : lost ? CursorStatus.HISTORY_LOST
-                : CursorStatus.VALID;
-        return new Page<>(streamId, next, page, hasMore, status);
+        CursorPages.checkReadArguments(afterCursor, limit, waitMillis);
+        return CursorPages.awaited(this, () -> wakeups,
+                () -> CursorPages.page(streamId, latest, events, cursorOf,
+                        expectedStream, afterCursor, filter, limit),
+                waitMillis);
     }
 
     private static String newStreamId() {

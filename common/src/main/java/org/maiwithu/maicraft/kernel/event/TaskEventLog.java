@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.kernel.event;
 
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.function.Predicate;
 
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 
@@ -15,12 +16,25 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
  * <p>它同时是任务事件的出口：生存需求与临时任务不认识目标编号，从这里发的事件
  * 都记在"与目标无关"（编号 -1）上，宿主在 events 里照样看得到。
  */
-public final class TaskEventLog implements TaskEventSink {
+public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<TaskEvent> {
     static final int CAPACITY = 256;
     /** 与目标无关的事件（生存需求、临时任务、角色死了）在记录上写的编号。 */
     public static final long NO_GOAL = -1;
 
     private final CursorLog<TaskEvent> log = new CursorLog<>(CAPACITY, TaskEvent::cursor);
+
+    /** 读事件，不等：没有可读的事件时立即返回，其余语义与带等待的读一致。 */
+    @Override public CursorLog.Page<TaskEvent> read(String expectedStream, long afterCursor,
+                                                    Predicate<TaskEvent> filter, int limit) {
+        return log.read(expectedStream, afterCursor, filter, limit);
+    }
+
+    /** 读事件；没有可读的事件时最多等 {@code waitMillis} 毫秒，期间来了事件、流换了或被叫醒就立即返回。 */
+    @Override public CursorLog.Page<TaskEvent> read(String expectedStream, long afterCursor,
+                                                    Predicate<TaskEvent> filter, int limit, long waitMillis)
+            throws InterruptedException {
+        return log.read(expectedStream, afterCursor, filter, limit, waitMillis);
+    }
 
     /** 生存需求与临时任务发的任务事件：不挂在任何目标上，只把发生了什么告诉宿主。 */
     @Override public void publish(TaskEvent.Kind kind, String message) {

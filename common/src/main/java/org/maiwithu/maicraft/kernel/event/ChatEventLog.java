@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.kernel.event;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.maiwithu.maicraft.game.ReceivedChat;
 import org.slf4j.Logger;
@@ -11,9 +12,10 @@ import org.slf4j.LoggerFactory;
  * 聊天事件流：聊天栏收到的消息按游标往后读，没有新消息时可以等一会儿。宿主用 events(topic=chat) 读。
  *
  * <p>和任务事件流分开、各留最近 {@value #CAPACITY} 条：服务器上有人刷屏时，不能把目标的事件挤掉。
- * 游标、等待与重新同步的规则都在 {@link CursorLog}。Mod 不限流、不去重，收到什么记什么。
+ * 游标、等待与重新对齐的规则在 {@link ReadsCursorEvents}，与任务事件流、持久化事件日志共用同一份。
+ * Mod 不限流、不去重，收到什么记什么。
  */
-public final class ChatEventLog {
+public final class ChatEventLog implements ReadsCursorEvents<ChatEvent> {
     static final int CAPACITY = 256;
 
     private static final Logger LOG = LoggerFactory.getLogger(ChatEventLog.class);
@@ -72,6 +74,18 @@ public final class ChatEventLog {
         return systemChatsAfter(cursor).stream().map(ReceivedChat::text).toList();
     }
 
+    /** 读聊天，不等：没有可读的消息时立即返回，其余语义与带等待的读一致。 */
+    @Override public CursorLog.Page<ChatEvent> read(String expectedStream, long afterCursor,
+                                                    Predicate<ChatEvent> filter, int limit) {
+        return log.read(expectedStream, afterCursor, filter, limit);
+    }
+
+    /** 只要全部聊天的一页等待读：其余语义与带过滤的读一致。 */
+    public CursorLog.Page<ChatEvent> read(String expectedStream, long afterCursor, int limit, long waitMillis)
+            throws InterruptedException {
+        return read(expectedStream, afterCursor, event -> true, limit, waitMillis);
+    }
+
     /**
      * 读聊天；没有新消息时最多等 {@code waitMillis} 毫秒，期间来了消息、流换了或被叫醒就立即返回。
      *
@@ -80,8 +94,9 @@ public final class ChatEventLog {
      * @param limit          这次最多返回几条，至少 1
      * @param waitMillis     没有新消息时最多等多久；0 表示不等
      */
-    public CursorLog.Page<ChatEvent> read(String expectedStream, long afterCursor, int limit, long waitMillis)
+    @Override public CursorLog.Page<ChatEvent> read(String expectedStream, long afterCursor,
+                                                    Predicate<ChatEvent> filter, int limit, long waitMillis)
             throws InterruptedException {
-        return log.read(expectedStream, afterCursor, event -> true, limit, waitMillis);
+        return log.read(expectedStream, afterCursor, filter, limit, waitMillis);
     }
 }

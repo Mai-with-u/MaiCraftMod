@@ -87,7 +87,9 @@ class CursorReadSemanticsTest {
 
             @Override public TestPage read(String expectedStream, long afterCursor, Predicate<JsonObject> filter,
                     int limit, long waitMillis) throws InterruptedException {
-                return journalPage(journal.read(expectedStream, afterCursor, filter, limit, waitMillis));
+                // 持久化流按落库载荷过滤：把统一的 payload 过滤适配成 Entry 过滤。
+                return journalPage(journal.read(expectedStream, afterCursor,
+                        entry -> filter.test(entry.payload()), limit, waitMillis));
             }
 
             @Override public long append(String marker) {

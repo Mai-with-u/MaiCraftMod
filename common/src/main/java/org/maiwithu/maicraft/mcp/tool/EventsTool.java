@@ -11,6 +11,7 @@ import org.maiwithu.maicraft.game.world.SaveIdentity;
 import org.maiwithu.maicraft.kernel.event.ChatEvent;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
+import org.maiwithu.maicraft.kernel.event.ReadsCursorEvents;
 import org.maiwithu.maicraft.kernel.event.StoredEventJournal;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
@@ -22,7 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -46,13 +46,12 @@ public final class EventsTool implements McpTool {
     static final int PAGE_SIZE = 20;
     private static final String SELF = "self";
     private static final String CHAT = "chat";
-    private static final Predicate<JsonObject> PAYLOAD_MATCHES_ALL = payload -> true;
 
     private final TaskEventLog log;
     private final ChatEventLog chat;
-    /** 服务端模式的持久化事件日志：角色身上的事件与聊天各一份，按游标续读跨重启不失效；客户端模式为 null。 */
-    private final @Nullable StoredEventJournal selfJournal;
-    private final @Nullable StoredEventJournal chatJournal;
+    /** 角色身上事件的读取通道与聊天事件的读取通道：持久化日志在就读它，没有时读内存流。 */
+    private final TopicChannel<TaskEvent> selfChannel;
+    private final TopicChannel<ChatEvent> chatChannel;
     private final GoalRunTable table;
     private final GameThread gameThread;
     private final Supplier<SaveIdentity> world;
@@ -75,8 +74,11 @@ public final class EventsTool implements McpTool {
                       Supplier<SaveIdentity> world) {
         this.log = Objects.requireNonNull(log, "log");
         this.chat = Objects.requireNonNull(chat, "chat");
-        this.selfJournal = selfJournal;
-        this.chatJournal = chatJournal;
+        // 每个主题一条读取通道：读法（持久化日志优先、降级内存流、页转对外 JSON、按 goal 挑）在通道里配好，
+        // 读事件不再按主题和存储各写一个分支。
+        this.selfChannel = new TopicChannel<>(selfJournal, log, ResultJson::event,
+                goalId -> event -> event.goalRunId() == goalId);
+        this.chatChannel = new TopicChannel<>(chatJournal, chat, EventsTool::chatEvent, goalId -> event -> true);
         this.table = Objects.requireNonNull(table, "table");
         this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.world = Objects.requireNonNull(world, "world");
@@ -108,35 +110,64 @@ public final class EventsTool implements McpTool {
         long wait = waitMs == null ? 0 : waitMs;
         List<String> notes = new ArrayList<>(check.notes());
         try {
-            if (readsChat) {
-                // 聊天单独一条流：读法和角色身上的事件一样，没有目标可附。
-                if (chatJournal != null) {
-                    CursorLog.Page<StoredEventJournal.Entry> page = chatJournal.read(streamId, cursor, PAGE_SIZE, wait);
-                    return ToolReply.ok(withWorld(page(page, EventsTool::journalEvent)), notes, next(page, CHAT, null));
-                }
-                CursorLog.Page<ChatEvent> page = chat.read(streamId, cursor, PAGE_SIZE, wait);
-                return ToolReply.ok(withWorld(page(page, EventsTool::chatEvent)), notes, next(page, CHAT, null));
-            }
-            if (selfJournal != null) {
-                CursorLog.Page<StoredEventJournal.Entry> page = selfJournal.read(streamId, cursor,
-                        goalId == null ? PAYLOAD_MATCHES_ALL : goalFilter(goalId), PAGE_SIZE, wait);
-                JsonObject data = withWorld(page(page, EventsTool::journalEvent));
-                if (goalId != null) {
-                    attachGoal(data, goalId, notes);
-                }
-                return ToolReply.ok(data, notes, next(page, null, goalId));
-            }
-            CursorLog.Page<TaskEvent> page = log.read(streamId, cursor, goalId == null ? OptionalLong.empty() : OptionalLong.of(goalId), PAGE_SIZE, wait);
-            JsonObject data = withWorld(page(page, ResultJson::event));
-            if (goalId != null) {
+            // 按主题查读取通道：通道里统一"持久化日志优先、没有时读内存流"的读法，这里不再分支。
+            // 聊天主题不带目标；带目标编号时只给那个目标的事件。
+            TopicChannel<?> channel = readsChat ? chatChannel : selfChannel;
+            ChannelPage result = channel.read(streamId, cursor,
+                    readsChat || goalId == null ? null : Long.valueOf(goalId), PAGE_SIZE, wait);
+            JsonObject data = withWorld(result.pageJson());
+            if (!readsChat && goalId != null) {
                 attachGoal(data, goalId, notes);
             }
-            return ToolReply.ok(data, notes, next(page, null, goalId));
+            return ToolReply.ok(data, notes, next(result.page(), readsChat ? CHAT : null, goalId));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return ToolReply.error(ErrorCode.BUSY, "等待事件时被中断，稍后再试");
         }
     }
+
+    /**
+     * 一个事件主题的读取通道：持久化事件日志在就读它（游标跨休眠与重启有效，服务端角色离线前的事件不丢），
+     * 没有时读内存事件流。两种存储本身不合并，只在读取口（{@link ReadsCursorEvents}）上统一读法：
+     * 按目标挑事件的过滤与每条事件的对外 JSON 在这里配成对，调用方不再按存储分支。
+     */
+    private static final class TopicChannel<E> {
+        /** 持久化事件日志；客户端模式没有（null）。 */
+        private final @Nullable ReadsCursorEvents<StoredEventJournal.Entry> persisted;
+        /** 内存事件流。 */
+        private final ReadsCursorEvents<E> inMemory;
+        /** 一条内存事件转成对外 JSON。 */
+        private final Function<E, JsonObject> memoryEventJson;
+        /** 按目标编号挑内存事件的过滤工厂；聊天主题不带目标，给恒真工厂。 */
+        private final Function<Long, Predicate<E>> memoryGoalFilter;
+
+        TopicChannel(@Nullable StoredEventJournal journal, ReadsCursorEvents<E> inMemory,
+                     Function<E, JsonObject> memoryEventJson, Function<Long, Predicate<E>> memoryGoalFilter) {
+            this.persisted = journal;
+            this.inMemory = inMemory;
+            this.memoryEventJson = memoryEventJson;
+            this.memoryGoalFilter = memoryGoalFilter;
+        }
+
+        /** 读一页：带目标编号时只给那个目标的事件（持久化流按落库字段挑，内存流按事件字段挑）。 */
+        ChannelPage read(@Nullable String streamId, long afterCursor, @Nullable Long goalId, int limit,
+                         long waitMillis) throws InterruptedException {
+            if (persisted != null) {
+                // 持久化流的事件就是落库的载荷：按目标挑事件落在 goal_id 字段上。
+                Predicate<StoredEventJournal.Entry> filter = goalId == null ? entry -> true
+                        : entry -> EventsTool.goalFilter(goalId).test(entry.payload());
+                CursorLog.Page<StoredEventJournal.Entry> page =
+                        persisted.read(streamId, afterCursor, filter, limit, waitMillis);
+                return new ChannelPage(page, page(page, EventsTool::journalEvent));
+            }
+            Predicate<E> filter = goalId == null ? event -> true : memoryGoalFilter.apply(goalId);
+            CursorLog.Page<E> page = inMemory.read(streamId, afterCursor, filter, limit, waitMillis);
+            return new ChannelPage(page, page(page, memoryEventJson));
+        }
+    }
+
+    /** 一页读回的样子：游标元数据留给下一次该带什么用，事件已转成对外 JSON。 */
+    private record ChannelPage(CursorLog.Page<?> page, JsonObject pageJson) { }
 
     // 读完这一页再看角色在哪个世界：等事件时世界变了被叫醒的那一页，带的是变了之后的世界。
     private JsonObject withWorld(JsonObject data) {
