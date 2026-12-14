@@ -26,7 +26,8 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 public record LeftCooking(WorldPosition furnace, WorkstationRecipe.Kind kind, String recipeId, String resultItemId,
         String resultName, String ingredientItemId, String ingredientName, String fuelItemId, int loaded, int makes,
-        int ingredientsInBackpack, long leftAtGameTick, long readyAtGameTick, Integer timerId) {
+        int ingredientsInBackpack, long leftAtGameTick, long readyAtGameTick, Integer timerId)
+        implements LeftBatch {
 
     /** 每秒的游戏刻数。 */
     private static final long TICKS_PER_SECOND = 20;

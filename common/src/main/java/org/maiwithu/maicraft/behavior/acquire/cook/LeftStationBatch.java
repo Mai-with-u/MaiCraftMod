@@ -40,7 +40,7 @@ public record LeftStationBatch(
         int makes,
         long leftAtGameTick,
         long readyAtGameTick,
-        Integer timerId) {
+        Integer timerId) implements LeftBatch {
 
     private static final long TICKS_PER_SECOND = 20L;
 
