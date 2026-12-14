@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.ability.machine.spi.NetworkSummary;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ServerNetworkReadings;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
+import org.maiwithu.maicraft.compat.ae2.MeNetworkReplyFields;
 import org.maiwithu.maicraft.compat.ae2.Ae2Grid;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
@@ -179,14 +180,14 @@ public final class MeNetworkReader implements NetworkReader {
             return new NetworkSummary(networkId, true, readings, note(body));
         }
 
-        /** 回答里以数组出现、要逐项折成一段可读文本的读数键：保持服务端回答里的字段顺序。 */
+        /** 回答里以数组出现、要逐项折成一段可读文本的读数键：键名登记在 MeNetworkReplyFields，保持服务端回答里的字段顺序。 */
         private static final Map<String, Function<JsonObject, String>> ARRAY_READINGS;
         static {
             Map<String, Function<JsonObject, String>> keys = new LinkedHashMap<>();
-            keys.put("machines", MeSummaries::foldMachines);
-            keys.put("cpus", MeSummaries::foldCpus);
-            keys.put("pattern_containers", MeSummaries::foldPatternContainers);
-            keys.put("stored_chemicals", MeSummaries::foldStoredChemicals);
+            keys.put(MeNetworkReplyFields.MACHINES.name(), MeSummaries::foldMachines);
+            keys.put(MeNetworkReplyFields.CPUS.name(), MeSummaries::foldCpus);
+            keys.put(MeNetworkReplyFields.PATTERN_CONTAINERS.name(), MeSummaries::foldPatternContainers);
+            keys.put(MeNetworkReplyFields.STORED_CHEMICALS.name(), MeSummaries::foldStoredChemicals);
             ARRAY_READINGS = Collections.unmodifiableMap(keys);
         }
 
@@ -209,47 +210,59 @@ public final class MeNetworkReader implements NetworkReader {
 
         /** 化学品存量一行：先逐项折"id 数量 mB"，总数超过列出的再补"等共 n 种"。 */
         private static String foldStoredChemicals(JsonObject body) {
-            String rows = foldList(body, "stored_chemicals", MeSummaries::chemicalRow);
+            String rows = foldList(body, MeNetworkReplyFields.STORED_CHEMICALS.name(), MeSummaries::chemicalRow);
             if (rows.isEmpty()) return "";
-            int listed = body.getAsJsonArray("stored_chemicals").size();
-            int totalTypes = body.has("chemical_types") && body.get("chemical_types").isJsonPrimitive()
-                    ? body.get("chemical_types").getAsInt() : listed;
+            int listed = body.getAsJsonArray(MeNetworkReplyFields.STORED_CHEMICALS.name()).size();
+            int totalTypes = body.has(MeNetworkReplyFields.CHEMICAL_TYPES.name())
+                    && body.get(MeNetworkReplyFields.CHEMICAL_TYPES.name()).isJsonPrimitive()
+                    ? body.get(MeNetworkReplyFields.CHEMICAL_TYPES.name()).getAsInt() : listed;
             return totalTypes > listed ? rows + " 等共 " + totalTypes + " 种" : rows;
         }
 
         /** 一项化学品存量："氢 64000 mB"；缺 id 或数量时折不出。 */
         private static String chemicalRow(JsonObject stock) {
-            if (!stock.has("id") || !stock.has("amount")) return null;
-            return stock.get("id").getAsString() + " " + stock.get("amount").getAsLong() + " mB";
+            if (!stock.has(MeNetworkReplyFields.STOCK_ID.name())
+                    || !stock.has(MeNetworkReplyFields.STOCK_AMOUNT.name())) return null;
+            return stock.get(MeNetworkReplyFields.STOCK_ID.name()).getAsString() + " "
+                    + stock.get(MeNetworkReplyFields.STOCK_AMOUNT.name()).getAsLong() + " mB";
         }
 
         /** 一台合成 CPU："CPU#0（名字，存储 nB，协同处理器 n，模式 模式，空闲/作业中…）"；缺编号时折不出。 */
         private static String cpuRow(JsonObject cpu) {
-            if (!cpu.has("serial")) return null;
+            if (!cpu.has(MeNetworkReplyFields.CPU_SERIAL.name())) return null;
             StringBuilder out = new StringBuilder();
-            out.append("CPU#").append(cpu.get("serial").getAsInt()).append("（");
+            out.append("CPU#").append(cpu.get(MeNetworkReplyFields.CPU_SERIAL.name()).getAsInt()).append("（");
             // CPU 有自定义名时一并报出，方便外部按名字认这台机器。
-            if (cpu.has("name") && !cpu.get("name").getAsString().isEmpty()) {
-                out.append(cpu.get("name").getAsString()).append("，");
+            if (cpu.has(MeNetworkReplyFields.CPU_NAME.name())
+                    && !cpu.get(MeNetworkReplyFields.CPU_NAME.name()).getAsString().isEmpty()) {
+                out.append(cpu.get(MeNetworkReplyFields.CPU_NAME.name()).getAsString()).append("，");
             }
-            out.append("存储 ").append(cpu.has("storage") ? cpu.get("storage").getAsLong() : 0L).append("B")
-                    .append("，协同处理器 ").append(cpu.has("co_processors") ? cpu.get("co_processors").getAsInt() : 0)
-                    .append("，").append(cpu.has("mode") ? cpu.get("mode").getAsString() : "any").append(" 模式，");
-            if (!cpu.has("busy") || !cpu.get("busy").getAsBoolean()) {
+            out.append("存储 ").append(cpu.has(MeNetworkReplyFields.CPU_STORAGE.name())
+                            ? cpu.get(MeNetworkReplyFields.CPU_STORAGE.name()).getAsLong() : 0L).append("B")
+                    .append("，协同处理器 ").append(cpu.has(MeNetworkReplyFields.CPU_CO_PROCESSORS.name())
+                            ? cpu.get(MeNetworkReplyFields.CPU_CO_PROCESSORS.name()).getAsInt() : 0)
+                    .append("，").append(cpu.has(MeNetworkReplyFields.CPU_MODE.name())
+                            ? cpu.get(MeNetworkReplyFields.CPU_MODE.name()).getAsString() : "any").append(" 模式，");
+            if (!cpu.has(MeNetworkReplyFields.CPU_BUSY.name())
+                    || !cpu.get(MeNetworkReplyFields.CPU_BUSY.name()).getAsBoolean()) {
                 out.append("空闲");
             } else {
                 out.append("作业中");
-                if (cpu.has("current_job") && !cpu.get("current_job").getAsString().isEmpty()) {
-                    out.append("：产物 ").append(cpu.get("current_job").getAsString());
-                    if (cpu.has("total_items") && cpu.get("total_items").getAsLong() > 0) {
-                        out.append('/').append(cpu.get("total_items").getAsLong());
+                if (cpu.has(MeNetworkReplyFields.CPU_CURRENT_JOB.name())
+                        && !cpu.get(MeNetworkReplyFields.CPU_CURRENT_JOB.name()).getAsString().isEmpty()) {
+                    out.append("：产物 ").append(cpu.get(MeNetworkReplyFields.CPU_CURRENT_JOB.name()).getAsString());
+                    if (cpu.has(MeNetworkReplyFields.CPU_TOTAL_ITEMS.name())
+                            && cpu.get(MeNetworkReplyFields.CPU_TOTAL_ITEMS.name()).getAsLong() > 0) {
+                        out.append('/').append(cpu.get(MeNetworkReplyFields.CPU_TOTAL_ITEMS.name()).getAsLong());
                     }
                 }
                 // 暂停调度与网络存储满溢都是作业卡住时需要立刻知道的事实，追加在状态尾部。
-                if (cpu.has("suspended") && cpu.get("suspended").getAsBoolean()) {
+                if (cpu.has(MeNetworkReplyFields.CPU_SUSPENDED.name())
+                        && cpu.get(MeNetworkReplyFields.CPU_SUSPENDED.name()).getAsBoolean()) {
                     out.append("，已暂停");
                 }
-                if (cpu.has("cant_store") && cpu.get("cant_store").getAsBoolean()) {
+                if (cpu.has(MeNetworkReplyFields.CPU_CANT_STORE.name())
+                        && cpu.get(MeNetworkReplyFields.CPU_CANT_STORE.name()).getAsBoolean()) {
                     out.append("，存储满退不回");
                 }
             }
@@ -264,16 +277,20 @@ public final class MeNetworkReader implements NetworkReader {
 
         /** 一组设备："能量接收器 ×4，空载 16.0 AE/t，发电 0.0 AE/t"；缺组名时折不出。 */
         private static String machineRow(JsonObject machine) {
-            if (!machine.has("name")) return null;
+            if (!machine.has(MeNetworkReplyFields.MACHINE_NAME.name())) return null;
             StringBuilder out = new StringBuilder();
-            out.append(machine.get("name").getAsString())
-                    .append(" ×").append(machine.has("count") ? machine.get("count").getAsInt() : 0)
-                    .append("，空载 ").append(machine.has("idle_power") ? machine.get("idle_power").getAsDouble() : 0.0)
+            out.append(machine.get(MeNetworkReplyFields.MACHINE_NAME.name()).getAsString())
+                    .append(" ×").append(machine.has(MeNetworkReplyFields.MACHINE_COUNT.name())
+                            ? machine.get(MeNetworkReplyFields.MACHINE_COUNT.name()).getAsInt() : 0)
+                    .append("，空载 ").append(machine.has(MeNetworkReplyFields.MACHINE_IDLE_POWER.name())
+                            ? machine.get(MeNetworkReplyFields.MACHINE_IDLE_POWER.name()).getAsDouble() : 0.0)
                     .append(" AE/t，发电 ")
-                    .append(machine.has("generation_capacity") ? machine.get("generation_capacity").getAsDouble() : 0.0)
+                    .append(machine.has(MeNetworkReplyFields.MACHINE_GENERATION_CAPACITY.name())
+                            ? machine.get(MeNetworkReplyFields.MACHINE_GENERATION_CAPACITY.name()).getAsDouble() : 0.0)
                     .append(" AE/t");
             // 缺频道离线的设备耗电发电都算不上数，紧跟在组后面点出来。
-            if (machine.has("missing_channel") && machine.get("missing_channel").getAsBoolean()) {
+            if (machine.has(MeNetworkReplyFields.MACHINE_MISSING_CHANNEL.name())
+                    && machine.get(MeNetworkReplyFields.MACHINE_MISSING_CHANNEL.name()).getAsBoolean()) {
                 out.append("，缺频道离线");
             }
             return out.toString();
@@ -286,14 +303,18 @@ public final class MeNetworkReader implements NetworkReader {
 
         /** 一组样板容器："组名：已用/总槽；主产出 a、b"；缺组名时折不出。 */
         private static String patternGroupRow(JsonObject group) {
-            if (!group.has("name")) return null;
+            if (!group.has(MeNetworkReplyFields.PATTERN_NAME.name())) return null;
             StringBuilder out = new StringBuilder();
-            out.append(group.get("name").getAsString()).append("：")
-                    .append(group.has("used_slots") ? group.get("used_slots").getAsInt() : 0)
-                    .append('/').append(group.has("total_slots") ? group.get("total_slots").getAsInt() : 0);
-            if (group.has("outputs") && group.get("outputs").isJsonArray() && !group.getAsJsonArray("outputs").isEmpty()) {
+            out.append(group.get(MeNetworkReplyFields.PATTERN_NAME.name()).getAsString()).append("：")
+                    .append(group.has(MeNetworkReplyFields.PATTERN_USED_SLOTS.name())
+                            ? group.get(MeNetworkReplyFields.PATTERN_USED_SLOTS.name()).getAsInt() : 0)
+                    .append('/').append(group.has(MeNetworkReplyFields.PATTERN_TOTAL_SLOTS.name())
+                            ? group.get(MeNetworkReplyFields.PATTERN_TOTAL_SLOTS.name()).getAsInt() : 0);
+            if (group.has(MeNetworkReplyFields.PATTERN_OUTPUTS.name())
+                    && group.get(MeNetworkReplyFields.PATTERN_OUTPUTS.name()).isJsonArray()
+                    && !group.getAsJsonArray(MeNetworkReplyFields.PATTERN_OUTPUTS.name()).isEmpty()) {
                 out.append("；主产出 ");
-                JsonArray outputs = group.getAsJsonArray("outputs");
+                JsonArray outputs = group.getAsJsonArray(MeNetworkReplyFields.PATTERN_OUTPUTS.name());
                 for (int i = 0; i < outputs.size(); i++) {
                     if (i > 0) out.append('、');
                     out.append(outputs.get(i).getAsString());
@@ -310,14 +331,17 @@ public final class MeNetworkReader implements NetworkReader {
         // 一句话点出要紧的：没控制器、频道超了、没电。
         private static String note(JsonObject body) {
             StringBuilder line = new StringBuilder();
-            if (body.has("controller") && body.get("controller").getAsString().equals("none")) {
-                line.append("这张网没有控制器：最多 ").append(body.has("ad_hoc_limit")
-                        ? body.get("ad_hoc_limit").getAsInt() : 8).append(" 个频道");
+            if (body.has(MeNetworkReplyFields.CONTROLLER.name())
+                    && body.get(MeNetworkReplyFields.CONTROLLER.name()).getAsString().equals("none")) {
+                line.append("这张网没有控制器：最多 ").append(body.has(MeNetworkReplyFields.AD_HOC_LIMIT.name())
+                        ? body.get(MeNetworkReplyFields.AD_HOC_LIMIT.name()).getAsInt() : 8).append(" 个频道");
             }
-            if (body.has("ad_hoc_problem") && body.get("ad_hoc_problem").getAsString().equals("too_many_channels")) {
+            if (body.has(MeNetworkReplyFields.AD_HOC_PROBLEM.name())
+                    && body.get(MeNetworkReplyFields.AD_HOC_PROBLEM.name()).getAsString().equals("too_many_channels")) {
                 line.append(line.isEmpty() ? "" : "；").append("频道不够：设备超过了没有控制器时的上限，全网停摆");
             }
-            if (body.has("powered") && !body.get("powered").getAsBoolean()) {
+            if (body.has(MeNetworkReplyFields.POWERED.name())
+                    && !body.get(MeNetworkReplyFields.POWERED.name()).getAsBoolean()) {
                 line.append(line.isEmpty() ? "" : "；").append("网络没电");
             }
             return line.toString();
