@@ -447,7 +447,7 @@ class DepositTaskTest {
         TaskResult result = rig.run(rig.input(null, List.of("minecraft:diamond"), null));
         assertEquals(TaskResult.Status.DONE, result.status());
         assertEquals(0, rig.opens);
-        // 回执要点名物品不在身上且这次什么都没存，避免被读成"要存的都存完了"。
+        // 结果要点名物品不在身上且这次什么都没存，避免被读成"要存的都存完了"。
         assertTrue(result.summary().contains("minecraft:diamond"), result.summary());
         assertTrue(result.summary().contains("没有存入任何东西"), result.summary());
     }
