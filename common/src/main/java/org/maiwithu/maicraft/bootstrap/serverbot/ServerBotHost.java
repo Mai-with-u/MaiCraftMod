@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -63,6 +64,19 @@ public final class ServerBotHost implements ServerBotControlHost {
     private static final String DEFAULT_BOT_NAME = "MaiCraftBot";
     private static final String RUNTIME_MODE_SERVER_BOT = "server_bot";
     private static final String RUNTIME_MODE_CLIENT = "client";
+
+    /**
+     * 由会话宿主直接落盘持久化事件日志的任务事件种类：会话起止要赶在角色移出或停服的同一时刻原子写入，
+     * 其他玩家上下线发生在角色休眠离线期间、内存事件流那时不推进，只有宿主写得到。
+     * 宿主写持久化流的同时把同一条转发进内存流，镜像器（{@link ServerBotJournalSync}）照这份清单跳过，
+     * 同一事件不会双份入库；新增一种宿主直接落盘的事件只改这份清单并经 {@link #recordDirectlyJournaledEvent}
+     * 发出，镜像器不用另改。
+     */
+    static final Set<TaskEvent.Kind> DIRECTLY_JOURNALED_KINDS = Set.of(
+            TaskEvent.Kind.SESSION_STARTED,
+            TaskEvent.Kind.SESSION_HANDOVER,
+            TaskEvent.Kind.PLAYER_JOINED,
+            TaskEvent.Kind.PLAYER_LEFT);
 
     private final ServerAccess access;
     private final String worldKey;
@@ -582,10 +596,7 @@ public final class ServerBotHost implements ServerBotControlHost {
         String message = joined ? "玩家 " + name + " 进入了服务器" : "玩家 " + name + " 离开了服务器";
         PlayerPresenceFacts facts = new PlayerPresenceFacts(name, uuid.toString());
         TaskEvent event = new TaskEvent(1L, kind, TaskEventLog.NO_GOAL, message, null, null, List.of(), facts);
-        if (journal != null) {
-            appendJournalSafely(event);
-        }
-        notifyHostEventListener(event);
+        recordDirectlyJournaledEvent(event);
     }
 
     // 同一趟会话无论经温和休眠、强制休眠、自动巡检、真人交接还是停服收尾，均只发出一次 session_handover 事件。
@@ -621,10 +632,7 @@ public final class ServerBotHost implements ServerBotControlHost {
                 worldKey, dimension, RuntimeMode.SERVER_BOT, uuid.toString(), reason, summary);
         TaskEvent event = new TaskEvent(1L, TaskEvent.Kind.SESSION_STARTED, TaskEventLog.NO_GOAL,
                 summary, null, null, List.of(), facts);
-        if (journal != null) {
-            appendJournalSafely(event);
-        }
-        notifyHostEventListener(event);
+        recordDirectlyJournaledEvent(event);
     }
 
     private void recordSessionHandover(UUID uuid, String dimension, String reason, SessionSummary summary) {
@@ -642,10 +650,7 @@ public final class ServerBotHost implements ServerBotControlHost {
                 summary.recentChatCount());
         TaskEvent event = new TaskEvent(1L, TaskEvent.Kind.SESSION_HANDOVER, TaskEventLog.NO_GOAL,
                 headline, null, null, List.of(), facts);
-        if (journal != null) {
-            appendJournalSafely(event);
-        }
-        notifyHostEventListener(event);
+        recordDirectlyJournaledEvent(event);
     }
 
     private void notifyHostEventListener(TaskEvent event) {
@@ -656,6 +661,22 @@ public final class ServerBotHost implements ServerBotControlHost {
         } catch (RuntimeException failure) {
             LOG.warn("转发服务端事件到内存事件流失败（{}）", event.kind(), failure);
         }
+    }
+
+    /**
+     * 宿主直接落盘的事件走这一条路：先写持久化事件日志（种类必须在登记清单里，镜像器照同一份清单跳过），
+     * 再转发内存事件流供 events(topic="self") 实时读。日志不可用（初始化降级）时只走内存流。
+     */
+    private void recordDirectlyJournaledEvent(TaskEvent event) {
+        // 落盘种类必须先登记：镜像器只跳过登记清单里的种类，从这里漏记一种就会双份入库。
+        if (!DIRECTLY_JOURNALED_KINDS.contains(event.kind())) {
+            throw new IllegalStateException(
+                    "种类 " + event.kind() + " 没有登记为宿主直接落盘，应只发内存流由镜像器落盘");
+        }
+        if (journal != null) {
+            appendJournalSafely(event);
+        }
+        notifyHostEventListener(event);
     }
 
     private void appendJournalSafely(TaskEvent event) {

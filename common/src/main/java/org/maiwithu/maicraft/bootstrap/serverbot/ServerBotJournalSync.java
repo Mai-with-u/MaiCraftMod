@@ -18,9 +18,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 服务端事件日志增量镜像器：按游标将内存 {@link TaskEventLog} 与 {@link ChatEventLog} 的新增条目
- * 增量写入存档 {@link StoredEventJournal}（任务事件与聊天事件分主题独立落盘），
- * 并自动跳过已由 {@link ServerBotHost} 直接落盘的 {@code SESSION_STARTED}/{@code SESSION_HANDOVER}
- * 与 {@code PLAYER_JOINED}/{@code PLAYER_LEFT} 防重。
+ * 增量写入存档 {@link StoredEventJournal}（任务事件与聊天事件分主题独立落盘）。
+ * 会话起止与其他玩家上下线这几类由 {@link ServerBotHost} 直接落盘并防重，
+ * 镜像器照宿主的登记清单（{@link ServerBotHost#DIRECTLY_JOURNALED_KINDS}）跳过，不另设跳过清单。
  */
 final class ServerBotJournalSync {
     private static final Logger LOG = LoggerFactory.getLogger(ServerBotJournalSync.class);
@@ -61,11 +61,8 @@ final class ServerBotJournalSync {
                 lastTaskStream = page.streamId();
                 lastTaskCursor = page.cursor();
                 for (TaskEvent event : page.events()) {
-                    // 会话起止与其他玩家上下线事件由 ServerBotHost 负责原子落盘并防重，这里跳过避免重复记账。
-                    if (event.kind() == TaskEvent.Kind.SESSION_STARTED
-                            || event.kind() == TaskEvent.Kind.SESSION_HANDOVER
-                            || event.kind() == TaskEvent.Kind.PLAYER_JOINED
-                            || event.kind() == TaskEvent.Kind.PLAYER_LEFT) {
+                    // 宿主直接落盘的种类照登记跳过：这些事件已由 ServerBotHost 写进持久化流，镜像器再写一遍就重复了。
+                    if (ServerBotHost.DIRECTLY_JOURNALED_KINDS.contains(event.kind())) {
                         continue;
                     }
                     selfJournal.appendTaskEvent(event);

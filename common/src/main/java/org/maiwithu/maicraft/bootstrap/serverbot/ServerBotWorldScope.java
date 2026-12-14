@@ -717,7 +717,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     }
 
     // 把宿主落盘的会话起止与其他玩家上下线事件同步发布进内存事件流，供 events(topic="self") 实时读取；
-    // ServerBotJournalSync 会跳过这几类事件，不会向持久化日志重复写入。
+    // 这些种类在宿主的直接落盘登记清单里（ServerBotHost.DIRECTLY_JOURNALED_KINDS），镜像器照清单跳过，
+    // 不会向持久化日志重复写入。
     private void forwardHostEvent(TaskEvent event) {
         if (event == null) return;
         taskEvents.publish(event.kind(), event.message(), event.facts());

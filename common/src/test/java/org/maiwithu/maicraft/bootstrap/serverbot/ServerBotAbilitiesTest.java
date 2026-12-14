@@ -90,6 +90,8 @@ import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
 import org.maiwithu.maicraft.kernel.ability.Listing;
 import org.maiwithu.maicraft.kernel.ability.RuntimeSide;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
+import org.maiwithu.maicraft.kernel.event.EventFacts;
+import org.maiwithu.maicraft.kernel.event.PlayerPresenceFacts;
 import org.maiwithu.maicraft.kernel.event.CursorLog;
 import org.maiwithu.maicraft.kernel.event.RuntimeMode;
 import org.maiwithu.maicraft.kernel.event.SessionHandoverFacts;
@@ -326,7 +328,7 @@ class ServerBotAbilitiesTest {
     }
 
     @Test
-    void 增量镜像器将任务与聊天事件分主题落盘并跳过重复的会话起止事件() {
+    void 增量镜像器将任务与聊天事件分主题落盘并跳过宿主登记的全部种类() {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC);
         DocumentStore documents = new DocumentStore(tempDir.resolve(DocumentStore.FILE_NAME));
         StoredEventJournal selfJournal = new StoredEventJournal(documents, WORLD_KEY, "self", 100, fixedClock);
@@ -335,17 +337,15 @@ class ServerBotAbilitiesTest {
         ChatEventLog chatEvents = new ChatEventLog();
         ServerBotJournalSync sync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
 
-        // 先发布四类任务事件：SESSION_STARTED 与 SESSION_HANDOVER 应跳过，其余两条增量落盘。
-        taskEvents.publish(TaskEvent.Kind.SESSION_STARTED, "启动",
-                new SessionStartedFacts(WORLD_KEY, "minecraft:overworld", RuntimeMode.SERVER_BOT,
-                        "u1", "manual", "测试启动"));
+        // 宿主直接落盘清单里的每一种各发一条进内存流，镜像器都要跳过；
+        // 清单外再发两条普通事件，镜像器照常落盘。
+        for (TaskEvent.Kind kind : ServerBotHost.DIRECTLY_JOURNALED_KINDS) {
+            taskEvents.publish(kind, "宿主落盘的" + kind, hostJournaledFacts(kind));
+        }
         taskEvents.publish(TaskEvent.Kind.WORLD_MEMORY_CHANGED, "记住了营地",
                 new WorldMemoryChangedFacts(WORLD_KEY, "minecraft:overworld", RuntimeMode.SERVER_BOT,
                         "u1", "place_remembered", "camp", "记住了营地"));
         taskEvents.publish(TaskEvent.Kind.TIMER_DUE, "计时到点");
-        taskEvents.publish(TaskEvent.Kind.SESSION_HANDOVER, "交接",
-                new SessionHandoverFacts(WORLD_KEY, "minecraft:overworld", RuntimeMode.SERVER_BOT,
-                        "u1", "测试休眠", "测试结束", List.of(), List.of(), List.of(), 0));
         ReceivedChat.fromServer("测试系统播报", false).ifPresent(chatEvents::append);
 
         sync.syncNow();
@@ -353,13 +353,25 @@ class ServerBotAbilitiesTest {
         sync.syncNow();
 
         CursorLog.Page<StoredEventJournal.Entry> selfPage = selfJournal.read(null, 0, 20);
-        assertEquals(2, selfPage.events().size());
+        assertEquals(2, selfPage.events().size(), "登记清单里的种类不落盘，清单外的照常落盘");
         assertEquals("world_memory_changed", selfPage.events().get(0).payload().get("kind").getAsString());
         assertEquals("timer_due", selfPage.events().get(1).payload().get("kind").getAsString());
 
         CursorLog.Page<StoredEventJournal.Entry> chatPage = chatJournal.read(null, 0, 20);
         assertEquals(1, chatPage.events().size());
         assertTrue(chatPage.events().get(0).payload().toString().contains("测试系统播报"));
+    }
+
+    /** 宿主登记清单里各事件种类的最小事实：会话与交接带归档锚点，玩家上下线带在场的玩家。 */
+    private static EventFacts hostJournaledFacts(TaskEvent.Kind kind) {
+        return switch (kind) {
+            case SESSION_STARTED -> new SessionStartedFacts(WORLD_KEY, "minecraft:overworld",
+                    RuntimeMode.SERVER_BOT, "u1", "manual", "测试启动");
+            case SESSION_HANDOVER -> new SessionHandoverFacts(WORLD_KEY, "minecraft:overworld",
+                    RuntimeMode.SERVER_BOT, "u1", "测试休眠", "测试结束", List.of(), List.of(), List.of(), 0);
+            case PLAYER_JOINED, PLAYER_LEFT -> new PlayerPresenceFacts("别的玩家", "u2");
+            default -> throw new IllegalArgumentException("清单里出现了没有事实造法的种类：" + kind);
+        };
     }
 
     @Test
