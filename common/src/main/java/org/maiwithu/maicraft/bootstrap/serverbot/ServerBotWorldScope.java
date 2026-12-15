@@ -590,8 +590,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         menuActions.revokeForBoundary(reason);
         expireActiveContext();
         currentBot = null;
-        // 交接或休眠时先将世界记忆、目标运行与事件日志同步落盘并核对权威版本号，确保真人客户端立刻拉到最新状态。
-        // 新增可落盘的存储在这里按序加一行：先刷库与镜像，再核对权威，最后叫醒读者。
+        // 交接或休眠时先将世界记忆、目标运行与事件日志同步落盘并核对权威版本号，确保真人客户端立刻拉到最新状态；新增可落盘的存储在这里按序加一行：先刷库与镜像，再核对权威，最后叫醒读者。
         memory.flush();
         goalRunStore.flush();
         reconcileAuthoritySafely();
@@ -721,9 +720,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 .orElse(null);
     }
 
-    // 把宿主落盘的会话起止与其他玩家上下线事件同步发布进内存事件流，供 events(topic="self") 实时读取；
-    // 这些种类在宿主的直接落盘登记清单里（ServerBotHost.DIRECTLY_JOURNALED_KINDS），镜像器照清单跳过，
-    // 不会向持久化日志重复写入。
+    // 把宿主落盘的会话起止与其他玩家上下线事件同步发布进内存事件流，供 events(topic="self") 实时读取；这些种类在宿主的直接落盘登记清单里（ServerBotHost.DIRECTLY_JOURNALED_KINDS），镜像器照清单跳过、不会向持久化日志重复写入。
     private void forwardHostEvent(TaskEvent event) {
         if (event == null) return;
         taskEvents.publish(event.kind(), event.message(), event.facts());
