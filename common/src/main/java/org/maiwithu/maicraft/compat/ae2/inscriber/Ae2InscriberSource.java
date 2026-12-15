@@ -38,7 +38,7 @@ import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.BlockIds;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -151,7 +151,7 @@ public final class Ae2InscriberSource implements ItemSource {
                 for (BlockPos hit : query.hits()) {
                     // 现场扫描出的压印器须在搜索半径内且角色亲眼看得见（或就在身边跟前），不隔墙透视陌生地下室。
                     if (Math.sqrt(hit.distSqr(center)) <= radius
-                            && (player == null || hit.distSqr(center) <= 16 || ObservationVisibility.block(player, hit))) {
+                            && (player == null || hit.distSqr(center) <= 16 || BlockVisibilityTable.evaluate(player, hit))) {
                         positions.add(hit);
                     }
                 }

@@ -49,7 +49,8 @@ import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.game.picture.ClientCameraBooth;
 import org.maiwithu.maicraft.game.picture.PhotoFiles;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -358,26 +359,26 @@ public final class LivePhotoScene implements PhotoScene {
         }
     }
 
-    // 用与 observe(picture) 同一套视线起点（真实镜头位置）判断主体是否可见。
+    // 用与 observe(picture) 同一套视线起点（真实镜头位置）当刻现算主体是否可见；拍照取景要当刻准，不读结论表。
     private static boolean isSubjectVisible(Player player, CameraPicture picture, PhotoTarget subject) {
         if (player == null) return false;
         Vec3 origin = new Vec3(picture.cameraX(), picture.cameraY(), picture.cameraZ());
         if (subject.menuBlock() != null) {
-            return ObservationVisibility.blockFrom(player, origin, subject.menuBlock());
+            return BlockVisibilityTable.evaluateFrom(player, origin, subject.menuBlock());
         }
         if (subject.menuEntityId() != null) {
             Entity entity = player.level().getEntity(subject.menuEntityId());
             if (entity != null && !entity.isRemoved()) {
-                return ObservationVisibility.entityFrom(player, origin, entity);
+                return EntityVisibilityTable.evaluateFrom(player, origin, entity);
             }
         }
         PhotoTarget.Bounds box = subject.bounds();
-        if (ObservationVisibility.pointFrom(player, origin, new Vec3(box.centerX(), box.centerY(), box.centerZ()))) {
+        if (BlockVisibilityTable.evaluatePointFrom(player, origin, new Vec3(box.centerX(), box.centerY(), box.centerZ()))) {
             return true;
         }
         for (double[] corner : box.corners()) {
             BlockPos cell = BlockPos.containing(corner[0], corner[1], corner[2]);
-            if (ObservationVisibility.blockFrom(player, origin, cell)) return true;
+            if (BlockVisibilityTable.evaluateFrom(player, origin, cell)) return true;
         }
         return false;
     }

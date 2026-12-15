@@ -29,8 +29,9 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.interaction.FirstPersonInteractionTargeting;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.InteractionRange;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
@@ -172,7 +173,7 @@ final class ClientLookingWorld implements LookingWorld {
         if (entry.isEmpty()) return Optional.empty();
         if (entry.get().kind() == SeenRegistry.Kind.ENTITY) {
             Optional<Entity> entity = entity(context, normalized);
-            if (entity.isPresent() && ObservationVisibility.entity(self, entity.get())) {
+            if (entity.isPresent() && EntityVisibilityTable.evaluate(self, entity.get())) {
                 // 看得见的实体看着它的头，它走动视线跟着。
                 return Optional.of(new Sighted(normalized, new LookTarget.Thing(normalized), Kind.ENTITY,
                         aimAt(eye, entity.get().getEyePosition()).yaw(), eye.distanceTo(entity.get().position()), null));
@@ -230,7 +231,7 @@ final class ClientLookingWorld implements LookingWorld {
         double y = position.y() + 0.5;
         double z = position.z() + 0.5;
         double distance = Math.sqrt(eye.distanceToSqr(x, y, z));
-        boolean seenNow = ObservationVisibility.block(self, new BlockPos(position.x(), position.y(), position.z()));
+        boolean seenNow = BlockVisibilityTable.evaluate(self, new BlockPos(position.x(), position.y(), position.z()));
         return new Sighted(key, new LookTarget.Spot(x, y, z, farIsRough && LookPlans.far(distance) || !seenNow), kind,
                 Aim.between(eye.x, eye.y, eye.z, x, y, z).yaw(), distance, container);
     }

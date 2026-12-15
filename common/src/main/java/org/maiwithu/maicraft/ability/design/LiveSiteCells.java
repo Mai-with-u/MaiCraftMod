@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.NaturalBlocks;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -53,7 +53,7 @@ public final class LiveSiteCells implements ReadsSiteCells {
 
     @Override public boolean visible(BlockPos pos) {
         PlayerContext current = context.get();
-        return current != null && ObservationVisibility.block(current.player(), pos);
+        return current != null && BlockVisibilityTable.evaluate(current.player(), pos);
     }
 
     @Override public boolean selfPlaced(BlockPos pos) {

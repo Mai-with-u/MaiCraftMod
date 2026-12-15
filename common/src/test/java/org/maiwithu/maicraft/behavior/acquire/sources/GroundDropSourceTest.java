@@ -25,7 +25,6 @@ import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -151,18 +150,5 @@ class GroundDropSourceTest {
         SourceQuote nextQuote = source.quote(request, context);
         SourceQuote.Unavailable unavailable = assertInstanceOf(SourceQuote.Unavailable.class, nextQuote);
         assertEquals(UnreachablePlaces.SKIPPED, unavailable.reason());
-    }
-
-    @Test
-    void 贴地掉落物悬浮采样在敞开格向上延伸_被半砖压顶时不越过封盖() {
-        AABB groundItemBox = new AABB(11.375, 63.0, 10.375, 11.625, 63.25, 10.625);
-        // 敞开台阶净空无顶盖时，采样点向上延伸到 63.85，越过 y=64 台阶唇沿可见。
-        List<Vec3> openSamples = ObservationVisibility.lowItemHoverSamples(groundItemBox, 63.85);
-        assertTrue(!openSamples.isEmpty());
-        assertTrue(openSamples.stream().anyMatch(point -> point.y > 63.8 && point.y <= 63.85));
-
-        // 头顶紧贴 63.25 被封盖挡住时，不产生穿出封盖上方的采样点。
-        List<Vec3> cappedSamples = ObservationVisibility.lowItemHoverSamples(groundItemBox, 63.26);
-        assertTrue(cappedSamples.isEmpty());
     }
 }

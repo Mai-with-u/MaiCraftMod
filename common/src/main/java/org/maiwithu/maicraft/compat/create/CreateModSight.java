@@ -19,7 +19,8 @@ import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -77,7 +78,7 @@ final class CreateModSight implements ModSight {
     private void stations(Level level, Player local, AABB region, Consumer<ModThing> sink) {
         for (CreateRailways.Station station : compat.stations(level)) {
             if (!region.contains(station.pos().getCenter()) || !level.isLoaded(station.pos())) continue;
-            if (local != null && !ObservationVisibility.block(local, station.pos())) continue;
+            if (local != null && !BlockVisibilityTable.evaluate(local, station.pos())) continue;
             JsonObject summary = new JsonObject();
             summary.addProperty("name", station.name());
             summary.addProperty("train_present",
@@ -111,19 +112,19 @@ final class CreateModSight implements ModSight {
     // 电梯可见判断：轿厢实体或任一楼层触点在 360° 视线内无遮挡即算看得见。
     private static boolean elevatorVisible(Level level, Player local, CreateElevators.Elevator elevator) {
         Entity cabinEntity = level.getEntity(elevator.entityId());
-        if (cabinEntity != null && ObservationVisibility.entity(local, cabinEntity)) return true;
-        if (elevator.cabin() != null && ObservationVisibility.point(local, elevator.cabin().getCenter())) return true;
+        if (cabinEntity != null && EntityVisibilityTable.evaluate(local, cabinEntity)) return true;
+        if (elevator.cabin() != null && BlockVisibilityTable.evaluatePoint(local, elevator.cabin().getCenter())) return true;
         for (CreateElevators.Floor floor : elevator.floors()) {
-            if (ObservationVisibility.block(local, elevator.contact(floor))) return true;
+            if (BlockVisibilityTable.evaluate(local, elevator.contact(floor))) return true;
         }
         return false;
     }
 
-    // 列车车厢可见判断：优先按世界实体走 ObservationVisibility.entity，读不到实体时退回检测车厢中心点。
+    // 列车车厢可见判断：优先按世界实体当刻现算，读不到实体时退回检测车厢中心点。
     private static boolean carVisible(Level level, Player local, CreateRailways.Car car) {
         Entity entity = level.getEntity(car.entityId());
-        if (entity != null) return ObservationVisibility.entity(local, entity);
-        return car.box() != null && ObservationVisibility.point(local, car.box().getCenter());
+        if (entity != null) return EntityVisibilityTable.evaluate(local, entity);
+        return car.box() != null && BlockVisibilityTable.evaluatePoint(local, car.box().getCenter());
     }
 
     private static WorldPosition position(Level level, BlockPos at) {

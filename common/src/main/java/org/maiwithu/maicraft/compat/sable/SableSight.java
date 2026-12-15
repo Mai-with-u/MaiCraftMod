@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -76,13 +76,13 @@ final class SableSight implements ModSight {
     // 物理结构世界可见判断：包围盒中心或任一内缩角点在 360° 视线内无遮挡即算看得见。
     private static boolean structureVisible(LocalPlayer local, AABB bounds) {
         if (bounds == null) return false;
-        if (ObservationVisibility.point(local, bounds.getCenter())) return true;
+        if (BlockVisibilityTable.evaluatePoint(local, bounds.getCenter())) return true;
         AABB inset = bounds.deflate(Math.min(0.05, bounds.getXsize() / 4),
                 Math.min(0.05, bounds.getYsize() / 4), Math.min(0.05, bounds.getZsize() / 4));
         for (double x : new double[]{inset.minX, inset.maxX}) {
             for (double y : new double[]{inset.minY, inset.maxY}) {
                 for (double z : new double[]{inset.minZ, inset.maxZ}) {
-                    if (ObservationVisibility.point(local, new Vec3(x, y, z))) return true;
+                    if (BlockVisibilityTable.evaluatePoint(local, new Vec3(x, y, z))) return true;
                 }
             }
         }

@@ -27,8 +27,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** 探索只接受从角色眼睛能直接看见的现场目标；墙、关门和未加载地形都不能被当作透明。 */
-public final class ObservationVisibility {
+/**
+ * 视线遮挡判断的求值器：一条射线（或一组采样射线）当刻现算"看不看得见"，不记结论。
+ * 实体与方块两张看得见结论表的求值都走这里，同包内可见——表外的调用方一律走两张表的
+ * 立即求值或缓存读入口。
+ */
+final class ObservationVisibility {
     private ObservationVisibility() {}
 
     public static boolean block(Player player, BlockPos at) {

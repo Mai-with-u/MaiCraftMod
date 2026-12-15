@@ -19,7 +19,8 @@ import net.minecraft.world.phys.AABB;
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
 import org.maiwithu.maicraft.game.EntityMentions;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -42,13 +43,13 @@ final class MaidSight implements ModSight {
         for (GomokuState board : compat.gomokuBoards(level, region)) {
             BlockPos center = board.center();
             // 棋盘与女仆感知双端统一过世界可见尺，隔墙不再透视报进场景。
-            if (viewer != null && !ObservationVisibility.block(viewer, center)) continue;
+            if (viewer != null && !BlockVisibilityTable.evaluate(viewer, center)) continue;
             sink.accept(new ModThing("gomoku_board", ModThing.Identity.BLOCK, "",
                     new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension), gomoku(board),
                     gomokuDetail(board)));
         }
         collectEntities(level.getEntities((Entity) null, region, found -> !found.isRemoved()),
-                dimension, entity -> viewer == null || ObservationVisibility.entity(viewer, entity), sink);
+                dimension, entity -> viewer == null || EntityVisibilityTable.evaluate(viewer, entity), sink);
     }
 
     // 先筛选女仆与女仆墓碑再做视线遮挡检查：机器密集区存在大量强力胶、掉落物与附着实体，先查身份可避免无谓的视线射线开销。

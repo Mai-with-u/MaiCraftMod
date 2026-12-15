@@ -14,7 +14,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 
 /**
  * 洞口观察的读取接口：每刻推进一小段"扫一圈"，扫完一圈交出这一圈看到的洞口与峡谷，接着从角色此刻脚下再扫下一圈。
@@ -101,6 +101,6 @@ public class ClientCaveOpeningSight implements CaveOpenings.Ground {
 
     @Override
     public boolean visible(int x, int y, int z) {
-        return ObservationVisibility.point(player, new Vec3(x + 0.5, y + 0.5, z + 0.5));
+        return BlockVisibilityTable.evaluatePoint(player, new Vec3(x + 0.5, y + 0.5, z + 0.5));
     }
 }

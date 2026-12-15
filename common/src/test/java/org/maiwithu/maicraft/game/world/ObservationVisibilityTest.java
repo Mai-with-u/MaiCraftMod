@@ -10,6 +10,7 @@ import java.util.List;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +24,19 @@ import org.junit.jupiter.api.Test;
  * 观察视线裁剪与原版三维布尔求交的等价性与性能校验：覆盖空形、整块立方、局部复合形与超格高形状。
  */
 class ObservationVisibilityTest {
+
+    @Test
+    void 贴地掉落物悬浮采样在敞开格向上延伸_被半砖压顶时不越过封盖() {
+        AABB groundItemBox = new AABB(11.375, 63.0, 10.375, 11.625, 63.25, 10.625);
+        // 敞开台阶净空无顶盖时，采样点向上延伸到 63.85，越过 y=64 台阶唇沿可见。
+        List<Vec3> openSamples = ObservationVisibility.lowItemHoverSamples(groundItemBox, 63.85);
+        assertTrue(!openSamples.isEmpty());
+        assertTrue(openSamples.stream().anyMatch(point -> point.y > 63.8 && point.y <= 63.85));
+
+        // 头顶紧贴 63.25 被封盖挡住时，不产生穿出封盖上方的采样点。
+        List<Vec3> cappedSamples = ObservationVisibility.lowItemHoverSamples(groundItemBox, 63.26);
+        assertTrue(cappedSamples.isEmpty());
+    }
 
     private record ShapePair(String label, VoxelShape visual, VoxelShape occlusion) {}
 

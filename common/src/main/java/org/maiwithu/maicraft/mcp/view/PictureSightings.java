@@ -20,7 +20,8 @@ import org.maiwithu.maicraft.behavior.perception.SceneThing;
 import org.maiwithu.maicraft.behavior.perception.TerrainFeature;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.picture.CameraPicture;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 import java.util.ArrayList;
@@ -54,9 +55,9 @@ public final class PictureSightings {
             Vec3 center = live.get().getBoundingBox().getCenter();
             Vec3 head = live.get().getEyePosition();
             Vec3 hover = new Vec3(center.x, live.get().getBoundingBox().minY + 0.6, center.z);
-            Vec3 anchor = ObservationVisibility.pointFrom(self, origin, center) ? center
-                    : ObservationVisibility.pointFrom(self, origin, head) ? head
-                    : ObservationVisibility.entityFrom(self, origin, live.get()) ? hover : null;
+            Vec3 anchor = BlockVisibilityTable.evaluatePointFrom(self, origin, center) ? center
+                    : BlockVisibilityTable.evaluatePointFrom(self, origin, head) ? head
+                    : EntityVisibilityTable.evaluateFrom(self, origin, live.get()) ? hover : null;
             if (anchor == null) continue;
             boolean player = "minecraft:player".equals(entity.type());
             PictureLabels.Rank rank = player ? PictureLabels.Rank.PLAYER
@@ -80,7 +81,7 @@ public final class PictureSightings {
             WorldPosition at = feature.center();
             if (!sameDimension(level, at)) continue;
             Vec3 point = new Vec3(at.x() + 0.5, at.y() + 0.5, at.z() + 0.5);
-            if (!ObservationVisibility.pointFrom(self, origin, point)) continue;
+            if (!BlockVisibilityTable.evaluatePointFrom(self, origin, point)) continue;
             out.add(new PictureView.Sighting(feature.id(), "kind", feature.kind(), null, PictureLabels.Rank.FEATURE,
                     point.x, point.y, point.z, origin.distanceTo(point)));
         }
@@ -88,7 +89,7 @@ public final class PictureSightings {
             WorldPosition at = pit.position();
             if (!sameDimension(level, at)) continue;
             Vec3 point = new Vec3(at.x() + 0.5, at.y() + 0.5, at.z() + 0.5);
-            if (!ObservationVisibility.pointFrom(self, origin, point)) continue;
+            if (!BlockVisibilityTable.evaluatePointFrom(self, origin, point)) continue;
             out.add(new PictureView.Sighting(pit.id(), "kind", "营地地面坑", null, PictureLabels.Rank.FEATURE,
                     point.x, point.y, point.z, origin.distanceTo(point)));
         }
@@ -111,8 +112,8 @@ public final class PictureSightings {
                 Optional<Entity> live = scene.seen().entityIn(level, entity.id()).filter(ClientEntitySight::observable);
                 if (live.isEmpty()) return Optional.of(new PictureView.Toward(id, turned, notTurnedBecause, null, false, true));
                 AABB box = live.get().getBoundingBox();
-                boolean visible = ObservationVisibility.pointFrom(self, origin, box.getCenter())
-                        || ObservationVisibility.pointFrom(self, origin, live.get().getEyePosition());
+                boolean visible = BlockVisibilityTable.evaluatePointFrom(self, origin, box.getCenter())
+                        || BlockVisibilityTable.evaluatePointFrom(self, origin, live.get().getEyePosition());
                 return Optional.of(new PictureView.Toward(id, turned, notTurnedBecause, box(box), visible, true));
             }
             WorldPosition at = positionOf(sighting);
@@ -133,7 +134,7 @@ public final class PictureSightings {
             // 按格看：外框八个角那一格和六个面正中那一格，哪一格从镜头看得见（射线打到的就是那一格本身也算），
             // 这一栋就算看得见。不按点看：墙是实心的，角上、中心那一点都在方块里头，射线总先打到墙面。
             for (BlockPos cell : outlineCells(min, max)) {
-                if (ObservationVisibility.blockFrom(self, origin, cell)) {
+                if (BlockVisibilityTable.evaluateFrom(self, origin, cell)) {
                     visible = true;
                     break;
                 }
@@ -176,7 +177,7 @@ public final class PictureSightings {
             String kindField, String kindValue, WorldPosition at, PictureLabels.Rank rank) {
         if (at == null || !sameDimension(level, at)) return Optional.empty();
         BlockPos cell = new BlockPos(at.x(), at.y(), at.z());
-        if (!ObservationVisibility.blockFrom(self, origin, cell)) return Optional.empty();
+        if (!BlockVisibilityTable.evaluateFrom(self, origin, cell)) return Optional.empty();
         Vec3 center = Vec3.atCenterOf(cell);
         return Optional.of(new PictureView.Sighting(id, kindField, kindValue, null, rank, center.x, center.y, center.z,
                 origin.distanceTo(center)));
@@ -185,7 +186,7 @@ public final class PictureSightings {
     private static PictureView.Toward blockToward(LocalPlayer self, Vec3 origin, String id, WorldPosition at,
             boolean turned, String notTurnedBecause) {
         BlockPos cell = new BlockPos(at.x(), at.y(), at.z());
-        boolean visible = sameDimension(self.clientLevel, at) && ObservationVisibility.blockFrom(self, origin, cell);
+        boolean visible = sameDimension(self.clientLevel, at) && BlockVisibilityTable.evaluateFrom(self, origin, cell);
         PictureView.Box box = new PictureView.Box(at.x(), at.y(), at.z(), at.x() + 1, at.y() + 1, at.z() + 1);
         return new PictureView.Toward(id, turned, notTurnedBecause, box, visible, false);
     }
