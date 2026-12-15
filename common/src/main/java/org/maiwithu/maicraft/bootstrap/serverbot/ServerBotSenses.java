@@ -33,6 +33,7 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.bootstrap.PlayerViews;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.GoalRun;
 import org.maiwithu.maicraft.kernel.goal.GoalRunState;
@@ -66,7 +67,8 @@ final class ServerBotSenses {
             TaskEventSink taskEvents,
             CombatMemory combatMemory,
             SparPartner sparPartner,
-            boolean idleLookingEnabled) {
+            boolean idleLookingEnabled,
+            Supplier<EntityVisibilityTable> entities) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(memory, "memory");
@@ -75,6 +77,7 @@ final class ServerBotSenses {
         Objects.requireNonNull(taskEvents, "taskEvents");
         this.combatMemory = Objects.requireNonNull(combatMemory, "combatMemory");
         Objects.requireNonNull(sparPartner, "sparPartner");
+        Objects.requireNonNull(entities, "entities");
         this.idleLooking = IdleLooking.serverHeadOnly(scene, memory, kinds, protection, idleLookingEnabled);
         this.hurtEpisodes = new HurtEpisodes(
                 taskEvents,
@@ -92,7 +95,8 @@ final class ServerBotSenses {
                             beating.called(), beating.entityId(), beating.damageType(),
                             beating.lost(), beating.tick());
                     combatMemory.beaten(beating.who(), beating.tick(), beating.damageType());
-                });
+                },
+                entities);
         this.lookBack = new LookBackNeed(PokesFelt.later(() -> nonverbal));
         this.nonverbalExchange = NonverbalExchange.live(() -> nonverbal, lookBack);
         this.dimensionChanges = new DimensionChanges(taskEvents);

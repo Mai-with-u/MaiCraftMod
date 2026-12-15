@@ -30,7 +30,7 @@ import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ScanQuietness;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -68,6 +68,8 @@ final class LiveFinder implements FindsAround {
     private final EntitySight entities;
     private final ReadsCreatureSituation creatures;
     private final WorldMemory memory;
+    /** 方块看得见结论表：命中格的视线闸读它，第一次问一格当刻现算，感知每刻驱动它。 */
+    private final BlockVisibilityTable blockSight;
     /** 这次要找的方块按维度补登记进扫描索引：没登记的方块索引里查不到。 */
     private final ScanTargets registered;
     /** 附近索引的视野账安静了没有：补账没停时"没扫到"只是"还没看清"，安静判断喂给任务收束。 */
@@ -80,12 +82,13 @@ final class LiveFinder implements FindsAround {
     private String lastDimension;
 
     LiveFinder(BlockScanService scans, Supplier<PlayerContext> context, EntitySight entities,
-            ReadsCreatureSituation creatures, WorldMemory memory) {
+            ReadsCreatureSituation creatures, WorldMemory memory, BlockVisibilityTable blockSight) {
         this.scans = Objects.requireNonNull(scans, "scans");
         this.context = Objects.requireNonNull(context, "context");
         this.entities = Objects.requireNonNull(entities, "entities");
         this.creatures = Objects.requireNonNull(creatures, "creatures");
         this.memory = Objects.requireNonNull(memory, "memory");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
         this.registered = new ScanTargets(scans);
     }
 
@@ -173,7 +176,7 @@ final class LiveFinder implements FindsAround {
             return false;
         }
         // 视线被挡住的不是找到：等角色走近、看得见了再报；近处或已知建筑区内的非矿石功能块记下遮挡线索。
-        if (!ObservationVisibility.block(player, pos)) {
+        if (!blockSight.visible(player, pos)) {
             hiddenBlocks.recordIfEligible(pos, blockState, center, dimension, memory);
             return false;
         }
@@ -340,7 +343,7 @@ final class LiveFinder implements FindsAround {
             boolean seen = false;
             for (BlockPos hit : result.hits()) {
                 evidence.add(new StructureClues.Evidence(hit, level.getBlockState(hit).getBlock()));
-                seen = seen || ObservationVisibility.block(player, hit);
+                seen = seen || blockSight.visible(player, hit);
             }
             if (!seen) continue;
             String structure = resolved.get().profile().structureId();

@@ -118,6 +118,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.ClientFishingHookFacts;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientCommandTree;
 import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
@@ -206,7 +207,9 @@ final class ServerBotWorkWiring {
             ChainMiningLedger chainMining,
             StoresInContainer.Parts storing,
             InventorySpace space,
-            List<NetworkStorage> networks) {
+            List<NetworkStorage> networks,
+            /** 方块看得见结论表：机器盲扫去透视读它，感知每刻驱动。 */
+            BlockVisibilityTable blockSight) {
 
         Deps {
             Objects.requireNonNull(now, "now");
@@ -259,6 +262,7 @@ final class ServerBotWorkWiring {
             Objects.requireNonNull(storing, "storing");
             Objects.requireNonNull(space, "space");
             Objects.requireNonNull(networks, "networks");
+            Objects.requireNonNull(blockSight, "blockSight");
         }
     }
 
@@ -317,7 +321,7 @@ final class ServerBotWorkWiring {
                 deps.worldDocuments(), deps.worldKey(), anchors, Optional.of(designs),
                 construction, deps.instanceConfig().machineBlockLimits(),
                 deps.compat().placementRules(), deps.compat().itemSettings(deps.playerServices()),
-                vehicles, deps.compat().menuLayouts(), deps.drops())) {
+                vehicles, deps.compat().menuLayouts(), deps.drops(), deps.blockSight())) {
             registry.register(module);
         }
     }

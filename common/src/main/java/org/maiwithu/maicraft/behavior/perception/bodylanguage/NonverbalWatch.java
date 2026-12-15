@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.damagesource.DamageSource;
@@ -39,9 +40,9 @@ import org.maiwithu.maicraft.game.player.DamageObserver;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.DiggingSeen;
 import org.maiwithu.maicraft.game.world.EntityHurtSeen;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.game.world.LooksAt;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.SwingsSeen;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
@@ -87,6 +88,8 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
     private final PlayerHitTally tally = new PlayerHitTally();
     private final SparPartner sparring;
     private final Consumer<Beating> beatings;
+    /** 实体看得见结论表：采样的 16 格内逐只读表内结论；进世界建好感知才接上，晚到的供给者。 */
+    private final Supplier<EntityVisibilityTable> entities;
     private final List<SelfHit> selfHits = new ArrayList<>();
     private final Map<UUID, Long> lastSelfHit = new HashMap<>();
     private float health = -1;
@@ -115,14 +118,18 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
      * @param noticed  发出一段冲着角色的肢体动作时告诉谁（闲时看把他和刚说过话的人排在一起）
      * @param sparring 正在和谁切磋：他打中角色的不进拍一下的账
      * @param beatings 被玩家连打的每一下交给谁（挨打事件、战斗证据）
+     * @param entities 实体看得见结论表：进世界建好感知后才有，启动期建它经供给者晚接；
+     *                 没接上时当刻现算，采样的结论与现算一致
      */
     public NonverbalWatch(TaskEventSink events, Function<Integer, Optional<String>> seenIdOf, Consumer<UUID> noticed,
-                          SparPartner sparring, Consumer<Beating> beatings) {
+                          SparPartner sparring, Consumer<Beating> beatings,
+                          Supplier<EntityVisibilityTable> entities) {
         this.events = Objects.requireNonNull(events, "events");
         this.seenIdOf = Objects.requireNonNull(seenIdOf, "seenIdOf");
         this.noticed = Objects.requireNonNull(noticed, "noticed");
         this.sparring = Objects.requireNonNull(sparring, "sparring");
         this.beatings = Objects.requireNonNull(beatings, "beatings");
+        this.entities = Objects.requireNonNull(entities, "entities");
     }
 
     // 角色被打中：出手的是别的玩家（直接打的、射箭扔雪球的都算他）就记下来，等 2 刻看清掉了多少血再分拍一下还是连打；
@@ -236,9 +243,10 @@ public final class NonverbalWatch implements SwingsSeen, DiggingSeen, EntityHurt
 
     // 16 格内看得见的别的玩家各采一份：在哪、头朝哪、蹲没蹲、拿着什么、看没看着角色，和准星落在哪一格。
     private void sample(Level level, long now) {
+        EntityVisibilityTable table = entities.get();
         for (Player other : level.players()) {
             if (other == me || other.isSpectator() || other.distanceTo(me) > LooksAt.RANGE
-                    || !ObservationVisibility.entity(me, other)) continue;
+                    || !(table != null ? table.visible(other) : EntityVisibilityTable.evaluate(me, other))) continue;
             Watched who = watched.computeIfAbsent(other.getUUID(), uuid -> new Watched(uuid, now));
             who.name = other.getGameProfile().getName();
             who.entityId = other.getId();

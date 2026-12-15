@@ -37,8 +37,8 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.game.player.ClientHungerView;
 import org.maiwithu.maicraft.game.player.ReadsFoodValues;
 import org.maiwithu.maicraft.game.world.Hostility;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.InteractionRange;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
@@ -57,9 +57,11 @@ public final class LiveCombatSenses implements CombatSenses {
     private final ReadsFoodValues foods;
     private final ModRangedWeapons weapons;
     /** 龙场的读数：记着龙与火球上一刻的位置估速度、龙的这件事干了几刻。 */
-    private final LiveDragonSight dragonSight = new LiveDragonSight();
+    private final LiveDragonSight dragonSight;
     /** 当前世界的保护判断：射水晶前问爆炸范围里有没有受保护的；没进世界时给 null。 */
     private final Supplier<Protection> protection;
+    /** 实体看得见结论表：威胁表逐只读它；没接上（离线清单）时当刻现算，结论与现算一致。 */
+    private final Supplier<EntityVisibilityTable> entities;
 
     /** @param foods 食物数值：数"带了几份口粮"时按游戏的食物组件认，不按物品名猜。 */
     public LiveCombatSenses(CombatMemory memory, ReadsFoodValues foods) {
@@ -74,10 +76,21 @@ public final class LiveCombatSenses implements CombatSenses {
     /** @param protection 当前世界的保护判断，打龙时看水晶爆炸范围里有没有受保护的东西 */
     public LiveCombatSenses(CombatMemory memory, ReadsFoodValues foods, ModRangedWeapons weapons,
                             Supplier<Protection> protection) {
+        this(memory, foods, weapons, protection, () -> null);
+    }
+
+    /**
+     * @param entities 实体看得见结论表：进世界建好感知后才有，启动期建感观经供给者晚接；
+     *                 没接上时当刻现算，威胁表逐只读表内结论
+     */
+    public LiveCombatSenses(CombatMemory memory, ReadsFoodValues foods, ModRangedWeapons weapons,
+                            Supplier<Protection> protection, Supplier<EntityVisibilityTable> entities) {
         this.memory = memory;
         this.foods = Objects.requireNonNull(foods, "foods");
         this.weapons = Objects.requireNonNull(weapons, "weapons");
         this.protection = Objects.requireNonNull(protection, "protection");
+        this.entities = Objects.requireNonNull(entities, "entities");
+        this.dragonSight = new LiveDragonSight(entities);
     }
 
     @Override
@@ -148,10 +161,16 @@ public final class LiveCombatSenses implements CombatSenses {
         return Optional.of(threatOf(self, living));
     }
 
-    // 一只活物的身板与几何。看不看得见按视线判断，地下、墙后的不算看得见；攻击标记读原版同步的那一位。
-    // 够不够得着按战斗几何：我这边是眼睛到它碰撞箱；它那边玩家按他的交互距离，会打人的怪按原版攻击框，
-    // 苦力怕按点火距离，不会打人的（鸡牛羊、没惹毛的中立生物）危险半径为 0——走上去打就是，不必保持距离。
-    private static Threat threatOf(Player self, LivingEntity other) {
+    // 看不看得见读实体看得见结论表（感知每刻驱动）；表没接上（离线清单）时当刻现算，结论与现算一致。
+    private boolean seenNow(Player self, Entity other) {
+        EntityVisibilityTable table = entities.get();
+        return table != null ? table.visible(other) : EntityVisibilityTable.evaluate(self, other);
+    }
+
+    // 一只活物的身板与几何。看不看得见读实体看得见结论表（感知每刻驱动），地下、墙后的不算看得见；
+    // 攻击标记读原版同步的那一位。够不够得着按战斗几何：我这边是眼睛到它碰撞箱；它那边玩家按他的交互距离，
+    // 会打人的怪按原版攻击框，苦力怕按点火距离，不会打人的（鸡牛羊、没惹毛的中立生物）危险半径为 0——走上去打就是，不必保持距离。
+    private Threat threatOf(Player self, LivingEntity other) {
         double halfWidth = other.getBbWidth() / 2.0;
         double myHalf = self.getBbWidth() / 2.0;
         boolean aggressive = other instanceof Mob mob && mob.isAggressive();
@@ -172,7 +191,7 @@ public final class LiveCombatSenses implements CombatSenses {
         // 末影人挨箭前会瞬移躲开：标出来，打它只近战，不白费箭。
         return new Threat(other.getId(), other.getUUID(), typeId(other),
                 other.getX(), other.getY(), other.getZ(), self.distanceTo(other),
-                kindOf(other), armed(other), ObservationVisibility.entity(self, other),
+                kindOf(other), armed(other), seenNow(self, other),
                 aggressive, halfWidth,
                 CombatGeometry.distanceToBox(self.getEyePosition(), other.getBoundingBox()),
                 canHitMe, dangerRadius, other instanceof Creeper creeper && creeper.isPowered(),

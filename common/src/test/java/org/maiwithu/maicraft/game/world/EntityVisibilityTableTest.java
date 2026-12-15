@@ -114,15 +114,15 @@ class EntityVisibilityTableTest {
         // 没算过的实体按不可见报：墙后的东西不能报成看见。
         EntityVisibilityTable table = new EntityVisibilityTable();
         ItemEntity drop = drop();
-        assertFalse(table.verdict(drop), "没算过的报不可见");
-        assertFalse(table.verdict(null), "没有实体可读也报不可见");
+        assertFalse(table.visible(drop), "没算过的报不可见");
+        assertFalse(table.visible(null), "没有实体可读也报不可见");
 
         // 驱动一遍：登记进候选、重算（离线没有世界，求值一律得不可见）、结论落表。
         table.beginTick(null, 100L, null);
         assertFalse(table.seen(drop, 40.0, false), "没算过仍然报不可见");
         assertEquals(1, table.dueCount(), "没算过的排进本刻候选");
         table.refreshDue(null, null);
-        assertFalse(table.verdict(drop), "重算过（离线求值不可见）仍如实报不可见");
+        assertFalse(table.visible(drop), "重算过（离线求值不可见）仍如实报不可见");
 
         // 已有结论且没到期、实体也没挪窝：不再排候选。
         assertFalse(table.seen(drop, 40.0, false));
@@ -144,6 +144,11 @@ class EntityVisibilityTableTest {
         table.refreshDue(null, null);
         assertEquals(EntityVisibilityTable.VISIBILITY_REFRESH_BUDGET, table.cachedCount(),
                 "单刻只落预算内的结论");
+
+        // 同一刻再驱动一遍（第二个驱动者）不再重算：预算才不会被翻倍。
+        table.refreshDue(null, null);
+        assertEquals(EntityVisibilityTable.VISIBILITY_REFRESH_BUDGET, table.cachedCount(),
+                "同一刻第二次重算请求不落新结论");
 
         // 下一刻把没轮到的补上；再下一刻不再增长——错峰摊完就停，不每刻重算一遍。
         table.beginTick(null, 101L, null);
@@ -203,6 +208,6 @@ class EntityVisibilityTableTest {
         // 连续缺勤：再开清扫时撤下，回到没算过语义。
         table.beginTick(null, 103L, null);
         assertEquals(0, table.cachedCount(), "整刻没再见到才撤下");
-        assertFalse(table.verdict(drop), "撤下后回到没算过语义");
+        assertFalse(table.visible(drop), "撤下后回到没算过语义");
     }
 }

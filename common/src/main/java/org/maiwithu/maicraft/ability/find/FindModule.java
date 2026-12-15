@@ -10,6 +10,7 @@ import org.maiwithu.maicraft.behavior.explore.endereye.FollowsEnderEyes;
 import org.maiwithu.maicraft.behavior.perception.EntitySight;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -65,8 +66,9 @@ public final class FindModule implements AbilityModule {
     /** 生产用：读取接口在这里接上真实客户端，能力包内可见的实现类不出包。实体的类型、可见与特征读感知的同一份实体观察。 */
     public static FindModule live(Supplier<PlayerContext> context, BlockScanService scans,
             EntitySight entities, ReadsCreatureSituation creatures, WorldMemory memory, Scene scene,
-            FollowsEnderEyes eyes, Supplier<Action> lookWhileScanning) {
-        return new FindModule(new LiveWorldTypes(), new LiveFinder(scans, context, entities, creatures, memory),
+            FollowsEnderEyes eyes, Supplier<Action> lookWhileScanning, BlockVisibilityTable blockSight) {
+        return new FindModule(new LiveWorldTypes(),
+                new LiveFinder(scans, context, entities, creatures, memory, blockSight),
                 scene, memory, eyes, lookWhileScanning);
     }
 

@@ -20,6 +20,8 @@ import org.maiwithu.maicraft.behavior.perception.CaveOpenings;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.game.world.SimilarIds;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
@@ -63,20 +65,25 @@ public final class ExploreAbility implements AbilityModule {
     private final Supplier<List<CaveOpenings.Opening>> caveOpenings;
     /** 钻洞每走一段站定转头看一圈的动作；闲时看关着时给 null，站着看不转头。 */
     private final Supplier<Action> lookAround;
+    /** 看得见结论表：钻洞看矿读方块表、探索留意实体读实体表，与感知同一条事实。 */
+    private final EntityVisibilityTable entitySight;
+    private final BlockVisibilityTable blockSight;
     /** 钻洞走过的地方：几次钻洞之间留着，再钻一次不重走；换维度自己清空。 */
     private final WalkedArea walked = new WalkedArea();
 
-    /** 生产用：读取接口在这里接上真实客户端与扫描服务，能力包内可见的实现类不出包。 */
+    /** 生产用：读取接口在这里接上真实客户端、扫描服务与看得见结论表，能力包内可见的实现类不出包。 */
     public static ExploreAbility live(Supplier<PlayerContext> context, BlockScanService scans,
             WalkTo walks, WorldMemory memory, TaskEventSink events,
-            Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround) {
+            Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight) {
         return new ExploreAbility(new LiveExploreTypes(context), walks, context, scans, memory, events, caveOpenings,
-                lookAround);
+                lookAround, entitySight, blockSight);
     }
 
     ExploreAbility(ReadsExploreTypes worldTypes, WalkTo walks, Supplier<PlayerContext> context,
             BlockScanService scans, WorldMemory memory, TaskEventSink events,
-            Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround) {
+            Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight) {
         this.worldTypes = Objects.requireNonNull(worldTypes, "worldTypes");
         this.walks = Objects.requireNonNull(walks, "walks");
         this.context = Objects.requireNonNull(context, "context");
@@ -85,6 +92,8 @@ public final class ExploreAbility implements AbilityModule {
         this.events = Objects.requireNonNull(events, "events");
         this.caveOpenings = Objects.requireNonNull(caveOpenings, "caveOpenings");
         this.lookAround = Objects.requireNonNull(lookAround, "lookAround");
+        this.entitySight = Objects.requireNonNull(entitySight, "entitySight");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
     }
 
     /** 钻洞默认走多远（离洞口的直线距离，格）。 */
@@ -299,12 +308,12 @@ public final class ExploreAbility implements AbilityModule {
     public void registerTasks(TaskFactories factories) {
         // 钻洞交给钻洞任务：转头看一圈、量路、看矿都在里面；其余目标照旧跑图。
         factories.register(ExploreInput.class, input -> input.objective().target() == ExploreObjective.Kind.CAVE
-                ? new CaveWalkTask(caveWalkPlan(input), new ClientCaveWorld(context, scans), walks, caveOpenings,
-                        lookAround, walked, memory, events)
+                ? new CaveWalkTask(caveWalkPlan(input), new ClientCaveWorld(context, scans, blockSight), walks,
+                        caveOpenings, lookAround, walked, memory, events)
                 : new ExploreTask(input.objective(),
                         input.interests(), input.direction(), input.angleDegrees(), input.minDistance(),
                         input.maxDistance(), input.maxSeconds(), input.permit(),
-                        new ClientExplorationWorld(context, scans), walks, memory, events));
+                        new ClientExplorationWorld(context, scans, entitySight, blockSight), walks, memory, events));
     }
 
     /** 钻洞说好的事：留意的方块、看不看岩浆，加上方向、距离与许可。 */

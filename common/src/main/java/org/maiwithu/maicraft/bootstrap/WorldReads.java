@@ -11,13 +11,15 @@ import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 
 /**
  * 世界与观察的读取接口：感知场景、世界记忆、方块扫描、设施分类、亮度与照明现场、死亡不掉落、别的玩家冲角色做的肢体动作、
- * 世界生成铺的地形方块——
+ * 世界生成铺的地形方块、看得见结论表——
  * 角色周围是什么、记得什么，都从这一组读。新加一个读世界事实的读取接口，加在这里并传入所在组即可。
  */
 record WorldReads(
@@ -37,7 +39,11 @@ record WorldReads(
         /** 营地地面坑的客户端扫描读取接口：场景刷新与填坑能力共用同一份。 */
         ClientCampPitSight campPits,
         /** 取画面观察口：拍照能力用来向渲染线程要一帧干净画面；离线清单为 null。 */
-        CameraPictures cameraPictures) {
+        CameraPictures cameraPictures,
+        /** 实体看得见结论表：感知每刻驱动，战斗与扫描读表内结论，这个世界一份。 */
+        EntityVisibilityTable entitySight,
+        /** 方块看得见结论表：感知每刻驱动，find 与采掘的扫描读表内结论，第一次问一格当刻现算。 */
+        BlockVisibilityTable blockSight) {
 
     WorldReads {
         Objects.requireNonNull(scene, "scene");
@@ -50,5 +56,7 @@ record WorldReads(
         Objects.requireNonNull(nonverbal, "nonverbal");
         Objects.requireNonNull(generatedTerrain, "generatedTerrain");
         Objects.requireNonNull(campPits, "campPits");
+        Objects.requireNonNull(entitySight, "entitySight");
+        Objects.requireNonNull(blockSight, "blockSight");
     }
 }

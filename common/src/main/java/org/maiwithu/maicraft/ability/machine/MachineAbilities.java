@@ -27,6 +27,7 @@ import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.travel.planning.ReadsSeenTargets;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -68,7 +69,7 @@ public final class MachineAbilities {
             AnchorResolver anchors, Optional<DesignStore> designs,
             Function<Permissions, ConstructionServices> construction, Map<String, Integer> blockLimits,
             List<PlacementRules> placementRules, List<ItemSettings> itemSettings, MachineVehicles vehicles,
-            MenuLayouts menuLayouts, ClientDropPickup drops) {
+            MenuLayouts menuLayouts, ClientDropPickup drops, BlockVisibilityTable blockSight) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(recipes, "recipes");
         Objects.requireNonNull(needs, "needs");
@@ -82,7 +83,8 @@ public final class MachineAbilities {
         Objects.requireNonNull(anchors, "anchors");
         Objects.requireNonNull(designs, "designs");
         Objects.requireNonNull(construction, "construction");
-        MachineServices services = new MachineServices(context, new LiveMachineWorld(context, storage), machineTypes,
+        MachineServices services = new MachineServices(context, new LiveMachineWorld(context, storage, blockSight),
+                machineTypes,
                 networkReaders, new LiveMachineArea(context), recipes, needs, close,
                 new LiveMachineInteractions(interactions, close, menuLayouts, drops, context), seenTargets, places,
                 blockLimits, placementRules, itemSettings);

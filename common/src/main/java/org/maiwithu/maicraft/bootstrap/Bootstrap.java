@@ -382,7 +382,7 @@ public final class Bootstrap {
                         hurts.beaten(beating.called(), beating.entityId(), beating.damageType(), beating.lost(),
                                 beating.tick());
                         memory.beaten(beating.who(), beating.tick(), beating.damageType());
-                    });
+                    }, () -> worldScope[0] == null ? null : worldScope[0].entityVisibility());
             NonverbalWatch others = nonverbal;
             ClientHooks.registerOthersSeen(nonverbal, nonverbal, nonverbal);
             ClientHooks.registerDamageObserver((player, source, tick) -> {
@@ -431,7 +431,8 @@ public final class Bootstrap {
             ModRangedWeapons ranged = new ModRangedWeapons(() -> compat.rangedWeapons(), foods);
             // 当前世界的保护判断：打龙射水晶前看爆炸范围、换气挖开头顶都问同一份。
             Supplier<Protection> protection = () -> worldScope[0] == null ? null : worldScope[0].protection();
-            combatSenses = new LiveCombatSenses(combatMemory, foods, ranged, protection);
+            combatSenses = new LiveCombatSenses(combatMemory, foods, ranged, protection,
+                    () -> worldScope[0] == null ? null : worldScope[0].entityVisibility());
             // 控制循环按急迫程度登记生存需求：必须立刻处理的先登记，同样急时它先插进来；
             // 生存需求的事件从同一条任务事件流出去。主任务由目标运行表挂上：LLM 用 execute 派了活，目标就成为主任务。
             // 交互动作入口与按住使用键投影：生存需求的落地放水、能力清单在进世界时都用它们。

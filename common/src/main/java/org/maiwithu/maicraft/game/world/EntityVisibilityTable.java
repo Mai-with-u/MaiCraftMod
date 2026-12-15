@@ -23,9 +23,9 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>表由感知每刻驱动：{@link #beginTick} 开清扫（换世界或刻号倒退整表作废，上一刻整刻
  * 没再见到的条目撤下），{@link #seen} 登记这一刻见到的实体并给出表内结论，{@link #refreshDue}
- * 按预算重算这一刻排上的候选。表外只读结论用 {@link #verdict}，没算过的报不可见——
- * 墙后的东西不能报成看见。拍照取景、出手前核对这类当刻必须准的场景用 {@link #evaluate}
- * 与 {@link #evaluateFrom} 当刻现算，不读表也不写表。
+ * 按预算重算这一刻排上的候选，同一刻只重算一批。表外只读结论用 {@link #visible}，没算过的
+ * 报不可见——墙后的东西不能报成看见。拍照取景、出手前核对这类当刻必须准的场景用
+ * {@link #evaluate} 与 {@link #evaluateFrom} 当刻现算，不读表也不写表。
  */
 public final class EntityVisibilityTable {
 
@@ -48,6 +48,8 @@ public final class EntityVisibilityTable {
     private final List<Candidate> due = new ArrayList<>();
     private Level lastLevel;
     private long lastTick = Long.MIN_VALUE;
+    /** 上一次按预算重算发生在这的刻：同一刻第二个驱动者再来时不重算，预算才守得住。 */
+    private long lastRefreshTick = Long.MIN_VALUE;
     private Vec3 lastEye;
     private long sweepSeq;
 
@@ -63,6 +65,7 @@ public final class EntityVisibilityTable {
             entries.clear();
             lastLevel = level;
             lastEye = null;
+            lastRefreshTick = Long.MIN_VALUE;
         }
         // 上一刻整刻没再见到的条目撤下：实体走了、死了或出了渲染范围，结论不再留着占地方。
         entries.values().removeIf(entry -> entry.sweepSeq < sweepSeq);
@@ -96,9 +99,13 @@ public final class EntityVisibilityTable {
         return cached != null && cached.visible;
     }
 
-    /** 按预算重算这一刻排上的候选：玩家与敌对最优先，其余按近、中、远三档；没轮到的下刻仍是候选。 */
+    /**
+     * 按预算重算这一刻排上的候选：玩家与敌对最优先，其余按近、中、远三档；没轮到的下刻仍是候选。
+     * 同一刻只重算一批：这一刻已经重算过（感知跑过）时直接返回，预算才不会被第二个驱动者翻倍。
+     */
     public void refreshDue(Player player, Vec3 eye) {
-        if (due.isEmpty()) return;
+        if (due.isEmpty() || lastRefreshTick == lastTick) return;
+        lastRefreshTick = lastTick;
         for (Candidate candidate : pickForRefresh(due, VISIBILITY_REFRESH_BUDGET)) {
             Entity entity = candidate.entity();
             boolean visible = ObservationVisibility.entityFrom(player, eye, entity);
@@ -114,7 +121,7 @@ public final class EntityVisibilityTable {
      * 只读表内结论：没算过的报不可见。不推进任何状态——表的每刻推进由感知驱动，
      * 别处的扫描与逐刻核对只从这里拿已经算好的结论。
      */
-    public boolean verdict(Entity entity) {
+    public boolean visible(Entity entity) {
         CachedVisibility cached = entity == null ? null : entries.get(entity.getId());
         return cached != null && cached.visible;
     }

@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.ClientBackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -88,9 +88,10 @@ public final class GroundDropSource implements ItemSource {
         this.backpack = Objects.requireNonNull(backpack, "backpack");
     }
 
-    /** 生产读取实现：扫描渲染范围内未移除的非空掉落物实体，只保留半径内且通过角色视线遮挡检查的条目。 */
-    public static ScansDrops clientScans(Supplier<PlayerContext> contexts) {
+    /** 生产读取实现：扫描渲染范围内未移除的非空掉落物实体，只保留半径内且读表看得见的条目。 */
+    public static ScansDrops clientScans(Supplier<PlayerContext> contexts, EntityVisibilityTable entitySight) {
         Objects.requireNonNull(contexts, "contexts");
+        Objects.requireNonNull(entitySight, "entitySight");
         return radiusBlocks -> {
             PlayerContext current = contexts.get();
             if (current == null || current.player() == null || current.gameLevel() == null) {
@@ -108,7 +109,7 @@ public final class GroundDropSource implements ItemSource {
                 double distSqr = itemEntity.distanceToSqr(player);
                 if (distSqr > maxDistSqr) continue;
                 // 隔墙或封死在地下的掉落物不算眼前可见来源，低一格台阶唇沿由视线悬浮采样放行。
-                if (!ObservationVisibility.entity(player, itemEntity)) continue;
+                if (!entitySight.visible(itemEntity)) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
                 WorldPosition at = new WorldPosition(
                         (int) Math.floor(itemEntity.getX()),

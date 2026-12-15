@@ -28,15 +28,16 @@ import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.perception.ClientCaveOpeningSight;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientLightLevels;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.game.world.TargetIndex;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
  * 钻洞现场的生产读取实现：量路读客户端世界的方块与天空光，看矿走方块扫描服务按 #c:ores 标签找露在外面的矿，
- * 再一格一格过视线闸——索引里有、但被墙挡着的不算看见——并带上那一块有多亮。只读，不动身体、不改方块。
+ * 再一格一格过视线闸（读方块看得见结论表，与观察同一条事实）——索引里有、但被墙挡着的不算看见——
+ * 并带上那一块有多亮。只读，不动身体、不改方块。
  */
 public final class ClientCaveWorld implements CaveWorld {
 
@@ -51,12 +52,14 @@ public final class ClientCaveWorld implements CaveWorld {
 
     private final Supplier<PlayerContext> context;
     private final BlockScanService scans;
+    private final BlockVisibilityTable blockSight;
     /** 要查的方块按维度补登记进扫描索引：没登记的方块索引里查不到。 */
     private final ScanTargets registered;
 
-    public ClientCaveWorld(Supplier<PlayerContext> context, BlockScanService scans) {
+    public ClientCaveWorld(Supplier<PlayerContext> context, BlockScanService scans, BlockVisibilityTable blockSight) {
         this.context = Objects.requireNonNull(context, "context");
         this.scans = Objects.requireNonNull(scans, "scans");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
         this.registered = new ScanTargets(scans);
     }
 
@@ -116,7 +119,8 @@ public final class ClientCaveWorld implements CaveWorld {
 
     @Override
     public boolean visible(BlockPos cell) {
-        return ObservationVisibility.point(player(), new Vec3(cell.getX() + 0.5, cell.getY() + 0.5, cell.getZ() + 0.5));
+        return BlockVisibilityTable.evaluatePoint(player(),
+                new Vec3(cell.getX() + 0.5, cell.getY() + 0.5, cell.getZ() + 0.5));
     }
 
     @Override
@@ -151,7 +155,7 @@ public final class ClientCaveWorld implements CaveWorld {
         List<Sighting> seen = new ArrayList<>();
         Map<BlockPos, Boolean> checked = new HashMap<>();
         for (BlockPos hit : hits) {
-            if (checked.putIfAbsent(hit, Boolean.TRUE) != null || !ObservationVisibility.block(player, hit)) {
+            if (checked.putIfAbsent(hit, Boolean.TRUE) != null || !blockSight.visible(player, hit)) {
                 continue;
             }
             Block block = level.getBlockState(hit).getBlock();

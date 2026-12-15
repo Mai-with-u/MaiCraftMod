@@ -18,11 +18,11 @@ import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.player.ClientBackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 
 /**
  * 机器现场视图的生产读取实现：角色在哪、一格是什么、地上躺着什么，都从当刻的角色上下文读。
- * 不在世界里、上下文过期、格子没加载都如实给空，不猜。
+ * 不在世界里、上下文过期、格子没加载都如实给空，不猜。盲扫去透视读方块看得见结论表。
  */
 final class LiveMachineWorld implements MachineWorldView {
 
@@ -30,9 +30,12 @@ final class LiveMachineWorld implements MachineWorldView {
 
     private final List<NetworkStorage> storage;
 
-    LiveMachineWorld(Supplier<PlayerContext> context, List<NetworkStorage> storage) {
+    private final BlockVisibilityTable blockSight;
+
+    LiveMachineWorld(Supplier<PlayerContext> context, List<NetworkStorage> storage, BlockVisibilityTable blockSight) {
         this.context = Objects.requireNonNull(context, "context");
         this.storage = List.copyOf(storage);
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
     }
 
     @Override public List<NetworkStorage.RememberedNetwork> rememberedNetworks() {
@@ -57,10 +60,10 @@ final class LiveMachineWorld implements MachineWorldView {
         return Optional.of(current.gameLevel().getBlockState(at));
     }
 
-    // 按世界可见尺（360° 视线无方块遮挡）检查这一格方块是否可见，用于机器盲扫去透视。
+    // 按世界可见尺（360° 视线无方块遮挡）检查这一格方块是否可见，用于机器盲扫去透视；读方块看得见结论表。
     @Override public boolean blockVisible(BlockPos at) {
         PlayerContext current = context.get();
-        return current != null && current.player() != null && ObservationVisibility.block(current.player(), at);
+        return current != null && current.player() != null && blockSight.visible(current.player(), at);
     }
 
     // 数这一块地上要的那种掉落物：客户端看得见的掉落物实体就是玩家眼里躺着的东西，没加载的区块里一件也不算。

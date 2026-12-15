@@ -66,7 +66,9 @@ import org.maiwithu.maicraft.bootstrap.PlayerViews;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -160,15 +162,18 @@ final class ServerBotTravelWiring {
         return new FollowModule(walks, new LiveFollowView(scene.seen()), moves, taskEvents);
     }
 
-    /** 构造纯服务端探索能力：复用服务端扫描与洞口观察，关闭面向直播观众的额外闲时转头。 */
+    /** 构造纯服务端探索能力：复用服务端扫描、洞口观察与看得见结论表，关闭面向直播观众的额外闲时转头。 */
     static ExploreAbility exploreAbility(
             Supplier<PlayerContext> now,
             BlockScanService blockScans,
             WalkTo walks,
             WorldMemory memory,
             TaskEventSink taskEvents,
-            Scene scene) {
-        return ExploreAbility.live(now, blockScans, walks, memory, taskEvents, scene::caveOpenings, () -> null);
+            Scene scene,
+            EntityVisibilityTable entitySight,
+            BlockVisibilityTable blockSight) {
+        return ExploreAbility.live(now, blockScans, walks, memory, taskEvents, scene::caveOpenings, () -> null,
+                entitySight, blockSight);
     }
 
     /** 构造纯服务端寻找能力：复用方块扫描、实体视线、世界记忆与末影之眼指路。 */
@@ -182,7 +187,7 @@ final class ServerBotTravelWiring {
         return FindModule.live(
                 now, blockScans, entitySight, parts.creatures(), parts.memory(), parts.scene(),
                 new ClientEnderEyes(now, parts.walks(), toMainhand, dropPickup),
-                () -> null);
+                () -> null, parts.blockSight());
     }
 
     /** 构造纯服务端睡觉能力并挂接夜晚生存需求的床可用读取接口与夜间休息入口。 */
@@ -214,7 +219,7 @@ final class ServerBotTravelWiring {
                 parts.walks(), confirmations, parts.interactions().heldProjection(),
                 parts.rangedWeapons(), dropPickup, parts.kept());
         return new FightModule(
-                parts.combatSenses(), new LiveSeenTargets(parts.scene().seen()),
+                parts.combatSenses(), new LiveSeenTargets(parts.scene().seen(), parts.entitySight()),
                 moves, permission, suicideWayOut,
                 new LiveSparView(parts.scene().seen()), parts.sparPartner());
     }

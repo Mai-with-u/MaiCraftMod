@@ -349,7 +349,8 @@ public final class WorldScope {
                 characterReads(now, suicideWayOut),
                 new ItemReads(LiveCarryReads.itemTags(), LiveCarryReads.itemRegistry(), new RegistryToolRequirements(), furnaceFuels),
                 new WorldReads(scene, memory, blockScans, kinds, observation.lightLevels(), observation.lightingWorld(),
-                        keepInventory, nonverbal, generatedTerrain, campPitSight, observation.cameraPictures()),
+                        keepInventory, nonverbal, generatedTerrain, campPitSight, observation.cameraPictures(),
+                        entityVisibility, blockVisibility),
                 senses,
                 new Hands(interactionEntries.interactions(), interactionEntries.useKeyProjection(), diggings::get,
                         new InputDriver(playerControl), interactionEntries.digTools()),
@@ -387,6 +388,16 @@ public final class WorldScope {
         Campground campground = Campground.of(new PermissionCheck(protection, creatures), memory);
         return new ClientCampPitSight(campground, pos -> ownHome.insideArchivedBuilding(pos)
                 || memory.recordsNear(pos, 2.5).stream().anyMatch(rec -> rec.kind() == MemoryKind.MACHINE));
+    }
+
+    /** 这个世界的实体看得见结论表：感知每刻驱动；启动侧经它把表递给没进世界就建好的逐刻核对。 */
+    EntityVisibilityTable entityVisibility() {
+        return entityVisibility;
+    }
+
+    /** 这个世界的方块看得见结论表：感知每刻驱动；启动侧经它把表递给没进世界就建好的扫描。 */
+    BlockVisibilityTable blockVisibility() {
+        return blockVisibility;
     }
 
     // 感知侧的跨刻读取接口在这里接齐：营地坑读取接口与填坑能力共用一份，感知入口把各路读取接口接成每刻一遍的扫描。

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.fight;
 
+import java.util.Objects;
 import java.util.Optional;
 
 import net.minecraft.world.level.Level;
@@ -8,7 +9,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.behavior.perception.SeenRegistry;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
@@ -16,14 +17,17 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 点名目标的生产实现：观察登记把编号换回游戏实体，逐刻按类型核对身份。
  *
  * <p>编号被重用给了别的东西（类型换了）就当目标没了，不跟着新实体打。
- * 死亡证据按游戏事实读：有生命值的生物生命归零才算死。
+ * 死亡证据按游戏事实读：有生命值的生物生命归零才算死。看不看得见读实体
+ * 看得见结论表，与观察同一条事实。
  */
 public final class LiveSeenTargets implements SeenTargets {
 
     private final SeenRegistry seen;
+    private final EntityVisibilityTable entitySight;
 
-    public LiveSeenTargets(SeenRegistry seen) {
+    public LiveSeenTargets(SeenRegistry seen, EntityVisibilityTable entitySight) {
         this.seen = seen;
+        this.entitySight = Objects.requireNonNull(entitySight, "entitySight");
     }
 
     @Override
@@ -57,7 +61,7 @@ public final class LiveSeenTargets implements SeenTargets {
         // 不能当成"不在了"；动画放完实体被移除后才查不到。
         double distance = context.player().player().distanceTo(entity);
         boolean dead = !entity.isAlive() || entity instanceof LivingEntity living && living.isDeadOrDying();
-        boolean visible = ObservationVisibility.entity(context.player().player(), entity);
+        boolean visible = entitySight.visible(entity);
         return new Observed(entity.getX(), entity.getY(), entity.getZ(), distance, dead, visible);
     }
 

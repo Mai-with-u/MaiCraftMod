@@ -17,7 +17,7 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.animal.Sheep;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
@@ -25,14 +25,17 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  * 猎物扫描的读取接口：把角色周围认得的活物按类型过一遍，留下成年的，逐只读出位置与羊毛状态。
  *
  * <p>已加载的都报：猎物会走动，墙后走着的羊也是候选，看不看得见留给出手前那一眼核对；
- * "看得见"用与观察、find 同一套遮挡判断，不另写第二份。幼崽不报：幼崽不掉东西，也不打幼崽。
+ * "看得见"读实体看得见结论表，与观察、find 同一条事实，不另写第二份遮挡判断。
+ * 幼崽不报：幼崽不掉东西，也不打幼崽。
  */
 public final class ClientCreatureScans implements ScansCreatures {
 
     private final Supplier<PlayerContext> context;
+    private final EntityVisibilityTable entitySight;
 
-    public ClientCreatureScans(Supplier<PlayerContext> context) {
+    public ClientCreatureScans(Supplier<PlayerContext> context, EntityVisibilityTable entitySight) {
         this.context = Objects.requireNonNull(context, "context");
+        this.entitySight = Objects.requireNonNull(entitySight, "entitySight");
     }
 
     @Override public List<CreatureSpot> creatures(List<String> typeIds, WorldPosition center, int radiusBlocks) {
@@ -54,7 +57,7 @@ public final class ClientCreatureScans implements ScansCreatures {
             found.add(new CreatureSpot(entity.getId(), entity.getUUID(), type,
                     WorldPosition.here((int) Math.floor(entity.getX()), (int) Math.floor(entity.getY()),
                             (int) Math.floor(entity.getZ())),
-                    current.player() != null && ObservationVisibility.entity(current.player(), entity),
+                    entitySight.visible(entity),
                     woolColor(entity), sheared(entity)));
         }
         Player player = current.player();

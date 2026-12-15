@@ -19,6 +19,8 @@ import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
 import org.maiwithu.maicraft.behavior.landing.FallRescues;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.LookBackNeed;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.PokesFelt;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
@@ -169,7 +171,8 @@ public final class OfflineCatalog {
                         NO_LIGHT,
                         new UnloadedWorld(), new KeepInventoryRule(), NonverbalExchange.NONE, GeneratedTerrain.NONE,
                         // 营地地面坑的扫描读取接口离线给"哪都没有营地"的空壳：填坑能力照常登记；离线没有客户端取帧口传 null。
-                        new ClientCampPitSight(Campground.NOWHERE, pos -> false), null),
+                        new ClientCampPitSight(Campground.NOWHERE, pos -> false), null,
+                        new EntityVisibilityTable(), new BlockVisibilityTable()),
                 new LiveCombatSenses(new CombatMemory(), itemId -> Optional.empty()),
                 new Hands(new Interactions(null), NO_HOLD, () -> null, new InputDriver(new PlayerControlBoundary()),
                         new LiveDigToolRule(ItemsToKeep.NOTHING, blockId -> true)),

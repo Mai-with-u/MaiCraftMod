@@ -25,14 +25,15 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.navigation.util.ClientSurfaceHeight;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.world.WorldEntities;
 
 /**
- * 探索现场的生产读取实现：逐列抽样问客户端世界的区块高度图与群系，视线闸走观察共用的
- * 遮挡判断，留意实体看一遍渲染范围，结构线索走方块扫描服务按证据组合评估。
+ * 探索现场的生产读取实现：逐列抽样问客户端世界的区块高度图与群系，视线闸读看得见结论表
+ * （与观察同一条事实），留意实体按表内结论看一遍渲染范围，结构线索走方块扫描服务按证据组合评估。
  *
  * <p>只读，不动身体、不改方块；未加载的列如实给未加载样本，不猜群系也不判露天。
  * 高度图与群系只有已加载的区块才有，恰好是"先走近加载再采样"的边界。
@@ -46,12 +47,17 @@ public final class ClientExplorationWorld implements ExplorationWorld {
 
     private final Supplier<PlayerContext> context;
     private final BlockScanService scans;
+    private final EntityVisibilityTable entitySight;
+    private final BlockVisibilityTable blockSight;
     /** 留意清单的结构证据方块按维度补登记进扫描索引：没登记的方块索引里查不到。 */
     private final ScanTargets registered;
 
-    public ClientExplorationWorld(Supplier<PlayerContext> context, BlockScanService scans) {
+    public ClientExplorationWorld(Supplier<PlayerContext> context, BlockScanService scans,
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight) {
         this.context = Objects.requireNonNull(context, "context");
         this.scans = Objects.requireNonNull(scans, "scans");
+        this.entitySight = Objects.requireNonNull(entitySight, "entitySight");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
         this.registered = new ScanTargets(scans);
     }
 
@@ -114,7 +120,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
     @Override
     public boolean sightClear(int x, int y, int z) {
         Player player = player();
-        return player != null && ObservationVisibility.point(player, new Vec3(x + 0.5, y + 0.5, z + 0.5));
+        return player != null && BlockVisibilityTable.evaluatePoint(player, new Vec3(x + 0.5, y + 0.5, z + 0.5));
     }
 
     @Override
@@ -162,7 +168,7 @@ public final class ClientExplorationWorld implements ExplorationWorld {
             if (entity == player || entity.isRemoved() || !wanted.contains(entity.getType())) {
                 continue;
             }
-            if (!ObservationVisibility.entity(player, entity)) {
+            if (!entitySight.visible(entity)) {
                 continue;
             }
             sightings.add(new Spotted(EntityType.getKey(entity.getType()).toString(),

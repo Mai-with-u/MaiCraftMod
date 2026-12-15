@@ -91,7 +91,9 @@ import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
@@ -119,6 +121,10 @@ public final class AcquisitionWiring {
             BlockScanService blockScans,
             FacilityKinds facilities,
             GeneratedTerrain generatedTerrain,
+            /** 实体看得见结论表：狩猎扫描与掉落物逐只读它，感知每刻驱动。 */
+            EntityVisibilityTable entitySight,
+            /** 方块看得见结论表：采掘扫描逐格读它，第一次问一格当刻现算。 */
+            BlockVisibilityTable blockSight,
             Timers timers,
             Interactions interactions,
             WalkTo walks,
@@ -155,6 +161,8 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(blockScans, "blockScans");
             Objects.requireNonNull(facilities, "facilities");
             Objects.requireNonNull(generatedTerrain, "generatedTerrain");
+            Objects.requireNonNull(entitySight, "entitySight");
+            Objects.requireNonNull(blockSight, "blockSight");
             Objects.requireNonNull(timers, "timers");
             Objects.requireNonNull(interactions, "interactions");
             Objects.requireNonNull(walks, "walks");
@@ -209,7 +217,8 @@ public final class AcquisitionWiring {
         DugPits dugPits = new DugPits();
         MenuRecipeRuns recipeRuns = new MenuRecipeRuns(deps.bringsClose(), deps.interactions(),
                 recipeReads, deps.memory(), deps.now(), leftCooking);
-        ClientYieldScans yieldScans = new ClientYieldScans(deps.blockScans(), deps.now(), deps.generatedTerrain());
+        ClientYieldScans yieldScans = new ClientYieldScans(deps.blockScans(), deps.now(), deps.generatedTerrain(),
+                deps.blockSight());
         ClientWorkstationPlacer placer = new ClientWorkstationPlacer(deps.interactions(), deps.toMainhand(),
                 deps.memory(), deps.now(), deps.collects(), deps.walks(), deps.protection());
         RecipeSource craftSource = recipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING, WorkstationRecipe.Kind.STONECUTTING),
@@ -235,7 +244,7 @@ public final class AcquisitionWiring {
         BackpackWithArmor carried = new BackpackWithArmor(deps.backpack(), PlayerViews.equipment(deps.now()));
         // 附近看得见的地面掉落物排在身上之后、容器之前：脚边就有现成掉落物时直接走过去捡，不先翻箱子或现做。
         GroundDropSource groundDropSource = new GroundDropSource(
-                GroundDropSource.clientScans(deps.now()), deps.itemTags(), deps.drops(), carried);
+                GroundDropSource.clientScans(deps.now(), deps.entitySight()), deps.itemTags(), deps.drops(), carried);
         // 自带的来源在前，联动模组登记的在后：装了才有，停用后由登记表那一层回答不支持。
         List<ItemSource> sources = new ArrayList<>(List.of(
                 groundDropSource, containerSource, craftSource, strippingSource, stationSource, smeltSource,
@@ -332,13 +341,13 @@ public final class AcquisitionWiring {
                 deps.innerNeeds());
         // 狩猎的出手与走位走战斗同一条攻击事实（游戏接口层的攻击交互），狩猎只管选目标与收掉落。
         LiveHunts hunts = new LiveHunts(new LiveHuntMoves(deps.walks()), deps.drops(),
-                new ClientCreatureSight(deps.now()), deps.creatures(), deps.backpack(), deps.offhand(),
-                deps.itemTags());
+                new ClientCreatureSight(deps.now(), deps.entitySight()), deps.creatures(), deps.backpack(),
+                deps.offhand(), deps.itemTags());
         return List.of(
                 new TradeSource(new ClientMerchantScans(deps.now()), deps.creatures(), deps.memory(),
                         deps.protection(), tradeTakes),
-                new HuntSource(new ClientCreatureScans(deps.now()), deps.creatures(), deps.permission(),
-                        deps.itemTags(), hunts));
+                new HuntSource(new ClientCreatureScans(deps.now(), deps.entitySight()), deps.creatures(),
+                        deps.permission(), deps.itemTags(), hunts));
     }
 
     /** 原地摆块、持物右键改造并当场挖回的通用现场接口，供斧头去皮与手工涂抹来源共用。 */

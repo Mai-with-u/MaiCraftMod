@@ -37,6 +37,8 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.Task;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 
 /** 探索能力：五种目标写法、参数互斥一次报全、认不出的 ID 不进游戏；能力本身不走路。 */
@@ -51,7 +53,8 @@ class ExploreAbilityTest {
             throw new AssertionError("探索能力不应自己开始走到");
         }, () -> null, new BlockScanService(),
                 new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "key"),
-                (kind, message) -> { }, List::of, () -> null);
+                (kind, message) -> { }, List::of, () -> null,
+                new EntityVisibilityTable(), new BlockVisibilityTable());
     }
 
     /** 推进一刻用的决定上下文：只有目标。 */

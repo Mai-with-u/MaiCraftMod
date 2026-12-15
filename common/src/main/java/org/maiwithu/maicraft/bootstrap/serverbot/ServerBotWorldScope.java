@@ -299,11 +299,11 @@ final class ServerBotWorldScope implements AutoCloseable {
         Supplier<BlockBreaking> diggings = () -> new NativeBlockBreaking(interactionSender, menuActions, digTools, othersNotice);
         ReadsFoodValues foods = PlayerViews.foods(now);
         ModRangedWeapons rangedWeapons = new ModRangedWeapons(compat::rangedWeapons, foods);
-        LiveCombatSenses combatSenses = new LiveCombatSenses(combatMemory, foods, rangedWeapons, () -> protection);
+        LiveCombatSenses combatSenses = new LiveCombatSenses(combatMemory, foods, rangedWeapons, () -> protection, () -> entityVisibility);
         this.navigation = new ServerBotNavigation(now, interactions, toMainhand, digTools, protection,
                 this::activeProtectedLandmarks, () -> kept, this::painfulBlocks, compat.obstacleSources());
         this.senses = new ServerBotSenses(now, scene, memory, kinds, protection, taskEvents,
-                combatMemory, sparPartner, instanceConfig.idleLooking());
+                combatMemory, sparPartner, instanceConfig.idleLooking(), () -> entityVisibility);
         this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
         ReadsLightLevels lightLevels = new ClientLightLevels(now);
         this.worldAbilities = registerAbilities(now, configDirectory, worldKey, kept, instanceConfig,
@@ -362,7 +362,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 navigation.placedBlocks(), navigation.sneaks(), navigation.obstacles(), travelProgress,
                 new UnreachableFromHere(this::activeGoalRun), protection, trusted, creatures, othersNotice,
                 rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner, keepInventory,
-                survivalWiring, compat, serverReads, senses.nonverbalExchange()), designStore);
+                survivalWiring, compat, serverReads, entityVisibility, blockVisibility, senses.nonverbalExchange()), designStore);
     }
 
     private ControlLoop buildControlLoop(Supplier<PlayerContext> now, Interactions interactions,

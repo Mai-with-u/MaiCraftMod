@@ -5,10 +5,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -31,7 +34,7 @@ import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.game.world.EndExitPortal;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
@@ -50,6 +53,19 @@ final class LiveDragonSight {
     private static final double NEAR_RANGE = 64.0;
     /** 铁栏笼至少这么多根铁栏才算（原版笼子一圈加顶几十根，零散装饰的栏杆不算）。 */
     private static final int CAGE_BARS = 8;
+
+    /** 实体看得见结论表：龙与末影人逐刻读表内结论；没接上（离线清单）时当刻现算。 */
+    private final Supplier<EntityVisibilityTable> entities;
+
+    LiveDragonSight(Supplier<EntityVisibilityTable> entities) {
+        this.entities = Objects.requireNonNull(entities, "entities");
+    }
+
+    // 看不看得见读实体看得见结论表（感知每刻驱动）；表没接上（离线清单）时当刻现算，结论与现算一致。
+    private boolean seenNow(Player self, Entity other) {
+        EntityVisibilityTable table = entities.get();
+        return table != null ? table.visible(other) : EntityVisibilityTable.evaluate(self, other);
+    }
 
     private int dragonId = -1;
     private Vec3 lastDragon;
@@ -123,7 +139,7 @@ final class LiveDragonSight {
                 dragon.getX(), dragon.getY(), dragon.getZ(), velocity.x, velocity.y, velocity.z,
                 dragon.head.getBoundingBox(), neck(dragon), activity, (int) (tick - phaseSince),
                 dragon.getHealth(), dragon.getMaxHealth(), healing == null || healing.isRemoved() ? -1 : healing.getId(),
-                ObservationVisibility.entity(self, dragon), self.distanceTo(dragon));
+                seenNow(self, dragon), self.distanceTo(dragon));
     }
 
     // 龙脖子的碰撞箱：原版不公开这个部件，按部件名从全部部件里找；找不到就拿龙头代替（只用来躲撞人区）。
@@ -233,12 +249,12 @@ final class LiveDragonSight {
     }
 
     // 末影人：眼睛在哪、惹没惹毛（发抖、在进攻）、我看不看得见它（统一走世界可见尺）。
-    private static List<DragonArena.Watcher> endermen(Level level, Player self) {
+    private List<DragonArena.Watcher> endermen(Level level, Player self) {
         List<DragonArena.Watcher> watchers = new ArrayList<>();
         for (EnderMan enderman : level.getEntitiesOfClass(EnderMan.class, self.getBoundingBox().inflate(NEAR_RANGE),
                 EnderMan::isAlive)) {
             watchers.add(new DragonArena.Watcher(enderman.getId(), enderman.getX(), enderman.getEyeY(), enderman.getZ(),
-                    enderman.isCreepy() || enderman.isAggressive(), ObservationVisibility.entity(self, enderman)));
+                    enderman.isCreepy() || enderman.isAggressive(), seenNow(self, enderman)));
         }
         return watchers;
     }

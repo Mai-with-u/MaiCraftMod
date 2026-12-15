@@ -412,7 +412,8 @@ public final class AbilityCatalog {
                 deps.character().context(), deps.character().backpack(), deps.character().offhand(),
                 deps.items().itemTags(), deps.items().itemRegistry(), deps.character().position(),
                 deps.items().furnaceFuels(), deps.world().memory(), deps.world().blockScans(),
-                deps.world().facilities(), deps.world().generatedTerrain(), deps.channels().timers(),
+                deps.world().facilities(), deps.world().generatedTerrain(),
+                deps.world().entitySight(), deps.world().blockSight(), deps.channels().timers(),
                 deps.hands().interactions(), deps.travel().walks(), deps.guards().protection(),
                 deps.guards().creatures(), deps.guards().othersNotice(), deps.guards().rareLootNotice(),
                 deps.itemsInUse(), deps.kept(), deps.survivalWiring(), deps.compat(),
@@ -461,7 +462,7 @@ public final class AbilityCatalog {
                         id -> deps.world().scene().seen().gameEntityOf(id),
                         deps.compat().flightStabilizers(shared.playerServices()),
                         deps.compat().structureWorksites(shared.playerServices())),
-                deps.compat().menuLayouts(), shared.drops())) {
+                deps.compat().menuLayouts(), shared.drops(), deps.world().blockSight())) {
             registry.register(module);
         }
     }
@@ -564,13 +565,13 @@ public final class AbilityCatalog {
                 ? () -> LookAround.whileWaiting(RandomGenerator.getDefault())
                 : () -> null;
         registry.register(FindModule.live(deps.character().context(), deps.world().blockScans(),
-                new ClientEntitySight(deps.character().context(), deps.guards().trusted(), new EntityVisibilityTable()),
+                new ClientEntitySight(deps.character().context(), deps.guards().trusted(), deps.world().entitySight()),
                 deps.guards().creatures(),
                 deps.world().memory(),
                 deps.world().scene(),
                 new ClientEnderEyes(deps.character().context(), deps.travel().walks(), shared.toMainhand(),
                         shared.drops()),
-                lookWhileScanning));
+                lookWhileScanning, deps.world().blockSight()));
     }
 
     /** 不和别的能力共用现场部件的那些能力：战斗、跟随、等待、计时、钓鱼、出行、聊天、记地点、按顺序做事、任务书。 */
@@ -630,7 +631,8 @@ public final class AbilityCatalog {
         // 钻洞挑洞口挑的是场景此刻报的那几处，与 observe 看到的一致。
         registry.register(ExploreAbility.live(deps.character().context(), deps.world().blockScans(),
                 deps.travel().walks(), deps.world().memory(), deps.channels().events(),
-                () -> deps.world().scene().caveOpenings(), lookOnce(deps)));
+                () -> deps.world().scene().caveOpenings(), lookOnce(deps),
+                deps.world().entitySight(), deps.world().blockSight()));
 
         registerNamedTargets(registry, deps, services);
 
@@ -654,7 +656,7 @@ public final class AbilityCatalog {
     /** 战斗：感观与生存需求共用一份，观察编号与动手都接在真实客户端上；切磋的对手读同步数据。 */
     private static FightModule fightModule(Deps deps, PermissionCheck permission) {
         return new FightModule(deps.senses(),
-                new LiveSeenTargets(deps.world().scene().seen()),
+                new LiveSeenTargets(deps.world().scene().seen(), deps.world().entitySight()),
                 new LiveFightMoves(deps.travel().walks(), deps.dropConfirmations(), deps.hands().useKeyProjection(),
                         new ModRangedWeapons(deps.compat()::rangedWeapons, deps.character().foods()),
                         // 拾荒和采集、打猎共用一套捡掉落物。

@@ -114,6 +114,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
@@ -190,6 +191,10 @@ final class ServerBotAbilities {
             SurvivalWiring survivalWiring,
             CompatRegistry compat,
             ServerReads serverReads,
+            /** 实体看得见结论表：感知每刻驱动，战斗与扫描读表内结论，这个世界一份。 */
+            EntityVisibilityTable entitySight,
+            /** 方块看得见结论表：感知每刻驱动，find 与采掘扫描读表内结论。 */
+            BlockVisibilityTable blockSight,
             NonverbalExchange nonverbalExchange) {
 
         Parts(
@@ -248,7 +253,8 @@ final class ServerBotAbilities {
                     instanceConfig, dropConfirmations, interactions, toMainhand, inputDriver, diggings, digTools,
                     walks, placedBlocks, sneaks, obstacles, travelProgress, unreachable, protection, trusted,
                     creatures, othersNotice, rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner,
-                    keepInventory, survivalWiring, compat, serverReads, NonverbalExchange.NONE);
+                    keepInventory, survivalWiring, compat, serverReads,
+                    new EntityVisibilityTable(), new BlockVisibilityTable(), NonverbalExchange.NONE);
         }
 
         Parts {
@@ -300,6 +306,8 @@ final class ServerBotAbilities {
             Objects.requireNonNull(survivalWiring, "survivalWiring");
             Objects.requireNonNull(compat, "compat");
             Objects.requireNonNull(serverReads, "serverReads");
+            Objects.requireNonNull(entitySight, "entitySight");
+            Objects.requireNonNull(blockSight, "blockSight");
             Objects.requireNonNull(nonverbalExchange, "nonverbalExchange");
         }
 
@@ -409,7 +417,8 @@ final class ServerBotAbilities {
         return new AcquisitionWiring.Deps(
                 parts.now(), shared.backpack(), shared.offhand(), shared.itemTags(), shared.itemRegistry(),
                 shared.position(), parts.furnaceFuels(), parts.memory(), parts.blockScans(), parts.facilities(),
-                parts.generatedTerrain(), parts.timers(), parts.interactions(), parts.walks(), parts.protection(),
+                parts.generatedTerrain(), parts.entitySight(), parts.blockSight(),
+                parts.timers(), parts.interactions(), parts.walks(), parts.protection(),
                 parts.creatures(), parts.othersNotice(), parts.rareLootNotice(), parts.itemsInUse(), parts.kept(),
                 parts.survivalWiring(), parts.compat(), shared.playerServices(), shared.bringsClose(),
                 parts.toMainhand(), shared.permission(), shared.innerNeeds(), shared.collects(), shared.digging(),
@@ -429,7 +438,8 @@ final class ServerBotAbilities {
                 parts.protection(), parts.creatures(), parts.othersNotice(), parts.rareLootNotice(),
                 parts.refusals(), parts.keepInventory(), parts.compat(), shared.playerServices(),
                 shared.bringsClose(), shared.permission(), shared.innerNeeds(), shared.digging(), shared.drops(),
-                shared.collects(), shared.chainMining(), shared.storing(), shared.space(), shared.networks());
+                shared.collects(), shared.chainMining(), shared.storing(), shared.space(), shared.networks(),
+                parts.blockSight());
     }
 
     private static void registerCoreAbilities(AbilityRegistry registry, Parts parts, Shared shared) {
@@ -467,10 +477,10 @@ final class ServerBotAbilities {
                 parts.compat().rideAlongs(shared.playerServices()), portals,
                 parts.combatSenses(), parts.rangedWeapons(), parts.kept(), parts.sneaks(), parts.taskEvents()));
         registry.register(ServerBotTravelWiring.exploreAbility(
-                parts.now(), parts.blockScans(), parts.walks(), parts.memory(), parts.taskEvents(), parts.scene()));
+                parts.now(), parts.blockScans(), parts.walks(), parts.memory(), parts.taskEvents(), parts.scene(),
+                parts.entitySight(), parts.blockSight()));
         registry.register(ServerBotTravelWiring.findModule(
-                parts.now(), parts.blockScans(),
-                new ClientEntitySight(parts.now(), parts.trusted(), new EntityVisibilityTable()),
+                parts.now(), parts.blockScans(), new ClientEntitySight(parts.now(), parts.trusted(), parts.entitySight()),
                 parts, parts.toMainhand(), shared.drops()));
         registry.register(ServerBotTravelWiring.sleepModule(
                 parts, shared.bringsClose(), shared.collects(), shared.innerNeeds()));

@@ -29,8 +29,8 @@ import org.maiwithu.maicraft.game.interaction.ToolSelect;
 import org.maiwithu.maicraft.game.player.EverydayFood;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
-import org.maiwithu.maicraft.game.world.ObservationVisibility;
 import org.maiwithu.maicraft.game.world.ScanQuietness;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -51,8 +51,8 @@ import org.maiwithu.maicraft.behavior.navigation.util.ClientSurfaceHeight;
  * 按挖的时候会拿的那件工具（不拿剪刀和精准采集，时运高的优先）读时运算。LLM 给了掉落线索时，线索点名的方块（含方块标签下的）也当作会掉想要的东西去找，
  * 是作物的熟了才收。扫描分刻推进，没扫完时返回已找到的部分，"没扫完"不冒充"没有"。
  *
- * <p>采掘候选不透视：只算从角色眼睛看得见的那几格（与观察、find 同一套遮挡判断），埋在石头里的不算，
- * 要先下矿洞、挖开或走近。索引只是帮忙快点找到，不是"世界里哪里有矿"的答案。
+ * <p>采掘候选不透视：只算从角色眼睛看得见的那几格（读方块看得见结论表，与观察、find 同一条事实），
+ * 埋在石头里的不算，要先下矿洞、挖开或走近。索引只是帮忙快点找到，不是"世界里哪里有矿"的答案。
  */
 public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
 
@@ -67,6 +67,8 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     private final Supplier<PlayerContext> context;
     /** 这个世界的世界生成铺的地形方块：只挖地图上自然长的，这些也算。 */
     private final GeneratedTerrain generated;
+    /** 方块看得见结论表：候选格的视线闸读它，第一次问一格当刻现算，感知每刻驱动它。 */
+    private final BlockVisibilityTable blockSight;
     /** 每次要找的方块都不一样（要煤找煤矿、要土豆找土豆地）：每次查询前按维度补登记。 */
     private final ScanTargets registered;
     /** 附近索引的视野账安静了没有：补账没停时空的结果只是"还没看清"，来源要回答"再问"。 */
@@ -74,10 +76,12 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
     /** 最近一次查索引有没有把附近扫完；没扫完时空结果不等于没有。 */
     private boolean lastScanComplete = true;
 
-    public ClientYieldScans(BlockScanService scans, Supplier<PlayerContext> context, GeneratedTerrain generated) {
+    public ClientYieldScans(BlockScanService scans, Supplier<PlayerContext> context, GeneratedTerrain generated,
+            BlockVisibilityTable blockSight) {
         this.scans = Objects.requireNonNull(scans, "scans");
         this.context = Objects.requireNonNull(context, "context");
         this.generated = Objects.requireNonNull(generated, "generated");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
         this.registered = new ScanTargets(scans);
     }
 
@@ -108,9 +112,9 @@ public final class ClientYieldScans implements ScansMinables, ScansMatureCrops {
         // 同一种方块挖的时候拿的是同一件工具：时运一次扫描里每种方块只读一次。
         Map<Block, Integer> fortunes = new HashMap<>();
         for (BlockPos hit : hits) {
-            // 埋在石头里、六面都被实心方块挡着的已在索引侧筛掉；露出来的再按观察同一套遮挡判断
-            // 从眼睛看一眼；看不见的不算候选，要先下矿洞、挖开或走近。
-            if (!ObservationVisibility.block(current.player(), hit)) {
+            // 埋在石头里、六面都被实心方块挡着的已在索引侧筛掉；露出来的再读方块看得见结论表
+            // 从眼睛核对一遍；看不见的不算候选，要先下矿洞、挖开或走近。
+            if (!blockSight.visible(current.player(), hit)) {
                 continue;
             }
             // 只挖地图上自然长出来的：天然地形、矿石、长在树上的原木。机器零件、机壳、房子、平台、刷石机的圆石
