@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
+import org.maiwithu.maicraft.behavior.perception.spi.ModVisibility;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
@@ -45,7 +46,7 @@ public final class MeteoriteCompassSight implements ModSight {
         this.compassMatcher = Objects.requireNonNull(compassMatcher, "compassMatcher");
     }
 
-    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, ModVisibility visibility, Consumer<ModThing> sink) {
         if (level == null || viewer == null || sink == null) return;
         Optional<JsonObject> summary = buildSummary(carriesCompass(viewer, compassMatcher),
                 viewer.position(), viewer.blockPosition());

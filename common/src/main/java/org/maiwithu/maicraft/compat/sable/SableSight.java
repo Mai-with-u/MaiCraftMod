@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
-import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.behavior.perception.spi.ModVisibility;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -32,12 +32,13 @@ final class SableSight implements ModSight {
         this.compat = Objects.requireNonNull(compat, "compat");
     }
 
-    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, ModVisibility visibility, Consumer<ModThing> sink) {
         if (!(level instanceof ClientLevel clientLevel)) return;
         LocalPlayer local = viewer instanceof LocalPlayer client ? client : null;
         for (SableStructures.Structure structure : compat.structures(clientLevel, viewer, region)) {
             // 物理结构未载着角色且整个世界包围盒都被墙挡住时，不再隔墙透视报进场景。
-            if (local != null && !structure.carriesPlayer() && !structureVisible(local, structure.worldBounds())) {
+            if (local != null && !structure.carriesPlayer()
+                    && !structureVisible(local, structure.worldBounds(), visibility)) {
                 continue;
             }
             StructureGeometry.Scan scan = compat.scan(clientLevel, structure);
@@ -74,15 +75,16 @@ final class SableSight implements ModSight {
     }
 
     // 物理结构世界可见判断：包围盒中心或任一内缩角点在 360° 视线内无遮挡即算看得见。
-    private static boolean structureVisible(LocalPlayer local, AABB bounds) {
+    // 查的是一个个点，点没有表，每点当刻现算。
+    private static boolean structureVisible(LocalPlayer local, AABB bounds, ModVisibility visibility) {
         if (bounds == null) return false;
-        if (BlockVisibilityTable.evaluatePoint(local, bounds.getCenter())) return true;
+        if (visibility.point(local, bounds.getCenter())) return true;
         AABB inset = bounds.deflate(Math.min(0.05, bounds.getXsize() / 4),
                 Math.min(0.05, bounds.getYsize() / 4), Math.min(0.05, bounds.getZsize() / 4));
         for (double x : new double[]{inset.minX, inset.maxX}) {
             for (double y : new double[]{inset.minY, inset.maxY}) {
                 for (double z : new double[]{inset.minZ, inset.maxZ}) {
-                    if (BlockVisibilityTable.evaluatePoint(local, new Vec3(x, y, z))) return true;
+                    if (visibility.point(local, new Vec3(x, y, z))) return true;
                 }
             }
         }

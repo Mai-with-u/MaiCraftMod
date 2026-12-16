@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
 import org.maiwithu.maicraft.behavior.perception.NearbyBlocksSight.BlockSighting;
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
+import org.maiwithu.maicraft.behavior.perception.spi.ModVisibility;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
 
@@ -47,6 +48,8 @@ public final class SceneRefresher {
     private final ClientCampPitSight campPitSight;
     private final ClientRareSightingWatch rareSightings;
     private final List<ModSight> modSights;
+    /** 模组的东西看不看得见的判断：启动侧从两张看得见结论表包好交来，问模组的东西时转发。 */
+    private final ModVisibility modVisibility;
     /** 这一刻在看的玩家现场：设施观察的读取接口跨刻复用一个，每刻在读设施前从这里换上现场。 */
     private PlayerContext observing;
     private long lastEntityNanos;
@@ -62,7 +65,8 @@ public final class SceneRefresher {
     public SceneRefresher(Scene scene, FacilityKinds kinds, SelfSight selfSight, EnvironmentSight environmentSight,
             EntitySight entitySight, NearbyBlocksSight facilitySight, SubtitleEar subtitleEar,
             Function<PlayerContext, OverheadGrid.View> gridViews, ClientCaveOpeningSight openingSight,
-            ClientCampPitSight campPitSight, ClientRareSightingWatch rareSightings, List<ModSight> modSights) {
+            ClientCampPitSight campPitSight, ClientRareSightingWatch rareSightings,
+            ModVisibility modVisibility, List<ModSight> modSights) {
         this.scene = Objects.requireNonNull(scene, "scene");
         this.kinds = Objects.requireNonNull(kinds, "kinds");
         this.selfSight = Objects.requireNonNull(selfSight, "selfSight");
@@ -74,6 +78,7 @@ public final class SceneRefresher {
         this.openingSight = Objects.requireNonNull(openingSight, "openingSight");
         this.campPitSight = Objects.requireNonNull(campPitSight, "campPitSight");
         this.rareSightings = Objects.requireNonNull(rareSightings, "rareSightings");
+        this.modVisibility = Objects.requireNonNull(modVisibility, "modVisibility");
         this.modSights = List.copyOf(modSights);
     }
 
@@ -137,10 +142,11 @@ public final class SceneRefresher {
         long modStart = System.nanoTime();
         lastCampPitNanos = modStart - campStart;
         // 模组的东西：电梯、车站、列车、物理结构，联动模组各自报角色附近看得到的。
+        // 实体与设施两路先跑，看得见结论表当刻已推进，模组问到的结论与观察列表同源。
         List<ModThing> things = new ArrayList<>();
         AABB around = new AABB(BlockPos.containing(self.x(), self.y(), self.z())).inflate(THINGS_RADIUS);
         for (ModSight sight : modSights) {
-            sight.sight(current.gameLevel(), player, around, things::add);
+            sight.sight(current.gameLevel(), player, around, modVisibility, things::add);
         }
         scene.updateModThings(gameTick, things);
         long expireStart = System.nanoTime();

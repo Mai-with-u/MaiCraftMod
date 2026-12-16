@@ -10,6 +10,7 @@ import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
+import org.maiwithu.maicraft.behavior.perception.spi.ModVisibility;
 
 /**
  * 联动模组交来的观察，登记表给它包的一层：模组停用后不再报（场景里就没有它的东西，和没装一样）；
@@ -25,7 +26,7 @@ final class CompatModSight implements ModSight {
         this.sight = Objects.requireNonNull(sight, "sight");
     }
 
-    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
-        DegradedAnswer.run(module, () -> sight.sight(level, viewer, region, sink));
+    @Override public void sight(Level level, Player viewer, AABB region, ModVisibility visibility, Consumer<ModThing> sink) {
+        DegradedAnswer.run(module, () -> sight.sight(level, viewer, region, visibility, sink));
     }
 }

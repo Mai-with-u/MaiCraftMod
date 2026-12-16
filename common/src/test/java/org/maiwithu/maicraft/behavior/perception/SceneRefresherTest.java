@@ -18,6 +18,8 @@ import org.maiwithu.maicraft.game.interaction.InteractionSender;
 import org.maiwithu.maicraft.game.menu.MenuActions;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
@@ -154,7 +156,8 @@ class SceneRefresherTest {
     private SceneRefresher refresherWithGridScript() {
         SceneRefresher refresher = new SceneRefresher(scene, new FacilityKinds(FakeBlockTags.vanilla()),
                 selfSight, environmentSight, entitySight, facilitySight, subtitleEar,
-                gridViews(), openingSight, campPitSight, rareSightings, List.of());
+                gridViews(), openingSight, campPitSight, rareSightings,
+                new TableVisibility(new EntityVisibilityTable(), new BlockVisibilityTable()), List.of());
         // 设施读取接口的当刻现场接在感知入口上，和启动侧接上读取接口的方式一样。
         facilitySight.observingSource = refresher::observingContext;
         return refresher;

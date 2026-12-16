@@ -18,9 +18,8 @@ import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.perception.spi.ModSight;
 import org.maiwithu.maicraft.behavior.perception.spi.ModThing;
+import org.maiwithu.maicraft.behavior.perception.spi.ModVisibility;
 import org.maiwithu.maicraft.game.EntityMentions;
-import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
-import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -37,19 +36,20 @@ final class MaidSight implements ModSight {
         this.compat = Objects.requireNonNull(compat, "compat");
     }
 
-    @Override public void sight(Level level, Player viewer, AABB region, Consumer<ModThing> sink) {
+    @Override public void sight(Level level, Player viewer, AABB region, ModVisibility visibility, Consumer<ModThing> sink) {
         if (level == null) return;
         String dimension = level.dimension().location().toString();
         for (GomokuState board : compat.gomokuBoards(level, region)) {
             BlockPos center = board.center();
-            // 棋盘与女仆感知双端统一过世界可见尺，隔墙不再透视报进场景。
-            if (viewer != null && !BlockVisibilityTable.evaluate(viewer, center)) continue;
+            // 棋盘与女仆感知双端统一过世界可见尺，隔墙不再透视报进场景；方块格读看得见结论表，当刻第一次问也现算。
+            if (viewer != null && !visibility.block(viewer, center)) continue;
             sink.accept(new ModThing("gomoku_board", ModThing.Identity.BLOCK, "",
                     new WorldPosition(center.getX(), center.getY(), center.getZ(), dimension), gomoku(board),
                     gomokuDetail(board)));
         }
+        // 女仆在观察列表里，实体看得见结论表当刻已按预算重算过：这里只读表内结论，与观察列表同源不重复射线。
         collectEntities(level.getEntities((Entity) null, region, found -> !found.isRemoved()),
-                dimension, entity -> viewer == null || EntityVisibilityTable.evaluate(viewer, entity), sink);
+                dimension, entity -> viewer == null || visibility.entity(entity), sink);
     }
 
     // 先筛选女仆与女仆墓碑再做视线遮挡检查：机器密集区存在大量强力胶、掉落物与附着实体，先查身份可避免无谓的视线射线开销。

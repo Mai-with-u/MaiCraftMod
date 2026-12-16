@@ -60,6 +60,7 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.OverheadGrid;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.SceneRefresher;
+import org.maiwithu.maicraft.behavior.perception.TableVisibility;
 import org.maiwithu.maicraft.behavior.perception.SceneSelf;
 import org.maiwithu.maicraft.behavior.perception.looking.IdleLooking;
 import org.maiwithu.maicraft.behavior.permission.ClientCreatureSituations;
@@ -418,7 +419,8 @@ final class ServerBotWorldScope implements AutoCloseable {
                 new ClientEntitySight(now, trusted, entityVisibility),
                 new ClientNearbyBlocksSight(blockScans, this::observingContext, kinds, () -> false, blockVisibility), List::of,
                 ctx -> OverheadGrid.render(ctx.gameLevel(), ctx.player().blockPosition(), OverheadGrid.DEFAULT_RADIUS),
-                openingSight, campPitSight, rareSightings, compat.modSights());
+                openingSight, campPitSight, rareSightings,
+                new TableVisibility(entityVisibility, blockVisibility), compat.modSights());
     }
 
     private ReservedItems buildReserved(DocumentStore store, String worldKey) {

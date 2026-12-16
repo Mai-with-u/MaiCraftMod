@@ -61,6 +61,7 @@ import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.OverheadGrid;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.perception.SceneRefresher;
+import org.maiwithu.maicraft.behavior.perception.TableVisibility;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.behavior.interaction.NativeBlockBreaking;
@@ -413,7 +414,8 @@ public final class WorldScope {
                 new ClientSubtitleEar(() -> subtitles),
                 tickCurrent -> OverheadGrid.render(tickCurrent.level(),
                         tickCurrent.localPlayer().blockPosition(), OverheadGrid.DEFAULT_RADIUS),
-                openingSight, campPitSight, rareSightings, compat.modSights());
+                openingSight, campPitSight, rareSightings,
+                new TableVisibility(entityVisibility, blockVisibility), compat.modSights());
         return creatures;
     }
 
