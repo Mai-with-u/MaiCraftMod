@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.world;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
@@ -27,14 +25,13 @@ public final class BlockVisibilityTable {
     /** 眼位挪动超过 0.2 格（平方 0.04）即整表清空：设施与告示牌要跟着新眼位重算。 */
     static final double EYE_MOVE_LIMIT_SQ = 0.04;
 
-    private final Map<BlockPos, CachedBlock> entries = new HashMap<>();
-    private Level lastLevel;
-    private long lastTick = Long.MIN_VALUE;
+    private final PerTickCache<BlockPos, Boolean> entries = new PerTickCache<>();
+    /** 本刻的刻号：到期复核刻按它算；与骨架里存的刻一致，beginTick 每刻一起更新。 */
+    private long tick;
     private double lastEyeX;
     private double lastEyeY;
     private double lastEyeZ;
     private boolean hasEye;
-    private long sweepSeq;
 
     /**
      * 开新一刻的清扫：换世界、刻号倒退或眼位明显挪动时整表清空，上一刻整刻没再问到的格子撤下。
@@ -43,17 +40,13 @@ public final class BlockVisibilityTable {
      * @param level 可为 null（离线测试）：null 时不做换世界判断
      */
     public void beginTick(Level level, long gameTick, Vec3 eye) {
-        boolean moved = !hasEye || eye == null
-                || squareDistance(lastEyeX, lastEyeY, lastEyeZ, eye.x, eye.y, eye.z) > EYE_MOVE_LIMIT_SQ;
-        if (lastLevel == level && gameTick == lastTick && !moved) return;
-        if (lastLevel != level || gameTick < lastTick || moved) {
+        // 眼位挪过 0.2 格时全部结论作废，先清表再走每刻清扫，新眼位的结论从这一刻重新算起。
+        if (!hasEye || eye == null
+                || squareDistance(lastEyeX, lastEyeY, lastEyeZ, eye.x, eye.y, eye.z) > EYE_MOVE_LIMIT_SQ) {
             entries.clear();
-            lastLevel = level;
         }
-        // 上一刻整刻没再问到的格子撤下：箱子拆了、牌子没了，结论不再留着占地方。
-        entries.values().removeIf(entry -> entry.sweepSeq < sweepSeq);
-        sweepSeq++;
-        lastTick = gameTick;
+        entries.beginTick(level, gameTick);
+        tick = gameTick;
         if (eye != null) {
             lastEyeX = eye.x;
             lastEyeY = eye.y;
@@ -73,16 +66,13 @@ public final class BlockVisibilityTable {
     /** 同上，求值判断由调用方给：感知的驱动传真实遮挡判断，测试传计数替身。 */
     boolean visible(BlockPos cell, Predicate<BlockPos> check) {
         if (cell == null) return false;
-        CachedBlock cached = entries.get(cell);
-        if (cached != null && lastTick < cached.nextRefreshTick) {
-            cached.sweepSeq = sweepSeq;
-            return cached.visible;
-        }
-        boolean result = check.test(cell);
-        long phase = Math.floorMod(cell.hashCode(), REFRESH_TICKS);
-        long nextTick = lastTick + REFRESH_TICKS - Math.floorMod(lastTick - phase, REFRESH_TICKS);
-        entries.put(cell.immutable(), new CachedBlock(result, nextTick, sweepSeq));
-        return result;
+        // 复核刻按格子散开在同一间隔的不同刻上，同一刻不挤一堆。
+        return entries.refreshed(cell.immutable(), tick,
+                () -> check.test(cell),
+                result -> {
+                    long phase = Math.floorMod(cell.hashCode(), REFRESH_TICKS);
+                    return tick + REFRESH_TICKS - Math.floorMod(tick - phase, REFRESH_TICKS);
+                });
     }
 
     /** 立即求值：当刻从角色眼睛现算这一格看不看得见，不读表也不写表。 */
@@ -109,7 +99,7 @@ public final class BlockVisibilityTable {
     }
 
     int cachedCount() {
-        return entries.size();
+        return entries.cachedCount();
     }
 
     private static double squareDistance(double x1, double y1, double z1, double x2, double y2, double z2) {
@@ -117,18 +107,5 @@ public final class BlockVisibilityTable {
         double dy = y1 - y2;
         double dz = z1 - z2;
         return dx * dx + dy * dy + dz * dz;
-    }
-
-    /** 一格方块的看得见结论：结论、下次复核的错峰刻与本刻的清扫标记。 */
-    private static final class CachedBlock {
-        final boolean visible;
-        final long nextRefreshTick;
-        long sweepSeq;
-
-        CachedBlock(boolean visible, long nextRefreshTick, long sweepSeq) {
-            this.visible = visible;
-            this.nextRefreshTick = nextRefreshTick;
-            this.sweepSeq = sweepSeq;
-        }
     }
 }

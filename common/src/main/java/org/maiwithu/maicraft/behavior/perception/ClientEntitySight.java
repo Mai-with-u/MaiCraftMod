@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.behavior.perception;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +49,7 @@ import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FieldOfView;
 import org.maiwithu.maicraft.game.world.Hostility;
+import org.maiwithu.maicraft.game.world.PerTickCache;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.LooksAt;
 import org.maiwithu.maicraft.game.world.OnlinePlayers;
@@ -67,7 +67,7 @@ import org.maiwithu.maicraft.game.world.WorldEntities;
  *
  * <p>本类是结论表的每刻驱动者：开清扫、把这一刻见到的实体登记进表、按预算重算排上的
  * 候选。类型注册名、UUID、名字、驯服者与特征表不在表的管辖内，它们按同一套远近档期
- * 在本类里错峰重建，不在每刻全量重造。
+ * 在每刻缓存骨架上错峰重建，不在每刻全量重造。
  */
 public final class ClientEntitySight implements EntitySight {
 
@@ -85,10 +85,8 @@ public final class ClientEntitySight implements EntitySight {
     private final TrustedPlayers trusted;
     /** 看得见结论表：与战斗、探索等表外读取共用一份，本类每刻推它前进。 */
     private final EntityVisibilityTable visibility;
-    private final Map<Integer, CachedTraits> traitsCache = new HashMap<>();
-    private Level traitsLevel;
-    private long traitsTick = Long.MIN_VALUE;
-    private long traitsSweep;
+    /** 观察静态面缓存：换世界或刻号倒退清空、没再见到撤下、到档期重建，走共用的每刻缓存骨架。 */
+    private final PerTickCache<Integer, CachedTraits> staticFaces = new PerTickCache<>();
 
     /**
      * 一只实体的观察静态面缓存：类型注册名、UUID、名字、驯服者与特征表。这些每刻全量重造的话，
@@ -101,9 +99,8 @@ public final class ClientEntitySight implements EntitySight {
         final String name;
         final TamedBy tamedBy;
         final Map<String, String> traits;
-        /** 下次重建这一面的刻，按远近档期错峰。 */
+        /** 下次重建这一面的刻，按远近档期错峰；每刻缓存骨架从值上读它判断到期。 */
         final long nextRebuildTick;
-        long sweepSeq;
 
         CachedTraits(String typeId, String uuid, String name, TamedBy tamedBy,
                 Map<String, String> traits, long nextRebuildTick) {
@@ -139,14 +136,9 @@ public final class ClientEntitySight implements EntitySight {
         Player player = current.player();
         Level level = current.gameLevel();
         long gameTick = level.getGameTime();
-        // 观察静态面缓存自己的换世界与刻号倒退清空（看得见结论的清空在结论表里）。
-        if (traitsLevel != level || gameTick < traitsTick) {
-            traitsCache.clear();
-            traitsLevel = level;
-        }
-        traitsTick = gameTick;
-        long currentSweep = ++traitsSweep;
         Vec3 eye = player.getEyePosition();
+        // 静态面缓存开本刻清扫（换世界与刻号倒退清空、没再见到的撤下）；看得见结论的清空在结论表里。
+        staticFaces.beginTick(level, gameTick);
         visibility.beginTick(level, gameTick, eye);
         Vec3 view = player.getViewVector(1.0f);
         List<Observation> found = new ArrayList<>();
@@ -163,12 +155,10 @@ public final class ClientEntitySight implements EntitySight {
             EntitySight.Health health = entity instanceof LivingEntity living
                     ? new EntitySight.Health(living.getHealth(), living.getMaxHealth())
                     : null;
-            CachedTraits staticFace = traitsCache.get(entity.getId());
-            if (staticFace == null || gameTick >= staticFace.nextRebuildTick) {
-                staticFace = buildStaticFace(entity, player, trusted, distSq, hostile, gameTick);
-                traitsCache.put(entity.getId(), staticFace);
-            }
-            staticFace.sweepSeq = currentSweep;
+            // 档期内沿用静态面缓存；到期的当刻重建，重建刻按远近档期错峰（到期刻记在值上）。
+            CachedTraits staticFace = staticFaces.refreshed(entity.getId(), gameTick,
+                    () -> buildStaticFace(entity, player, trusted, distSq, hostile, gameTick),
+                    face -> face.nextRebuildTick);
             found.add(new Observation(
                     entity.getId(),
                     staticFace.typeId,
@@ -186,7 +176,6 @@ public final class ClientEntitySight implements EntitySight {
                     inView));
         }
         visibility.refreshDue(player, eye);
-        traitsCache.values().removeIf(entry -> entry.sweepSeq != currentSweep);
         return found;
     }
 
