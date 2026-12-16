@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.server.compat;
 
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
@@ -33,18 +34,34 @@ public record AskedCell(ServerLevel level, BlockPos at) {
      * 客户端照原因如实说读不到。
      */
     public static AskedCell nearPlayer(ServerPlayer player, JsonObject body) {
-        BlockPos at = new BlockPos(intOf(body, "x"), intOf(body, "y"), intOf(body, "z"));
-        if (!(player.level() instanceof ServerLevel level) || !level.isLoaded(at)) {
+        if (!(player.level() instanceof ServerLevel level)) {
             throw ServerOperationException.notApplied("not_loaded", "那一格没加载");
         }
-        if (player.blockPosition().distSqr(at) > (double) MAX_DISTANCE * MAX_DISTANCE) {
-            throw ServerOperationException.notApplied("too_far", "那一格离角色太远，只答附近的网");
-        }
+        BlockPos at = requireNearby(player.blockPosition(), level::isLoaded, body,
+                "那一格没加载", "那一格离角色太远，只答附近的网");
         return new AskedCell(level, at);
     }
 
+    /**
+     * 「坐标齐不齐、同维已加载了没有、离角色多远」这一套判据，在线问格（{@link #nearPlayer}）
+     * 与离线校验共用这一份，改距离上限只动 {@link #MAX_DISTANCE} 一处：
+     * 先读坐标（缺了按 bad_request 拒绝），再核加载，最后核距离；
+     * 同一个格子既没加载又太远时先报没加载。拒绝文案由调用场景给，两路的措辞各有各的场景。
+     */
+    public static BlockPos requireNearby(BlockPos playerAt, Predicate<BlockPos> loaded, JsonObject request,
+            String notLoadedMessage, String tooFarMessage) {
+        BlockPos at = new BlockPos(intOf(request, "x"), intOf(request, "y"), intOf(request, "z"));
+        if (!loaded.test(at)) {
+            throw ServerOperationException.notApplied("not_loaded", notLoadedMessage);
+        }
+        if (playerAt.distSqr(at) > (double) MAX_DISTANCE * MAX_DISTANCE) {
+            throw ServerOperationException.notApplied("too_far", tooFarMessage);
+        }
+        return at;
+    }
+
     private static int intOf(JsonObject body, String key) {
-        if (!body.has(key) || !body.get(key).isJsonPrimitive()) {
+        if (body == null || !body.has(key) || !body.get(key).isJsonPrimitive()) {
             throw ServerOperationException.notApplied("bad_request", "请求缺坐标 " + key);
         }
         return body.get(key).getAsInt();

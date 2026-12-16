@@ -165,26 +165,13 @@ public final class DeviceReply {
     }
 
     /**
-     * 离线复用与 {@link AskedCell#nearPlayer} 相同的同维已加载 128 格约束：坐标齐不齐、
-     * 那一格加载了没有、离角色多远都按同一套规矩核，测试拿它覆盖边界。
+     * 离线校验一格能不能答：判据与拒绝文案都走 {@link AskedCell#requireNearby} 这一份，
+     * 自己只把「是否同维已加载」翻成加载判断给进去，测试不用起服务端也能覆盖边界。
      */
     public static BlockPos validateNearCell(BlockPos playerAt, boolean sameDimension, boolean loaded,
             JsonObject request) {
-        BlockPos at = new BlockPos(readInt(request, "x"), readInt(request, "y"), readInt(request, "z"));
-        if (!sameDimension || !loaded) {
-            throw ServerOperationException.notApplied("not_loaded", "那一格没加载或不在角色当前维度");
-        }
-        if (playerAt.distSqr(at) > (double) AskedCell.MAX_DISTANCE * AskedCell.MAX_DISTANCE) {
-            throw ServerOperationException.notApplied("too_far", "那一格离角色太远，只答附近的设备");
-        }
-        return at;
-    }
-
-    private static int readInt(JsonObject request, String key) {
-        if (request == null || !request.has(key) || !request.get(key).isJsonPrimitive()) {
-            throw ServerOperationException.notApplied("bad_request", "请求缺坐标 " + key);
-        }
-        return request.get(key).getAsInt();
+        return AskedCell.requireNearby(playerAt, at -> sameDimension && loaded, request,
+                "那一格没加载或不在角色当前维度", "那一格离角色太远，只答附近的设备");
     }
 
     // readings 里的值按它实际是什么写：布尔、数、字符串照写，列表与嵌套映射递归，别的不认识的翻成字符串如实带上。
