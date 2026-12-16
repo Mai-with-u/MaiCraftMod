@@ -101,11 +101,29 @@ public final class ServerBotRuntime implements AutoCloseable {
                                           @Nullable String worldId, Clock clock,
                                           @Nullable ServerOperationRegistry operations,
                                           Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
+        return assemble(server, loader, worldId, clock, operations, botCompatFactory, null);
+    }
+
+    /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现（不建世界作用域）。 */
+    public static ServerBotRuntime create(MinecraftServer server, Path configDirectory, @Nullable String worldId,
+                                          Clock clock, Function<ServerBotHost, ToolDispatcher> toolFactory) {
+        Objects.requireNonNull(configDirectory, "configDirectory");
+        Objects.requireNonNull(toolFactory, "toolFactory");
+        return assemble(server, fallbackLoader(configDirectory), worldId, clock, null, null, toolFactory);
+    }
+
+    /**
+     * 运行现场只从这里创建一次：名册、配置、世界键、文档库、事件日志与宿主六步逐序创建；
+     * 传入自定义工具工厂时是测试特例——不建世界作用域、按加载器环境过滤技能库。
+     */
+    private static ServerBotRuntime assemble(MinecraftServer server, LoaderEnvironment loader,
+                                             @Nullable String worldId, Clock clock,
+                                             @Nullable ServerOperationRegistry operations,
+                                             @Nullable Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory,
+                                             @Nullable Function<ServerBotHost, ToolDispatcher> customToolFactory) {
         Objects.requireNonNull(server, "server");
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(clock, "clock");
-        Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
-                botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
         Path configDirectory = loader.configDirectory();
         ServerBotRoster roster = ServerBotServices.attachIfAbsent(server, () -> new ServerBotRoster(server));
         ServerBotConfig config = readConfigSafely(configDirectory);
@@ -117,13 +135,23 @@ public final class ServerBotRuntime implements AutoCloseable {
         DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
-        ServerBotWorldScope scope = createWorldScopeSafely(
-                server, roster, host, loader, configDirectory, documents, journal, clock, operations, resolvedBotCompat);
-        ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
-        if (scope != null) {
-            relay.attach(scope.dispatcher());
+        ServerBotWorldScope scope;
+        Function<ServerBotHost, ToolDispatcher> toolFactory;
+        if (customToolFactory == null) {
+            Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
+                    botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
+            scope = createWorldScopeSafely(
+                    server, roster, host, loader, configDirectory, documents, journal, clock, operations,
+                    resolvedBotCompat);
+            ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
+            if (scope != null) {
+                relay.attach(scope.dispatcher());
+            }
+            toolFactory = ignored -> relay.dispatcher();
+        } else {
+            scope = null;
+            toolFactory = customToolFactory;
         }
-        Function<ServerBotHost, ToolDispatcher> toolFactory = ignored -> relay.dispatcher();
         // 挂载技能库资源：已创建的纯服务端作用域能反映实际已装模组，失败降级时按加载器环境过滤。
         McpResources resources = new SkillLibrary(
                 modId -> scope != null ? scope.compat().installedModIds().contains(modId) : loader.isModLoaded(modId));
@@ -131,31 +159,6 @@ public final class ServerBotRuntime implements AutoCloseable {
                 ? startHttpServiceSafely(config, host, clock, toolFactory, resources)
                 : null;
         return attachAndBuild(server, roster, host, scope, ownedDocuments, httpService, clock, toolFactory, resources);
-    }
-
-    /** 允许注入时钟与自定义工具分发器工厂的重载，供测试按需替换 MCP 工具实现。 */
-    public static ServerBotRuntime create(MinecraftServer server, Path configDirectory, @Nullable String worldId,
-                                          Clock clock, Function<ServerBotHost, ToolDispatcher> toolFactory) {
-        Objects.requireNonNull(server, "server");
-        Objects.requireNonNull(configDirectory, "configDirectory");
-        Objects.requireNonNull(clock, "clock");
-        Objects.requireNonNull(toolFactory, "toolFactory");
-
-        ServerBotRoster roster = ServerBotServices.attachIfAbsent(server, () -> new ServerBotRoster(server));
-        ServerBotConfig config = readConfigSafely(configDirectory);
-        Path worldRoot = server.getWorldPath(LevelResource.ROOT);
-        String worldKey = resolveWorldKey(worldRoot, worldId);
-        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，未挂接时自建常驻长连接并在停服时归属释放。
-        DocumentStore sharedDocuments = ServerStartup.authorityStateStore(server);
-        DocumentStore ownedDocuments = sharedDocuments == null ? openDocumentsSafely(worldRoot) : null;
-        DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
-        StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
-        ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
-        McpResources resources = new SkillLibrary(ignored -> false);
-        EmbeddedMcpService httpService = config.enabled()
-                ? startHttpServiceSafely(config, host, clock, toolFactory, resources)
-                : null;
-        return attachAndBuild(server, roster, host, null, ownedDocuments, httpService, clock, toolFactory, resources);
     }
 
     /** 组装运行现场并把 HTTP 搬移能力登记到宿主，让 /mai bot port 能触达切换而宿主不持有 HTTP 服务。 */
@@ -271,27 +274,52 @@ public final class ServerBotRuntime implements AutoCloseable {
      */
     public void shutdown(boolean detachSharedRoster) {
         if (!closed.compareAndSet(false, true)) return;
-        try {
-            host.onServerStopping();
-        } catch (RuntimeException failure) {
-            LOG.warn("停服收尾服务端角色会话时出错", failure);
+        runShutdownSteps(detachSharedRoster, new ShutdownSteps(
+                () -> {
+                    try {
+                        host.onServerStopping();
+                    } catch (RuntimeException failure) {
+                        LOG.warn("停服收尾服务端角色会话时出错", failure);
+                    }
+                },
+                this::closeWorldScopeSafely,
+                () -> {
+                    try {
+                        roster.shutdownAll();
+                        ServerBotServices.detach(server);
+                    } catch (RuntimeException failure) {
+                        LOG.warn("停服下线服务端角色时出错", failure);
+                    }
+                },
+                () -> {
+                    try {
+                        host.sleepConfiguredBotIfOnline("运行现场关闭");
+                    } catch (RuntimeException failure) {
+                        LOG.warn("停服下线服务端角色时出错", failure);
+                    }
+                },
+                host::detachHooks, this::closeHttpSafely, this::closeJournalSafely,
+                this::closeOwnedDocumentsSafely));
+    }
+
+    /** 停服收尾的固定顺序：会话收尾、关世界作用域、下线角色、摘宿主钩子、关 HTTP、关事件日志、关自建库长连接。 */
+    record ShutdownSteps(Runnable onServerStopping, Runnable closeWorldScope, Runnable rosterTeardown,
+                         Runnable localRelease, Runnable detachHooks, Runnable closeHttp,
+                         Runnable closeJournal, Runnable closeOwnedDocuments) {}
+
+    /** 按固定顺序走一遍停服收尾；detachSharedRoster 为真走全量下线，否则只休眠本现场配置的角色。 */
+    static void runShutdownSteps(boolean detachSharedRoster, ShutdownSteps steps) {
+        steps.onServerStopping().run();
+        steps.closeWorldScope().run();
+        if (detachSharedRoster) {
+            steps.rosterTeardown().run();
+        } else {
+            steps.localRelease().run();
         }
-        closeWorldScopeSafely();
-        try {
-            if (detachSharedRoster) {
-                roster.shutdownAll();
-                ServerBotServices.detach(server);
-            } else {
-                host.sleepConfiguredBotIfOnline("运行现场关闭");
-            }
-        } catch (RuntimeException failure) {
-            LOG.warn("停服下线服务端角色时出错", failure);
-        } finally {
-            host.detachHooks();
-            closeHttpSafely();
-            closeJournalSafely();
-            closeOwnedDocumentsSafely();
-        }
+        steps.detachHooks().run();
+        steps.closeHttp().run();
+        steps.closeJournal().run();
+        steps.closeOwnedDocuments().run();
     }
 
     @Override

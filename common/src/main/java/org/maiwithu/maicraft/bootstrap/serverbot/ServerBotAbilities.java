@@ -197,66 +197,6 @@ final class ServerBotAbilities {
             BlockVisibilityTable blockSight,
             NonverbalExchange nonverbalExchange) {
 
-        Parts(
-                Supplier<PlayerContext> now,
-                Scene scene,
-                WorldMemory memory,
-                DocumentStore worldDocuments,
-                String worldKey,
-                Path configDirectory,
-                Path designsFile,
-                BuildingArchives buildingArchives,
-                FacilityKinds facilities,
-                ClientCampPitSight campPitSight,
-                BlockScanService blockScans,
-                GeneratedTerrain generatedTerrain,
-                FurnaceFuels furnaceFuels,
-                ReadsLightLevels lightLevels,
-                LightingWorld lightingWorld,
-                FollowLighting followLighting,
-                ReservedItems reserved,
-                ItemsInUse itemsInUse,
-                ItemsToKeep kept,
-                SendsChatMessage chatSender,
-                ReadsChatEcho chatEcho,
-                Timers timers,
-                TaskEventSink taskEvents,
-                InstanceConfig instanceConfig,
-                DropConfirmations dropConfirmations,
-                Interactions interactions,
-                ClientMovesToMainhand toMainhand,
-                InputDriver inputDriver,
-                Supplier<BlockBreaking> diggings,
-                LiveDigToolRule digTools,
-                WalkTo walks,
-                ReadsPlacedBlocks placedBlocks,
-                HoldsSneak sneaks,
-                NavigationObstacles obstacles,
-                TravelProgressListener travelProgress,
-                UnreachableFromHere unreachable,
-                Protection protection,
-                TrustedPlayers trusted,
-                ClientCreatureSituations creatures,
-                OthersThingsNotice othersNotice,
-                RareLootNotice rareLootNotice,
-                ClientGameRefusals refusals,
-                CombatSenses combatSenses,
-                ModRangedWeapons rangedWeapons,
-                SparPartner sparPartner,
-                KeepInventoryRule keepInventory,
-                SurvivalWiring survivalWiring,
-                CompatRegistry compat,
-                ServerReads serverReads) {
-            this(now, scene, memory, worldDocuments, worldKey, configDirectory, designsFile, buildingArchives,
-                    facilities, campPitSight, blockScans, generatedTerrain, furnaceFuels, lightLevels, lightingWorld,
-                    followLighting, reserved, itemsInUse, kept, chatSender, chatEcho, timers, taskEvents,
-                    instanceConfig, dropConfirmations, interactions, toMainhand, inputDriver, diggings, digTools,
-                    walks, placedBlocks, sneaks, obstacles, travelProgress, unreachable, protection, trusted,
-                    creatures, othersNotice, rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner,
-                    keepInventory, survivalWiring, compat, serverReads,
-                    new EntityVisibilityTable(), new BlockVisibilityTable(), NonverbalExchange.NONE);
-        }
-
         Parts {
             Objects.requireNonNull(now, "now");
             Objects.requireNonNull(scene, "scene");
@@ -338,12 +278,7 @@ final class ServerBotAbilities {
             List<CarriedBackpack> carriedBackpacks,
             InventorySpace space) {}
 
-    /** 在服务端能力注册表中登记全部原版与联动能力，并返回观察视图共用的模组能力实例。 */
-    static ModFeatures.WorldAbilities registerAll(AbilityRegistry registry, Parts parts) {
-        return registerAll(registry, parts, null);
-    }
-
-    /** 在服务端能力注册表中登记全部原版与联动能力，并复用可选的权威设计库长连接。 */
+    /** 在服务端能力注册表中登记全部原版与联动能力，并复用可选的权威设计库长连接（测试传 null 即可）。 */
     static ModFeatures.WorldAbilities registerAll(
             AbilityRegistry registry, Parts parts, @Nullable DocumentStore designDocuments) {
         Objects.requireNonNull(registry, "registry");

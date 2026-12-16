@@ -416,21 +416,7 @@ final class ServerBotWorkWiring {
                 deps.memory(), feet, deps.compat().flightStabilizers(deps.playerServices())));
     }
 
-    /** 组装纯服务端五工具 MCP 分发器：对齐观察视图（随身背包、网络快照、菜单布局、交易报价与建筑档案）与查资料。 */
-    static ToolDispatcher buildDispatcher(
-            Supplier<PlayerContext> now, AbilityRegistry abilities, CompatRegistry compat,
-            Scene scene, WorldMemory memory, BuildingArchives buildingArchives, FacilityKinds kinds,
-            Protection protection, ReservedItems reserved, ModFeatures.WorldAbilities worldAbilities,
-            GoalRunTable goals, GameThread gameThread, TaskEventLog taskEvents, ChatEventLog chatEvents,
-            @Nullable StoredEventJournal selfJournal, @Nullable StoredEventJournal chatJournal,
-            SaveIdentity saveIdentity, String serverVersion,
-            Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath) {
-        return buildDispatcher(now, abilities, compat, scene, memory, buildingArchives, kinds, protection, reserved,
-                worldAbilities, goals, gameThread, taskEvents, chatEvents, selfJournal, chatJournal, saveIdentity,
-                serverVersion, selfIdentity, afterDeath, LooksAfterReading.NONE, LooksForPicture.NONE);
-    }
-
-    /** 组装纯服务端五工具 MCP 分发器（可传入闲时转头看接口，让查资料、看与执行结果能自然带动视线）。 */
+    /** 组装纯服务端五工具 MCP 分发器：对齐观察视图（随身背包、网络快照、菜单布局、交易报价与建筑档案）与查资料；闲时转头看接口传 null 即自然不动视线。 */
     static ToolDispatcher buildDispatcher(
             Supplier<PlayerContext> now, AbilityRegistry abilities, CompatRegistry compat,
             Scene scene, WorldMemory memory, BuildingArchives buildingArchives, FacilityKinds kinds,

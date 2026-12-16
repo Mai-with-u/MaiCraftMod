@@ -76,7 +76,10 @@ import org.maiwithu.maicraft.game.interaction.ServerBotInteractionSender;
 import org.maiwithu.maicraft.game.menu.ServerBotMenuActions;
 import org.maiwithu.maicraft.game.player.InputDriver;
 import org.maiwithu.maicraft.game.player.PlayerInput;
+import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientLightLevels;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
@@ -185,7 +188,7 @@ class ServerBotAbilitiesTest {
         // 未安装联动模组时，33 项原版能力全部就绪，5 项联动能力记入缺模组清单。
         AbilityRegistry vanillaOnly = AbilityRegistry.forServer(new TaskFactories(), mod -> false);
         try (TestFixture fixture = buildTestFixture(tempDir, documents, survivalWiring)) {
-            ModFeatures.WorldAbilities worldAbilities = ServerBotAbilities.registerAll(vanillaOnly, fixture.parts());
+            ModFeatures.WorldAbilities worldAbilities = ServerBotAbilities.registerAll(vanillaOnly, fixture.parts(), null);
             assertNotNull(worldAbilities);
             assertTrue(survivalWiring.food().isPresent(), "登记 obtain 后必须自动接通饥饿寻粮引擎");
 
@@ -203,7 +206,7 @@ class ServerBotAbilitiesTest {
         DocumentStore modDocs = new DocumentStore(tempDir.resolve("mods-" + DocumentStore.FILE_NAME));
         AbilityRegistry allMods = AbilityRegistry.forServer(new TaskFactories(), mod -> true);
         try (TestFixture fixture = buildTestFixture(tempDir, modDocs, new SurvivalWiring())) {
-            ServerBotAbilities.registerAll(allMods, fixture.parts());
+            ServerBotAbilities.registerAll(allMods, fixture.parts(), null);
             allMods.register(clientOnlyStubAbility());
 
             Set<String> expectedAll = new HashSet<>(VANILLA_ABILITIES);
@@ -454,12 +457,13 @@ class ServerBotAbilitiesTest {
                 new DropConfirmations(), interactions, toMainhand, new InputDriver(Optional::empty, botInput),
                 () -> new NativeBlockBreaking(interactionSender, menuActions, digTools),
                 digTools, navigation.walks(), navigation.placedBlocks(), navigation.sneaks(),
-                navigation.obstacles(), ServerBotTravelWiring.latestTravelProgress(), UnreachableFromHere.none(),
+                navigation.obstacles(), ServerBotTravelWiring.ignoringTravelProgress(), UnreachableFromHere.none(),
                 protection, trusted, creatures, OthersThingsNotice.NONE, RareLootNotice.NONE,
                 new ClientGameRefusals(() -> null, List::of, () -> 0L, chatEvents),
                 combatSenses, ModRangedWeapons.none(), new SparPartner(),
                 KeepInventoryRule.forServer(() -> false), survivalWiring, CompatRegistry.empty(),
-                ServerBotAbilities.directServerReads(() -> null, null, () -> 0L));
+                ServerBotAbilities.directServerReads(() -> null, null, () -> 0L),
+                new EntityVisibilityTable(), new BlockVisibilityTable(), NonverbalExchange.NONE);
         return new TestFixture(parts, navigation);
     }
 

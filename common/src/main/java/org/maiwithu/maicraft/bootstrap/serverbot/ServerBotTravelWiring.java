@@ -58,7 +58,6 @@ import org.maiwithu.maicraft.behavior.travel.planning.ClientTravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.DestinationResolver;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
-import org.maiwithu.maicraft.behavior.travel.settle.TravelProgress;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -224,16 +223,8 @@ final class ServerBotTravelWiring {
                 new LiveSparView(parts.scene().seen()), parts.sparPartner());
     }
 
-    /** 保留最近一刻出行进展的收件口。 */
-    static TravelProgressListener latestTravelProgress() {
-        return new TravelProgressListener() {
-            @SuppressWarnings("unused")
-            private TravelProgress latest;
-
-            @Override
-            public void onTravelProgress(TravelProgress progress) {
-                this.latest = progress;
-            }
-        };
+    /** 服务端侧暂不消费出行进展：给一个空收件口，出行任务照常上报，这里收下即丢。 */
+    static TravelProgressListener ignoringTravelProgress() {
+        return progress -> { };
     }
 }

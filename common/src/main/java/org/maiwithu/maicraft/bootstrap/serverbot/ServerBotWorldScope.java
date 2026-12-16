@@ -16,7 +16,6 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -147,15 +146,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 纯服务端模式的世界作用域：在服务端侧承载感知场景、世界记忆、预留、计时器、真实纯服务端寻路、
+ * 纯服务端模式的世界作用域：启动时创建并登记感知场景、世界记忆、预留、计时器、真实纯服务端寻路、
  * 安全生存需求控制循环（含随行补光与自动寻粮）、全套原版与联动可执行能力、五工具 MCP 分发器
  * 与持久化事件日志增量镜像，全链路零客户端类与零 Baritone 依赖。
+ *
+ * <p>本类只负责启动时的创建与登记；每刻推进在 {@link ServerBotWorldTickEnd}，
+ * 会话进出在 {@link ServerBotWorldSession}，落盘、刷入与释放顺序在 {@link ServerBotWorldStoreSequence}。
  */
 final class ServerBotWorldScope implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(ServerBotWorldScope.class);
     private static final String CHAT_EVENT_TOPIC = "chat";
-
-    private record ServerTickContext(long gameTick, PlayerContext player) implements TickContext {}
 
     private final MinecraftServer server;
     private final ServerBotRoster roster;
@@ -216,6 +216,12 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final GameThread gameThread;
     private final ToolDispatcher dispatcher;
     private final ServerBotJournalSync journalSync;
+    /** 世界状态库的刷入、落盘与释放顺序：四个触发点（交接、重进、关闭、停服经关闭）都调它。 */
+    private final ServerBotWorldStoreSequence storeSequence;
+    /** 会话进出：上线复位、交接与休眠离场、当刻角色上下文的建立与失效。 */
+    private final ServerBotWorldSession session;
+    /** 每刻推进：在线时按分段刷新与推进任务循环，离线时排空请求并做离场或镜像同步。 */
+    private final ServerBotWorldTickEnd tickEndSteps;
     /** 角色身上事件的持久化日志：events(topic=self) 续读走它；打开失败降级时为 null。 */
     private final @Nullable StoredEventJournal selfJournal;
     /** 聊天事件的持久化日志：与任务事件分主题落盘，events(topic=chat) 续读也走它；打开失败降级时为 null。 */
@@ -225,23 +231,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     /** 服务端每刻各子系统故障隔离与慢刻分段诊断观察器。 */
     private final ServerBotTickWatch tickWatch = new ServerBotTickWatch();
 
-    private volatile @Nullable ServerBotPlayer currentBot;
-    private volatile @Nullable ServerBotPlayerContext activeContext;
-    private Object sessionToken = new Object();
-    private StandingFacing standingFacing = new StandingFacing();
-    private @Nullable Item lastMainHandItem;
-    private long mainHandHeldSince;
-    private long lastInteractionTick = Long.MIN_VALUE;
-    private long respawns;
-    private long snapshotClockBoostMillis;
-    private boolean enteredWorld;
     private boolean closed;
-
-    ServerBotWorldScope(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-                        LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
-                        @Nullable StoredEventJournal selfJournal, Clock clock) {
-        this(server, roster, host, loader, configDirectory, documents, selfJournal, clock, null, ignored -> List.of());
-    }
 
     ServerBotWorldScope(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
                         LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
@@ -317,13 +307,52 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.selfJournal = selfJournal;
         this.chatJournal = ServerBotRuntime.openJournalSafely(store, worldKey, CHAT_EVENT_TOPIC, clock);
         this.journalSync = new ServerBotJournalSync(taskEvents, chatEvents, selfJournal, chatJournal);
-        this.dispatcher = ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
-                kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
-                selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity, this::afterDeath,
-                senses.idleLooking(), senses.idleLooking());
-        this.sleepHook = (uuid, bot, mode, reason) -> onBotDetaching(uuid, reason);
-        this.handoverHook = (uuid, bot) -> onBotDetaching(uuid, "真人客户端登录接管");
+        this.storeSequence = buildStoreSequence();
+        this.session = buildSession();
+        this.tickEndSteps = buildTickEnd();
+        this.dispatcher = buildDispatcher(now);
+        this.sleepHook = (uuid, bot, mode, reason) -> session.onBotDetaching(uuid, reason);
+        this.handoverHook = (uuid, bot) -> session.onBotDetaching(uuid, "真人客户端登录接管");
         attachHostAndRosterHooks();
+    }
+
+    // 五工具分发器接齐观察视图与查资料；闲时转头看接口直接用感知的同一个，读资料与看结果都能自然带动视线。
+    private ToolDispatcher buildDispatcher(Supplier<PlayerContext> now) {
+        return ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
+                kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
+                selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity,
+                this::afterDeath, senses.idleLooking(), senses.idleLooking());
+    }
+
+    // 落盘、刷入与释放的顺序只在这里登记一次；新增可落盘的存储时给序列类的方法按位置加一步。
+    private ServerBotWorldStoreSequence buildStoreSequence() {
+        return new ServerBotWorldStoreSequence(
+                new MemoryLifecycle(memory), new GoalRunLifecycle(goalRunStore), reserved::reload,
+                () -> this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store), regions::refresh,
+                ownHome::refresh, structureProtection::refresh, this::reconcileAuthoritySafely,
+                journalSync::syncNow, taskEvents::wakeReaders, chatEvents::wakeReaders,
+                selfJournal == null ? null : new StoredEventJournalLifecycle(selfJournal),
+                chatJournal == null ? null : new StoredEventJournalLifecycle(chatJournal),
+                navigation::close, blockScans::dropAll,
+                ownsDesignStore ? designStore::close : () -> { },
+                ownsStore ? store::close : () -> { });
+    }
+
+    // 会话进出的每一步用方法引用交给会话类；落盘顺序在序列类登记，不在会话类重复。
+    private ServerBotWorldSession buildSession() {
+        return new ServerBotWorldSession(host::configuredUuid, input, interactionSender, menuActions,
+                othersNotice::flushNow, goals::leaveWorld, () -> goals.enterWorld(memory, publishingGoalRuns),
+                storeSequence::reloadFromAuthority, storeSequence::flushForHandover, storeSequence::syncJournals,
+                combatMemory::clear, sparPartner::end, senses::forget, timers::clear, input::releaseAll,
+                interactionSender::revokeForBoundary, menuActions::revokeForBoundary);
+    }
+
+    // 每刻推进要读的现场全部来自已创建好的实例，只登记推进顺序，不登记落盘顺序。
+    private ServerBotWorldTickEnd buildTickEnd() {
+        return new ServerBotWorldTickEnd(server, this::isClosed, this::onlineBot, this::notOnlineException,
+                session, storeSequence, chat, tickWork, tickWatch, blockScans, ownHome, structureProtection,
+                regions, sceneRefresh, goals, survivalWiring, senses, controlLoop, othersNotice, timers,
+                taskEvents, publishingGoalRuns, interactionSender, menuActions);
     }
 
     private static CompatRegistry loadBotCompat(
@@ -351,7 +380,7 @@ final class ServerBotWorldScope implements AutoCloseable {
             LightingWorld lightingWorld, Interactions interactions, ClientMovesToMainhand toMainhand,
             Supplier<BlockBreaking> diggings, LiveDigToolRule digTools, ClientCreatureSituations creatures,
             LiveCombatSenses combatSenses, ModRangedWeapons rangedWeapons) {
-        TravelProgressListener travelProgress = ServerBotTravelWiring.latestTravelProgress();
+        TravelProgressListener travelProgress = ServerBotTravelWiring.ignoringTravelProgress();
         GeneratedTerrain generatedTerrain = GeneratedTerrain.reported(ServerLinkServices.generatedTerrain(server));
         InputDriver inputDriver = new InputDriver(this::optionalContext, input);
         return ServerBotAbilities.registerAll(abilities, new ServerBotAbilities.Parts(
@@ -444,51 +473,7 @@ final class ServerBotWorldScope implements AutoCloseable {
 
     /** 每服务端刻结束调用：维护当刻角色上下文、刷新感知、排空 MCP 主线程请求、推进任务与镜像事件日志。 */
     void tickEnd(MinecraftServer currentServer) {
-        if (closed || currentServer != server) return;
-        ServerBotPlayer bot = onlineBot();
-        if (bot == null) {
-            advanceOfflineTick();
-            return;
-        }
-        long tick = currentServer.getTickCount();
-        chat.tick(tick);
-        ensureBotSessionReady(bot, tick);
-        ServerBotPlayerContext ctx = createTickContext(bot, tick);
-        activeContext = ctx;
-        TickContext tickContext = new ServerTickContext(tick, ctx);
-        try {
-            tickWatch.runTick(
-                    () -> {
-                        interactionSender.advance(ctx);
-                        menuActions.advance(ctx);
-                    },
-                    () -> blockScans.tick(bot.serverLevel()),
-                    () -> {
-                        long nowMillis = System.currentTimeMillis() + snapshotClockBoostMillis;
-                        ownHome.refresh(nowMillis);
-                        structureProtection.refresh(nowMillis);
-                        regions.refresh();
-                    },
-                    () -> sceneRefresh.refresh(ctx, tick, goals.mainGoal().isPresent()),
-                    sceneRefresh::lastRefreshBreakdown,
-                    // 先排空挂起的 MCP 请求，使 execute/observe/goal 在本刻立即生效并进入控制循环推进。
-                    () -> tickWork.drain(tickContext),
-                    () -> {
-                        goals.tickAside(tickContext);
-                        survivalWiring.tick(tick, taskEvents);
-                        senses.tick(tickContext, controlLoop, goals);
-                        senses.pointAtFinished(controlLoop.tick(tickContext));
-                        othersNotice.flushDue(tick);
-                        timers.tick(ctx);
-                        publishingGoalRuns.tick();
-                    },
-                    journalSync::syncNow);
-        } finally {
-            ctx.expire();
-            if (activeContext == ctx) {
-                activeContext = null;
-            }
-        }
+        tickEndSteps.tickEnd(currentServer);
     }
 
     @Override
@@ -500,107 +485,13 @@ final class ServerBotWorldScope implements AutoCloseable {
         host.setFeedbackListener(null);
         host.setHostEventListener(null);
         host.setActiveGoalSummarySupplier(null);
-        detachSession("服务端运行现场关闭");
-        // 关闭世界记忆、目标运行、聊天事件日志与寻路算路池，最后释放本作用域自建的文档库长连接。
-        memory.close();
-        goalRunStore.close();
-        if (chatJournal != null) {
-            chatJournal.close();
-        }
-        navigation.close();
-        blockScans.dropAll();
-        if (ownsDesignStore) designStore.close();
-        if (ownsStore) store.close();
+        session.detach("服务端运行现场关闭");
+        storeSequence.closeAll();
     }
 
-    private void advanceOfflineTick() {
-        expireActiveContext();
-        tickWork.drain(null, this::notOnlineException);
-        if (enteredWorld) {
-            detachSession("服务端角色已离线");
-        } else {
-            journalSync.syncNow();
-        }
-    }
-
-    private void ensureBotSessionReady(ServerBotPlayer bot, long tick) {
-        if (bot != currentBot) {
-            currentBot = bot;
-            sessionToken = new Object();
-            standingFacing = new StandingFacing();
-            lastMainHandItem = null;
-            mainHandHeldSince = tick;
-            lastInteractionTick = Long.MIN_VALUE;
-            combatMemory.clear();
-            sparPartner.end();
-            senses.forget();
-            interactionSender.revokeForBoundary("服务端角色重新上线");
-            menuActions.revokeForBoundary("服务端角色重新上线");
-            if (!enteredWorld) {
-                // 服务端角色唤醒上线前先重载权威库到内存缓存，使真人在线期间写入的新地标、档案、预留与吃亏方块立刻生效。
-                reloadSharedWorldState();
-                goals.enterWorld(memory, publishingGoalRuns);
-                enteredWorld = true;
-            }
-        }
-        Item held = bot.getMainHandItem().isEmpty() ? null : bot.getMainHandItem().getItem();
-        if (held != lastMainHandItem) {
-            lastMainHandItem = held;
-            mainHandHeldSince = tick;
-        }
-    }
-
-    /** 重载权威库中的世界记忆、目标运行、预留、吃亏方块与保护快照，保证双端交接零失忆。 */
-    void reloadSharedWorldState() {
-        memory.reload();
-        goalRunStore.reload();
-        reserved.reload();
-        painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
-        regions.refresh();
-        snapshotClockBoostMillis += OwnHomeSnapshot.REFRESH_MILLIS;
-        long boostedNow = System.currentTimeMillis() + snapshotClockBoostMillis;
-        ownHome.refresh(boostedNow);
-        structureProtection.refresh(boostedNow);
-    }
-
-    private ServerBotPlayerContext createTickContext(ServerBotPlayer bot, long tick) {
-        return new ServerBotPlayerContext(bot, bot.serverLevel(), sessionToken, input, interactionSender,
-                menuActions, standingFacing, mainHandHeldSince, tick, lastInteractionTick, respawns,
-                claimedTick -> lastInteractionTick = claimedTick);
-    }
-
-    private void onBotDetaching(UUID uuid, String reason) {
-        Optional<UUID> configured = host.configuredUuid();
-        if (configured.isEmpty() || !configured.get().equals(uuid)) return;
-        detachSession(reason);
-    }
-
-    private void detachSession(String reason) {
-        othersNotice.flushNow();
-        if (enteredWorld) {
-            goals.leaveWorld();
-            enteredWorld = false;
-        }
-        combatMemory.clear();
-        sparPartner.end();
-        senses.forget();
-        timers.clear();
-        input.releaseAll();
-        interactionSender.revokeForBoundary(reason);
-        menuActions.revokeForBoundary(reason);
-        expireActiveContext();
-        currentBot = null;
-        // 交接或休眠时先将世界记忆、目标运行与事件日志同步落盘并核对权威版本号，确保真人客户端立刻拉到最新状态；新增可落盘的存储在这里按序加一行：先刷库与镜像，再核对权威，最后叫醒读者。
-        memory.flush();
-        goalRunStore.flush();
-        reconcileAuthoritySafely();
-        journalSync.syncNow();
-        if (selfJournal != null) selfJournal.flush();
-        if (chatJournal != null) chatJournal.flush();
-        taskEvents.wakeReaders();
-        chatEvents.wakeReaders();
-        if (selfJournal != null) selfJournal.wakeReaders();
-        if (chatJournal != null) chatJournal.wakeReaders();
+    /** 作用域是否已关闭：停服后残留的每刻回调直接跳过。 */
+    boolean isClosed() {
+        return closed;
     }
 
     private void reconcileAuthoritySafely() {
@@ -613,14 +504,6 @@ final class ServerBotWorldScope implements AutoCloseable {
         }
     }
 
-    private void expireActiveContext() {
-        ServerBotPlayerContext current = activeContext;
-        if (current != null) {
-            current.expire();
-            activeContext = null;
-        }
-    }
-
     private @Nullable ServerBotPlayer onlineBot() {
         Optional<UUID> uuid = host.configuredUuid();
         if (uuid.isEmpty()) return null;
@@ -628,8 +511,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     }
 
     private @Nullable PlayerContext currentContext() {
-        ServerBotPlayerContext ctx = activeContext;
-        return ctx != null && ctx.isCurrent() ? ctx : null;
+        return session.liveContext();
     }
 
     private Optional<PlayerContext> optionalContext() {
@@ -758,6 +640,28 @@ final class ServerBotWorldScope implements AutoCloseable {
         return new GameThread.NotInWorld(message);
     }
 
+    /** 把世界记忆的刷入、落盘、释放转成落盘顺序要的三种批量动作。 */
+    private record MemoryLifecycle(WorldMemory memory) implements ServerBotWorldStoreSequence.StoreLifecycle {
+        @Override public void reload() { memory.reload(); }
+        @Override public void flush() { memory.flush(); }
+        @Override public void close() { memory.close(); }
+    }
+
+    /** 把目标运行存储的刷入、落盘、释放转成落盘顺序要的三种批量动作。 */
+    private record GoalRunLifecycle(DocumentGoalRunStore store) implements ServerBotWorldStoreSequence.StoreLifecycle {
+        @Override public void reload() { store.reload(); }
+        @Override public void flush() { store.flush(); }
+        @Override public void close() { store.close(); }
+    }
+
+    /** 把一份持久化事件日志的落盘、叫醒读者、关闭转成落盘顺序要的三种收尾动作。 */
+    private record StoredEventJournalLifecycle(StoredEventJournal journal)
+            implements ServerBotWorldStoreSequence.EventJournalLifecycle {
+        @Override public void flush() { journal.flush(); }
+        @Override public void wakeReaders() { journal.wakeReaders(); }
+        @Override public void close() { journal.close(); }
+    }
+
     /** 服务端主线程派发入口：非服务端角色在线态直接带状态名拒绝，主线程直行、外部线程经队列排空。 */
     private final class ServerBotGameThread implements GameThread {
         @Override
@@ -779,20 +683,17 @@ final class ServerBotWorldScope implements AutoCloseable {
             throw notOnlineException();
         }
         long tick = server.getTickCount();
-        ensureBotSessionReady(bot, tick);
-        ServerBotPlayerContext existing = activeContext;
-        if (existing != null && existing.isCurrent()) {
-            return work.apply(new ServerTickContext(tick, existing));
+        session.ensureReady(bot, tick);
+        ServerBotPlayerContext existing = session.liveContext();
+        if (existing != null) {
+            return work.apply(new ServerBotTickContext(tick, existing));
         }
-        ServerBotPlayerContext temporary = createTickContext(bot, tick);
-        activeContext = temporary;
+        ServerBotPlayerContext temporary = session.createTickContext(bot, tick);
+        session.activate(temporary);
         try {
-            return work.apply(new ServerTickContext(tick, temporary));
+            return work.apply(new ServerBotTickContext(tick, temporary));
         } finally {
-            temporary.expire();
-            if (activeContext == temporary) {
-                activeContext = null;
-            }
+            session.expire(temporary);
         }
     }
 }

@@ -55,7 +55,7 @@ class AcquisitionWiringParityTest {
                      ServerBotAbilitiesTest.buildTestFixture(tempDir,
                              new DocumentStore(tempDir.resolve("parity-" + DocumentStore.FILE_NAME)),
                              new SurvivalWiring())) {
-            ServerBotAbilities.registerAll(serverRegistry, fixture.parts());
+            ServerBotAbilities.registerAll(serverRegistry, fixture.parts(), null);
             List<String> serverVias = viaChoices(module(serverRegistry.find("maicraft:obtain"), "纯服务端清单没登记 obtain"));
             // 同一批输入下两种执行端的来源集合与顺序必须逐项一致。
             assertEquals(clientVias, serverVias);
