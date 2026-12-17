@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.travel.settle;
 
 import org.maiwithu.maicraft.behavior.navigation.OthersBlockBroken;
+import org.maiwithu.maicraft.behavior.travel.LeashCompanion;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 
@@ -18,10 +19,12 @@ import java.util.List;
  * @param trapEscapes  这次每次卡坑自动脱困的经过（没等许可垫方块或挖天然方块出坑，垫了几块、挖开几格）；没有为空
  * @param crossedWater 这段行程有没有泅渡
  * @param othersBlocksBroken 被别人的方块封死在小坑里时挖开的别人的方块（在哪、什么方块、谁放的）；没挖过为 null，结果里不出现
+ * @param leashedCompanions 本趟随行的被拴实体逐只一行：编号、类型、最后目击位置、结束原因、拴绳物品去向；
+ *                          手里没牵动物时为 null，结果里不出现
  */
 public record TravelSettlement(WorldPosition arrivedAt, RemainingDistance remaining,
         List<String> placedBlocks, List<String> landings, List<String> trapEscapes, boolean crossedWater,
-        List<OthersBlockBroken> othersBlocksBroken)
+        List<OthersBlockBroken> othersBlocksBroken, List<LeashCompanion.Report> leashedCompanions)
         implements ResultDetails {
 
     public TravelSettlement {
@@ -29,5 +32,6 @@ public record TravelSettlement(WorldPosition arrivedAt, RemainingDistance remain
         landings = List.copyOf(landings);
         trapEscapes = List.copyOf(trapEscapes);
         othersBlocksBroken = othersBlocksBroken == null || othersBlocksBroken.isEmpty() ? null : List.copyOf(othersBlocksBroken);
+        leashedCompanions = leashedCompanions == null || leashedCompanions.isEmpty() ? null : List.copyOf(leashedCompanions);
     }
 }

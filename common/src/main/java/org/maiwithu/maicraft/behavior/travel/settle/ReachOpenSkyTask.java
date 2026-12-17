@@ -285,7 +285,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
         BlockPos feet = lastFeet;
         WorldPosition spot = world.currentSpot();
         WorldPosition at = new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), spot == null ? null : spot.dimension());
-        settlement = new TravelSettlement(at, null, placed, landings, trapEscapes, crossedWater, othersBroken);
+        settlement = new TravelSettlement(at, null, placed, landings, trapEscapes, crossedWater, othersBroken, List.of());
         return Next.done(TaskResult.done("回露天：站在露天的地上了，实测位置 " + shortSpot(feet)
                 + (climbed ? "，挖楼梯上来的" : "")));
     }
@@ -374,7 +374,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
     @Override
     protected ResultDetails details() {
         if (settlement == null && lastFeet != null) {
-            settlement = new TravelSettlement(null, null, placed, landings, trapEscapes, crossedWater, othersBroken);
+            settlement = new TravelSettlement(null, null, placed, landings, trapEscapes, crossedWater, othersBroken, List.of());
         }
         return settlement == null ? ResultDetails.NONE : settlement;
     }

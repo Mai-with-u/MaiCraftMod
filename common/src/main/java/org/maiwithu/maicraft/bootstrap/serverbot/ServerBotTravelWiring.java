@@ -121,8 +121,10 @@ final class ServerBotTravelWiring {
         ClientStairsDown stairsDown = new ClientStairsDown(
                 new LiveStairsSite(parts.walks(), parts.interactions(), parts.toMainhand(), parts.kept(), terrain),
                 digging, dropPickup, permission, Campground.of(permission, parts.memory()));
+        // 手里拴绳牵着动物时出行照它的脚步走：拴绳连接读当刻的生物处境，与客户端模式同一份读法。
         return new TravelAbility(parts.walks(), resolver, parts.placedBlocks(), parts.travelProgress(), portals,
-                travelWorld, modes, stairsUp, stairsDown, new RememberedCaveEntrances(parts.memory()));
+                travelWorld, modes, stairsUp, stairsDown, new RememberedCaveEntrances(parts.memory()),
+                parts.creatures());
     }
 
     private static List<TravelMode> travelModes(CompatRegistry compat, PlayerServices services,

@@ -623,7 +623,8 @@ public final class AbilityCatalog {
                 deps.travel().travelWorld(), VehicleWiring.travelModes(deps, services, portals),
                 new ClientStairsUp(new LiveStairsSite(deps.travel().walks(), deps.world().generatedTerrain()),
                         shared.digging(), permission),
-                stairsDown(deps, shared), new RememberedCaveEntrances(deps.world().memory())));
+                stairsDown(deps, shared), new RememberedCaveEntrances(deps.world().memory()),
+                deps.guards().creatures()));
 
         registerFind(registry, deps, shared);
 

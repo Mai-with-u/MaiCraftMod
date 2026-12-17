@@ -36,7 +36,10 @@ import java.util.Optional;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
+import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation.LeashedCreature;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.HazardCell;
@@ -386,8 +389,56 @@ public final class TravelFakes {
             closes++;
         }
 
+        /** 疾跑开关的每次指令都记下来：控速测试按它断言放开了还是收起了。 */
+        public final List<Boolean> sprintCommands = new ArrayList<>();
+
+        @Override public void allowSprint(boolean allowed) {
+            sprintCommands.add(allowed);
+        }
+
         @Override public String describe() {
             return "演出来的走到";
+        }
+    }
+
+    /** 生物处境读取替身：手工登记每只生物的拴绳读数，逐刻可改，出行起步与追问都从这里读。 */
+    public static final class FakeLeashFacts implements ReadsCreatureSituation {
+        private final Map<UUID, LeashedCreature> readings =
+                new HashMap<>();
+
+        public void put(LeashedCreature reading) {
+            readings.put(reading.entityId(), reading);
+        }
+
+        /** 摘掉拴绳：它还在原地（link 为 null），逐刻追问时与"不在了"分开。 */
+        public void untether(UUID entityId) {
+            var current = readings.get(entityId);
+            if (current != null) {
+                readings.put(entityId, new LeashedCreature(
+                        current.entityId(), current.type(), current.at(), null, false));
+            }
+        }
+
+        /** 它不在了：逐刻追问返回空，与"还在但没被拴着"分开。 */
+        public void remove(UUID entityId) {
+            readings.remove(entityId);
+        }
+
+        @Override public Optional<ReadsCreatureSituation.CreatureSituation>
+                situationOf(UUID entityId) {
+            return Optional.empty();
+        }
+
+        @Override public List<LeashedCreature>
+                leashedAround() {
+            return readings.values().stream()
+                    .filter(reading -> reading.link() != null)
+                    .toList();
+        }
+
+        @Override public Optional<LeashedCreature>
+                leashedNow(UUID entityId) {
+            return Optional.ofNullable(readings.get(entityId));
         }
     }
 

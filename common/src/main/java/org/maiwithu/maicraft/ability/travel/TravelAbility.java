@@ -5,6 +5,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
+import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.travel.planning.DestinationResolver;
 import org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelServices;
 import org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTask;
@@ -88,6 +89,8 @@ public final class TravelAbility implements AbilityModule {
     private final CaveEntrances caveEntrances;
     /** 跨维度那一程前后在同一个维度里的那段怎么建：和下达同维度出行同一个取舍。 */
     private final SameDimensionTravel sameDimension = new SameDimensionTrips();
+    /** 生物处境读取：起步扫"我牵着谁"、逐刻追拴绳连接；没接上为 null，牵行这层不启用。 */
+    private final ReadsCreatureSituation leashFacts;
 
     /** 只走路：没有联动的出行方式，参数表里没有 via。 */
     public TravelAbility(WalkTo walks, DestinationResolver resolver,
@@ -131,6 +134,19 @@ public final class TravelAbility implements AbilityModule {
             ReadsPlacedBlocks placedBlocks, TravelProgressListener progressListener,
             DimensionTravelServices dimensionServices, TravelWorldView world, List<TravelMode> modes,
             DigsStairsUp stairsUp, DigsStairsDown stairsDown, CaveEntrances caveEntrances) {
+        this(walks, resolver, placedBlocks, progressListener, dimensionServices, world, modes, stairsUp, stairsDown,
+                caveEntrances, null);
+    }
+
+    /**
+     * @param caveEntrances 钻洞进过的洞口：回露天离得近就寻路走回去，远了排在挖楼梯、找远处露天之后
+     * @param leashFacts    生物处境读取：手里拴绳牵着动物时出行照它的脚步走；没接上为 null，这层不启用
+     */
+    public TravelAbility(WalkTo walks, DestinationResolver resolver,
+            ReadsPlacedBlocks placedBlocks, TravelProgressListener progressListener,
+            DimensionTravelServices dimensionServices, TravelWorldView world, List<TravelMode> modes,
+            DigsStairsUp stairsUp, DigsStairsDown stairsDown, CaveEntrances caveEntrances,
+            ReadsCreatureSituation leashFacts) {
         this.caveEntrances = caveEntrances;
         this.stairsUp = stairsUp;
         this.stairsDown = stairsDown;
@@ -142,6 +158,7 @@ public final class TravelAbility implements AbilityModule {
         this.modes = List.copyOf(modes);
         if (!this.modes.isEmpty() && world == null) throw new IllegalArgumentException("有出行方式时要能读角色在哪");
         this.world = world;
+        this.leashFacts = leashFacts;
     }
 
     @Override
@@ -371,8 +388,9 @@ public final class TravelAbility implements AbilityModule {
     // 长下掘拆下掘段挖台阶时用。
     private Task travelTask(TravelDestination destination, int maxSeconds, TerrainPermit permit,
             Permissions permissions) {
+        // 手里拴绳牵着动物时出行照它的脚步走：拴绳连接读当刻的生物处境，双端同一份读法。
         return new TravelTask(destination, maxSeconds, permit, walks, placedBlocks, progressListener,
-                world, stairsUp, stairsDown, permissions);
+                world, stairsUp, stairsDown, permissions, leashFacts);
     }
 
     // 换交通的行程：走路的几段每段新建一个出行任务，挖垫、泅渡、落地救援照只走路的那一套。
