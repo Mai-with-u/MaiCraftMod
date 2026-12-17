@@ -40,7 +40,10 @@ public final class ExtendedAeKnowledge implements KnowledgeSource {
             "extendedae:threshold_export_bus_part",
             "extendedae:threshold_level_emitter_part",
             "extendedae:active_formation_plane_part",
-            "extendedae:smart_annihilation_plane_part");
+            "extendedae:smart_annihilation_plane_part",
+            "extendedae:void_cell",
+            "extendedae:infinity_water_cell",
+            "extendedae:infinity_cobblestone_cell");
 
     private final Set<String> relatedIds;
 
@@ -55,8 +58,8 @@ public final class ExtendedAeKnowledge implements KnowledgeSource {
     @Override public List<KnowledgeDocument.Entry> entries() {
         return List.of(new KnowledgeDocument.Entry(
                 INDEX, "machine.extendedae.index", "AE2 扩展（ExtendedAE）设备与用法",
-                "水晶组装器配方边界、加工机接电面差异、无界面机器（扩展充能器/水晶修复器）、母岩与无线/组装矩阵规则",
-                "extendedae AE2扩展 水晶组装器 电路切片器 扩展压印器 扩展充能器 水晶修复器 组装矩阵 无线连接器 恩特罗"));
+                "水晶组装器配方边界、加工机接电面差异、无界面机器（扩展充能器/水晶修复器）、母岩与无线/组装矩阵规则、三件特殊存储元件",
+                "extendedae AE2扩展 水晶组装器 电路切片器 扩展压印器 扩展充能器 水晶修复器 组装矩阵 无线连接器 恩特罗 虚空元件 无限水元件 无限圆石元件"));
     }
 
     @Override public List<KnowledgeDocument.Entry> entriesAbout(String registryId) {
@@ -74,6 +77,7 @@ public final class ExtendedAeKnowledge implements KnowledgeSource {
         appendPowerSides(text);
         appendDirectMachines(text);
         appendBuddingWirelessAndMatrix(text);
+        appendSpecialCells(text);
         appendCatalog(text);
         return new KnowledgeDocument(INDEX, "machine.extendedae.index", "AE2 扩展（ExtendedAE）设备与用法",
                 "ExtendedAE 机器资料", text.toString());
@@ -121,8 +125,24 @@ public final class ExtendedAeKnowledge implements KnowledgeSource {
                 .append("- **一次性升级件与封装胶带**：`*_upgrade` 和 `extendedae:me_packing_tape` 直接用原生 `use` 右键目标方块。\n\n");
     }
 
+    /** 三件特殊存储元件（虚空元件、无限水元件、无限圆石元件）的用法与边界说明。 */
+    private static void appendSpecialCells(StringBuilder text) {
+        text.append("## 5. 三件特殊存储元件\n\n")
+                .append("- **虚空元件（`extendedae:void_cell`）**：网络里的销毁口。先在元件工作台（`ae2:cell_workbench`）")
+                .append("配 63 格过滤清单——**空清单什么都不销毁**（插进驱动器也不收任何东西）；装反相卡（`ae2:inverter_card`）")
+                .append("反过来变成“除清单外全销毁”，模糊卡（`ae2:fuzzy_card`）按耐久与标签匹配。手持普通右键切销毁模式：")
+                .append("`trash` 只销毁 / `matter_balls` 每 256 点销毁量攒 1 个物质球 / `singularity` 每 256000 点攒 1 个奇点；")
+                .append("攒的产物存在元件里、进 ME 网络可用存货，从终端照常取。装了应用机械（Mekanism）时化学品一律不会被它销毁。\n")
+                .append("- **无限水元件（`extendedae:infinity_water_cell`）与无限圆石元件（`extendedae:infinity_cobblestone_cell`）**：")
+                .append("插进驱动器即用，各自固定认一种东西（水 / 圆石），网络里永远显示无限；")
+                .append("存圆石会自动归无限圆石元件，不占其他元件空间。每块持续吃电（默认 8 AE/刻，按服务端配置可能不同），")
+                .append("网里电不够时拔掉一块或多发电。\n")
+                .append("- **边界**：三件都不是便携元件，不能随身开存储界面取存货；都不带电，不能进充能器补电；")
+                .append("虚空元件销毁不能撤销，配完清单先看一眼 `machine_inspect` 的读数再插进网络。\n\n");
+    }
+
     private static void appendCatalog(StringBuilder text) {
-        text.append("## 5. 认得的设备\n\n");
+        text.append("## 6. 认得的设备\n\n");
         for (ExtendedAeMachineCatalog.Kind kind : ExtendedAeMachineCatalog.kinds()) {
             text.append("- ").append(kind.name()).append("（`").append(kind.id()).append("`）\n");
         }

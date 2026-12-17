@@ -11,14 +11,23 @@ import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.orientation.RelativeSide;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.cells.CellState;
+import appeng.api.upgrades.IUpgradeInventory;
 import appeng.blockentity.misc.ChargerRecipes;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.recipes.handlers.ChargerRecipe;
 import appeng.util.Platform;
 import com.glodblock.github.extendedae.api.CanerMode;
+import com.glodblock.github.extendedae.api.VoidMode;
+import com.glodblock.github.extendedae.common.EAESingletons;
 import com.glodblock.github.extendedae.common.blocks.BlockCircuitCutter;
 import com.glodblock.github.extendedae.common.blocks.BlockCrystalAssembler;
+import com.glodblock.github.extendedae.common.inventory.InfinityCellInventory;
+import com.glodblock.github.extendedae.common.inventory.VoidCellInventory;
+import com.glodblock.github.extendedae.common.items.ItemInfinityCell;
+import com.glodblock.github.extendedae.common.items.ItemVoidCell;
 import com.glodblock.github.extendedae.common.tileentities.TileCaner;
 import com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter;
 import com.glodblock.github.extendedae.common.tileentities.TileCrystalAssembler;
@@ -28,6 +37,7 @@ import com.glodblock.github.extendedae.common.tileentities.TileExDrive;
 import com.glodblock.github.extendedae.common.tileentities.TileExInscriber;
 import com.glodblock.github.extendedae.common.tileentities.TileExMolecularAssembler;
 import com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixBase;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -213,6 +223,40 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
         return Optional.of(new NetworkDeviceView(powered, readActive(entity, powered)));
     }
 
+    @Override public Optional<VoidCellItemView> voidCellItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ItemVoidCell cell)) {
+            return Optional.empty();
+        }
+        // 现场用一次只读的元件库存对象：分区判断、待机耗电与存着的产物都从它读。
+        VoidCellInventory inventory = new VoidCellInventory(stack, null);
+        VoidMode mode = stack.getOrDefault(EAESingletons.VOID_MODE, VoidMode.TRASH);
+        double voidEnergy = stack.getOrDefault(EAESingletons.VOID_ENERGY, 0.0);
+        List<String> stored = new ArrayList<>();
+        KeyCounter products = new KeyCounter();
+        inventory.getAvailableStacks(products);
+        for (Object2LongMap.Entry<AEKey> entry : products) {
+            stored.add(entry.getKey().getId().toString() + " ×" + entry.getLongValue());
+        }
+        // 反相卡把清单从白名单切黑名单；从物品的升级卡槽直接认。
+        boolean inverted = upgradeContains(cell.getUpgrades(stack), "ae2:inverter_card");
+        String filterSummary = !inventory.isPartitioned() ? "未分区（不销毁任何东西）"
+                : inverted ? "黑名单（除清单外全销毁）；具体清单在元件工作台看"
+                : "白名单（销毁清单内物品）；具体清单在元件工作台看";
+        return Optional.of(new VoidCellItemView(mode.name().toLowerCase(Locale.ROOT), voidEnergy,
+                stored, filterSummary, inventory.getIdleDrain()));
+    }
+
+    @Override public Optional<UnlimitedCellView> unlimitedCellItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ItemInfinityCell cell)) {
+            return Optional.empty();
+        }
+        AEKey record = cell.getRecord();
+        if (record == null) return Optional.empty();
+        // 待机耗电读模组配置项（默认 8 AE/刻，服务端可调）。
+        return Optional.of(new UnlimitedCellView(
+                record.getId().toString(), new InfinityCellInventory(stack).getIdleDrain()));
+    }
+
     @Override public boolean isMenuOpen() { return menuActions.isMenuOpen(); }
     @Override public boolean isMenuOpen(Player player) { return menuActions.isMenuOpen(player); }
     @Override public List<Integer> enabledSlotsOf(String semanticId) { return menuActions.enabledSlotsOf(semanticId); }
@@ -296,6 +340,21 @@ public final class ExtendedAeClientReads implements ExtendedAeReads {
     @Override public boolean isAssemblerMatrixMenuOpen() { return menuActions.isAssemblerMatrixMenuOpen(); }
     @Override public boolean isAssemblerMatrixMenuOpen(Player player) {
         return menuActions.isAssemblerMatrixMenuOpen(player);
+    }
+    @Override public Optional<VoidCellMenuView> openVoidCellMenu() { return menuActions.openVoidCellMenu(); }
+    @Override public Optional<VoidCellMenuView> openVoidCellMenu(Player player) {
+        return menuActions.openVoidCellMenu(player);
+    }
+
+    // 升级卡槽里有没有指定物品（按注册 ID 认，不写模组枚举依赖）。
+    private static boolean upgradeContains(IUpgradeInventory upgrades, String itemId) {
+        for (int i = 0; i < upgrades.size(); i++) {
+            ItemStack card = upgrades.getStackInSlot(i);
+            if (!card.isEmpty() && BuiltInRegistries.ITEM.getKey(card.getItem()).toString().equals(itemId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static MachineState.Shown toShown(ItemStack stack) {

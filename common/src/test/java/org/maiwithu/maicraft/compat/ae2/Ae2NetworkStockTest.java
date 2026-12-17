@@ -304,6 +304,30 @@ class Ae2NetworkStockTest {
     }
 
     @Test
+    void extendedaeUnlimitedCellSuppliesHitUnlimitedSentinelForWaterAndCobblestone() {
+        // 无限圆石元件把圆石报成 2147483647，无限水元件把水按装满的桶报成 2147483647：两路都命中无限供应哨兵。
+        SeenNetworkStock seen = new SeenNetworkStock();
+        seen.saw(OVERWORLD, NORTH_TERMINAL, true, List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.COBBLESTONE), Integer.MAX_VALUE, false, false,
+                        true),
+                new Ae2TerminalMenu.StockEntry(2L, new ItemStack(Items.WATER_BUCKET), Integer.MAX_VALUE, false, true,
+                        true)),
+                NOW, true);
+        SeenNetworkStock.Sighting sighting = seen.lastSeen(OVERWORLD, NORTH_TERMINAL, NOW).orElseThrow();
+        assertEquals(Set.of("minecraft:cobblestone", "minecraft:water_bucket"), sighting.unlimitedItems(),
+                "无限圆石与无限水的哨兵值都按无限供应单记");
+        assertTrue(sighting.storedByItem().isEmpty(), "哨兵值不进件数账");
+
+        String summary = TerminalMenuLook.formatSummary(true, null, List.of(
+                new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.COBBLESTONE), Integer.MAX_VALUE, false, false,
+                        true),
+                new Ae2TerminalMenu.StockEntry(2L, new ItemStack(Items.WATER_BUCKET), Integer.MAX_VALUE, false, true,
+                        true)));
+        assertTrue(summary.contains("无限供应"));
+        assertFalse(summary.contains("2147483647"), "摘要不出现哨兵值的数字");
+    }
+
+    @Test
     void chooserTreatsUnlimitedSupplyAsKnownAndQuoteReportsItWithoutCounts() {
         Predicate<String> wanted = "minecraft:cobblestone"::equals;
         SeenNetworkStock.Sighting sighting = new SeenNetworkStock.Sighting(true, Map.of(), NOW, Set.of(),

@@ -134,6 +134,8 @@ public final class ExtendedAeSemanticsLayout implements MenuLayoutProof {
         map.put("extendedae:wireless_connector", Rule.allMachine(List.of("UPGRADE"), Set.of(), true));
         map.put("extendedae:wireless_hub", Rule.allMachine(List.of("UPGRADE"), Set.of(), true));
         map.put("extendedae:assembler_matrix", Rule.configOnly());
+        // 虚空元件手持右键打开的配置小窗：界面无任何物品槽，只校验 36 格角色背包。
+        map.put("extendedae:void_cell", Rule.configOnly());
         // 全部 13 种扩展线缆部件菜单：允许仅暴露升级槽（若该部件无升级槽则按纯配置界面放行），排除 CONFIG/TOOLBOX。
         Rule partMenuRule = Rule.allMachine(List.of("UPGRADE"), Set.of(), true);
         for (String partMenu : List.of(

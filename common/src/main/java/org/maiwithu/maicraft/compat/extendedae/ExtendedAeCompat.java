@@ -39,6 +39,9 @@ public final class ExtendedAeCompat extends CompatModule {
 
     @Override public void contribute(CompatRegistry registry) {
         registry.menuLayout(this, new ExtendedAeSemanticsLayout(this));
+        // 虚空元件与两块无限元件走物品设置：machine_inspect 读模式/产物/固定键，machine_configure 切销毁模式。
+        registry.itemSettings(this, services -> new VoidCellItemSettings(this, services));
+        registry.itemSettings(this, services -> new UnlimitedCellItemSettings(this));
         for (ExtendedAeMachineCatalog.Kind kind : ExtendedAeMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
                 if (services != null) {
@@ -83,6 +86,28 @@ public final class ExtendedAeCompat extends CompatModule {
         map.put(ExtendedAeMachineCatalog.ASSEMBLER_MATRIX,
                 new ExtendedAeFacilityOps.AssemblerMatrixOps(this, deviceReadings, null));
         return map;
+    }
+
+    /** 读写接口本体：包内的物品设置类经它读客户端同步的物品状态。 */
+    ExtendedAeReads reads() {
+        return reads;
+    }
+
+    /** 当前是否开着虚空元件的配置界面。 */
+    boolean voidCellMenuOpen() {
+        return openVoidCellMenu().isPresent();
+    }
+
+    /** 当前虚空元件配置界面里的模式序号；界面没开着给 -1。 */
+    int voidCellMenuMode() {
+        return openVoidCellMenu().map(ExtendedAeReads.VoidCellMenuView::mode).orElse(-1);
+    }
+
+    private Optional<ExtendedAeReads.VoidCellMenuView> openVoidCellMenu() {
+        Player player = currentPlayer();
+        return player != null
+                ? call("读虚空元件配置界面状态", () -> reads.openVoidCellMenu(player))
+                : call("读虚空元件配置界面状态", reads::openVoidCellMenu);
     }
 
     public boolean isMenuOpen() {

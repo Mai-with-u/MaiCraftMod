@@ -214,6 +214,18 @@ public interface ExtendedAeReads {
         return openWirelessHubMenu();
     }
 
+    /** 从物品组件直读虚空元件的模式、已攒销毁量、存着的产物与过滤清单概要；不是虚空元件返回空。 */
+    default Optional<VoidCellItemView> voidCellItem(ItemStack stack) { return Optional.empty(); }
+
+    /** 从物品直读无限元件固定认的键与待机耗电；不是无限元件返回空。 */
+    default Optional<UnlimitedCellView> unlimitedCellItem(ItemStack stack) { return Optional.empty(); }
+
+    /** 读取当前打开的虚空元件配置菜单实时状态（模式序号与名称）。 */
+    default Optional<VoidCellMenuView> openVoidCellMenu() { return Optional.empty(); }
+
+    /** 读取指定角色当前打开的虚空元件配置菜单实时状态（双端通用）。 */
+    default Optional<VoidCellMenuView> openVoidCellMenu(Player player) { return openVoidCellMenu(); }
+
     /** 当前是否正打开着组装矩阵界面。 */
     default boolean isAssemblerMatrixMenuOpen() { return false; }
 
@@ -322,6 +334,30 @@ public interface ExtendedAeReads {
 
     /** 组装矩阵方块客户端视图。 */
     record MatrixView(boolean formed, boolean powered, boolean active) {}
+
+    /** 虚空元件物品直读视图：模式、已攒销毁量、存着的产物清单与过滤清单概要。 */
+    record VoidCellItemView(String mode, double voidEnergy, List<String> stored, String filterSummary,
+            double idleDrain) {
+        public VoidCellItemView {
+            mode = mode == null || mode.isBlank() ? "trash" : mode;
+            stored = List.copyOf(Objects.requireNonNull(stored, "stored"));
+            filterSummary = filterSummary == null ? "" : filterSummary;
+        }
+    }
+
+    /** 无限元件物品直读视图：固定认的键（如 minecraft:water、minecraft:cobblestone）与待机耗电。 */
+    record UnlimitedCellView(String recordId, double idleDrain) {
+        public UnlimitedCellView {
+            recordId = recordId == null ? "" : recordId;
+        }
+    }
+
+    /** 虚空元件配置菜单实时视图：模式序号（0 只销毁、1 攒物质球、2 攒奇点）与对应名称。 */
+    record VoidCellMenuView(int mode, String modeName) {
+        public VoidCellMenuView {
+            modeName = modeName == null || modeName.isBlank() ? "trash" : modeName;
+        }
+    }
 
     /** 水晶组装器菜单实时视图。 */
     record CrystalAssemblerMenuView(int processingTime, int maxProcessingTime, String autoExport,

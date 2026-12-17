@@ -28,6 +28,7 @@ import appeng.menu.implementations.PatternProviderMenu;
 import appeng.menu.implementations.PriorityMenu;
 import appeng.menu.slot.AppEngSlot;
 import com.glodblock.github.extendedae.api.CanerMode;
+import com.glodblock.github.extendedae.api.VoidMode;
 import com.glodblock.github.extendedae.common.me.wireless.WirelessStatus;
 import com.glodblock.github.extendedae.container.ContainerAssemblerMatrix;
 import com.glodblock.github.extendedae.container.ContainerCaner;
@@ -35,6 +36,7 @@ import com.glodblock.github.extendedae.container.ContainerCircuitCutter;
 import com.glodblock.github.extendedae.container.ContainerCrystalAssembler;
 import com.glodblock.github.extendedae.container.ContainerExIOPort;
 import com.glodblock.github.extendedae.container.ContainerExInscriber;
+import com.glodblock.github.extendedae.container.ContainerVoidCell;
 import com.glodblock.github.extendedae.container.ContainerWirelessHub;
 import com.glodblock.github.extendedae.network.EAENetworkHandler;
 import com.glodblock.github.extendedae.network.packet.CEAEGenericPacket;
@@ -323,6 +325,16 @@ public final class ExtendedAeMenuActions {
 
     public boolean isAssemblerMatrixMenuOpen(Player player) {
         return openRawMenu(player) instanceof ContainerAssemblerMatrix;
+    }
+
+    public Optional<ExtendedAeReads.VoidCellMenuView> openVoidCellMenu() { return openVoidCellMenu(null); }
+
+    public Optional<ExtendedAeReads.VoidCellMenuView> openVoidCellMenu(Player player) {
+        if (!(openRawMenu(player) instanceof ContainerVoidCell menu)) return Optional.empty();
+        syncIfServer(player, menu);
+        // mode 序号由广播从物品 VOID_MODE 组件刷新，0 只销毁、1 攒物质球、2 攒奇点。
+        VoidMode mode = VoidMode.values()[Math.floorMod(menu.mode, VoidMode.values().length)];
+        return Optional.of(new ExtendedAeReads.VoidCellMenuView(mode.ordinal(), mode.name().toLowerCase(Locale.ROOT)));
     }
 
     // 统一双端 AE2 上行包派发：服务端角色直调公开服务端处理入口，客户端维持原发包路径。
