@@ -44,6 +44,7 @@ import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackItems
 import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackMenus;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateBeltReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateChainConveyorReads;
+import org.maiwithu.maicraft.neoforge.compat.create.CreateClipboardReads;
 import org.maiwithu.maicraft.neoforge.compat.createjetpack.JetpackReads;
 import org.maiwithu.maicraft.neoforge.compat.sable.SableCameraReads;
 import org.maiwithu.maicraft.neoforge.compat.sable.SableStructureReads;
@@ -122,7 +123,7 @@ public final class ClientCompatCatalog {
                                 new CreateChainConveyorReads(), new CreateStationReads(), new CreateToolReads(),
                                 new CreateValueReads(), new CreateSchematicReads(), new CreateFilterReads(),
                                 new CreateLogisticsReads(), new CreateContraptionReads(), new CreateElevatorReads(),
-                                new CreateRailwayReads())),
+                                new CreateRailwayReads(), new CreateClipboardReads())),
                 // 机械动力：喷气背包：按 5.1.2 编译，已逐项核对 5.2.1（内嵌 FlightLib 4.0.36）全部读写签名一致；装了 5.3 及以上不登记。
                 new SupportedMod<>(CreateJetpackCompat.MOD_ID, "机械动力：喷气背包", new VerifiedVersions("5.1.2", "5.3"),
                         () -> new CreateJetpackCompat(new JetpackReads())),

@@ -89,7 +89,10 @@ public final class ParamNames {
             Map.entry("camera", "拍照镜头视角：auto（默认，乘坐物理载具且不拍界面时优先载具视角，其余第一人称）/ first_person / third_person_back / third_person_front / vehicle"),
             Map.entry("framing", "拍照构图走位：auto（默认，建筑档案或物理结构自动退步拍全，其余原地）/ stay 原地不动 / whole 退步尽量装全（最多 12 格）/ close 走近特写"),
             Map.entry("elevation", "拍照语义俯仰角：level 平视 / slightly_down 略俯拍 / high_angle 高角俯拍 / slightly_up 略仰拍 / low_angle 低角仰拍"),
-            Map.entry("side", "拍照语义机位方位：front / back / left / right / front_left / front_right / back_left / back_right"));
+            Map.entry("side", "拍照语义机位方位：front / back / left / right / front_left / front_right / back_left / back_right"),
+            Map.entry("entries", "剪贴板的条目清单（JSON 数组）：每项 text 必填，checked、amount、icon 可选；machine_configure 对 create:clipboard 整份替换写"),
+            Map.entry("entry", "剪贴板条目的编号（从 1 起，全份顺序数，页与页连着数）：machine_configure 配 checked 勾选或取消第几条"),
+            Map.entry("checked", "剪贴板条目的勾选位：true 勾上、false 取消；配 entry 指第几条"));
 
     private ParamNames() {}
 

@@ -166,7 +166,7 @@
       {
         "ability": "maicraft:machine_configure",
         "summary": "改一台机器的设置：侧面、过滤、模式、样板（按已装模组的机器类型）",
-        "parameters": "settings: object, item?: string, inventory_slot?: integer (0..40)",
+        "parameters": "settings?: object, item?: string, inventory_slot?: integer (0..40), entries?: array, entry?: integer (1..999), checked?: boolean, operation?: string (clear / clear_checked)",
         "targets": [
           "here",
           "landmark",
@@ -1191,14 +1191,14 @@
         {
           "name": "settings",
           "type": "object",
-          "required": true,
+          "required": false,
           "doc": "要改成什么：键是这台机器认的设置项，值写字符串，例如 {\"side.north\": \"output:items\"}；能设哪些项先 lookup 查这台机器"
         },
         {
           "name": "item",
           "type": "string",
           "required": false,
-          "doc": "改身上物品自己的设置（过滤器写规则）时写物品 ID，这时不看 target"
+          "doc": "改身上物品自己的设置（过滤器写规则、剪贴板）时写物品 ID，这时不看 target"
         },
         {
           "name": "inventory_slot",
@@ -1207,6 +1207,36 @@
           "doc": "配 item：身上有几件时改第几格那件（0~35，副手 40）；不给改第一件",
           "min": 0,
           "max": 40
+        },
+        {
+          "name": "entries",
+          "type": "array",
+          "required": false,
+          "doc": "配 item=create:clipboard：剪贴板的整份条目清单，每项 text 必填、checked / amount / icon 可选，写成之后剪贴板内容就是这一份"
+        },
+        {
+          "name": "entry",
+          "type": "integer",
+          "required": false,
+          "doc": "配 item=create:clipboard：第几条（从 1 起，全份顺序数，页与页连着数）；要配 checked",
+          "min": 1,
+          "max": 999
+        },
+        {
+          "name": "checked",
+          "type": "boolean",
+          "required": false,
+          "doc": "配 entry：true 勾上这条、false 取消"
+        },
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "doc": "配 item=create:clipboard 的清理：clear 清空整份回到空白，clear_checked 删掉所有已勾条目（没勾的留着）",
+          "choices": [
+            "clear",
+            "clear_checked"
+          ]
         }
       ],
       "targets": [

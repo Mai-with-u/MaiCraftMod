@@ -49,13 +49,22 @@ final class MachineConfigureModule implements AbilityModule {
             "改一台机器的设置：侧面、过滤、模式、样板（按已装模组的机器类型）",
             AbilityDoc.forAbility("machine_configure"),
             ParamSpecs.of(
-                    ParamSpec.of("settings", ParamType.JSON_OBJECT).required()
+                    ParamSpec.of("settings", ParamType.JSON_OBJECT)
                             .doc("要改成什么：键是这台机器认的设置项，值写字符串，"
                                     + "例如 {\"side.north\": \"output:items\"}；能设哪些项先 lookup 查这台机器").build(),
                     ParamSpec.of("item", ParamType.ITEM_OR_TAG)
-                            .doc("改身上物品自己的设置（过滤器写规则）时写物品 ID，这时不看 target").build(),
+                            .doc("改身上物品自己的设置（过滤器写规则、剪贴板）时写物品 ID，这时不看 target").build(),
                     ParamSpec.of("inventory_slot", ParamType.INTEGER).range(0, 40)
-                            .doc("配 item：身上有几件时改第几格那件（0~35，副手 40）；不给改第一件").build()),
+                            .doc("配 item：身上有几件时改第几格那件（0~35，副手 40）；不给改第一件").build(),
+                    ParamSpec.of("entries", ParamType.JSON_ARRAY)
+                            .doc("配 item=create:clipboard：剪贴板的整份条目清单，每项 text 必填、checked / amount / icon 可选，"
+                                    + "写成之后剪贴板内容就是这一份").build(),
+                    ParamSpec.of("entry", ParamType.INTEGER).range(1, 999)
+                            .doc("配 item=create:clipboard：第几条（从 1 起，全份顺序数，页与页连着数）；要配 checked").build(),
+                    ParamSpec.of("checked", ParamType.BOOLEAN)
+                            .doc("配 entry：true 勾上这条、false 取消").build(),
+                    ParamSpec.of("operation", ParamType.CHOICE).choices("clear", "clear_checked")
+                            .doc("配 item=create:clipboard 的清理：clear 清空整份回到空白，clear_checked 删掉所有已勾条目（没勾的留着）").build()),
             Set.of(TargetKind.HERE, TargetKind.SEEN, TargetKind.LANDMARK, TargetKind.POSITION),
             ExecutionMode.CONTROLS_PLAYER,
             Set.of(),
@@ -88,10 +97,25 @@ final class MachineConfigureModule implements AbilityModule {
             }
             settings.put(entry.getKey(), value.getAsString());
         }
+        // 条目类参数（剪贴板的 entries / entry+checked / operation）与 settings 一次只写一种，
+        // 只对身上那只剪贴板有意义：指机器或载具时直接说明，不往机器设置里混。
+        boolean entryParams = step.goal().params().has("entries") || step.goal().params().has("entry")
+                || step.goal().params().has("checked") || step.goal().params().has("operation");
+        if (!settings.isEmpty() && entryParams) {
+            return invalid("settings 和剪贴板的条目参数（entries、entry+checked、operation）分两次下，一次只写一种");
+        }
+        if (entryParams) {
+            if (!step.goal().params().has("item")) {
+                return invalid("entries、entry+checked、operation 这些条目参数只对身上的物品（剪贴板）有用，要配 item");
+            }
+            Optional<String> bad = foldEntryParams(step, settings);
+            if (bad.isPresent()) return invalid(bad.get());
+        }
         if (settings.isEmpty()) {
-            return new StepDecision.Finish(TaskResult.builder(TaskResult.Status.FAILED, "没有要改的设置")
+            return new StepDecision.Finish(TaskResult.builder(TaskResult.Status.FAILED, "设置写法不对")
                     .problem(Problem.of(Problem.Kind.INVALID_PARAMETER,
-                            "settings 要是至少一项的对象，例如 {\"side.north\": \"output:items\"}")).build());
+                            "settings 要是至少一项的对象（例如 {\"side.north\": \"output:items\"}），"
+                                    + "或对剪贴板给 entries / entry+checked / operation")).build());
         }
         // 指结构的观察编号 s#：写操纵表（每个输入的角色、车头朝哪）就只写表；写机器的设置项就改船上认它的那台机器。
         if (step.goal().target() instanceof Target.Seen seen && seen.id().startsWith("s")) {
@@ -107,7 +131,7 @@ final class MachineConfigureModule implements AbilityModule {
                 && settings.keySet().stream().anyMatch(key -> key.startsWith("schedule."))) {
             return TrainScheduleTask.decide(seen.id(), settings, vehicles, step.goal().permissions());
         }
-        // 给了 item：改身上那件物品自己的设置（过滤器、属性过滤器），不碰 target 指的方块。
+        // 给了 item：改身上那件物品自己的设置（过滤器写规则、剪贴板），不碰 target 指的方块。
         if (step.goal().params().has("item")) {
             Integer slot = step.goal().params().has("inventory_slot")
                     ? (int) step.goal().params().integer("inventory_slot") : null;
@@ -116,6 +140,37 @@ final class MachineConfigureModule implements AbilityModule {
         }
         return new StepDecision.Run(new MachineConfigureInput(step.goal().target(), settings,
                 step.goal().permissions()));
+    }
+
+    /**
+     * 条目类参数折成身上物品认的设置项（剪贴板）：entries 是整份条目清单、entry 配 checked 是勾第几条、
+     * operation 是清理。折成设置项后读回核对与普通设置同一套；形状不对给出能看懂的原因。
+     */
+    private Optional<String> foldEntryParams(StepContext step, Map<String, String> into) {
+        if (step.goal().params().has("entries")) {
+            JsonElement entries = step.goal().params().json("entries");
+            if (!entries.isJsonArray()) return Optional.of("entries 要是 JSON 数组，每项一个对象（带 text）");
+            into.put("entries", entries.toString());
+        }
+        boolean hasEntry = step.goal().params().has("entry");
+        boolean hasChecked = step.goal().params().has("checked");
+        if (hasEntry != hasChecked) {
+            return Optional.of(hasEntry ? "entry 要配 checked：勾上还是取消这条"
+                    : "checked 要配 entry：要动的是第几条");
+        }
+        if (hasEntry) {
+            long index = step.goal().params().integer("entry");
+            boolean checked = step.goal().params().bool("checked");
+            into.put("entry." + index, checked ? "checked" : "unchecked");
+        }
+        if (step.goal().params().has("operation")) {
+            String operation = step.goal().params().text("operation");
+            if (!operation.equals("clear") && !operation.equals("clear_checked")) {
+                return Optional.of("operation 只认 clear（清空整份）或 clear_checked（清除已勾条目）");
+            }
+            into.put("operation", operation);
+        }
+        return Optional.empty();
     }
 
     // 改船上机器的设置：认得出结构上的工地才改得了；局部坐标原点和看载具时同一套，结果按它写是哪一台。

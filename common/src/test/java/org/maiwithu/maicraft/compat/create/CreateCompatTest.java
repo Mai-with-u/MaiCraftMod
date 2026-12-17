@@ -303,6 +303,9 @@ class CreateCompatTest {
                     @Override public List<Integer> conductors(Level level, int carEntityId) { return List.of(); }
                     @Override public Timetable heldTimetable(Player player) { return null; }
                     @Override public void writeTimetable(Timetable timetable) { }
+                }, new CreateClipboards() {
+                    @Override public Optional<Content> content(ItemStack stack) { return Optional.empty(); }
+                    @Override public void submitEdit(Player player, int hotbarSlot, Content content) { }
                 });
     }
 

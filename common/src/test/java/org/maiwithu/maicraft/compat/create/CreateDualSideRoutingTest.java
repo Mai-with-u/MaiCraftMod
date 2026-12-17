@@ -141,7 +141,7 @@ class CreateDualSideRoutingTest {
                 recordingTools(routed), recordingValues(routed), recordingSchematics(routed),
                 recordingFilters(routed), recordingLogistics(routed),
                 (level, viewer, region) -> List.of(),
-                recordingElevators(routed), recordingRailways(routed));
+                recordingElevators(routed), recordingRailways(routed), recordingClipboards(routed));
     }
 
     private static CreateTools recordingTools(List<String> routed) {
@@ -211,6 +211,15 @@ class CreateDualSideRoutingTest {
             }
             @Override public void clearFilter() { routed.add("legacyFilterClear"); }
             @Override public void clearFilter(Player p) { routed.add("filterClear"); }
+        };
+    }
+
+    private static CreateClipboards recordingClipboards(List<String> routed) {
+        return new CreateClipboards() {
+            @Override public Optional<Content> content(ItemStack stack) { return Optional.empty(); }
+            @Override public void submitEdit(Player p, int hotbarSlot, Content content) {
+                routed.add("clipboardEdit:" + hotbarSlot);
+            }
         };
     }
 

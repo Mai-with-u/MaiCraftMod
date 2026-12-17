@@ -39,6 +39,7 @@ import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackItems
 import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackMenus;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateBeltReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateChainConveyorReads;
+import org.maiwithu.maicraft.neoforge.compat.create.CreateClipboardReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateContraptionReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateElevatorReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateFilterReads;
@@ -96,7 +97,7 @@ public final class ServerBotCompatCatalog {
                                 new CreateChainConveyorReads(), new CreateStationReads(), new CreateToolReads(),
                                 new CreateValueReads(), new CreateSchematicReads(), new CreateFilterReads(),
                                 new CreateLogisticsReads(), new CreateContraptionReads(), new CreateElevatorReads(),
-                                new CreateRailwayReads())),
+                                new CreateRailwayReads(), new CreateClipboardReads())),
                 // 通用机械：传入当前服务端角色供给者，服务端分支直接调用公开服务端 API，不触碰客户端单例。
                 new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械", new VerifiedVersions("10.7.19", "10.8"),
                         () -> new MekanismCompat(new MekanismClientReads(() -> onlineBot.get()))),

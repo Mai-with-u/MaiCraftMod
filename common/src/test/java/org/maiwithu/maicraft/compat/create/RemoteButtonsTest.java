@@ -54,7 +54,8 @@ class RemoteButtonsTest {
         return new CreateCompat(stub(CreateKinetics.class), stub(CreateBelts.class), stub(CreateChainConveyors.class),
                 stub(CreateStations.class), stub(CreateTools.class), stub(CreateValues.class),
                 stub(CreateSchematics.class), stub(CreateFilters.class), stub(CreateLogistics.class),
-                stub(CreateContraptions.class), stub(CreateElevators.class), stub(CreateRailways.class));
+                stub(CreateContraptions.class), stub(CreateElevators.class), stub(CreateRailways.class),
+                stub(CreateClipboards.class));
     }
 
     private static <T> T stub(Class<T> type) {

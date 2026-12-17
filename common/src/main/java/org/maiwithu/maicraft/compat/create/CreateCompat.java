@@ -51,12 +51,13 @@ public final class CreateCompat extends CompatModule {
     private final CreateContraptions contraptions;
     private final CreateElevators elevators;
     private final CreateRailways railways;
+    private final CreateClipboards clipboards;
     private volatile Supplier<PlayerContext> activeContext = () -> null;
 
     public CreateCompat(CreateKinetics kinetics, CreateBelts belts, CreateChainConveyors chains,
             CreateStations stations, CreateTools tools, CreateValues values, CreateSchematics schematics,
             CreateFilters filters, CreateLogistics logistics, CreateContraptions contraptions, CreateElevators elevators,
-            CreateRailways railways) {
+            CreateRailways railways, CreateClipboards clipboards) {
         super(MOD_ID, "机械动力");
         this.kinetics = Objects.requireNonNull(kinetics, "kinetics");
         this.belts = Objects.requireNonNull(belts, "belts");
@@ -70,6 +71,7 @@ public final class CreateCompat extends CompatModule {
         this.contraptions = Objects.requireNonNull(contraptions, "contraptions");
         this.elevators = Objects.requireNonNull(elevators, "elevators");
         this.railways = Objects.requireNonNull(railways, "railways");
+        this.clipboards = Objects.requireNonNull(clipboards, "clipboards");
     }
 
     // 进世界创建各类联动服务时记住当前会话上下文，让仅按坐标或动作调用的方法也能自动透传当前角色。
@@ -97,6 +99,8 @@ public final class CreateCompat extends CompatModule {
         registry.rangedWeapon(this, new CreatePotatoCannon(this));
         // 过滤器、属性过滤器写规则：machine_configure 对手上物品设置。
         registry.itemSettings(this, services -> new CreateFilterSettings(this, remember(services)));
+        // 剪贴板读写：machine_configure / machine_inspect 对手上物品设置，内容读物品数据组件、写经 Create 自己的编辑包。
+        registry.itemSettings(this, services -> new CreateClipboardSettings(clipboards, remember(services)));
         // 库存请求器下单取包裹：拿东西的一条途径，取货口的界面要先证明两侧怎么分。
         registry.itemSource(this, services -> new StockTickerSource(this, remember(services)));
         registry.menuLayout(this, new CreatePickupLayout());
@@ -478,6 +482,17 @@ public final class CreateCompat extends CompatModule {
     /** 带明确目标角色给属性过滤器加一条；见 {@link CreateFilters#addAttribute(Player, String, String, boolean)}。 */
     public Optional<List<String>> addAttribute(Player player, String sampleItem, String fragment, boolean inverted) {
         return call("加属性", () -> filters.addAttribute(player, sampleItem, fragment, inverted));
+    }
+
+    /** 一只剪贴板现在的内容；见 {@link CreateClipboards#content}。 */
+    public Optional<CreateClipboards.Content> clipboardContent(ItemStack stack) {
+        return call("读剪贴板", () -> clipboards.content(stack));
+    }
+
+    /** 把一份内容写回手上那只剪贴板，null 是清空；见 {@link CreateClipboards#submitEdit}。 */
+    public void submitClipboardEdit(Player player, int hotbarSlot, CreateClipboards.Content content) {
+        run(content == null ? "清空剪贴板" : "写剪贴板",
+                () -> clipboards.submitEdit(player, hotbarSlot, content));
     }
 
     /** 清空过滤器；见 {@link CreateFilters#clearFilter}。 */
