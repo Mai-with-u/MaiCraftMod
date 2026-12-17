@@ -33,7 +33,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuModAction;
-import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
+import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
@@ -213,7 +213,7 @@ class AlloySmelterMachineTest {
         assertTrue(machineType.feed(AT, new FeedPlan.Entry("minecraft:iron_ingot", 3, false),
                 Permissions.DEFAULT).orElseThrow() instanceof MenuFeed, "投料走点开界面放槽");
         assertTrue(machineType.take(AT, "enderio:conductive_alloy_ingot", 3,
-                Permissions.DEFAULT).orElseThrow() instanceof MenuOutputLook, "收产物是点开界面把输出格搬进背包");
+                Permissions.DEFAULT).orElseThrow() instanceof MachineSlotTake, "按格点名取是点开界面左键拿进背包");
     }
 
     @Test

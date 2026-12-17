@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.server.ServerOperationRegistry;
 
 /**
  * 纯服务端安全联动清单与进程内直通只读入口的离线核对单测：
- * 验证 {@code ServerBotCompatCatalog} 登记了全部 10 项服务端安全模组且绝不含任何纯客户端模组，
+ * 验证 {@code ServerBotCompatCatalog} 登记了全部 11 项服务端安全模组且绝不含任何纯客户端模组，
  * 并验证 {@link ServerBotAbilities#directServerReads} 在离线、无操作表与修改型操作场景下的安全约束。
  */
 class ServerBotCompatAndDirectReadsTest {
@@ -39,6 +39,7 @@ class ServerBotCompatAndDirectReadsTest {
             "FarmersDelightCompat",
             "AppMekCompat",
             "AdvancedAeCompat",
+            "EnderIOCompat",
             "ExtendedAeCompat",
             "FtbQuestsCompat");
 
@@ -62,7 +63,7 @@ class ServerBotCompatAndDirectReadsTest {
             "neoforge.compat.flightcontrol.");
 
     @Test
-    void 服务端安全联动清单包含全部十项安全模组且严格排除纯客户端模组() throws IOException {
+    void 服务端安全联动清单包含全部十一项安全模组且严格排除纯客户端模组() throws IOException {
         assertTrue(Files.isRegularFile(CATALOG_FILE), "应存在 ServerBotCompatCatalog.java：" + CATALOG_FILE);
         String source = Files.readString(CATALOG_FILE, StandardCharsets.UTF_8);
 
@@ -72,7 +73,7 @@ class ServerBotCompatAndDirectReadsTest {
         while (matcher.find()) {
             registered.add(matcher.group(1));
         }
-        assertEquals(EXPECTED_SAFE_COMPATS, registered, "服务端安全联动清单登记项必须与 10 项安全模组逐项一致");
+        assertEquals(EXPECTED_SAFE_COMPATS, registered, "服务端安全联动清单登记项必须与 11 项安全模组逐项一致");
 
         for (String forbidden : FORBIDDEN_CLIENT_TOKENS) {
             assertFalse(source.contains(forbidden),

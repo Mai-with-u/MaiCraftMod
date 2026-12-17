@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.appmek.AppMekCompat;
 import org.maiwithu.maicraft.compat.backpack.BackpackCompat;
 import org.maiwithu.maicraft.compat.create.CreateCompat;
+import org.maiwithu.maicraft.compat.enderio.EnderIOCompat;
 import org.maiwithu.maicraft.compat.extendedae.ExtendedAeCompat;
 import org.maiwithu.maicraft.compat.farmersdelight.FarmersDelightCompat;
 import org.maiwithu.maicraft.compat.ftbquests.FtbQuestsCompat;
@@ -50,6 +51,7 @@ import org.maiwithu.maicraft.neoforge.compat.create.CreateSchematicReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateStationReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateToolReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateValueReads;
+import org.maiwithu.maicraft.neoforge.compat.enderio.EnderIOClientReads;
 import org.maiwithu.maicraft.neoforge.compat.extendedae.ExtendedAeClientReads;
 import org.maiwithu.maicraft.neoforge.compat.farmersdelight.FarmersDelightClientReads;
 import org.maiwithu.maicraft.neoforge.compat.ftbquests.FtbQuestsServerReads;
@@ -117,6 +119,9 @@ public final class ServerBotCompatCatalog {
                 // AE2 扩展：覆盖扩展终端与扩展机械的读写与界面操作。
                 new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
                         () -> new ExtendedAeCompat(new ExtendedAeClientReads())),
+                // EnderIO：覆盖合金炉的读写与界面操作；版本范围与客户端清单同一行。
+                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                        () -> new EnderIOCompat(new EnderIOClientReads())),
                 // FTB 任务：服务端直读权威任务书与队伍进度并执行提交/勾选/领奖，零客户端依赖。
                 new SupportedMod<>(FtbQuestsCompat.MOD_ID, "FTB 任务", new VerifiedVersions("2101.1.36", "2101.2"),
                         () -> new FtbQuestsCompat(new FtbQuestsServerReads(onlineBot)::read,

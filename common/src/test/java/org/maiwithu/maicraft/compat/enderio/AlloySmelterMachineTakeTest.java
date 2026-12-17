@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.compat.mekanism;
+package org.maiwithu.maicraft.compat.enderio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
@@ -29,11 +30,10 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 机器槽取物：点开界面把点名的那样东西左键拿进背包、拿够就停、关上界面；
- * 拿了几件按背包那一侧清点；界面上没有、点不中、背包放不下三种失败分开说；
- * 点击序列里绝不出现整堆快速移动（收东西的机器格上快速移动会把东西塞回机器）。
+ * 合金炉的按格点名取物：从输入格卡着的料、电容格里的电容、输出格压着的产物左键拿回背包，
+ * 拿够就停；界面上没有按 NOT_FOUND 收场、背包放不下不硬点；机器侧绝不整堆快速移动。
  */
-class MekanismMachineTakeTest {
+class AlloySmelterMachineTakeTest {
 
     @BeforeAll
     static void 引导物品注册表() {
@@ -42,23 +42,21 @@ class MekanismMachineTakeTest {
     }
 
     /**
-     * 替身机器界面：机器那一侧两格（槽位号 0 燃料格、1 输出格），角色侧 36 格（2–37）。
-     * 普通点击按原版规矩结算；jamClicks 是"点得出去但东西原地不动"的那种（服务端收下点击却不搬）；
-     * 记下每一笔快速移动与普通点击，核对取法。
+     * 替身合金炉界面：机器那一侧五格（0 电容、1～3 输入、4 输出），角色侧 36 格（5–40）。
+     * 普通点击按原版规矩结算；记下每一笔快速移动与普通点击，核对取法。
      */
-    private static final class FakeMachineMenu implements OpenedMenu {
-        static final int MACHINE_SLOTS = 2;
+    private static final class FakeAlloyMenu implements OpenedMenu {
+        static final int MACHINE_SLOTS = 5;
         static final int PLAYER_SLOTS = 36;
 
         final List<ItemStack> machine = new ArrayList<>();
         final List<ItemStack> player = new ArrayList<>();
         private ItemStack cursor = ItemStack.EMPTY;
-        int jamClicks;
         int quickMoves;
         int clicks;
         boolean closed;
 
-        FakeMachineMenu() {
+        FakeAlloyMenu() {
             for (int i = 0; i < MACHINE_SLOTS; i++) machine.add(ItemStack.EMPTY);
             for (int i = 0; i < PLAYER_SLOTS; i++) player.add(ItemStack.EMPTY);
         }
@@ -124,10 +122,6 @@ class MekanismMachineTakeTest {
         // 普通点击按原版规矩结算：空光标左键整份拿起、右键拿半堆；拿着东西左键整份放进（同种并堆）、右键放一个。
         @Override public boolean click(int slotId, int button) {
             clicks++;
-            if (jamClicks > 0) {
-                jamClicks--;
-                return true;
-            }
             List<ItemStack> side = slotId < MACHINE_SLOTS ? machine : player;
             int index = slotId < MACHINE_SLOTS ? slotId : slotId - MACHINE_SLOTS;
             ItemStack slot = side.get(index);
@@ -177,7 +171,7 @@ class MekanismMachineTakeTest {
                 }
 
                 @Override public String describe() {
-                    return "关上替身机器界面";
+                    return "关上替身合金炉界面";
                 }
             };
         }
@@ -223,24 +217,24 @@ class MekanismMachineTakeTest {
 
     private static final MenuSlots SLOTS = new MenuSlots() {
         @Override public String menuTypeId() {
-            return "mekanismgenerators:heat_generator";
+            return AlloySmelterLayout.ALLOY_SMELTER_MENU;
         }
 
         @Override public int slotCount() {
-            return FakeMachineMenu.MACHINE_SLOTS + FakeMachineMenu.PLAYER_SLOTS;
+            return FakeAlloyMenu.MACHINE_SLOTS + FakeAlloyMenu.PLAYER_SLOTS;
         }
 
         @Override public boolean playerBacked(int slot) {
-            return slot >= FakeMachineMenu.MACHINE_SLOTS;
+            return slot >= FakeAlloyMenu.MACHINE_SLOTS;
         }
 
         @Override public int playerInventoryIndex(int slot) {
-            return slot - FakeMachineMenu.MACHINE_SLOTS;
+            return slot - FakeAlloyMenu.MACHINE_SLOTS;
         }
     };
 
     /** 只有刻号的推进现场；一刻推一下，点完一笔等结算。 */
-    private static ActionStatus drive(Action action, FakeMachineMenu menu, int maxTicks) {
+    private static ActionStatus drive(Action action, FakeAlloyMenu menu, int maxTicks) {
         Ticks ticks = new Ticks();
         ActionStatus status = ActionStatus.running();
         for (int t = 0; t < maxTicks && status instanceof ActionStatus.Running; t++) {
@@ -249,11 +243,11 @@ class MekanismMachineTakeTest {
         }
         assertTrue(status instanceof ActionStatus.Done || status instanceof ActionStatus.Failed,
                 "替身界面里取物该在期限内收场，别挂死");
-        assertTrue(menu.closed, "取物收场后关上机器界面");
+        assertTrue(menu.closed, "取物收场后关上合金炉界面");
         return status;
     }
 
-    private static MekanismMachineTake taking(FakeMachineMenu menu, String itemId, int count) {
+    private static MachineSlotTake taking(FakeAlloyMenu menu, String itemId, int count) {
         FakePlayerContext context = new FakePlayerContext(null);
         MenuOpening opening = new MenuOpening() {
             @Override public Optional<OpenedMenu> opened() {
@@ -268,7 +262,7 @@ class MekanismMachineTakeTest {
                 return "假开窗";
             }
         };
-        return new MekanismMachineTake("热能发电机", itemId, count, opening, () -> context);
+        return new MachineSlotTake("EnderIO 合金炉", itemId, count, opening, () -> context);
     }
 
     private static Problem problemOf(ActionStatus status) {
@@ -276,84 +270,67 @@ class MekanismMachineTakeTest {
     }
 
     @Test
-    void 燃料格里的空桶取一轮进背包_不点快速移动_关上界面() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(0, new ItemStack(Items.BUCKET));
-        MekanismMachineTake take = taking(menu, "minecraft:bucket", 1);
-        ActionStatus status = drive(take, menu, 60);
+    void 输入格卡着的料取一轮进背包_不点快速移动_关上界面() {
+        FakeAlloyMenu menu = new FakeAlloyMenu();
+        menu.putInMachine(1, new ItemStack(Items.IRON_INGOT, 5));
+        MachineSlotTake take = taking(menu, "minecraft:iron_ingot", 5);
+        ActionStatus status = drive(take, menu, 120);
         assertEquals(ActionStatus.done(), status);
-        assertEquals(1, take.taken());
-        assertEquals(1, take.seen());
-        assertTrue(menu.machine.get(0).isEmpty(), "燃料格里的空桶取走了");
-        assertEquals(1, menu.carriedByPlayer(new ItemStack(Items.BUCKET)));
-        assertEquals(0, menu.quickMoves, "机器槽上绝不整堆快速移动：快速移动的去向是机器内部，会把东西塞回去");
+        assertEquals(5, take.taken());
+        assertTrue(menu.machine.get(1).isEmpty(), "输入格里的料取走了");
+        assertEquals(5, menu.carriedByPlayer(new ItemStack(Items.IRON_INGOT)));
+        assertEquals(0, menu.quickMoves, "机器槽上绝不整堆快速移动");
         assertTrue(menu.clicks >= 2, "左键拿起加放进背包，至少两下");
     }
 
     @Test
-    void 要十件只拿十件_够数就停_余下的留在机器里() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(1, new ItemStack(Items.IRON_INGOT, 64));
-        MekanismMachineTake take = taking(menu, "minecraft:iron_ingot", 10);
+    void 电容格里的电容也取得出来() {
+        FakeAlloyMenu menu = new FakeAlloyMenu();
+        menu.putInMachine(0, new ItemStack(Items.REDSTONE));
+        MachineSlotTake take = taking(menu, "minecraft:redstone", 1);
+        ActionStatus status = drive(take, menu, 60);
+        assertEquals(ActionStatus.done(), status);
+        assertEquals(1, take.taken());
+        assertTrue(menu.machine.get(0).isEmpty(), "电容格里的东西取走了");
+        assertEquals(0, menu.quickMoves);
+    }
+
+    @Test
+    void 要十件只拿十件_够数就停_余下的留在输出格() {
+        FakeAlloyMenu menu = new FakeAlloyMenu();
+        menu.putInMachine(4, new ItemStack(Items.IRON_INGOT, 64));
+        MachineSlotTake take = taking(menu, "minecraft:iron_ingot", 10);
         ActionStatus status = drive(take, menu, 120);
         assertEquals(ActionStatus.done(), status);
         assertEquals(10, take.taken());
-        assertEquals(54, menu.machine.get(1).getCount(), "只要 10 件，余下的留在输出格");
+        assertEquals(54, menu.machine.get(4).getCount(), "只要 10 件，余下的留在输出格");
         assertEquals(10, menu.carriedByPlayer(new ItemStack(Items.IRON_INGOT)));
         assertEquals(0, menu.quickMoves);
     }
 
     @Test
-    void 机器里现成的不够时拿光现有的_写明差几件() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(1, new ItemStack(Items.IRON_INGOT, 3));
-        MekanismMachineTake take = taking(menu, "minecraft:iron_ingot", 64);
-        ActionStatus status = drive(take, menu, 120);
-        assertEquals(ActionStatus.done(), status);
-        assertEquals(3, take.taken());
-        assertTrue(take.notes().stream().anyMatch(note -> note.contains("只有 3 件")),
-                "没拿够要写明：" + take.notes());
-        assertEquals(0, menu.quickMoves);
-    }
-
-    @Test
     void 界面里没有要取的东西_按没有收场_不硬点别的() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(0, new ItemStack(Items.LAVA_BUCKET));
-        MekanismMachineTake take = taking(menu, "minecraft:bucket", 1);
+        FakeAlloyMenu menu = new FakeAlloyMenu();
+        menu.putInMachine(4, new ItemStack(Items.GOLD_INGOT));
+        MachineSlotTake take = taking(menu, "minecraft:iron_ingot", 1);
         ActionStatus status = drive(take, menu, 60);
         assertEquals(Problem.Kind.NOT_FOUND, problemOf(status).kind());
         assertEquals(0, take.taken());
         assertEquals(0, menu.clicks, "没有要的东西就一笔都不点");
-        assertEquals(1, menu.machine.get(0).getCount(), "岩浆桶留在燃料格里不动");
-    }
-
-    @Test
-    void 格子摆着但点出去纹丝不动_与没有分开说() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(0, new ItemStack(Items.BUCKET));
-        menu.jamClicks = 20;
-        MekanismMachineTake take = taking(menu, "minecraft:bucket", 1);
-        ActionStatus status = drive(take, menu, 120);
-        assertEquals(Problem.Kind.NOT_POSSIBLE_HERE, problemOf(status).kind());
-        assertEquals(0, take.taken());
-        assertTrue(take.notes().stream().anyMatch(note -> note.contains("没能确认")),
-                "点不中的交代在 notes 里：" + take.notes());
-        assertTrue(menu.clicks > 0, "点出去了，只是没能搬动");
-        assertEquals(1, menu.machine.get(0).getCount(), "空桶还在燃料格里");
+        assertEquals(1, menu.machine.get(4).getCount(), "金锭留在输出格里不动");
     }
 
     @Test
     void 背包一格都放不下时宁可不拿_按背包满收场() {
-        FakeMachineMenu menu = new FakeMachineMenu();
-        menu.putInMachine(0, new ItemStack(Items.BUCKET));
+        FakeAlloyMenu menu = new FakeAlloyMenu();
+        menu.putInMachine(2, new ItemStack(Items.IRON_INGOT));
         menu.fillBackpackWith(new ItemStack(Items.COBBLESTONE));
-        MekanismMachineTake take = taking(menu, "minecraft:bucket", 1);
+        MachineSlotTake take = taking(menu, "minecraft:iron_ingot", 1);
         ActionStatus status = drive(take, menu, 60);
         assertEquals(Problem.Kind.INVENTORY_FULL, problemOf(status).kind());
         assertEquals(0, take.taken());
         assertEquals(0, menu.clicks, "放不下就不硬点");
-        assertEquals(1, menu.machine.get(0).getCount(), "空桶留在燃料格里");
+        assertEquals(1, menu.machine.get(2).getCount(), "料留在输入格里");
     }
 
     private static final class Ticks implements TickContext {

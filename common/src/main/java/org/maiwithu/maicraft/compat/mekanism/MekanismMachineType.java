@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
+import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -338,7 +339,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 管道与分拣器没有能存取的物品格给空。取法必须左键拿起、放进背包——收东西的格上整堆快速移动会把东西塞回机器。
     @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
         if (kind.role() == MachineRole.CABLE || kind.role() == MachineRole.LOGISTICS) return Optional.empty();
-        return Optional.of(new MekanismMachineTake(services, kind.name(), at, itemId, count, permissions));
+        return Optional.of(new MachineSlotTake(services, kind.name(), at, itemId, count, permissions));
     }
 
     private Player player() {

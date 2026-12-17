@@ -28,9 +28,9 @@ import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.menu.MenuModAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuOutputLook;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.compat.MachineStateComposer;
@@ -191,11 +191,9 @@ final class AlloySmelterMachineType implements MachineType, MachineFeeding, Mach
     }
 
     @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
-        // 收产物：点开界面把输出格新增的搬进背包；输出格只出不进，整堆搬走按背包前后清点。
-        return Optional.of(new MenuOutputLook(itemId, true,
-                new ClientMenuOpening(at, permissions, services.menuLayouts(), services.approach(),
-                        services.interactions(), services.context()),
-                services.context()));
+        // 按格点名取：输入格卡着的料、电容格里的电容、输出格压着的旧货都从界面拿回背包；
+        // 取法统一左键拿起、放进背包那一格，不做整堆快速移动。
+        return Optional.of(new MachineSlotTake(services, kind.name(), at, itemId, count, permissions));
     }
 
     @Override public List<MachineSetting> settings(BlockPos at) {

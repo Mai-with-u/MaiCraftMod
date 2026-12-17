@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.compat.mekanism;
+package org.maiwithu.maicraft.behavior.menu;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,14 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuContent;
-import org.maiwithu.maicraft.behavior.menu.MenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuTakeRound;
-import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
-import org.maiwithu.maicraft.behavior.menu.OutputLook;
-import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.behavior.menu.TransferRun;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -30,15 +22,15 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 点开机器的界面，把点名的那样东西从机器槽里拿回背包：燃料格里的空桶、输出格里压着的旧货都取得出来。
- * 取法按左键拿起、放进背包那一格出点击序列，不做整堆快速移动——Mekanism 收东西的格上快速移动会把东西塞回
+ * 点开机器的界面，把点名的那样东西从机器槽里拿回背包：燃料格里的空桶、输入格卡着的料、输出格里压着的旧货都取得出来。
+ * 取法按左键拿起、放进背包那一格出点击序列，不做整堆快速移动——收东西的机器格上快速移动会把东西塞回
  * 机器内部，取物变成投料（计划见 {@link MachineTakePlan}）。
  *
  * <p>拿进背包几件按背包前后清点，机器中途把这样东西烧掉、挪走的不冒充拿到；一件都没拿成按失败收场，
  * 机器槽里没有（NOT_FOUND）与格子摆着但点出去纹丝不动（NOT_POSSIBLE_HERE）、背包放不下（INVENTORY_FULL）分开说。
  * 关上前点出去了却没能确认的那几下，一句一条写进 notes。
  */
-final class MekanismMachineTake implements OutputLook {
+public final class MachineSlotTake implements OutputLook {
 
     /** 点开以后取完、关上的总期限（刻）；到点如实收场，不在一个界面上耗死。 */
     private static final long GIVE_UP_TICKS = 20L * 30;
@@ -68,7 +60,7 @@ final class MekanismMachineTake implements OutputLook {
     private ActionStatus conclusion;
 
     /** 生产接入：打开动作在这里拼（走到够得着的地方、右键点开、认领并等同步），界面认不认得看联动登记的布局。 */
-    MekanismMachineTake(PlayerServices services, String machine, BlockPos at, String itemId, int count,
+    public MachineSlotTake(PlayerServices services, String machine, BlockPos at, String itemId, int count,
             Permissions permissions) {
         this(machine, itemId, count,
                 new ClientMenuOpening(at, permissions, services.menuLayouts(), services.approach(),
@@ -77,7 +69,7 @@ final class MekanismMachineTake implements OutputLook {
     }
 
     /** 替身接入（离线测试）：打开动作由调用方给。 */
-    MekanismMachineTake(String machine, String itemId, int count, MenuOpening opening,
+    public MachineSlotTake(String machine, String itemId, int count, MenuOpening opening,
             Supplier<PlayerContext> contexts) {
         this.machine = Objects.requireNonNull(machine, "machine");
         this.itemId = Objects.requireNonNull(itemId, "itemId");
@@ -183,7 +175,7 @@ final class MekanismMachineTake implements OutputLook {
         }
 
         @Override public Predicate<SlotSnapshot> matcher() {
-            return MekanismMachineTake.this.matcher();
+            return MachineSlotTake.this.matcher();
         }
 
         @Override public void firstReading(MenuContent.Reading reading) {
@@ -241,7 +233,7 @@ final class MekanismMachineTake implements OutputLook {
 
         @Override public void rememberBeforeClose(Optional<MenuContent.Reading> closing) {
             // 界面中途没了：留着的读数已经过时，记账改走真实背包的差额兜底。
-            MekanismMachineTake.this.lastReading = closing.orElse(null);
+            MachineSlotTake.this.lastReading = closing.orElse(null);
         }
 
         @Override public ActionStatus finishAfterClosed(boolean tookAnything) {
