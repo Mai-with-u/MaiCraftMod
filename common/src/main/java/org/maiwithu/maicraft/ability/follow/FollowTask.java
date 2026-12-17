@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.combat.Battle;
+import org.maiwithu.maicraft.behavior.navigation.SprintHysteresis;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
@@ -95,6 +96,8 @@ final class FollowTask extends PhasedTask<FollowTask.Phase> implements Standing,
     private final TerrainPermit permit;
     private final TargetMotion motion = new TargetMotion();
     private final VehicleChoices vehicles = new VehicleChoices();
+    /** 离得远才疾跑的迟滞开关：起步线与收起线都取 distance+SPRINT_MARGIN，行为与逐刻直判一致。 */
+    private final SprintHysteresis sprint = new SprintHysteresis();
 
     private FollowView.Locked target;
     private FollowView.Sighting last;
@@ -279,7 +282,9 @@ final class FollowTask extends PhasedTask<FollowTask.Phase> implements Standing,
                     // 进了设定距离：叫停，落稳了就停住，不走到他跟前去。
                     walk.stop();
                 } else {
-                    walk.allowSprint(gap > input.distance() + SPRINT_MARGIN);
+                    // 远了跑、近了走：开关走共用的迟滞判断，跟人与拴绳牵行用同一份机制。
+                    walk.allowSprint(sprint.update(gap,
+                            input.distance() + SPRINT_MARGIN, input.distance() + SPRINT_MARGIN, true));
                     retargetIfMoved(him);
                 }
             }
@@ -324,7 +329,8 @@ final class FollowTask extends PhasedTask<FollowTask.Phase> implements Standing,
         // 走到他脚下那一格的 distance 以内就算跟上；路上进了 distance 也会叫停。
         walk = walks.start(goalNear(him.ground()), permit);
         hold(walk);
-        walk.allowSprint(him.groundGap() > input.distance() + SPRINT_MARGIN);
+        walk.allowSprint(sprint.update(him.groundGap(),
+                input.distance() + SPRINT_MARGIN, input.distance() + SPRINT_MARGIN, true));
         lastTryTick = now;
     }
 

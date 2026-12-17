@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.permission;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
@@ -85,10 +89,94 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
                 found.hasCustomName(),
                 tamedBy != TamedBy.NOBODY,
                 found instanceof Leashable leashable && leashable.isLeashed(),
+                leashLinkOf(found, self),
                 enclosedBy(level::getBlockState, found.blockPosition()),
                 // 坐在船里、矿车里的：多半是有人运着的牲口；骑在蜘蛛上的骷髅这类不算。
                 found.getVehicle() instanceof Boat || found.getVehicle() instanceof AbstractMinecart,
                 tamedBy);
+    }
+
+    /**
+     * 身边已加载区里每只被拴着的生物。拴绳连接在服务端判断、同步给客户端渲染拴绳，
+     * 两端都能照同一个读法读；拴在栏结上的也算（栏结是拴绳者，但它不会跟着走）。
+     */
+    @Override
+    public List<LeashedCreature> leashedAround() {
+        List<LeashedCreature> found = new ArrayList<>();
+        for (Entity entity : nearbyEntities()) {
+            LeashedCreature leashed = leashOf(entity);
+            if (leashed != null) {
+                found.add(leashed);
+            }
+        }
+        return found;
+    }
+
+    /** 逐刻追问某一只：它还在加载区里吗、此刻还被拴着吗、拴绳者还是本人吗。 */
+    @Override
+    public Optional<LeashedCreature> leashedNow(UUID entityId) {
+        for (Entity entity : nearbyEntities()) {
+            if (entityId.equals(entity.getUUID())) {
+                // 没被拴着也照实交回（link 为 null）：与"这只生物不在了"（返回空）分开。
+                return Optional.of(leashReading(entity));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** 这一刻能读到的角色与世界；读不到（没进世界）时逐项处境按没有算。 */
+    private List<Entity> nearbyEntities() {
+        PlayerContext current = context.get();
+        if (current == null || current.player() == null || current.gameLevel() == null) {
+            return List.of();
+        }
+        List<Entity> found = new ArrayList<>();
+        for (Entity entity : WorldEntities.loaded(current.gameLevel())) {
+            if (!entity.isRemoved()) {
+                found.add(entity);
+            }
+        }
+        return found;
+    }
+
+    /** 一只生物的拴绳读数；没被拴着返回 null，扫描时就不列它。 */
+    private LeashedCreature leashOf(Entity entity) {
+        LeashedCreature reading = leashReading(entity);
+        return reading.link() == null ? null : reading;
+    }
+
+    /** 一只生物的拴绳读数：被拴着给连接，没被拴着 link 为 null（生物本身还在）。 */
+    private LeashedCreature leashReading(Entity entity) {
+        PlayerContext current = context.get();
+        Player self = current == null ? null : current.player();
+        return new LeashedCreature(entity.getUUID(),
+                BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
+                entity.blockPosition().toShortString(),
+                leashLinkOf(entity, self),
+                isLeashedToSelf(entity, self));
+    }
+
+    /** 一只生物的拴绳连接：拴绳者是谁、是不是栏结、离角色多远；没拴绳为 null。 */
+    private static LeashLink leashLinkOf(Entity entity, Player self) {
+        if (!(entity instanceof Leashable leashable) || !leashable.isLeashed()) {
+            return null;
+        }
+        Entity holder = leashable.getLeashHolder();
+        if (holder == null) {
+            return null;
+        }
+        // 距离与原版拴绳判断同一种量法：三维直线距离；读不到角色时按 0，调用方只认连接不看这个数。
+        return new LeashLink(holder.getUUID(), holder instanceof LeashFenceKnotEntity,
+                self == null ? 0 : self.distanceTo(entity));
+    }
+
+    /** 拴绳者是不是角色本人：出行起步认"我牵着谁"用的是连接关系，不是主手物品。 */
+    private static boolean isLeashedToSelf(Entity entity, Player self) {
+        if (self == null || !(entity instanceof Leashable leashable) || !leashable.isLeashed()) {
+            return false;
+        }
+        Entity holder = leashable.getLeashHolder();
+        return holder != null && holder.getUUID().equals(self.getUUID());
     }
 
     /**
