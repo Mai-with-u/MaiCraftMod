@@ -132,13 +132,14 @@ public final class LeashCompanionPacing {
         Optional<LeashCompanion> farthest = LeashCompanion.farthest(tracked());
         double gap = farthest.map(LeashCompanion::distance).orElse(0.0);
         // 离原版断绳线只剩 1 格余量：不等绳被拉断，停下保住"绳没断、牲口就在眼前"的现场。
+        // 收场账只列还在线外的：趴在脚边的那只没掉队，报成掉队会让人去找一只就在身边的猪。
         if (gap > END_LINE) {
             waitSince = -1;
             return new Conclusion(Move.WAIT, false, exits, true,
-                    Optional.of(new Finish(FinishKind.NEARLY_SNAPPED, List.copyOf(tracked.values()))));
+                    Optional.of(new Finish(FinishKind.NEARLY_SNAPPED, beyond(END_LINE))));
         }
         if (waitSince >= 0) {
-            // 等待中：全部回到恢复线以内才接着走；满 10 秒还没等到按掉队收场。
+            // 等待中：全部回到恢复线以内才接着走；满 10 秒还没等到按掉队收场，只报还在线外的。
             if (gap <= WALK_RESUME_LINE) {
                 waitSince = -1;
                 return go(exits, gap);
@@ -146,7 +147,7 @@ public final class LeashCompanionPacing {
             if (now - waitSince >= WAIT_LIMIT_TICKS) {
                 waitSince = -1;
                 return new Conclusion(Move.WAIT, false, exits, true,
-                        Optional.of(new Finish(FinishKind.WAITED_TOO_LONG, List.copyOf(tracked.values()))));
+                        Optional.of(new Finish(FinishKind.WAITED_TOO_LONG, beyond(WALK_RESUME_LINE))));
             }
             return new Conclusion(Move.WAIT, false, exits, true, Optional.empty());
         }
@@ -162,5 +163,16 @@ public final class LeashCompanionPacing {
     private Conclusion go(List<Exit> exits, double gap) {
         boolean allowed = sprint.update(gap, SPRINT_RESUME_LINE, SPRINT_STOP_LINE, false);
         return new Conclusion(Move.GO, allowed, exits, true, Optional.empty());
+    }
+
+    /** 还在这条线外的随行实体：收场账只报它们，在线内的跟着走得好好的。 */
+    private List<LeashCompanion> beyond(double line) {
+        List<LeashCompanion> out = new ArrayList<>();
+        for (LeashCompanion companion : tracked.values()) {
+            if (companion.distance() > line) {
+                out.add(companion);
+            }
+        }
+        return List.copyOf(out);
     }
 }

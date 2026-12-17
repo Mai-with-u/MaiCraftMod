@@ -209,6 +209,40 @@ class TravelLeashFollowTest {
     }
 
     @Test
+    void nearlySnappedTripKeepsTheCompanionBesideMeOutOfTheLeftBehindRow() {
+        // 多头并牵一只超终态线：整趟提前停下，远的按掉队报，近的（2 格）报"行程停下时还在牵着"。
+        leash.put(tiedTo(PIG, SELF, true, false, 9.5));
+        leash.put(tiedTo(COW, SELF, true, false, 2));
+        walks.enqueue(new ScriptedWalk(WalkReport.onTheWay(new BlockPos(2, 64, 0), false)));
+        TaskResult result = runToFinish(task(), 50);
+
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        TravelSettlement details = assertInstanceOf(TravelSettlement.class, result.details());
+        assertEquals(LeashCompanion.Ending.LEFT_BEHIND, endingOf(details, PIG));
+        assertEquals(LeashCompanion.Ending.STILL_TETHERED, endingOf(details, COW));
+        assertFalse(result.problem().message().contains("2, 64, 2"), "收场说明不点名还在脚边的那只：" + result.problem().message());
+    }
+
+    @Test
+    void waitingTimeoutSplitsLeftBehindFromStillTethered() {
+        // 等待满 10 秒没等到：还在线外的（7 格，过停步线没过终态线）按掉队报，凑到恢复线内的（2 格）不冒充掉队。
+        leash.put(tiedTo(PIG, SELF, true, false, 7));
+        leash.put(tiedTo(COW, SELF, true, false, 2));
+        walks.enqueue(new ScriptedWalk(WalkReport.onTheWay(new BlockPos(2, 64, 0), false)));
+        TaskResult result = runToFinish(task(), 400);
+
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        TravelSettlement details = assertInstanceOf(TravelSettlement.class, result.details());
+        assertEquals(LeashCompanion.Ending.LEFT_BEHIND, endingOf(details, PIG));
+        assertEquals(LeashCompanion.Ending.STILL_TETHERED, endingOf(details, COW));
+    }
+
+    private LeashCompanion.Ending endingOf(TravelSettlement details, UUID id) {
+        return details.leashedCompanions().stream()
+                .filter(row -> row.id().equals(id)).findFirst().orElseThrow().ending();
+    }
+
+    @Test
     void linkLostCompanionExitsWhileOthersKeepGoing() {
         // 连接消失逐个退出：一头退了随行如实报，另一头还在就继续走，到达时各按各的现场写。
         leash.put(tiedTo(PIG, SELF, true, false, 2));

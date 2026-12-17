@@ -109,6 +109,31 @@ class LeashCompanionPacingTest {
     }
 
     @Test
+    void nearlySnappedFinishOnlyListsThoseBeyondTheEndLine() {
+        // 逼近断绳线收场：离得远的按掉队报，趴在脚边的那只没掉队，不进收场账让人白找一趟。
+        LeashCompanionPacing pacing = new LeashCompanionPacing(
+                List.of(LeashCompanion.of(leashed(PIG, 9.5)), LeashCompanion.of(leashed(COW, 2))));
+        Conclusion finish = pacing.evaluate(0, sightings(leashed(PIG, 9.5), leashed(COW, 2)));
+        assertEquals(FinishKind.NEARLY_SNAPPED, finish.finish().orElseThrow().kind());
+        List<LeashCompanion> stillOut = finish.finish().orElseThrow().stillOut();
+        assertEquals(1, stillOut.size());
+        assertEquals(PIG, stillOut.get(0).entityId());
+    }
+
+    @Test
+    void waitedTooLongFinishOnlyListsThoseBeyondTheResumeLine() {
+        // 等待满 10 秒收场：还在线外的按掉队报，已经凑到恢复线内的那只跟着走得好好的。
+        LeashCompanionPacing pacing = new LeashCompanionPacing(
+                List.of(LeashCompanion.of(leashed(PIG, 7)), LeashCompanion.of(leashed(COW, 2))));
+        assertTrue(pacing.evaluate(0, sightings(leashed(PIG, 7), leashed(COW, 2))).finish().isEmpty());
+        Conclusion finish = pacing.evaluate(200, sightings(leashed(PIG, 7), leashed(COW, 2)));
+        assertEquals(FinishKind.WAITED_TOO_LONG, finish.finish().orElseThrow().kind());
+        List<LeashCompanion> stillOut = finish.finish().orElseThrow().stillOut();
+        assertEquals(1, stillOut.size());
+        assertEquals(PIG, stillOut.get(0).entityId());
+    }
+
+    @Test
     void linkGoneCompanionExitsAndOthersKeepGoing() {
         // 连接消失逐个退出：一只断了绳就退出随行，另一只还在就继续走；一个不剩才回到普通赶路。
         LeashCompanionPacing pacing = new LeashCompanionPacing(
