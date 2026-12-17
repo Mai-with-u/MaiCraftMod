@@ -89,10 +89,9 @@ public final class LeashFollow {
      */
     public Step pace(long now, boolean leadGainedNow) {
         List<String> notes = new ArrayList<>();
-        Map<UUID, Optional<LeashedCreature>> sightings = new LinkedHashMap<>();
-        for (LeashCompanion companion : companions) {
-            sightings.put(companion.entityId(), facts.leashedNow(companion.entityId()));
-        }
+        // 一次批量追问手里每一只：实现在一遍实体表扫描里读全部，不逐只各扫一遍全量。
+        Map<UUID, Optional<LeashedCreature>> sightings =
+                facts.leashedNow(companions.stream().map(LeashCompanion::entityId).toList());
         LeashCompanionPacing.Conclusion conclusion = pacing.evaluate(now, sightings);
         for (LeashCompanionPacing.Exit exit : conclusion.exits()) {
             noteExit(exit, leadGainedNow, notes);

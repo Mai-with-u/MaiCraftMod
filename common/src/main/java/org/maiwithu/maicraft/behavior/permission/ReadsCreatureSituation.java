@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.permission;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +35,19 @@ public interface ReadsCreatureSituation {
      */
     default Optional<LeashedCreature> leashedNow(UUID entityId) {
         return Optional.empty();
+    }
+
+    /**
+     * 一次追问手里每一只被拴生物的现状：逐刻牵着几只动物赶路时用它，实现在有实体表的那一侧
+     * 覆写成一遍扫描读全部，别逐只各扫一遍全量实体表（每刻多几遍全量扫描就是进服卡顿的量级）。
+     * 缺省实现逐个调 {@link #leashedNow(UUID)} 兜底。
+     */
+    default Map<UUID, Optional<LeashedCreature>> leashedNow(Collection<UUID> entityIds) {
+        Map<UUID, Optional<LeashedCreature>> readings = new HashMap<>();
+        for (UUID entityId : entityIds) {
+            readings.put(entityId, leashedNow(entityId));
+        }
+        return readings;
     }
 
     /**

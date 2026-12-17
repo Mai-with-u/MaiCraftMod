@@ -2,7 +2,10 @@
 package org.maiwithu.maicraft.behavior.permission;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -96,6 +99,10 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
                 tamedBy);
     }
 
+    /** 只读这么远以内的拴绳（格）：原版距离超 10 格下一刻必断绳，16 格丢不了活连接，
+     *  顺手把扫描范围压住，远处成群被拴的生物不进每刻的读数。F 游戏事实。 */
+    static final double LEASH_READ_RANGE = 16;
+
     /**
      * 身边已加载区里每只被拴着的生物。拴绳连接在服务端判断、同步给客户端渲染拴绳，
      * 两端都能照同一个读法读；拴在栏结上的也算（栏结是拴绳者，但它不会跟着走）。
@@ -124,7 +131,25 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
         return Optional.empty();
     }
 
-    /** 这一刻能读到的角色与世界；读不到（没进世界）时逐项处境按没有算。 */
+    /** 一次追问手里每一只：一遍实体表把要查的都读出来，不逐只各扫一遍全量。 */
+    @Override
+    public Map<UUID, Optional<LeashedCreature>> leashedNow(Collection<UUID> entityIds) {
+        Map<UUID, Optional<LeashedCreature>> readings = new HashMap<>();
+        for (UUID entityId : entityIds) {
+            // 没查到的先记"不在了"：扫描中真碰到了再覆盖成实况。
+            readings.put(entityId, Optional.empty());
+        }
+        for (Entity entity : nearbyEntities()) {
+            UUID id = entity.getUUID();
+            if (readings.containsKey(id)) {
+                // 没被拴着也照实交回（link 为 null）：与"这只生物不在了"（返回空）分开。
+                readings.put(id, Optional.of(leashReading(entity)));
+            }
+        }
+        return readings;
+    }
+
+    /** 这一刻能读到的角色与世界（拴绳读取距离内的实体）；读不到（没进世界）时逐项处境按没有算。 */
     private List<Entity> nearbyEntities() {
         PlayerContext current = context.get();
         if (current == null || current.player() == null || current.gameLevel() == null) {
@@ -132,7 +157,8 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
         }
         List<Entity> found = new ArrayList<>();
         for (Entity entity : WorldEntities.loaded(current.gameLevel())) {
-            if (!entity.isRemoved()) {
+            if (!entity.isRemoved()
+                    && (current.player() == null || current.player().distanceTo(entity) <= LEASH_READ_RANGE)) {
                 found.add(entity);
             }
         }
