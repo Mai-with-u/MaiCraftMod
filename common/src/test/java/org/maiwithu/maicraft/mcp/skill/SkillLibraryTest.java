@@ -25,7 +25,7 @@ class SkillLibraryTest {
     void loadsEveryIndexedSkillWithItsAddress() {
         SkillLibrary library = new SkillLibrary(mod -> true);
         List<Skill> catalog = library.catalog();
-        assertEquals(14, catalog.size(), "索引里的十四篇都加载");
+        assertEquals(15, catalog.size(), "索引里的十五篇都加载");
         Set<String> uris = catalog.stream().map(Skill::uri).collect(Collectors.toSet());
         assertTrue(uris.contains("skill://survival/survival-opening/SKILL.md"));
         assertTrue(uris.contains("skill://create/create-machine-workflow/SKILL.md"));
@@ -35,6 +35,7 @@ class SkillLibraryTest {
         assertTrue(uris.contains("skill://create/create-vehicles/SKILL.md"));
         assertTrue(uris.contains("skill://touhoulittlemaid/maid-getting-started/SKILL.md"));
         assertTrue(uris.contains("skill://social/player-body-language/SKILL.md"));
+        assertTrue(uris.contains("skill://farmersdelight/farmersdelight-getting-started/SKILL.md"));
         assertTrue(uris.contains("skill://ae2/ae2-getting-started/SKILL.md"));
         assertTrue(uris.contains("skill://ae2/ae2-network-and-autocraft/SKILL.md"));
         assertTrue(uris.stream().allMatch(uri -> uri.endsWith("/SKILL.md")), "地址都以 SKILL.md 结尾");
@@ -51,6 +52,8 @@ class SkillLibraryTest {
                 "没装 AE2 时起步技能不上架");
         assertFalse(vanillaOnly.catalog().stream().anyMatch(skill -> skill.name().equals("ae2-network-and-autocraft")),
                 "没装 AE2 时网络与自动合成技能不上架");
+        assertFalse(vanillaOnly.catalog().stream().anyMatch(skill -> skill.name().equals("farmersdelight-getting-started")),
+                "没装农夫乐事时入门技能不上架");
         assertThrows(IllegalArgumentException.class,
                 () -> vanillaOnly.read("skill://create/create-machine-workflow/SKILL.md"));
         assertThrows(IllegalArgumentException.class,

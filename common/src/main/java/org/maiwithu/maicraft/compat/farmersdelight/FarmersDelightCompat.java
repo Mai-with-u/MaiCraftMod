@@ -14,8 +14,9 @@ import org.maiwithu.maicraft.compat.CompatRegistry;
 
 /**
  * 农夫乐事（Farmer's Delight）的联动入口。交给登记表：厨锅、灶台与煎锅三种机器类型
- * （厨锅投料收餐点开界面，灶台与煎锅手持投料、产物掉在旁边捡）与厨锅界面的布局证明。
- * 每一下读写都经联动入口包一层：装的版本和编译时用的对不上时停用联动，不让游戏崩。
+ * （厨锅投料收餐点开界面，灶台与煎锅手持投料、产物掉在旁边捡）、厨锅界面的布局证明，
+ * 与观察里的灶台、煎锅、切割板、篮子。每一下读写都经联动入口包一层：装的版本和编译时
+ * 用的对不上时停用联动，不让游戏崩。
  */
 public final class FarmersDelightCompat extends CompatModule {
 
@@ -35,6 +36,8 @@ public final class FarmersDelightCompat extends CompatModule {
         for (FarmersDelightMachineCatalog.Kind kind : FarmersDelightMachineCatalog.kinds()) {
             registry.machineType(this, services -> new FarmersDelightMachineType(kind, this, reads, services));
         }
+        // 观察：厨房四件套在 mod_things 里的样子；切割板与篮子没有别的联动代码，只有观察。
+        registry.modSight(this, new FarmersDelightSight(this));
     }
 
     /** 这一格厨锅里做好的餐；见 {@link FarmersDelightReads#meal}。 */
