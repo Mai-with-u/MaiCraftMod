@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.compat.create.CreateCompat;
 import org.maiwithu.maicraft.compat.emi.EmiCompat;
 import org.maiwithu.maicraft.compat.extendedae.ExtendedAeCompat;
 import org.maiwithu.maicraft.compat.farmersdelight.FarmersDelightCompat;
+import org.maiwithu.maicraft.compat.enderio.EnderIOCompat;
 import org.maiwithu.maicraft.compat.ftbquests.FtbQuestsCompat;
 import org.maiwithu.maicraft.compat.jei.JeiCompat;
 import org.maiwithu.maicraft.compat.mekanism.MekanismCompat;
@@ -61,6 +62,7 @@ import org.maiwithu.maicraft.neoforge.compat.create.CreateLogisticsReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateSchematicReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateValueReads;
 import org.maiwithu.maicraft.neoforge.compat.emi.EmiClientReads;
+import org.maiwithu.maicraft.neoforge.compat.enderio.EnderIOClientReads;
 import org.maiwithu.maicraft.neoforge.compat.extendedae.ExtendedAeClientReads;
 import org.maiwithu.maicraft.neoforge.compat.farmersdelight.FarmersDelightClientReads;
 import org.maiwithu.maicraft.neoforge.compat.ftbquests.FtbQuestsClientReads;
@@ -157,6 +159,9 @@ public final class ClientCompatCatalog {
                         () -> new AdvancedAeCompat(new AdvancedAeClientReads())),
                 // AE2 扩展（ExtendedAE）：按 1.21-2.2.35 编译，已逐类核对实测实例 1.21-2.2.33-neoforge 签名一致；装了 1.21-2.3 及以上不登记。
                 new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
-                        () -> new ExtendedAeCompat(new ExtendedAeClientReads())));
+                        () -> new ExtendedAeCompat(new ExtendedAeClientReads())),
+                // EnderIO：按 8.2.12-beta 编译；实测实例还是 8.2.11-beta，升上去核对过再放宽下界；装了 8.3 及以上不登记。
+                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                        () -> new EnderIOCompat(new EnderIOClientReads())));
     }
 }

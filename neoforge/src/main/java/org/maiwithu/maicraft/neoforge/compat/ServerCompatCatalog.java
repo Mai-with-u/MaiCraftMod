@@ -10,6 +10,7 @@ import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsDeviceServerR
 import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsGridReads;
 import org.maiwithu.maicraft.neoforge.compat.advancedae.AdvancedAeDeviceServerReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateTrainScheduleReads;
+import org.maiwithu.maicraft.neoforge.compat.enderio.EnderIOServerReads;
 import org.maiwithu.maicraft.neoforge.compat.extendedae.ExtendedAeDeviceServerReads;
 import org.maiwithu.maicraft.neoforge.compat.mekanism.MekanismMachineServerReads;
 import org.maiwithu.maicraft.neoforge.compat.mekanism.MekanismNetworkServerReads;
@@ -19,6 +20,7 @@ import org.maiwithu.maicraft.server.compat.ae2.Ae2ServerCompat;
 import org.maiwithu.maicraft.server.compat.advancedae.AdvancedAeServerCompat;
 import org.maiwithu.maicraft.server.compat.create.CreateServerCompat;
 import org.maiwithu.maicraft.server.compat.extendedae.ExtendedAeServerCompat;
+import org.maiwithu.maicraft.server.compat.enderio.EnderIOServerCompat;
 import org.maiwithu.maicraft.server.compat.mekanism.MekanismServerCompat;
 import org.maiwithu.maicraft.server.compat.sable.SableServerCompat;
 
@@ -56,6 +58,10 @@ public final class ServerCompatCatalog {
                         () -> new AdvancedAeServerCompat(new AdvancedAeDeviceServerReads())),
                 // AE2 扩展：单台扩展机器储罐、进度、无线对端与组装矩阵集群统计经只读操作 extendedae.device 回答。
                 new SupportedMod<>(ExtendedAeServerCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
-                        () -> new ExtendedAeServerCompat(new ExtendedAeDeviceServerReads())));
+                        () -> new ExtendedAeServerCompat(new ExtendedAeDeviceServerReads())),
+                // EnderIO：合金炉的进度、储能、模式、格内容与状态集合只在服务端方块实体里，经只读操作 enderio.machine 回答；
+                // 版本范围与客户端清单同一行。
+                new SupportedMod<>(EnderIOServerCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                        () -> new EnderIOServerCompat(new EnderIOServerReads())));
     }
 }
