@@ -4,8 +4,6 @@ package org.maiwithu.maicraft.behavior.menu;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.SharedConstants;
@@ -36,202 +34,25 @@ class MachineSlotTakeTest {
     }
 
     /**
-     * 替身机器界面：机器那一侧两格（槽位号 0 燃料格、1 输出格），角色侧 36 格（2–37）。
-     * 普通点击按原版规矩结算；jamClicks 是"点得出去但东西原地不动"的那种（服务端收下点击却不搬）；
-     * 记下每一笔快速移动与普通点击，核对取法。
+     * 带卡死点击的替身机器界面：jamClicks 是"点得出去但东西原地不动"的那种（服务端收下点击却不搬）。
+     * 只有取物失败路径用得到，故在共享替身（MachineMenuTestDoubles.FakeMachineMenu）上套一层，不进共享件。
      */
-    private static final class FakeMachineMenu implements OpenedMenu {
-        static final int MACHINE_SLOTS = 2;
-        static final int PLAYER_SLOTS = 36;
-
-        final List<ItemStack> machine = new ArrayList<>();
-        final List<ItemStack> player = new ArrayList<>();
-        private ItemStack cursor = ItemStack.EMPTY;
+    private static final class FakeMachineMenu extends MachineMenuTestDoubles.FakeMachineMenu {
         int jamClicks;
-        int quickMoves;
-        int clicks;
-        boolean closed;
 
         FakeMachineMenu() {
-            for (int i = 0; i < MACHINE_SLOTS; i++) machine.add(ItemStack.EMPTY);
-            for (int i = 0; i < PLAYER_SLOTS; i++) player.add(ItemStack.EMPTY);
+            super(2, "test:machine");
         }
 
-        void putInMachine(int slot, ItemStack stack) {
-            machine.set(slot, stack);
-        }
-
-        void fillBackpackWith(ItemStack stack) {
-            for (int i = 0; i < player.size(); i++) player.set(i, stack.copy());
-        }
-
-        @Override public boolean pageOpen() {
-            return !closed;
-        }
-
-        @Override public boolean unrecognizedLayout() {
-            return false;
-        }
-
-        @Override public Optional<MenuContent.Reading> reading() {
-            if (closed) return Optional.empty();
-            List<Integer> machineIds = new ArrayList<>();
-            List<SlotSnapshot> machineSnapshots = new ArrayList<>();
-            for (int i = 0; i < machine.size(); i++) {
-                machineIds.add(i);
-                machineSnapshots.add(snapshot(machine.get(i)));
-            }
-            List<Integer> playerIds = new ArrayList<>();
-            List<Integer> playerIndices = new ArrayList<>();
-            List<SlotSnapshot> playerSnapshots = new ArrayList<>();
-            for (int i = 0; i < player.size(); i++) {
-                playerIds.add(MACHINE_SLOTS + i);
-                playerIndices.add(i);
-                playerSnapshots.add(snapshot(player.get(i)));
-            }
-            return Optional.of(new MenuContent.Reading(CHANNEL, SLOTS, machineIds, playerIds, playerIndices,
-                    machineSnapshots, playerSnapshots));
-        }
-
-        private static SlotSnapshot snapshot(ItemStack item) {
-            return item.isEmpty() ? SlotSnapshot.empty() : SlotSnapshot.of(item);
-        }
-
-        @Override public boolean busy() {
-            return false;
-        }
-
-        @Override public boolean cursorEmpty() {
-            return cursor.isEmpty();
-        }
-
-        @Override public SlotSnapshot cursor() {
-            return cursor.isEmpty() ? SlotSnapshot.empty() : SlotSnapshot.of(cursor);
-        }
-
-        @Override public boolean quickMove(int slotId) {
-            quickMoves++;
-            // 快速移动在替身里不该被点到：记下次数，测试断言它是 0。
-            return true;
-        }
-
-        // 普通点击按原版规矩结算：空光标左键整份拿起、右键拿半堆；拿着东西左键整份放进（同种并堆）、右键放一个。
         @Override public boolean click(int slotId, int button) {
-            clicks++;
             if (jamClicks > 0) {
                 jamClicks--;
+                clicks++;
                 return true;
             }
-            List<ItemStack> side = slotId < MACHINE_SLOTS ? machine : player;
-            int index = slotId < MACHINE_SLOTS ? slotId : slotId - MACHINE_SLOTS;
-            ItemStack slot = side.get(index);
-            if (cursor.isEmpty()) {
-                if (slot.isEmpty()) return true;
-                if (button == 0) {
-                    cursor = slot;
-                    side.set(index, ItemStack.EMPTY);
-                } else {
-                    int taken = (slot.getCount() + 1) / 2;
-                    cursor = slot.copyWithCount(taken);
-                    side.set(index, slot.copyWithCount(slot.getCount() - taken));
-                }
-            } else if (button == 0) {
-                if (slot.isEmpty()) {
-                    side.set(index, cursor);
-                    cursor = ItemStack.EMPTY;
-                } else if (ItemStack.isSameItemSameComponents(slot, cursor)) {
-                    int fitting = Math.min(cursor.getCount(), slot.getMaxStackSize() - slot.getCount());
-                    slot.grow(fitting);
-                    cursor.shrink(fitting);
-                } else {
-                    side.set(index, cursor);
-                    cursor = slot;
-                }
-            } else if (slot.isEmpty() || ItemStack.isSameItemSameComponents(slot, cursor)
-                    && slot.getCount() < slot.getMaxStackSize()) {
-                if (slot.isEmpty()) {
-                    side.set(index, cursor.copyWithCount(1));
-                } else {
-                    slot.grow(1);
-                }
-                cursor.shrink(1);
-            }
-            if (cursor.isEmpty()) cursor = ItemStack.EMPTY;
-            return true;
-        }
-
-        @Override public void noteCursorTakenFrom(int slotId) {
-        }
-
-        @Override public Action closing() {
-            return new Action() {
-                @Override public ActionStatus tick(TickContext context) {
-                    closed = true;
-                    return ActionStatus.done();
-                }
-
-                @Override public String describe() {
-                    return "关上替身机器界面";
-                }
-            };
-        }
-
-        @Override public void abandon() {
-            closed = true;
-        }
-
-        int carriedByPlayer(ItemStack kind) {
-            return player.stream().filter(item -> ItemStack.isSameItem(item, kind))
-                    .mapToInt(ItemStack::getCount).sum();
+            return super.click(slotId, button);
         }
     }
-
-    private static final MenuChannel CHANNEL = new MenuChannel() {
-        @Override public boolean stillOpen() {
-            return true;
-        }
-
-        @Override public boolean cursorCarrying() {
-            return false;
-        }
-
-        @Override public SlotSnapshot cursor() {
-            return SlotSnapshot.empty();
-        }
-
-        @Override public boolean click(int slot, int button) {
-            return true;
-        }
-
-        @Override public boolean quickMove(int slot) {
-            return true;
-        }
-
-        @Override public boolean selectTradeOffer(int offerIndex) {
-            return true;
-        }
-
-        @Override public void requestClose() {
-        }
-    };
-
-    private static final MenuSlots SLOTS = new MenuSlots() {
-        @Override public String menuTypeId() {
-            return "test:machine";
-        }
-
-        @Override public int slotCount() {
-            return FakeMachineMenu.MACHINE_SLOTS + FakeMachineMenu.PLAYER_SLOTS;
-        }
-
-        @Override public boolean playerBacked(int slot) {
-            return slot >= FakeMachineMenu.MACHINE_SLOTS;
-        }
-
-        @Override public int playerInventoryIndex(int slot) {
-            return slot - FakeMachineMenu.MACHINE_SLOTS;
-        }
-    };
 
     /** 只有刻号的推进现场；一刻推一下，点完一笔等结算。 */
     private static ActionStatus drive(Action action, FakeMachineMenu menu, int maxTicks) {
