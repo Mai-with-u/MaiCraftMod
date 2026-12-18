@@ -61,7 +61,7 @@ public final class ServerCompatCatalog {
                         () -> new ExtendedAeServerCompat(new ExtendedAeDeviceServerReads())),
                 // EnderIO：合金炉的进度、储能、模式、格内容与状态集合只在服务端方块实体里，经只读操作 enderio.machine 回答；
                 // 版本范围与客户端清单同一行。
-                new SupportedMod<>(EnderIOServerCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                new SupportedMod<>(EnderIOServerCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.6", "8.3"),
                         () -> new EnderIOServerCompat(new EnderIOServerReads())));
     }
 }

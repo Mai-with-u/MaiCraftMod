@@ -120,7 +120,7 @@ public final class ServerBotCompatCatalog {
                 new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
                         () -> new ExtendedAeCompat(new ExtendedAeClientReads())),
                 // EnderIO：覆盖合金炉的读写与界面操作；版本范围与客户端清单同一行。
-                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.6", "8.3"),
                         () -> new EnderIOCompat(new EnderIOClientReads())),
                 // FTB 任务：服务端直读权威任务书与队伍进度并执行提交/勾选/领奖，零客户端依赖。
                 new SupportedMod<>(FtbQuestsCompat.MOD_ID, "FTB 任务", new VerifiedVersions("2101.1.36", "2101.2"),

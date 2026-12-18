@@ -160,8 +160,9 @@ public final class ClientCompatCatalog {
                 // AE2 扩展（ExtendedAE）：按 1.21-2.2.35 编译，已逐类核对实测实例 1.21-2.2.33-neoforge 签名一致；装了 1.21-2.3 及以上不登记。
                 new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
                         () -> new ExtendedAeCompat(new ExtendedAeClientReads())),
-                // EnderIO：按 8.2.12-beta 编译；实测实例还是 8.2.11-beta，升上去核对过再放宽下界；装了 8.3 及以上不登记。
-                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.12", "8.3"),
+                // EnderIO：按 8.2.12-beta（主实例装的）编译；下界 8.2.6 按 2026-12-17 的 ABI 核对放宽——引用的全部类与成员
+                // 在 8.2.6/8.2.11/8.2.12 三版实例 jar 里签名一致，差异全在不引用的成员上；装了 8.3 及以上不登记。
+                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.6", "8.3"),
                         () -> new EnderIOCompat(new EnderIOClientReads())));
     }
 }
