@@ -7,7 +7,7 @@ import java.util.Optional;
  * 合金炉一个加工周期要等多久的估算（纯函数）：合金配方按配方能量除以机器每刻耗电，
  * 熔炼按每件 1500 µI 乘投入件数；钳在 2 秒到 1 分钟之间，能量或耗电读不到按 10 秒。
  */
-final class WaitEstimate {
+final class AlloySmelterCycleEstimate {
 
     /** 估算不出来时的兜底等待秒数。 */
     static final int DEFAULT_SECONDS = 10;
@@ -18,7 +18,7 @@ final class WaitEstimate {
     /** 原版熔炼一件的耗能（µI）。F 游戏事实，来源：EnderIO 配置默认值 vanillaItemEnergy（EnergyConfig）。 */
     static final long SMELTING_ENERGY_PER_ITEM_UI = 1_500;
 
-    private WaitEstimate() {
+    private AlloySmelterCycleEstimate() {
     }
 
     /**
