@@ -322,7 +322,7 @@ public final class ToolFirstDigging implements DigsBlocks {
                 boolean drops = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
                 if (wantsDrop && state.requiresCorrectToolForDrops() && !drops) continue;
                 options.add(new ToolMaking.Option(itemId, head, headCount.applyAsInt(itemId),
-                        tool.getDestroySpeed(state), drops));
+                        tool.getDestroySpeed(state), drops, Math.max(0, tool.getMaxDamage())));
             }
             return List.copyOf(options);
         }

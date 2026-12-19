@@ -39,10 +39,17 @@ public final class ToolMaking {
      * @param headCount 这件工具的配方要几件头料（镐斧三件、锹一件、锄两件；由现场实际配方读出）
      * @param speed     它挖这一格的速度倍数（原版问出来的）
      * @param drops     拿它挖这一格掉不掉东西
+     * @param maxUses   新做出来一把能挖多少格（按耐久读）；不知道或不计耐久时为 0，按一把能干完算
      */
-    public record Option(String itemId, Head head, int headCount, float speed, boolean drops) {
+    public record Option(String itemId, Head head, int headCount, float speed, boolean drops, int maxUses) {
         public Option {
             if (headCount < 1) throw new IllegalArgumentException("头料件数至少为 1：" + headCount);
+            if (maxUses < 0) throw new IllegalArgumentException("一把工具的耐久不能为负：" + maxUses);
+        }
+
+        /** 不知道耐久、或做一把就够用的选项。 */
+        public Option(String itemId, Head head, int headCount, float speed, boolean drops) {
+            this(itemId, head, headCount, speed, drops, 0);
         }
     }
 
@@ -87,7 +94,10 @@ public final class ToolMaking {
         for (Option option : options) {
             int saved = handTicks - DigToolChoice.ticksPerBlock(block, option.speed(), option.drops()
                     || !block.needsCorrectTool());
-            long total = (long) saved * Math.max(1, expectedBlocks);
+            int blocks = Math.max(1, expectedBlocks);
+            long tools = option.maxUses() > 0 ? (blocks + (long) option.maxUses() - 1) / option.maxUses() : 1;
+            // 做一把工具能挖几格按耐久算：这一趟要换几把，就多做几次、多做几次的耗时也从省下的时间里扣。
+            long total = (long) saved * blocks - (tools - 1) * MAKE_TICKS;
             best = Math.max(best, total);
             if (total <= MAKE_TICKS) continue;
             Optional<String> missing = missing(option, stock);

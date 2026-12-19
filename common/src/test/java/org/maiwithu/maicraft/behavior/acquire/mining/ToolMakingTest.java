@@ -90,4 +90,17 @@ class ToolMakingTest {
         assertTrue(ToolMaking.shortOf(ToolMaking.Head.STONE, 2, stock).isEmpty());
         assertTrue(ToolMaking.shortOf(ToolMaking.Head.STONE, 3, stock).isPresent());
     }
+
+    @Test
+    void 一把工具耐久不够挖完这一趟时要算上多做几把的耗时() {
+        ToolMaking.Option fragile = new ToolMaking.Option("minecraft:wooden_pickaxe",
+                ToolMaking.Head.PLANKS, 3, 2, true, 2);
+        // 每格省 20 刻、十格要五把：毛省 200 刻，扣掉多做四把的 480 刻，划不来。
+        assertInstanceOf(ToolMaking.Decision.NotWorth.class,
+                ToolMaking.decide(STONE, 43, 10, List.of(fragile), planks(9, 0)));
+        // 只有一格时一把就够，同一把工具仍按一格回本判断。
+        assertInstanceOf(ToolMaking.Decision.Make.class,
+                ToolMaking.decide(STONE, 150, 1, List.of(new ToolMaking.Option("minecraft:wooden_pickaxe",
+                        ToolMaking.Head.PLANKS, 3, 2, true, 59)), planks(9, 0)));
+    }
 }
