@@ -84,7 +84,8 @@ class ContainerSourceOthersTest {
                 "self");
         ContainerSource source = new ContainerSource(spots(chests(4)), new FakeTags(), recorded,
                 (container, request, permissions) -> Optional.empty());
-        assertInstanceOf(SourceQuote.Offer.class, source.quote(STEW, HERE));
+        SourceQuote.Offers offers = assertInstanceOf(SourceQuote.Offers.class, source.quote(STEW, HERE));
+        assertEquals(4, offers.offers().size(), "别人放的箱子都留着，按代价排好给挑路器比较");
     }
 
     @Test
@@ -174,8 +175,9 @@ class ContainerSourceOthersTest {
                     opened.add(wants);
                     return Optional.empty();
                 });
-        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class,
+        SourceQuote.Offers offers = assertInstanceOf(SourceQuote.Offers.class,
                 source.quote(STEW.withFoodReport(starving), HERE));
+        SourceQuote.Offer offer = offers.offers().getFirst();
         assertEquals("1,64,0", offer.hint());
 
         SourceContext alsoBread = SourceContext.alsoWanting(WorldPosition.here(0, 64, 0), Permissions.DEFAULT,
