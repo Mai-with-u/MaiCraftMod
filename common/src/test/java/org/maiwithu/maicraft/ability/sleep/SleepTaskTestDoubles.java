@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
+import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
@@ -25,6 +26,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -131,6 +133,15 @@ final class SleepTaskTestDoubles {
         public Action actionFor(ItemRequest request, Permissions permissions) {
             this.last = request;
             return script.isEmpty() ? new Scripted(ActionStatus.done()) : script.remove();
+        }
+    }
+
+    /** 收方块替身：每次收都给一个走不到跟前挖不下来的失败动作。 */
+    static final class StubCollects implements CollectsBlocks {
+        @Override
+        public Optional<Action> collect(BlockPos cell, Permissions permissions) {
+            return Optional.of(new Scripted(ActionStatus.failed(
+                    Problem.of(Problem.Kind.UNREACHABLE, "走不到床跟前，挖不下来", null))));
         }
     }
 

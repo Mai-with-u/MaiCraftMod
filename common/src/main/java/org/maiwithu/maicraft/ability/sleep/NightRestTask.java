@@ -49,7 +49,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 睡着时 LLM 换了主任务或取消了旧目标：起身让出身体，这一夜到此为止——时间冻结的夜里天亮永远等不到，
  * 干等只会把调用方的每一条指令都堵在后面。
  */
-final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrders {
+class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrders {
 
     /**
      * 醒来后留出的同步时间：醒来的实体包与时间包不同刻到达，等它们对齐再走动。游戏事实。
@@ -424,21 +424,33 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
 
     // 自己放下的床（自带的或现做的）才有得收：床头与床尾两格，放进"家"区域的不收。
     private List<BlockPos> collectibleCells(TickContext context) {
-        if (bedSource() == SleepDetails.BedSource.WORLD || chosenBed == null || context.player() == null) {
+        if (bedSource() == SleepDetails.BedSource.WORLD || chosenBed == null) {
             return List.of();
         }
         if (insideHome(chosenBed)) {
             return List.of();
         }
+        return readPlacedBedCells(chosenBed, context);
+    }
+
+    /**
+     * 读自己放下的床此刻在世界里的格子（床头在前）：真实实现读角色所在世界的方块状态，
+     * 床头不是床（已同步走样、只有半张）就收不了。独立的读口让「睡成但收床失败」的收场
+     * 能用替身离线测到：替身改写这一步，不用构造真实的玩家与世界。
+     */
+    protected List<BlockPos> readPlacedBedCells(BlockPos bed, TickContext context) {
+        if (context.player() == null || context.player().gameLevel() == null) {
+            return List.of();
+        }
         var level = context.player().gameLevel();
-        var headState = level.getBlockState(chosenBed);
+        var headState = level.getBlockState(bed);
         if (!headState.hasProperty(BedBlock.PART)) {
             return List.of();
         }
         BlockPos foot = headState.getValue(BedBlock.PART) == BedPart.HEAD
-                ? chosenBed.relative(headState.getValue(BedBlock.FACING).getOpposite())
-                : chosenBed;
-        return List.of(chosenBed.immutable(), foot.immutable());
+                ? bed.relative(headState.getValue(BedBlock.FACING).getOpposite())
+                : bed;
+        return List.of(bed.immutable(), foot.immutable());
     }
 
     // 床是不是在记住的"家"区域里：家记过且床离它很近就算。

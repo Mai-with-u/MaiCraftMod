@@ -37,6 +37,7 @@ import org.maiwithu.maicraft.kernel.task.Urgency;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.FakeScanner;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.Scripted;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubApproaches;
+import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubCollects;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubObtain;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubPlacer;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubUsesBeds;
@@ -552,6 +553,48 @@ class SleepTaskTest {
         assertTrue(result.problem().message().contains(
                         "自己放的床留在 -86, 66, 50，按原版规则重生点应已设到这张床，重生点读不到，没能确认"),
                 result.problem().message());
+    }
+
+    @Test
+    void collectFailureAfterSleptConcludesAsSleptWithTheBedNotCollected() {
+        // 睡是睡成了：收床走不到跟前挖不下来时，结论仍按睡成交代（收尾没做完），
+        // "床没收回来"与重生点的话单独带上，不把整夜改判成失败。
+        FakeScanner scanner = new FakeScanner();
+        scanner.offer(new BedScanner.BedScan(List.of(), true));
+        StubPlacer placer = new StubPlacer();
+        placer.offer(BED_A);
+        StubUsesBeds usesBeds = new StubUsesBeds();
+        boolean[] asleep = {true};
+        boolean[] windowOpen = {true};
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer,
+                new StubObtain(), new StubApproaches(), usesBeds, () -> null,
+                () -> Optional.of("minecraft:white_bed"), new StubCollects(), place -> Optional.empty(),
+                moment -> asleep[0], moment -> windowOpen[0], new HashSet<>(),
+                new NightRestReports(() -> 1), NO_RESPAWN_READING) {
+            @Override
+            protected List<BlockPos> readPlacedBedCells(BlockPos bed, TickContext context) {
+                return List.of(bed, bed.south());
+            }
+        };
+        TickContext context = tick();
+        rest.start(context);
+        TaskResult result = null;
+        for (int i = 0; i < 200 && result == null; i++) {
+            if (usesBeds.clicked.size() == 1) {
+                // 天亮自然醒：窗口关上，睡着标记撤掉，走醒后收床那一段。
+                windowOpen[0] = false;
+                asleep[0] = false;
+            }
+            if (rest.tick(context) instanceof TickResult.Finished finished) {
+                result = finished.result();
+            }
+        }
+        assertInstanceOf(TaskResult.class, result, "两百刻内要收场");
+        assertEquals(TaskResult.Status.PARTIAL, result.status());
+        assertTrue(result.summary().contains("收尾没做完"), result.summary());
+        assertTrue(result.problem().message().contains("床没收回来"), result.problem().message());
+        SleepDetails details = assertInstanceOf(SleepDetails.class, result.details());
+        assertTrue(details.enteredSleep(), "明细确认躺下过：觉是睡成的");
     }
 
     @Test
