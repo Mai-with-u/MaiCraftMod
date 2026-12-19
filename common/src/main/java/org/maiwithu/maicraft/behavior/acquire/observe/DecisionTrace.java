@@ -22,8 +22,8 @@ public final class DecisionTrace {
     /** 关闭观测时的空轨迹。 */
     public static final DecisionTrace NONE = new DecisionTrace(null, "", null, 0);
 
-    /** 上界为什么现在还写不出来：扑空之后要走多远没有现成的估法。 */
-    private static final String UPPER_NOTE = "上界还没法估：扑空后要走多远还没法估";
+    /** 上界为什么现在还空着：扑空后恢复花费的估法在估算里已有，执行时这条记录还没接上那份估法。 */
+    private static final String UPPER_NOTE = "上界留空：扑空后恢复花费的估法在估算里已有，这条执行记录还没接上";
 
     private final JsonlDecisionLog log;
     private final String id;
@@ -88,7 +88,7 @@ public final class DecisionTrace {
         fallbacks.add(new Fallback(source, stepAt, kind.toLowerCase(Locale.ROOT)));
     }
 
-    /** 问价是游戏线程上的活：这一刻花了多少墙钟纳秒累进这场决策的问价开销，替调用方掐表。 */
+    /** 问价是游戏线程上的活：这一段花的墙钟纳秒累进这场决策的问价开销。掐的是整段问价段（含缺口重算与挑路分类），替调用方掐表。 */
     public ActionStatus timeQuote(Supplier<ActionStatus> quote) {
         if (!active()) return quote.get();
         long start = System.nanoTime();

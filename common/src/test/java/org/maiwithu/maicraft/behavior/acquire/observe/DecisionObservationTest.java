@@ -312,7 +312,7 @@ class DecisionObservationTest {
                 List.of("记得的箱子｜记得的箱子｜2件｜代价40"), "记得的箱子", "container", "按总代价选中",
                 40, List.of("记得的箱子｜" + chestAt), 0, "failed", "need_item",
                 List.of(new Fallback("记得的箱子", chestAt, fallbackKind)),
-                List.of(), List.of(), 40, -1, "上界还没法估：扑空后要走多远还没法估", 500);
+                List.of(), List.of(), 40, -1, "上界留空：扑空后恢复花费的估法在估算里已有，这条执行记录还没接上", 500);
     }
 
     /** 一条问过某只箱子的记录：报价给 count 件（-1 数量未知），没动手就结束了。 */
@@ -321,7 +321,7 @@ class DecisionObservationTest {
                 List.of(new EvidenceEntry("记得的箱子｜记得的箱子｜" + count + "件｜代价40", count, chestAt, "", "")),
                 List.of("记得的箱子｜记得的箱子｜" + count + "件｜代价40"), "记得的箱子", "container", "按总代价选中",
                 40, List.of("记得的箱子｜" + chestAt), 2, "done", "",
-                List.of(), List.of(), List.of(), 40, -1, "上界还没法估：扑空后要走多远还没法估", 500);
+                List.of(), List.of(), List.of(), 40, -1, "上界留空：扑空后恢复花费的估法在估算里已有，这条执行记录还没接上", 500);
     }
 
     private static DecisionReplay.ChestEvidence sampleAt(List<DecisionReplay.ChestEvidence> samples, String at) {

@@ -28,7 +28,7 @@ import java.util.List;
  * @param consumed           这次途中已经用掉的东西（备料用掉的材料、用坏的工具、腾背包丢掉的）；没有为空
  * @param interruptions      被临时任务打断的每一段（开始刻、回到这次拿东西的刻）；没被打断为空
  * @param estimateLowerTicks 预测区间下界（刻），现在落点估计；没估出来为 -1
- * @param estimateUpperTicks 预测区间上界（刻）；扑空后要走多远还没法估，现在总是 -1
+ * @param estimateUpperTicks 预测区间上界（刻）；扑空后恢复花费的估法在估算里已有，这条执行记录还没接上，现在总是 -1
  * @param estimateNote       区间缺哪一头、为什么缺；两头都齐了为空串
  * @param quoteNanos         这场决策里问价在游戏线程上花的墙钟纳秒
  */
