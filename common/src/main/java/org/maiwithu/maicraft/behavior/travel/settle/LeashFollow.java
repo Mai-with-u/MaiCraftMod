@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
@@ -15,8 +14,9 @@ import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing;
 
 /**
  * 一次出行里的拴绳牵行现场：起步认出随行实体、逐刻追拴绳连接、记每只的收场账。
- * 判断在 {@link LeashCompanionPacing}，这里只管取数与记账：每刻把每只随行实体的现状读出来喂给它，
- * 把退场的照现场读数记下（解绳分得清——背包里多出拴绳就是解绳，没有多出按断绳报），结论交出行任务动手。
+ * 判断在 {@link LeashCompanionPacing}，这里只管取数与记账：每刻把每只随行实体的现状和
+ * "按角色下一步位置试算还有没有可走的跟随路径"读出来喂给它，把退场的照现场读数记下
+ * （解绳分得清——背包里多出拴绳就是解绳，没有多出按断绳报），结论交出行任务动手。
  * 手里没牵着动物时这层整个不启用。
  */
 public final class LeashFollow {
@@ -30,7 +30,7 @@ public final class LeashFollow {
     private final List<LeashCompanion> companions = new ArrayList<>();
     /** 每只的收场账：退场时记，结算时补上还在牵的。 */
     private final Map<UUID, LeashCompanion.Report> fates = new LinkedHashMap<>();
-    /** 同行判断：每刻问它走还是等、疾跑开不开、要不要提前收场。 */
+    /** 同行判断：每刻问它走还是等、疾跑开不开、谁退出随行。 */
     private LeashCompanionPacing pacing;
     /** 起步时身边拴在栏结上的动物：不随行，走远会把绳拉断；报事实不拦行程。 */
     private String knotNote;
@@ -71,9 +71,20 @@ public final class LeashFollow {
         return knotNote;
     }
 
-    /** 手里还牵着的随行实体。 */
+    /** 手里还牵着的随行实体（取最新读数：位置与距离每刻更新）。 */
     public List<LeashCompanion> tracked() {
-        return List.copyOf(companions);
+        return pacing == null ? List.copyOf(companions) : pacing.tracked();
+    }
+
+    /** 换绕行落脚点时问一遍：手里每一只随行实体都能自己寻路跟到那个位置吗。 */
+    public boolean canAllFollowTo(double x, double y, double z) {
+        if (facts == null || !active || companions.isEmpty()) return true;
+        List<UUID> ids = companions.stream().map(LeashCompanion::entityId).toList();
+        Map<UUID, Boolean> reachable = facts.canFollowTo(ids, x, y, z);
+        for (UUID id : ids) {
+            if (!Boolean.TRUE.equals(reachable.get(id))) return false;
+        }
+        return true;
     }
 
     /** 正在停步等随行实体吗：出行任务据此写阶段说明。 */
@@ -84,15 +95,18 @@ public final class LeashFollow {
     /**
      * 每刻问一轮：把每只随行实体的现状读出来喂给同行判断，退场的照现场记下收场账。
      *
-     * @param now           这一刻的游戏刻
      * @param leadGainedNow 这一刻背包里比上一刻多没多出拴绳（手动解绳时解下的拴绳回到角色身上）
+     * @param nextX         角色下一步完成后的脚位 X
+     * @param nextY         角色下一步完成后的脚位 Y
+     * @param nextZ         角色下一步完成后的脚位 Z
      */
-    public Step pace(long now, boolean leadGainedNow) {
+    public Step pace(boolean leadGainedNow, double nextX, double nextY, double nextZ) {
         List<String> notes = new ArrayList<>();
-        // 一次批量追问手里每一只：实现在一遍实体表扫描里读全部，不逐只各扫一遍全量。
-        Map<UUID, Optional<LeashedCreature>> sightings =
-                facts.leashedNow(companions.stream().map(LeashCompanion::entityId).toList());
-        LeashCompanionPacing.Conclusion conclusion = pacing.evaluate(now, sightings);
+        List<UUID> entityIds = companions.stream().map(LeashCompanion::entityId).toList();
+        // 一次扫描读全：手里每只的现状与下一步位置的可跟随路径都从这一遍实体表里读，不逐只、不重复扫。
+        ReadsCreatureSituation.LeashReadings readings = facts.leashReadings(entityIds, nextX, nextY, nextZ);
+        LeashCompanionPacing.Conclusion conclusion = pacing.evaluate(
+                readings.sightings(), readings.reachable(), nextX, nextY, nextZ);
         for (LeashCompanionPacing.Exit exit : conclusion.exits()) {
             noteExit(exit, leadGainedNow, notes);
         }
@@ -102,18 +116,6 @@ public final class LeashFollow {
             notes.add("随行实体都解了绳，回到普通赶路");
         }
         return new Step(conclusion, notes, active, knotNote);
-    }
-
-    /** 提前收场时把还在牵的收账：掉队的按掉队报，还在牵着没掉队的报"行程停下时还在牵着"，不冒充连接消失。 */
-    public void markAbort(LeashCompanionPacing.Finish finish) {
-        for (LeashCompanion companion : companions) {
-            boolean leftBehind = finish.stillOut().stream()
-                    .anyMatch(out -> out.entityId().equals(companion.entityId()));
-            fates.putIfAbsent(companion.entityId(), new LeashCompanion.Report(
-                    companion.entityId(), companion.type(), companion.at(),
-                    leftBehind ? LeashCompanion.Ending.LEFT_BEHIND : LeashCompanion.Ending.STILL_TETHERED,
-                    "拴绳还拴在它身上"));
-        }
     }
 
     /** 这次出行的随行收场账：退场的各按现场，还在牵的按给的结束原因补一行。 */
@@ -126,6 +128,21 @@ public final class LeashFollow {
                             companion.at(), trackedEnding, "拴绳还拴在它身上"));
                 }
             }
+        }
+        return reports;
+    }
+
+    /** 到达结算的随行账：已经在身边的写跟随到达，还在后头没能收拢的写走不下去，退场过的照旧。 */
+    public List<LeashCompanion.Report> arrivalReports() {
+        List<LeashCompanion.Report> reports = new ArrayList<>(fates.values());
+        if (!active || pacing == null) return reports;
+        List<UUID> beside = pacing.beside().stream().map(LeashCompanion::entityId).toList();
+        for (LeashCompanion companion : pacing.tracked()) {
+            if (fates.containsKey(companion.entityId())) continue;
+            reports.add(new LeashCompanion.Report(companion.entityId(), companion.type(), companion.at(),
+                    beside.contains(companion.entityId())
+                            ? LeashCompanion.Ending.ARRIVED : LeashCompanion.Ending.LEFT_BEHIND,
+                    "拴绳还拴在它身上"));
         }
         return reports;
     }

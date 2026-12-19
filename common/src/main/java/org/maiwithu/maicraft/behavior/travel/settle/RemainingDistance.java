@@ -3,6 +3,8 @@ package org.maiwithu.maicraft.behavior.travel.settle;
 
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.behavior.travel.planning.TravelDestination;
+
 /**
  * 剩余距离：没走到时，脚下位置离目的地还差多少——水平格数、高低差与八向方位。
  * 全项目统一的方位说法：北、东北、东、东南、南、西南、西、西北（北是 -Z，东是 +X）。
@@ -23,6 +25,11 @@ public record RemainingDistance(double horizontalBlocks, int verticalBlocks, Str
         double angle = Math.toDegrees(Math.atan2(dx, -dz));
         int index = (int) Math.floor(Math.floorMod((long) Math.round(angle / 45.0), 8));
         return new RemainingDistance(horizontal, destination.getY() - from.getY(), OCTANTS[index]);
+    }
+
+    /** 出行结算用的剩余距离：只给 x/z 的目的地按脚下这层量，结果里的高低差不会拿占位 y=0 来算。 */
+    static RemainingDistance from(TravelDestination destination, BlockPos feet) {
+        return destination == null || feet == null ? null : measure(feet, destination.aimFrom(feet));
     }
 
     /** 给结果与日志的一句话，例如"西北 12.3 格、高 3 格"。 */

@@ -51,6 +51,35 @@ public interface ReadsCreatureSituation {
     }
 
     /**
+     * 每只随行实体能不能自己走到角色下一步位置附近：按原版寻路给它算一条到"离目标 2 格处"的路，
+     * 水里没有陆路、被墙和超过 1 格的坎挡住、没在寻路状态或受击恐慌时算走不了。
+     * 只读判断，不改变生物的寻路目标；读不到现场时按"不能证明走不了"放行，由上层按现场停步。
+     *
+     * @param entityIds 要问的随行实体
+     * @param x         角色下一步位置的脚位 X
+     * @param y         角色下一步位置的脚位 Y
+     * @param z         角色下一步位置的脚位 Z
+     */
+    default Map<UUID, Boolean> canFollowTo(Collection<UUID> entityIds, double x, double y, double z) {
+        Map<UUID, Boolean> readings = new HashMap<>();
+        for (UUID entityId : entityIds) {
+            readings.put(entityId, true);
+        }
+        return readings;
+    }
+
+    /** 一步读全：手里每只随行实体的现状与按下一步位置试算的可跟随路径。 */
+    record LeashReadings(Map<UUID, Optional<LeashedCreature>> sightings, Map<UUID, Boolean> reachable) {}
+
+    /**
+     * 一次批量追问手里每只随行实体的现状，并按角色下一步位置试算它们还能不能自己走到身边。
+     * 有实体表的一侧覆写成一遍扫描读全，避免每刻把实体表扫两遍；缺省实现分别走两个读法兜底。
+     */
+    default LeashReadings leashReadings(Collection<UUID> entityIds, double x, double y, double z) {
+        return new LeashReadings(leashedNow(entityIds), canFollowTo(entityIds, x, y, z));
+    }
+
+    /**
      * 一只被拴生物的读数：拴绳连接在 {@code link} 里（拴绳者是谁、离角色多远）。
      * {@code link} 为 null 表示这只生物还在加载区里，但此刻没被拴着（解了绳或绳断了）；
      * {@code holderIsSelf} 标出拴绳者是不是角色本人——判断"我牵着谁"的是连接关系，不是主手物品。
@@ -60,8 +89,20 @@ public interface ReadsCreatureSituation {
      * @param at           它所在格（短写法 "x, y, z"）
      * @param link         拴绳连接；没被拴着为 null
      * @param holderIsSelf 拴绳者是不是角色本人
+     * @param x            脚位 X
+     * @param y            脚位 Y
+     * @param z            脚位 Z
+     * @param inWater      此刻是不是在水里（普通陆行寻路走不了水，只能靠浮力和弹力）
+     * @param panicking    此刻是不是受伤恐慌（恐慌时 6 格内的随行跟随寻路会跳过）
      */
-    record LeashedCreature(UUID entityId, String type, String at, LeashLink link, boolean holderIsSelf) {}
+    record LeashedCreature(UUID entityId, String type, String at, LeashLink link, boolean holderIsSelf,
+            double x, double y, double z, boolean inWater, boolean panicking) {
+
+        /** 只带位置未知的旧读数：行为层按距离线判断，不参与下一步预测。 */
+        public LeashedCreature(UUID entityId, String type, String at, LeashLink link, boolean holderIsSelf) {
+            this(entityId, type, at, link, holderIsSelf, 0, 0, 0, false, false);
+        }
+    }
 
     /**
      * 一只可驯服生物被谁驯服了：原版狼、猫、马、鹦鹉与继承原版可驯服生物的模组生物（车万女仆的女仆）都一样认。

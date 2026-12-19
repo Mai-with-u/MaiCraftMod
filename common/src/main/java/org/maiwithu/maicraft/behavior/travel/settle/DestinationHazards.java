@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.HazardCell;
+import org.maiwithu.maicraft.kernel.result.Problem;
 
 /**
  * 出行走不通时，目的地旁边因为危险没踩的格怎么说：按方块种类和原因分组，每组写几处、最近一处的坐标、
@@ -44,6 +46,17 @@ public final class DestinationHazards {
     /** 点名了危险格时的建议：先说处理危险格，原来的建议（比如放宽许可）照留在后面。 */
     public static String suggestion(String original) {
         return original == null || original.isBlank() ? SUGGESTION : SUGGESTION + "；" + original;
+    }
+
+    /** 走不通的收场问题补上目的地旁边危险格的说明；程序出错、高度未知或读不到世界时原样退回。 */
+    public static Problem withHazards(Problem problem, BlockPos center, boolean heightConfirmed,
+            TravelWorldView world) {
+        if (problem == null || world == null || !heightConfirmed) return problem;
+        if (problem.kind() != Problem.Kind.UNREACHABLE && problem.kind() != Problem.Kind.STUCK) return problem;
+        return describe(center, world.hazardsNear(center, RADIUS))
+                .map(line -> Problem.of(problem.kind(), problem.message() + "；" + line,
+                        suggestion(problem.suggestion())))
+                .orElse(problem);
     }
 
     // 从目的地看过去在哪：同一柱列说正上方、正下方几格，别的按八向方位、水平几格、高低差说。

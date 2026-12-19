@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation.LeashLink;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation.LeashedCreature;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing.Conclusion;
-import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing.FinishKind;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing.LeaveKind;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing.Move;
 
@@ -19,16 +18,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 拴绳牵行的同行判断：控速的迟滞、停步等待与恢复、掉队与逼近断绳线的提前收场、连接消失逐个退出。 */
+/** 拴绳牵行的同行判断：下一步三维距离与路径预测、收步等待无时限、恢复、疾跑迟滞、连接消失逐个退出。 */
 class LeashCompanionPacingTest {
 
     private static final UUID PIG = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID COW = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID SELF = UUID.fromString("00000000-0000-0000-0000-00000000000a");
 
-    private static LeashedCreature leashed(UUID id, double distance) {
-        return new LeashedCreature(id, "minecraft:pig", "1, 64, 2",
-                new LeashLink(SELF, false, distance), true);
+    /** 角色当前站在原点；读数距离按原版三维直线距离从原点算。 */
+    private static LeashedCreature at(UUID id, double x, double y, double z) {
+        return at(id, x, y, z, false, false);
+    }
+
+    private static LeashedCreature at(UUID id, double x, double y, double z,
+            boolean inWater, boolean panicking) {
+        double distance = Math.sqrt(x * x + y * y + z * z);
+        return new LeashedCreature(id, "minecraft:pig", "x, y, z",
+                new LeashLink(SELF, false, distance), true, x, y, z, inWater, panicking);
     }
 
     private static Map<UUID, Optional<LeashedCreature>> sightings(LeashedCreature... readings) {
@@ -39,119 +45,162 @@ class LeashCompanionPacingTest {
         return map;
     }
 
+    private static Map<UUID, Boolean> reachable(boolean answer, LeashedCreature... readings) {
+        Map<UUID, Boolean> map = new HashMap<>();
+        for (LeashedCreature reading : readings) {
+            map.put(reading.entityId(), answer);
+        }
+        return map;
+    }
+
+    private static Conclusion evaluate(LeashCompanionPacing pacing, double nextX,
+            LeashedCreature... readings) {
+        return pacing.evaluate(sightings(readings), reachable(true, readings), nextX, 0, 0);
+    }
+
     @Test
     void closeCompanionSprintsAndSpreadOutCompanionWalks() {
         // 控速：全部随行实体凑到恢复线以内放开疾跑；最远那只超过跟沿线就收起，改普通步速。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(leashed(PIG, 2))));
-        Conclusion close = pacing.evaluate(0, sightings(leashed(PIG, 2)));
-        assertEquals(Move.GO, close.move());
-        assertTrue(close.sprint(), "跟得紧，放开疾跑");
-        Conclusion spread = pacing.evaluate(1, sightings(leashed(PIG, 4.5)));
-        assertEquals(Move.GO, spread.move());
-        assertFalse(spread.sprint(), "拉开到跟沿线外，收起疾跑");
+        LeashedCreature close = at(PIG, 2, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(close)));
+        Conclusion sprinting = evaluate(pacing, 0, close);
+        assertEquals(Move.GO, sprinting.move());
+        assertTrue(sprinting.sprint(), "跟得紧，放开疾跑");
+        LeashedCreature spread = at(PIG, 4.5, 0, 0);
+        Conclusion walking = evaluate(pacing, 0, spread);
+        assertEquals(Move.GO, walking.move(), "4.5 格仍在下一步安全线内，继续走但收起疾跑");
+        assertFalse(walking.sprint(), "拉开到跟沿线外，收起疾跑");
     }
 
     @Test
     void sprintSwitchHasHysteresisAgainstPerTickJitter() {
         // 迟滞：距离在恢复线与跟沿线之间抖动，疾跑保持收起，不一刻开一刻收。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(leashed(PIG, 2))));
-        pacing.evaluate(0, sightings(leashed(PIG, 4.5)));
-        for (double jitter : new double[] {3.5, 3.2, 3.8}) {
-            assertFalse(pacing.evaluate(1, sightings(leashed(PIG, jitter))).sprint(),
-                    "两道线之间抖动不放开疾跑：" + jitter);
+        LeashedCreature initial = at(PIG, 2, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(initial)));
+        evaluate(pacing, 0, at(PIG, 4.5, 0, 0));
+        for (double x : new double[] {3.5, 3.2, 3.8}) {
+            Conclusion jitter = evaluate(pacing, 0, at(PIG, x, 0, 0));
+            assertEquals(Move.GO, jitter.move());
+            assertFalse(jitter.sprint(), "两道线之间抖动不放开疾跑：" + x);
         }
-        assertTrue(pacing.evaluate(2, sightings(leashed(PIG, 2.5))).sprint(), "真的回到恢复线以内才放开");
+        assertTrue(evaluate(pacing, 0, at(PIG, 2.5, 0, 0)).sprint(), "真的回到恢复线以内才放开");
     }
 
     @Test
-    void multipleCompanionsAreJudgedByTheFarthest() {
+    void multipleCompanionsAreJudgedByTheHardestOne() {
         // 多头并牵：一只很近、一只在跟沿线外，按最远的那只收起疾跑。
+        LeashedCreature pig = at(PIG, 1.5, 0, 0);
+        LeashedCreature cow = at(COW, 4.2, 0, 0);
         LeashCompanionPacing pacing = new LeashCompanionPacing(
-                List.of(LeashCompanion.of(leashed(PIG, 2)), LeashCompanion.of(leashed(COW, 2))));
-        assertFalse(pacing.evaluate(0, sightings(leashed(PIG, 1.5), leashed(COW, 4.2))).sprint(),
-                "最远的那只超过跟沿线，收起疾跑");
+                List.of(LeashCompanion.of(pig), LeashCompanion.of(cow)));
+        Conclusion walking = evaluate(pacing, 0, pig, cow);
+        assertEquals(Move.GO, walking.move());
+        assertFalse(walking.sprint(), "最远的那只超过跟沿线，收起疾跑");
     }
 
     @Test
-    void pastWaitLineStopsWalkingAndResumeLineContinuesSameLeg() {
-        // 停步等待：超过停步线等，全部回到恢复线以内接着走，行程不清零（结论只说接着走）。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(leashed(PIG, 2))));
-        Conclusion waiting = pacing.evaluate(0, sightings(leashed(PIG, 7)));
+    void oneBlockedCompanionStopsBothUntilItCanFollowAgain() {
+        // 多头并牵：一只被挡住或没路，另一只再近也要按它的约束收步。
+        LeashedCreature pig = at(PIG, 1.5, 0, 0);
+        LeashedCreature cow = at(COW, 2, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(
+                List.of(LeashCompanion.of(pig), LeashCompanion.of(cow)));
+        Map<UUID, Boolean> reachable = reachable(true, pig, cow);
+        reachable.put(COW, false);
+        assertEquals(Move.WAIT, pacing.evaluate(sightings(pig, cow), reachable, 0, 0, 0).move(),
+                "一头被挡住就收步，另一头仍计入");
+        Conclusion recovered = pacing.evaluate(sightings(pig, cow), reachable(true, pig, cow), 0, 0, 0);
+        assertEquals(Move.GO, recovered.move(), "两头都能跟上才恢复");
+    }
+
+    @Test
+    void nextStepDistanceAboveSafeLineStopsInsteadOfStepping() {
+        // 下一步预测：下一步完成后三维距离超过 5 格就不迈这一步；距离含高度差，超过 5 才算。
+        LeashedCreature near = at(PIG, 4.5, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(near)));
+        assertEquals(Move.WAIT, evaluate(pacing, -1, near).move(), "下一步甩到 5.5 格外：收步");
+        assertTrue(pacing.waiting());
+
+        LeashedCreature high = at(PIG, 3, 4, 0);
+        LeashCompanionPacing vertical = new LeashCompanionPacing(List.of(LeashCompanion.of(high)));
+        assertEquals(Move.GO, evaluate(vertical, 0, high).move(), "水平 3 格、高 4 格：三维 5 格仍可走");
+        assertEquals(Move.WAIT, evaluate(vertical, -0.1, high).move(), "再远 0.1 格就超过安全线");
+    }
+
+    @Test
+    void blockedInWaterPanickingOrNoPathAllStopForwardMotion() {
+        // 被挡住、在水里、恐慌或按下一步位置没有可走的跟随路径：都不向前迈步。
+        for (LeashedCreature blocked : List.of(
+                at(PIG, 2, 0, 0, true, false),
+                at(PIG, 2, 0, 0, false, true))) {
+            LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(blocked)));
+            Map<UUID, Boolean> path = reachable(true, blocked);
+            Conclusion conclusion = pacing.evaluate(sightings(blocked), path, 0, 0, 0);
+            assertEquals(Move.WAIT, conclusion.move(), "水/恐慌不算可跟随：" + blocked);
+            assertTrue(conclusion.retreat(), "水/恐慌要退回去接它");
+        }
+        LeashedCreature pig = at(PIG, 2, 0, 0);
+        LeashCompanionPacing noPath = new LeashCompanionPacing(List.of(LeashCompanion.of(pig)));
+        Conclusion conclusion = noPath.evaluate(sightings(pig), reachable(false, pig), 0, 0, 0);
+        assertEquals(Move.WAIT, conclusion.move(), "下一步没有跟随路径就收步");
+        assertTrue(conclusion.retreat(), "没有路径先退回去接它");
+    }
+
+    @Test
+    void waitingHasNoFixedTimeoutAndResumesOnlyInsideRecoveryLine() {
+        // 等待没有固定秒数：等了很久仍在同一趟里等；回到恢复线以内且下一步能走才继续。
+        LeashedCreature far = at(PIG, 7, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(far)));
+        Conclusion waiting = evaluate(pacing, 0, far);
         assertEquals(Move.WAIT, waiting.move());
-        assertTrue(waiting.finish().isEmpty(), "刚开始等，还不收场");
-        assertEquals(Move.WAIT, pacing.evaluate(20, sightings(leashed(PIG, 6.5))).move(), "还没回到恢复线内接着等");
-        Conclusion resumed = pacing.evaluate(40, sightings(leashed(PIG, 2)));
+        assertFalse(waiting.gathered());
+        for (int i = 0; i < 1000; i++) {
+            Conclusion still = evaluate(pacing, 0, far);
+            assertEquals(Move.WAIT, still.move(), "没有固定等待时限，仍在等");
+            assertTrue(still.stillFollowing());
+        }
+        assertEquals(Move.WAIT, evaluate(pacing, 0, at(PIG, 3.5, 0, 0)).move(), "还没回到恢复线内接着等");
+        LeashedCreature back = at(PIG, 2, 0, 0);
+        Conclusion resumed = evaluate(pacing, 0, back);
         assertEquals(Move.GO, resumed.move());
-        assertTrue(resumed.finish().isEmpty());
-        assertTrue(resumed.stillFollowing());
+        assertTrue(resumed.gathered());
+        assertFalse(pacing.waiting());
     }
 
     @Test
-    void waitingTenSecondsStraightEndsAsLeftBehind() {
-        // 停步连续满 10 秒还没回到恢复线以内：按掉队提前收场，报还在线外的随行实体。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(leashed(PIG, 7))));
-        assertTrue(pacing.evaluate(0, sightings(leashed(PIG, 7))).finish().isEmpty());
-        assertTrue(pacing.evaluate(199, sightings(leashed(PIG, 7))).finish().isEmpty(), "差一刻满 10 秒还在等");
-        Conclusion gaveUp = pacing.evaluate(200, sightings(leashed(PIG, 7)));
-        assertTrue(gaveUp.finish().isPresent());
-        assertEquals(FinishKind.WAITED_TOO_LONG, gaveUp.finish().orElseThrow().kind());
-        assertEquals(1, gaveUp.finish().orElseThrow().stillOut().size());
-        assertEquals(PIG, gaveUp.finish().orElseThrow().stillOut().get(0).entityId());
+    void gatheredOnlyWhenInsideRecoveryLineAndNextStepCanFollow() {
+        // 到达收拢判据：只回到 3 格恢复线以内且下一步能走才算收拢；4 格仍不算跟上。
+        LeashedCreature outside = at(PIG, 4, 0, 0);
+        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(outside)));
+        Conclusion walking = evaluate(pacing, 0, outside);
+        assertEquals(Move.GO, walking.move());
+        assertFalse(walking.gathered(), "4 格还在恢复线外，到达时不能写跟随到达");
+        assertTrue(evaluate(pacing, 0, at(PIG, 3, 0, 0)).gathered());
     }
 
     @Test
-    void pastEndLineFinishesBeforeVanillaSnapsTheLead() {
-        // 距离超过终态线（9 格，离原版断绳线 1 格余量）：不等断绳，整趟提前收场。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(List.of(LeashCompanion.of(leashed(PIG, 8))));
-        assertTrue(pacing.evaluate(0, sightings(leashed(PIG, 8))).finish().isEmpty());
-        Conclusion finish = pacing.evaluate(1, sightings(leashed(PIG, 9.5)));
-        assertEquals(FinishKind.NEARLY_SNAPPED, finish.finish().orElseThrow().kind());
-    }
-
-    @Test
-    void nearlySnappedFinishOnlyListsThoseBeyondTheEndLine() {
-        // 逼近断绳线收场：离得远的按掉队报，趴在脚边的那只没掉队，不进收场账让人白找一趟。
+    void linkLostOrGoneCompanionsExitOneByOne() {
+        // 连接消失逐个退出：一头退出后另一头还在就继续走；一个不剩回到普通赶路。
+        LeashedCreature pig = at(PIG, 2, 0, 0);
+        LeashedCreature cow = at(COW, 2, 0, 0);
         LeashCompanionPacing pacing = new LeashCompanionPacing(
-                List.of(LeashCompanion.of(leashed(PIG, 9.5)), LeashCompanion.of(leashed(COW, 2))));
-        Conclusion finish = pacing.evaluate(0, sightings(leashed(PIG, 9.5), leashed(COW, 2)));
-        assertEquals(FinishKind.NEARLY_SNAPPED, finish.finish().orElseThrow().kind());
-        List<LeashCompanion> stillOut = finish.finish().orElseThrow().stillOut();
-        assertEquals(1, stillOut.size());
-        assertEquals(PIG, stillOut.get(0).entityId());
-    }
-
-    @Test
-    void waitedTooLongFinishOnlyListsThoseBeyondTheResumeLine() {
-        // 等待满 10 秒收场：还在线外的按掉队报，已经凑到恢复线内的那只跟着走得好好的。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(
-                List.of(LeashCompanion.of(leashed(PIG, 7)), LeashCompanion.of(leashed(COW, 2))));
-        assertTrue(pacing.evaluate(0, sightings(leashed(PIG, 7), leashed(COW, 2))).finish().isEmpty());
-        Conclusion finish = pacing.evaluate(200, sightings(leashed(PIG, 7), leashed(COW, 2)));
-        assertEquals(FinishKind.WAITED_TOO_LONG, finish.finish().orElseThrow().kind());
-        List<LeashCompanion> stillOut = finish.finish().orElseThrow().stillOut();
-        assertEquals(1, stillOut.size());
-        assertEquals(PIG, stillOut.get(0).entityId());
-    }
-
-    @Test
-    void linkGoneCompanionExitsAndOthersKeepGoing() {
-        // 连接消失逐个退出：一只断了绳就退出随行，另一只还在就继续走；一个不剩才回到普通赶路。
-        LeashCompanionPacing pacing = new LeashCompanionPacing(
-                List.of(LeashCompanion.of(leashed(PIG, 3)), LeashCompanion.of(leashed(COW, 3))));
-        Map<UUID, Optional<LeashedCreature>> pigGone = sightings(leashed(COW, 3));
-        pigGone.put(PIG, Optional.of(new LeashedCreature(PIG, "minecraft:pig", "1, 64, 2", null, false)));
-        Conclusion first = pacing.evaluate(0, pigGone);
+                List.of(LeashCompanion.of(pig), LeashCompanion.of(cow)));
+        LeashedCreature pigUntethered = new LeashedCreature(PIG, "minecraft:pig", "2, 0, 0", null, false,
+                2, 0, 0, false, false);
+        Map<UUID, Optional<LeashedCreature>> readings = sightings(pigUntethered, cow);
+        Conclusion first = pacing.evaluate(readings, reachable(true, pigUntethered, cow), 0, 0, 0);
         assertTrue(first.stillFollowing(), "还有一只在，继续走");
         assertEquals(1, first.exits().size());
         assertEquals(LeaveKind.LINK_LOST, first.exits().get(0).kind());
         assertEquals(PIG, first.exits().get(0).companion().entityId());
 
-        // 剩下那只也不在加载区了：一个不剩，回到普通赶路。
         Map<UUID, Optional<LeashedCreature>> cowGone = new HashMap<>();
+        cowGone.put(PIG, Optional.of(pigUntethered));
         cowGone.put(COW, Optional.empty());
-        cowGone.put(PIG, Optional.empty());
-        Conclusion last = pacing.evaluate(1, cowGone);
+        Conclusion last = pacing.evaluate(cowGone, reachable(true, pigUntethered), 0, 0, 0);
         assertFalse(last.stillFollowing());
+        assertEquals(1, last.exits().size());
         assertEquals(LeaveKind.GONE_FROM_AREA, last.exits().get(0).kind());
+        assertEquals(COW, last.exits().get(0).companion().entityId());
     }
 }

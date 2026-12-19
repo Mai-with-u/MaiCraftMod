@@ -17,7 +17,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -149,6 +152,72 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
         return readings;
     }
 
+    /**
+     * 每只随行实体能不能自己寻路走到角色下一步位置附近：在原版陆行寻路里试算到离目标 2 格处有没有路。
+     * 水里、受击恐慌、距离超过原版 6 格跟随线的都算走不了；只读判断，不替生物移动。
+     */
+    @Override
+    public Map<UUID, Boolean> canFollowTo(Collection<UUID> entityIds, double x, double y, double z) {
+        return leashReadings(entityIds, x, y, z).reachable();
+    }
+
+    /** 一遍实体表读出每只随行实体的现状，并按角色下一步位置试算它还有没有可走的跟随路径。 */
+    @Override
+    public LeashReadings leashReadings(Collection<UUID> entityIds, double x, double y, double z) {
+        Map<UUID, Optional<LeashedCreature>> sightings = new HashMap<>();
+        Map<UUID, Boolean> reachable = new HashMap<>();
+        for (UUID entityId : entityIds) {
+            sightings.put(entityId, Optional.empty());
+            reachable.put(entityId, false);
+        }
+        for (Entity entity : nearbyEntities()) {
+            UUID id = entity.getUUID();
+            if (!sightings.containsKey(id)) continue;
+            LeashedCreature reading = leashReading(entity);
+            sightings.put(id, Optional.of(reading));
+            reachable.put(id, reading.link() != null && reading.holderIsSelf()
+                    && companionCanReach(entity, x, y, z));
+        }
+        return new LeashReadings(sightings, reachable);
+    }
+
+    /** 原版拴绳近距离跟随的试算：到离目标 2 格处有寻路；水里、恐慌和超过 6 格的都算走不了。 */
+    private static boolean companionCanReach(Entity entity, double x, double y, double z) {
+        if (!(entity instanceof PathfinderMob mob)) {
+            // 非陆行寻路的被拴实体（船、矿车之类）不按动物的寻路能力判断；
+            // 它们是否跟随由各自的载具逻辑管，这里只保证角色下一步不把它们拉出 6 格。
+            return entity instanceof Mob && !entity.isInWater() && entity.distanceToSqr(x, y, z) <= 36.0;
+        }
+        if (entity.isInWater() || mob.isPanicking() || entity.distanceToSqr(x, y, z) > 36.0) {
+            return false;
+        }
+        double dx = x - entity.getX();
+        double dy = y - entity.getY();
+        double dz = z - entity.getZ();
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance < 1.0e-4) {
+            return true;
+        }
+        // 原版近距离跟随的目标是离拴绳者 2 格的位置，沿动物到目标的方向缩到那里再问寻路。
+        double scale = Math.max(distance - 2.0, 0.0) / distance;
+        double targetX = entity.getX() + dx * scale;
+        double targetY = entity.getY() + dy * scale;
+        double targetZ = entity.getZ() + dz * scale;
+        return new PathProbe(mob).createPath(targetX, targetY, targetZ, 1) != null;
+    }
+
+    /** 只做寻路试算的临时陆行寻路：不改生物真正的导航目标，也不受客户端落地同步空档影响。 */
+    private static final class PathProbe extends GroundPathNavigation {
+        PathProbe(Mob mob) {
+            super(mob, mob.level());
+        }
+
+        @Override
+        protected boolean canUpdatePath() {
+            return true;
+        }
+    }
+
     /** 这一刻能读到的角色与世界（拴绳读取距离内的实体）；读不到（没进世界）时逐项处境按没有算。 */
     private List<Entity> nearbyEntities() {
         PlayerContext current = context.get();
@@ -179,7 +248,10 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
                 BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
                 entity.blockPosition().toShortString(),
                 leashLinkOf(entity, self),
-                isLeashedToSelf(entity, self));
+                isLeashedToSelf(entity, self),
+                entity.getX(), entity.getY(), entity.getZ(),
+                entity.isInWater(),
+                entity instanceof PathfinderMob mob && mob.isPanicking());
     }
 
     /** 一只生物的拴绳连接：拴绳者是谁、是不是栏结、离角色多远；没拴绳为 null。 */

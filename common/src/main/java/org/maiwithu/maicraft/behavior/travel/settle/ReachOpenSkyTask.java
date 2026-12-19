@@ -362,7 +362,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
         if (context.player() == null || context.player().backpack() == null) return;
         Map<String, Integer> now = new HashMap<>();
         for (BackpackStack stack : context.player().backpack().stacks()) now.merge(stack.itemId(), stack.count(), Integer::sum);
-        if (bagLastTick != null) TravelTask.bagChanges(bagLastTick, now).forEach(this::recordChange);
+        if (bagLastTick != null) TravelBagLedger.bagChanges(bagLastTick, now).forEach(this::recordChange);
         bagLastTick = now;
     }
 

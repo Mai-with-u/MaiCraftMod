@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.OptionalInt;
@@ -131,9 +132,15 @@ public final class TravelFakes {
     public static final class FakeWorld implements TravelWorldView {
         public WorldPosition spot = WorldPosition.here(0, 64, 0);
         public Target.Toward facing = Target.Toward.NORTH;
+        /** 角色此刻位置与位移：摆下一步预测时用；没摆为 null，任务退回按走到报告的脚下格预测。 */
+        public TravelWorldView.Motion motion;
 
         @Override public WorldPosition currentSpot() {
             return spot;
+        }
+
+        @Override public TravelWorldView.Motion currentMotion() {
+            return motion;
         }
 
         @Override public Target.Toward currentFacing() {
@@ -288,6 +295,8 @@ public final class TravelFakes {
         public int pauseRequests;
         /** 从停稳里续走的次数：任务不该收掉重开一趟，而是让停稳的运行接着走。 */
         public int resumes;
+        /** 走着换目标的记录：随行实体挡住时退回去接它、恢复后再换回原目的地都在同一趟运行里。 */
+        public final List<GoalCompiler.Compiled> retargets = new ArrayList<>();
         /** 悬在半空走着：叫它先停稳就答应收尾，落地报"已停下"才算停稳；落地的过程由报告脚本演出来。 */
         public boolean airborne;
         public int safeStops;
@@ -307,6 +316,12 @@ public final class TravelFakes {
             if (last.state() != WalkReport.State.STOPPED) return false;
             resumes++;
             last = WalkReport.planning();
+            return true;
+        }
+
+        @Override public boolean retarget(GoalCompiler.Compiled next) {
+            if (last.state() == WalkReport.State.ARRIVED || last.state() == WalkReport.State.FAILED) return false;
+            retargets.add(next);
             return true;
         }
 
@@ -338,7 +353,12 @@ public final class TravelFakes {
                 return ActionStatus.done();
             }
             if (reports.isEmpty()) {
-                return ActionStatus.running();
+                // 与真实走到一致：脚本演完还停在到达/失败结论上时，之后每刻照旧报那个结论。
+                return switch (last.state()) {
+                    case ARRIVED -> ActionStatus.done();
+                    case FAILED -> ActionStatus.failed(last.problem());
+                    default -> ActionStatus.running();
+                };
             }
             WalkReport next = reports.remove();
             // 没人请求过的停是寻路自己停的（被暂停或让路）：按被暂停的停演，与真实引擎一致。
@@ -405,6 +425,8 @@ public final class TravelFakes {
     public static final class FakeLeashFacts implements ReadsCreatureSituation {
         private final Map<UUID, LeashedCreature> readings =
                 new HashMap<>();
+        /** 每只能不能寻路走到任务给的下一步位置；没摆的按能走。 */
+        private final Map<UUID, Boolean> reachable = new HashMap<>();
 
         public void put(LeashedCreature reading) {
             readings.put(reading.entityId(), reading);
@@ -415,8 +437,14 @@ public final class TravelFakes {
             var current = readings.get(entityId);
             if (current != null) {
                 readings.put(entityId, new LeashedCreature(
-                        current.entityId(), current.type(), current.at(), null, false));
+                        current.entityId(), current.type(), current.at(), null, false,
+                        current.x(), current.y(), current.z(), current.inWater(), current.panicking()));
             }
+        }
+
+        /** 摆一下这只按下一步位置试算有没有可走的跟随路径。 */
+        public void reach(UUID entityId, boolean canFollow) {
+            reachable.put(entityId, canFollow);
         }
 
         /** 它不在了：逐刻追问返回空，与"还在但没被拴着"分开。 */
@@ -439,6 +467,14 @@ public final class TravelFakes {
         @Override public Optional<LeashedCreature>
                 leashedNow(UUID entityId) {
             return Optional.ofNullable(readings.get(entityId));
+        }
+
+        @Override public Map<UUID, Boolean> canFollowTo(Collection<UUID> entityIds, double x, double y, double z) {
+            Map<UUID, Boolean> result = new HashMap<>();
+            for (UUID id : entityIds) {
+                result.put(id, reachable.getOrDefault(id, true));
+            }
+            return result;
         }
     }
 

@@ -11,17 +11,18 @@ import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation.LeashedC
 
 /**
  * 随行实体：travel 步行期间被角色拴绳牵着的实体（拴绳者是角色本人的被拴实体）。
- * 起步扫身边已加载区认出它们，多头并牵全部计入、按离得最远的一只控速与判断终态；
+ * 起步扫身边已加载区认出它们，多头并牵全部计入、按最难跟上的那只配速与预测；
  * 拴在栏结上的不算随行（不会跟着走），只提醒一句。判据是拴绳连接关系，不是主手物品。
  */
-public record LeashCompanion(UUID entityId, String type, String at, double distance) {
+public record LeashCompanion(UUID entityId, String type, String at, double distance,
+        double x, double y, double z, boolean inWater, boolean panicking) {
 
     /** 这趟随行的收场：随行实体后来怎么样了。 */
     public enum Ending {
         /** 一直跟着，到达时还在身边。 */
         ARRIVED("跟随到达"),
-        /** 停步等待满时限没等到，或逼近断绳线提前收场时它还在停步线外。 */
-        LEFT_BEHIND("掉队等不到"),
+        /** 停车、倒退、换路等恢复后仍走不回来，出行按没走到收场时它没跟上。 */
+        LEFT_BEHIND("走不下去"),
         /** 原版把绳拉断（或分不清断绳与解绳而背包里没有多出拴绳）：拴绳掉在它最后所在的位置。 */
         SNAPPED("断绳"),
         /** 别的连接消失：不见踪影（死亡、跨维度、不在加载区）、它上了载具、手动解绳拴绳回了背包。 */
@@ -80,10 +81,11 @@ public record LeashCompanion(UUID entityId, String type, String at, double dista
     public static LeashCompanion of(LeashedCreature found) {
         LeashLink link = found.link();
         return new LeashCompanion(found.entityId(), found.type(), found.at(),
-                link == null ? 0 : link.distance());
+                link == null ? 0 : link.distance(),
+                found.x(), found.y(), found.z(), found.inWater(), found.panicking());
     }
 
-    /** 多头并牵按最远的一只控速与判断终态。 */
+    /** 多头并牵按离得最远、最难跟上的那只配速与判断。 */
     public static Optional<LeashCompanion> farthest(List<LeashCompanion> companions) {
         LeashCompanion best = null;
         for (LeashCompanion companion : companions) {

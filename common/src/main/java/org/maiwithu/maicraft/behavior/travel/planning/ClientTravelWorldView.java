@@ -57,6 +57,18 @@ public final class ClientTravelWorldView implements TravelWorldView {
     }
 
     @Override
+    public Motion currentMotion() {
+        PlayerContext current = context.get();
+        if (current == null || current.player() == null) {
+            return null;
+        }
+        Player player = current.player();
+        // 脚位与原版实体位置同口径；位移取本刻速度，迈步前按当前速度外推下一格。
+        return new Motion(player.getX(), player.getY(), player.getZ(),
+                player.getDeltaMovement().x, player.getDeltaMovement().y, player.getDeltaMovement().z);
+    }
+
+    @Override
     public boolean standable(int x, int y, int z) {
         PlayerContext current = context.get();
         if (current == null || current.gameLevel() == null) return true;

@@ -16,7 +16,6 @@ import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanion;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
-import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -30,9 +29,7 @@ import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -115,18 +112,17 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private int recordedPlacements;
     /** 这段走到里已经记进变化的挖掉方块数。 */
     private int recordedBreaks;
-    /** 上一刻的背包份数：与这一刻比，多出的是路上捡的，少掉的是路上用掉的。 */
-    private Map<String, Integer> bagLastTick;
+    /** 背包记账：逐刻比较份数、记下捡到与用掉，并给牵行分出手动解绳与断绳。 */
+    private final TravelBagLedger bagLedger = new TravelBagLedger();
 
     /** 拴绳牵行现场：起步认随行实体、逐刻追拴绳连接、记每只的收场账；没接上为 null，这层不启用。 */
     private final LeashFollow leashFollow;
-    /** 不为 null 时按它的结论提前收场：停稳就结算，不等外部取消，也不走到终点才暴露。 */
-    private LeashCompanionPacing.Finish leashAbort;
     /** 正在停步等随行实体：进等待时向走到请求停一次，恢复时把同一趟运行续上。 */
     private boolean leashWaiting;
-    /** 上一刻背包里的拴绳份数：这一刻多出来了就是手动解绳，分得清解绳与断绳。 */
-    private int leadBeforeThisTick;
-
+    /** 随行实体没有可走路径，正沿走过的路倒退回去接它；恢复后按原地重算路线继续去目的地。 */
+    private boolean leashBacktracking;
+    /** 恢复后走的是绕行落脚点而不是目的地；走到落脚点就换回原目的地继续走。 */
+    private boolean leashDetouring;
     /**
      * @param destination 已经解析好的目的地：能力做决定时用 {@link DestinationResolver} 解析，
      *                    说不清就向 LLM 提问、已经站在那里就直接结束，都不用开这个任务
@@ -259,9 +255,6 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (stopRequested) {
             return tickStopping(context);
         }
-        if (leashAbort != null) {
-            return tickLeashAbort(context);
-        }
         ActionStatus status = runAction(context);
         WalkReport report = walk.report();
         observe(context, report);
@@ -340,7 +333,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             // 楼梯挖不下去（挨着液体、头顶压着会掉的方块、几个方向都不行）：记下经过，从现在站的地方接着走路。
             recordAttempt("挖楼梯爬一段", failed.problem().message());
         } else {
-            recordProgress("爬升段爬到 " + shortSpot(lastFeet));
+            recordProgress("爬升段爬到 " + TravelProgress.spot(lastFeet));
         }
         return Next.go(Phase.WALK, "从爬升落脚点重新算路");
     }
@@ -357,7 +350,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             bestClimbRemaining = left;
             recordProgress("爬升段：离目的地还高 " + left + " 级");
         }
-        progressListener.onTravelProgress(new TravelProgress("挖楼梯爬升", feet, remainingFromHere(), crossedWater));
+        progressListener.onTravelProgress(new TravelProgress("挖楼梯爬升", feet, RemainingDistance.from(destination, lastFeet), crossedWater));
     }
 
     /** 要不要拆一段爬升：接得上挖楼梯、许能动土、还没拆满、目的地确实还高出一次规划盖得住的范围。 */
@@ -380,7 +373,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             // 台阶挖不下去（挨着液体、几个方向都不行、脚下垫不了）：记下经过，从现在站的地方接着走路。
             recordAttempt("挖台阶下掘一段", failed.problem().message());
         } else {
-            recordProgress("下掘段挖到 " + shortSpot(lastFeet));
+            recordProgress("下掘段挖到 " + TravelProgress.spot(lastFeet));
         }
         return Next.go(Phase.WALK, "从下掘落脚点重新算路");
     }
@@ -397,7 +390,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             bestDescentRemaining = left;
             recordProgress("下掘段：离目的地还深 " + left + " 格");
         }
-        progressListener.onTravelProgress(new TravelProgress("挖台阶下掘", feet, remainingFromHere(), crossedWater));
+        progressListener.onTravelProgress(new TravelProgress("挖台阶下掘", feet, RemainingDistance.from(destination, lastFeet), crossedWater));
     }
 
     /** 要不要空转收场前拆一段下掘：接得上往下挖台阶、许能动土、还没拆满、目的地深出一次走路接得住的范围。 */
@@ -421,46 +414,66 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         // 走不动了也算停下了：取消结算如实交代停在哪，不把停不下来说成失败。
         if (settled || report.state() == WalkReport.State.STOPPED
                 || status instanceof ActionStatus.Failed) {
-            buildSettlement(lastFeet, false, remainingFromHere());
-            return Next.done(TaskResult.cancelled("出行：中途停下，停在 " + shortSpot(lastFeet)
+            buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet));
+            return Next.done(TaskResult.cancelled("出行：中途停下，停在 " + TravelProgress.spot(lastFeet)
                     + "，离目的地还" + (settlement.remaining() == null ? "远近未知" : "剩 " + settlement.remaining().describe())));
         }
         return Next.stay();
     }
 
 
-    /** 手里牵着随行实体时的每刻同行判断与动手：控速走疾跑通道，停步等待与提前收场照结论执行。
-     *  不牵行（没扫到、全解了绳）返回 null，照普通出行走。 */
+    /** 手里牵着随行实体时的每刻同行判断与动手：改走疾跑通道、按下一步预测收步或接着走；
+     *  收步与恢复都留在同一趟出行里，不按固定时间结束、不把等待交回模型。不牵行时返回 null，照普通出行走。 */
     private Next<Phase> paceCompanions(TickContext context) {
-        if (leashFollow == null || !leashFollow.active()) return null;
-        LeashFollow.Step step = leashFollow.pace(context.gameTick(), leadGainedThisTick(context));
+        if (leashFollow == null) return null;
+        if (!leashFollow.active()) {
+            if (leashBacktracking) {
+                if (restoreForwardGoal()) return Next.stay();
+                if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
+            }
+            if (leashWaiting) {
+                // 随行实体刚全没了，但上几刻为等它请求过停步：走到停稳后把同一趟运行续上，不把它留在半路。
+                if (stillStoppingForLeash()) return Next.stay();
+            }
+            return null;
+        }
+        double[] next = LeashGuide.nextHolderSpot(world, context.player(), lastFeet, destination.center());
+        LeashFollow.Step step = leashFollow.pace(
+                bagLedger.leadGained(context.player(), LEAD_ITEM), next[0], next[1], next[2]);
         step.notes().forEach(this::recordProgress);
         if (!step.active()) {
             // 随行实体一个不剩（都解了绳或没了）：回到普通 travel，不再控速，同段行程接着走。
-            if (walk.report().state() == WalkReport.State.STOPPED
-                    && walk.report().stopCause() == WalkReport.StopCause.REQUESTED) {
-                walk.resume();
+            if (leashBacktracking) {
+                if (restoreForwardGoal()) return Next.stay();
+                if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
             }
-            leashWaiting = false;
+            if (leashWaiting && stillStoppingForLeash()) return Next.stay();
             return null;
         }
         LeashCompanionPacing.Conclusion conclusion = step.conclusion();
-        if (conclusion.finish().isPresent()) {
-            // 提前收场：停步，不再继续走，不等外部取消，也不走到终点才暴露。
-            leashAbort = conclusion.finish().get();
+        WalkReport report = walk.report();
+        if (leashDetouring && report.state() == WalkReport.State.ARRIVED) {
+            leashDetouring = false;
+            walk = walks.start(GoalCompiler.of(forwardLeg()), permit);
             return Next.stay();
         }
+        boolean arrived = report.state() == WalkReport.State.ARRIVED && !leashBacktracking;
         if (conclusion.move() == LeashCompanionPacing.Move.WAIT) {
-            // 任一只超过停步线：站在原地等；等待计入进度跟踪，不算"剩余距离不缩短"的卡住。
-            if (!leashWaiting) {
-                leashWaiting = true;
-                walk.stop();
-            }
+            return holdForLeash(context, conclusion, report, arrived);
+        }
+        if (leashBacktracking && report.state() == WalkReport.State.FAILED) return failLeashUnreachable();
+        if (arrived && !conclusion.gathered()) {
+            // 人已经到目的地，但随行实体还没收拢到恢复线以内：先站着等它，不把没到身边的写成"跟随到达"。
+            recordProgress("走到目的地了，等随行实体收拢到身边");
+            LeashGuide.faceFarthest(context.player(), leashFollow.tracked());
             return Next.stay();
         }
         // 接着走：从停步恢复时同一趟运行续上，同一段行程不清零重算；疾跑开关照结论放开或收起。
+        if (leashBacktracking) {
+            if (restoreForwardGoal()) return Next.stay();
+            report = walk.report();
+        }
         leashWaiting = false;
-        WalkReport report = walk.report();
         if (report.state() == WalkReport.State.STOPPED && report.stopCause() == WalkReport.StopCause.REQUESTED) {
             walk.resume();
         }
@@ -468,39 +481,101 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         return null;
     }
 
-    /** 这一刻背包里比上一刻多没多出拴绳：手动解绳时解下的拴绳回到角色身上。
-     *  基线取背包记账在记这一刻之前留的上一刻份数——观察在同行判断之前跑，bagLastTick 已是这一刻的。 */
-    private boolean leadGainedThisTick(TickContext context) {
-        if (context.player() == null || context.player().backpack() == null) return false;
-        int nowLeads = 0;
-        for (BackpackStack stack : context.player().backpack().stacks()) {
-            if (LEAD_ITEM.equals(stack.itemId())) {
-                nowLeads += stack.count();
+    /** 收步等随行实体：预测不通过时停下；被挡住就退回去接它，接到仍无路可走时按走不下去收场。 */
+    private Next<Phase> holdForLeash(TickContext context, LeashCompanionPacing.Conclusion conclusion,
+            WalkReport report, boolean arrived) {
+        if (!arrived) {
+            if (leashBacktracking) {
+                if (report.state() == WalkReport.State.FAILED
+                        || report.state() == WalkReport.State.ARRIVED
+                                && !LeashGuide.waitingOnWaterOrPanic(leashFollow.tracked())) {
+                    return failLeashUnreachable();
+                }
+            } else if (!leashWaiting) {
+                leashWaiting = true;
+                walk.stop();
+            } else if (conclusion.retreat() && report.state() == WalkReport.State.STOPPED
+                    && report.stopCause() == WalkReport.StopCause.REQUESTED) {
+                startBacktrack();
+            } else if (report.state() == WalkReport.State.FAILED) {
+                leashWaiting = false;
+                return null;
             }
-        }
-        return nowLeads > leadBeforeThisTick;
-    }
-
-    /** 提前收场的停下：先请求停，逐刻推进走到落到安全边界，停稳后按"没走到"结算并写清牵行现场。 */
-    private Next<Phase> tickLeashAbort(TickContext context) {
-        boolean settled = walk.stop();
-        ActionStatus status = runAction(context);
-        WalkReport report = walk.report();
-        observe(context, report);
-        if (settled || report.state() == WalkReport.State.STOPPED
-                || status instanceof ActionStatus.Failed) {
-            // 掉队的按掉队报，还在牵着没掉队的报"行程停下时还在牵着"：绳没断，不冒充连接消失。
-            leashFollow.markAbort(leashAbort);
-            buildSettlement(lastFeet, false, remainingFromHere());
-            String outLine = String.join("、", leashAbort.stillOut().stream()
-                    .map(out -> out.type() + "（掉队，最后在 " + out.at() + "）").toList());
-            return Next.fail(Problem.of(Problem.Kind.UNREACHABLE,
-                    "牵着随行实体走不下去，提前停下：" + outLine + "；停在 " + shortSpot(lastFeet)
-                            + "，离目的地还" + (settlement.remaining() == null ? "远近未知"
-                            : "剩 " + settlement.remaining().describe()),
-                    "回去看它，或把拴绳解了再重新下达 travel"));
+        } else if (conclusion.retreat() && !LeashGuide.waitingOnWaterOrPanic(leashFollow.tracked())) return null;
+        // 等待也算出行正在推进，不让通用卡住计时把这段等待判成原地打转。
+        recordProgress(arrived ? "走到目的地了，等随行实体收拢到身边"
+                : leashBacktracking ? "倒退回去接随行实体" : "停步等随行实体跟上");
+        if (!leashBacktracking || report.state() == WalkReport.State.ARRIVED) {
+            LeashGuide.faceFarthest(context.player(), leashFollow.tracked());
         }
         return Next.stay();
+    }
+
+    /** 停步等待结束后把同一趟走到续上；还在停步收尾时返回真，先不让普通流程插手。 */
+    private boolean stillStoppingForLeash() {
+        WalkReport stopped = walk.report();
+        if (stopped.state() != WalkReport.State.STOPPED) return true;
+        if (stopped.stopCause() == WalkReport.StopCause.REQUESTED) {
+            if (walk.resume()) leashWaiting = false;
+        } else {
+            leashWaiting = false;
+        }
+        return false;
+    }
+
+    /** 随行实体没有可走路径时倒退到它身边：同一趟走到换目标重算，路线按已有许可清障/垫路。 */
+    private boolean startBacktrack() {
+        LeashCompanion far = LeashCompanion.farthest(leashFollow.tracked()).orElse(null);
+        if (far == null) return false;
+        if (!walk.retarget(GoalCompiler.of(LeashGuide.retreatGoal(far))) || !walk.resume()) return false;
+        leashBacktracking = true;
+        recordProgress("随行实体没有可走的路，沿安全路退回去接它");
+        return true;
+    }
+
+    /** 恢复后从当前站的位置重新算路去原目的地；走到倒退目标已经报到达时另开一段，仍算同一趟出行。 */
+    private boolean restoreForwardGoal() {
+        leashBacktracking = false;
+        NavGoal leg = forwardLeg();
+        NavGoal detour = lastFeet == null || !leashFollow.active() ? null
+                : LeashGuide.detourGoal(world, lastFeet, destination.aimFrom(lastFeet), leashFollow);
+        leashDetouring = detour != null;
+        if (detour != null) {
+            leg = detour;
+            recordProgress("换成随行实体能走的路绕一下");
+        }
+        WalkReport current = walk.report();
+        leashWaiting = false;
+        if (walk.retarget(GoalCompiler.of(leg))) {
+            if (current.state() == WalkReport.State.STOPPED
+                    && current.stopCause() == WalkReport.StopCause.REQUESTED) {
+                walk.resume();
+            }
+            recordProgress("随行实体能跟上了，重新算路接着去目的地");
+            return false;
+        }
+        if (current.state() == WalkReport.State.ARRIVED) {
+            walk = walks.start(GoalCompiler.of(leg), permit);
+            recordProgress("随行实体能跟上了，重新算路接着去目的地");
+            return true;
+        }
+        return false;
+    }
+
+    /** 原目的地这一程的导航目标：远路仍沿地表分段，否则直接去目的地。 */
+    private NavGoal forwardLeg() {
+        NavGoal leg = onSurfaceLeg ? surfaceLeg() : null;
+        if (leg != null) return leg;
+        onSurfaceLeg = false;
+        return destination.navGoal();
+    }
+
+    /** 走不下去的终态：退回去接它仍无路可走，按没走到收场并逐只写清随行实体最后在哪。 */
+    private Next<Phase> failLeashUnreachable() {
+        leashBacktracking = false;
+        leashWaiting = false;
+        buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet), LeashCompanion.Ending.LEFT_BEHIND);
+        return Next.fail(LeashGuide.unreachableProblem(lastFeet, leashFollow.tracked()));
     }
 
     private Next<Phase> settleArrival(WalkReport report) {
@@ -518,29 +593,16 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (detour != null) {
             return Next.done(TaskResult.done("出行：" + detour + water + knot));
         }
-        return Next.done(TaskResult.done("出行：走到了目的地，实测位置 " + shortSpot(lastFeet) + water + knot));
+        return Next.done(TaskResult.done("出行：走到了目的地，实测位置 " + TravelProgress.spot(lastFeet) + water + knot));
     }
 
     private Next<Phase> failWithJourney(Problem problem) {
-        buildSettlement(lastFeet, false, remainingFromHere());
+        buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet));
         // 拆过下掘段的收场带挖到哪、还差多深；只拆过爬升段的由空转收尾那边带，不在这里重复包一层。
         Problem judged = descentLegs > 0 && lastFeet != null
                 ? DescentSegments.stillShort(destination, lastFeet, descentLegs, problem)
                 : problem;
-        return Next.fail(withHazardsNearDestination(judged));
-    }
-
-    // 走不通收场（没有路线、卡住）时点名目的地旁边因为危险没踩的格（门口那堆点着的营火这类），
-    // 游戏 Agent 才知道先灭火、绕开还是换目的地；程序出错不是地形问题，不点名。
-    // 只给 x/z 的目的地高度不知道，不读；没有出行世界读取接口（离线替身）时照原样。
-    private Problem withHazardsNearDestination(Problem problem) {
-        if (problem == null || world == null || !destination.heightConfirmed()) return problem;
-        if (problem.kind() != Problem.Kind.UNREACHABLE && problem.kind() != Problem.Kind.STUCK) return problem;
-        BlockPos center = destination.center();
-        return DestinationHazards.describe(center, world.hazardsNear(center, DestinationHazards.RADIUS))
-                .map(line -> Problem.of(problem.kind(), problem.message() + "；" + line,
-                        DestinationHazards.suggestion(problem.suggestion())))
-                .orElse(problem);
+        return Next.fail(DestinationHazards.withHazards(judged, destination.center(), destination.heightConfirmed(), world));
     }
 
     /** 空转满时限的收尾：换成本领域的现场说明，只给不出更好解释时沿用进度跟踪的通用说法；
@@ -566,7 +628,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         } else {
             wrapped = underlying;
         }
-        return withHazardsNearDestination(withDetourSpent(wrapped));
+        return DestinationHazards.withHazards(withDetourSpent(wrapped), destination.center(), destination.heightConfirmed(), world);
     }
 
     // 绕路额度用完才收的场：说清离上次变近多久、这期间挖开几格、站上几个新格，不让人以为一直站着没动。
@@ -609,7 +671,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         String water = crossedWater ? "，途中泅渡过水" : "";
         String detour = destination.arrivalNote();
         return Next.done(TaskResult.done("出行：" + (detour != null ? detour + "；" : "")
-                + "目的地那一格站不上，按放宽的容差停在了附近：实测位置 " + shortSpot(lastFeet) + water));
+                + "目的地那一格站不上，按放宽的容差停在了附近：实测位置 " + TravelProgress.spot(lastFeet) + water));
     }
 
     /** 记录这一刻的行程观察：泅渡、剩余距离、逐刻进展，垫块与背包的变化逐刻记账。 */
@@ -623,8 +685,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             }
         }
         recordPlacementsSoFar();
-        noteBackpack(context);
-        RemainingDistance remaining = remainingFromHere();
+        bagLedger.observe(context.player(), LEAD_ITEM, this::recordChange);
+        RemainingDistance remaining = RemainingDistance.from(destination, lastFeet);
         if (remaining != null && progressGap(remaining) < bestRemaining - PROGRESS_STEP_BLOCKS) {
             // 剩余距离是进展信号：比上次记进展时真近了一格以上才算前进，原地蹭动攒不出来的
             // 就不再刷新，站着不动或来回横跳早晚被判卡住。
@@ -637,7 +699,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             detour.advanced(report.feet(), progressGap(remaining), bestRemaining).ifPresent(this::recordProgress);
         }
         progressListener.onTravelProgress(new TravelProgress(
-                describeStage(report), report.feet(), remaining, crossedWater));
+                TravelProgress.stageOf(report, stopRequested, leashFollow != null && leashFollow.waiting()),
+                report.feet(), remaining, crossedWater));
     }
 
     // 高度核实过的目的地，往上爬、往下挖也是在靠近：原先只量水平，下竖井挖了 15 格也被当成三十秒没进展判卡住。
@@ -673,64 +736,15 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         recordedBreaks = dug.size();
     }
 
-    /** 背包每刻记一份份数：与上一刻比，多出来的是路上捡的，少下去的是路上用掉的，都进变化。 */
-    private void noteBackpack(TickContext context) {
-        if (context.player() == null || context.player().backpack() == null) {
-            return;
-        }
-        Map<String, Integer> now = new HashMap<>();
-        for (BackpackStack stack : context.player().backpack().stacks()) {
-            now.merge(stack.itemId(), stack.count(), Integer::sum);
-        }
-        // 记这一刻之前先留一份拴绳的上一刻份数：同行判断在这之后跑，靠它分清手动解绳与断绳。
-        leadBeforeThisTick = bagLastTick == null ? 0 : bagLastTick.getOrDefault(LEAD_ITEM, 0);
-        if (bagLastTick != null) {
-            for (Change change : bagChanges(bagLastTick, now)) {
-                recordChange(change);
-            }
-        }
-        bagLastTick = now;
-    }
-
-    /** 纯函数：背包两份份数快照的差——多出的算捡到，少掉的算用掉，测试直接喂快照。 */
-    static List<Change> bagChanges(Map<String, Integer> before, Map<String, Integer> after) {
-        List<Change> changes = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : after.entrySet()) {
-            int gained = entry.getValue() - before.getOrDefault(entry.getKey(), 0);
-            if (gained > 0) {
-                changes.add(new Change(Change.Kind.ITEM_GAINED, entry.getKey(), gained,
-                        "路上顺带捡进背包"));
-            }
-        }
-        for (Map.Entry<String, Integer> entry : before.entrySet()) {
-            int consumed = entry.getValue() - after.getOrDefault(entry.getKey(), 0);
-            if (consumed > 0) {
-                changes.add(new Change(Change.Kind.ITEM_CONSUMED, entry.getKey(), consumed,
-                        "出行期间从背包用掉（垫路、吃喝等）"));
-            }
-        }
-        return changes;
-    }
-
-    private RemainingDistance remainingFromHere() {
-        return destination == null || lastFeet == null
-                ? null
-                // 只给 x/z 的目的地按脚下这层量，结果里的高低差才不会拿占位的 y=0 来算。
-                : RemainingDistance.measure(lastFeet, destination.aimFrom(lastFeet));
-    }
-
-    private String describeStage(WalkReport report) {
-        return switch (report.state()) {
-            case PLANNING -> "正在算路";
-            case ON_THE_WAY -> stopRequested ? "正在安全停下" : "在路上";
-            case ARRIVED -> "到达";
-            case STOPPED -> "已停下";
-            case FAILED -> "走不过去";
-        };
-    }
-
     /** 结算行程：垫过的方块、落地救援与卡坑脱困的经过进细节；走到没走到分开写，不混在一起。 */
     private void buildSettlement(BlockPos feet, boolean arrived, RemainingDistance remaining) {
+        buildSettlement(feet, arrived, remaining,
+                arrived ? LeashCompanion.Ending.ARRIVED : LeashCompanion.Ending.STILL_TETHERED);
+    }
+
+    /** 结算行程，并指定还牵在手里的随行实体按哪种结束原因记（跟随到达、走不下去或行程停下时还在牵着）。 */
+    private void buildSettlement(BlockPos feet, boolean arrived, RemainingDistance remaining,
+            LeashCompanion.Ending trackedEnding) {
         List<String> placed = new ArrayList<>();
         for (BlockPos cell : placedBlocks.placedDuringCurrentWalk()) {
             placed.add(cell.toShortString());
@@ -745,15 +759,14 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
                 placedBlocks.landingsDuringCurrentWalk(), placedBlocks.trapEscapesDuringCurrentWalk(), crossedWater,
                 placedBlocks.othersBlocksBrokenDuringCurrentWalk(),
                 leashFollow == null ? List.of()
-                        : arrived ? leashFollow.reportsFor(LeashCompanion.Ending.ARRIVED)
-                        : leashFollow.reportsFor(LeashCompanion.Ending.STILL_TETHERED));
+                        : arrived ? leashFollow.arrivalReports() : leashFollow.reportsFor(trackedEnding));
     }
 
     /** 这次行程的结算；取消、空转这类没走到结算步的收场到这里按"停下、没到"补结一次，
      *  结果才带停在哪、差多远、垫了什么。还没迈出步子（没有身体位置）时无账可结。 */
     private TravelSettlement settlement() {
         if (settlement == null && lastFeet != null) {
-            buildSettlement(lastFeet, false, remainingFromHere());
+            buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet));
         }
         return settlement;
     }
@@ -767,7 +780,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     protected List<String> remaining() {
         TravelSettlement done = settlement();
         if (done != null && done.remaining() != null) {
-            return List.of("停在 " + shortSpot(lastFeet)
+            return List.of("停在 " + TravelProgress.spot(lastFeet)
                     + "，还没走到目的地：差 " + done.remaining().describe());
         }
         return List.of();
@@ -775,16 +788,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
 
     @Override
     protected String describePhase(Phase value) {
-        if (value == Phase.CLIMB) return "在路上：挖楼梯爬一段，去" + destination.describe();
-        if (value == Phase.DESCENT) return "在路上：挖台阶往下走一段，去" + destination.describe();
-        if (value == Phase.WALK && leashFollow != null && leashFollow.waiting()) {
-            return "在路上：停步等着随行实体跟上，去" + destination.describe();
-        }
-        return stopRequested ? "正在安全停下" : "在路上：去" + destination.describe();
-    }
-
-    private String shortSpot(BlockPos feet) {
-        return feet == null ? "未知" : "(" + feet.getX() + ", " + feet.getY() + ", " + feet.getZ() + ")";
+        return TravelProgress.phaseOf(value, stopRequested,
+                leashFollow != null && leashFollow.waiting(), destination.describe());
     }
 
     /** 本来就在挪地方：被临时任务带离原地后从新地点接着走。 */

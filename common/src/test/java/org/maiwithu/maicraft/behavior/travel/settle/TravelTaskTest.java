@@ -442,7 +442,7 @@ class TravelTaskTest {
 
     @Test
     void bagDiffRecordsGainsAndConsumes() {
-        List<Change> changes = TravelTask.bagChanges(
+        List<Change> changes = TravelBagLedger.bagChanges(
                 Map.of("minecraft:stick", 10),
                 Map.of("minecraft:stick", 7, "minecraft:dirt", 6));
 

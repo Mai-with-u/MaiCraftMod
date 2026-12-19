@@ -15,8 +15,19 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 public interface TravelWorldView {
 
+    /**
+     * 角色此刻的位置与本刻的位移：拴绳牵行在迈步前用当前位置加本刻位移算下一步位置，
+     * 判断随行实体还能不能自己寻路跟到那里。没有角色对象或没有替身时为空，退回按脚下格预测。
+     */
+    record Motion(double x, double y, double z, double dx, double dy, double dz) {}
+
     /** 角色此刻所在的位置，带维度；维度为 null 表示当前维度。 */
     WorldPosition currentSpot();
+
+    /** 角色此刻的位置与位移；读不到角色时为空。 */
+    default Motion currentMotion() {
+        return null;
+    }
 
     /** 角色此刻的水平朝向，只给东南西北之一；相对的前后左右由解析换算成绝对方向。 */
     Target.Toward currentFacing();
