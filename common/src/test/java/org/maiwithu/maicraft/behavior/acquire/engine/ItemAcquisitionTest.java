@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -22,6 +24,10 @@ import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionRecord;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionReplay;
+import org.maiwithu.maicraft.behavior.acquire.spi.CookingLeftBehind;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -67,6 +73,36 @@ class ItemAcquisitionTest {
             if (!(status instanceof ActionStatus.Running)) return status;
         }
         throw new AssertionError("两百刻还没定局，引擎在原地打转");
+    }
+
+    @Test
+    void 开了旁路记录时_最外层决策记下候选选中来源与进包结果() throws Exception {
+        Path dir = Files.createTempDirectory("decision-log");
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
+        try {
+            ScriptedSource source = new ScriptedSource("记得的箱子", AcquireVia.CONTAINER, backpack)
+                    .answer(new SourceQuote.Offer("记得的箱子", 2, new AcquisitionCost(5, 2), null));
+            ItemAcquisition engine = new ItemAcquisition(List.of(source), backpack, offhand, tags,
+                    new FixedSpot(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                    CookingLeftBehind.NONE, DecisionLogs.optIn("world-test", () -> null));
+
+            Action action = engine.need(new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 2, "备料"),
+                    PERMISSIONS);
+
+            assertInstanceOf(ActionStatus.Done.class, runToSettlement(action));
+            List<DecisionRecord> records = DecisionReplay.read(dir);
+            assertEquals(1, records.size(), "只记最外层这一场决策");
+            DecisionRecord record = records.getFirst();
+            assertEquals("minecraft:oak_log", record.request());
+            assertEquals("记得的箱子", record.source());
+            assertEquals("done", record.outcome());
+            assertEquals(2, record.gained());
+            assertTrue(record.durationTicks() >= 0);
+            assertFalse(record.candidates().isEmpty(), "记下问价排出的候选");
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
+        }
     }
 
     @Test

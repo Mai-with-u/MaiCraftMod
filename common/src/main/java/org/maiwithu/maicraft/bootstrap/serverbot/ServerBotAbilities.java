@@ -39,6 +39,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
 import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
@@ -361,7 +362,8 @@ final class ServerBotAbilities {
                 parts.creatures(), parts.othersNotice(), parts.rareLootNotice(), parts.itemsInUse(), parts.kept(),
                 parts.survivalWiring(), parts.compat(), shared.playerServices(), shared.bringsClose(),
                 parts.toMainhand(), shared.permission(), shared.innerNeeds(), shared.collects(), shared.digging(),
-                shared.chainMining(), shared.space(), shared.drops(), shared.dropping().stepsAside());
+                shared.chainMining(), shared.space(), shared.drops(), shared.dropping().stepsAside(),
+                DecisionLogs.optIn(parts.worldKey(), parts.now()));
     }
 
     private static ServerBotWorkWiring.Deps workDeps(

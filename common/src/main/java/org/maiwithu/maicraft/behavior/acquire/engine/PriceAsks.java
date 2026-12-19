@@ -27,6 +27,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.task.Action;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,6 +84,17 @@ final class PriceAsks {
         this.sources = List.copyOf(sources);
         this.position = position;
         this.outerWanted = outerWanted;
+    }
+
+    /** 问价不拿：找第一个能先看一眼的来源，给不用动手的观察动作；不看内容也不记事实。 */
+    Optional<Action> lookAround(ItemRequest request, Permissions permissions) {
+        SourceContext context = SourceContext.unscoped(position.currentPosition(), permissions);
+        for (ItemSource source : sources) {
+            if (!ItemAcquisition.Scope.ALL.allows(source.via().name())) continue;
+            Optional<Action> look = source.look(request, context);
+            if (look.isPresent()) return look;
+        }
+        return Optional.empty();
     }
 
     /** 一遍问价的结果：最省一条路的总代价（问不出时为空），以及有没有来源还没看清现场。 */

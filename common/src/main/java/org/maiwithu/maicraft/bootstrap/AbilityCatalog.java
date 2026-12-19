@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
 import org.maiwithu.maicraft.behavior.inventory.CombinedCarriedBackpacks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
@@ -416,7 +417,8 @@ public final class AbilityCatalog {
                 deps.itemsInUse(), deps.kept(), deps.survivalWiring(), deps.compat(),
                 shared.playerServices(), shared.bringClose(), shared.toMainhand(), shared.permission(),
                 shared.innerNeeds(), shared.collects(), shared.digging(), shared.chainMining(),
-                shared.space(), shared.drops(), shared.dropping().stepsAside());
+                shared.space(), shared.drops(), shared.dropping().stepsAside(),
+                DecisionLogs.optIn(deps.stores().worldKey(), deps.character().context()));
     }
 
     /**

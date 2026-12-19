@@ -23,6 +23,8 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionTrace;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
@@ -79,6 +81,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     private final ReadsCharacterPosition position;
     private final Optional<InventorySpace> space;
     private final int maxDepth;
+    /** 决策旁路记录：默认关闭，只有显式开了调试目录的实例才写，不改变拿东西的动作。 */
+    private final DecisionLog decisions;
     /** 拿东西途中有没有装好一炉就走：每推进一步看一眼，这一步留下了就整场收场。 */
     private final CookingLeftBehind cookingLeft;
     /** 估算：只问价不拿，和动手时同一套挑路。 */
@@ -118,7 +122,14 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft) {
+        this(sources, backpack, offhand, tags, position, space, maxDepth, cookingLeft, DecisionLog.NONE);
+    }
+
+    public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
+            ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
+            CookingLeftBehind cookingLeft, DecisionLog decisions) {
         this.cookingLeft = cookingLeft;
+        this.decisions = decisions;
         this.sources = List.copyOf(sources);
         this.backpack = backpack;
         this.offhand = offhand;
@@ -296,18 +307,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         return outermost != null && outermost.unobtainable.containsKey(wanted.specifier());
     }
 
-    // 问价不拿：照常问遍来源，只把最近一条路的距离报回去，不动手也不记任何事实。
-    // 只有点名才做的途径（交易）照旧不参与：没人点名买东西，问价也不问它。
-    // 说不准有没有的报价按多走一段算，同一把尺子在 PriceAsks 里。
-
     @Override public Optional<Action> lookAround(ItemRequest request, Permissions permissions) {
-        SourceContext context = SourceContext.unscoped(position.currentPosition(), permissions);
-        for (ItemSource source : sources) {
-            if (!Scope.ALL.allows(source.via().name())) continue;
-            Optional<Action> look = source.look(request, context);
-            if (look.isPresent()) return look;
-        }
-        return Optional.empty();
+        return priceAsks.lookAround(request, permissions);
     }
 
     @Override public Optional<Double> nearestDistanceBlocks(ItemRequest request, Permissions permissions) {
@@ -337,7 +338,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     @Override public void markOuterDependency() {
         priceAsks.markOuterDependency();
     }
-
 
     /** 一场获取的执行：清点 → 问价挑路 → 腾格子 → 用一个来源 → 再清点，直到够数或路都走完。 */
     private final class Run implements Action {
@@ -395,6 +395,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private final DigTool digTool;
         /** 这一层是为了干活备一把工具：做法不拿来当原料的那段外层看到这一层为止。 */
         private boolean forTool;
+        /** 最外层这一场拿东西的旁路记录轨迹；备料的里层不重复记。 */
+        private final DecisionTrace trace;
 
         private Run(ItemRequest request, Permissions permissions, Scope scope, Consumer<String> onDelivered,
                 TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool) {
@@ -405,6 +407,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             this.records = records;
             this.alsoWanted = new AlsoWantedTargets(request, alsoWanted, backpack, offhand, tags);
             this.digTool = digTool;
+            this.trace = advancing.isEmpty() ? decisions.begin(request, CarriedItems.matching(backpack, offhand, request, tags)) : DecisionTrace.NONE;
         }
 
         // 推进一刻：先压进"正在推进"的链，来源在这一刻里回引擎要原料时才看得见外层；推进完不管成败都弹出。
@@ -422,6 +425,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             } finally {
                 advancing.pop();
             }
+            if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), deadEnds);
             return status instanceof ActionStatus.Failed failed ? settle(failed.problem()) : status;
         }
 
@@ -554,6 +558,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             pendingScanProbes = List.of();
             waitingFingerprint = null;
             plan = sorted.candidates();
+            trace.plan(QuoteRound.describe(sorted.candidates()));
             if (plan.isEmpty()) {
                 // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。
                 return ActionStatus.failed(noWayProblem(sorted.refusals(), carried));
@@ -614,7 +619,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
                     if (carried <= carriedAtStepStart) {
                         excluded.add(stepSource);
-                        deadEnds.add(stepSource + "（做完了，但一件都没拿到" + otherGains() + "）");
+                        deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(
+                                carriedByItemAtStepStart, backpack, offhand, request) + "）");
                     } else {
                         spotFailures.remove(stepSource);
                         // 真有东西进了背包：这条途径记进 obtained_via。
@@ -635,7 +641,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     boolean gainedWanted = CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart;
                     // 败在走不到跟前：那一处连同经过已经记下，失败时在最外层合成一句说，这里不每样原料各抄一遍。
                     if (unreachable().size() == unreachableAtStepStart) {
-                        deadEnds.add(stepSource + "（" + failed.problem().message() + (gainedWanted ? "" : otherGains()) + "）");
+                        deadEnds.add(stepSource + "（" + failed.problem().message()
+                                + (gainedWanted ? "" : CarriedItems.describeOtherGains(
+                                        carriedByItemAtStepStart, backpack, offhand, request)) + "）");
                     }
                     // 收尾时出了岔子，但这一步里东西确实进了背包：途径照记，不说成"身上已有的"。
                     if (onDelivered != null && gainedWanted) {
@@ -658,10 +666,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             step = null;
             stage = Stage.CONSULT;
             return ActionStatus.failed(cookingLeft.lastLeft());
-        }
-
-        private String otherGains() {
-            return CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request);
         }
 
         // 来源动作里没能确认的交互一句一条记进发起任务的结果；只记新交回的，收尾时再问一次也不重复。
@@ -691,6 +695,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             SourceContext context = new SourceContext(position.currentPosition(), permissions, scope.radiusBlocks(),
                     scope.maxDistanceBlocks(), bookedRecords(), alsoWanted.remaining(), digTool, unreachable(), leaves);
             QuoteRound.Chosen planned = plan.getFirst();
+            trace.chosen(planned.source().describe(), planned.source().via().name(), planned.offer());
             int stillNeeded = CarriedItems.missing(target, CarriedItems.matching(backpack, offhand, request, tags));
             Optional<Action> begun = planned.source()
                     .begin(request.just(Math.max(1, stillNeeded)), planned.offer(), context);
@@ -767,6 +772,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 room.close();
                 room = null;
             }
+            trace.abandon();
         }
 
         @Override public String describe() {

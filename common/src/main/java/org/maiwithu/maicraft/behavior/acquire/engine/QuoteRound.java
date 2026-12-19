@@ -80,4 +80,14 @@ final class QuoteRound {
     private static String blocks(double distance) {
         return distance == Math.floor(distance) ? String.valueOf((long) distance) : String.valueOf(distance);
     }
+
+    /** 候选来源的一句说明：来源、能给几件、总代价，原样写进旁路记录供复查。 */
+    static List<String> describe(List<Chosen> candidates) {
+        return candidates.stream().map(chosen -> {
+            SourceQuote.Offer offer = chosen.offer();
+            String count = offer.countUnknown() ? "数量未知" : offer.obtainableCount() + "件";
+            return chosen.source().describe() + "｜" + offer.source() + "｜" + count + "｜代价"
+                    + Math.round(offer.cost().total());
+        }).toList();
+    }
 }

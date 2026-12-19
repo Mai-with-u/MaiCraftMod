@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
 import org.maiwithu.maicraft.behavior.acquire.field.ClientCreatureScans;
 import org.maiwithu.maicraft.behavior.acquire.field.ClientCreatureSight;
 import org.maiwithu.maicraft.behavior.acquire.field.ClientCropReplanting;
@@ -146,7 +147,8 @@ public final class AcquisitionWiring {
             ChainMiningLedger chainMining,
             InventorySpace space,
             ClientDropPickup drops,
-            Optional<StepsAside> stepsAside) {
+            Optional<StepsAside> stepsAside,
+            DecisionLog decisionLog) {
 
         public Deps {
             Objects.requireNonNull(now, "now");
@@ -184,6 +186,7 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(space, "space");
             Objects.requireNonNull(drops, "drops");
             Objects.requireNonNull(stepsAside, "stepsAside");
+            Objects.requireNonNull(decisionLog, "decisionLog");
         }
     }
 
@@ -262,7 +265,8 @@ public final class AcquisitionWiring {
         // 熔炉装炉就走与箱式加工站投料离开共用引擎的留场收场通道，任意一方留场都立刻干净收场不换路重烧。
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
-                deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft);
+                deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
+                deps.decisionLog());
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
