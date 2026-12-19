@@ -84,13 +84,13 @@ public final class WorldMemoryView {
         json.addProperty("opened_by_self", origin.openedBySelf());
     }
 
-    /** 在渲染世界记忆与地点统计前，先按已加载区块方块读数淘汰已被敲掉或换掉的失效容器记忆；未加载区块保留不动。 */
+    /** 在渲染世界记忆与地点统计前，先按亲眼看清的方块读数淘汰已被敲掉或换掉的失效容器记忆；没看清的格子保留不动。 */
     public static void pruneLoadedContainers(WorldMemory memory,
-            Function<WorldPosition, Optional<String>> loadedBlockAt, FacilityKinds kinds) {
-        if (memory == null || loadedBlockAt == null || kinds == null) {
+            Function<WorldPosition, Optional<String>> observedBlockAt, FacilityKinds kinds) {
+        if (memory == null || observedBlockAt == null || kinds == null) {
             return;
         }
-        memory.pruneGoneContainers(loadedBlockAt, kinds::isContainer);
+        memory.pruneGoneContainers(observedBlockAt, kinds::isContainer);
     }
 
     /** 紧凑的命名地点视图（observe(what=places)）：速览读记住的地点、地盘与加工站用它，不再拉整份容器与产地记录。 */

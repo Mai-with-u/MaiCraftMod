@@ -338,7 +338,8 @@ final class ServerBotAbilities {
         List<NetworkStorage> networks = parts.compat().networkStorages(playerServices);
         List<CarriedBackpack> carriedBackpacks = parts.compat().carriedBackpacks(playerServices);
         StandingContainers standingContainers = new StandingContainers(parts.memory(),
-                StandingContainers.ReadsCells.fromPlayer(now), parts.facilities()::isContainer);
+                StandingContainers.ReadsCells.seenBy(now, parts.blockSight()::visible),
+                parts.facilities()::isContainer);
         InventorySpace space = new InventorySpace(parts.kept(), backpack,
                 Optional.of(new ClientStackMerger(now)), CombinedCarriedBackpacks.of(carriedBackpacks),
                 Optional.of(new RememberedContainers(standingContainers, position, parts.protection())),

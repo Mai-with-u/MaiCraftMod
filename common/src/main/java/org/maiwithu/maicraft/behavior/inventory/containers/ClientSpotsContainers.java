@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.world.level.Level;
@@ -29,12 +30,18 @@ import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 找容器的读取接口：现场扫描出这一片的容器方块，再把世界记忆里记过、现场还没扫到的并进来，
+ * 找容器的读取接口：现场扫描出这一片看得见的容器方块，再把世界记忆里记过的并进来，
  * 按存东西挑选需要的事实（盖子上方、有没有猫坐着、开过没有）把每只候选读好。
+ *
+ * <p>扫描命中不等于亲眼看见：索引只说明区块里有这个方块，埋在地下、隔墙的箱子还要过
+ * {@link BlockVisibilityTable} 的视线闸；看不见的命中既不进候选也不吞掉世界记忆里同一格的记录。
+ * 记得的容器只在亲眼看清那一格、现场确实不再是它时才划掉，被遮挡时按记忆保留、到场再核对。
+ * 明确给坐标只提供按记忆走到的目的地，不拿遮挡物后的方块读数验证那里有什么。
  *
  * <p>方块索引按维度补登记容器方块，之后每刻只花小预算；没扫完如实标出，"没扫完"不冒充"没有"。
  * 是不是别人的箱子、压住盖子的方块是不是别人放的，都问这个世界的那一份保护判断；
@@ -55,15 +62,18 @@ public final class ClientSpotsContainers implements SpotsContainers {
     private final Protection protection;
     /** 设施分类：哪些方块算容器按标签认，模组的箱子也在内，末影箱不在内。 */
     private final FacilityKinds kinds;
+    /** 方块看得见结论表：扫描命中的容器与记得的容器都按它核对视线，和观察、采掘同一条规矩。 */
+    private final BlockVisibilityTable blockSight;
     private boolean lastScanComplete;
 
     public ClientSpotsContainers(BlockScanService scans, Supplier<PlayerContext> context, WorldMemory memory,
-            Protection protection, FacilityKinds kinds) {
+            Protection protection, FacilityKinds kinds, BlockVisibilityTable blockSight) {
         this.scans = Objects.requireNonNull(scans, "scans");
         this.context = Objects.requireNonNull(context, "context");
         this.kinds = Objects.requireNonNull(kinds, "kinds");
         this.memory = Objects.requireNonNull(memory, "memory");
         this.protection = Objects.requireNonNull(protection, "protection");
+        this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
         this.registered = new ScanTargets(scans);
     }
 
@@ -71,10 +81,11 @@ public final class ClientSpotsContainers implements SpotsContainers {
     public List<ContainerChooser.Candidate> around(BlockPos center, int radius) {
         PlayerContext current = context.get();
         Level level = current == null ? null : current.gameLevel();
-        if (level == null) {
+        if (level == null || current.player() == null) {
             lastScanComplete = false;
             return List.of();
         }
+        beginSight(level, current);
         Set<Block> kinds = containerBlocks();
         registered.ensure(level, kinds);
         var result = scans.query(level, center, kinds, Integer.MAX_VALUE,
@@ -82,20 +93,24 @@ public final class ClientSpotsContainers implements SpotsContainers {
         lastScanComplete = result.complete();
         List<ContainerChooser.Candidate> found = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
-        for (BlockPos hit : result.hits()) {
+        for (BlockPos hit : visibleHits(result.hits(), center, radius,
+                hit -> blockSight.visible(current.player(), hit))) {
             seen.add(hit);
-            // 按区块扫会扫进半径外、上下很远的格子：和记得的容器用同一把尺子，直线距离超出半径的不要。
-            if (!withinRadius(hit, center, radius)) continue;
             candidateFromWorld(level, hit, center).ifPresent(found::add);
         }
-        // 世界记忆里记过的容器补进来：现场还看得见的按现场读，没加载的按记忆读（到场还要核对）。
-        // 记得的位置加载了、现场却不是那个容器：这条记忆已与现场对不上，按着它走只会白奔一趟，
-        // 当场从记忆里划掉，不再补进候选。
-        for (MemoryRecord record : remembered(level)
+        // 世界记忆里记过的容器补进来：亲眼看清的按现场读，被挡住或没加载的按记忆读（到场还要核对）。
+        // 记得的位置亲眼看清了、现场却不是那个容器：这条记忆已与现场对不上，按着它走只会白奔一趟，
+        // 由 StandingContainers 当场从记忆里划掉，不再补进候选；看不见时不删、照记忆保留。
+        for (MemoryRecord record : remembered(current)
                 .near(WorldPosition.here(center.getX(), center.getY(), center.getZ()), radius)) {
             BlockPos at = new BlockPos(record.position().x(), record.position().y(), record.position().z());
             if (seen.contains(at)) continue;
-            found.add(candidateFromMemory(record, center));
+            if (blockSight.visible(current.player(), at)) {
+                candidateFromWorld(level, at, center).ifPresentOrElse(found::add,
+                        () -> found.add(candidateFromMemory(record, center)));
+            } else {
+                found.add(candidateFromMemory(record, center));
+            }
         }
         // 由近及远给出去，挑选的排序再按内容与空位细分。
         found.sort(Comparator.comparingDouble(candidate -> candidate.walkCost()));
@@ -107,6 +122,21 @@ public final class ClientSpotsContainers implements SpotsContainers {
         return Math.sqrt(hit.distSqr(center)) <= radius;
     }
 
+    /**
+     * 扫描命中里能进候选的那几格：在半径内、而且从角色眼睛真看得见。
+     * 索引命中只代表区块里有这个方块，地下或墙后的命中看不见，不得当成已知容器。
+     */
+    static List<BlockPos> visibleHits(List<BlockPos> hits, BlockPos center, int radius,
+            Predicate<BlockPos> visible) {
+        List<BlockPos> visibleHits = new ArrayList<>();
+        for (BlockPos hit : hits) {
+            if (!withinRadius(hit, center, radius)) continue;
+            if (!visible.test(hit)) continue;
+            visibleHits.add(hit);
+        }
+        return visibleHits;
+    }
+
     @Override
     public boolean scanComplete() {
         return lastScanComplete;
@@ -116,31 +146,40 @@ public final class ClientSpotsContainers implements SpotsContainers {
     public Optional<ContainerChooser.Candidate> at(WorldPosition position) {
         PlayerContext current = context.get();
         Level level = current == null ? null : current.gameLevel();
-        if (level == null) {
+        if (level == null || current.player() == null) {
             return Optional.empty();
         }
         BlockPos at = new BlockPos(position.x(), position.y(), position.z());
-        if (level.isLoaded(at)) {
-            String blockTypeId = blockTypeIdOf(level.getBlockState(at));
-            if (kinds.isContainer(blockTypeId)) {
-                return candidateFromWorld(level, at, at);
+        String currentDimension = level.dimension().location().toString();
+        boolean sameDimension = position.dimension() == null || position.dimension().equals(currentDimension);
+        if (sameDimension && level.isLoaded(at)) {
+            beginSight(level, current);
+            if (blockSight.visible(current.player(), at)) {
+                String blockTypeId = blockTypeIdOf(level.getBlockState(at));
+                if (kinds.isContainer(blockTypeId)) {
+                    return candidateFromWorld(level, at, at);
+                }
+                // 亲眼看清这里已不是容器：划掉对不上的记忆，别让下一次再找来这里。
+                remembered(current).at(position);
+                return Optional.empty();
             }
-            // 记忆里记着这里有只容器、现场却是别的东西：对不上，划掉这条记忆，别让下一次再找来这里。
-            remembered(level).at(position);
-            return Optional.empty();
+            // 格子加载着却被挡住：看不见那里现在是什么，只按记忆给目的地，不拿墙后的方块验证。
+            return remembered(current).at(position).map(record -> candidateFromMemory(record, at));
         }
-        // 没加载的格子到不了现场：按记忆给，到场再核对。
-        return remembered(level).at(position).map(record -> candidateFromMemory(record, at));
+        // 没加载或别的维度到不了现场：按记忆给，到场再核对。
+        return remembered(current).at(position).map(record -> candidateFromMemory(record, at));
     }
 
-    // 记得的容器与现场核对的读取接口：每刻按当刻加载的格子读，记忆与现场对不上的当场划掉。
-    private StandingContainers remembered(Level level) {
-        return new StandingContainers(memory, cellsOf(level), kinds::isContainer);
+    // 扫容器前按当刻眼位开一遍视线表，后续逐格询问沿用同刻结论，不重复算射线。
+    private void beginSight(Level level, PlayerContext current) {
+        blockSight.beginTick(level, level.getGameTime(), current.player().getEyePosition());
     }
 
-    // 现场只读接口：仅当前维度且已加载的格子读此刻的方块 ID，跨维度与未加载区块给空。
-    private StandingContainers.ReadsCells cellsOf(Level level) {
-        return StandingContainers.ReadsCells.inLevel(level);
+    // 记得的容器与现场核对的读取接口：只在亲眼看清时读现场，记忆与现场对不上的当场划掉。
+    private StandingContainers remembered(PlayerContext current) {
+        return new StandingContainers(memory,
+                StandingContainers.ReadsCells.seenBy(() -> current, blockSight::visible),
+                kinds::isContainer);
     }
 
     // 现场的一格容器读成候选：盖子、坐着的猫、开过的内容都按当刻的事实读；名字带上容器来源说明（最后由谁放下或自然战利品容器）。

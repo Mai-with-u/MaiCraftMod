@@ -125,8 +125,10 @@ public final class SceneRefresher {
         List<BlockSighting> facilities = facilitySight.nearby(kinds.facilityBlockTypes());
         long facilityMemoryStart = System.nanoTime();
         lastFacilityScanNanos = facilityMemoryStart - facilityStart;
+        // 只亲眼看清的格子才拿来核对容器记忆：加载但被墙挡住、离得看不见的格子不泄露现场方块。
         scene.updateFacilities(gameTick, when, facilities,
-                StandingContainers.ReadsCells.inLevel(current.gameLevel())::blockIdAt);
+                StandingContainers.ReadsCells.seenBy(this::observingContext,
+                        (viewer, cell) -> modVisibility.block(viewer, cell))::blockIdAt);
         long signStart = System.nanoTime();
         lastFacilityMemoryNanos = signStart - facilityMemoryStart;
         // 看得见的告示牌连同牌子上的字：主播在基地立的路牌、留言，观察里读得到。

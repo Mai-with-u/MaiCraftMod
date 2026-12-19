@@ -256,11 +256,11 @@ public final class SeenRegistry {
     }
 
     /**
-     * 按当前已加载区块的方块读数淘汰已经不在原位的 b# 编号：方块真被挖掉变成空气或换成别的方块时立即失效，
-     * 未加载（返回空）或仍为原方块 ID 时保持在册。常规设施与 find 保活的非设施方块共用这份核验。
+     * 按亲眼看清的方块读数淘汰已经不在原位的 b# 编号：方块真被挖掉变成空气或换成别的方块时立即失效，
+     * 没看清（返回空）或仍为原方块 ID 时保持在册。常规设施与 find 保活的非设施方块共用这份核验。
      */
-    public List<Gone> pruneInvalidBlocks(Function<WorldPosition, Optional<String>> loadedBlockAt) {
-        if (loadedBlockAt == null) {
+    public List<Gone> pruneInvalidBlocks(Function<WorldPosition, Optional<String>> observedBlockAt) {
+        if (observedBlockAt == null) {
             return List.of();
         }
         List<Gone> gone = new ArrayList<>();
@@ -268,7 +268,7 @@ public final class SeenRegistry {
             if (entry.kind() != Kind.FACILITY || entry.blockType() == null) {
                 continue;
             }
-            Optional<String> current = loadedBlockAt.apply(entry.position());
+            Optional<String> current = observedBlockAt.apply(entry.position());
             if (current.isPresent() && !entry.blockType().equals(current.get())) {
                 gone.add(drop(entry));
             }

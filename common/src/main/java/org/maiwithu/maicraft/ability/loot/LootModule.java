@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
@@ -65,10 +66,10 @@ public final class LootModule implements AbilityModule {
     public static LootModule live(Supplier<PlayerContext> contexts, Supplier<Scene> scene, WorldMemory memory,
             BlockScanService scans, Protection protection, FacilityKinds facilities, CollectsBlocks collects,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
-            HoldsSneak sneaks, ItemsToKeep kept, RareLootNotice rareLootNotice) {
+            HoldsSneak sneaks, ItemsToKeep kept, RareLootNotice rareLootNotice, BlockVisibilityTable blockSight) {
         return new LootModule(new LiveLootWorld(
                 contexts, scene, memory,
-                new ClientSpotsContainers(scans, contexts, memory, protection, facilities),
+                new ClientSpotsContainers(scans, contexts, memory, protection, facilities, blockSight),
                 protection, facilities, collects, layouts, close, interactions, toMainhand, sneaks, kept,
                 rareLootNotice));
     }

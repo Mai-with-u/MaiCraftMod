@@ -195,7 +195,7 @@ public final class AcquisitionWiring {
     public static ContainerSource containerSource(Deps deps) {
         return new ContainerSource(
                 new ClientSpotsContainers(deps.blockScans(), deps.now(), deps.memory(),
-                        deps.protection(), deps.facilities()),
+                        deps.protection(), deps.facilities(), deps.blockSight()),
                 deps.itemTags(), deps.protection(),
                 new MenuContainerTakes(deps.bringsClose(), deps.interactions(), deps.itemTags(),
                         deps.memory(), deps.now(), deps.compat().menuLayouts(),

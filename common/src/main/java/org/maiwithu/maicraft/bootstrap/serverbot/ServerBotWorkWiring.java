@@ -351,11 +351,11 @@ final class ServerBotWorkWiring {
                 deps.memory(), deps.backpack(), deps.blockScans(), deps.protection(), deps::scene,
                 deps.facilities(), () -> deps.networks().stream().findFirst(), deps.kept(),
                 deps.compat().menuLayouts(), deps.bringsClose(), deps.interactions(), deps.toMainhand(),
-                deps.sneaks(), deps.itemRegistry()));
+                deps.sneaks(), deps.itemRegistry(), deps.blockSight()));
         registry.register(LootModule.live(deps.now(), deps::scene, deps.memory(), deps.blockScans(),
                 deps.protection(), deps.facilities(), deps.collects(), deps.compat().menuLayouts(),
                 deps.bringsClose(), deps.interactions(), deps.toMainhand(), deps.sneaks(), deps.kept(),
-                deps.rareLootNotice()));
+                deps.rareLootNotice(), deps.blockSight()));
         registry.register(FillPitModule.live(deps::scene, deps.memory(), deps.protection(), deps.campPitSight(),
                 deps.walks(), deps.interactions(), deps.toMainhand(), deps.kept()));
 

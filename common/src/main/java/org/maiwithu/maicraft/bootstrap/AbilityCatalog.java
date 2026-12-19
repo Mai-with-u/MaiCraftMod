@@ -372,7 +372,7 @@ public final class AbilityCatalog {
         List<CarriedBackpack> carriedBackpacks = deps.compat().carriedBackpacks(playerServices);
         // 腾背包时要留的东西（预留的、正要用的）留够件数不挪；随身背包合并全部已登记的随身容器，按顺序尝试存放。
         StandingContainers standingContainers = new StandingContainers(deps.world().memory(),
-                StandingContainers.ReadsCells.fromPlayer(deps.character().context()),
+                StandingContainers.ReadsCells.seenBy(deps.character().context(), deps.world().blockSight()::visible),
                 deps.world().facilities()::isContainer);
         InventorySpace space = new InventorySpace(deps.kept(), deps.character().backpack(),
                 Optional.of(new ClientStackMerger(deps.character().context())),

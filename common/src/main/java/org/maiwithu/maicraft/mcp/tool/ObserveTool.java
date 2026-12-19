@@ -371,9 +371,10 @@ public final class ObserveTool implements McpTool {
         }
         PlayerContext player = context.player();
         if (player != null && player.gameLevel() != null) {
-            // 读取详情、地点计数或世界记忆前，先按已加载区块现场淘汰刚被破坏的容器记录，避免返回已经不存在的旧箱子。
+            // 读取详情、地点计数或世界记忆前，先按亲眼看清的现场淘汰刚被破坏的容器记录，避免返回已经不存在的旧箱子；
+            // 只是加载着却被遮挡的格子不能证明箱子没了，记忆照留。
             WorldMemoryView.pruneLoadedContainers(currentMemory,
-                    StandingContainers.ReadsCells.inLevel(player.gameLevel())::blockIdAt,
+                    StandingContainers.ReadsCells.seenNow(() -> player)::blockIdAt,
                     currentScene.facilityKinds());
         }
         String dimension = player == null || player.gameLevel() == null

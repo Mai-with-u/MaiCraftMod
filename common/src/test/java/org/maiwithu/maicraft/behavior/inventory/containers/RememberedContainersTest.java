@@ -115,26 +115,26 @@ class RememberedContainersTest {
     }
 
     @Test
-    void 已加载区块里被拆掉的旧箱子即时淘汰_未加载区块保留() {
+    void 亲眼看清被拆掉的旧箱子即时淘汰_看不见的保留() {
         WorldMemory memory = memoryWithContainers();
         WorldPosition unloadedBarrel = new WorldPosition(30, -60, 30, "minecraft:overworld");
-        Map<WorldPosition, String> loadedCells = Map.of(NEAR, "minecraft:air");
+        Map<WorldPosition, String> visibleCells = Map.of(NEAR, "minecraft:air");
         FacilityKinds kinds = new FacilityKinds(FakeBlockTags.vanilla());
         StandingContainers standing = new StandingContainers(memory,
-                at -> Optional.ofNullable(loadedCells.get(at)), kinds::isContainer);
+                at -> Optional.ofNullable(visibleCells.get(at)), kinds::isContainer);
         RememberedContainers containers = new RememberedContainers(standing,
                 () -> new WorldPosition(12, -60, 10, "minecraft:overworld"),
                 protectionOtherAt(-1, -1, -1));
 
         List<KnownContainer> candidates = containers.within(64);
-        assertEquals(1, candidates.size(), "已拆成空气的近处箱子不再选作腾包候选，未加载的远处木桶保留");
+        assertEquals(1, candidates.size(), "亲眼看清拆成空气的近处箱子不再选作腾包候选，没看清的远处木桶保留");
         assertEquals(unloadedBarrel, candidates.getFirst().at());
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, NEAR).isEmpty(), "已确认拆掉的容器记忆当场淘汰");
-        assertTrue(memory.recordAt(MemoryKind.CONTAINER, unloadedBarrel).isPresent(), "未加载区块不得误删");
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, unloadedBarrel).isPresent(), "没看清的格子不得误删");
     }
 
     @Test
-    void 场景设施刷新与世界记忆视图同步淘汰已加载失效容器() {
+    void 场景设施刷新与世界记忆视图只按亲眼看清淘汰容器_遮挡时保留() {
         WorldMemory memory = memoryWithContainers();
         WorldPosition unloadedBarrel = new WorldPosition(30, -60, 30, "minecraft:overworld");
         FacilityKinds kinds = new FacilityKinds(FakeBlockTags.vanilla());
@@ -142,13 +142,18 @@ class RememberedContainersTest {
         scene.updateSelf(new SelfSight.Facts(12.5, -60, 10.5, 0f,
                 20, 20, 300, 300, null, List.of(), List.of(), true, false));
 
-        // 近处箱子所在格已加载但被换成了石头，感知刷新设施后立即从世界记忆淘汰。
-        scene.updateFacilities(20L, Instant.now(), List.of(),
+        // 格子加载着却被墙挡住：读取接口给空，不能凭墙后的方块删掉记忆。
+        scene.updateFacilities(20L, Instant.now(), List.of(), at -> Optional.empty());
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, NEAR).isPresent(), "被遮挡时记忆保留");
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, unloadedBarrel).isPresent());
+
+        // 亲眼看清近处箱子被换成了石头：感知刷新后立即从世界记忆淘汰；远处木桶还没看清，保留。
+        scene.updateFacilities(21L, Instant.now(), List.of(),
                 at -> NEAR.equals(at) ? Optional.of("minecraft:stone") : Optional.empty());
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, NEAR).isEmpty());
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, unloadedBarrel).isPresent());
 
-        // 远处木桶区块随后加载且确认已被敲空：世界记忆视图读取前同样淘汰失效容器。
+        // 远处木桶随后被亲眼看清已敲空：世界记忆视图读取前同样淘汰失效容器。
         WorldMemoryView.pruneLoadedContainers(memory,
                 at -> unloadedBarrel.equals(at) ? Optional.of("minecraft:air") : Optional.empty(), kinds);
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, unloadedBarrel).isEmpty());

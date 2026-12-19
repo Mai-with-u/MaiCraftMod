@@ -14,9 +14,9 @@ import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 /**
  * 已知容器读取实现：把世界记忆里记过的容器读成腾地方能用的候选。
  *
- * <p>每次挑候选时先经 {@link StandingContainers} 核对已加载区块的现场方块：
+ * <p>每次挑候选时先经 {@link StandingContainers} 核对亲眼看清的现场方块：
  * 若箱子已被敲掉变成空气或换成其他方块，当场从世界记忆里划掉并不再选作腾包目标；
- * 未加载区块保留记忆候选，待走到现场再核对。别人的箱子（受圈地或保护限制）不往里塞东西。
+ * 被遮挡或未加载的格子看不见现场，保留记忆候选，待真看见时再核对。别人的箱子（受圈地或保护限制）不往里塞东西。
  */
 public final class RememberedContainers implements KnownContainers {
 

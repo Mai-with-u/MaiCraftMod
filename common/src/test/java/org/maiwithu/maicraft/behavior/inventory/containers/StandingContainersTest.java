@@ -20,8 +20,8 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
 /**
- * 记得的容器与现场核对：格子加载了、现场不是那个容器，这条记忆当场划掉，不再给路线引路；
- * 没加载的格子记忆先算数，到场再核对。
+ * 记得的容器与现场核对：只有亲眼看清那一格、现场不是那个容器，这条记忆才当场划掉、不再给路线引路；
+ * 被遮挡或没加载的格子读不出方块，记忆先保留，等真看见再核对。
  */
 class StandingContainersTest {
 
@@ -84,6 +84,17 @@ class StandingContainersTest {
 
         assertEquals(1, containers.near(WorldPosition.here(100, 63, 20), 200).size());
         assertTrue(containers.at(PHANTOM).isPresent());
+    }
+
+    @Test
+    void 被遮挡看不见的格子_即使记忆已过时也保留() {
+        // 读取接口只给出亲眼看清的格子：加载着却被墙挡住时返回空，不能凭墙后的方块删掉记忆。
+        WorldMemory memory = memoryWith(PHANTOM, List.of("minecraft:wheat"));
+        StandingContainers containers = standing(memory, Map.of());
+
+        assertEquals(1, containers.near(WorldPosition.here(100, 63, 20), 200).size());
+        assertTrue(containers.at(PHANTOM).isPresent());
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, PHANTOM).isPresent(), "没看清就不能删记忆");
     }
 
     @Test

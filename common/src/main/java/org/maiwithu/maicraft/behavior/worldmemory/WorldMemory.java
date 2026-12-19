@@ -226,18 +226,21 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         rememberSite(position, roughlyThere, when);
     }
 
-    /** 核验世界记忆里的容器记录：仅当所在维度区块已加载且确认该格已不再是原容器方块时，从世界记忆中即时淘汰。 */
+    /**
+     * 核验世界记忆里的容器记录：仅当亲眼看清那一格、确认它已不再是原容器方块时，从世界记忆中即时淘汰；
+     * 没看清（被遮挡、未加载、别的维度）时读不出方块，记忆保留，等真看见再核对。
+     */
     @Override
-    public void pruneGoneContainers(Function<WorldPosition, Optional<String>> loadedBlockAt,
+    public void pruneGoneContainers(Function<WorldPosition, Optional<String>> observedBlockAt,
             Predicate<String> isContainer) {
-        if (loadedBlockAt == null || isContainer == null) {
+        if (observedBlockAt == null || isContainer == null) {
             return;
         }
         // 直接扫内存中的原列表并在未删减时零分配返回，避免每刻按时间全表排序复制整册记录。
         List<WorldPosition> gone = null;
         for (MemoryRecord record : readBook().records()) {
             if (record.kind() != MemoryKind.CONTAINER) continue;
-            String here = loadedBlockAt.apply(record.position()).orElse(null);
+            String here = observedBlockAt.apply(record.position()).orElse(null);
             if (here == null) continue;
             if (!isContainer.test(here) || (record.blockType() != null && !record.blockType().equals(here))) {
                 if (gone == null) gone = new ArrayList<>();

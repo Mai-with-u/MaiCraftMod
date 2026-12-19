@@ -33,6 +33,7 @@ import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
@@ -110,9 +111,9 @@ public final class DepositModule implements AbilityModule {
             BackpackView backpack, BlockScanService scans, Protection protection, Supplier<Scene> scene,
             FacilityKinds facilities, Supplier<Optional<NetworkStorage>> network, ItemsToKeep kept,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
-            HoldsSneak sneaks, ReadsItemRegistry registry) {
+            HoldsSneak sneaks, ReadsItemRegistry registry, BlockVisibilityTable blockSight) {
         return new DepositModule(new DepositServices(
-                new ClientSpotsContainers(scans, contexts, memory, protection, facilities),
+                new ClientSpotsContainers(scans, contexts, memory, protection, facilities, blockSight),
                 storing,
                 new LiveDepositPlaces(scene, memory, contexts),
                 new NativeLidDigging(digs),

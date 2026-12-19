@@ -322,10 +322,11 @@ public final class Scene {
     }
 
     /**
-     * 更新设施观察并顺路核验已加载区块的容器记忆：亲眼看见的容器写入记忆，已加载但已被敲掉或换掉的旧容器当场淘汰。
+     * 更新设施观察并顺路核验容器记忆：亲眼看见的容器写入记忆；只有亲眼看清那一格、确认已被敲掉或换掉的旧容器当场淘汰，
+     * 加载着却被墙挡住或看不清的格子不能证明箱子没了，记忆保留到场再核对。
      */
     public void updateFacilities(long nowTick, Instant when, List<NearbyBlocksSight.BlockSighting> blockSightings,
-            Function<WorldPosition, Optional<String>> loadedBlockAt) {
+            Function<WorldPosition, Optional<String>> observedBlockAt) {
         if (self == null) {
             return;
         }
@@ -343,10 +344,10 @@ public final class Scene {
                 memory.workstationSeen(sighting.position(), sighting.blockType(), when);
             }
         }
-        if (loadedBlockAt != null) {
-            memory.pruneGoneContainers(loadedBlockAt, kinds::isContainer);
-            // 已加载区块里被挖掉或替换的方块编号立即失效，仍在原位的非设施保活编号则不受常规设施刷新影响。
-            List<SeenRegistry.Gone> goneBlocks = ids.pruneInvalidBlocks(loadedBlockAt);
+        if (observedBlockAt != null) {
+            memory.pruneGoneContainers(observedBlockAt, kinds::isContainer);
+            // 亲眼看清已被挖掉或替换的方块编号立即失效，仍在原位的非设施保活编号则不受常规设施刷新影响。
+            List<SeenRegistry.Gone> goneBlocks = ids.pruneInvalidBlocks(observedBlockAt);
             if (!goneBlocks.isEmpty()) {
                 List<String> dead = goneBlocks.stream().map(SeenRegistry.Gone::id).toList();
                 sightings = sightings.stream().filter(entry -> !dead.contains(entry.id())).toList();
