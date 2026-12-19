@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsReserveShortages;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReserveShortage;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.kernel.result.Change;
 
@@ -26,7 +28,7 @@ import org.maiwithu.maicraft.kernel.result.Change;
  * 几种加起来留够；几条重叠时都要满足。身上还没有的也能先预留：攒铁时先写"铁锭留 23"，挖回来一块留一块。
  * 只在客户端线程读写。
  */
-public final class ReservedItems implements ItemsToKeep {
+public final class ReservedItems implements ItemsToKeep, ReadsReserveShortages {
 
     /**
      * 一条预留。
@@ -165,7 +167,8 @@ public final class ReservedItems implements ItemsToKeep {
     /**
      * 这件东西还差几件才够写明件数的预留（不欠就是 0）：与 {@link #shortOf} 用同一份账算出来，
      * 几条重叠的预留取最严的那条；不写件数（全都留着）的不参与，那种说不出差几件。
-     * 标签的按合计算，和 {@link #keep} 一样——先扣同一标签下别的几种身上已有的，再扣这一种身上的，剩下的就是这一种还差的（ {@link #shortOf} 对标签的判断正是「这个数大于 0」）。
+     * 标签的按合计算，和 {@link #keep} 一样——先扣同一标签下别的几种身上已有的，再扣这一种身上的，
+     * 剩下的就是这一种还差的（ {@link #shortOf} 对标签的判断正是「这个数大于 0」）。
      * 读不到身上时按什么都没带算，宁可多留。
      */
     public int shortBy(String itemId) {
@@ -181,6 +184,20 @@ public final class ReservedItems implements ItemsToKeep {
             shortBy = Math.max(shortBy, need - carriedNow.getOrDefault(itemId, 0));
         }
         return Math.max(0, shortBy);
+    }
+
+    /**
+     * 现在哪几样预留还差着、各差几件：写明了件数、身上还没留够的才算（全都留着的不算，那种说不出差几件）。
+     * 顺路采集拿它当缺口清单用。
+     */
+    @Override public List<ReserveShortage> shortNow() {
+        List<ReserveShortage> shortNow = new ArrayList<>();
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.atLeast() == null) continue;
+            int missing = reservation.atLeast() - carriedFor(reservation);
+            if (missing > 0) shortNow.add(new ReserveShortage(new WantedItem(reservation.item()), missing));
+        }
+        return List.copyOf(shortNow);
     }
 
     // 读不到当刻的角色时按身上什么都没有算：留够几件按写下的件数，宁可多留。

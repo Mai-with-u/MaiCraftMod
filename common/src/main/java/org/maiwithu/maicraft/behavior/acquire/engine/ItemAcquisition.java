@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
+import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
 import org.maiwithu.maicraft.behavior.acquire.spi.CookingLeftBehind;
 import org.maiwithu.maicraft.behavior.acquire.spi.FailedOnlyAtSpots;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
@@ -22,6 +23,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
+import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionTrace;
 import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
@@ -30,12 +32,10 @@ import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
-import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
-import org.maiwithu.maicraft.kernel.task.ReportsUnconfirmed;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
@@ -88,6 +88,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     private final AcquisitionEstimates estimates;
     /** 问价不拿：来源排做法先后、挑可以互换的原料时用；动手问一轮价时由它记着这一轮问过的原料价、记下问价的账。 */
     private final PriceAsks priceAsks;
+    /** 顺路采集的引擎侧：缺口清单加预留还差的几样。 */
+    private final AlongTheWay alongTheWay;
     /**
      * 此刻正在推进的请求链，栈顶是最里层：外层的拿东西推进到来源、来源再回引擎要原料时一层层压进来，
      * 这一刻推进完就弹出。防环、限深、接外层记账口都看它。只算正在推进的：建出来还没开始做的备料动作
@@ -118,8 +120,17 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft, DecisionLog decisions) {
+        this(sources, backpack, offhand, tags, position, space, maxDepth, cookingLeft, decisions,
+                ReadsReserveShortages.NONE);
+    }
+
+    /** 同上，再接上预留：为主需求启动一步采掘时预留还差的几样一起算进顺路采集的缺口。 */
+    public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
+            ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
+            CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages shortReserves) {
         this.cookingLeft = cookingLeft;
         this.decisions = decisions;
+        this.alongTheWay = new AlongTheWay(shortReserves);
         this.sources = List.copyOf(sources);
         this.backpack = backpack;
         this.offhand = offhand;
@@ -188,9 +199,15 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     public Action needSeveral(List<ItemRequest> requests, Permissions permissions, Scope scope,
             Consumer<String> onDelivered, TaskRecords records, DigTool digTool) {
         // 每样仍交给一次拿东西的动作去办，其余还缺的随它一起交给来源（开箱时顺路拿）。
-        return new SeveralNeeds(List.copyOf(requests), backpack, offhand, tags,
-                (request, alsoWanted) -> new Run(request, permissions, scope, onDelivered, records, alsoWanted,
-                        digTool));
+        // 顺路采集的预算账整张单子一本（按单子第一样的估算定最初主线剩余耗时）：一次要几样是一次
+        // 主线，逐样各起一场也不重新领——重新问价、断线回来、换到下一样，都是同一本账。
+        AlongTheWay.Session budget = new AlongTheWay.Session(
+                () -> estimates.estimate(requests.getFirst(), permissions, scope));
+        return new SeveralNeeds(List.copyOf(requests), backpack, offhand, tags, (request, alsoWanted) -> {
+            Run run = new Run(request, permissions, scope, onDelivered, records, alsoWanted, digTool);
+            run.alongTheWayBudget = budget;
+            return run;
+        });
     }
 
     /** 带限定的一次拿东西，不接发起任务的记账口：途中腾地方的变化、没能确认的交互都不进任何结果。 */
@@ -366,6 +383,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private boolean forTool;
         /** 最外层这一场拿东西的旁路记录轨迹；备料的里层不重复记。 */
         private final DecisionTrace trace;
+        // 顺路采集的预算账：第一次启动一步采掘时按自己的估算定下，此后整场一本账，不重新领。
+        private AlongTheWay.Session alongTheWayBudget;
 
         private Run(ItemRequest request, Permissions permissions, Scope scope, Consumer<String> onDelivered,
                 TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool) {
@@ -374,6 +393,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             this.scope = scope;
             this.onDelivered = onDelivered;
             this.alsoWanted = new AlsoWantedTargets(request, alsoWanted, backpack, offhand, tags);
+            this.alongTheWayBudget = new AlongTheWay.Session(
+                    () -> ItemAcquisition.this.estimates.estimate(request, permissions, scope));
             this.digTool = digTool;
             this.trace = advancing.isEmpty() ? decisions.begin(request, CarriedItems.matching(backpack, offhand, request, tags)) : DecisionTrace.NONE;
             // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的；
@@ -645,12 +666,18 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             // 能不能装炉就走看最外层那一场：obtain 打开的，备料的每一层都跟着。
             Run outermost = advancing.peekLast();
             boolean leaves = (outermost == null ? scope : outermost.scope).leavesLongCooking();
+            QuoteRound.Chosen planned = plan.getFirst();
+            trace.chosen(planned.source().describe(), planned.source().via().name(), planned.offer());
+            // 只在最外层（主需求自己）启动一步采掘时顺路：缺口清单加上预留还差的几样并带上预算账；
+            // 备料的里层与开箱顺路取货不掺进来，一次绕行也不生成第二次。
+            List<ItemRequest> gaps = alsoWanted.remaining();
+            boolean miningStep = planned.source().via() == AcquireVia.MINE && outermost == this;
+            if (miningStep) gaps = alongTheWay.gapsForMining(request, gaps);
             SourceContext context = new SourceContext(position.currentPosition(), permissions, scope.radiusBlocks(),
                     scope.maxDistanceBlocks(), ExceptOutermostGain.booked(records,
                         outermost == null ? null : outermost.request.wanted(), tags, outermost != null),
-                    alsoWanted.remaining(), digTool, unreachable(), leaves);
-            QuoteRound.Chosen planned = plan.getFirst();
-            trace.chosen(planned.source().describe(), planned.source().via().name(), planned.offer());
+                    gaps, digTool, unreachable(), leaves);
+            if (miningStep) context = context.withAlongTheWay(outermost.alongTheWayBudget.get());
             int stillNeeded = CarriedItems.missing(target, CarriedItems.matching(backpack, offhand, request, tags));
             Optional<Action> begun = planned.source()
                     .begin(request.just(Math.max(1, stillNeeded)), planned.offer(), context);
@@ -754,5 +781,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             Run outermost = advancing.peekLast();
             return outermost == null ? unreachable : outermost.unreachable;
         }
+
     }
 }

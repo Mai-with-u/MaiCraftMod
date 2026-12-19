@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.ability.obtain.ObtainAbility;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.BackpackWithArmor;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsReserveShortages;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
@@ -148,7 +149,9 @@ public final class AcquisitionWiring {
             InventorySpace space,
             ClientDropPickup drops,
             Optional<StepsAside> stepsAside,
-            DecisionLog decisionLog) {
+            DecisionLog decisionLog,
+            /** 预留：为主需求启动一步采掘时，预留还差的几样算进顺路采集的缺口。 */
+            ReadsReserveShortages shortReserves) {
 
         public Deps {
             Objects.requireNonNull(now, "now");
@@ -187,6 +190,7 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(drops, "drops");
             Objects.requireNonNull(stepsAside, "stepsAside");
             Objects.requireNonNull(decisionLog, "decisionLog");
+            shortReserves = shortReserves == null ? ReadsReserveShortages.NONE : shortReserves;
         }
     }
 
@@ -266,7 +270,7 @@ public final class AcquisitionWiring {
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
-                deps.decisionLog());
+                deps.decisionLog(), deps.shortReserves());
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。

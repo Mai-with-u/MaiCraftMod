@@ -367,7 +367,8 @@ final class ServerBotAbilities {
                 parts.survivalWiring(), parts.compat(), shared.playerServices(), shared.bringsClose(),
                 parts.toMainhand(), shared.permission(), shared.innerNeeds(), shared.collects(), shared.digging(),
                 shared.chainMining(), shared.space(), shared.drops(), shared.dropping().stepsAside(),
-                DecisionLogs.optIn(parts.worldKey(), parts.now()));
+                DecisionLogs.optIn(parts.worldKey(), parts.now()),
+                parts.reserved());
     }
 
     private static ServerBotWorkWiring.Deps workDeps(

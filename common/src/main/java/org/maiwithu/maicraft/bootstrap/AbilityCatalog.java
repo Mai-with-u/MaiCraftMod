@@ -418,7 +418,8 @@ public final class AbilityCatalog {
                 shared.playerServices(), shared.bringClose(), shared.toMainhand(), shared.permission(),
                 shared.innerNeeds(), shared.collects(), shared.digging(), shared.chainMining(),
                 shared.space(), shared.drops(), shared.dropping().stepsAside(),
-                DecisionLogs.optIn(deps.stores().worldKey(), deps.character().context()));
+                DecisionLogs.optIn(deps.stores().worldKey(), deps.character().context()),
+                deps.reserved());
     }
 
     /**

@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.sources;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.Objects;
@@ -16,6 +17,7 @@ import java.util.function.LongSupplier;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
+import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
 import org.maiwithu.maicraft.behavior.acquire.spi.FailedOnlyAtSpots;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
@@ -24,6 +26,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.permission.StructureProtection;
+import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -49,6 +52,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DropOdds;
 import org.maiwithu.maicraft.behavior.acquire.mining.PlacesBlockBeside;
+import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.StepwiseActions;
@@ -108,6 +112,8 @@ public final class MiningSource implements ItemSource {
     private Supplier<List<ItemRequest>> chain = List::of;
     /** 刚试过做不成的格：记一阵，先挑别处。 */
     private final FailedSpots failedSpots;
+    /** 同一趟顺手采的取舍：缺口清单里还缺的几样，现场看得见又划算的并进同一批挖。 */
+    private final AlongTheWayVeins alongTheWay;
     /** 刚试过走不通的采掘路线：记一阵，改报原因让引擎换路（见 FailedRoutes）。 */
     private final FailedRoutes failedRoutes;
     /** 按标签要东西时数身上有几件用。 */
@@ -135,6 +141,8 @@ public final class MiningSource implements ItemSource {
         this.failedSpots = new FailedSpots(clock);
         this.failedRoutes = new FailedRoutes(clock);
         this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
+        this.alongTheWay = new AlongTheWayVeins(minables, tools, permission, backpack, offhand, tags, needs,
+                failedSpots, () -> campground, this::outsideBuildings, MiningSource::searchRadius);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;
@@ -292,30 +300,18 @@ public final class MiningSource implements ItemSource {
         if (required.isPresent()) {
             steps.add(required.get());
         } else if (context.digTool() == null) {
-            // 挖得动但成批干：先备一把石制工具（砍一片树先做石斧，拿木镐挖石头先换石镐）。开局什么都没有时
-            // 先徒手弄够做第一把工具的料（这一趟只挖那几件，引擎清点后再来，那时去备工具）；正在为做这把工具
-            // 挖料时不再要求先有它。工具只是建议：备不来照样徒手干。
-            Optional<String> workTool = workTools.toolFor(blockType, request.count()).filter(tool -> !makingKindOf(tool));
-            if (workTool.isPresent()) {
-                int bootstrap = workTools.bootstrap(blockType);
-                if (bootstrap > 0) {
-                    batch = batchOf(certain, Math.min(request.count(), bootstrap));
-                } else {
-                    // 备之前过料账：石料不在手边就改备木制的或徒手干，不为建议用的工具去挖楼梯。
-                    affordableWorkTool(workTool.get(), context).filter(tool -> !inChain(tool)).ifPresent(tool ->
-                            steps.add(new TriesFirst(needs.actionForTool(new ItemRequest(WantedItem.ofItem(tool), 1,
-                                    "成批采掘" + request.wanted().describe() + "前先备一把顺手的工具"), permissions,
-                                    null))));
-                }
-            }
+            batch = suggestWorkTool(blockType, request, context, certain, batch, steps);
         }
         // 走过去、挖掉、整批挖完捡起掉出来的东西：不隔空挖，也不把矿丢在地上。装了连锁挖时整条矿脉、
         // 整根树干一下挖掉（可能比要的多，像玩家用连锁那样），掉落物集中在挖的那一格，挖完一起捡。
         // 走不到跟前、挖不下来的那一格记一阵，并记在这一串动作上：整串只坏在这几格时，引擎换别处接着拿。
+        // 同一趟顺手采：这一张要货单里还缺的几样、预留还差的几样，现场看得见的矿经取舍判断划算才并进这一批。
         SpotWork[] work = new SpotWork[1];
-        List<BlockPos> batchCells = batch.stream().map(MinableSpot::pos).toList();
-        Optional<Action> collect = collectBatch(collects, batchCells, permissions,
-                chainable(request, context.characterAt(), searchRadius(context), permissions),
+        List<BlockPos> batchCells = new ArrayList<>(batch.stream().map(MinableSpot::pos).toList());
+        Predicate<BlockPos> chain = chainable(request, context.characterAt(), searchRadius(context), permissions);
+        AlongTheWayVeins.Merged merged = alongTheWay.merge(request, context, batch, batchCells, chain,
+                extra -> chainable(extra, context.characterAt(), searchRadius(context), permissions));
+        Optional<Action> collect = collectBatch(collects, merged.cells(), permissions, merged.chain(),
                 cell -> work[0].note(dimension, cell), context.digTool(), context.records());
         if (collect.isEmpty()) {
             // 收的入口接不上，一步都还没动：整串放弃，由引擎换别的路。
@@ -323,7 +319,9 @@ public final class MiningSource implements ItemSource {
         }
         Action collectStep = SurfaceMiningPolicy.isLog(blockType)
                 ? collect.get()
-                : PitBackfill.wrapSurfaceBatch(collect.get(), batchCells, surfaceSite, dugPits);
+                : PitBackfill.wrapSurfaceBatch(collect.get(), merged.cells(), surfaceSite, dugPits);
+        // 顺手采的账在收场记：整批挖完捡起（回填收尾）才算采成，失败重试不重复记账。
+        if (merged.settlement() != null) collectStep = alongTheWay.settlesOnFinish(collectStep, merged.settlement());
         steps.add(collectStep);
         work[0] = new SpotWork(new StepwiseActions("挖出" + request.wanted().describe(), steps.toArray(Action[]::new)));
         return Optional.of(work[0]);
@@ -439,7 +437,7 @@ public final class MiningSource implements ItemSource {
     }
 
     // 不在已登记建筑档案或在役机器档案结构保护区上的那些格。
-    private List<MinableSpot> outsideBuildings(List<MinableSpot> spots, String dimension) {
+    List<MinableSpot> outsideBuildings(List<MinableSpot> spots, String dimension) {
         return spots.stream().filter(spot -> !structureOf(spot, dimension).protects()).toList();
     }
 
@@ -722,6 +720,23 @@ public final class MiningSource implements ItemSource {
                 "采掘" + request.wanted().describe() + "要用的工具"), permissions, null));
     }
 
+    // 挖得动但成批干：先备一把石制工具（砍一片树先做石斧，拿木镐挖石头先换石镐）。开局什么都没有时
+    // 先徒手弄够做第一把工具的料（这一趟只挖那几件，引擎清点后再来，那时去备工具）；正在为做这把工具
+    // 挖料时不再先要它。工具只是建议：备不来照样徒手干，这一批不因备工具缩小或改路。
+    private List<MinableSpot> suggestWorkTool(String blockType, ItemRequest request, SourceContext context,
+            List<MinableSpot> certain, List<MinableSpot> batch, List<Action> steps) {
+        Optional<String> workTool = workTools.toolFor(blockType, request.count()).filter(tool -> !makingKindOf(tool));
+        if (workTool.isEmpty()) return batch;
+        int bootstrap = workTools.bootstrap(blockType);
+        if (bootstrap > 0) return batchOf(certain, Math.min(request.count(), bootstrap));
+        // 备之前过料账：石料不在手边就改备木制的或徒手干，不为建议用的工具去挖楼梯。
+        affordableWorkTool(workTool.get(), context).filter(tool -> !inChain(tool)).ifPresent(tool ->
+                steps.add(new TriesFirst(needs.actionForTool(new ItemRequest(WantedItem.ofItem(tool), 1,
+                        "成批采掘" + request.wanted().describe() + "前先备一把顺手的工具"), context.permissions(),
+                        null))));
+        return batch;
+    }
+
     /** 从排在最前的一格起连出一批：原木沿竖向连，其余优先连同层或更高处的相邻格，不够再往下一层挖。 */
     static List<MinableSpot> batchOf(List<MinableSpot> spots, int count) {
         return SurfaceMiningPolicy.batchOf(spots, count);
@@ -736,7 +751,7 @@ public final class MiningSource implements ItemSource {
     }
 
     /** 这次挖多大范围：任务给了半径就在这个范围里找（给了就不越界），没给用来源自己的默认。 */
-    private static int searchRadius(SourceContext context) {
+    static int searchRadius(SourceContext context) {
         return context.radiusBlocks() == null ? SEARCH_RADIUS_BLOCKS : context.radiusBlocks();
     }
 

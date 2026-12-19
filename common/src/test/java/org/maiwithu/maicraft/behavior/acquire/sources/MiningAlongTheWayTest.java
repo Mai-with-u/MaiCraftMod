@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.acquire.sources;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import net.minecraft.core.BlockPos;
+
+import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
+import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
+import org.maiwithu.maicraft.behavior.acquire.FakeTags;
+import org.maiwithu.maicraft.behavior.acquire.StubTick;
+import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
+import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
+import org.maiwithu.maicraft.behavior.acquire.mining.MinableSpot;
+import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.mining.ScansMinables;
+import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
+import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
+import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
+import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
+import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
+import org.maiwithu.maicraft.behavior.permission.ReadsOwnHome;
+import org.maiwithu.maicraft.behavior.permission.SeesVillagers;
+import org.maiwithu.maicraft.game.player.BackpackStack;
+import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Change;
+import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.kernel.task.TaskRecords;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 采掘的同一趟顺手采：主需求挖煤时，同一张要货单里还缺的铁、预留还差的铁，现场看得见、
+ * 许可准挖、判断说划算，才并进同一批挖；够不着、没带预算账、落在建筑档案图上、耐久不够的
+ * 都不顺手采，主需求照常。判断的刻数与预算规则在 AlongTheWayMiningTest 里验，这里只验来源这一侧的接法。
+ */
+class MiningAlongTheWayTest {
+
+    private static final WorldPosition HERE = new WorldPosition(0, 64, 0, "minecraft:overworld");
+    private static final String COAL = "minecraft:coal";
+    private static final String IRON = "minecraft:raw_iron";
+
+    private final FakeBackpack backpack = new FakeBackpack(36);
+    private final FakeOffhand offhand = new FakeOffhand();
+    private final FakeTags tags = new FakeTags();
+    private final List<String> attempts = new ArrayList<>();
+    private final List<List<BlockPos>> batches = new ArrayList<>();
+    private final TaskRecords records = new TaskRecords() {
+        @Override public void change(Change change) {}
+
+        @Override public void unconfirmed(Change change) {}
+
+        @Override public void attempt(String tried, String whatHappened) {
+            attempts.add(tried);
+        }
+    };
+
+    /** 会掉想掉的东西的方块：按掉落物对上想要的东西才算候选，别的来源问它只回自己的矿。 */
+    private static final class ByDrop implements ScansMinables {
+        private final List<MinableSpot> spots;
+        private final ReadsItemTags tags;
+
+        ByDrop(List<MinableSpot> spots, ReadsItemTags tags) {
+            this.spots = spots;
+            this.tags = tags;
+        }
+
+        private boolean drops(WantedItem wanted, MinableSpot spot) {
+            return wanted.matches(spot.droppedItem(), tags.tagsOf(spot.droppedItem()));
+        }
+
+        @Override public List<MinableSpot> minable(WantedItem wanted, DropsFrom dropsFrom,
+                WorldPosition center, int radiusBlocks) {
+            return spots.stream().filter(spot -> drops(wanted, spot)).toList();
+        }
+
+        @Override public boolean anyBlockDrops(WantedItem wanted, DropsFrom dropsFrom) {
+            return spots.stream().anyMatch(spot -> drops(wanted, spot));
+        }
+
+        @Override public boolean scanComplete() {
+            return true;
+        }
+
+        @Override public boolean buriedUnderfoot(WantedItem wanted) {
+            return false;
+        }
+
+        @Override public boolean dropsWanted(WantedItem wanted, DropsFrom dropsFrom, String blockTypeId) {
+            return spots.stream().anyMatch(spot -> spot.blockType().equals(blockTypeId));
+        }
+
+        @Override public Optional<String> depositOre(WantedItem wanted) {
+            return Optional.empty();
+        }
+
+        @Override public Optional<String> minableAt(WantedItem wanted, DropsFrom dropsFrom, BlockPos pos) {
+            return spots.stream().filter(spot -> spot.pos().equals(pos) && drops(wanted, spot))
+                    .map(MinableSpot::blockType).findFirst();
+        }
+    }
+
+    /** 挖一格记一格：一批记一次，好核对主需求与顺手采的是不是同一批。 */
+    private final class Digs implements CollectsBlocks {
+        @Override public Optional<Action> collect(BlockPos target, Permissions permissions) {
+            return collectBatch(List.of(target), permissions);
+        }
+
+        @Override public Optional<Action> collectBatch(List<BlockPos> cells, Permissions permissions) {
+            batches.add(List.copyOf(cells));
+            return Optional.of(new Action() {
+                @Override public ActionStatus tick(TickContext context) {
+                    return ActionStatus.done();
+                }
+
+                @Override public String describe() {
+                    return "收 " + cells.size() + " 格";
+                }
+            });
+        }
+    }
+
+    /** 问价不拿的替身：以后专门补齐一样东西约走 100 格。 */
+    private final ItemNeeds needs = new ItemNeeds() {
+        @Override public Action actionFor(ItemRequest request, Permissions permissions) {
+            return new Action() {
+                @Override public ActionStatus tick(TickContext context) {
+                    return ActionStatus.done();
+                }
+
+                @Override public String describe() {
+                    return "备" + request.wanted().describe();
+                }
+            };
+        }
+
+        @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
+                boolean includeMaking) {
+            return Optional.of(100.0);
+        }
+    };
+
+    /** 全空的替身保护：本场景里没有任何受保护的东西，挡路的只有许可档位。 */
+    private MiningSource source(ScansMinables minables) {
+        PermissionCheck check = new PermissionCheck(
+                new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
+                        name -> Optional.empty(), "self"),
+                new ReadsCreatureSituation() {
+                    @Override public Optional<ReadsCreatureSituation.CreatureSituation> situationOf(UUID entityId) {
+                        return Optional.empty();
+                    }
+                });
+        return new MiningSource(minables, new Digs(), new MiningSourceTestDoubles.FakeStairs(),
+                new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null);
+    }
+
+    /** 带一栋建筑档案的保护：x 在 0 到 4 之间、y 是 64 的格都在「小屋」图上（与 MiningSourceTest 同一栋）。 */
+    private MiningSource sourceWithHut(ScansMinables minables) {
+        PermissionCheck check = new PermissionCheck(
+                new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
+                        name -> Optional.empty(), "self", SeesVillagers.NOBODY,
+                        new ReadsOwnHome() {
+                            @Override public Optional<WorldPosition> sleptBed() {
+                                return Optional.empty();
+                            }
+
+                            @Override public List<ReadsOwnHome.Building> ownBuildings() {
+                                return List.of();
+                            }
+
+                            @Override public Optional<String> archivedBuildingAt(WorldPosition position) {
+                                return position.x() >= 0 && position.x() <= 4 && position.y() == 64
+                                        ? Optional.of("小屋") : Optional.empty();
+                            }
+                        }, id -> id),
+                new ReadsCreatureSituation() {
+                    @Override public Optional<ReadsCreatureSituation.CreatureSituation> situationOf(UUID entityId) {
+                        return Optional.empty();
+                    }
+                });
+        return new MiningSource(minables, new Digs(), new MiningSourceTestDoubles.FakeStairs(),
+                new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null);
+    }
+
+    private void holdPickaxe() {
+        backpack.stacks.add(new BackpackStack("minecraft:iron_pickaxe", 1, 1, true, false, false, false, null, 80, 100));
+    }
+
+    private static ItemRequest order(String item, int count, String purpose) {
+        return new ItemRequest(WantedItem.ofItem(item), count, purpose);
+    }
+
+    private SourceContext miningContext(List<ItemRequest> gaps, AlongTheWaySpending spending) {
+        return new SourceContext(HERE, Permissions.DEFAULT, null, null, records, gaps, null, null, false)
+                .withAlongTheWay(spending);
+    }
+
+    private static SourceQuote.Offer coalOffer() {
+        return new SourceQuote.Offer("采掘", 2, new AcquisitionCost(2, 2), null);
+    }
+
+    private static void runAll(Action action) {
+        for (int tick = 1; tick <= 100; tick++) {
+            if (!(action.tick(new StubTick(tick)) instanceof ActionStatus.Running)) return;
+        }
+        throw new AssertionError("一百刻还没做完");
+    }
+
+    @Test
+    void 主需求挖煤_同一趟里看得见的铁补得上单子里还缺的铁_并进同一批采() {
+        // 主需求要 2 块煤、现场看得见 1 格（x=2）；同一张单子里还缺 3 件粗铁，铁在 x=4、5、6 三格，
+        // 看得见、许可准挖、判断说顺手采比以后专门补齐省（出行刻按直线折刻再乘保守放大）：并进同一批。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 1, "火把");
+        ItemRequest iron = order(IRON, 3, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(iron), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        // 同一批里煤与铁一起挖；预算账记上了这次顺手采的绕行；结果里多一条「顺路采了」。
+        assertEquals(1, batches.size());
+        assertEquals(4, batches.getFirst().size(), "主需求的 1 格加顺手采的 3 格同一批");
+        assertTrue(batches.getFirst().stream().anyMatch(pos -> pos.getX() >= 4 && pos.getX() <= 6),
+                "铁的格子并进来了：" + batches.getFirst());
+        assertEquals("顺路采了" + IRON + " ×3", attempts.getFirst(), String.join("；", attempts));
+    }
+
+    @Test
+    void 预留还差的几样_采掘这一趟也算进缺口() {
+        // 没有要货单，只有预留还差 3 件粗铁（引擎会把预留缺口放进缺口清单）：主需求挖煤这一趟顺手采齐。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 1, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "顺路补预留还差的")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(4, batches.getFirst().size(), "主需求 1 格加预留缺口的 3 格");
+        assertEquals("顺路采了" + IRON + " ×3", attempts.getFirst(), String.join("；", attempts));
+    }
+
+    @Test
+    void 够不着_要单独走一趟才够得着_不顺手采_主需求照常() {
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:coal_ore", COAL)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 2, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(1, batches.getFirst().size(), "只挖主需求的煤");
+        assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+
+    @Test
+    void 没带预算账_不做顺路采集() {
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(10, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(11, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(12, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 2, "火把");
+
+        // 问价与别的来源走的现场不带预算账（alongTheWay 为 null）：来源不做顺路采集。
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                new SourceContext(HERE, Permissions.DEFAULT, null, null, null,
+                        List.of(order(IRON, 3, "火把")), null, null, false));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(1, batches.getFirst().size(), "只挖主需求的煤");
+        assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+
+    @Test
+    void 顺路的铁在建筑档案图上_不采_主需求照常() {
+        // 煤在房外（x=6、7），铁在房子墙上（x=1、3）：铁一格都不挖，主需求的煤照挖。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(7, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(1, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(3, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = sourceWithHut(minables);
+        ItemRequest coal = order(COAL, 2, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(2, batches.getFirst().size(), "房子图上的铁不挖，主需求的煤照挖");
+        assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+
+    @Test
+    void 手上的镐耐久只够主需求挖_不顺手采() {
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(10, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(11, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        // 镐只剩 2 点可用耐久：主需求要挖的 2 格就把它用完，留给顺路的没有了。
+        backpack.stacks.add(new BackpackStack("minecraft:iron_pickaxe", 1, 1, true, false, false, false, null, 2, 100));
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 2, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(1, batches.getFirst().size(), "耐久留给主需求，不顺手采");
+        assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+}
