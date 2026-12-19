@@ -7,7 +7,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -97,15 +96,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
      * 不在链上，暂停着的另一件事也不在链上，免得它们挡住后来的请求。
      */
     private final Deque<Run> advancing = new ArrayDeque<>();
-    /** 发起拿东西时没给记账口：腾地方照样做，途中的事实不进任何结果。 */
-    private static final TaskRecords NOT_RECORDED = new TaskRecords() {
-        @Override public void change(Change change) {}
-
-        @Override public void unconfirmed(Change change) {}
-
-        @Override public void attempt(String tried, String whatHappened) {}
-    };
-
     /**
      * @param sources  已登记的物品来源，启动时明确登记
      * @param backpack 背包视图：重新清点以它读到的现场为准
@@ -407,7 +397,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             this.alsoWanted = new AlsoWantedTargets(request, alsoWanted, backpack, offhand, tags);
             this.digTool = digTool;
             this.trace = advancing.isEmpty() ? decisions.begin(request, CarriedItems.matching(backpack, offhand, request, tags)) : DecisionTrace.NONE;
-            // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的；没接记账口就没得抄。
+            // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的。
             this.records = trace.active() && records != null ? new RecordingRecords(records, trace) : records;
         }
 
@@ -507,9 +497,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     return ActionStatus.progressed();
                 }
             }
-            // 问价是游戏线程上的活：这一刻花了多少墙钟纳秒累进这场决策的问价开销，等扫描的空等不算。
-            long quoteStart = System.nanoTime();
-            ActionStatus consultStatus = priceAsks.duringConsult(request.just(CarriedItems.missing(target, carried)), gameTick, fingerprint, () -> {
+            return trace.timeQuote(() -> priceAsks.duringConsult(request.just(CarriedItems.missing(target, carried)), gameTick, fingerprint, () -> {
                 if (consultWaits >= 1 && consultWaits < MAX_CONSULT_WAIT_TICKS && !pendingScanProbes.isEmpty()) {
                     pendingScanProbes = priceAsks.probePendingScans(pendingScanProbes, digTool, unreachable());
                     if (!pendingScanProbes.isEmpty()) {
@@ -518,9 +506,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     }
                 }
                 return quoteAndChoose(carried, fingerprint);
-            });
-            trace.quotedFor(System.nanoTime() - quoteStart);
-            return consultStatus;
+            }));
         }
 
         private String consultFingerprint(int carried) {
@@ -590,7 +576,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             if (room == null) {
                 Set<String> keep = request.wanted().isTag() ? Set.of() : Set.of(request.wanted().itemId());
                 room = space.get().makeRoom(1, request.purpose(), keep, permissions,
-                        records != null ? records : NOT_RECORDED);
+                        records != null ? records : RecordingRecords.NONE);
             }
             return switch (room.tick(tick)) {
                 case ActionStatus.Running running -> running;
@@ -624,10 +610,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
                     if (carried <= carriedAtStepStart) {
                         excluded.add(stepSource);
-                        // 打开看了确认一件都没进包：按空箱记，回放里和箱子没了是两种失败。
+                        // 打开看了确认一件都没进包：按空箱记，与箱子没了是两种失败。
                         if (trace.active()) trace.fellBack(stepSource, "empty_chest");
-                        deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(
-                                carriedByItemAtStepStart, backpack, offhand, request) + "）");
+                        deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request) + "）");
                     } else {
                         spotFailures.remove(stepSource);
                         // 真有东西进了背包：这条途径记进 obtained_via。
@@ -648,13 +633,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     boolean gainedWanted = CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart;
                     // 败在走不到跟前：那一处连同经过已经记下，失败时在最外层合成一句说，这里不每样原料各抄一遍。
                     if (unreachable().size() == unreachableAtStepStart) {
-                        // 这一处的失败按问题种类记（箱子被拆走是 target_gone，与空箱分开），连失败发生在哪一格。
-                        if (trace.active()) {
-                            trace.fellBack(stepSource, failed.problem().kind().name().toLowerCase(Locale.ROOT));
-                        }
-                        deadEnds.add(stepSource + "（" + failed.problem().message()
-                                + (gainedWanted ? "" : CarriedItems.describeOtherGains(
-                                        carriedByItemAtStepStart, backpack, offhand, request)) + "）");
+                        // 失败按问题种类记（箱子被拆走是 target_gone，与空箱分开），连位置。
+                        if (trace.active()) trace.fellBack(stepSource, failed.problem().kind().name());
+                        deadEnds.add(stepSource + "（" + failed.problem().message() + (gainedWanted ? ""
+                                : CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request)) + "）");
                     }
                     // 收尾时出了岔子，但这一步里东西确实进了背包：途径照记，不说成"身上已有的"。
                     if (onDelivered != null && gainedWanted) {

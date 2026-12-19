@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.observe;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
@@ -81,10 +82,19 @@ public final class DecisionTrace {
         attempts.add(source + "｜" + (offer.hint() == null ? "" : offer.hint()));
     }
 
-    /** 这一处的来源走空或被划掉了：连失败发生在哪一格与失败种类一起记。 */
+    /** 这一处的来源走空或被划掉了：连失败发生在哪一格与失败种类一起记，种类统一成小写。 */
     public void fellBack(String source, String kind) {
         if (!active()) return;
-        fallbacks.add(new Fallback(source, stepAt, kind));
+        fallbacks.add(new Fallback(source, stepAt, kind.toLowerCase(Locale.ROOT)));
+    }
+
+    /** 问价是游戏线程上的活：这一刻花了多少墙钟纳秒累进这场决策的问价开销，替调用方掐表。 */
+    public ActionStatus timeQuote(Supplier<ActionStatus> quote) {
+        if (!active()) return quote.get();
+        long start = System.nanoTime();
+        ActionStatus status = quote.get();
+        quotedFor(System.nanoTime() - start);
+        return status;
     }
 
     /** 记账口抄来的途中消耗：备料用掉的材料、用坏的工具、腾背包丢掉的。 */
