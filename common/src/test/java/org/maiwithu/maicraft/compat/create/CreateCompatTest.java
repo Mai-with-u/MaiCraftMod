@@ -56,6 +56,7 @@ import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeDocument;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeSource;
 import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /** 机械动力的联动入口：装了、版本对就交出目录里每种机器、兜底的两种与应力网读取器；认方块按方块对象比。 */
 class CreateCompatTest {
@@ -154,8 +155,9 @@ class CreateCompatTest {
     @Test
     void 认方块按目录那一行的方块_兜底的只认动力方块() {
         CreateCompat compat = compat();
-        CreateMachineCatalog.Kind stoneMill = new CreateMachineCatalog.Kind("create:test_mill", "测试磨",
-                MachineRole.PROCESSING, CreateMachineCatalog.Work.TURNING, List.of("minecraft:stone"));
+        CreateMachineCatalog.Kind stoneMill = new CreateMachineCatalog.Kind(
+                new MachineCatalogEntry("create:test_mill", "测试磨", MachineRole.PROCESSING,
+                        List.of("minecraft:stone")), CreateMachineCatalog.Work.TURNING);
         Set<Block> blocks = BlockIds.blocksOf(stoneMill.blocks());
         CreateMachineType listed = new CreateMachineType(stoneMill, compat, offlineServices(),
                 state -> blocks.contains(state.getBlock()), new StationHandling(compat, offlineServices()),

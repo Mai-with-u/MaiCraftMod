@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.compat.MachineKind;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -34,18 +35,18 @@ import org.maiwithu.maicraft.kernel.task.Action;
  */
 final class AdvancedAeMachineType implements MachineType, MachineFeeding, MachineSettings {
 
-    private final AdvancedAeMachineCatalog.Kind kind;
+    private final MachineCatalogEntry kind;
     private final PlayerServices services;
     /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
     private final MachineKind machineKind;
     private final ReactionChamberOps ops;
 
-    AdvancedAeMachineType(AdvancedAeMachineCatalog.Kind kind, AdvancedAeCompat compat,
+    AdvancedAeMachineType(MachineCatalogEntry kind, AdvancedAeCompat compat,
                           PlayerServices services, List<String> blockIds) {
         this(kind, services, blockIds, new ReactionChamberOps(compat, services));
     }
 
-    AdvancedAeMachineType(AdvancedAeMachineCatalog.Kind kind, PlayerServices services,
+    AdvancedAeMachineType(MachineCatalogEntry kind, PlayerServices services,
                           List<String> blockIds, ReactionChamberOps ops) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.services = Objects.requireNonNull(services, "services");

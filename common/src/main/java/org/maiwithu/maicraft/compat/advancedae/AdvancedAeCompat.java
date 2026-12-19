@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 高级 AE（AdvancedAE）客户端联动入口：向联动登记表贡献反应仓界面语义布局证明、
@@ -42,7 +43,7 @@ public final class AdvancedAeCompat extends CompatModule {
         // 反应仓界面布局证明：要求 36 格角色背包，容器侧按语义暴露 9 输入 + 1 输出 + 4 升级槽，排除 TOOLBOX 与 CONFIG。
         registry.menuLayout(this, new AdvancedAeSemanticsLayout(this));
         // 反应仓机器类型：负责 machine_inspect / machine_connect / machine_run / machine_configure。
-        for (AdvancedAeMachineCatalog.Kind kind : AdvancedAeMachineCatalog.kinds()) {
+        for (MachineCatalogEntry kind : AdvancedAeMachineCatalog.kinds()) {
             registry.machineType(this, services -> {
                 activeContext = services.context();
                 return new AdvancedAeMachineType(kind, this, services, kind.blocks());

@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.menu.MenuLayout;
@@ -144,7 +145,7 @@ class AlloySmelterMachineTest {
 
     @Test
     void 目录登记的就是合金炉那一格_角色是加工() {
-        AlloySmelterMachineCatalog.Kind kind = AlloySmelterMachineCatalog.kinds().getFirst();
+        MachineCatalogEntry kind = AlloySmelterMachineCatalog.kinds().getFirst();
         assertEquals("enderio:alloy_smelter", kind.id());
         assertEquals(MachineRole.PROCESSING, kind.role());
         AlloySmelterMachineType machineType = type(ServerReads.NONE);

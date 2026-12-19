@@ -26,6 +26,7 @@ import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
@@ -109,7 +110,7 @@ class FarmersDelightMachineTest {
     }
 
     private static FarmersDelightMachineType type(String blockId) {
-        FarmersDelightMachineCatalog.Kind kind = FarmersDelightMachineCatalog.kinds().stream()
+        MachineCatalogEntry kind = FarmersDelightMachineCatalog.kinds().stream()
                 .filter(candidate -> candidate.id().equals(blockId)).findFirst().orElseThrow();
         return new FarmersDelightMachineType(kind, compat(), STUB_READS, offlineServices());
     }
@@ -140,7 +141,7 @@ class FarmersDelightMachineTest {
 
     @Test
     void 目录登记的就是三样炊具_别的不认领() {
-        List<FarmersDelightMachineCatalog.Kind> kinds = FarmersDelightMachineCatalog.kinds();
+        List<MachineCatalogEntry> kinds = FarmersDelightMachineCatalog.kinds();
         assertEquals(POT, kinds.get(0).id());
         assertEquals(STOVE, kinds.get(1).id());
         assertEquals(SKILLET, kinds.get(2).id());

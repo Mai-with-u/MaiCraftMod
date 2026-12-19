@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 应用能源2里认得的设备：每一种的编号、中文名、在 ME 网里干什么、由哪几种方块组成、挂不挂在 ME 网上。
@@ -16,21 +17,23 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 public final class Ae2MachineCatalog {
 
     /**
-     * 一种设备。
+     * 一种设备：编号、名字、角色、方块名单这些公共信息在条目里，这里只多一个本模组特有的挂网标记。
      *
-     * @param id     编号，主方块的注册 ID
-     * @param name   给 LLM 看的中文名
-     * @param role   在机器里干什么
+     * @param entry  机器目录条目（编号、中文名、角色、方块名单）
      * @param onGrid 挂不挂在 ME 网上（能接线缆、占频道、读得到网络汇总）
-     * @param blocks 由哪几种方块组成（注册 ID）
      */
-    public record Kind(String id, String name, MachineRole role, boolean onGrid, List<String> blocks) {
+    public record Kind(MachineCatalogEntry entry, boolean onGrid) {
         public Kind {
-            Objects.requireNonNull(id, "id");
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(role, "role");
-            blocks = List.copyOf(blocks);
+            Objects.requireNonNull(entry, "entry");
         }
+
+        public String id() { return entry.id(); }
+
+        public String name() { return entry.name(); }
+
+        public MachineRole role() { return entry.role(); }
+
+        public List<String> blocks() { return entry.blocks(); }
     }
 
     /** 线缆格（中间线缆、六面装部件）的方块 ID：装部件、接线缆都认它。 */
@@ -85,6 +88,6 @@ public final class Ae2MachineCatalog {
     private static Kind kind(String id, String name, MachineRole role, boolean onGrid, String... blocks) {
         List<String> ids = (blocks.length == 0 ? List.of(id) : List.of(blocks)).stream()
                 .map(block -> "ae2:" + block).toList();
-        return new Kind("ae2:" + id, name, role, onGrid, ids);
+        return new Kind(new MachineCatalogEntry("ae2:" + id, name, role, ids), onGrid);
     }
 }

@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
@@ -48,14 +49,14 @@ final class AlloySmelterMachineType implements MachineType, MachineFeeding, Mach
     /** 设置键：熔炼模式。值 furnace / all / alloys。 */
     static final String SETTING_MODE = "mode";
 
-    private final AlloySmelterMachineCatalog.Kind kind;
+    private final MachineCatalogEntry kind;
     private final EnderIOCompat compat;
     private final EnderIODeviceReadings readings;
     private final PlayerServices services;
     /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
     private final MachineKind machineKind;
 
-    AlloySmelterMachineType(AlloySmelterMachineCatalog.Kind kind, EnderIOCompat compat,
+    AlloySmelterMachineType(MachineCatalogEntry kind, EnderIOCompat compat,
             EnderIODeviceReadings readings, PlayerServices services) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.compat = Objects.requireNonNull(compat, "compat");

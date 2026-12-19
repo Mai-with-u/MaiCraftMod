@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * AE2 扩展（ExtendedAE）认得的全部设备目录：列出每种设备的编号、中文名、机器角色、是否挂接 ME 网络，
@@ -30,21 +31,23 @@ public final class ExtendedAeMachineCatalog {
     public static final String ASSEMBLER_MATRIX = "extendedae:assembler_matrix_frame";
 
     /**
-     * 一种 ExtendedAE 设备定义。
+     * 一种 ExtendedAE 设备定义：公共信息在条目里，这里只多一个本模组特有的接网标记。
      *
-     * @param id     设备编号（主方块注册 ID）
-     * @param name   面向玩家与 LLM 的中文名
-     * @param role   在机器能力里的角色分类
+     * @param entry  机器目录条目（编号、中文名、角色、方块名单）
      * @param onGrid 是否接入 ME 网络
-     * @param blocks 覆盖的全部方块注册 ID
      */
-    public record Kind(String id, String name, MachineRole role, boolean onGrid, List<String> blocks) {
+    public record Kind(MachineCatalogEntry entry, boolean onGrid) {
         public Kind {
-            Objects.requireNonNull(id, "id");
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(role, "role");
-            blocks = List.copyOf(Objects.requireNonNull(blocks, "blocks"));
+            Objects.requireNonNull(entry, "entry");
         }
+
+        public String id() { return entry.id(); }
+
+        public String name() { return entry.name(); }
+
+        public MachineRole role() { return entry.role(); }
+
+        public List<String> blocks() { return entry.blocks(); }
     }
 
     private ExtendedAeMachineCatalog() {}
@@ -76,6 +79,6 @@ public final class ExtendedAeMachineCatalog {
         List<String> ids = (shortBlocks.length == 0 ? List.of(shortId) : List.of(shortBlocks)).stream()
                 .map(block -> "extendedae:" + block)
                 .toList();
-        return new Kind("extendedae:" + shortId, name, role, onGrid, ids);
+        return new Kind(new MachineCatalogEntry("extendedae:" + shortId, name, role, ids), onGrid);
     }
 }

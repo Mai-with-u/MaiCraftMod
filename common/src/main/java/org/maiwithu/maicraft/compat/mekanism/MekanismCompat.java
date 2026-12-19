@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.CompatRegistry;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 通用机械（Mekanism）的联动入口。角色看机器的侧面配置、用配置器改侧面、看管道连成哪几张网、

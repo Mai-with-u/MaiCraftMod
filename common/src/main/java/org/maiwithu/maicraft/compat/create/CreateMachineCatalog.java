@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 机械动力里认得的机器：每一种的编号、中文名、在机器里干什么、由哪几种方块组成、怎么干活。
@@ -64,22 +65,24 @@ final class CreateMachineCatalog {
     }
 
     /**
-     * 一种机器。
+     * 一种机器：编号、名字、角色、方块名单这些公共信息在条目里，这里只多一个本模组特有的干活方式。
      *
-     * @param id     编号，主方块的注册 ID
-     * @param name   给 LLM 看的中文名
-     * @param role   在机器里干什么
-     * @param work   怎么干活
-     * @param blocks 由哪几种方块组成（注册 ID），第一个是主方块
+     * @param entry 机器目录条目（编号、中文名、角色、方块名单，第一个是主方块）
+     * @param work  怎么干活
      */
-    record Kind(String id, String name, MachineRole role, Work work, List<String> blocks) {
+    record Kind(MachineCatalogEntry entry, Work work) {
         Kind {
-            Objects.requireNonNull(id, "id");
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(role, "role");
+            Objects.requireNonNull(entry, "entry");
             Objects.requireNonNull(work, "work");
-            blocks = List.copyOf(blocks);
         }
+
+        public String id() { return entry.id(); }
+
+        public String name() { return entry.name(); }
+
+        public MachineRole role() { return entry.role(); }
+
+        public List<String> blocks() { return entry.blocks(); }
     }
 
     /** 机械动力的模组 ID。 */
@@ -128,7 +131,7 @@ final class CreateMachineCatalog {
 
     // 别的模组的方块：编号就是它自己的注册 ID，不加 create: 前缀。
     private static Kind foreign(String id, String name, MachineRole role, Work work) {
-        return new Kind(id, name, role, work, List.of(id));
+        return new Kind(new MachineCatalogEntry(id, name, role, List.of(id)), work);
     }
 
     // 动力源：自己转，把转动交给接上的传动件。
@@ -305,7 +308,7 @@ final class CreateMachineCatalog {
     private static Kind kind(String id, String name, MachineRole role, Work work, String... blocks) {
         List<String> ids = (blocks.length == 0 ? List.of(id) : List.of(blocks)).stream()
                 .map(block -> MOD_ID + ":" + block).toList();
-        return new Kind(MOD_ID + ":" + id, name, role, work, ids);
+        return new Kind(new MachineCatalogEntry(MOD_ID + ":" + id, name, role, ids), work);
     }
 
     /** 染料的十六种颜色，按 Create 染色方块族的顺序。 */

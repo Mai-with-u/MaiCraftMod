@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.CompatRegistry;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 机械动力交给登记表的东西：目录里每一种机器、兜住附属模组动力方块的两种"其他"、应力网的网络读取器。
@@ -17,12 +18,12 @@ final class CreateMachines {
 
     /** 附属模组里自己发出转动的方块：看得出它转不转、在哪张网上，别的说不出。 */
     static final CreateMachineCatalog.Kind OTHER_SOURCE = new CreateMachineCatalog.Kind(
-            CreateMachineCatalog.MOD_ID + ":other_power_source", "其他动力源（附属模组的）",
-            MachineRole.POWER_SOURCE, CreateMachineCatalog.Work.TURNING, List.of());
+            new MachineCatalogEntry(CreateMachineCatalog.MOD_ID + ":other_power_source", "其他动力源（附属模组的）",
+                    MachineRole.POWER_SOURCE, List.of()), CreateMachineCatalog.Work.TURNING);
     /** 附属模组里会转、会传动力的方块。 */
     static final CreateMachineCatalog.Kind OTHER_KINETIC = new CreateMachineCatalog.Kind(
-            CreateMachineCatalog.MOD_ID + ":other_kinetic", "其他动力方块（附属模组的）",
-            MachineRole.TRANSMISSION, CreateMachineCatalog.Work.TURNING, List.of());
+            new MachineCatalogEntry(CreateMachineCatalog.MOD_ID + ":other_kinetic", "其他动力方块（附属模组的）",
+                    MachineRole.TRANSMISSION, List.of()), CreateMachineCatalog.Work.TURNING);
 
     private CreateMachines() {
     }

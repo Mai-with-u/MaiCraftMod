@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.compat.CompatModule;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 
 /**
@@ -33,7 +34,7 @@ public final class FarmersDelightCompat extends CompatModule {
         // 厨锅界面的布局：角色背包 36 格，容器侧九格（六格食材、餐品显示、碗输入、成品输出）全按机器格核对。
         registry.menuLayout(this, new FarmersDelightCookingPotLayout());
         // 三种机器：厨锅点界面、灶台与煎锅手持投料。
-        for (FarmersDelightMachineCatalog.Kind kind : FarmersDelightMachineCatalog.kinds()) {
+        for (MachineCatalogEntry kind : FarmersDelightMachineCatalog.kinds()) {
             registry.machineType(this, services -> new FarmersDelightMachineType(kind, this, reads, services));
         }
         // 观察：厨房四件套在 mod_things 里的样子；切割板与篮子没有别的联动代码，只有观察。

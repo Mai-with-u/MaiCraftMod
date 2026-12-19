@@ -21,6 +21,7 @@ import net.minecraft.world.phys.AABB;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
@@ -55,7 +56,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
     /** 三种炊具投料、读数、产物各不相同的地方。 */
     private enum Cookware { POT, STOVE, SKILLET }
 
-    private final FarmersDelightMachineCatalog.Kind kind;
+    private final MachineCatalogEntry kind;
     private final FarmersDelightCompat compat;
     private final FarmersDelightReads reads;
     private final PlayerServices services;
@@ -63,7 +64,7 @@ final class FarmersDelightMachineType implements MachineType, MachineFeeding {
     /** 登记时就定下的公共信息：编号、名字、模组、角色、认领哪些方块；认方块与取世界由它回答。 */
     private final MachineKind machineKind;
 
-    FarmersDelightMachineType(FarmersDelightMachineCatalog.Kind kind, FarmersDelightCompat compat,
+    FarmersDelightMachineType(MachineCatalogEntry kind, FarmersDelightCompat compat,
             FarmersDelightReads reads, PlayerServices services) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.compat = Objects.requireNonNull(compat, "compat");

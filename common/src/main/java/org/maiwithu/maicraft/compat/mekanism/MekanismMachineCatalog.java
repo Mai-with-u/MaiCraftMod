@@ -7,6 +7,7 @@ import java.util.Objects;
 
 import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
+import org.maiwithu.maicraft.compat.MachineCatalogEntry;
 
 /**
  * 通用机械里认得的机器与管道：每一种的编号、中文名、在机器里干什么、由哪几种方块组成（四个等级的同一种算一种），
@@ -16,20 +17,27 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
  */
 final class MekanismMachineCatalog {
 
-    /** 一种机器或管道。 */
-    record Kind(String id, String name, MachineRole role, List<String> blocks, FuelUse fuel) {
+    /**
+     * 一种机器或管道：编号、名字、角色、方块名单这些公共信息在条目里，这里只多一个本模组特有的投料方式。
+     */
+    record Kind(MachineCatalogEntry entry, FuelUse fuel) {
         Kind {
-            Objects.requireNonNull(id, "id");
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(role, "role");
-            blocks = List.copyOf(blocks);
+            Objects.requireNonNull(entry, "entry");
             Objects.requireNonNull(fuel, "fuel");
         }
 
         /** 按配方投料的一种。 */
         Kind(String id, String name, MachineRole role, List<String> blocks) {
-            this(id, name, role, blocks, FuelUse.RECIPE);
+            this(new MachineCatalogEntry(id, name, role, blocks), FuelUse.RECIPE);
         }
+
+        public String id() { return entry.id(); }
+
+        public String name() { return entry.name(); }
+
+        public MachineRole role() { return entry.role(); }
+
+        public List<String> blocks() { return entry.blocks(); }
     }
 
     static final String MOD_ID = "mekanism";
@@ -69,7 +77,7 @@ final class MekanismMachineCatalog {
 
     private static Kind generator(String id, String name, FuelUse fuel) {
         String block = GENERATORS_MOD_ID + ":" + id;
-        return new Kind(block, name, MachineRole.POWER_SOURCE, List.of(block), fuel);
+        return new Kind(new MachineCatalogEntry(block, name, MachineRole.POWER_SOURCE, List.of(block)), fuel);
     }
 
     private static Kind single(String id, String name, MachineRole role) {
@@ -87,6 +95,6 @@ final class MekanismMachineCatalog {
     private static Kind withExtras(Kind kind, String... extras) {
         List<String> blocks = new ArrayList<>(kind.blocks());
         for (String extra : extras) blocks.add(MOD_ID + ":" + extra);
-        return new Kind(kind.id(), kind.name(), kind.role(), blocks, kind.fuel());
+        return new Kind(new MachineCatalogEntry(kind.id(), kind.name(), kind.role(), blocks), kind.fuel());
     }
 }
