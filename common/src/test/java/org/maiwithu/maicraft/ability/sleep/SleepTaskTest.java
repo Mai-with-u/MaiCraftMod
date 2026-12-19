@@ -440,7 +440,7 @@ class SleepTaskTest {
         StubUsesBeds usesBeds = new StubUsesBeds();
         usesBeds.offer(new Scripted(ActionStatus.failed(
                 Problem.of(Problem.Kind.REFUSED_BY_GAME, "对床头的交互没有生效", null))));
-        NightRestTask rest = new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner,
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), new StubApproaches(), usesBeds,
                 () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
                 Optional::empty,
@@ -501,7 +501,7 @@ class SleepTaskTest {
         StubUsesBeds usesBeds = new StubUsesBeds();
         usesBeds.offer(new Scripted(ActionStatus.failed(
                 Problem.of(Problem.Kind.REFUSED_BY_GAME, "对床头的交互没有生效", null))));
-        NightRestTask rest = new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner, placer,
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer,
                 new StubObtain(), new StubApproaches(), usesBeds,
                 () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
                 () -> usesBeds.clicked.isEmpty() ? Optional.of("minecraft:white_bed") : Optional.empty(),
@@ -561,7 +561,7 @@ class SleepTaskTest {
                 List.of(new BedCandidate(BED_A, false, false, false, 4)), true));
         StubApproaches approaches = new StubApproaches();
         StubUsesBeds usesBeds = new StubUsesBeds();
-        NightRestTask rest = new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner,
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> true,
                 moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
@@ -605,7 +605,7 @@ class SleepTaskTest {
                 List.of(new BedCandidate(BED_A, false, false, false, 4)), true));
         StubApproaches approaches = new StubApproaches();
         StubUsesBeds usesBeds = new StubUsesBeds();
-        NightRestTask rest = new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner,
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> true,
                 moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
@@ -639,7 +639,7 @@ class SleepTaskTest {
         StubUsesBeds usesBeds = new StubUsesBeds();
         boolean[] asleep = {true};
         boolean[] windowOpen = {true};
-        NightRestTask rest = new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner,
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), new StubApproaches(), usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(),
                 moment -> asleep[0], moment -> windowOpen[0], new HashSet<>(), new NightRestReports(() -> 1));
@@ -715,5 +715,20 @@ class SleepTaskTest {
         // 明细（entered_sleep）由基类在收场时补进结果；这里直接确认任务自己知道躺下过。
         assertTrue(rest.enteredSleep());
     }
-}
 
+    @Test
+    void protectedLandmarksReachBothBedSearchAndPlacement() {
+        // 指定保护营地，附近没床而改放自带床时也必须保留这项许可。
+        var landmarks = Set.of("营地");
+        var permissions = Permissions.DEFAULT.mergedWith(null, null, null, null, null, landmarks);
+        var scanner = new FakeScanner();
+        var placer = new StubPlacer();
+        placer.offer(BED_A);
+        var task = new SleepTask(new SleepInput(null, permissions), scanner, placer, new StubObtain(),
+                new StubApproaches(), new StubUsesBeds(), () -> null, () -> Optional.of("minecraft:white_bed"),
+                moment -> true, new HashSet<>());
+        runToCompletion(task);
+        assertEquals(landmarks, scanner.lastLandmarks);
+        assertEquals(landmarks, placer.lastLandmarks);
+    }
+}

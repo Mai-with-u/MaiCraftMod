@@ -113,13 +113,14 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     private boolean enteredSleep;
     private boolean nightSkippedBySleep;
 
-    SleepTask(SleepInput input, Permissions permissions, BedScanner scanner, PlacesBed placer,
+    SleepTask(SleepInput input, BedScanner scanner, PlacesBed placer,
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBed,
             Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
             ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions) {
         super("睡觉", Phase.CHOOSE_BED, new ProgressTracker(STUCK_AFTER_TICKS, MAX_TICKS));
         this.input = input;
-        this.permissions = Objects.requireNonNull(permissions, "permissions");
+        // 选床和备床要服从同一份地标与取料许可，不能在任务创建时换成默认值。
+        this.permissions = Objects.requireNonNull(input.permissions(), "permissions");
         this.scanner = scanner;
         this.placer = placer;
         this.obtain = obtain;
@@ -144,7 +145,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             // 身上放好床了再放：放床动作自己挑格、换手、点支撑面。先记下放的是什么床，放下后身上就没有了。
             case PLACE_BED -> {
                 bedToPlace = carriedBed.get().orElse(null);
-                yield placer.placeCarriedBed()
+                yield placer.placeCarriedBed(permissions.protectedLandmarks())
                         .map(placement -> (Action) placement)
                         .orElse(null);
             }
@@ -222,7 +223,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         String screening = BedChooser.screen(scan.candidates(), excluded, refusedWhy,
                 input.bedArea(), bedWalkLimit()).describe();
         // 身上有就放自带的，没有就先去弄一张；弄不到时拿床那条路自己给原因。
-        if (carriedBed.get().isPresent() && placer.placeCarriedBed().isPresent()) {
+        if (carriedBed.get().isPresent() && placer.placeCarriedBed(permissions.protectedLandmarks()).isPresent()) {
             return Next.go(Phase.PLACE_BED, "附近没有能用的床，放自带的");
         }
         return noBedNearby(screening);

@@ -40,6 +40,7 @@ final class SleepTaskTestDoubles {
     // 各接口的替身：按脚本给出扫描结果、动作状态与拒绝提示语。
     static final class FakeScanner implements BedScanner {
         private final Deque<BedScan> scans = new ArrayDeque<>();
+        Set<String> lastLandmarks;
         List<Set<BlockPos>> askedExclusions = new ArrayList<>();
         final List<BlockPos> sleptIn = new ArrayList<>();
 
@@ -50,6 +51,7 @@ final class SleepTaskTestDoubles {
         @Override
         public BedScan scan(TickContext context, Set<BlockPos> excluded,
                 Set<String> protectedLandmarks) {
+            lastLandmarks = protectedLandmarks;
             askedExclusions.add(excluded);
             return scans.isEmpty() ? new BedScan(List.of(), true) : scans.remove();
         }
@@ -159,6 +161,7 @@ final class SleepTaskTestDoubles {
     }
 
     static final class StubPlacer implements PlacesBed {
+        Set<String> lastLandmarks;
         private BlockPos head;
 
         void offer(BlockPos head) {
@@ -166,7 +169,8 @@ final class SleepTaskTestDoubles {
         }
 
         @Override
-        public Optional<BedPlacement> placeCarriedBed() {
+        public Optional<BedPlacement> placeCarriedBed(Set<String> protectedLandmarks) {
+            lastLandmarks = protectedLandmarks;
             // 每次都要能新建：能力先问"放床这条路通不通"再进阶段，问的时候不能把替身用掉。
             return head == null ? Optional.empty() : Optional.of(new Placed(head));
         }
@@ -199,13 +203,13 @@ final class SleepTaskTestDoubles {
             Supplier<OverlayMessages.Shown> actionBar,
             Supplier<Optional<String>> carried, SleepTask.ReadsSleepWindow sleepWindow,
             Set<BlockPos> sharedExclusions) {
-        return new SleepTask(new SleepInput(null), Permissions.DEFAULT, scanner, placer, obtain,
+        return new SleepTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer, obtain,
                 approaches, usesBeds, actionBar, carried::get, sleepWindow, sharedExclusions);
     }
 
     static NightRestTask nightRest(FakeScanner scanner, StubApproaches approaches,
             StubUsesBeds usesBeds, SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions) {
-        return new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner, new StubPlacer(),
+        return new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, new StubPlacer(),
                 new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
                 sleepWindow, sharedExclusions, new NightRestReports(() -> 1));
@@ -214,7 +218,7 @@ final class SleepTaskTestDoubles {
     static NightRestTask nightRest(FakeScanner scanner, StubPlacer placer, StubObtain obtain,
             StubApproaches approaches, StubUsesBeds usesBeds, Supplier<Optional<String>> carried,
             NightRestTask.ReadsSleepState sleepState) {
-        return new NightRestTask(new SleepInput(null), Permissions.DEFAULT, scanner, placer, obtain, approaches,
+        return new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer, obtain, approaches,
                 usesBeds, () -> null, carried, (cell, permissions) -> Optional.empty(), place -> Optional.empty(),
                 sleepState, moment -> true, new HashSet<>(), new NightRestReports(() -> 1));
     }

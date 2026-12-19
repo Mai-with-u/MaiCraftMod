@@ -13,6 +13,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /** 选床的离线场景：占用、受保护、旁边有怪的床被排除；床区限定生效；按离角色近的排序。 */
@@ -159,5 +160,17 @@ class BedChooserTest {
         assertEquals(1, screening.usable());
         assertTrue(screening.describe().contains("其中 1 张能睡"));
         assertTrue(screening.describe().contains("1 张被占用"));
+    }
+
+    @Test
+    void rememberedBedBehindWallStillRespectsProtectedLandmark() {
+        // 墙后那张床的位置是已知的，保护地标也已给定。看不清占用不代表许可失效。
+        var bed = new BlockPos(9, 64, 0);
+        var protection = new Protection((dimension, x, y, z) -> Optional.empty(), List::of,
+                name -> Optional.of(WorldPosition.here(9, 64, 0)), "self");
+        var protectedBed = LiveBedFinder.rememberedBed(bed, BlockPos.ZERO, protection, Set.of("营地"));
+        var freeBed = LiveBedFinder.rememberedBed(bed, BlockPos.ZERO, protection, Set.of());
+        assertTrue(BedChooser.choose(List.of(protectedBed), Set.of(), null).isEmpty());
+        assertEquals(freeBed, BedChooser.choose(List.of(freeBed), Set.of(), null).orElseThrow());
     }
 }

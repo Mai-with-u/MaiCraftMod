@@ -21,7 +21,6 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
-import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.interrupt.AnnouncesFinish;
 import org.maiwithu.maicraft.kernel.interrupt.WakesForNewOrders;
@@ -103,22 +102,22 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
     /** 本刻的上下文：收尾钩子要用它读现场，只在同一次推进里有效。 */
     private TickContext now;
 
-    NightRestTask(SleepInput input, Permissions permissions, BedScanner scanner, PlacesBed placer,
+    NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
             Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
             SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports) {
-        this(input, permissions, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
+        this(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
                 collects, rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, null);
     }
 
-    NightRestTask(SleepInput input, Permissions permissions, BedScanner scanner, PlacesBed placer,
+    NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
             Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
             SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
             GetsUp getsUp) {
-        super(input, permissions, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
+        super(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
                 sleepWindow, sharedExclusions);
         this.collects = Objects.requireNonNull(collects, "collects");
         this.rememberedPlaces = Objects.requireNonNull(rememberedPlaces, "rememberedPlaces");

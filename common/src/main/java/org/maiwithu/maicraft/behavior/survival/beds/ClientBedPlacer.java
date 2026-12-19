@@ -23,6 +23,8 @@ import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -40,24 +42,32 @@ public final class ClientBedPlacer implements PlacesBed {
     /** 找放格的范围：身边两格以内，放太远走过去也就几步，但确认与睡都麻烦。 */
     private static final int REACH_BLOCKS = 2;
 
+    private final Protection protection;
     private final Interactions interactions;
     private final ClientMovesToMainhand toMainhand;
     private final Supplier<PlayerContext> context;
 
     public ClientBedPlacer(Interactions interactions, ClientMovesToMainhand toMainhand,
-            Supplier<PlayerContext> context) {
+            Supplier<PlayerContext> context, Protection protection) {
+        this.protection = Objects.requireNonNull(protection, "protection");
         this.interactions = Objects.requireNonNull(interactions, "interactions");
         this.toMainhand = Objects.requireNonNull(toMainhand, "toMainhand");
         this.context = Objects.requireNonNull(context, "context");
     }
 
     @Override
-    public Optional<BedPlacement> placeCarriedBed() {
-        return Optional.of(new PlaceAction());
+    public Optional<BedPlacement> placeCarriedBed(Set<String> protectedLandmarks) {
+        return Optional.of(new PlaceAction(protectedLandmarks));
     }
 
     // 放床的动作：挑两格 → 换到主手 → 对支撑面点一下 → 从现场读床头，跨刻推进。
     private final class PlaceAction implements BedPlacement {
+
+        private final Set<String> landmarks;
+
+        PlaceAction(Set<String> landmarks) {
+            this.landmarks = landmarks;
+        }
 
         private Action moving;
         private AimAndInteract placing;
@@ -175,6 +185,9 @@ public final class ClientBedPlacer implements PlacesBed {
 
         // 一格能不能放床的一半：空着或可替换、放进去不卡到自己或生物的身子、下面是结实的地面。
         private boolean placeableAt(PlayerContext current, BlockPos cell) {
+            // 床尾和沿朝向的床头都要避开这次目标保护的地标。
+            WorldPosition at = WorldPosition.here(cell.getX(), cell.getY(), cell.getZ());
+            if (protection.protectedLandmarkHit(at, landmarks).isPresent()) return false;
             Level level = current.gameLevel();
             BlockState state = level.getBlockState(cell);
             if (!state.isAir() && !state.canBeReplaced()) {
@@ -193,7 +206,7 @@ public final class ClientBedPlacer implements PlacesBed {
             var inventory = current.player().getInventory();
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                 String itemId = BuiltInRegistries.ITEM.getKey(inventory.getItem(slot).getItem()).toString();
-                if (itemId.endsWith("_bed")) {
+                if (LiveBedFinder.bedItem(itemId)) {
                     return itemId;
                 }
             }

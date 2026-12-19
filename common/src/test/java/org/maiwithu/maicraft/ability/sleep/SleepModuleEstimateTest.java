@@ -73,4 +73,12 @@ class SleepModuleEstimateTest {
         assertEquals(Effort.BLOCKED, estimate.effort());
         assertTrue(estimate.how().contains("要备一张"), estimate.how());
     }
+
+    @Test
+    void 备好床以后还要算上放床躺下的时间() {
+        var prepare = new GoalEstimate(Effort.NEARBY, "床", "取羊毛再做床", 36.0, 25, List.of(), false);
+        var estimate = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
+                null, () -> prepare);
+        assertEquals(25 + GoalEstimate.SECONDS_STEP, estimate.roughSeconds());
+    }
 }

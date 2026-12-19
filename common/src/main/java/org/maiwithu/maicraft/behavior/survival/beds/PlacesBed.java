@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.survival.beds;
 
 import java.util.Optional;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 
@@ -15,7 +16,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 public interface PlacesBed {
 
     /** 生成放床的动作；接不上（没接生产实现）时为空，调用方按"这条路没通"如实说。 */
-    Optional<BedPlacement> placeCarriedBed();
+    Optional<BedPlacement> placeCarriedBed(Set<String> protectedLandmarks);
 
     /** 一次放床的动作；做完后床头在哪一格由它回答。 */
     interface BedPlacement extends Action {

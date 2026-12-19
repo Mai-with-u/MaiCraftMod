@@ -133,7 +133,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         this.beds = new LiveBedFinder(context, scans, protection, backpack, offhand, rememberedPlaces, blockSight);
         this.interactions = Objects.requireNonNull(interactions, "interactions");
         this.placer = new ClientBedPlacer(interactions,
-                new ClientMovesToMainhand(context), context);
+                new ClientMovesToMainhand(context), context, protection);
         this.obtain = Objects.requireNonNull(obtain, "obtain");
         this.approaches = Objects.requireNonNull(approaches, "approaches");
         this.collects = Objects.requireNonNull(collects, "collects");
@@ -230,7 +230,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return finished(bedAreaUnclear(step));
         }
         // 没给目标对象就在全范围找：夜里附近有床就该去睡，不强迫说清床区。
-        return new StepDecision.Run(new SleepInput(area.orElse(null)));
+        return new StepDecision.Run(new SleepInput(area.orElse(null), step.goal().permissions()));
     }
 
     // 白天的两步：先备床（跑一次备床任务），备好了或备不成，都以"现在睡不了"收场并交代床备好没有。
@@ -247,17 +247,17 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         daytimeEvaluatedAt.remove(step.goal());
         long minutes = SleepRules.minutesUntilSleepable(current.gameLevel());
         String notYet = "现在睡不了，约 " + minutes + " 分钟后可睡";
-        boolean bedReady = beds.bedReady(step.tick());
+        boolean bedReady = beds.bedReady(step.tick(), step.goal().permissions().protectedLandmarks());
         if (bedReady) {
             return finished(daytimeResult(notYet, true, null));
         }
         if (step.taskResults().isEmpty()) {
             // 还没备过床：先跑备床，跑完回来重新决定这一步。
-            return new StepDecision.Run(PrepareBedInput.INSTANCE, true);
+            return new StepDecision.Run(new PrepareBedInput(step.goal().permissions()), true);
         }
         // 备床已经跑过：成了就报备好，不成带着备床给的原因结束。
         TaskResult prepare = step.taskResults().get(step.taskResults().size() - 1);
-        if (prepare.status() == TaskResult.Status.DONE && beds.bedReady(step.tick())) {
+        if (prepare.status() == TaskResult.Status.DONE && beds.bedReady(step.tick(), step.goal().permissions().protectedLandmarks())) {
             return finished(daytimeResult(notYet, true, null));
         }
         return finished(daytimeResult("现在睡不了，也没弄到今晚要睡的床", false,
@@ -354,16 +354,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     @Override
     public void registerTasks(TaskFactories factories) {
         factories.register(SleepInput.class, input ->
-                new SleepTask(input, currentPermissions(), beds, placer, obtain, approaches,
+                new SleepTask(input, beds, placer, obtain, approaches,
                         interactions::useBlock, actionBar, beds::carriedBed, sleepWindow,
                         new HashSet<>()));
         factories.register(PrepareBedInput.class, input ->
-                new PrepareBedTask(obtain, currentPermissions(), beds::carriedBed));
-    }
-
-    // 任务的许可用默认值：睡觉自己不读许可参数，保护与战斗档位由各模型按默认许可把关。
-    private Permissions currentPermissions() {
-        return Permissions.DEFAULT;
+                new PrepareBedTask(obtain, input.permissions(), beds::carriedBed));
     }
 
     /** 夜间自动休息怎么落地：读床、放床、拿床、收床与回站位都从这里组合。 */
@@ -377,7 +372,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 nightTriedBeds.clear();
             }
         }
-        return new NightRestTask(new SleepInput(null), currentPermissions(), beds, placer, obtain, approaches,
+        return new NightRestTask(new SleepInput(null, Permissions.DEFAULT), beds, placer, obtain, approaches,
                 interactions::useBlock, actionBar, beds::carriedBed, collects, rememberedPlaces,
                 moment -> moment.player() != null && moment.player().player() != null
                         && moment.player().player().isSleeping(),
@@ -407,20 +402,25 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         if (current != null && current.gameLevel() != null && SleepRules.bedsExplodeHere(current.gameLevel())) {
             return new GoalEstimate(Effort.BLOCKED, what, "这个维度的床会爆炸，睡不了", null, null, List.of(), false);
         }
-        BedScanner.BedScan scan = beds.scan(tick, Set.of(), goal.permissions().protectedLandmarks());
+        // 指定床区解析失败时，不能拿脚下能用的床冒充目标地点的报价。
+        Optional<WorldPosition> area = bedArea(goal);
+        if (goal.target() != null && area.isEmpty()) {
+            return GoalEstimate.unknown(what, "睡觉的地方说不清，无法估计要走多远");
+        }
+        BedScanner.BedScan scan = beds.preview(goal.permissions().protectedLandmarks());
         // 前面步骤估算会拿到床时，按推演里已经带着床来估，不把同一张床再估一遍要现做。
-        return estimateSleep(goal, scan, carriedIncludingProjection(before), bedArea(goal).orElse(null),
-                this::tonightsBed);
+        return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
+                () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions()));
     }
 
     // 身上的床优先按真实背包读；真实背包没有时再看前面步骤估算会拿到的床（只是估算推演）。
     private Optional<String> carriedIncludingProjection(EstimationState before) {
         Optional<String> live = beds.carriedBed();
         if (live.isPresent()) return live;
-        for (Map.Entry<String, Integer> entry : before.itemChanges().entrySet()) {
+        for (Map.Entry<String, Long> entry : before.itemChanges().entrySet()) {
             if (entry.getValue() <= 0) continue;
             String specifier = entry.getKey();
-            if (specifier.endsWith("_bed") || specifier.equals("#minecraft:beds")) {
+            if (LiveBedFinder.bedItem(specifier) || specifier.equals("#minecraft:beds")) {
                 return Optional.of(specifier);
             }
         }
@@ -445,19 +445,22 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                     GoalEstimate.SECONDS_STEP, List.of(), false);
         }
         GoalEstimate made = missingBed.get();
-        return new GoalEstimate(made.effort(), what, "附近没有能用的床，要备一张：" + made.how(), made.farthestBlocks(),
-                made.roughSeconds(), List.of(), made.stillLooking());
+        // 备床算到拿进背包为止，还要和自带床一样放下并躺下。原料未定时不能保证备得齐。
+        Integer seconds = made.roughSeconds() == null ? null
+                : Math.addExact(made.roughSeconds(), GoalEstimate.SECONDS_STEP);
+        return new GoalEstimate(made.effort(), what, "附近没有能用的床，要备一张：" + made.how(),
+                made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity());
     }
 
     /** 备今晚的床此刻多费事：和备床任务同一个请求、同一份许可。夜里该先备武器还是先备床拿它来比。 */
     public GoalEstimate tonightsBed() {
-        return obtain.estimate(PrepareBedTask.TONIGHTS_BED, currentPermissions());
+        return obtain.estimate(PrepareBedTask.TONIGHTS_BED, Permissions.DEFAULT);
     }
 
     /** 没床时怎么备一张：经拿东西的引擎去弄一张床到身上（杀羊取毛、合成都由引擎按途径挑）。 */
     @Override
     public Task prepareBed(TickContext tick) {
-        return new PrepareBedTask(obtain, currentPermissions(), beds::carriedBed);
+        return new PrepareBedTask(obtain, Permissions.DEFAULT, beds::carriedBed);
     }
 
     // 优先取步骤上下文的游戏刻，离线替身没传每刻上下文时退回玩家上下文的游戏刻。
