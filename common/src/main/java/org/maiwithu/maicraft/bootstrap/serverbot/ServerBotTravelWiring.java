@@ -203,7 +203,8 @@ final class ServerBotTravelWiring {
                 parts.now(), parts.blockScans(), parts.protection(),
                 PlayerViews.backpack(parts.now()), parts.offhand(),
                 parts.interactions(), bringsClose, collects, parts.memory(), destinations,
-                innerNeeds, parts.refusals()::shownMessage, parts.survivalWiring().autoSleep());
+                innerNeeds, parts.refusals()::shownMessage, parts.survivalWiring().autoSleep(),
+                parts.blockSight());
         // 睡觉模块登记后立即接上夜晚自动休息的床位判断、躺床与备床入口。
         parts.survivalWiring().attach(sleep.bedAvailability(), sleep, sleep, sleep::tonightsBed);
         return sleep;

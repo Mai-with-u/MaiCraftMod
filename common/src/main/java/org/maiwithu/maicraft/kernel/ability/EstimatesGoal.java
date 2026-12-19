@@ -14,4 +14,21 @@ public interface EstimatesGoal {
 
     /** 按这个目标的写法（参数、许可）估一份；目标本身写错了也照实估成弄不到或估不了，不抛异常。 */
     GoalEstimate estimate(Goal goal, TickContext tick);
+
+    /**
+     * 按前面步骤推演下来的变化估这一步：默认不读取变化，直接估；
+     * 会受前面拿到的物资影响的 capabilities 覆写它，让多步估算不把已经备好的东西当成还要再弄。
+     * 只读推演，不得改真实背包或世界记忆。
+     */
+    default GoalEstimate estimate(Goal goal, TickContext tick, EstimationState before) {
+        return estimate(goal, tick);
+    }
+
+    /**
+     * 这一步做完以后推演中的变化：默认不变。能力自己按估算结论补上会多出的东西，
+     * 只给后面的步骤估算用；估算失败或没把握的不写进来。
+     */
+    default EstimationState project(Goal goal, GoalEstimate estimate, EstimationState before) {
+        return before;
+    }
 }

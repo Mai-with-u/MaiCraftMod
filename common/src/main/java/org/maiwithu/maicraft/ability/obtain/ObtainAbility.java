@@ -31,6 +31,7 @@ import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.EstimatesGoal;
 import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
@@ -184,6 +185,21 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
                     "参数有问题：" + String.join("；", reading.invalid()), null, null, List.of(), false);
         }
         return acquisition.estimate(reading.requests(), goal.permissions(), scope(goal.params()));
+    }
+
+    // 这一步按估算能拿到东西、估得出在哪以后，交给后面的步骤一笔推演：拿到的东西会留在身上。
+    // 只记在本次估算的推演里，不写真实记忆或背包；弄不到、还要出去找、附近没看完的都不算已经拿到。
+    @Override public EstimationState project(Goal goal, GoalEstimate estimate, EstimationState before) {
+        Reading reading = read(goal);
+        if (!reading.invalid().isEmpty() || estimate.stillLooking()) return before;
+        if (estimate.effort() != GoalEstimate.Effort.READY && estimate.effort() != GoalEstimate.Effort.NEARBY) {
+            return before;
+        }
+        EstimationState after = before;
+        for (ItemRequest request : reading.requests()) {
+            after = after.plus(request.wanted().specifier(), request.count());
+        }
+        return after;
     }
 
     /** 读出来的要货单，与参数在游戏里立不住的地方（一处一句）。 */

@@ -10,8 +10,8 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 按能力把一个目标估一遍：单件事问那项能力的估算口，sequence 逐步估（步骤本身是 sequence 的再套一层）。
- * 每一步都按此刻身上和周围的样子单独估，不推演前面几步做完后背包里会多出什么——推演要模拟一遍背包，容易估错。
- * 只问价不动手，在客户端线程上调。
+ * 前一步做完后的变化由能力自己的估算钩子交出，后面的步骤按推演下来的变化估；
+ * 推演只活在这次估算里，不改真实背包、世界记忆或任务。只问价不动手，在客户端线程上调。
  */
 public final class GoalEstimates {
 
@@ -42,12 +42,17 @@ public final class GoalEstimates {
 
     /** 单件事：问那项能力的估算口，没实现的说"这项能力还不估"；估算口出了错也只说估不了，不影响下单。 */
     public GoalEstimate single(Goal goal, TickContext tick) {
+        return single(goal, tick, EstimationState.empty());
+    }
+
+    /** 单件事，带着前面步骤推演下来的变化估。 */
+    public GoalEstimate single(Goal goal, TickContext tick, EstimationState before) {
         String what = describe(goal);
         if (!(registry.find(goal.ability()).orElse(null) instanceof EstimatesGoal estimates)) {
             return GoalEstimate.notEstimated(what);
         }
         try {
-            return estimates.estimate(goal, tick);
+            return estimates.estimate(goal, tick, before);
         } catch (RuntimeException failed) {
             return GoalEstimate.unknown(what, "估算时出错：" + failed.getMessage());
         }
@@ -55,22 +60,48 @@ public final class GoalEstimates {
 
     /** sequence 从第 from 步（从 0 数）起逐步估到最后一步。 */
     public List<StepEstimate> steps(Goal sequence, int from, TickContext tick) {
+        return walk(sequence, from, tick, EstimationState.empty()).steps();
+    }
+
+    // 一步步往下估并接着推演：每步按前面推演下来的变化估，估完问能力这一步会改变什么，再交给下一步。
+    // 套在里面的 sequence 共用同一份推演状态，里面的步骤做完的变化也会交给外层后面的步骤。
+    private Walk walk(Goal sequence, int from, TickContext tick, EstimationState before) {
         List<StepEstimate> steps = new ArrayList<>();
+        EstimationState after = before;
         for (int index = Math.max(0, from); index < sequence.steps().size(); index++) {
             Goal step = sequence.steps().get(index);
-            steps.add(step.steps().isEmpty()
-                    ? new StepEstimate(index, step, single(step, tick), List.of())
-                    : new StepEstimate(index, step, null, steps(step, 0, tick)));
+            if (step.steps().isEmpty()) {
+                GoalEstimate estimate = single(step, tick, after);
+                steps.add(new StepEstimate(index, step, estimate, List.of()));
+                after = project(step, estimate, after);
+            } else {
+                Walk nested = walk(step, 0, tick, after);
+                steps.add(new StepEstimate(index, step, null, nested.steps()));
+                after = nested.after();
+            }
         }
-        return steps;
+        return new Walk(steps, after);
     }
+
+    // 这一步估完以后交给能力自己的钩子推演下一步的变化；钩子出错只当没推演，不让估算整件失败。
+    private EstimationState project(Goal goal, GoalEstimate estimate, EstimationState before) {
+        if (!(registry.find(goal.ability()).orElse(null) instanceof EstimatesGoal estimates)) return before;
+        try {
+            return estimates.project(goal, estimate, before);
+        } catch (RuntimeException failed) {
+            return before;
+        }
+    }
+
+    /** 一段步骤估完后的结果：各步估算与推演到最后的变化。 */
+    private record Walk(List<StepEstimate> steps, EstimationState after) {}
 
     /**
      * sequence 第 finished 步（从 0 数）刚做完：后面还没开始的步骤里，此刻不用走路就能做的那几步。
      * 只看这件 sequence 自己写的步骤；套在里面的 sequence 整体没有一个档位，不列。
      */
     public List<StepEstimate> readyAfter(Goal sequence, int finished, TickContext tick) {
-        return steps(sequence, finished + 1, tick).stream()
+        return walk(sequence, finished + 1, tick, EstimationState.empty()).steps().stream()
                 .filter(step -> step.estimate() != null && step.estimate().effort() == GoalEstimate.Effort.READY)
                 .toList();
     }

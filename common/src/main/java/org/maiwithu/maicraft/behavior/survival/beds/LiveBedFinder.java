@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
@@ -63,6 +64,8 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     private final OffhandContents offhand;
     /** 记住睡过的床；没接上为 null。 */
     private final WorldMemory memory;
+    /** 方块看得见结论表：扫描命中的床与记得的床都按它核对视线，隔墙的床不算看见。 */
+    private final BlockVisibilityTable blockSight;
     /** 注册表里全部种类的床；第一次找床时取一次，方块注册那时早已完成。 */
     private List<Block> bedBlocks;
 
@@ -70,13 +73,14 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     private Level registeredLevel;
 
     public LiveBedFinder(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
-            BackpackView backpack, OffhandContents offhand, WorldMemory memory) {
+            BackpackView backpack, OffhandContents offhand, WorldMemory memory, BlockVisibilityTable blockSight) {
         this.memory = memory;
         this.context = context;
         this.scans = scans;
         this.protection = protection;
         this.backpack = backpack;
         this.offhand = offhand;
+        this.blockSight = blockSight;
     }
 
     /** 把全部种类的床登记进扫描索引：按"方块状态带床半身属性"认床，不写方块 ID 名单。 */
@@ -117,9 +121,14 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
         BlockPos center = current.player().blockPosition();
         var found = scans.query(level, center, bedBlocks, WANT_BEDS, SCAN_CHUNK_RADIUS, QUERY_BUDGET,
                 excluded, false);
+        if (blockSight != null) {
+            blockSight.beginTick(level, level.getGameTime(), current.player().getEyePosition());
+        }
         List<BedCandidate> candidates = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
         for (BlockPos hit : found.hits()) {
+            // 索引命中不是亲眼看见：隔墙、封在密室里的床看不见，不能拿来改变夜间路线。
+            if (blockSight != null && !blockSight.visible(current.player(), hit)) continue;
             // 扫描索引里可能留着方块还没来得及更新的旧位置（客户端预测、同步次序）：用前核对实际世界，
             // 那格已经不是床就当没这一条，不报也不当"床没了"。
             BedCandidate bed = inspect(level, hit, current, protectedLandmarks);
@@ -143,9 +152,10 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
         for (MemoryRecord record : memory.recordsNear(here(center), REMEMBERED_BED_RANGE)) {
             if (record.kind() != MemoryKind.WORKSTATION || !record.blockType().endsWith("_bed")) continue;
             BlockPos cell = new BlockPos(record.position().x(), record.position().y(), record.position().z());
-            if (!level.isLoaded(cell)) {
-                // 区块没加载：占用、怪物、床还在不在都没核对过，标记成未核对的候选——
+            if (!level.isLoaded(cell) || (blockSight != null && !blockSight.visible(current.player(), cell))) {
+                // 区块没加载或被遮挡看不见：占用、怪物、床还在不在都没核对过，标记成未核对的候选——
                 // 只在扫到并核对过的床全部开不出去时才轮到它（实机身边有床却睡到几十格外的记忆床上）。
+                // 看不见时不拿墙后的方块核对、也不删记忆。
                 if (seen.add(cell)) {
                     candidates.add(new BedCandidate(cell, false, false, false,
                             Math.sqrt(current.player().blockPosition().distSqr(cell)), true));
@@ -153,7 +163,7 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
                 continue;
             }
             if (!(level.getBlockState(cell).getBlock() instanceof BedBlock)) {
-                // 床所在那片加载着、那格却不是床：这条"这里有床"的账已经不对了，当场忘掉，
+                // 床所在那片亲眼看清、那格却不是床：这条"这里有床"的账已经不对了，当场忘掉，
                 // 下次不再按它指路（实机按一条早已不在的床记忆反复往空地走）。
                 memory.forget(MemoryKind.WORKSTATION, here(cell));
                 continue;

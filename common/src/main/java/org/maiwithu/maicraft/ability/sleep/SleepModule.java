@@ -39,10 +39,12 @@ import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.WorldTime;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.EstimatesGoal;
 import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
@@ -108,9 +110,9 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             BackpackView backpack, OffhandContents offhand,
             Interactions interactions, BringsPlayerClose approaches, CollectsBlocks collects,
             WorldMemory rememberedPlaces, DestinationResolver destinations,
-            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar) {
+            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, BlockVisibilityTable blockSight) {
         this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
-                destinations, obtain, actionBar, new AutoSleep());
+                destinations, obtain, actionBar, new AutoSleep(), blockSight);
     }
 
     /** @param autoSleep 夜里自动去睡的开关，与夜晚生存需求共用一份 */
@@ -118,7 +120,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             BackpackView backpack, OffhandContents offhand,
             Interactions interactions, BringsPlayerClose approaches, CollectsBlocks collects,
             WorldMemory rememberedPlaces, DestinationResolver destinations,
-            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep) {
+            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
+            BlockVisibilityTable blockSight) {
         this.autoSleep = Objects.requireNonNull(autoSleep, "autoSleep");
         this.context = Objects.requireNonNull(context, "context");
         this.nightRestReports = new NightRestReports(() -> {
@@ -126,8 +129,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return current == null || current.gameLevel() == null
                     ? -1 : WorldTime.dayIndexOf(current.gameLevel().getDayTime());
         });
-        // 找床也看世界记忆里自己睡过的床，躺下后记住这一张。
-        this.beds = new LiveBedFinder(context, scans, protection, backpack, offhand, rememberedPlaces);
+        // 找床也看世界记忆里自己睡过的床，躺下后记住这一张；现场扫描命中的床先过视线闸。
+        this.beds = new LiveBedFinder(context, scans, protection, backpack, offhand, rememberedPlaces, blockSight);
         this.interactions = Objects.requireNonNull(interactions, "interactions");
         this.placer = new ClientBedPlacer(interactions,
                 new ClientMovesToMainhand(context), context);
@@ -390,6 +393,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     // 附近还没扫完 → 估不了；都没有再看身上带着的床，最后才按备床的同一个请求估一张床（附近没羊时是弄不到，备原料不出门找）。
     @Override
     public GoalEstimate estimate(Goal goal, TickContext tick) {
+        return estimate(goal, tick, EstimationState.empty());
+    }
+
+    @Override
+    public GoalEstimate estimate(Goal goal, TickContext tick, EstimationState before) {
         String what = goal.ability();
         String operation = goal.params().has("operation") ? goal.params().text("operation") : "sleep";
         if (!"sleep".equals(operation)) {
@@ -400,7 +408,23 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return new GoalEstimate(Effort.BLOCKED, what, "这个维度的床会爆炸，睡不了", null, null, List.of(), false);
         }
         BedScanner.BedScan scan = beds.scan(tick, Set.of(), goal.permissions().protectedLandmarks());
-        return estimateSleep(goal, scan, beds.carriedBed(), bedArea(goal).orElse(null), this::tonightsBed);
+        // 前面步骤估算会拿到床时，按推演里已经带着床来估，不把同一张床再估一遍要现做。
+        return estimateSleep(goal, scan, carriedIncludingProjection(before), bedArea(goal).orElse(null),
+                this::tonightsBed);
+    }
+
+    // 身上的床优先按真实背包读；真实背包没有时再看前面步骤估算会拿到的床（只是估算推演）。
+    private Optional<String> carriedIncludingProjection(EstimationState before) {
+        Optional<String> live = beds.carriedBed();
+        if (live.isPresent()) return live;
+        for (Map.Entry<String, Integer> entry : before.itemChanges().entrySet()) {
+            if (entry.getValue() <= 0) continue;
+            String specifier = entry.getKey();
+            if (specifier.endsWith("_bed") || specifier.equals("#minecraft:beds")) {
+                return Optional.of(specifier);
+            }
+        }
+        return Optional.empty();
     }
 
     // 选床估算与实际睡觉共用同一份候选与优先级：看得见的床先选，等扫描扫完才轮到自带的床，最后才估现做；
