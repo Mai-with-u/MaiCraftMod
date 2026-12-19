@@ -8,7 +8,7 @@ import java.util.Optional;
 
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;

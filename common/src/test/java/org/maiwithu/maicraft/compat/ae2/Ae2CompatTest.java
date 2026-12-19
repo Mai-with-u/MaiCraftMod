@@ -19,8 +19,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.phys.AABB;
 
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
-import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.compat.ModApiMismatch;

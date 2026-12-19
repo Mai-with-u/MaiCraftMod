@@ -21,13 +21,13 @@ import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuContent;
-import org.maiwithu.maicraft.behavior.menu.ClientOpenedMenu;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuChannel;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuContent;
+import org.maiwithu.maicraft.behavior.menu.client.ClientOpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
-import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.menu.MenuSession;
 import org.maiwithu.maicraft.behavior.menu.OpenScreen;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;

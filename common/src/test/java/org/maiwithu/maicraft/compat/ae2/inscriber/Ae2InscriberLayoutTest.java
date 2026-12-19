@@ -10,7 +10,7 @@ import java.util.Map;
 
 import net.minecraft.world.item.ItemStack;
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.compat.ae2.Ae2MenuSlots;
 

@@ -41,7 +41,7 @@ import org.maiwithu.maicraft.compat.ae2.NoGrid;
 import org.maiwithu.maicraft.compat.ae2.inscriber.Ae2Inscribers;
 import org.maiwithu.maicraft.game.interaction.DigToolRule;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
-import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.BackpackStack;

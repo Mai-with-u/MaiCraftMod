@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
-import org.maiwithu.maicraft.behavior.menu.MenuTakeRound;
+import org.maiwithu.maicraft.behavior.menu.take.MenuTakeRound;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;

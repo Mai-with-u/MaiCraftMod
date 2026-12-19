@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.compat.ModApiMismatch;
 import org.maiwithu.maicraft.compat.VerifiedVersions;

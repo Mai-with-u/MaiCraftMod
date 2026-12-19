@@ -16,8 +16,8 @@ import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.machine.spi.ItemSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuContent;
-import org.maiwithu.maicraft.behavior.menu.ClientOpenedMenu;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuContent;
+import org.maiwithu.maicraft.behavior.menu.client.ClientOpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;

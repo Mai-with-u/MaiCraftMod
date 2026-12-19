@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.inventory.containers.FeedReport;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuWork;
+import org.maiwithu.maicraft.behavior.menu.action.MenuWork;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;

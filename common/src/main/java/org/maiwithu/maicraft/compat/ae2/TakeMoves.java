@@ -13,10 +13,10 @@ import net.minecraft.world.item.Items;
 
 import org.maiwithu.maicraft.behavior.menu.MenuClick;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
-import org.maiwithu.maicraft.behavior.menu.MenuTakeRound;
+import org.maiwithu.maicraft.behavior.menu.take.MenuTakeRound;
 import org.maiwithu.maicraft.behavior.menu.MoveConfirmation;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.behavior.menu.TransferRun;
+import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
 import org.maiwithu.maicraft.game.menu.CursorStowing;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.menu.PendingMenuAction;

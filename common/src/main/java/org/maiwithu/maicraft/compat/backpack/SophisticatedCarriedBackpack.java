@@ -14,12 +14,12 @@ import java.util.function.Supplier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuClick;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.behavior.menu.TransferRun;
+import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.ClientBackpackView;

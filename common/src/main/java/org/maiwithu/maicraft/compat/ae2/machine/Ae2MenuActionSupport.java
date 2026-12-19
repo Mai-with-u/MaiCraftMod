@@ -11,17 +11,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
-import org.maiwithu.maicraft.behavior.menu.ConfigCycleAction;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.action.ConfigCycleAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
-import org.maiwithu.maicraft.behavior.menu.SemanticSlotSwapAction;
+import org.maiwithu.maicraft.behavior.menu.action.SemanticSlotSwapAction;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.behavior.menu.SubMenuRoundTripAction;
+import org.maiwithu.maicraft.behavior.menu.action.SubMenuRoundTripAction;
 import org.maiwithu.maicraft.behavior.menu.spi.MenuConfigSetting;
 import org.maiwithu.maicraft.behavior.menu.spi.SubMenu;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.behavior.menu.MenuWork;
+import org.maiwithu.maicraft.behavior.menu.action.MenuWork;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 

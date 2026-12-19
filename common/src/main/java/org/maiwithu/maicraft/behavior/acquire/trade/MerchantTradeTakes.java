@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.menu.MenuClick;
 import org.maiwithu.maicraft.behavior.menu.MenuSession;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
-import org.maiwithu.maicraft.behavior.menu.TransferRun;
+import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import net.minecraft.world.entity.Entity;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;

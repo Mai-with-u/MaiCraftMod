@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;

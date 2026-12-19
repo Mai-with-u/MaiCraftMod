@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.inventory.containers.MenuFeed;
-import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
+import org.maiwithu.maicraft.behavior.menu.take.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;

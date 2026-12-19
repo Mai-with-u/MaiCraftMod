@@ -20,7 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;

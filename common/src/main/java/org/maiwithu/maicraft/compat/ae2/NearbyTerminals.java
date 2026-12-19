@@ -15,8 +15,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
-import org.maiwithu.maicraft.behavior.menu.HeldItemMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.client.HeldItemMenuOpening;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.player.PlayerContext;

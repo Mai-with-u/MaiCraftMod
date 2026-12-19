@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.compat.enderio;
 import java.util.List;
 import java.util.Set;
 
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 

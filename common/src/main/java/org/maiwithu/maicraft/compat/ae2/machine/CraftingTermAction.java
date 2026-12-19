@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
-import org.maiwithu.maicraft.behavior.menu.MenuWork;
+import org.maiwithu.maicraft.behavior.menu.action.MenuWork;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;

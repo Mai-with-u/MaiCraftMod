@@ -11,11 +11,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuChannel;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuChannel;
 import org.maiwithu.maicraft.behavior.menu.MenuClose;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSession;
 import org.maiwithu.maicraft.behavior.menu.MenuSessionSource;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;

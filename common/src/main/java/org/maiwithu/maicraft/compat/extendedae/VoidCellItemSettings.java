@@ -14,8 +14,8 @@ import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.ability.machine.spi.ItemSettings;
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
-import org.maiwithu.maicraft.behavior.menu.HeldItemMenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuModAction;
+import org.maiwithu.maicraft.behavior.menu.client.HeldItemMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.action.MenuModAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.kernel.goal.Permissions;

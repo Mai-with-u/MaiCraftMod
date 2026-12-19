@@ -8,11 +8,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import org.maiwithu.maicraft.behavior.menu.ConfigCycleAction;
+import org.maiwithu.maicraft.behavior.menu.action.ConfigCycleAction;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
-import org.maiwithu.maicraft.behavior.menu.MenuWork;
-import org.maiwithu.maicraft.behavior.menu.SemanticSlotSwapAction;
-import org.maiwithu.maicraft.behavior.menu.SubMenuRoundTripAction;
+import org.maiwithu.maicraft.behavior.menu.action.MenuWork;
+import org.maiwithu.maicraft.behavior.menu.action.SemanticSlotSwapAction;
+import org.maiwithu.maicraft.behavior.menu.action.SubMenuRoundTripAction;
 import org.maiwithu.maicraft.behavior.menu.spi.MenuConfigSetting;
 import org.maiwithu.maicraft.behavior.menu.spi.SubMenu;
 import org.maiwithu.maicraft.kernel.result.Problem;

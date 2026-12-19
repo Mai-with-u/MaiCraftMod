@@ -10,8 +10,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
-import org.maiwithu.maicraft.behavior.menu.TransferRun;
-import org.maiwithu.maicraft.behavior.menu.TransferSettlement;
+import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
+import org.maiwithu.maicraft.behavior.menu.take.TransferSettlement;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;

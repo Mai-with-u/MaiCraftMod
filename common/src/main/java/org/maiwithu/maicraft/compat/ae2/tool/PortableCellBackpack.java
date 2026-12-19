@@ -13,8 +13,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
-import org.maiwithu.maicraft.behavior.menu.ClientMenuContent;
-import org.maiwithu.maicraft.behavior.menu.ClientOpenedMenu;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuContent;
+import org.maiwithu.maicraft.behavior.menu.client.ClientOpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;

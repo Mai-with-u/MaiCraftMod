@@ -79,7 +79,7 @@ import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryToolRequirements;
-import org.maiwithu.maicraft.behavior.menu.ClientOpenScreenReads;
+import org.maiwithu.maicraft.behavior.menu.client.ClientOpenScreenReads;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.ChatChannel;
 import org.maiwithu.maicraft.game.SubtitleFeed;

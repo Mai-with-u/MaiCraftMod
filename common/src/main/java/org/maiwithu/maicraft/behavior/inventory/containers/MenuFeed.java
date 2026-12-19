@@ -10,7 +10,7 @@ import java.util.function.UnaryOperator;
 
 import net.minecraft.core.BlockPos;
 
-import org.maiwithu.maicraft.behavior.menu.ClientMenuOpening;
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.world.ContainerItems;
 import org.maiwithu.maicraft.kernel.goal.Permissions;

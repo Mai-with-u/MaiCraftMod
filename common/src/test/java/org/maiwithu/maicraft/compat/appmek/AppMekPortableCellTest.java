@@ -22,8 +22,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineSetting;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
-import org.maiwithu.maicraft.behavior.menu.MenuLayouts;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 import org.maiwithu.maicraft.compat.appmek.AppMekReads.ChemicalStockEntry;
 import org.maiwithu.maicraft.compat.appmek.AppMekReads.PortableChemicalCellSnapshot;

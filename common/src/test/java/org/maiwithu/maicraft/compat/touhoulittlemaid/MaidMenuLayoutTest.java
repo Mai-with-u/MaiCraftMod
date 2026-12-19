@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.menu.MenuLayout;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayout;
 import org.maiwithu.maicraft.behavior.menu.MenuSlots;
 
 /** 女仆界面的布局证明：8 种背包的容器侧只列她的储物格；格数对不上、角色背包不在前 36 格都不认。 */

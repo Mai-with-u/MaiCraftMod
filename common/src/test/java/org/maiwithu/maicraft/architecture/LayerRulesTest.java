@@ -104,12 +104,12 @@ class LayerRulesTest {
      * 过渡期允许直接依赖 Minecraft 客户端包的极少数强客户端既有类（只减不增，每条均须写明理由）：
      * <ul>
      *   <li>{@code mcp.view.PictureSightings}：第一人称拍图专属，直接读取客户端相机视角与渲染世界事实。</li>
-     *   <li>{@code behavior.menu.ClientOpenScreenReads}：直接读取客户端当前打开的容器界面对象。</li>
+     *   <li>{@code behavior.menu.client.ClientOpenScreenReads}：直接读取客户端当前打开的容器界面对象。</li>
      * </ul>
      */
     private static final List<String> CLIENT_TRANSITION_EXEMPTIONS = List.of(
             ROOT + "mcp.view.PictureSightings",
-            ROOT + "behavior.menu.ClientOpenScreenReads");
+            ROOT + "behavior.menu.client.ClientOpenScreenReads");
 
     /**
      * 双端共享公共层（kernel、mcp、ability、behavior）禁止直接依赖 Minecraft 客户端包，

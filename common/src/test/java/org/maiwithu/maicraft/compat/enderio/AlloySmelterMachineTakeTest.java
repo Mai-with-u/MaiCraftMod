@@ -13,8 +13,8 @@ import net.minecraft.world.item.Items;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.menu.MachineMenuTestDoubles;
-import org.maiwithu.maicraft.behavior.menu.MachineSlotTake;
+import org.maiwithu.maicraft.behavior.menu.take.MachineMenuTestDoubles;
+import org.maiwithu.maicraft.behavior.menu.take.MachineSlotTake;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.game.interaction.FakePlayerContext;
