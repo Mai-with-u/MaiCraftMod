@@ -6,6 +6,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
+import org.maiwithu.maicraft.behavior.acquire.observe.EvidenceEntry;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 
@@ -101,6 +102,21 @@ final class QuoteRound {
             String count = offer.countUnknown() ? "数量未知" : offer.obtainableCount() + "件";
             return chosen.source().describe() + "｜" + offer.source() + "｜" + count + "｜代价"
                     + Math.round(offer.cost().total());
+        }).toList();
+    }
+
+    /**
+     * 问价时看见的报价的旁路记录条目：说明照 describe 的写法，另带给得出几件与箱子位置，
+     * 离线回放按位置把同一只箱子的重复询问归成一个样本；出去找的来源没位置，留空。
+     */
+    static List<EvidenceEntry> evidenceOf(List<Chosen> considered) {
+        return considered.stream().map(chosen -> {
+            SourceQuote.Offer offer = chosen.offer();
+            String count = offer.countUnknown() ? "数量未知" : offer.obtainableCount() + "件";
+            return new EvidenceEntry(chosen.source().describe() + "｜" + offer.source() + "｜" + count + "｜代价"
+                            + Math.round(offer.cost().total()),
+                    offer.countUnknown() ? -1 : offer.obtainableCount(),
+                    EvidenceEntry.positionText(offer.at()), "", "");
         }).toList();
     }
 

@@ -24,12 +24,15 @@ import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.observe.Consumption;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionRecord;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionReplay;
+import org.maiwithu.maicraft.behavior.acquire.observe.Fallback;
 import org.maiwithu.maicraft.behavior.acquire.spi.CookingLeftBehind;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.game.player.BackpackStack;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -101,6 +104,92 @@ class ItemAcquisitionTest {
             assertFalse(record.evidence().isEmpty(), "记下当时看见的报价");
             assertFalse(record.candidates().isEmpty(), "记下问价排出的候选");
             assertFalse(record.attempts().isEmpty(), "记下实际动手尝试的来源线索");
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
+        }
+    }
+
+    @Test
+    void 白跑一趟时_记录里留空箱回退与箱子位置_问价开销也记下() throws Exception {
+        // 开了箱子一件都没拿到：这条来源当场划掉，记录里连失败发生在哪一格一起留，
+        // 回放时才能把"开箱确认的空箱"和"箱子没了"分开；问价的墙钟开销照实记下。
+        Path dir = Files.createTempDirectory("decision-log");
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
+        try {
+            ScriptedSource chest = new ScriptedSource("记得的箱子", AcquireVia.CONTAINER, backpack)
+                    .answer(new SourceQuote.Offer("记得的箱子", 2, new AcquisitionCost(5, 2), null, "线索")
+                            .at(WorldPosition.here(10, 64, 5)))
+                    .onBegin(ScriptedSource.Ending.DELIVER_NOTHING);
+            ItemAcquisition engine = new ItemAcquisition(List.of(chest), backpack, offhand, tags,
+                    new FixedSpot(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                    CookingLeftBehind.NONE, DecisionLogs.optIn("world-test", () -> null));
+
+            ActionStatus status = runToSettlement(engine.need(
+                    new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 2, "备料"), PERMISSIONS));
+
+            assertInstanceOf(ActionStatus.Failed.class, status);
+            DecisionRecord record = DecisionReplay.read(dir).getFirst();
+            assertEquals("failed", record.outcome());
+            assertEquals(0, record.gained());
+            assertEquals(List.of(new Fallback("记得的箱子", "10,64,5", "empty_chest")), record.fallbacks());
+            assertTrue(record.quoteNanos() > 0, "问价在游戏线程上花的时间记进了记录");
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
+        }
+    }
+
+    @Test
+    void 途中用掉与丢掉的东西_经记账口抄进决策记录_原记账照常进结果() throws Exception {
+        // 来源动作往发起任务的记账口记了一笔用掉（烧料，动了两件预留）与一笔丢掉（腾格子）：
+        // 这两笔原样进结果，另抄一份进决策记录；入包的不抄。
+        Path dir = Files.createTempDirectory("decision-log");
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
+        try {
+            CollectedRecords reported = new CollectedRecords();
+            ItemSource spender = new ItemSource() {
+                @Override public String describe() {
+                    return "自己做";
+                }
+                @Override public AcquireVia via() {
+                    return AcquireVia.CRAFT;
+                }
+                @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                    return new SourceQuote.Offer("自己做", request.count(), new AcquisitionCost(0, 4), null);
+                }
+                @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer,
+                        SourceContext context) {
+                    TaskRecords records = context.records();
+                    return Optional.of(new Action() {
+                        @Override public ActionStatus tick(TickContext tick) {
+                            if (records != null) {
+                                records.change(new Change(Change.Kind.ITEM_CONSUMED, "minecraft:coal", 3, "烧炼", 2));
+                                records.change(new Change(Change.Kind.ITEM_DROPPED, "minecraft:cobblestone", 1, "腾格子"));
+                                records.change(Change.of(Change.Kind.ITEM_GAINED, "minecraft:stick", 1));
+                            }
+                            backpack.add(request.wanted().specifier(), 1);
+                            return ActionStatus.done();
+                        }
+                        @Override public String describe() {
+                            return "在工作台上做一次";
+                        }
+                    });
+                }
+            };
+            ItemAcquisition engine = new ItemAcquisition(List.of(spender), backpack, offhand, tags,
+                    new FixedSpot(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                    CookingLeftBehind.NONE, DecisionLogs.optIn("world-test", () -> null));
+
+            assertInstanceOf(ActionStatus.Done.class, runToSettlement(engine.need(
+                    new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "备料"), PERMISSIONS,
+                    ItemAcquisition.Scope.ALL, null, reported)));
+
+            assertEquals(3, reported.changes.size(), "三笔变化原样进了发起任务的结果");
+            DecisionRecord record = DecisionReplay.read(dir).getFirst();
+            assertEquals(List.of(new Consumption("consumed", "minecraft:coal", 3, 2),
+                    new Consumption("dropped", "minecraft:cobblestone", 1, 0)), record.consumed(),
+                    "用掉与丢掉的抄进记录，入包的不抄");
         } finally {
             if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
             else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);

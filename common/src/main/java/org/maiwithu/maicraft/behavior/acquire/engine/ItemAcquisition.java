@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +26,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionTrace;
+import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
@@ -402,10 +404,11 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             this.permissions = permissions;
             this.scope = scope;
             this.onDelivered = onDelivered;
-            this.records = records;
             this.alsoWanted = new AlsoWantedTargets(request, alsoWanted, backpack, offhand, tags);
             this.digTool = digTool;
             this.trace = advancing.isEmpty() ? decisions.begin(request, CarriedItems.matching(backpack, offhand, request, tags)) : DecisionTrace.NONE;
+            // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的；没接记账口就没得抄。
+            this.records = trace.active() && records != null ? new RecordingRecords(records, trace) : records;
         }
 
         // 推进一刻：先压进"正在推进"的链，来源在这一刻里回引擎要原料时才看得见外层；推进完不管成败都弹出。
@@ -423,7 +426,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             } finally {
                 advancing.pop();
             }
-            if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), deadEnds, position.currentPosition());
+            if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), position.currentPosition());
             return status instanceof ActionStatus.Failed failed ? settle(failed.problem()) : status;
         }
 
@@ -504,7 +507,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     return ActionStatus.progressed();
                 }
             }
-            return priceAsks.duringConsult(request.just(CarriedItems.missing(target, carried)), gameTick, fingerprint, () -> {
+            // 问价是游戏线程上的活：这一刻花了多少墙钟纳秒累进这场决策的问价开销，等扫描的空等不算。
+            long quoteStart = System.nanoTime();
+            ActionStatus consultStatus = priceAsks.duringConsult(request.just(CarriedItems.missing(target, carried)), gameTick, fingerprint, () -> {
                 if (consultWaits >= 1 && consultWaits < MAX_CONSULT_WAIT_TICKS && !pendingScanProbes.isEmpty()) {
                     pendingScanProbes = priceAsks.probePendingScans(pendingScanProbes, digTool, unreachable());
                     if (!pendingScanProbes.isEmpty()) {
@@ -514,6 +519,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 }
                 return quoteAndChoose(carried, fingerprint);
             });
+            trace.quotedFor(System.nanoTime() - quoteStart);
+            return consultStatus;
         }
 
         private String consultFingerprint(int carried) {
@@ -556,7 +563,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             pendingScanProbes = List.of();
             waitingFingerprint = null;
             plan = sorted.candidates();
-            if (trace.active()) trace.plan(QuoteRound.describe(plan), QuoteRound.describe(sorted.considered()));
+            if (trace.active()) trace.plan(QuoteRound.describe(plan), QuoteRound.evidenceOf(sorted.considered()));
             if (plan.isEmpty()) {
                 // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。
                 return ActionStatus.failed(noWayProblem(sorted.refusals(), carried));
@@ -617,6 +624,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
                     if (carried <= carriedAtStepStart) {
                         excluded.add(stepSource);
+                        // 打开看了确认一件都没进包：按空箱记，回放里和箱子没了是两种失败。
+                        if (trace.active()) trace.fellBack(stepSource, "empty_chest");
                         deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(
                                 carriedByItemAtStepStart, backpack, offhand, request) + "）");
                     } else {
@@ -639,6 +648,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     boolean gainedWanted = CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart;
                     // 败在走不到跟前：那一处连同经过已经记下，失败时在最外层合成一句说，这里不每样原料各抄一遍。
                     if (unreachable().size() == unreachableAtStepStart) {
+                        // 这一处的失败按问题种类记（箱子被拆走是 target_gone，与空箱分开），连失败发生在哪一格。
+                        if (trace.active()) {
+                            trace.fellBack(stepSource, failed.problem().kind().name().toLowerCase(Locale.ROOT));
+                        }
                         deadEnds.add(stepSource + "（" + failed.problem().message()
                                 + (gainedWanted ? "" : CarriedItems.describeOtherGains(
                                         carriedByItemAtStepStart, backpack, offhand, request)) + "）");
@@ -702,6 +715,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 // 也记一笔经过，不然全部来源都这样走完时，失败说明里一条原因都没有（实机做床失败只剩一句"问过各来源都拿不到"）。
                 // 只划掉这一份接不下的报价：同一来源下另有别的候选时还能接着试。
                 excluded.add(QuoteRound.offerKey(planned.offer()));
+                if (trace.active()) trace.fellBack(planned.offer().source(), "stale_offer");
                 deadEnds.add(planned.offer().source() + "（接不下这次执行，动手时现场对不上了）");
                 stage = Stage.CONSULT;
                 // 这个来源接不下、换下一个也是换了想法再试，不算真实进展，不让停滞守卫的计时清零。

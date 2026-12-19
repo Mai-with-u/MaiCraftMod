@@ -5,11 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,7 +17,10 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.result.Change;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CollectedRecords;
 
 /** 决策旁路记录：按存档与角色分开落 JSONL，读回后按来源与需求量统计，未结算的不冒充空手而回。 */
 class DecisionObservationTest {
@@ -31,12 +33,11 @@ class DecisionObservationTest {
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 5, "备料");
         DecisionTrace trace = log.begin(request, 2);
         trace.plan(List.of("记得的箱子｜记得的箱子｜5件｜代价42"),
-                List.of("记得的箱子｜记得的箱子｜5件｜代价42"));
+                List.of(new EvidenceEntry("记得的箱子｜记得的箱子｜5件｜代价42", 5, "10,64,5", "", "")));
         trace.chosen("记得的箱子", "container",
                 new SourceQuote.Offer("记得的箱子", 5, new AcquisitionCost(10, 2), null, "10,64,5"));
-        trace.observe(100, ActionStatus.running(), 2, List.of(), WorldPosition.here(1, 64, 2));
-        trace.observe(140, ActionStatus.done(), 7, List.of("合成（一件都没拿到）"),
-                WorldPosition.here(1, 64, 2));
+        trace.observe(100, ActionStatus.running(), 2, WorldPosition.here(1, 64, 2));
+        trace.observe(140, ActionStatus.done(), 7, WorldPosition.here(1, 64, 2));
 
         Path file = temp.resolve("world-1").resolve("player-1").resolve("decisions.jsonl");
         assertTrue(Files.exists(file), "按存档与角色分目录写出");
@@ -53,6 +54,7 @@ class DecisionObservationTest {
         assertEquals("1,64,2", record.startedAt());
         assertEquals("1,64,2", record.endedAt());
         assertFalse(record.evidence().isEmpty(), "记下当时能看见的全部报价");
+        assertEquals("10,64,5", record.evidence().getFirst().at(), "证据里的箱子带位置");
         assertFalse(record.candidates().isEmpty());
         assertTrue(record.selectionReason().contains("按总代价选中"), record.selectionReason());
         assertEquals(List.of("记得的箱子｜10,64,5"), record.attempts());
@@ -63,7 +65,7 @@ class DecisionObservationTest {
         JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-2", () -> "player-2");
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 1, "燃料");
         DecisionTrace trace = log.begin(request, 0);
-        trace.observe(20, ActionStatus.running(), 0, List.of(), WorldPosition.here(1, 64, 2));
+        trace.observe(20, ActionStatus.running(), 0, WorldPosition.here(1, 64, 2));
         trace.abandon();
 
         DecisionRecord record = DecisionReplay.read(temp).getFirst();
@@ -74,65 +76,118 @@ class DecisionObservationTest {
     }
 
     @Test
-    void 离线回放按来源与需求量分组算完成时间最慢一成与白跑率() {
-        DecisionRecord doneFast = record("1", 2, 0, 100, 2, "done", 90);
-        DecisionRecord doneSlow = record("2", 3, 10, 210, 3, "done", 190);
-        DecisionRecord whiteRun = record("3", 2, 0, 50, 0, "failed", 40);
-        DecisionRecord unknown = record("4", 2, 0, -1, 0, "unknown", 0);
+    void 走空的决策_记录里留回退来源与失败位置_回放算一次白跑() throws Exception {
+        JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        DecisionTrace trace = log.begin(request("minecraft:oak_log", 2), 0);
+        trace.chosen("记得的箱子", "container", offerAt("记得的箱子", 2, 10, 64, 5));
+        trace.observe(10, ActionStatus.running(), 0, WorldPosition.here(10, 64, 6));
+        trace.fellBack("记得的箱子", "empty_chest");
+        trace.observe(50, ActionStatus.failed(Problem.of(Problem.Kind.NEED_ITEM, "问遍各来源没拿到")), 0,
+                WorldPosition.here(10, 64, 6));
 
-        Map<String, DecisionReplay.Summary> summary = DecisionReplay.summarize(
-                List.of(doneFast, doneSlow, whiteRun, unknown));
-
-        DecisionReplay.Summary group = summary.get("箱子 / 2-4件");
-        assertEquals(4, group.decisions());
-        assertEquals(3, group.finished());
-        assertEquals(2, group.done());
-        assertEquals(1, group.failed());
-        assertEquals(1, group.unknown());
-        assertEquals(1.0 / 3, group.whiteRunRate(), 1e-9, "未结算的未知不拉低白跑率");
-        assertEquals(100, group.medianTicks());
-        assertEquals(200, group.slowestTenPercentMeanTicks());
-        assertEquals(10, group.medianAbsEstimateErrorTicks());
+        DecisionRecord record = DecisionReplay.read(temp).getFirst();
+        assertEquals(List.of(new Fallback("记得的箱子", "10,64,5", "empty_chest")), record.fallbacks(),
+                "走空的来源连失败发生在哪一格一起记");
+        assertEquals("failed", record.outcome());
     }
 
     @Test
-    void 离线回放能按开始时刻切出后续场次的记录() {
-        DecisionRecord early = record("1", 2, 0, 100, 2, "done", 90);
-        DecisionRecord late = record("2", 2, 500, 600, 2, "done", 90);
+    void 被打断又回来_记录里有一段中断_回放算出中断一次与中断刻数() throws Exception {
+        JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        DecisionTrace trace = log.begin(request("minecraft:oak_log", 2), 0);
+        trace.observe(10, ActionStatus.running(), 0, WorldPosition.here(1, 64, 2));
+        trace.observe(50, ActionStatus.running(), 0, WorldPosition.here(1, 64, 2));
+        trace.observe(80, ActionStatus.done(), 2, WorldPosition.here(1, 64, 2));
 
-        List<DecisionRecord> later = DecisionReplay.startedAtOrAfter(List.of(early, late), 500);
-
-        assertEquals(List.of(late), later, "后续场次不混进更早的记录");
-    }
-
-    private static DecisionRecord record(String id, int requested, long start, long end, int gained,
-            String outcome, double estimated) {
-        return new DecisionRecord(id, start, end, "minecraft:oak_log", requested, List.of(), "箱子", "container",
-                estimated, gained, outcome, "failed".equals(outcome) ? "not_found" : "", List.of());
+        DecisionRecord record = DecisionReplay.read(temp).getFirst();
+        assertEquals(List.of(new Interruption(11, 50)), record.interruptions(),
+                "从没推进的第一刻起，到回到这次拿东西的那一刻止记一段");
     }
 
     @Test
-    void 先开箱后合成_全程耗时不归给最后一处() throws Exception {
-        var log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
-        var trace = log.begin(new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "备料"), 0);
-        trace.chosen("箱子", "container", new SourceQuote.Offer("箱子", 1, new AcquisitionCost(43, 0), null));
-        trace.observe(5, ActionStatus.running(), 0, List.of(), WorldPosition.here(0, 64, 0));
-        trace.chosen("合成", "craft", new SourceQuote.Offer("合成", 1, new AcquisitionCost(86, 0), null));
-        trace.observe(605, ActionStatus.done(), 1, List.of("箱子里没有"), WorldPosition.here(0, 64, 0));
-        var records = DecisionReplay.read(temp);
-        assertEquals(600, records.getFirst().estimatedTicks());
-        var summary = DecisionReplay.summarize(records);
-        assertEquals(0, summary.get("箱子 → 合成 / 1件").medianAbsEstimateErrorTicks());
+    void 途中记账口记下用掉与丢掉的_抄进记录_动过预留的回放数得出() throws Exception {
+        JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        DecisionTrace trace = log.begin(request("minecraft:oak_log", 2), 0);
+        CollectedRecords collected = new CollectedRecords();
+        RecordingRecords records = new RecordingRecords(collected, trace);
+        records.change(new Change(Change.Kind.ITEM_DROPPED, "minecraft:cobblestone", 64, "腾背包丢掉"));
+        records.change(new Change(Change.Kind.ITEM_CONSUMED, "minecraft:coal", 3, "烧炼", 1));
+        records.change(new Change(Change.Kind.ITEM_GAINED, "minecraft:oak_log", 2, null));
+        trace.observe(30, ActionStatus.done(), 2, WorldPosition.here(1, 64, 2));
+
+        assertEquals(3, collected.changes.size(), "记账原样交给发起任务的记账口");
+        DecisionRecord record = DecisionReplay.read(temp).getFirst();
+        assertEquals(List.of(new Consumption("dropped", "minecraft:cobblestone", 64, 0),
+                new Consumption("consumed", "minecraft:coal", 3, 1)), record.consumed(), "入包的不算消耗");
     }
 
     @Test
-    void 十一条完整样本只取最慢一条和次慢的一成_中断不参与时长() {
-        var records = new ArrayList<DecisionRecord>();
-        for (int i = 0; i < 10; i++) records.add(record("短" + i, 1, 0, 100, 1, "done", 100));
-        records.add(record("长", 1, 0, 1200, 1, "done", 1200));
-        records.add(record("断线", 1, 0, 9999, 0, "unknown", 0));
-        var summary = DecisionReplay.summarize(records).get("箱子 / 1件");
-        assertEquals(11, summary.finished());
-        assertEquals(1100, summary.slowestTenPercentMeanTicks(), 1e-9);
+    void 旧格式的记录仍能读回_新字段缺失时统计跳过那一项() throws Exception {
+        Path file = temp.resolve("world-1").resolve("player-1").resolve("decisions.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"id\":\"旧\",\"started_tick\":5,\"ended_tick\":45,\"request\":\"minecraft:oak_log\","
+                + "\"requested\":2,\"source\":\"箱子\",\"via\":\"container\",\"estimated_ticks\":40,"
+                + "\"gained\":0,\"outcome\":\"failed\",\"failure_type\":\"need_item\","
+                + "\"fallbacks\":[\"箱子（做完了，但一件都没拿到）\"],\"evidence\":[\"箱子｜箱子｜2件｜代价40\"]}\n",
+                StandardCharsets.UTF_8);
+
+        List<DecisionRecord> records = DecisionReplay.read(temp);
+        assertEquals(1, records.size());
+        DecisionRecord record = records.getFirst();
+        assertEquals(List.of(new Fallback("箱子（做完了，但一件都没拿到）", "", "")), record.fallbacks(),
+                "旧格式的回退只留来源名");
+        assertTrue(record.consumed().isEmpty());
+        assertTrue(record.interruptions().isEmpty());
+        assertEquals(-1, record.estimateLowerTicks(), 1e-9);
+        assertEquals(-1, record.estimateUpperTicks(), 1e-9);
+        assertEquals(0, record.quoteNanos());
+        DecisionReplay.Summary summary = DecisionReplay.summarize(records).get("箱子 / 2-4件");
+        assertEquals(40, summary.medianTicks(), 1e-9, "旧记录照常算时长");
     }
+
+    @Test
+    void 开关关着时_什么都不写() throws Exception {
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, "");
+        try {
+            DecisionLog log = DecisionLogs.optIn("world-1", () -> null);
+            assertEquals(DecisionLog.NONE, log);
+            DecisionTrace trace = log.begin(request("minecraft:oak_log", 1), 0);
+            assertFalse(trace.active());
+            trace.plan(List.of(), List.of());
+            trace.chosen("箱子", "container", offerAt("箱子", 1, 0, 64, 0));
+            trace.fellBack("箱子", "empty_chest");
+            trace.consumed(new Consumption("dropped", "minecraft:cobblestone", 1, 0));
+            trace.quotedFor(12345);
+            trace.observe(10, ActionStatus.done(), 1, WorldPosition.here(0, 64, 0));
+            trace.abandon();
+            assertTrue(DecisionReplay.read(temp).isEmpty(), "没开目录时一个文件都不落");
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
+        }
+    }
+
+    @Test
+    void 预测区间只有下界_能读回_上界缺的原因写在记录里() throws Exception {
+        JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        DecisionTrace trace = log.begin(request("minecraft:oak_log", 2), 0);
+        trace.chosen("记得的箱子", "container", offerAt("记得的箱子", 2, 10, 64, 5));
+        trace.observe(10, ActionStatus.done(), 2, WorldPosition.here(10, 64, 6));
+
+        DecisionRecord record = DecisionReplay.read(temp).getFirst();
+        assertEquals(47, record.estimateLowerTicks(), 1e-9, "下界先落点估计：10 格按走路速度折成刻");
+        assertEquals(-1, record.estimateUpperTicks(), 1e-9);
+        assertTrue(record.estimateNote().contains("上界"), record.estimateNote());
+    }
+
+    // ———— 造数据的替身 ———
+
+    private static ItemRequest request(String item, int count) {
+        return new ItemRequest(WantedItem.ofItem(item), count, "备料");
+    }
+
+    private static SourceQuote.Offer offerAt(String source, int count, int x, int y, int z) {
+        return new SourceQuote.Offer(source, count, new AcquisitionCost(10, 2), null, "线索").at(WorldPosition.here(x, y, z));
+    }
+
 }
