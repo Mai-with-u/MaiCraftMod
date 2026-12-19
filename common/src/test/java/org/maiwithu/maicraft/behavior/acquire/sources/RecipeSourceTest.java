@@ -374,6 +374,7 @@ class RecipeSourceTest {
                 "推演里那根原木够做一次，不用再去弄");
         Map<String, Long> changes = recipeSource.estimatedStockChanges(request, offer, CONTEXT).orElseThrow();
         assertEquals(4L, changes.get("minecraft:oak_planks"), "要 1 块也要合一次，四块都进包");
+        assertFalse(changes.containsKey("minecraft:crafting_table"), "手搓木板不消耗工作台");
         assertEquals(-1L, changes.get("minecraft:oak_log"), "合成会扣掉那根原木");
     }
 
@@ -1248,5 +1249,16 @@ class RecipeSourceTest {
                 new ItemRequest(WantedItem.ofTag("maicraft:foods/edible"), 1, "找吃的"), CONTEXT);
         assertInstanceOf(SourceQuote.Offer.class, quote, () -> "实际返回: " + quote);
         assertEquals(2, asked[0], "预算耗尽后不得继续对剩余 4 条候选发起原料问价");
+    }
+
+    @Test
+    void 预计临时摆工作台做镐_用完收回不扣工作台() {
+        WorldMemory memory = memory();
+        var source = pickaxeSource(memory, FakeRuns.READY, new PlacesWorkstation(memory, true, backpack));
+        var want = new ItemRequest(WantedItem.ofItem("minecraft:wooden_pickaxe"), 1, "做镐");
+        var offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(want, CONTEXT));
+        var stock = source.estimatedStockChanges(want, offer, CONTEXT).orElseThrow();
+        assertEquals(0L, stock.getOrDefault("minecraft:crafting_table", 0L));
+        assertEquals(1L, stock.get("minecraft:wooden_pickaxe"));
     }
 }

@@ -294,7 +294,9 @@ public final class RecipeSource implements ItemSource {
         return RecipeEstimateChanges.changes(ranked(request, context).candidates(), offer.hint(), request.count(),
                 found -> leftFor(found, context).isPresent()
                         || RecipeEstimateChanges.projectedCook(found, context).isPresent(),
-                found -> leftFor(found, context).isEmpty() && stationAt(found.kind(), context).isEmpty(),
+                // 背包合成不用工作台，临时工作台用完收回，只有新放下留在世界里的炉子才占用库存。
+                found -> found.kind().cooks() && leftFor(found, context).isEmpty()
+                        && stationAt(found.kind(), context).isEmpty(),
                 found -> leftFor(found, context).isEmpty()
                         && RecipeEstimateChanges.projectedCook(found, context).isEmpty()
                         && RecipeEstimateChanges.leavesCooking(found, found.timesFor(request.count()), context));
@@ -771,15 +773,14 @@ public final class RecipeSource implements ItemSource {
         return RecipeEstimateChanges.placementOffer(describe(), recipe, count, context, shortfall);
     }
 
-    // 装炉就走留下、还在烧这条配方的那一台（这一维度里，近的先）；没有为空。炉子已经不在了的划掉，不往那儿跑。
+    // 装炉就走留下、还在烧这条配方的那一台（这一维度里，近的先）；没有为空。现场确认炉子不在了就不往那里跑。
     private Optional<LeftCooking> leftFor(WorkstationRecipe recipe, SourceContext context) {
         if (!recipe.kind().cooks()) return Optional.empty();
         WorldPosition at = context.characterAt();
-        for (LeftCooking gone : leftCooking.cooking(recipe.result().itemId(), at.dimension())) {
-            if (placer != null && placer.gone(gone.furnace(), recipe.kind().blockType())) leftCooking.collected(gone.furnace());
-        }
+        // 问价（包括预览）只排除已失效的位置，不能把一次查看记成取过货或撤掉计时。
         return leftCooking.cooking(recipe.result().itemId(), at.dimension()).stream()
                 .filter(cooking -> cooking.recipeId().equals(recipe.id()))
+                .filter(cooking -> placer == null || !placer.gone(cooking.furnace(), recipe.kind().blockType()))
                 .min(Comparator.comparingDouble(cooking -> RememberedStations.distance(cooking.furnace(), at)));
     }
 
