@@ -98,7 +98,9 @@ class ItemAcquisitionTest {
             assertEquals("done", record.outcome());
             assertEquals(2, record.gained());
             assertTrue(record.durationTicks() >= 0);
+            assertFalse(record.evidence().isEmpty(), "记下当时看见的报价");
             assertFalse(record.candidates().isEmpty(), "记下问价排出的候选");
+            assertFalse(record.attempts().isEmpty(), "记下实际动手尝试的来源线索");
         } finally {
             if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
             else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);

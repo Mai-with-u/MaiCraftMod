@@ -28,9 +28,10 @@ class DecisionObservationTest {
         JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 5, "备料");
         DecisionTrace trace = log.begin(request, 2);
-        trace.plan(List.of("记得的箱子｜记得的箱子｜5件｜代价42"));
+        trace.plan(List.of("记得的箱子｜记得的箱子｜5件｜代价42"),
+                List.of("记得的箱子｜记得的箱子｜5件｜代价42"));
         trace.chosen("记得的箱子", "container",
-                new SourceQuote.Offer("记得的箱子", 5, new AcquisitionCost(10, 2), null));
+                new SourceQuote.Offer("记得的箱子", 5, new AcquisitionCost(10, 2), null, "10,64,5"));
         trace.observe(100, ActionStatus.running(), 2, List.of());
         trace.observe(140, ActionStatus.done(), 7, List.of("合成（一件都没拿到）"));
 
@@ -46,7 +47,10 @@ class DecisionObservationTest {
         assertEquals("done", record.outcome());
         assertEquals(5, record.gained());
         assertEquals(40, record.durationTicks());
+        assertFalse(record.evidence().isEmpty(), "记下当时能看见的全部报价");
         assertFalse(record.candidates().isEmpty());
+        assertTrue(record.selectionReason().contains("按总代价选中"), record.selectionReason());
+        assertEquals(List.of("记得的箱子｜10,64,5"), record.attempts());
     }
 
     @Test

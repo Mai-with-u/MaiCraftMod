@@ -27,11 +27,12 @@ final class QuoteRound {
      * 一轮问价的判断结果：{@code candidates} 是按总代价排好、凑够件数的候选，顺序就是执行的顺序；
      * {@code refusals} 是其余来源没给成的回答，按问的先后排——超出愿意走的距离的报价在原位转成"给不了"。
      */
-    record Sorted(List<Chosen> candidates, List<SourceQuote> refusals) {
+    record Sorted(List<Chosen> candidates, List<SourceQuote> refusals, List<Chosen> considered) {
 
         Sorted {
             candidates = List.copyOf(candidates);
             refusals = List.copyOf(refusals);
+            considered = List.copyOf(considered);
         }
 
         /** 有来源还没看清现场（回答里带着"再问"）：等不等、怎么向调用方说，由挑路的路径自己定。 */
@@ -81,7 +82,10 @@ final class QuoteRound {
                         .findFirst().orElseThrow())
                 .map(answered -> new Chosen(answered.source(), (SourceQuote.Offer) answered.quote()))
                 .toList();
-        return new Sorted(candidates, refusals);
+        List<Chosen> considered = offerable.stream()
+                .map(answered -> new Chosen(answered.source(), (SourceQuote.Offer) answered.quote()))
+                .toList();
+        return new Sorted(candidates, refusals, considered);
     }
 
     /** 距离给人看的写法：整数不带小数点，例如 50 而不是 50.0。 */

@@ -557,7 +557,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             pendingScanProbes = List.of();
             waitingFingerprint = null;
             plan = sorted.candidates();
-            trace.plan(QuoteRound.describe(sorted.candidates()));
+            trace.plan(QuoteRound.describe(sorted.candidates()), QuoteRound.describe(sorted.considered()));
             if (plan.isEmpty()) {
                 // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。
                 return ActionStatus.failed(noWayProblem(sorted.refusals(), carried));

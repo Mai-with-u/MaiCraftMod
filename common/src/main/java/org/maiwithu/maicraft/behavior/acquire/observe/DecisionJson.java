@@ -20,10 +20,13 @@ final class DecisionJson {
         json.addProperty("ended_tick", record.endedTick());
         json.addProperty("request", record.request());
         json.addProperty("requested", record.requested());
+        json.add("evidence", array(record.evidence()));
         json.add("candidates", array(record.candidates()));
         json.addProperty("source", record.source());
         json.addProperty("via", record.via());
+        json.addProperty("selection_reason", record.selectionReason());
         json.addProperty("estimated_ticks", record.estimatedTicks());
+        json.add("attempts", array(record.attempts()));
         json.addProperty("gained", record.gained());
         json.addProperty("outcome", record.outcome());
         json.addProperty("failure_type", record.failureType());
@@ -34,9 +37,10 @@ final class DecisionJson {
     static DecisionRecord read(JsonObject json) {
         return new DecisionRecord(text(json, "id"), (long) number(json, "started_tick", -1),
                 (long) number(json, "ended_tick", -1), text(json, "request"), (int) number(json, "requested", 0),
-                strings(json, "candidates"), text(json, "source"), text(json, "via"),
-                number(json, "estimated_ticks", 0), (int) number(json, "gained", 0), text(json, "outcome"),
-                text(json, "failure_type"), strings(json, "fallbacks"));
+                strings(json, "evidence"), strings(json, "candidates"), text(json, "source"), text(json, "via"),
+                text(json, "selection_reason"), number(json, "estimated_ticks", 0), strings(json, "attempts"),
+                (int) number(json, "gained", 0), text(json, "outcome"), text(json, "failure_type"),
+                strings(json, "fallbacks"));
     }
 
     private static JsonArray array(List<String> values) {

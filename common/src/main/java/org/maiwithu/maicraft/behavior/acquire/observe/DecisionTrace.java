@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.observe;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -23,9 +24,12 @@ public final class DecisionTrace {
     private final ItemRequest request;
     private final int carriedAtStart;
     private long startedTick = -1;
+    private List<String> evidence = List.of();
     private List<String> candidates = List.of();
     private String source = "";
     private String via = "";
+    private String selectionReason = "";
+    private List<String> attempts = List.of();
     private double estimatedTicks;
     private boolean emitted;
 
@@ -41,10 +45,11 @@ public final class DecisionTrace {
         return log != null;
     }
 
-    /** 问价排出的候选说明（来源、件数、总代价）。 */
-    public void plan(List<String> candidates) {
+    /** 挑路排出的候选与问价时所有能看见的报价说明（来源、件数、总代价）。 */
+    public void plan(List<String> candidates, List<String> evidence) {
         if (!active()) return;
         this.candidates = List.copyOf(candidates);
+        this.evidence = List.copyOf(evidence);
     }
 
     /** 选中的来源、途径与报价；预计耗时按报价里的走路与等待时间折成游戏刻。 */
@@ -52,7 +57,11 @@ public final class DecisionTrace {
         if (!active()) return;
         this.source = source;
         this.via = via;
+        this.selectionReason = "按总代价选中：" + source + "（" + Math.round(offer.cost().total()) + "）";
         this.estimatedTicks = Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
+        List<String> next = new ArrayList<>(attempts);
+        next.add(source + "｜" + (offer.hint() == null ? "" : offer.hint()));
+        this.attempts = List.copyOf(next);
     }
 
     /** 每刻推进后看一眼：记下开始刻；收场时写出实际净新增、结果与划掉过的来源。 */
@@ -71,7 +80,8 @@ public final class DecisionTrace {
         }
         emitted = true;
         log.record(new DecisionRecord(id, startedTick, tick, request.wanted().specifier(), request.count(),
-                candidates, source, via, estimatedTicks, gained, outcome, failure, fallbacks));
+                evidence, candidates, source, via, selectionReason, estimatedTicks, attempts, gained, outcome, failure,
+                fallbacks));
     }
 
     /** 没走到收场就被关掉（打断、离场或断线）：按未结算的未知写一条，不冒充空手而回。 */
@@ -79,6 +89,6 @@ public final class DecisionTrace {
         if (!active() || emitted) return;
         emitted = true;
         log.record(new DecisionRecord(id, startedTick, -1, request.wanted().specifier(), request.count(),
-                candidates, source, via, estimatedTicks, 0, "unknown", "", List.of()));
+                evidence, candidates, source, via, selectionReason, estimatedTicks, attempts, 0, "unknown", "", List.of()));
     }
 }
