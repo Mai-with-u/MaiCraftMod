@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
@@ -212,15 +213,22 @@ final class SleepTaskTestDoubles {
         return new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, new StubPlacer(),
                 new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
-                sleepWindow, sharedExclusions, new NightRestReports(() -> 1));
+                sleepWindow, sharedExclusions, new NightRestReports(() -> 1), () -> null);
     }
 
     static NightRestTask nightRest(FakeScanner scanner, StubPlacer placer, StubObtain obtain,
             StubApproaches approaches, StubUsesBeds usesBeds, Supplier<Optional<String>> carried,
             NightRestTask.ReadsSleepState sleepState) {
+        return nightRest(scanner, placer, obtain, approaches, usesBeds, carried, sleepState, () -> null);
+    }
+
+    /** @param respawnReadings 真实重生点的读数替身：夜休选床比较与收场交代按它说 */
+    static NightRestTask nightRest(FakeScanner scanner, StubPlacer placer, StubObtain obtain,
+            StubApproaches approaches, StubUsesBeds usesBeds, Supplier<Optional<String>> carried,
+            NightRestTask.ReadsSleepState sleepState, Supplier<RespawnPoint.Reading> respawnReadings) {
         return new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer, obtain, approaches,
                 usesBeds, () -> null, carried, (cell, permissions) -> Optional.empty(), place -> Optional.empty(),
-                sleepState, moment -> true, new HashSet<>(), new NightRestReports(() -> 1));
+                sleepState, moment -> true, new HashSet<>(), new NightRestReports(() -> 1), respawnReadings);
     }
 
     // 推进若干刻，任务提前结束就交出结果；没结束返回 null。

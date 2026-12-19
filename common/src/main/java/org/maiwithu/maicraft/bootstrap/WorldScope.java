@@ -351,7 +351,7 @@ public final class WorldScope {
                 new ItemReads(LiveCarryReads.itemTags(), LiveCarryReads.itemRegistry(), new RegistryToolRequirements(), furnaceFuels),
                 new WorldReads(scene, memory, blockScans, kinds, observation.lightLevels(), observation.lightingWorld(),
                         keepInventory, nonverbal, generatedTerrain, campPitSight, observation.cameraPictures(),
-                        entityVisibility, blockVisibility),
+                        entityVisibility, blockVisibility, respawnPoint),
                 senses,
                 new Hands(interactionEntries.interactions(), interactionEntries.useKeyProjection(), diggings::get,
                         new InputDriver(playerControl), interactionEntries.digTools()),

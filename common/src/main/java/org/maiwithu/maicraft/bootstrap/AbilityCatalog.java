@@ -489,7 +489,7 @@ public final class AbilityCatalog {
                 new DestinationResolver(deps.travel().travelWorld(), deps.world().memory(),
                         new SceneSeenTargets(deps.world()::scene)),
                 shared.innerNeeds(), shared.refusals()::shownMessage, deps.survivalWiring().autoSleep(),
-                deps.world().blockSight());
+                deps.world().blockSight(), deps.world().respawnPoint()::read);
         registry.register(sleepModule);
         deps.survivalWiring().attach(sleepModule.bedAvailability(), sleepModule, sleepModule, sleepModule::tonightsBed);
     }

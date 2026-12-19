@@ -40,6 +40,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.game.world.WorldTime;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
@@ -105,6 +106,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     private final Map<Goal, Long> daytimeEvaluatedAt = new IdentityHashMap<>();
     /** 夜休失败上报的节流：同一夜同一句"没睡成"只报第一次（实机 10-16 一晚灌了 53 条），记忆跨任务活着。 */
     private final NightRestReports nightRestReports;
+    /** 真实重生点的读数接口：选床比较、估算的 how 与夜休收场都按它说，读不到就说读不到。 */
+    private final Supplier<RespawnPoint.Reading> respawnReadings;
 
     public SleepModule(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
             BackpackView backpack, OffhandContents offhand,
@@ -112,7 +115,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             WorldMemory rememberedPlaces, DestinationResolver destinations,
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, BlockVisibilityTable blockSight) {
         this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
-                destinations, obtain, actionBar, new AutoSleep(), blockSight);
+                destinations, obtain, actionBar, new AutoSleep(), blockSight, () -> null);
     }
 
     /** @param autoSleep 夜里自动去睡的开关，与夜晚生存需求共用一份 */
@@ -122,6 +125,17 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             WorldMemory rememberedPlaces, DestinationResolver destinations,
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
             BlockVisibilityTable blockSight) {
+        this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
+                destinations, obtain, actionBar, autoSleep, blockSight, () -> null);
+    }
+
+    /** @param respawnReadings 真实重生点的读数接口：客户端由本机集成服务端线程读，纯服务端按角色直接读 */
+    public SleepModule(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
+            BackpackView backpack, OffhandContents offhand,
+            Interactions interactions, BringsPlayerClose approaches, CollectsBlocks collects,
+            WorldMemory rememberedPlaces, DestinationResolver destinations,
+            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
+            BlockVisibilityTable blockSight, Supplier<RespawnPoint.Reading> respawnReadings) {
         this.autoSleep = Objects.requireNonNull(autoSleep, "autoSleep");
         this.context = Objects.requireNonNull(context, "context");
         this.nightRestReports = new NightRestReports(() -> {
@@ -140,6 +154,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         this.rememberedPlaces = Objects.requireNonNull(rememberedPlaces, "rememberedPlaces");
         this.destinations = Objects.requireNonNull(destinations, "destinations");
         this.actionBar = Objects.requireNonNull(actionBar, "actionBar");
+        this.respawnReadings = Objects.requireNonNull(respawnReadings, "respawnReadings");
     }
 
     @Override
@@ -376,7 +391,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 interactions::useBlock, actionBar, beds::carriedBed, collects, rememberedPlaces,
                 moment -> moment.player() != null && moment.player().player() != null
                         && moment.player().player().isSleeping(),
-                sleepWindow, nightTriedBeds, nightRestReports, interactions::getOutOfBed);
+                sleepWindow, nightTriedBeds, nightRestReports, respawnReadings, interactions::getOutOfBed);
     }
 
     /** 夜晚这项生存需求读的"今晚有没有床"：附近有能用的床或身上带着床。 */
@@ -416,7 +431,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         WorldPosition home = rememberedPlaces.place("家").orElse(null);
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
                 () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions(), before),
-                before.position().orElse(here), home, before.positionSpreadBlocks());
+                before.position().orElse(here), home, before.positionSpreadBlocks(), respawnReadings.get());
     }
 
     // 保留已知的占用、保护和威胁。只从新的起点重算远近，再交给实际选床规则。
@@ -447,25 +462,39 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return Optional.empty();
     }
 
-    // 选床估算与实际睡觉共用同一份候选与优先级：看得见的床先选，等扫描扫完才轮到自带的床，最后才估现做；
-    // 抽成静态纯判断，方便离线钉住"身上有床且远处有床"时估的和实际走的是同一张。
+    // 选床估算与实际睡觉共用同一份候选与结论：已知床与随身床之间按「睡醒回到站位」的总耗时取更快的，
+    // 重生点冲突不折秒数；抽成静态纯判断，方便离线钉住估算和夜休任务在同一个现场给出同一个结论。
     static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
             WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
-            double spread) {
+            double spread, RespawnPoint.Reading respawn) {
         String what = goal.ability();
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
+            // 就地放床的格是此刻站位；放床处在家附近时这张床醒后留着不收，重生点绑定不丢，不算冲突。
+            boolean atRisk = carried.isPresent() && BedChooser.respawnAtRisk(respawn, here, home);
+            BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), carried.isPresent(), atRisk);
             double distance = bed.get().distance();
+            if (pick.placeCarriedInstead()) {
+                // 随身床严格更快且不碰重生点冲突：估算按就地放床走，起止都在原地；睡到天亮多久由世界定，不往钟上加。
+                GoalEstimate.Ending ending = here == null ? GoalEstimate.Ending.NONE
+                        : GoalEstimate.Ending.within(here, spread + GoalEstimate.READY_WITHIN_BLOCKS,
+                                GoalEstimate.SECONDS_STEP * 20L);
+                String how = "身上带着 " + carried.get() + "，就地放下睡；" + pick.note()
+                        + "；" + respawnNow(respawn) + "；" + RESPAWN_WARNING;
+                return new GoalEstimate(Effort.READY, what, withHome(how, home), null,
+                        GoalEstimate.roughSeconds(pick.carriedBedSeconds()), List.of(), false, false, ending);
+            }
             // 走过去睡完还在这张床边，位置是确切的；睡到天亮多久由世界定，不按粗估秒数往后面的钟上加。
             BlockPos cell = bed.get().cell();
             GoalEstimate.Ending ending = GoalEstimate.Ending.at(
                     new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null),
                     Math.round((distance / GoalEstimate.BLOCKS_PER_SECOND + 3) * 20));
-            // 身上带着床时把另一条已有合法路径也写明代价，但保留世界里能用的床优先这份选床结论。
-            String alternative = carried.map(name -> "；身上带着 " + name + "，也可就地放下睡（"
-                    + GoalEstimate.SECONDS_STEP + " 秒左右，会改绑重生点）").orElse("");
+            // 身上带着床时把另一条已有合法路径也写明代价；更快却没换的（重生点冲突）写明要明确意图。
+            String alternative = carried.map(name -> carriedAlternative(pick, name, respawn)).orElse("");
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
-                    withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下" + alternative, home),
+                    withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下，"
+                            + "按夜休回到站位算来回约 "
+                            + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒" + alternative, home),
                     distance,
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,
                     false, ending);
@@ -475,7 +504,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             GoalEstimate.Ending ending = here == null ? GoalEstimate.Ending.NONE
                     : GoalEstimate.Ending.within(here, spread + GoalEstimate.READY_WITHIN_BLOCKS, GoalEstimate.SECONDS_STEP * 20L);
             return new GoalEstimate(Effort.READY, what,
-                    withHome("身上带着 " + carried.get() + "，就地放下睡；" + RESPAWN_WARNING, home), null,
+                    withHome("身上带着 " + carried.get() + "，就地放下睡；" + respawnNow(respawn)
+                            + "；" + RESPAWN_WARNING, home), null,
                     GoalEstimate.SECONDS_STEP, List.of(), false, false, ending);
         }
         GoalEstimate made = missingBed.get();
@@ -495,6 +525,28 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return new GoalEstimate(made.effort(), what,
                 withHome("附近没有能用的床，要备一张：" + made.how() + "；" + RESPAWN_WARNING, home),
                 made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity(), ending);
+    }
+
+    // 身上带着床时的另一条路径一句：两条各多少秒、怎么取舍的；重生点此刻的读数一并写明，读不到就说读不到。
+    private static String carriedAlternative(BedChooser.RoundTripChoice pick, String bedName,
+            RespawnPoint.Reading respawn) {
+        if (pick.carriedBedSeconds() == null) {
+            // 没跑比较（身上刚有床、或结论来自不带重生点读数的旧调用）：只写有这条路径与它的风险。
+            return "；身上带着 " + bedName + "，也可就地放下睡；" + RESPAWN_WARNING;
+        }
+        return "；身上带着 " + bedName + "，也可就地放下睡——" + pick.note() + "；" + respawnNow(respawn);
+    }
+
+    // 重生点此刻的读数一句：读得到说绑在哪，读不到就明说读不到，不拿本地推断冒充。
+    private static String respawnNow(RespawnPoint.Reading respawn) {
+        if (respawn == null || respawn.status() != RespawnPoint.Status.READ) {
+            return "重生点读不到，睡新床改没改说不准";
+        }
+        RespawnPoint.Spot spot = respawn.spot();
+        if (spot.source() == RespawnPoint.Source.WORLD_SPAWN) {
+            return "重生点还在世界出生点，没有绑过床";
+        }
+        return "重生点现在绑在 (" + spot.x() + ", " + spot.y() + ", " + spot.z() + ")";
     }
 
     // 家记过但没核实路线和返程时，不拿直线距离冒充回家的秒数，只把这条最关键的未知讲给模型。

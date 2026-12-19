@@ -106,8 +106,6 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     /** 自己放下的床（床头那一格）与它是什么床；没放过为 null。夜休据此交代床留在哪、收回了没有。 */
     private BlockPos placedBed;
     private String placedBedId;
-    /** 重生点改到了哪张床：原版躺下时会改，被以"不是晚上""有怪"拒绝时也已经改了。没改过为 null。 */
-    private BlockPos spawnSetAt;
     /** 选床时等方块扫描扫完已经等了几刻。 */
     private int scanWaitTicks;
     private boolean enteredSleep;
@@ -195,15 +193,19 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "这个维度的床会爆炸，睡不了", null));
         }
         BedScanner.BedScan scan = scanner.scan(context, excluded, permissions.protectedLandmarks());
-        Optional<BedCandidate> chosen = BedChooser.choose(scan.candidates(), excluded, input.bedArea(),
-                bedWalkLimit());
-        if (chosen.isPresent()) {
-            chosenBed = chosen.get().cell();
+        BedChooser.RoundTripChoice pick = pickBed(scan, excluded, context);
+        // placeCarriedInstead 时 knownBed 带着的是输给随身床的那条备选：不去走，转放床的分流。
+        if (pick.knownBed() != null && !pick.placeCarriedInstead()) {
+            chosenBed = pick.knownBed().cell();
             bedTries++;
             repositionedForBed = false;
             bedSource = SleepDetails.BedSource.WORLD;
             recordProgress("选中了一张床");
             accountFilteredBeds(scan);
+            // 随身床更快却没换（重生点冲突不折秒数）：把这笔账记进试过的办法，收场里读得到为什么没放床。
+            if (pick.note() != null) {
+                recordAttempt("就地放随身床", pick.note());
+            }
             return Next.go(Phase.APPROACH, "选中了一张床，走过去");
         }
         if (!scan.complete()) {
@@ -224,9 +226,19 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
                 input.bedArea(), bedWalkLimit()).describe();
         // 身上有就放自带的，没有就先去弄一张；弄不到时拿床那条路自己给原因。
         if (carriedBed.get().isPresent() && placer.placeCarriedBed(permissions.protectedLandmarks()).isPresent()) {
-            return Next.go(Phase.PLACE_BED, "附近没有能用的床，放自带的");
+            return Next.go(Phase.PLACE_BED, pick.placeCarriedInstead() && pick.note() != null
+                    ? pick.note() : "附近没有能用的床，放自带的");
         }
         return noBedNearby(screening);
+    }
+
+    /**
+     * 从这次扫描里选床：默认世界里选得到床就去睡那张。
+     * 夜休改写这一步：已知的床与随身床之间按「睡醒回到站位」的总耗时比较，随身床严格更快才换。
+     */
+    protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {
+        return BedChooser.RoundTripChoice.forKnownBed(
+                BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit()).orElse(null));
     }
 
     /** 选床最远走多远（格，直线）：公开睡觉不另设限，床区半径与扫描范围自己有边；夜休只走近处的床。 */
@@ -280,8 +292,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             // 成功的这一条不写，读结果的人会拿最后一条失败记录当成实际躺下的床
             // （实机结果只见"点床 63, 65, -44 被拒"，人却躺在 93, 64, -68 的床上）。
             recordAttempt("点床 " + chosenBed.toShortString(), "躺下了");
-            // 原版躺下时把重生点设到这张床。
-            spawnSetAt = chosenBed;
+            // 原版躺下时把重生点设到这张床；改没改以真实重生点读数为准，不在这里推断。
             // 躺下了：记住这张床，下次夜里离家不远就回这张床睡。
             if (scanner != null && chosenBed != null) scanner.sleptIn(chosenBed);
             return afterFellAsleep(context);
@@ -313,10 +324,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         }
         SleepRefusal kind = SleepRefusal.of(text);
         // 原版先查够不够得着、床头有没有被挡，过了就先改重生点，再查是不是晚上、周围有没有怪：
-        // 被这两样拒绝时重生点已经改到这张床了。
-        if (kind == SleepRefusal.NOT_SLEEP_TIME || kind == SleepRefusal.MONSTERS_NEARBY) {
-            spawnSetAt = chosenBed;
-        }
+        // 被这两样拒绝时重生点多半已经改到这张床；改没改以真实重生点读数为准。
         return switch (kind) {
             case OCCUPIED, MONSTERS_NEARBY -> {
                 // 床被占用、床边有怪：这张床排除掉，换下一张；接连不行到上限就如实结束。
@@ -478,9 +486,9 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         return placedBedId;
     }
 
-    /** 给子类读的重生点改到了哪张床；没改过为 null。 */
-    protected final BlockPos spawnSetAt() {
-        return spawnSetAt;
+    /** 给子类读的身上此刻带着的床：夜休比较随身床路径、交代床的去向时读。 */
+    protected final Optional<String> carriedBedNow() {
+        return carriedBed.get();
     }
 
     /** 给子类读的"一觉睡到了天亮"：确认期间日期前进时为真。 */

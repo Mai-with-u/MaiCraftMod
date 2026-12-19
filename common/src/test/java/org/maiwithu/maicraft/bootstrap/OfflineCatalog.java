@@ -80,6 +80,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import java.util.function.Supplier;
 
 /**
@@ -172,7 +173,9 @@ public final class OfflineCatalog {
                         new UnloadedWorld(), new KeepInventoryRule(), NonverbalExchange.NONE, GeneratedTerrain.NONE,
                         // 营地地面坑的扫描读取接口离线给"哪都没有营地"的空壳：填坑能力照常登记；离线没有客户端取帧口传 null。
                         new ClientCampPitSight(Campground.NOWHERE, pos -> false), null,
-                        new EntityVisibilityTable(), new BlockVisibilityTable()),
+                        new EntityVisibilityTable(), new BlockVisibilityTable(),
+                        // 重生点离线读不到：睡觉的估算与收场按"读不到"交代。
+                        new RespawnPoint()),
                 new LiveCombatSenses(new CombatMemory(), itemId -> Optional.empty()),
                 new Hands(new Interactions(null), NO_HOLD, () -> null, new InputDriver(new PlayerControlBoundary()),
                         new LiveDigToolRule(ItemsToKeep.NOTHING, blockId -> true)),

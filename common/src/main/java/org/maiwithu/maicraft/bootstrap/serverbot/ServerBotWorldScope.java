@@ -387,7 +387,8 @@ final class ServerBotWorldScope implements AutoCloseable {
                 navigation.placedBlocks(), navigation.sneaks(), navigation.obstacles(), travelProgress,
                 new UnreachableFromHere(this::activeGoalRun), protection, trusted, creatures, othersNotice,
                 rareLootNotice, refusals, combatSenses, rangedWeapons, sparPartner, keepInventory,
-                survivalWiring, compat, serverReads, entityVisibility, blockVisibility, senses.nonverbalExchange()), designStore);
+                survivalWiring, compat, serverReads, entityVisibility, blockVisibility, senses.nonverbalExchange(),
+                this::readRespawn), designStore);
     }
 
     private ControlLoop buildControlLoop(Supplier<PlayerContext> now, Interactions interactions,
@@ -567,6 +568,12 @@ final class ServerBotWorldScope implements AutoCloseable {
         ServerBotPlayer bot = onlineBot();
         if (bot == null) return null;
         return new SelfView.Identity(bot.getGameProfile().getName(), bot.getUUID(), saveIdentity, host.worldKey());
+    }
+
+    /** 读服务端角色此刻的真实重生点：睡觉的选床比较、估算说明与夜休收场都按它说；角色不在线时答读不到。 */
+    private RespawnPoint.Reading readRespawn() {
+        ServerBotPlayer bot = onlineBot();
+        return RespawnPoint.readOnServer(server, bot == null ? null : bot.getUUID());
     }
 
     private @Nullable SelfView.AfterDeath afterDeath() {

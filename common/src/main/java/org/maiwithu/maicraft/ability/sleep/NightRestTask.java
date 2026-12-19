@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 
+import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
@@ -21,6 +22,7 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.interrupt.AnnouncesFinish;
 import org.maiwithu.maicraft.kernel.interrupt.WakesForNewOrders;
@@ -54,8 +56,8 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
      * 时间包每秒一个，两秒够对齐两次；原先等十秒，人醒了在床边干站，而且正好撞上 200 刻的卡住判断。
      */
     private static final int WAKE_SYNC_TICKS = 40;
-    /** "家"区域的范围：床离记住的家这么近就当是家里的床，不收。玩家常识。 */
-    private static final double HOME_RADIUS_BLOCKS = 8.0;
+    /** "家"区域的范围：床离记住的家这么近就当是家里的床，不收；与就地放床的重生点冲突判断同用一个常量。 */
+    private static final double HOME_RADIUS_BLOCKS = BedChooser.HOME_RADIUS_BLOCKS;
     /**
      * 回站位的路连续这么多刻没有位移就算走不动，当场收场：走路每刻有位移就报进展，
      * 五秒一步都挪不动是原地沉浮、卡在够不着的岸边这类真走不动的现场，不必等全任务的
@@ -76,6 +78,8 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
     private final GetsUp getsUp;
     /** 失败上报的节流：同一夜同一句"没睡成"只报第一次，记忆跨任务活着。 */
     private final NightRestReports reports;
+    /** 真实重生点的读数接口：收场句里"重生点改没改"按它说，读不到就说读不到，不拿本地推断冒充。 */
+    private final Supplier<RespawnPoint.Reading> respawnReadings;
 
     /** 身上睡没睡着的读缝：生产实现读本地玩家，测试给固定值。 */
     @FunctionalInterface
@@ -106,9 +110,11 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
             Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
-            SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports) {
+            SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
+            Supplier<RespawnPoint.Reading> respawnReadings) {
         this(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
-                collects, rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, null);
+                collects, rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, respawnReadings,
+                null);
     }
 
     NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
@@ -116,13 +122,14 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
             Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
             SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
-            GetsUp getsUp) {
+            Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp) {
         super(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
                 sleepWindow, sharedExclusions);
         this.collects = Objects.requireNonNull(collects, "collects");
         this.rememberedPlaces = Objects.requireNonNull(rememberedPlaces, "rememberedPlaces");
         this.sleepState = Objects.requireNonNull(sleepState, "sleepState");
         this.reports = Objects.requireNonNull(reports, "reports");
+        this.respawnReadings = Objects.requireNonNull(respawnReadings, "respawnReadings");
         // 起身接口没接上时被新指令叫醒也照让位：收场里如实说没能主动起身，不干等。
         this.getsUp = getsUp;
     }
@@ -207,6 +214,23 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
     @Override
     protected double bedWalkLimit() {
         return BedChooser.NIGHT_WALK_LIMIT_BLOCKS;
+    }
+
+    // 夜休选床：已知的床与随身床都有时，按「睡醒回到站位接着干」的总耗时比——随身床放床按失手重放一次
+    // 多算一次，严格更快才换，打平照旧走去已知的床。就地放床会把绑着的重生点改丢的冲突不折秒数：
+    // 快也不换，这笔账留在选床的结论里，收场交代为什么没放床；要这么做需要明确意图。
+    @Override
+    protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {
+        Optional<BedCandidate> known = BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit());
+        if (known.isEmpty() || carriedBedNow().isEmpty()) {
+            return BedChooser.RoundTripChoice.forKnownBed(known.orElse(null));
+        }
+        // 就地放床的格就是此刻的站位；放床处在家附近时这张床醒后不收、留在原地，绑定不丢，不算冲突。
+        BlockPos feet = currentFeet(context);
+        WorldPosition placedAt = feet == null ? null : WorldPosition.here(feet.getX(), feet.getY(), feet.getZ());
+        boolean atRisk = BedChooser.respawnAtRisk(respawnReadings.get(), placedAt,
+                rememberedPlaces.place("家").orElse(null));
+        return BedChooser.chooseByRoundTrip(known.get(), true, atRisk);
     }
 
     // 近处没床、身上也没带：夜休任务不摸黑走远路去睡，如实结束；夜晚这项需求随后按"今晚没床"去备一张床来睡。
@@ -459,14 +483,25 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         return at.distSqr(new BlockPos(homeSpot.x(), homeSpot.y(), homeSpot.z())) <= 4;
     }
 
-    // 自己放的床还留在世界里时的一句交代：床在哪、重生点是不是也改到了那里；没放过床或已经收回来时为 null。
+    // 自己放的床还留在世界里时的一句交代：床在哪、重生点改没改。改没改以真实重生点读数为准：
+    // 读到绑在这张床就说改到了，读到绑在别处就说没变，读不到就明说读不到，不拿本地推断冒充。
+    // 没放过床或已经收回来时为 null。
     private String bedLeftBehind() {
         BlockPos bed = placedBed();
         if (bed == null || bedCollected) {
             return null;
         }
         String where = "自己放的床留在 " + bed.toShortString();
-        return bed.equals(spawnSetAt()) ? where + "，重生点也改到了这张床" : where;
+        RespawnPoint.Reading reading = respawnReadings.get();
+        if (reading == null || reading.status() != RespawnPoint.Status.READ) {
+            return where + "，重生点读不到，改没改说不准";
+        }
+        RespawnPoint.Spot spot = reading.spot();
+        if (spot.source() == RespawnPoint.Source.BED
+                && spot.x() == bed.getX() && spot.y() == bed.getY() && spot.z() == bed.getZ()) {
+            return where + "，重生点已改到这张床";
+        }
+        return where + "，重生点没变，仍在 (" + spot.x() + ", " + spot.y() + ", " + spot.z() + ")";
     }
 
     // 夜里自己去睡了一觉要告诉 LLM：时间一下跳到天亮、人挪过地方，不说它就不知道。实机 10-14 角色夜里自己睡了两回，

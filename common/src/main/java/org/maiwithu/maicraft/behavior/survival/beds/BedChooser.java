@@ -11,6 +11,8 @@ import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.game.world.RespawnPoint;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -18,11 +20,18 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  *
  * <p>候选床的检查结论（占用、保护、怪物）由读取接口现场判，这里只做筛选与排序：
  * 床区里睡只在床区半径内选，试过不行的床不再试，剩下的按离角色近的优先。
+ * 夜休还有一层比较：已知的床与随身床都有时，按睡醒回到站位的总耗时选更快的那条。
  */
 public final class BedChooser {
 
     /** 床区半径：给了目标对象时只在这片范围里选床，太远的床不算"这片"的。玩家常识。 */
     public static final int BED_AREA_RADIUS_BLOCKS = 16;
+
+    /**
+     * "家"的范围（格）：床离记住的家这么近就当是家里的床——夜休醒后不收（收床会让重生点失效，
+     * 家里的床留着当重生点），就地放床睡也不算重生点冲突，因为这张床留在原地、绑定不丢。玩家常识。
+     */
+    public static final double HOME_RADIUS_BLOCKS = 8.0;
 
     /**
      * 夜里自己去睡最远走多远（格，直线）：天黑了路上刷怪，走一百多格去睡上一晚野外那张床，半路被僵尸打掉大半血，
@@ -170,5 +179,78 @@ public final class BedChooser {
         double dy = cell.getY() - area.y();
         double dz = cell.getZ() - area.z();
         return Math.sqrt(dx * dx + dy * dy + dz * dz) <= radius;
+    }
+
+    /**
+     * 此刻就地放床睡会不会把已有的有效重生点改丢：放床处不在记住的家附近，
+     * 而真实重生点绑在床、重生锚或命令点上（或读不到，按有风险算，保守）时会有这个风险；
+     * 重生点还在世界出生点（从没绑过）就没有可丢的。保护现有有效重生点是默认偏好，
+     * 这个风险不折成秒数参与选床：要冒着丢重生点放床，属于需要明确意图的做法。
+     */
+    public static boolean respawnAtRisk(RespawnPoint.Reading reading, WorldPosition placedAt, WorldPosition home) {
+        if (home != null && placedAt != null && apart(placedAt, home) <= HOME_RADIUS_BLOCKS) {
+            return false;
+        }
+        if (reading == null || reading.status() != RespawnPoint.Status.READ) {
+            return true;
+        }
+        return reading.spot().source() != RespawnPoint.Source.WORLD_SPAWN;
+    }
+
+    /** 两个位置隔多远（格，直线）；维度不同时不该比，按无穷远算。 */
+    private static double apart(WorldPosition a, WorldPosition b) {
+        if (a.dimension() != null && b.dimension() != null && !a.dimension().equals(b.dimension())) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * 夜休选床的结论：已知的床与随身床都有时，按「睡醒回到站位接着干」的总耗时选了哪条。
+     *
+     * @param knownBed          那张已知的可用床：选它就是要走去睡的；没选它是输给随身床（或因重生点冲突让位）的备选
+     * @param placeCarriedInstead 为真走就地放随身床这条；为假走去已知的床（没有已知床时由调用方按身上有没有床分流）
+     * @param knownBedSeconds   走去已知床再走回站位的来回耗时（秒），不含睡到天亮；没有已知床时为 null
+     * @param carriedBedSeconds 就地放随身床的耗时（秒），放床按失手重放一次算了两次；身上没床时为 null
+     * @param note              给人看的一句比较结论：两条各多少秒、怎么选的、重生点冲突时为什么没选快的；没得比时为 null
+     */
+    public record RoundTripChoice(BedCandidate knownBed, boolean placeCarriedInstead,
+            Double knownBedSeconds, Double carriedBedSeconds, String note) {
+
+        /** 只有已知的床（身上没床，或调用方还没比）：照旧走去睡它。 */
+        public static RoundTripChoice forKnownBed(BedCandidate bed) {
+            return new RoundTripChoice(bed, false, null, null, null);
+        }
+    }
+
+    /**
+     * 已知的床与随身床之间按总耗时选。两条路的差别部分：已知床是来回走 2×d 格；随身床是放床（保守按失手重放一次，
+     * 算两次），放床、收床、回站位都在原地，不再走路。睡到天亮多久两边一样，不参与比较。
+     * 换算沿用估算的常数：走路每秒约 4.3 格，放一次床按粗估步长（5 秒）。由此算出分界：
+     * 床在 2×5÷2×4.3 ≈ 21.5 格以外随身床才严格更快，打平或更近都保持"世界里选得到床就先走过去"。
+     * 重生点冲突不折秒数：就地放床会把绑着的重生点改丢时，快也不换，只把代价写给要明确意图的人看。
+     */
+    public static RoundTripChoice chooseByRoundTrip(BedCandidate knownBed, boolean carriedBed, boolean respawnAtRisk) {
+        if (!carriedBed) {
+            return RoundTripChoice.forKnownBed(knownBed);
+        }
+        double knownSeconds = knownBed.distance() * 2 / GoalEstimate.BLOCKS_PER_SECOND;
+        double carriedSeconds = 2 * (double) GoalEstimate.SECONDS_STEP;
+        String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒（按失手重放一次放床算），"
+                + "走去 " + Math.round(knownBed.distance()) + " 格外的床再走回原地约 "
+                + Math.round(knownSeconds) + " 秒";
+        if (respawnAtRisk) {
+            return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
+                    costs + "，但野外放新床会把重生点改到这张床，收床不保证恢复原来的重生点，"
+                            + "要这么做需要明确意图，先走去已知的床");
+        }
+        if (carriedSeconds < knownSeconds) {
+            return new RoundTripChoice(knownBed, true, knownSeconds, carriedSeconds, costs + "，就地放更快");
+        }
+        return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
+                costs + "，走过去睡不慢，照旧走去已知的床");
     }
 }

@@ -463,7 +463,9 @@ class ServerBotAbilitiesTest {
                 combatSenses, ModRangedWeapons.none(), new SparPartner(),
                 KeepInventoryRule.forServer(() -> false), survivalWiring, CompatRegistry.empty(),
                 ServerBotAbilities.directServerReads(() -> null, null, () -> 0L),
-                new EntityVisibilityTable(), new BlockVisibilityTable(), NonverbalExchange.NONE);
+                new EntityVisibilityTable(), new BlockVisibilityTable(), NonverbalExchange.NONE,
+                // 重生点离线读不到：睡觉的选床比较与收场按"读不到"交代。
+                () -> null);
         return new TestFixture(parts, navigation);
     }
 

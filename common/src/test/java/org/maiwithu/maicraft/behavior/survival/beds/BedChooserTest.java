@@ -2,6 +2,8 @@
 package org.maiwithu.maicraft.behavior.survival.beds;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
@@ -14,6 +16,8 @@ import net.minecraft.core.BlockPos;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /** 选床的离线场景：占用、受保护、旁边有怪的床被排除；床区限定生效；按离角色近的排序。 */
@@ -172,5 +176,58 @@ class BedChooserTest {
         var freeBed = LiveBedFinder.rememberedBed(bed, BlockPos.ZERO, protection, Set.of());
         assertTrue(BedChooser.choose(List.of(protectedBed), Set.of(), null).isEmpty());
         assertEquals(freeBed, BedChooser.choose(List.of(freeBed), Set.of(), null).orElseThrow());
+    }
+
+    @Test
+    void carriedBedIsChosenOnlyWhenStrictlyFasterThanTheRoundTrip() {
+        // 30 格外有一张能用的床：走去睡再走回原地约 14 秒，就地放床（按失手重放一次算）约 10 秒，随身床更快才换。
+        BedCandidate far = bed(30, 0, false, false, false, 30);
+        BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(far, true, false);
+        assertTrue(pick.placeCarriedInstead());
+        assertEquals(30.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
+        assertEquals(10.0, pick.carriedBedSeconds(), 1e-9);
+        assertTrue(pick.note().contains("就地放更快"), pick.note());
+        assertTrue(pick.note().contains("约 10 秒"), pick.note());
+        assertTrue(pick.note().contains("约 14 秒"), pick.note());
+
+        // 5 格内：来回两秒多，照旧走过去睡。
+        assertFalse(BedChooser.chooseByRoundTrip(bed(5, 0, false, false, false, 5), true, false)
+                .placeCarriedInstead());
+        // 打平（约 21.5 格，来回与两次放床一样是 10 秒）也保持先后：走过去。
+        double tieDistance = GoalEstimate.SECONDS_STEP * GoalEstimate.BLOCKS_PER_SECOND;
+        assertFalse(BedChooser.chooseByRoundTrip(bed(22, 0, false, false, false, tieDistance), true, false)
+                .placeCarriedInstead());
+        // 身上没床：没有比较，照旧走去已知的床。
+        assertFalse(BedChooser.chooseByRoundTrip(far, false, false).placeCarriedInstead());
+        assertNull(BedChooser.chooseByRoundTrip(far, false, false).carriedBedSeconds());
+    }
+
+    @Test
+    void respawnConflictKeepsTheKnownBedEvenWhenTheCarriedOneIsFaster() {
+        // 重生点绑在别处、就地放床会把绑定改丢：这笔账不折成秒数，快也不换，代价写给要明确意图的人看。
+        BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(
+                bed(30, 0, false, false, false, 30), true, true);
+        assertFalse(pick.placeCarriedInstead());
+        assertTrue(pick.note().contains("需要明确意图"), pick.note());
+        assertEquals(30.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
+        assertEquals(10.0, pick.carriedBedSeconds(), 1e-9);
+    }
+
+    @Test
+    void respawnRiskFollowsTheRealReadingAndTheHomeRadius() {
+        // 重生点还在世界出生点：没有可丢的绑定，放床不算冲突。
+        var worldSpawn = new RespawnPoint.Reading(RespawnPoint.Status.READ, new RespawnPoint.Spot(
+                0, 64, 0, "minecraft:overworld", RespawnPoint.Source.WORLD_SPAWN));
+        assertFalse(BedChooser.respawnAtRisk(worldSpawn, WorldPosition.here(100, 64, 0), WorldPosition.here(0, 64, 0)));
+        // 绑在床上、放床处离家 8 格外：有冲突。
+        var boundToBed = new RespawnPoint.Reading(RespawnPoint.Status.READ, new RespawnPoint.Spot(
+                0, 64, 0, "minecraft:overworld", RespawnPoint.Source.BED));
+        assertTrue(BedChooser.respawnAtRisk(boundToBed, WorldPosition.here(100, 64, 0), WorldPosition.here(0, 64, 0)));
+        // 放床处就在家附近：这张床留着不收，绑定不丢，不算冲突。
+        assertFalse(BedChooser.respawnAtRisk(boundToBed, WorldPosition.here(5, 64, 0), WorldPosition.here(0, 64, 0)));
+        // 读不到（别人的服务器）：按有冲突算，保守。
+        assertTrue(BedChooser.respawnAtRisk(new RespawnPoint.Reading(RespawnPoint.Status.UNREADABLE, null),
+                WorldPosition.here(100, 64, 0), WorldPosition.here(0, 64, 0)));
+        assertTrue(BedChooser.respawnAtRisk(null, WorldPosition.here(100, 64, 0), WorldPosition.here(0, 64, 0)));
     }
 }

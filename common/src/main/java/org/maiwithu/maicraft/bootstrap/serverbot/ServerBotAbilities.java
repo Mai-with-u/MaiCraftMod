@@ -122,6 +122,7 @@ import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
@@ -197,7 +198,9 @@ final class ServerBotAbilities {
             EntityVisibilityTable entitySight,
             /** 方块看得见结论表：感知每刻驱动，find 与采掘扫描读表内结论。 */
             BlockVisibilityTable blockSight,
-            NonverbalExchange nonverbalExchange) {
+            NonverbalExchange nonverbalExchange,
+            /** 真实重生点的读数：服务端按角色直接读，睡觉的选床比较与收场交代按它说。 */
+            Supplier<RespawnPoint.Reading> respawnReadings) {
 
         Parts {
             Objects.requireNonNull(now, "now");
@@ -251,6 +254,7 @@ final class ServerBotAbilities {
             Objects.requireNonNull(entitySight, "entitySight");
             Objects.requireNonNull(blockSight, "blockSight");
             Objects.requireNonNull(nonverbalExchange, "nonverbalExchange");
+            Objects.requireNonNull(respawnReadings, "respawnReadings");
         }
 
         OffhandContents offhand() {

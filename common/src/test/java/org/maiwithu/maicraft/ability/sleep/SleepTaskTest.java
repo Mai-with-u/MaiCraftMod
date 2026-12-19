@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Attempt;
@@ -53,6 +54,12 @@ import static org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.tick;
  * 附近没床时放下自带的床或先弄一张；夜休睡醒后收床回站位。
  */
 class SleepTaskTest {
+
+    /** 重生点读不到的读数替身：多数场景不关心重生点，用它占位。 */
+    private static final Supplier<RespawnPoint.Reading> NO_RESPAWN_READING = () -> null;
+    private static final Supplier<OverlayMessages.Shown> MONSTERS_BAR =
+            () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60);
+
 
     @Test
     void walksToTheChosenBedAndFinishesByLyingDown() {
@@ -442,10 +449,10 @@ class SleepTaskTest {
                 Problem.of(Problem.Kind.REFUSED_BY_GAME, "对床头的交互没有生效", null))));
         NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), new StubApproaches(), usesBeds,
-                () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
-                Optional::empty,
+                MONSTERS_BAR,
+                () -> Optional.<String>empty(),
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
-                moment -> true, new HashSet<>(), new NightRestReports(() -> 1));
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1), NO_RESPAWN_READING, null);
         TaskResult result = runToCompletion(rest);
         assertEquals(TaskResult.Status.FAILED, result.status());
         String message = result.problem().message();
@@ -490,9 +497,9 @@ class SleepTaskTest {
     }
 
     @Test
-    void aPlacedBedThatIsLeftBehindIsReportedWithTheRespawnPoint() {
-        // 野外放下的床被"周围有怪物"拒绝：原版拒绝之前已经把重生点改到这张床。睡不成时结果与事件都要说清
-        // 床留在哪、重生点改到了哪，不能让 LLM 以为床还在身上。
+    void aPlacedBedThatIsLeftBehindIsReportedWithTheRealRespawnReading() {
+        // 野外放下的床被"周围有怪物"拒绝：重生点改没改按真实读数说——读到绑在这张床就说改到了，
+        // 不能让 LLM 以为床还在身上，也不能拿本地推断冒充读数。
         FakeScanner scanner = new FakeScanner();
         scanner.offer(new BedScanner.BedScan(List.of(), true));
         StubPlacer placer = new StubPlacer();
@@ -506,14 +513,66 @@ class SleepTaskTest {
                 () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
                 () -> usesBeds.clicked.isEmpty() ? Optional.of("minecraft:white_bed") : Optional.empty(),
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
-                moment -> true, new HashSet<>(), new NightRestReports(() -> 1));
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
+                respawnAt(placedHead.getX(), placedHead.getY(), placedHead.getZ(), RespawnPoint.Source.BED));
         TaskResult result = runToCompletion(rest);
         assertEquals(TaskResult.Status.FAILED, result.status());
-        String left = "自己放的床留在 -86, 66, 50，重生点也改到了这张床";
+        String left = "自己放的床留在 -86, 66, 50，重生点已改到这张床";
         assertTrue(result.problem().message().contains(left), result.problem().message());
         String note = rest.finishedNote(result);
         assertTrue(note.contains(left), note);
         assertEquals(1, note.split("自己放的床留在", -1).length - 1, "同一句不说两遍：" + note);
+    }
+
+    /** 真实重生点的读数替身：按给定的来源与位置回答。 */
+    private static Supplier<RespawnPoint.Reading> respawnAt(int x, int y, int z, RespawnPoint.Source source) {
+        return () -> new RespawnPoint.Reading(RespawnPoint.Status.READ,
+                new RespawnPoint.Spot(x, y, z, "minecraft:overworld", source));
+    }
+
+    @Test
+    void aPlacedBedLeftBehindSaysSoWhenTheRespawnPointCannotBeRead() {
+        // 连着别人的服务器读不到重生点：收场明说"读不到"，不沿用"躺过哪张床"的本地推断冒充。
+        FakeScanner scanner = new FakeScanner();
+        scanner.offer(new BedScanner.BedScan(List.of(), true));
+        StubPlacer placer = new StubPlacer();
+        placer.offer(new BlockPos(-86, 66, 50));
+        StubUsesBeds usesBeds = new StubUsesBeds();
+        usesBeds.offer(new Scripted(ActionStatus.failed(
+                Problem.of(Problem.Kind.REFUSED_BY_GAME, "对床头的交互没有生效", null))));
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer,
+                new StubObtain(), new StubApproaches(), usesBeds,
+                () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
+                () -> usesBeds.clicked.isEmpty() ? Optional.of("minecraft:white_bed") : Optional.empty(),
+                (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1), () -> null);
+        TaskResult result = runToCompletion(rest);
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        assertTrue(result.problem().message().contains("自己放的床留在 -86, 66, 50，重生点读不到"),
+                result.problem().message());
+    }
+
+    @Test
+    void aPlacedBedLeftBehindSaysTheSpawnIsUnchangedWhenTheReadingPointsElsewhere() {
+        // 读数指着重生点还在别处（比如家里的床）：收场说"没变"，不冒充改绑。
+        FakeScanner scanner = new FakeScanner();
+        scanner.offer(new BedScanner.BedScan(List.of(), true));
+        StubPlacer placer = new StubPlacer();
+        placer.offer(new BlockPos(-86, 66, 50));
+        StubUsesBeds usesBeds = new StubUsesBeds();
+        usesBeds.offer(new Scripted(ActionStatus.failed(
+                Problem.of(Problem.Kind.REFUSED_BY_GAME, "对床头的交互没有生效", null))));
+        NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer,
+                new StubObtain(), new StubApproaches(), usesBeds,
+                () -> new OverlayMessages.Shown("你现在不能休息，周围有怪物在游荡", 60),
+                () -> usesBeds.clicked.isEmpty() ? Optional.of("minecraft:white_bed") : Optional.empty(),
+                (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> false,
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
+                respawnAt(12, 64, -3, RespawnPoint.Source.BED));
+        TaskResult result = runToCompletion(rest);
+        assertEquals(TaskResult.Status.FAILED, result.status());
+        assertTrue(result.problem().message().contains("自己放的床留在 -86, 66, 50，重生点没变，仍在 (12, 64, -3)"),
+                result.problem().message());
     }
 
     @Test
@@ -564,7 +623,7 @@ class SleepTaskTest {
         NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> true,
-                moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1), () -> null,
                 () -> new Scripted(ActionStatus.done()));
         TickContext context = tick();
         rest.start(context);
@@ -608,7 +667,7 @@ class SleepTaskTest {
         NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), approaches, usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(), moment -> true,
-                moment -> true, new HashSet<>(), new NightRestReports(() -> 1),
+                moment -> true, new HashSet<>(), new NightRestReports(() -> 1), () -> null,
                 () -> new Scripted(ActionStatus.failed(
                         Problem.of(Problem.Kind.STUCK, "发了离开床，但没能确认已经起来", null))));
         TickContext context = tick();
@@ -642,7 +701,7 @@ class SleepTaskTest {
         NightRestTask rest = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner,
                 new StubPlacer(), new StubObtain(), new StubApproaches(), usesBeds, () -> null, Optional::empty,
                 (cell, permissions) -> Optional.empty(), place -> Optional.empty(),
-                moment -> asleep[0], moment -> windowOpen[0], new HashSet<>(), new NightRestReports(() -> 1));
+                moment -> asleep[0], moment -> windowOpen[0], new HashSet<>(), new NightRestReports(() -> 1), NO_RESPAWN_READING, null);
         TickContext context = tick();
         rest.start(context);
         TaskResult result = null;

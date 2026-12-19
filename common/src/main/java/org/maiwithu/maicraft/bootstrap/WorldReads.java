@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
+import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
 
 /**
@@ -43,7 +44,9 @@ record WorldReads(
         /** 实体看得见结论表：感知每刻驱动，战斗与扫描读表内结论，这个世界一份。 */
         EntityVisibilityTable entitySight,
         /** 方块看得见结论表：感知每刻驱动，find 与采掘的扫描读表内结论，第一次问一格当刻现算。 */
-        BlockVisibilityTable blockSight) {
+        BlockVisibilityTable blockSight,
+        /** 真实重生点：本机集成服务端线程上读，睡觉的选床比较与收场交代按它说。 */
+        RespawnPoint respawnPoint) {
 
     WorldReads {
         Objects.requireNonNull(scene, "scene");
@@ -58,5 +61,6 @@ record WorldReads(
         Objects.requireNonNull(campPits, "campPits");
         Objects.requireNonNull(entitySight, "entitySight");
         Objects.requireNonNull(blockSight, "blockSight");
+        Objects.requireNonNull(respawnPoint, "respawnPoint");
     }
 }
