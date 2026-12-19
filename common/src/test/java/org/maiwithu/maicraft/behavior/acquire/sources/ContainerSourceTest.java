@@ -183,9 +183,9 @@ class ContainerSourceTest {
     }
 
     @Test
-    void 深处的记忆箱子_代价把落差折进去_说明里写清() {
+    void 深处的记忆箱子_落差记在风险里_直线距离照实际算() {
         // 实机：地表要木镐，报价先挑了记忆里在地底深处的箱子（走路代价按直线算，把它算得很近），
-        // 走到跟前才发现下不去。落差大的箱子把落差再折一遍进代价，只降排序不划掉，说明里交代原因。
+        // 走到跟前才发现下不去。落差大的箱子把落差记成风险折算只降排序，不冒充直线距离去卡"愿意走多远"。
         WorldMemory memory = memory();
         WorldPosition deep = new WorldPosition(-47, -34, 63, null);
         memory.rememberContainerOpened(deep, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
@@ -195,8 +195,53 @@ class ContainerSourceTest {
         SourceContext wide = SourceContext.scoped(CONTEXT.characterAt(), CONTEXT.permissions(), 200, null);
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request(1), wide));
         double straight = Math.sqrt(47d * 47 + 98d * 98 + 63d * 63);
-        assertEquals(straight + 98, offer.cost().distanceBlocks(), 0.01, "98 格落差再折一遍进代价");
+        assertEquals(straight, offer.cost().distanceBlocks(), 0.01, "直线距离只算到箱子本身");
+        assertEquals(98, offer.cost().riskBlocks(), 0.01, "98 格落差记成风险折算");
         assertTrue(offer.risk().contains("深处"), offer.risk());
+    }
+
+    @Test
+    void 正下方二十五格的箱子_直线二十五格不会被愿意走三十二格挡掉() {
+        // 原先把 25 格落差再折进距离变成 50 格，被 max_distance=32 当成超出愿意走的范围拒掉；
+        // 风险只参与排序，距离限制看实际距离。
+        WorldMemory memory = memory();
+        WorldPosition below = new WorldPosition(0, 39, 0, null);
+        memory.rememberContainerOpened(below, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
+        ContainerSource source = source(memory);
+
+        SourceQuote quote = source.quote(request(1), CONTEXT);
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, quote);
+        assertEquals(25, offer.cost().distanceBlocks(), 0.01);
+        assertEquals(25, offer.cost().riskBlocks(), 0.01, "风险另记，不把距离抬成 50 格");
+    }
+
+    @Test
+    void 正下方二十四格的箱子_落差不到门槛不记风险() {
+        WorldMemory memory = memory();
+        WorldPosition below = new WorldPosition(0, 40, 0, null);
+        memory.rememberContainerOpened(below, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
+        ContainerSource source = source(memory);
+
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request(1), CONTEXT));
+        assertEquals(24, offer.cost().distanceBlocks(), 0.01);
+        assertEquals(0, offer.cost().riskBlocks(), 0.01);
+    }
+
+    @Test
+    void 同一档两只记得有货的箱子_挑够件的而不是排前面的少件箱子() {
+        // 近处箱子记得只有 1 件，稍远那只记得有 5 件；要 5 件时不能只拿第一只的报价。
+        WorldMemory memory = memory();
+        WorldPosition near = new WorldPosition(3, 64, 0, null);
+        WorldPosition far = new WorldPosition(12, 64, 0, null);
+        memory.rememberContainerOpened(near, "minecraft:chest", List.of("minecraft:iron_ingot"), NOW);
+        memory.rememberContainerOpened(far, "minecraft:chest", List.of("minecraft:iron_ingot",
+                "minecraft:iron_ingot", "minecraft:iron_ingot", "minecraft:iron_ingot",
+                "minecraft:iron_ingot"), NOW);
+        ContainerSource source = source(memory);
+
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request(5), CONTEXT));
+        assertEquals(5, offer.obtainableCount());
+        assertEquals(12.0, offer.cost().distanceBlocks(), 0.01, "挑的是能一处凑够 5 件的那只");
     }
 
     @Test

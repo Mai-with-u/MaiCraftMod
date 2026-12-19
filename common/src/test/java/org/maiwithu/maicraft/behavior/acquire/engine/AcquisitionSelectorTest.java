@@ -25,8 +25,34 @@ class AcquisitionSelectorTest {
     @Test
     void 按总代价从低到高排() {
         List<SourceQuote.Offer> plan = AcquisitionSelector.choose(
-                List.of(offer("远的", 64, 200, 4), offer("近的", 2, 8, 2)), 4);
+                List.of(offer("远的", 64, 200, 4), offer("近的", 2, 8, 2)), 66);
         assertEquals(List.of("近的", "远的"), plan.stream().map(SourceQuote.Offer::source).toList());
+    }
+
+    @Test
+    void 一处能凑够时_不为了先拿便宜的一件再补十件贵的() {
+        // 近的一件代价 1+4*10=41，稍远的一处十件代价 2+4*10=42；要十件直接拿第二处 42，
+        // 比先拿一件再补十件（83）便宜。挑来源要找总代价最低的组合，不是见便宜就先拿。
+        SourceQuote.Offer one = offer("近处一件", 1, 1, 4);
+        SourceQuote.Offer ten = offer("稍远十件", 10, 2, 4);
+
+        List<SourceQuote.Offer> plan = AcquisitionSelector.choose(List.of(one, ten), 10);
+
+        assertEquals(List.of("稍远十件"), plan.stream().map(SourceQuote.Offer::source).toList());
+    }
+
+    @Test
+    void 两处合起来才够时_挑总代价最低的那一对() {
+        // A 一件代价 30、B 五件代价 30、C 四件代价 59：要五件，B 单独 30 最省，不拿 A 再补。
+        SourceQuote.Offer one = offer("A", 1, 20, 1);
+        SourceQuote.Offer five = offer("B", 5, 20, 1);
+        SourceQuote.Offer ten = offer("C", 4, 49, 1);
+        assertEquals(List.of("B"), AcquisitionSelector.choose(List.of(one, five, ten), 5).stream()
+                .map(SourceQuote.Offer::source).toList());
+
+        // 要七件：B+C 共 89 最省，不拿 A 再补。
+        assertEquals(List.of("B", "C"), AcquisitionSelector.choose(List.of(one, five, ten), 7).stream()
+                .map(SourceQuote.Offer::source).toList());
     }
 
     @Test

@@ -140,20 +140,23 @@ public final class ContainerSource implements ItemSource {
             }
             considered++;
             TierPick tier = placedByOtherPlayer(candidate) ? others : preferred;
-            if (tier.known == null && candidate.knownContents() != null && holdsWanted(candidate, request)) {
+            if (candidate.knownContents() != null && holdsWanted(candidate, request)
+                    && betterKnown(candidate, tier.known, request, context)) {
                 tier.known = candidate;
             }
             // 点名了药水种类、记得这只箱子里有这种药水瓶却没记下是哪种（认种类以前记的）：
             // 和没开过的一样，走过去打开看了再拿，不当成没有。
             boolean unsureKind = candidate.knownContents() != null && !holdsWanted(candidate, request)
                     && kindNotRecorded(candidate, request);
-            if (tier.maybe == null && (candidate.knownContents() == null || unsureKind)) {
+            if ((candidate.knownContents() == null || unsureKind)
+                    && betterMaybe(candidate, tier.maybe, context)) {
                 tier.maybe = candidate;
                 tier.maybeUnsureKind = unsureKind;
             }
             // 开过、记得里面没有，但就在跟前：记忆可能过时（主播刚往里放了东西），真人会顺手再开一眼。
-            if (tier.stale == null && candidate.knownContents() != null && !holdsWanted(candidate, request)
-                    && !unsureKind && candidate.walkCost() <= RECHECK_NEAR_BLOCKS) {
+            if (candidate.knownContents() != null && !holdsWanted(candidate, request) && !unsureKind
+                    && candidate.walkCost() <= RECHECK_NEAR_BLOCKS
+                    && betterStale(candidate, tier.stale, context)) {
                 tier.stale = candidate;
             }
         }
@@ -164,7 +167,7 @@ public final class ContainerSource implements ItemSource {
         ContainerChooser.Candidate stale = preferred.stale != null ? preferred.stale : others.stale;
         if (stale != null) {
             return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
-                    new AcquisitionCost(stale.walkCost() + RECHECK_NEAR_BLOCKS, 4),
+                    new AcquisitionCost(stale.walkCost(), 4).withRisk(RECHECK_NEAR_BLOCKS),
                     "上回开的时候没有，就在跟前，再开一眼看看有没有新放进去的", positionHint(stale));
         }
         // 附近的容器还没扫完时不冒充没有：交回"再问"，引擎等一会儿重新问价，等太久才如实收场。
@@ -180,18 +183,49 @@ public final class ContainerSource implements ItemSource {
             int count = countWanted(tier.known, request);
             if (count > 0) {
                 return new SourceQuote.Offer(describe(), SeenStockQuotes.withinRequest(count, request),
-                        new AcquisitionCost(reachableCost(tier.known, context), 4),
+                        offerCost(tier.known, context),
                         depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known));
             }
         }
         if (tier.maybe != null) {
             return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
-                    new AcquisitionCost(reachableCost(tier.maybe, context), 4),
+                    offerCost(tier.maybe, context),
                     depthNote(tier.maybe, context, tier.maybeUnsureKind
                             ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
                             : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(tier.maybe));
         }
         return null;
+    }
+
+    // 记得有货的箱子里挑最合适的：优先一处就够这次要的件数，其次记得的件数多，最后才比路线与风险；
+    // 同档第二只不再因为排在后面就被丢掉。
+    private boolean betterKnown(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
+            ItemRequest request, SourceContext context) {
+        if (current == null) return true;
+        int have = countWanted(candidate, request);
+        int now = countWanted(current, request);
+        boolean covers = have >= request.count();
+        boolean nowCovers = now >= request.count();
+        if (covers != nowCovers) return covers;
+        if (have != now) return have > now;
+        return offerCost(candidate, context).total() < offerCost(current, context).total();
+    }
+
+    // 没开过的箱子挑路线与风险总额最低的；一样时取直线更近的，结果稳定。
+    private boolean betterMaybe(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
+            SourceContext context) {
+        if (current == null) return true;
+        double mine = offerCost(candidate, context).total();
+        double now = offerCost(current, context).total();
+        if (mine != now) return mine < now;
+        return candidate.walkCost() < current.walkCost();
+    }
+
+    // 跟前重看的箱子挑总额最低的。
+    private boolean betterStale(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
+            SourceContext context) {
+        if (current == null) return true;
+        return offerCost(candidate, context).total() < offerCost(current, context).total();
     }
 
     // 自然战利品容器与自家、无记录容器都不算别人放的；只有归属明确写着其他玩家放的非战利品容器才排最后。
@@ -382,9 +416,9 @@ public final class ContainerSource implements ItemSource {
         return context.radiusBlocks() == null ? SEARCH_RADIUS_BLOCKS : context.radiusBlocks();
     }
 
-    // 走过去的代价按到得了与否修正：直线距离之外，落差大的把落差再折一遍（见 DEEP_DROP_BLOCKS 的说明）。
-    private static double reachableCost(ContainerChooser.Candidate candidate, SourceContext context) {
-        return candidate.walkCost() + depthPenalty(candidate, context);
+    // 报价的代价：实际直线距离只算到箱子本身，深坑难下的落差另记成风险折算，不冒充距离去卡"愿意走多远"。
+    private static AcquisitionCost offerCost(ContainerChooser.Candidate candidate, SourceContext context) {
+        return new AcquisitionCost(candidate.walkCost(), 4).withRisk(depthPenalty(candidate, context));
     }
 
     // 深度落差：同一个维度里才比（维度没记的按同一个算）；头顶上的和脚下的同样难走。

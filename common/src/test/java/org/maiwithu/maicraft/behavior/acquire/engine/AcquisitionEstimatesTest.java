@@ -239,6 +239,18 @@ class AcquisitionEstimatesTest {
     }
 
     @Test
+    void 风险折算不冒充距离_直线在愿意走的范围内照常估得出() {
+        // 正下方 25 格的箱子：直线 25 格、深坑风险另记 25 格；max_distance=32 比的是直线，不能因为风险拒掉。
+        chest.offer(SWORD, (request, context) -> new SourceQuote.Offer("记得的箱子", 1,
+                new AcquisitionCost(25, 4).withRisk(25), null), List.of());
+
+        GoalEstimate estimate = engine().estimate(List.of(want(SWORD, 1)), PERMISSIONS, maxDistance(32));
+
+        assertEquals(Effort.NEARBY, estimate.effort());
+        assertEquals(25.0, estimate.farthestBlocks(), "最远只报直线距离，不把风险折进去");
+    }
+
+    @Test
     void 还没实现的来源_不算问过_不说它不支持() {
         craft.offer(SWORD, (request, context) -> new SourceQuote.Unsupported("自己做", "需要的模组没装"), List.of());
 
