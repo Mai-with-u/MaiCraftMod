@@ -59,6 +59,7 @@ import org.maiwithu.maicraft.behavior.acquire.cook.ReadsWorkTools;
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkTools;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
 import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
+import org.maiwithu.maicraft.behavior.acquire.mining.WorkToolStock;
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
 
 /**
@@ -99,6 +100,7 @@ public final class MiningSource implements ItemSource {
     private final ItemNeeds needs;
     /** 成批干活前该先备哪把效率工具；没接上时照旧只在挖不了时备工具。 */
     private ReadsWorkTools workTools = ReadsWorkTools.NONE;
+    private WorkToolStock workToolStock;
     /** 拿东西的引擎此刻在推进的那一串请求：正在为做这把工具挖料时，不再要求先有这把工具。 */
     private Supplier<List<ItemRequest>> chain = List::of;
     /** 刚试过做不成的格：记一阵，先挑别处。 */
@@ -129,6 +131,7 @@ public final class MiningSource implements ItemSource {
             ReadsItemTags tags, ItemNeeds needs, PlacesBlockBeside placer, LongSupplier clock) {
         this.failedSpots = new FailedSpots(clock);
         this.failedRoutes = new FailedRoutes(clock);
+        this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;
@@ -671,28 +674,10 @@ public final class MiningSource implements ItemSource {
         };
     }
 
-    // 备一把建议用的石制工具前过料账：石料在身上够一把的头料、附近看得见能挖、或者现成的这把有来路（箱子、网络里放着），
-    // 才备它；不然改备同类木制的（身上已有就直接用，木料不够就徒手干）。料按身上的件数算，正在攒的那种也算
-    // （为砍原木做斧头，原木能做木板）；不为一把只是建议用的工具去挖楼梯找石头。
+    // 备一把建议用的工具前过料账：石制备不了就改备同类木制的（判断在 WorkToolStock 一处）。
     private Optional<String> affordableWorkTool(String tool, SourceContext context) {
-        if (!WorkTools.stoneTier(tool)) return Optional.of(tool);
-        ToolMaking.Stock stock = new ToolMaking.Stock(count(WantedItem.ofTag("minecraft:planks")),
-                count(WantedItem.ofTag("minecraft:logs")), carried("minecraft:stick"), count(STONE_TOOL_MATERIALS),
-                carried("minecraft:crafting_table") > 0, 0, 0);
-        // 石锹与石斧用料不同。石料不足而改备木制时，按木制工具自己的做法算。
-        boolean stoneAtHand = stock.stone() >= workTools.headCount(tool)
-                || !minables.minable(STONE_TOOL_MATERIALS, DropsFrom.NONE, context.characterAt(),
-                        searchRadius(context)).isEmpty()
-                || needs.cheapestCost(new ItemRequest(WantedItem.ofItem(tool), 1, "看现成的这把有没有来路"),
-                        context.permissions(), false).isPresent();
-        if (stoneAtHand) return Optional.of(tool);
-        String wooden = WorkTools.woodenOf(tool);
-        return WorkTools.affordable(tool, false, carried(wooden) > 0,
-                ToolMaking.shortOf(ToolMaking.Head.PLANKS, workTools.headCount(wooden), stock).isEmpty());
+        return workToolStock.affordable(tool, context.characterAt(), context.permissions(), searchRadius(context));
     }
-
-    /** 做石制工具的料：圆石、深板岩圆石、黑石这类（原版的石质工具材料标签）。 */
-    private static final WantedItem STONE_TOOL_MATERIALS = WantedItem.ofTag("minecraft:stone_tool_materials");
 
     private int count(WantedItem wanted) {
         return CarriedItems.matching(backpack, offhand, wanted, tags);
