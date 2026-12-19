@@ -103,4 +103,18 @@ class ToolMakingTest {
                 ToolMaking.decide(STONE, 150, 1, List.of(new ToolMaking.Option("minecraft:wooden_pickaxe",
                         ToolMaking.Head.PLANKS, 3, 2, true, 59)), planks(9, 0)));
     }
+
+    @Test
+    void 手上那件还剩多少耐久就先扣多少_不够的差数按一把能挖的格数取整() {
+        // 还剩 20 点、挖 40 格：差 20 格，45 点耐久的一把就够。
+        assertEquals(1, ToolMaking.toolsNeeded(40, 20, 45));
+        // 差 75 格要两把；差 90 格正好两把。
+        assertEquals(2, ToolMaking.toolsNeeded(95, 20, 45));
+        assertEquals(2, ToolMaking.toolsNeeded(110, 20, 45));
+        // 耐久以内的数量不现做。
+        assertEquals(0, ToolMaking.toolsNeeded(10, 20, 45));
+        // 不知道一把能挖多少格（0）时按一把够用算；手上的够挖也为零把。
+        assertEquals(1, ToolMaking.toolsNeeded(40, 0, 0));
+        assertEquals(0, ToolMaking.toolsNeeded(40, 40, 0));
+    }
 }

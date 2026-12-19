@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import org.maiwithu.maicraft.game.player.BackpackView;
@@ -43,6 +44,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.ClientStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DugPits;
 import org.maiwithu.maicraft.behavior.acquire.mining.PitBackfill;
 import org.maiwithu.maicraft.behavior.acquire.mining.SurfaceMiningPolicy;
+import org.maiwithu.maicraft.behavior.acquire.mining.DiggingDurability;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DropOdds;
@@ -100,6 +102,7 @@ public final class MiningSource implements ItemSource {
     private final ItemNeeds needs;
     /** 成批干活前该先备哪把效率工具；没接上时照旧只在挖不了时备工具。 */
     private ReadsWorkTools workTools = ReadsWorkTools.NONE;
+    /** 备建议用的工具前过的料账；料读的就是这台来源的背包与问价。 */
     private WorkToolStock workToolStock;
     /** 拿东西的引擎此刻在推进的那一串请求：正在为做这把工具挖料时，不再要求先有这把工具。 */
     private Supplier<List<ItemRequest>> chain = List::of;
@@ -147,6 +150,7 @@ public final class MiningSource implements ItemSource {
     /** 接上效率工具的读取接口与引擎正在推进的请求串：成批砍树、挖石头前先备一把石制工具。 */
     public void prepareWorkTools(ReadsWorkTools workTools, Supplier<List<ItemRequest>> chain) {
         this.workTools = Objects.requireNonNull(workTools, "workTools");
+        this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
         this.chain = Objects.requireNonNull(chain, "chain");
     }
 
@@ -209,7 +213,8 @@ public final class MiningSource implements ItemSource {
         int digs = Math.min(request.count(), certain.size());
         return new SourceQuote.Offer(describe(), certain.size(),
                 new AcquisitionCost(distanceToNearest(certain, context), digs),
-                riskNote(certain.getFirst().blockType()));
+                riskNote(certain.getFirst().blockType()))
+                .digging(new SourceQuote.Digging(digs, certain.getFirst().blockType()));
     }
 
     // 筛完没有可挖候选时，按被营地地面、建筑档案、近期失败或跨维度生成挡住的先后给出准确原因。
@@ -369,7 +374,8 @@ public final class MiningSource implements ItemSource {
                         + request.count() + " 件按期望挖约 " + expected + " 块，最多挖 " + limit + " 块";
         String placing = placeBack.map(back -> "；挖出来的" + back.what().blockType() + "会放在脚边接着挖").orElse("");
         return new SourceQuote.Offer(describe(), obtainable, new AcquisitionCost(distance, expected),
-                how + placing + missingToolNote(blockType));
+                how + placing + missingToolNote(blockType))
+                .digging(new SourceQuote.Digging(expected, blockType));
     }
 
     // 碰运气挖：从看得见的概率方块（或身上能放下再挖的砾石）挖起，挖一块没出不收场，挖到期望的三倍还不够才如实说。
@@ -500,7 +506,8 @@ public final class MiningSource implements ItemSource {
         return new SourceQuote.Offer(describe(), request.count(),
                 new AcquisitionCost(STAIRS_STEPS_GUESS, STAIRS_STEPS_GUESS + request.count()),
                 "附近看不见石头，从脚下往下挖楼梯去找，挖出来的土一并捡起，挖够了停在楼梯底；"
-                        + riskNote(BURIED_STONE));
+                        + riskNote(BURIED_STONE))
+                .digging(new SourceQuote.Digging(request.count(), BURIED_STONE));
     }
 
     /** 长程挖矿要找的矿：哪种矿石、生成范围、在哪一层横着挖。 */
@@ -744,6 +751,14 @@ public final class MiningSource implements ItemSource {
     /** 从排在最前的一格起连出一批：原木沿竖向连，其余优先连同层或更高处的相邻格，不够再往下一层挖。 */
     static List<MinableSpot> batchOf(List<MinableSpot> spots, int count) {
         return SurfaceMiningPolicy.batchOf(spots, count);
+    }
+
+    /** 估算用：这一段要挖的方块，用身上哪件够格的工具挖、撑不撑得住、挖完还剩多少耐久。 */
+    @Override public Optional<ToolWear> estimatedDigging(ItemRequest request, SourceQuote.Offer offer,
+            SourceContext context) {
+        if (offer.digging() == null) return Optional.empty();
+        return DiggingDurability.of(backpack, offhand, tools, offer.digging().blockType(),
+                offer.digging().blocks(), context.projection());
     }
 
     /** 这次挖多大范围：任务给了半径就在这个范围里找（给了就不越界），没给用来源自己的默认。 */

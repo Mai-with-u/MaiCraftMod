@@ -18,7 +18,9 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
@@ -140,16 +142,16 @@ final class AcquisitionEstimates {
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
             boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending,
             Map<String, Long> stockChanges, List<EstimationState.Station> stations,
-            GoalEstimate.Forecast forecast) {
+            Map<String, Integer> toolUsesLeft, GoalEstimate.Forecast forecast) {
 
         static Part blocked(String what, String why) {
             return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of(), null);
+                    Map.of(), List.of(), Map.of(), null);
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
             return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of(), null);
+                    Map.of(), List.of(), Map.of(), null);
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -164,7 +166,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity, ending, stockChanges, stations, forecast);
+                    stillLooking, uncertainQuantity, ending, stockChanges, stations, toolUsesLeft, forecast);
         }
     }
 
@@ -460,6 +462,21 @@ final class AcquisitionEstimates {
             }
             String line = line(offer);
             StringBuilder how = new StringBuilder(line);
+            // 挖方块的这一段先算工具耐久：身上的这件（按推演账里扣过的算）撑不住这一趟就再加现做一把的时间，
+            // 挖完还剩多少耐久记进推演账，后面的步骤按扣过的算。
+            Map<String, Integer> toolUsesLeft = new LinkedHashMap<>();
+            if (offer.digging() != null) {
+                Optional<ToolWear> wear = planned.source().estimatedDigging(portion, offer, context);
+                if (wear.isPresent()) {
+                    ToolWear tool = wear.get();
+                    if (tool.toMake() > 0) {
+                        seconds += (double) tool.toMake() * ToolMaking.MAKE_TICKS / 20;
+                        how.append("；").append(tool.toolSpecifier()).append(" 的耐久不够挖这一趟，会再做 ")
+                                .append(tool.toMake()).append(" 把");
+                    }
+                    toolUsesLeft.put(tool.toolSpecifier(), tool.usesLeftAfter());
+                }
+            }
             if (!missing.isEmpty()) {
                 how.append("；缺 ").append(String.join("、", missing.stream().map(AcquisitionEstimates::describe).toList()));
             }
@@ -487,7 +504,7 @@ final class AcquisitionEstimates {
             for (Part part : parts) stations.addAll(part.stations());
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
                     parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, effort, seconds), changes,
-                    stations, null);
+                    stations, toolUsesLeft, null);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -501,6 +518,7 @@ final class AcquisitionEstimates {
             List<String> hows = new ArrayList<>();
             Map<String, Long> changes = new LinkedHashMap<>();
             List<EstimationState.Station> stations = new ArrayList<>();
+            Map<String, Integer> toolUsesLeft = new LinkedHashMap<>();
             for (Part leg : legs) {
                 effort = effort.heavier(leg.effort());
                 seconds += leg.seconds();
@@ -509,6 +527,7 @@ final class AcquisitionEstimates {
                 hows.add(leg.how());
                 leg.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
                 stations.addAll(leg.stations());
+                toolUsesLeft.putAll(leg.toolUsesLeft());
             }
             String how = String.join("；另外 ", hows);
             if (coverage.unknown() > 0) {
@@ -519,7 +538,7 @@ final class AcquisitionEstimates {
             }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
                     coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
-                    joinEnding(effort, legs), changes, stations, null);
+                    joinEnding(effort, legs), changes, stations, toolUsesLeft, null);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，
@@ -591,7 +610,7 @@ final class AcquisitionEstimates {
         }
         return new Part(combined.effort(), combined.what(), combined.line(), how.toString(), combined.seconds(),
                 combined.farthest(), combined.stillLooking(), combined.uncertainQuantity(), combined.ending(),
-                combined.stockChanges(), combined.stations(),
+                combined.stockChanges(), combined.stations(), combined.toolUsesLeft(),
                 new GoalEstimate.Forecast(hitTicks, upperTicks));
     }
 

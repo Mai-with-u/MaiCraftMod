@@ -28,6 +28,18 @@ public final class ToolMaking {
 
     private ToolMaking() {}
 
+    /**
+     * 这趟要挖 blocks 格、手上这件还能挖 remainingUses 格、新做一把能挖 maxUses 格时要现做几把：
+     * 耐久以内的数量不做，不够的差数按一把能挖的格数向上取整。maxUses 不知道（0）时按一把够用算，
+     * 手上的还够也为零把。估算推演与动手备工具用的是同一个算法。
+     */
+    public static long toolsNeeded(int blocks, int remainingUses, int maxUses) {
+        int left = blocks - Math.max(0, remainingUses);
+        if (left <= 0) return 0;
+        if (maxUses <= 0) return 1;
+        return ((long) left + maxUses - 1) / maxUses;
+    }
+
     /** 头料是什么：木板还是石质工具材料（圆石、深板岩圆石、黑石）。 */
     public enum Head { PLANKS, STONE }
 
@@ -95,8 +107,8 @@ public final class ToolMaking {
             int saved = handTicks - DigToolChoice.ticksPerBlock(block, option.speed(), option.drops()
                     || !block.needsCorrectTool());
             int blocks = Math.max(1, expectedBlocks);
-            long tools = option.maxUses() > 0 ? (blocks + (long) option.maxUses() - 1) / option.maxUses() : 1;
             // 做一把工具能挖几格按耐久算：这一趟要换几把，就多做几次、多做几次的耗时也从省下的时间里扣。
+            long tools = toolsNeeded(blocks, 0, option.maxUses());
             long total = (long) saved * blocks - (tools - 1) * MAKE_TICKS;
             best = Math.max(best, total);
             if (total <= MAKE_TICKS) continue;

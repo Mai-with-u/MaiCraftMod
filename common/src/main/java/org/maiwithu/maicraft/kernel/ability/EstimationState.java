@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BiPredicate;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -54,7 +55,7 @@ public final class EstimationState {
         }
     }
 
-    private static final EstimationState EMPTY = new EstimationState(Map.of(), null, 0, 0, List.of());
+    private static final EstimationState EMPTY = new EstimationState(Map.of(), null, 0, 0, List.of(), Map.of());
 
     /** 物品写法（具体物品 ID，或标签写法）到净变化件数的对应；只记非零的。 */
     private final Map<String, Long> itemChanges;
@@ -66,14 +67,17 @@ public final class EstimationState {
     private final long elapsedTicks;
     /** 推演里留在世界的设施；同一方块类型只留最新的位置。 */
     private final List<Station> stations;
+    /** 推演里做完各步后身上各件工具（按物品写法）还剩多少耐久；没记的不在其中，调用方按真身算。 */
+    private final Map<String, Integer> toolUsesLeft;
 
     private EstimationState(Map<String, Long> itemChanges, WorldPosition position, double positionSpreadBlocks,
-            long elapsedTicks, List<Station> stations) {
+            long elapsedTicks, List<Station> stations, Map<String, Integer> toolUsesLeft) {
         this.itemChanges = Map.copyOf(itemChanges);
         this.position = position;
         this.positionSpreadBlocks = positionSpreadBlocks;
         this.elapsedTicks = elapsedTicks;
         this.stations = List.copyOf(stations);
+        this.toolUsesLeft = Map.copyOf(toolUsesLeft);
     }
 
     public static EstimationState empty() {
@@ -86,7 +90,7 @@ public final class EstimationState {
         Map<String, Long> next = new LinkedHashMap<>(itemChanges);
         // 多个步骤的总件数可能比一张要货单多，合并时不能翻成负数。
         next.merge(itemSpecifier, (long) count, Long::sum);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
     }
 
     /**
@@ -117,7 +121,7 @@ public final class EstimationState {
             if (merged == 0) next.remove(itemSpecifier); else next.put(itemSpecifier, merged);
         }
         next.values().removeIf(value -> value == 0);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
     }
 
     /** 取货单里相邻两样与两步之间按同一规则结算。未知库存不能当材料，已摆的设施留给后面复用。 */
@@ -128,12 +132,33 @@ public final class EstimationState {
             after = after.change(entry.getKey(), entry.getValue(), sameKind);
         }
         for (Station station : estimate.stations()) after = after.withStation(station);
+        // 这一步挖方块磨掉的耐久也记进推演账：后面步骤再用这件工具时按扣过的算。
+        for (var entry : estimate.toolUsesLeft().entrySet()) {
+            after = after.withToolUsesLeft(entry.getKey(), entry.getValue());
+        }
         return after;
     }
 
     /** 前面估算会多出的东西各是多少件；没有时为空。 */
     public Map<String, Long> itemChanges() {
         return itemChanges;
+    }
+
+    /**
+     * 推演里做完前面步骤后这件工具（按物品写法）还剩多少耐久；推演账没记过（前面步骤没用过它）时为空，
+     * 调用方按此刻真身算，不把没推演过的工具当成已经磨光。
+     */
+    public OptionalInt toolUsesLeft(String toolSpecifier) {
+        Integer left = toolUsesLeft.get(toolSpecifier);
+        return left == null ? OptionalInt.empty() : OptionalInt.of(left);
+    }
+
+    /** 记下一笔：这一步做完，这件工具还剩这么多耐久；同一件工具按最新的一步算。 */
+    public EstimationState withToolUsesLeft(String toolSpecifier, int usesLeft) {
+        if (toolUsesLeft.get(toolSpecifier) != null && toolUsesLeft.get(toolSpecifier) == usesLeft) return this;
+        Map<String, Integer> next = new LinkedHashMap<>(toolUsesLeft);
+        next.put(toolSpecifier, usesLeft);
+        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations, next);
     }
 
     public long extra(String itemSpecifier) {
@@ -160,6 +185,11 @@ public final class EstimationState {
         return stations;
     }
 
+    /** 推演里做完各步后身上各件工具还剩多少耐久；给后面步骤备工具的判断读，不对外写出。 */
+    public Map<String, Integer> toolUsesLeft() {
+        return toolUsesLeft;
+    }
+
     /** 推演里这种方块类型的设施在哪；没有时为空。 */
     public Optional<Station> station(String blockType) {
         return stations.stream().filter(station -> station.blockType().equals(blockType)).findFirst();
@@ -171,7 +201,7 @@ public final class EstimationState {
         List<Station> next = new ArrayList<>(stations);
         next.removeIf(existing -> existing.blockType().equals(station.blockType()));
         next.add(station);
-        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, next);
+        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, next, toolUsesLeft);
     }
 
     /**
@@ -185,7 +215,7 @@ public final class EstimationState {
                 : (nextPosition == null ? 0 : positionSpreadBlocks);
         long nextElapsed = Math.addExact(elapsedTicks, ending.ticks());
         if (nextPosition == position && nextSpread == positionSpreadBlocks && nextElapsed == elapsedTicks) return this;
-        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed, stations);
+        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed, stations, toolUsesLeft);
     }
 
     @Override public boolean equals(Object other) {
@@ -195,10 +225,11 @@ public final class EstimationState {
                 && Double.compare(positionSpreadBlocks, state.positionSpreadBlocks) == 0
                 && itemChanges.equals(state.itemChanges)
                 && Objects.equals(position, state.position)
-                && stations.equals(state.stations);
+                && stations.equals(state.stations)
+                && toolUsesLeft.equals(state.toolUsesLeft);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations);
+        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
     }
 }

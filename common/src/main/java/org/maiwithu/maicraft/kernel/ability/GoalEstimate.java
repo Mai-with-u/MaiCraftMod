@@ -27,11 +27,13 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * @param ending         按估算做完以后会在哪、花多少刻。只给多步估算往后推演用，不对外写出
  * @param stockChanges   按估算做成这一步会多出（正数）或用掉（负数）哪些物品，只给后面步骤推演用，不对外写出
  * @param stations       按估算做成这一步会留在世界的设施（放下就不收回的熔炉等），只给后面步骤推演用
+ * @param toolUsesLeft   按估算做成这一步后身上各件工具（按物品写法）还剩多少耐久，只给推演账往下记账用，不对外写出
  * @param forecast       选中这条路的预测区间（只活在估算内部，不对外写出）；没算过扑空恢复时为 null
  */
 public record GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
         List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
-        Map<String, Long> stockChanges, List<EstimationState.Station> stations, Forecast forecast) {
+        Map<String, Long> stockChanges, List<EstimationState.Station> stations,
+        Map<String, Integer> toolUsesLeft, Forecast forecast) {
 
     /**
      * 选中这条路的花费区间：下界是先试命中那条路要多少刻，上界是加上扑空后最坏的已知恢复花费要多少刻。
@@ -93,21 +95,21 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
             List<GoalEstimate> items, boolean stillLooking) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
                 items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity), Ending.NONE, Map.of(),
-                List.of(), null);
+                List.of(), Map.of(), null);
     }
 
     /** 没有终点推演的估算：内容与旧写法一致，后面步骤仍从真实现场起算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, Ending.NONE,
-                Map.of(), List.of(), null);
+                Map.of(), List.of(), Map.of(), null);
     }
 
     /** 带终点推演、但没写物品净变化的估算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending, Map.of(),
-                List.of(), null);
+                List.of(), Map.of(), null);
     }
 
     /** 带终点与物品净变化、但没写留在世界设施的估算。 */
@@ -115,7 +117,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
             Map<String, Long> stockChanges) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending,
-                stockChanges, List.of(), null);
+                stockChanges, List.of(), Map.of(), null);
     }
 
     /**
@@ -179,6 +181,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         }
         stockChanges = stockChanges == null ? Map.of() : Map.copyOf(stockChanges);
         stations = stations == null ? List.of() : List.copyOf(stations);
+        toolUsesLeft = toolUsesLeft == null ? Map.of() : Map.copyOf(toolUsesLeft);
         // 秒数只在算得出来的两档给；不用离开时不说走多远。要出门找、弄不到、估不了不编数字。
         if (!effort.timed()) roughSeconds = null;
         if (effort == Effort.READY || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) farthestBlocks = null;
@@ -187,7 +190,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
     /** 同一份估算，补上推演终点和耗时，只给多步估算往后推。 */
     public GoalEstimate withEnding(Ending ending) {
         return new GoalEstimate(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                uncertainQuantity, ending, stockChanges, stations, forecast);
+                uncertainQuantity, ending, stockChanges, stations, toolUsesLeft, forecast);
     }
 
     /** 估不了：说清为什么（这项能力还不估、原料链转回了自己）。 */
@@ -234,6 +237,6 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         }
         return new GoalEstimate(effort, what, "一次要 " + parts.size() + " 样，逐样看 items",
                 farthest > 0 ? farthest : null, seconds, parts, looking,
-                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending, changes, placed, null);
+                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending, changes, placed, Map.of(), null);
     }
 }

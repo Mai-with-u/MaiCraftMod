@@ -27,9 +27,10 @@ public sealed interface SourceQuote {
      *                        知道东西在哪一格的（看得见、记得、网络里查得到、就在脚下）为假。估算按它分档
      * @param at              拿到东西时角色会在哪一格（箱子、站点、资源点）；来源不报精确位置时为 null，
      *                        估算只保留"从出发点到目标最远这么远"的范围，不把它当成回到原地
+     * @param digging         照这份报价动手要挖的方块与格数；不挖方块的报价为 null
      */
     record Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
-            String hint, boolean searching, WorldPosition at) implements SourceQuote {
+            String hint, boolean searching, WorldPosition at, Digging digging) implements SourceQuote {
 
         public Offer {
             if (obtainableCount != UNKNOWN_COUNT && obtainableCount <= 0) {
@@ -40,12 +41,12 @@ public sealed interface SourceQuote {
         /** 不带估算终点的报价：来源只报代价，多步估算按最远走了多少保留位置范围。 */
         public Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
                 String hint, boolean searching) {
-            this(source, obtainableCount, cost, risk, hint, searching, null);
+            this(source, obtainableCount, cost, risk, hint, searching, null, null);
         }
 
         /** 知道东西在哪的报价：绝大多数来源都是这样。 */
         public Offer(String source, int obtainableCount, AcquisitionCost cost, String risk, String hint) {
-            this(source, obtainableCount, cost, risk, hint, false, null);
+            this(source, obtainableCount, cost, risk, hint, false, null, null);
         }
 
         /** 数量明确、没有线索的报价。 */
@@ -55,12 +56,17 @@ public sealed interface SourceQuote {
 
         /** 同一份报价，改说成"要出去找、碰上才有"：出去找猎物、长程挖矿这类走着看的来源用。 */
         public Offer outToSearch() {
-            return new Offer(source, obtainableCount, cost, risk, hint, true, at);
+            return new Offer(source, obtainableCount, cost, risk, hint, true, at, digging);
         }
 
         /** 同一份报价，补上拿到东西时角色会在哪一格；只给多步估算推演用。 */
         public Offer at(WorldPosition at) {
-            return new Offer(source, obtainableCount, cost, risk, hint, searching, at);
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging);
+        }
+
+        /** 同一份报价，补上动手要挖的方块与格数；只给估算算工具耐久用。 */
+        public Offer digging(Digging digging) {
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging);
         }
 
         /** 数量未知的报价：只记得有个箱子、没开过的时候给。 */
@@ -69,6 +75,16 @@ public sealed interface SourceQuote {
         public boolean countUnknown() {
             return obtainableCount == UNKNOWN_COUNT;
         }
+    }
+
+    /**
+     * 一段动手要挖的方块与格数：采掘按要挖几格（一挖就掉的每格一件）、碰运气挖按期望要挖几块、
+     * 挖楼梯按要几件。估算用它问"这一段会用工具磨掉多少耐久"；不放进报价文字，动手以现场为准。
+     *
+     * @param blocks    要挖的格数
+     * @param blockType 要挖的方块（用哪种工具按它算）
+     */
+    record Digging(int blocks, String blockType) {
     }
 
     /** 给不了：这次问询下这个来源没有货，reason 写清游戏里的事实。 */
