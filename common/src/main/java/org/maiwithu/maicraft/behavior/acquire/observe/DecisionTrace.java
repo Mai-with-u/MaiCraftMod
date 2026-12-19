@@ -31,7 +31,7 @@ public final class DecisionTrace {
     private String source = "";
     private String via = "";
     private String selectionReason = "";
-    private List<String> attempts = List.of();
+    private final List<String> attempts = new ArrayList<>();
     private double estimatedTicks;
     private boolean emitted;
 
@@ -60,10 +60,9 @@ public final class DecisionTrace {
         this.source = source;
         this.via = via;
         this.selectionReason = "按总代价选中：" + source + "（" + Math.round(offer.cost().total()) + "）";
-        this.estimatedTicks = Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
-        List<String> next = new ArrayList<>(attempts);
-        next.add(source + "｜" + (offer.hint() == null ? "" : offer.hint()));
-        this.attempts = List.copyOf(next);
+        // 走空后再换路，实际时长从第一次出发算，预估也累计所有尝试。记录交出时由记录本身复制清单。
+        estimatedTicks += Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
+        attempts.add(source + "｜" + (offer.hint() == null ? "" : offer.hint()));
     }
 
     /** 每刻推进后看一眼：记下开始刻；收场时写出实际净新增、结果与划掉过的来源。 */

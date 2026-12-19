@@ -7,7 +7,7 @@ import java.util.List;
  * 一条拿东西决策的旁路记录：只记这次真实选中的路线与现场报出的候选、起止刻和实际进包结果，
  * 不记没选的路线实测、聊天、凭证或整份背包。时间以游戏刻记，开始与结束不齐全时按未结算的未知算。
  *
- * @param id              这次决策的编号（同一角色日志内递增）
+ * @param id              这次决策的唯一编号
  * @param startedTick     第一次推进的游戏刻；未知为 -1
  * @param endedTick       收场时的游戏刻；没结算为 -1
  * @param startedAt       第一次推进时角色所在位置（x,y,z@维度）；未知为空串
@@ -19,7 +19,7 @@ import java.util.List;
  * @param source          最终选中的来源说明；没选出来为空串
  * @param via             选中的途径名；没选出来为空串
  * @param selectionReason 为什么选这份报价
- * @param estimatedTicks  选中报价按走路速度折出的预计游戏刻；没选出来为 0
+ * @param estimatedTicks  各次尝试的报价按走路速度折出的累计预计游戏刻；没选出来为 0
  * @param attempts        实际动手尝试过的来源线索，按先后
  * @param gained          这次实际进包几件（已确认的净新增）
  * @param outcome         done、partial、failed 或 unknown（没结算完）

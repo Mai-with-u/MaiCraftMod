@@ -49,6 +49,13 @@ public final class DecisionReplay {
         Map<String, List<DecisionRecord>> grouped = new LinkedHashMap<>();
         for (DecisionRecord record : records) {
             String source = record.source().isBlank() ? "未选出来源" : record.source();
+            // 一趟里先试箱子、再改做合成，其总耗时不能归给最后的合成。旧记录没有经过仍按来源归组。
+            if (record.attempts().size() > 1) {
+                source = String.join(" → ", record.attempts().stream().map(attempt -> {
+                    int split = attempt.indexOf('｜');
+                    return split < 0 ? attempt : attempt.substring(0, split);
+                }).toList());
+            }
             grouped.computeIfAbsent(source + " / " + band(record.requested()), key -> new ArrayList<>()).add(record);
         }
         Map<String, Summary> summaries = new LinkedHashMap<>();
@@ -81,7 +88,10 @@ public final class DecisionReplay {
                         failed++;
                         if (record.gained() == 0) whiteRuns++;
                     }
-                    default -> unknown++;
+                    default -> {
+                        unknown++;
+                        continue;
+                    }
                 }
                 if (record.hasDuration()) {
                     durations.add((double) record.durationTicks());
@@ -115,9 +125,14 @@ public final class DecisionReplay {
 
     private static double slowestTenPercentMean(List<Double> sorted) {
         if (sorted.isEmpty()) return 0;
-        int take = Math.max(1, (int) Math.ceil(sorted.size() * 0.1));
+        // 每条样本拆成十份，只拿最慢的十分之一。十一条记录要取最慢一条和次慢一条的十分之一。
+        int shares = sorted.size();
         double sum = 0;
-        for (int i = sorted.size() - take; i < sorted.size(); i++) sum += sorted.get(i);
-        return sum / take;
+        for (int i = sorted.size() - 1; shares > 0; i--) {
+            int take = Math.min(10, shares);
+            sum += sorted.get(i) * take;
+            shares -= take;
+        }
+        return sum / sorted.size();
     }
 }

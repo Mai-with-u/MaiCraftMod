@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -108,5 +109,30 @@ class DecisionObservationTest {
             String outcome, double estimated) {
         return new DecisionRecord(id, start, end, "minecraft:oak_log", requested, List.of(), "箱子", "container",
                 estimated, gained, outcome, "failed".equals(outcome) ? "not_found" : "", List.of());
+    }
+
+    @Test
+    void 先开箱后合成_全程耗时不归给最后一处() throws Exception {
+        var log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        var trace = log.begin(new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "备料"), 0);
+        trace.chosen("箱子", "container", new SourceQuote.Offer("箱子", 1, new AcquisitionCost(43, 0), null));
+        trace.observe(5, ActionStatus.running(), 0, List.of(), WorldPosition.here(0, 64, 0));
+        trace.chosen("合成", "craft", new SourceQuote.Offer("合成", 1, new AcquisitionCost(86, 0), null));
+        trace.observe(605, ActionStatus.done(), 1, List.of("箱子里没有"), WorldPosition.here(0, 64, 0));
+        var records = DecisionReplay.read(temp);
+        assertEquals(600, records.getFirst().estimatedTicks());
+        var summary = DecisionReplay.summarize(records);
+        assertEquals(0, summary.get("箱子 → 合成 / 1件").medianAbsEstimateErrorTicks());
+    }
+
+    @Test
+    void 十一条完整样本只取最慢一条和次慢的一成_中断不参与时长() {
+        var records = new ArrayList<DecisionRecord>();
+        for (int i = 0; i < 10; i++) records.add(record("短" + i, 1, 0, 100, 1, "done", 100));
+        records.add(record("长", 1, 0, 1200, 1, "done", 1200));
+        records.add(record("断线", 1, 0, 9999, 0, "unknown", 0));
+        var summary = DecisionReplay.summarize(records).get("箱子 / 1件");
+        assertEquals(11, summary.finished());
+        assertEquals(1100, summary.slowestTenPercentMeanTicks(), 1e-9);
     }
 }
