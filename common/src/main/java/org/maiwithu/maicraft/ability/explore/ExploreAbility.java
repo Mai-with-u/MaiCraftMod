@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 import org.maiwithu.maicraft.behavior.explore.ClientExplorationWorld;
 import org.maiwithu.maicraft.behavior.explore.ExploreObjective;
@@ -69,8 +69,8 @@ public final class ExploreAbility implements AbilityModule {
     /** 看得见结论表：钻洞看矿读方块表、探索留意实体读实体表，与感知同一条事实。 */
     private final EntityVisibilityTable entitySight;
     private final BlockVisibilityTable blockSight;
-    /** 预留缺口：钻洞看见能补缺口的矿时给一次简短建议。 */
-    private final Predicate<String> shortOf;
+    /** 预留缺口：钻洞看见能补缺口的矿时问它还差几件，给一次带件数的简短建议。 */
+    private final ToIntFunction<String> shortBy;
     /** 钻洞走过的地方：几次钻洞之间留着，再钻一次不重走；换维度自己清空。 */
     private final WalkedArea walked = new WalkedArea();
 
@@ -78,15 +78,15 @@ public final class ExploreAbility implements AbilityModule {
     public static ExploreAbility live(Supplier<PlayerContext> context, BlockScanService scans,
             WalkTo walks, WorldMemory memory, TaskEventSink events,
             Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
-            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, Predicate<String> shortOf) {
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy) {
         return new ExploreAbility(new LiveExploreTypes(context), walks, context, scans, memory, events, caveOpenings,
-                lookAround, entitySight, blockSight, shortOf);
+                lookAround, entitySight, blockSight, shortBy);
     }
 
     ExploreAbility(ReadsExploreTypes worldTypes, WalkTo walks, Supplier<PlayerContext> context,
             BlockScanService scans, WorldMemory memory, TaskEventSink events,
             Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
-            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, Predicate<String> shortOf) {
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy) {
         this.worldTypes = Objects.requireNonNull(worldTypes, "worldTypes");
         this.walks = Objects.requireNonNull(walks, "walks");
         this.context = Objects.requireNonNull(context, "context");
@@ -97,7 +97,7 @@ public final class ExploreAbility implements AbilityModule {
         this.lookAround = Objects.requireNonNull(lookAround, "lookAround");
         this.entitySight = Objects.requireNonNull(entitySight, "entitySight");
         this.blockSight = Objects.requireNonNull(blockSight, "blockSight");
-        this.shortOf = Objects.requireNonNull(shortOf, "shortOf");
+        this.shortBy = Objects.requireNonNull(shortBy, "shortBy");
     }
 
     /** 钻洞默认走多远（离洞口的直线距离，格）。 */
@@ -313,7 +313,7 @@ public final class ExploreAbility implements AbilityModule {
         // 钻洞交给钻洞任务：转头看一圈、量路、看矿都在里面；其余目标照旧跑图。
         factories.register(ExploreInput.class, input -> input.objective().target() == ExploreObjective.Kind.CAVE
                 ? new CaveWalkTask(caveWalkPlan(input), new ClientCaveWorld(context, scans, blockSight), walks,
-                        caveOpenings, lookAround, walked, memory, events, shortOf)
+                        caveOpenings, lookAround, walked, memory, events, shortBy)
                 : new ExploreTask(input.objective(),
                         input.interests(), input.direction(), input.angleDegrees(), input.minDistance(),
                         input.maxDistance(), input.maxSeconds(), input.permit(),

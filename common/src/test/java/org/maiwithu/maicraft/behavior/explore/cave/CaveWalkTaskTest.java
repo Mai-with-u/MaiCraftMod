@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,10 +45,10 @@ class CaveWalkTaskTest {
     private WorldMemory memory;
 
     private CaveWalkTask task(CaveWalkPlan plan) {
-        return task(plan, item -> false, (kind, message) -> { });
+        return task(plan, item -> 0, (kind, message) -> { });
     }
 
-    private CaveWalkTask task(CaveWalkPlan plan, Predicate<String> shortOf, TaskEventSink events) {
+    private CaveWalkTask task(CaveWalkPlan plan, ToIntFunction<String> shortBy, TaskEventSink events) {
         if (memory == null) {
             memory = new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "key");
         }
@@ -55,7 +56,7 @@ class CaveWalkTaskTest {
             CaveFakes.Look look = new CaveFakes.Look();
             looks.add(look);
             return look;
-        }, walked, memory, events, shortOf);
+        }, walked, memory, events, shortBy);
     }
 
     private static CaveWalkPlan plan(int maxDistance) {
@@ -179,11 +180,12 @@ class CaveWalkTaskTest {
         List<String> messages = new ArrayList<>();
         TaskEventSink events = (kind, message) -> messages.add(kind + "：" + message);
 
-        run(task(plan(2048), item -> item.equals("minecraft:raw_iron"), events), 2000);
+        run(task(plan(2048), item -> item.equals("minecraft:raw_iron") ? 8 : 0, events), 2000);
 
         List<String> advice = messages.stream().filter(message -> message.contains("补上预留")).toList();
         assertEquals(1, advice.size(), "一趟同种矿只提醒一次：" + messages);
         assertTrue(advice.getFirst().contains("minecraft:raw_iron"), advice.getFirst());
+        assertTrue(advice.getFirst().contains("×8"), "建议带上预留还差几件：" + advice.getFirst());
         assertTrue(advice.getFirst().startsWith(TaskEvent.Kind.DISCOVERED.name()), advice.getFirst());
     }
 

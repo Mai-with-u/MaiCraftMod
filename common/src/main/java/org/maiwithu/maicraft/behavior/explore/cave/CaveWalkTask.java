@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.acquire.mining.VanillaBlockDrops;
 import org.maiwithu.maicraft.behavior.explore.ExplorationSector;
@@ -79,8 +79,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private final ExploreFindings findings = new ExploreFindings();
     private final FindingRecorder recorder;
     private final TaskEventSink events;
-    /** 这件东西还欠着预留时问它；用来在看见能补缺口的矿时给一次简短建议。 */
-    private final Predicate<String> shortOf;
+    /** 这件东西预留还差几件时问它；用来在看见能补缺口的矿时给一次带件数的简短建议。 */
+    private final ToIntFunction<String> shortBy;
     /** 这一趟已经建议过的矿种：同一种矿只提醒一次，不每格打扰。 */
     private final Set<String> advisedOres = new HashSet<>();
     private final CaveTrip trip = new CaveTrip();
@@ -110,7 +110,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
 
     public CaveWalkTask(CaveWalkPlan plan, CaveWorld world, WalkTo walks,
             Supplier<List<CaveOpenings.Opening>> openings, Supplier<Action> look, WalkedArea walked,
-            WorldMemory memory, TaskEventSink events, Predicate<String> shortOf) {
+            WorldMemory memory, TaskEventSink events, ToIntFunction<String> shortBy) {
         super("钻洞", Phase.START, new ProgressTracker(
                 plan.maxSeconds() > 0 ? plan.maxSeconds() * 20L : DEFAULT_STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.plan = plan;
@@ -120,7 +120,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         this.look = look;
         this.walked = walked;
         this.events = events;
-        this.shortOf = shortOf;
+        this.shortBy = shortBy;
         this.recorder = new FindingRecorder(findings, world::currentSpot, memory, events);
         WorldPosition spot = world.currentSpot();
         this.origin = spot == null ? BlockPos.ZERO : new BlockPos(spot.x(), spot.y(), spot.z());
@@ -337,14 +337,15 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         }
     }
 
-    // 看见能补预留缺口的矿：同一种矿这一趟只提醒一次，给一句简短建议，不自动挖、不打断钻洞。
+    // 看见能补预留缺口的矿：同一种矿这一趟只提醒一次，给一句带差几件的简短建议，不自动挖、不打断钻洞。
     private void adviseShortfall(OreVeins.Vein vein) {
         String dropped = VanillaBlockDrops.droppedBy(vein.blockId());
-        if (!shortOf.test(dropped)) return;
+        int missing = shortBy.applyAsInt(dropped);
+        if (missing <= 0) return;
         if (!advisedOres.add(vein.blockId())) return;
         events.publish(TaskEvent.Kind.DISCOVERED,
                 "看见的 " + vein.blockId() + "（" + vein.blocks() + " 块）能补上预留还差的 " + dropped
-                        + "；要拿就用 obtain 点名它");
+                        + " ×" + missing + "；要拿就用 obtain 点名它");
     }
 
     /** 挑下一段：眼前看得见的新地方挑一个走过去；没有就去最近的没走的岔路；岔路也没了，这片洞走完了。 */

@@ -54,7 +54,7 @@ class ExploreAbilityTest {
         }, () -> null, new BlockScanService(),
                 new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "key"),
                 (kind, message) -> { }, List::of, () -> null,
-                new EntityVisibilityTable(), new BlockVisibilityTable(), item -> false);
+                new EntityVisibilityTable(), new BlockVisibilityTable(), item -> 0);
     }
 
     /** 推进一刻用的决定上下文：只有目标。 */

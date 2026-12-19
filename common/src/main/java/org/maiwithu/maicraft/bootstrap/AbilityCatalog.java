@@ -633,7 +633,7 @@ public final class AbilityCatalog {
         registry.register(ExploreAbility.live(deps.character().context(), deps.world().blockScans(),
                 deps.travel().walks(), deps.world().memory(), deps.channels().events(),
                 () -> deps.world().scene().caveOpenings(), lookOnce(deps),
-                deps.world().entitySight(), deps.world().blockSight(), deps.reserved()::shortOf));
+                deps.world().entitySight(), deps.world().blockSight(), deps.reserved()::shortBy));
 
         registerNamedTargets(registry, deps, services);
 
