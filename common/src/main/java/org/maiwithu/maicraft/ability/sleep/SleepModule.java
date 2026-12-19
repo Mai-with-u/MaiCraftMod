@@ -386,8 +386,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return beds;
     }
 
-    // 估算：开关类操作当场改好；下界、末地睡不了；身上带着床 → 不用离开、就地放下睡；附近有能用的床 → 按距离分档；
-    // 附近还没扫完 → 估不了；都没有就按备床的同一个请求估一张床（附近没羊时是弄不到，备原料不出门找）。
+    // 估算：开关类操作当场改好；下界、末地睡不了；和实际任务一样先选世界里的床（按距离分档），
+    // 附近还没扫完 → 估不了；都没有再看身上带着的床，最后才按备床的同一个请求估一张床（附近没羊时是弄不到，备原料不出门找）。
     @Override
     public GoalEstimate estimate(Goal goal, TickContext tick) {
         String what = goal.ability();
@@ -399,13 +399,16 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         if (current != null && current.gameLevel() != null && SleepRules.bedsExplodeHere(current.gameLevel())) {
             return new GoalEstimate(Effort.BLOCKED, what, "这个维度的床会爆炸，睡不了", null, null, List.of(), false);
         }
-        Optional<String> carried = beds.carriedBed();
-        if (carried.isPresent()) {
-            return new GoalEstimate(Effort.READY, what, "身上带着 " + carried.get() + "，就地放下睡", null,
-                    GoalEstimate.SECONDS_STEP, List.of(), false);
-        }
         BedScanner.BedScan scan = beds.scan(tick, Set.of(), goal.permissions().protectedLandmarks());
-        Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea(goal).orElse(null));
+        return estimateSleep(goal, scan, beds.carriedBed(), bedArea(goal).orElse(null), this::tonightsBed);
+    }
+
+    // 选床估算与实际睡觉共用同一份候选与优先级：看得见的床先选，等扫描扫完才轮到自带的床，最后才估现做；
+    // 抽成静态纯判断，方便离线钉住"身上有床且远处有床"时估的和实际走的是同一张。
+    static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
+            WorldPosition bedArea, Supplier<GoalEstimate> missingBed) {
+        String what = goal.ability();
+        Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
             double distance = bed.get().distance();
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
@@ -413,7 +416,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false);
         }
         if (!scan.complete()) return GoalEstimate.stillLooking(what, "附近的床还没扫完");
-        GoalEstimate made = tonightsBed();
+        if (carried.isPresent()) {
+            return new GoalEstimate(Effort.READY, what, "身上带着 " + carried.get() + "，就地放下睡", null,
+                    GoalEstimate.SECONDS_STEP, List.of(), false);
+        }
+        GoalEstimate made = missingBed.get();
         return new GoalEstimate(made.effort(), what, "附近没有能用的床，要备一张：" + made.how(), made.farthestBlocks(),
                 made.roughSeconds(), List.of(), made.stillLooking());
     }

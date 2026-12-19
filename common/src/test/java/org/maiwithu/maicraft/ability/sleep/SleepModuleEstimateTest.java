@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.ability.sleep;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Optional;
+
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
+import org.maiwithu.maicraft.behavior.survival.beds.BedScanner.BedScan;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
+import org.maiwithu.maicraft.kernel.goal.Goal;
+import org.maiwithu.maicraft.kernel.param.ParamValues;
+
+/** 睡觉估算与实际任务选同一张床：世界里的床优先于身上带着的床，扫描没完不拿自带床冒充能就地睡。 */
+class SleepModuleEstimateTest {
+
+    private static final Goal SLEEP = Goal.of("maicraft:sleep", null, ParamValues.EMPTY);
+
+    private static BedCandidate bed(BlockPos at, double distance) {
+        return new BedCandidate(at, false, false, false, distance, false);
+    }
+
+    private static GoalEstimate made() {
+        return new GoalEstimate(Effort.BLOCKED, "maicraft:sleep", "附近没羊", null, null, List.of(), false);
+    }
+
+    @Test
+    void 身上有床但附近有能用的床_估的是走过去躺下() {
+        BedScan scan = new BedScan(List.of(bed(new BlockPos(20, 64, 0), 20)), true);
+
+        GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
+                null, SleepModuleEstimateTest::made);
+
+        assertEquals(Effort.NEARBY, estimate.effort(), "实际会走去找世界里的床，估算不能谎称就地放床");
+        assertEquals(20.0, estimate.farthestBlocks());
+        assertTrue(estimate.how().contains("附近有能用的床"), estimate.how());
+    }
+
+    @Test
+    void 附近没床且扫描完了_才轮到身上带着的床就地放() {
+        BedScan scan = new BedScan(List.of(), true);
+
+        GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
+                null, SleepModuleEstimateTest::made);
+
+        assertEquals(Effort.READY, estimate.effort());
+        assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
+    }
+
+    @Test
+    void 附近床还没扫完_即使身上有床也说还没看完() {
+        BedScan scan = new BedScan(List.of(), false);
+
+        GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
+                null, SleepModuleEstimateTest::made);
+
+        assertEquals(Effort.UNKNOWN, estimate.effort());
+        assertTrue(estimate.stillLooking(), "实际任务会等扫描完再决定，不把没扫完当成没床");
+    }
+
+    @Test
+    void 既没床也没带床_按备床估算() {
+        BedScan scan = new BedScan(List.of(), true);
+
+        GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.empty(),
+                null, SleepModuleEstimateTest::made);
+
+        assertEquals(Effort.BLOCKED, estimate.effort());
+        assertTrue(estimate.how().contains("要备一张"), estimate.how());
+    }
+}
