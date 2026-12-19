@@ -635,4 +635,145 @@ class AcquisitionEstimatesTest {
         engine().estimate(List.of(want(LOG, 3), want(BED, 1)), PERMISSIONS, ItemAcquisition.Scope.ALL);
         assertEquals(0L, observed.get().extra(LOG), "未开箱的木料不能先拿来做床");
     }
+
+    // 箱子样例（数字取自决策算法的构造值）：要 10 件，采掘确定能给 9 件（240 刻），没开过的箱子开箱 60 刻
+    // 补剩下的；扑空后从箱子绕去采掘要 480 刻。采掘那条按出发点到箱子的位移加长，扑空后从箱子起算才变 480 刻。
+    private static final String ORE = "maicraft_test:ore";
+
+    private void chestSample() {
+        WorldPosition box = new WorldPosition(10, 64, 0, null);
+        chest.offer(ORE, (request, context) -> new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(0, 0, 0, 60), "这只箱子只是看见过，没开过，不确定里面有什么", "box").at(box),
+                List.of());
+        mine.offer(ORE, (request, context) -> new SourceQuote.Offer("采掘", 9,
+                new AcquisitionCost(0, 0, 0, context.characterAt().x() >= 10 ? 480 : 240), null, "vein"), List.of());
+    }
+
+    @Test
+    void 选中没开过的箱子时_扑空后的下一条路从箱子位置起算_说法带临界条件与预测区间() {
+        chestSample();
+        GoalEstimate estimate = engine().estimate(want(ORE, 10), PERMISSIONS);
+
+        assertEquals(Effort.READY, estimate.effort());
+        assertTrue(estimate.uncertainQuantity(), "没开过的箱子不能当成已经凑够");
+        assertTrue(estimate.how().contains("扑空后接着走下一条：采掘，约 25 秒"), estimate.how());
+        assertTrue(estimate.how().contains("最要紧的是记得的箱子，够不够要打开才知道"), estimate.how());
+        // 临界条件：直取 240 刻比先试命中（采掘 240 加开箱 60 共 300 刻）还快，条件落在区间外就直接说哪条划算。
+        assertTrue(estimate.how().contains("无论命中率多少都是直取更划算（直取要 240 刻）"), estimate.how());
+        assertTrue(estimate.forecast().upperTicks() > 0, "估算内部带上预测区间");
+        assertEquals(347, estimate.forecast().lowerTicks(), "下界是选中这条路的花费（采掘 240 加开箱一段 107）");
+        assertEquals(827, estimate.forecast().upperTicks(), "上界是加上最坏的已知恢复花费（347 加 480）");
+        // 同一样东西在不同的推演账（从原点、从箱子）下各问一轮价：记忆化不能把旧推演账下的报价搬过来用。
+        assertEquals(2, chest.asked.get(ORE));
+        assertEquals(2, mine.asked.get(ORE));
+        assertEquals(0, craft.begun + mine.begun + hunt.begun + chest.begun, "估算不动手");
+    }
+
+    @Test
+    void 扑空后的下一条路要出门找时_预测区间上界留空_说法写明扑空后要出门找() {
+        WorldPosition box = new WorldPosition(10, 64, 0, null);
+        chest.offer(ORE, (request, context) -> new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(0, 0, 0, 60), "没开过", "box").at(box), List.of());
+        hunt.offer(ORE, (request, context) -> new SourceQuote.Offer("狩猎", 9,
+                new AcquisitionCost(128, 7), "附近没有，出去找", "hunt").outToSearch(), List.of());
+
+        GoalEstimate estimate = engine().estimate(want(ORE, 10), PERMISSIONS);
+
+        assertTrue(estimate.how().contains("扑空后要出门找"), estimate.how());
+        assertTrue(estimate.forecast().lowerTicks() > 0, "下界仍是选中这条路的花费");
+        assertNull(estimate.forecast().upperTicks(), "恢复要出门找，耗时会走到哪说不准，上界留空");
+    }
+
+    @Test
+    void 扑空后没有别的路时_说法照实写() {
+        chest.offer(ORE, (request, context) -> new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(0, 0, 0, 60), "没开过", "box"), List.of());
+
+        GoalEstimate estimate = engine().estimate(want(ORE, 10), PERMISSIONS);
+
+        assertEquals(Effort.READY, estimate.effort());
+        assertTrue(estimate.how().contains("扑空后没有别的路"), estimate.how());
+        assertNull(estimate.forecast().upperTicks(), "没有恢复路线，上界留空");
+    }
+
+    @Test
+    void 恢复路线把问价上限问满时_整件说没估完_不卡住不抛异常() {
+        AtomicReference<ItemAcquisition> engine = new AtomicReference<>();
+        WorldPosition box = new WorldPosition(10, 64, 0, null);
+        chest.offer(ORE, (request, context) -> new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(0, 0, 0, 60), "没开过", "box").at(box), List.of());
+        // 恢复那一轮（从箱子起算）里，采掘报价排做法时把剩余额度问光：整件如实说没估完。
+        mine.offer(ORE, (request, context) -> {
+            if (context.characterAt().x() >= 10) {
+                for (int i = 0; i < AcquisitionEstimates.MAX_QUOTES + 20; i++) {
+                    engine.get().cheapestCost(want("maicraft_test:part_" + i, 1), PERMISSIONS, true);
+                }
+            }
+            return new SourceQuote.Offer("采掘", 9, new AcquisitionCost(0, 0, 0,
+                    context.characterAt().x() >= 10 ? 480 : 240), null, "vein");
+        }, List.of());
+        engine.set(engine());
+
+        GoalEstimate estimate = engine.get().estimate(want(ORE, 10), PERMISSIONS);
+
+        assertEquals(Effort.UNKNOWN, estimate.effort());
+        assertTrue(estimate.how().contains(AcquisitionEstimates.OUT_OF_QUOTES), estimate.how());
+    }
+
+    @Test
+    void 临界条件_直取二百四十命中六十落空五百四十_给出六十二点五的条件() {
+        // 决策算法的构造值：(540 − 240) / (540 − 60) = 62.5%，分母与分子都不落零，给百分比条件。
+        String note = AcquisitionEstimates.breakEvenNote(240, 60, 540);
+        assertTrue(note.contains("命中率高于 62.5% 才值得先试"), note);
+        assertTrue(note.contains("直取要 240 刻，先试命中要 60 刻，落空再恢复要 540 刻"), note);
+    }
+
+    @Test
+    void 临界条件_恢复不花时间时分母为零_直接比两条的刻数() {
+        // F 与 H 相等（扑空再恢复不比命中多花）：谁快说谁，不给百分比。
+        assertTrue(AcquisitionEstimates.breakEvenNote(240, 540, 540)
+                .contains("无论命中率多少都是直取更划算（直取要 240 刻）"));
+        assertTrue(AcquisitionEstimates.breakEvenNote(540, 240, 240)
+                .contains("无论命中率多少都先试更划算（直取要 540 刻）"));
+    }
+
+    @Test
+    void 临界条件_条件落在区间外时直接说哪条划算() {
+        // 先试命中那条路本身就比直取快（H < D）：无论命中率多少都先试。
+        assertTrue(AcquisitionEstimates.breakEvenNote(600, 60, 540)
+                .contains("无论命中率多少都先试更划算（直取要 600 刻）"));
+        // 先试命中那条路比直取还慢得够多（H − D ≥ 落空多花的）：无论命中率多少都直取。
+        assertTrue(AcquisitionEstimates.breakEvenNote(240, 300, 320)
+                .contains("无论命中率多少都是直取更划算（直取要 240 刻）"));
+    }
+
+    @Test
+    void 没把握的来源接连两只_恢复只讲一层_说明有界且同一句话不重复() {
+        // 两只都没开过的箱子：首选第一只，扑空后的下一条路是第二只；第二只自己又是没把握的，
+        // 不再往下讲第三层（到现场打开再说），说明里扑空与最要紧的话各只出现一次。
+        WorldPosition first = new WorldPosition(10, 64, 0, null);
+        WorldPosition second = new WorldPosition(20, 64, 0, null);
+        chest.offer(ORE, (request, context) -> context.characterAt().x() >= 10
+                ? new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                        new AcquisitionCost(0, 0, 0, 60), "没开过", "box-b").at(second)
+                : new SourceQuote.Offer("记得的箱子", SourceQuote.Offer.UNKNOWN_COUNT,
+                        new AcquisitionCost(0, 0, 0, 60), "没开过", "box-a").at(first), List.of());
+
+        GoalEstimate estimate = engine().estimate(want(ORE, 10), PERMISSIONS);
+
+        assertEquals(Effort.READY, estimate.effort());
+        // 恢复轮真的走到了第二只箱子（不是被祖先排除拦成"没有别的路"），又在它身上止于一层截断：
+        assertTrue(estimate.how().contains("扑空后接着走下一条：记得的箱子"), estimate.how());
+        assertEquals(1, countOf(estimate.how(), "扑空后"), estimate.how());
+        assertEquals(1, countOf(estimate.how(), "最要紧的是"), estimate.how());
+        assertTrue(estimate.how().length() < 600, "说明应有界：" + estimate.how());
+        assertEquals(0, craft.begun + mine.begun + hunt.begun + chest.begun, "估算不动手");
+    }
+
+    /** 一段话里某句出现几次。 */
+    private static int countOf(String text, String piece) {
+        int count = 0;
+        for (int index = text.indexOf(piece); index >= 0; index = text.indexOf(piece, index + 1)) count++;
+        return count;
+    }
 }

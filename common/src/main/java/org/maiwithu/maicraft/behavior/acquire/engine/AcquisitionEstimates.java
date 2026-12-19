@@ -51,6 +51,12 @@ final class AcquisitionEstimates {
      * 面包、熟牛肉、铁镐都估得完，金胡萝卜这类原料链长的估到一半说没估完。
      */
     static final int MAX_QUOTES = 100;
+    /**
+     * 扑空恢复最多讲几层：首选扑空后的下一条路本身就可能又是没把握的来源，一层层讲下去说明越叠越长、
+     * 两只箱子还能互相当下一条路。只讲第一层（恢复轮里的没把握处到现场打开后再说），再深的不往下算。
+     * 类别：玩家常识（说明给人看，一层怎么补已经够排先后），不是游戏事实。
+     */
+    static final int MAX_RECOVERY_ROUNDS = 1;
     /** 单次估算的墙钟耗时上限（纳秒，1.5 秒）：即使还没问满 100 次，大标签或慢来源超时也及时止损，避免长帧掉帧。 */
     static final long MAX_ESTIMATE_NANOS = 1_500_000_000L;
     /** 估算花的时间超过这么多毫秒就写一行日志：实机卡顿时看得出是哪样东西估得慢、问了多少次价。 */
@@ -133,16 +139,17 @@ final class AcquisitionEstimates {
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
             boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending,
-            Map<String, Long> stockChanges, List<EstimationState.Station> stations) {
+            Map<String, Long> stockChanges, List<EstimationState.Station> stations,
+            GoalEstimate.Forecast forecast) {
 
         static Part blocked(String what, String why) {
             return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of());
+                    Map.of(), List.of(), null);
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
             return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of());
+                    Map.of(), List.of(), null);
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -157,7 +164,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity, ending, stockChanges, stations);
+                    stillLooking, uncertainQuantity, ending, stockChanges, stations, forecast);
         }
     }
 
@@ -187,12 +194,23 @@ final class AcquisitionEstimates {
         private final Map<String, Long> nanosBySource = new HashMap<>();
         private final Map<String, Integer> quotesBySource = new HashMap<>();
         private final Map<String, Long> slowestQuoteBySource = new HashMap<>();
+        /** 挑路时要整条跳过的报价（线索键）：扑空恢复的那一轮不再考虑已经当作首选的没把握来源。 */
+        private final Set<String> excludedOffers;
+        /** 本场是第几层扑空恢复：最外层为 0，恢复的恢复加一层。 */
+        private final int recoveryDepth;
 
         Session(Permissions permissions, QuoteBudget budget, EstimationState before, boolean leavesLongCooking) {
+            this(permissions, budget, before, leavesLongCooking, Set.of(), 0);
+        }
+
+        Session(Permissions permissions, QuoteBudget budget, EstimationState before, boolean leavesLongCooking,
+                Set<String> excludedOffers, int recoveryDepth) {
             this.permissions = permissions;
             this.budget = budget;
             this.before = before;
             this.leavesLongCooking = leavesLongCooking;
+            this.excludedOffers = Set.copyOf(excludedOffers);
+            this.recoveryDepth = recoveryDepth;
             this.origin = before.position().orElseGet(position::currentPosition);
             this.originSpread = before.position().isEmpty() ? 0 : before.positionSpreadBlocks();
         }
@@ -209,7 +227,8 @@ final class AcquisitionEstimates {
                 return Part.unknown(what, "原料链超过 " + maxDepth + " 层", false);
             }
             // 原料链别处估过同样的东西：只要这回往下走不会碰到不同的转圈与限深，结果和重估一遍一样，直接用。
-            QuoteQuestion asked = QuoteQuestion.ofSource(null, request, permissions, false, scope, outerWanted.get());
+            QuoteQuestion asked = QuoteQuestion.ofSource(null, request, permissions, false, scope, outerWanted.get(),
+                    before);
             Recalled earlier = recalled.get(asked);
             if (earlier != null && earlier.fits(chain, maxDepth)) {
                 if (caller != null) caller.absorb(earlier.reaches(), earlier.height(), earlier.depthCut(), false);
@@ -249,7 +268,8 @@ final class AcquisitionEstimates {
         // 同一来源对同一请求只问一次价（记在 PriceAsks 的一份记忆里）；没问过的要新问时先看还剩几次，问满了返回空。
         private SourceQuote quote(ItemSource source, ItemRequest request, ItemAcquisition.Scope scope,
                 SourceContext context) {
-            QuoteQuestion question = priceAsks.questionOf(source, request, context.permissions(), false, scope);
+            QuoteQuestion question = priceAsks.questionOf(source, request, context.permissions(), false, scope,
+                    before);
             SourceQuote known = priceAsks.cached(question);
             if (known != null) return known;
             if (!budget.takeQuote()) return null;
@@ -292,7 +312,8 @@ final class AcquisitionEstimates {
                     answers.add(new QuoteRound.Answered(source, quote));
                 }
             }
-            QuoteRound.Sorted sorted = QuoteRound.sort(answers, request.count(), scope.maxDistanceBlocks(), Set.of());
+            QuoteRound.Sorted sorted = QuoteRound.sort(answers, request.count(), scope.maxDistanceBlocks(),
+                    excludedOffers);
             List<String> approvals = new ArrayList<>();
             List<String> refusals = new ArrayList<>();
             List<String> looking = new ArrayList<>();
@@ -323,8 +344,12 @@ final class AcquisitionEstimates {
                     return Part.blocked(what, why);
                 }
                 List<Part> legs = legs(sorted.candidates(), request, context, what);
-                Part combined = combine(what, legs, coverage(sorted.candidates()), request.count());
-                if (combined.effort() != Effort.BLOCKED) return combined;
+                Coverage coverage = coverage(sorted.candidates());
+                Part combined = combine(what, legs, coverage, request.count());
+                if (combined.effort() != Effort.BLOCKED) {
+                    // 首选里数量没把握的来源（没开过的箱子这类）：接着算扑空后的下一条路，写进说法并带上预测区间。
+                    return withRecovery(combined, request, scope, sorted.candidates(), sorted.considered(), legs);
+                }
                 // 挑中的有一处走不通：像引擎做砸了一样划掉它，经过记下，再挑下一条。
                 for (int i = 0; i < sorted.candidates().size(); i++) {
                     if (legs.get(i).effort() != Effort.BLOCKED) continue;
@@ -333,8 +358,57 @@ final class AcquisitionEstimates {
                             && answered.quote() == failed.offer());
                     deadEnds.add(legs.get(i).how());
                 }
-                sorted = QuoteRound.sort(remaining, request.count(), scope.maxDistanceBlocks(), Set.of());
+                sorted = QuoteRound.sort(remaining, request.count(), scope.maxDistanceBlocks(), excludedOffers);
             }
+        }
+
+        /**
+         * 扑空恢复：首选里数量没把握（没开过的箱子、只记得大概有的箱子）时，按"扑空"接着往下算——
+         * 人真正会站在那只来源的位置上（报价报得出位置就用它），为它分到的缺口把其余来源再问一轮价。
+         * 下一条也走不通就再换一条（走不通的划掉重挑），都走不通写"扑空后没有别的路"；恢复要出门找时上界留空。
+         * 恢复的问价计入同一次估算的额度，问满了整件如实说没估完；恢复的层数有上限，祖先里划掉的来源不再回来。
+         */
+        private Part withRecovery(Part combined, ItemRequest request, ItemAcquisition.Scope scope,
+                List<QuoteRound.Chosen> chosen, List<QuoteRound.Chosen> considered, List<Part> legs) {
+            // 没把握的那处在首选里分到几件（与 legs 的分法一致）：它可能是先挑的那处，把件数全压在它身上，
+            // 后面有把握的反而一件没分到——扑空的缺口按分到的算，不按有把握候选的余量算；
+            // 分到 0 件的没把握来源只是备而不用的后备，不算扑空、不点名也不从恢复轮排除。
+            int shortfall = 0;
+            long hitTicks = 0;
+            int remaining = request.count();
+            Set<String> skipUncertain = new HashSet<>();
+            List<String> uncertainNotes = new ArrayList<>();
+            for (int i = 0; i < chosen.size(); i++) {
+                QuoteRound.Chosen picked = chosen.get(i);
+                int portion = picked.offer().countUnknown() ? remaining
+                        : Math.min(remaining, picked.offer().obtainableCount());
+                remaining = Math.max(0, remaining - portion);
+                if (portion <= 0) continue;
+                // 先试命中时仍然要走的各段加起来才是"命中要几刻"：扑空后才用得上的后备不算进命中那条路。
+                hitTicks += legs.get(i).ending().ticks();
+                if (!picked.offer().countUnknown()) continue;
+                shortfall += portion;
+                skipUncertain.add(QuoteRound.offerKey(picked.offer()));
+                // 最关键的未知：首选里没把握的那处有多远、打开才知道能不能补上。
+                double distance = picked.offer().cost().distanceBlocks();
+                uncertainNotes.add(picked.offer().source()
+                        + (distance > 0 ? "（" + Math.round(distance) + " 格外）" : ""));
+            }
+            // 只在首选里真有数量没把握的来源时才算扑空：只是件数差一点（都数得清）不算扑空，照原样说还差几件。
+            if (shortfall <= 0) return combined;
+            // 说明只讲一层扑空恢复：再往里的没把握处到现场打开后再说，不把说明越叠越长。
+            if (recoveryDepth >= MAX_RECOVERY_ROUNDS) return combined;
+            // 扑空的人站在哪儿：首选里报得出位置的那处（没开过的箱子）；报不出就只有推演到的范围中心可站。
+            EstimationState atFailure = before.advance(combined.ending());
+            // 祖先里已经当作首选的没把握来源在恢复轮里同样不算数：两只箱子不能来回互相当下一条路。
+            Set<String> skip = new HashSet<>(excludedOffers);
+            skip.addAll(skipUncertain);
+            int refusedBefore = budget.refused();
+            Session recovery = new Session(permissions, budget, atFailure, leavesLongCooking, skip, recoveryDepth + 1);
+            Part fallback = recovery.estimate(request.just(shortfall), scope);
+            // 恢复把问价额度问光了：整件是半截的，如实说没估完，不把半截结果当数。
+            if (budget.refused() != refusedBefore) return outOfQuotes(combined.what());
+            return afterRecovery(combined, fallback, uncertainNotes, considered, shortfall, hitTicks);
         }
 
         // 每一处拿多少：数量明确的拿它报的那么多，最后一处（或数量说不准的）拿剩下的。
@@ -413,7 +487,7 @@ final class AcquisitionEstimates {
             for (Part part : parts) stations.addAll(part.stations());
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
                     parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, effort, seconds), changes,
-                    stations);
+                    stations, null);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -445,7 +519,7 @@ final class AcquisitionEstimates {
             }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
                     coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
-                    joinEnding(effort, legs), changes, stations);
+                    joinEnding(effort, legs), changes, stations, null);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，
@@ -478,6 +552,77 @@ final class AcquisitionEstimates {
             }
             return new Coverage(known, unknown);
         }
+    }
+
+    /**
+     * 首选照旧，把扑空恢复接在说法后面：首选、主要代价已经在原来的说法里，
+     * 这里补上扑空后怎么办、最关键的未知，并算出预测区间（下界是先试命中那条路的花费，
+     * 上界是加上最坏的已知恢复花费；恢复要出门找时上界留空）与先试划算的临界条件。
+     *
+     * @param hitTicks 先试且命中时要走的各段加起来的刻数：扑空后才用得上的后备不算进去
+     */
+    private static Part afterRecovery(Part combined, Part fallback, List<String> uncertainNotes,
+            List<QuoteRound.Chosen> considered, int shortfall, long hitTicks) {
+        StringBuilder how = new StringBuilder(combined.how());
+        if (!uncertainNotes.isEmpty()) {
+            how.append("；最要紧的是").append(String.join("、", uncertainNotes))
+                    .append("，够不够要打开才知道");
+        }
+        Long upperTicks = null;
+        switch (fallback.effort()) {
+            case BLOCKED -> how.append("；扑空后没有别的路");
+            case UNKNOWN -> how.append("；扑空后怎么办还没估出来");
+            case SEARCH -> how.append("；扑空后要出门找：").append(fallback.line());
+            case READY, NEARBY -> {
+                long recoveryTicks = Math.max(0, Math.round(fallback.seconds() * 20));
+                upperTicks = hitTicks + recoveryTicks;
+                how.append("；扑空后接着走下一条：").append(fallback.line()).append("，约 ")
+                        .append(GoalEstimate.roughSeconds(fallback.seconds())).append(" 秒");
+                Integer directTicks = directTicks(considered, shortfall);
+                // 没有一条确定能拿够的替代路（不打开它就得凑好几处）时，"直取"这条路不存在，说不了先试划不划算。
+                if (directTicks == null) {
+                    how.append("；没有不打开它也能一次拿够的确定路线，说不了先试划不划算");
+                } else {
+                    how.append("；").append(breakEvenNote(directTicks, Math.toIntExact(hitTicks),
+                            Math.toIntExact(upperTicks)));
+                }
+            }
+            default -> { }
+        }
+        return new Part(combined.effort(), combined.what(), combined.line(), how.toString(), combined.seconds(),
+                combined.farthest(), combined.stillLooking(), combined.uncertainQuantity(), combined.ending(),
+                combined.stockChanges(), combined.stations(),
+                new GoalEstimate.Forecast(hitTicks, upperTicks));
+    }
+
+    /** "直接做"的一条：不赌没把握的那处、自己一次就能拿够扑空的缺口的确定候选里最省的要几刻；没有为 null。 */
+    private static Integer directTicks(List<QuoteRound.Chosen> considered, int shortfall) {
+        Integer directTicks = null;
+        for (QuoteRound.Chosen other : considered) {
+            if (other.offer().countUnknown() || other.offer().obtainableCount() < shortfall) continue;
+            int ticks = (int) Math.max(0, Math.round(other.offer().cost().workBlocks()
+                    / GoalEstimate.BLOCKS_PER_SECOND * 20));
+            if (directTicks == null || ticks < directTicks) directTicks = ticks;
+        }
+        return directTicks;
+    }
+
+    /**
+     * 先试划算的临界条件（纯判断）：直取要 D 刻、先试命中要 H 刻、落空再恢复总共 F 刻时，
+     * 命中率 p 高于 (F − D) / (F − H) 先试才划算。分母为零（恢复不花时间）或条件落在 0 到 1 之外时，
+     * 直接说哪条更划算，不编命中率。
+     */
+    static String breakEvenNote(int directTicks, int hitTicks, int failureTicks) {
+        if (failureTicks == hitTicks) {
+            return hitTicks <= directTicks ? "无论命中率多少都先试更划算（直取要 " + directTicks + " 刻）"
+                    : "无论命中率多少都是直取更划算（直取要 " + directTicks + " 刻）";
+        }
+        double threshold = (double) (failureTicks - directTicks) / (failureTicks - hitTicks);
+        if (threshold <= 0) return "无论命中率多少都先试更划算（直取要 " + directTicks + " 刻）";
+        if (threshold >= 1) return "无论命中率多少都是直取更划算（直取要 " + directTicks + " 刻）";
+        double percent = Math.round(threshold * 1000) / 10.0;
+        return "命中率高于 " + percent + "% 才值得先试（直取要 " + directTicks + " 刻，先试命中要 " + hitTicks
+                + " 刻，落空再恢复要 " + failureTicks + " 刻）";
     }
 
     /** 挑中的几处合起来：明确能拿到的件数与数量说不准的处数。 */

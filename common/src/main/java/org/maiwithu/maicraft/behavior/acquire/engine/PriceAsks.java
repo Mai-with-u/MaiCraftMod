@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -103,7 +104,14 @@ final class PriceAsks {
     /** 一种问法的完整键（含当前外层约束）；无环子问题复用时自动查它的 withoutOuter 键。 */
     QuoteQuestion questionOf(ItemSource source, ItemRequest request, Permissions permissions, boolean includeMaking,
             ItemAcquisition.Scope scope) {
-        return QuoteQuestion.ofSource(source, request, permissions, includeMaking, scope, outerWanted.get());
+        return questionOf(source, request, permissions, includeMaking, scope, EstimationState.empty());
+    }
+
+    /** 带估算推演的问法键：推演账不同（出发点、已推演的刻数、留在世界的设施），来源的回答就可能不同。 */
+    QuoteQuestion questionOf(ItemSource source, ItemRequest request, Permissions permissions, boolean includeMaking,
+            ItemAcquisition.Scope scope, EstimationState projection) {
+        return QuoteQuestion.ofSource(source, request, permissions, includeMaking, scope, outerWanted.get(),
+                projection);
     }
 
     /** 通知当前正在计算的子问题：本次计算实际撞到了外层约束（因 outerWanted 剔除了候选），不可写入无环通用缓存。 */
@@ -379,7 +387,8 @@ final class PriceAsks {
             String via = source.via().name();
             if (!ItemAcquisition.Scope.ALL.allows(via) || (!includeMaking && AcquireVia.makes(via))) continue;
             participants.add(source);
-            questions.add(QuoteQuestion.ofSource(source, request, permissions, includeMaking, null, outer));
+            questions.add(QuoteQuestion.ofSource(source, request, permissions, includeMaking, null, outer,
+                    EstimationState.empty()));
         }
         boolean allKnown = remembered != null && questions.stream().allMatch(q -> cached(q) != null);
         if (!allKnown) {
@@ -424,7 +433,8 @@ final class PriceAsks {
         for (ItemSource source : sources) {
             if (!ItemAcquisition.Scope.ALL.allows(source.via().name())) continue;
             participants.add(source);
-            questions.add(QuoteQuestion.ofSource(source, request, permissions, true, null, outer));
+            questions.add(QuoteQuestion.ofSource(source, request, permissions, true, null, outer,
+                    EstimationState.empty()));
         }
         boolean allKnown = remembered != null && questions.stream().allMatch(q -> cached(q) != null);
         if (!allKnown) {
