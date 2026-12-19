@@ -27,7 +27,9 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
@@ -468,6 +470,12 @@ class AcquisitionEstimatesTest {
                 "附近没有工作台，会在身边放一个，做完挖下来收回背包", "bed"), List.of(want(WOOL, 3)));
     }
 
+    /** 带推演账的备料清点：与执行侧备料同一份清点的替身写法（身上/推演里有几件、还缺几件）。 */
+    @FunctionalInterface
+    private interface QuadMissing {
+        List<ItemRequest> missing(ItemRequest request, SourceQuote.Offer offer, EstimationState before);
+    }
+
     /** 按物品答报价、答还缺哪几样原料的替身来源；没登记的物品一律给不了。动手只记次数。 */
     private static final class Stub implements ItemSource {
         private final String name;
@@ -476,6 +484,11 @@ class AcquisitionEstimatesTest {
         private final Map<String, List<ItemRequest>> missing = new HashMap<>();
         /** 每样东西被问了几次价：看同一次估算里有没有重问。 */
         final Map<String, Integer> asked = new HashMap<>();
+        /** 登记了的挖掘耐久账：估算问这一段要用工具挖多少耐久时按它答。 */
+        private BiFunction<ItemRequest, SourceContext, Optional<ToolWear>> digWear = (request, context) ->
+                Optional.empty();
+        /** 登记了的备料清点：估算问还缺哪几样原料时按它答（带推演账，与执行侧备料同一份清点）。 */
+        private QuadMissing missingWithProjection = null;
         int begun;
 
         Stub(String name, AcquireVia via) {
@@ -486,6 +499,26 @@ class AcquisitionEstimatesTest {
         void offer(String item, BiFunction<ItemRequest, SourceContext, SourceQuote> quote, List<ItemRequest> ingredients) {
             quotes.put(item, quote);
             missing.put(item, ingredients);
+        }
+
+        void digWear(BiFunction<ItemRequest, SourceContext, Optional<ToolWear>> wear) {
+            this.digWear = wear;
+        }
+
+        void missing(QuadMissing missing) {
+            this.missingWithProjection = missing;
+        }
+
+        @Override public Optional<ToolWear> estimatedDigging(ItemRequest request, SourceQuote.Offer offer,
+                SourceContext context) {
+            return digWear.apply(request, context);
+        }
+
+        @Override public List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer,
+                SourceContext context, EstimationState before) {
+            return missingWithProjection == null
+                    ? ItemSource.super.missingIngredients(request, offer, context, before)
+                    : missingWithProjection.missing(request, offer, before);
         }
 
         @Override public String describe() {
@@ -697,6 +730,40 @@ class AcquisitionEstimatesTest {
     }
 
     @Test
+    void 手上的镐撑不住这一趟时_估算加上再做一把_挖完剩的耐久记进推演账() {
+        String PICK = "minecraft:iron_pickaxe";
+        mine.offer(ORE, (request, context) -> new SourceQuote.Offer("采掘", request.count(),
+                new AcquisitionCost(0, request.count()), null)
+                .digging(new SourceQuote.Digging(request.count(), "minecraft:stone")), List.of());
+        // 替身的耐久账：身上那件剩 20 点，新做一把 45 点；推演账里记过就按记过的算。
+        mine.digWear((request, context) -> {
+            int blocks = request.count();
+            int usesLeft = context.projection().toolUsesLeft(PICK).orElse(20);
+            int toMake = (int) ToolMaking.toolsNeeded(blocks, usesLeft, 45);
+            int after = toMake > 0 ? 45 * toMake - (blocks - usesLeft) : usesLeft - blocks;
+            return Optional.of(new ToolWear(PICK, blocks, toMake, Math.max(0, after)));
+        });
+        ItemAcquisition engine = engine();
+
+        // 第一步挖 40 格、手上只剩 20 点：加上再做一把（120 刻 ≈ 6 秒），挖完剩 25 点。
+        GoalEstimate first = engine.estimate(want(ORE, 40), PERMISSIONS);
+        assertTrue(first.how().contains(PICK + " 的耐久不够挖这一趟，会再做 1 把"), first.how());
+        EstimationState afterFirst = EstimationState.empty()
+                .applyChanges(first, (a, b) -> a.equals(b)).advance(first.ending());
+        assertEquals(25, afterFirst.toolUsesLeft(PICK).orElse(-1), "新做的一把挖完补挖的 20 格还剩 25 点");
+
+        // 第二步还要挖 30 格，25 点撑不住：这一步的估算也加上再做一把。
+        GoalEstimate second = engine.estimate(List.of(want(ORE, 30)), PERMISSIONS, ItemAcquisition.Scope.ALL,
+                afterFirst);
+        assertTrue(second.how().contains("会再做 1 把"), second.how());
+
+        // 耐久够时不加：带着 100 点推演耐久再挖 10 格。
+        EstimationState spare = EstimationState.empty().withToolUsesLeft(PICK, 100);
+        GoalEstimate enough = engine.estimate(List.of(want(ORE, 10)), PERMISSIONS, ItemAcquisition.Scope.ALL, spare);
+        assertFalse(enough.how().contains("再做"), enough.how());
+    }
+
+    @Test
     void 恢复路线把问价上限问满时_整件说没估完_不卡住不抛异常() {
         AtomicReference<ItemAcquisition> engine = new AtomicReference<>();
         WorldPosition box = new WorldPosition(10, 64, 0, null);
@@ -718,6 +785,36 @@ class AcquisitionEstimatesTest {
 
         assertEquals(Effort.UNKNOWN, estimate.effort());
         assertTrue(estimate.how().contains(AcquisitionEstimates.OUT_OF_QUOTES), estimate.how());
+    }
+
+    @Test
+    void 前面步骤现做会用掉的东西_估算按扣过的算_不够就要求再去弄() {
+        // 备料清点与执行侧是同一份判断（RecipeShortfall 的 stillMissing 与 ingredients 都按身上加推演净变化数）：
+        // 留给别的用途的件数在 ordered 目标里两边都算可用（先用不留的、不够才动预留的），这里不另设一道预留关。
+        // 核对的是推演的扣账：前面步骤现做会用的，估算不能当成第二步还现成可用。
+        craft.offer(SWORD, (request, context) -> new SourceQuote.Offer("自己做", 1,
+                new AcquisitionCost(0, 6), null, "sword"), List.of());
+        craft.missing((request, offer, before) -> {
+            int have = (int) Math.max(0, before.extra(PLANKS));
+            return have >= 2 ? List.of() : List.of(want(PLANKS, 2 - have));
+        });
+        chest.offer(PLANKS, (request, context) -> new SourceQuote.Offer("记得的箱子", 2,
+                new AcquisitionCost(5, 2), null, "chest"), List.of());
+        ItemAcquisition engine = engine();
+
+        // 步骤一拿到 2 块木板，步骤二做木剑正好用掉：不再缺料，不要求再去弄。
+        GoalEstimate covered = engine.estimate(List.of(want(PLANKS, 2), want(SWORD, 1)), PERMISSIONS,
+                ItemAcquisition.Scope.ALL);
+        GoalEstimate sword = covered.items().getLast();
+        assertFalse(sword.how().contains("缺"), sword.how());
+
+        // 步骤一只拿到 1 块、步骤二要用 2 块：估算如实要求再去弄剩下的。
+        chest.offer(PLANKS, (request, context) -> new SourceQuote.Offer("记得的箱子", 1,
+                new AcquisitionCost(5, 2), null, "chest"), List.of());
+        GoalEstimate shortOfOne = engine.estimate(List.of(want(PLANKS, 1), want(SWORD, 1)), PERMISSIONS,
+                ItemAcquisition.Scope.ALL);
+        assertTrue(shortOfOne.items().getLast().how().contains("缺 minecraft:oak_planks ×1"),
+                shortOfOne.items().getLast().how());
     }
 
     @Test
