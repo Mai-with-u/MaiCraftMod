@@ -15,6 +15,10 @@ public interface ReadsWorkTools {
             return Optional.empty();
         }
 
+        @Override public int headCount(String tool) {
+            throw new IllegalStateException("没有建议备的工具");
+        }
+
         @Override public int bootstrap(String blockTypeId) {
             return 0;
         }
@@ -25,4 +29,7 @@ public interface ReadsWorkTools {
 
     /** 开局为了做第一把工具，还得先徒手弄几件这种方块；够了给 0。 */
     int bootstrap(String blockTypeId);
+
+    /** 这把工具用几件头料，石制与木制各查自己的配方。 */
+    int headCount(String tool);
 }

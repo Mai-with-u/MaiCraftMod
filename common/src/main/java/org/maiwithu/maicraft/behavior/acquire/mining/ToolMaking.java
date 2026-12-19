@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.behavior.inventory.hands.DigToolChoice;
  * 现做工具的账：身上没有一把对路的工具时，做一把划不划算、做哪一种、身上的料够不够。纯判断。
  *
  * <p>算的是时间账，不是挖多少格才值：每格省的刻数 × 这一趟预计挖的格数 > 做一把的耗时，就做，哪怕只挖一两格。
- * 石头徒手一格 150 刻、木镐 23 刻，一格就回本；泥土每格只省几刻，十几格才回本。做哪种按最省来：木的先于石的。
+ * 石头徒手一格 150 刻、木镐 23 刻，一格就回本；泥土每格只省几刻，十几格才回本。按现场提供的顺序挑第一把划算且有料的工具。
  *
  * <p>料只算身上过得了"要留的东西"那道关的（预留的、正要用的不算），不为做一把工具出去砍树挖石。
  * 头料件数按这件工具的实际配方来（镐斧三件，锹一件、锄两件，由现场读配方时算好放进选项）；另加两根木棍；
@@ -21,7 +21,6 @@ public final class ToolMaking {
 
     /** 做一把工具的耗时：做合成台、放下、合成、收回，约百余刻。类别：玩家常识常数，不实测。 */
     public static final int MAKE_TICKS = 120;
-    private static final int HEAD = 3;
     private static final int STICKS = 2;
     private static final int PLANKS_PER_STICK_CRAFT = 2;
     private static final int PLANKS_PER_TABLE = 4;
@@ -78,7 +77,7 @@ public final class ToolMaking {
      * @param block          要挖的这一格
      * @param handTicks      身上没有对路工具时挖一格要多少刻
      * @param expectedBlocks 这一趟预计还要挖几格（估不出给 1：挖一格就回本兜底）
-     * @param options        能现做的几种，最省的排前（木的先于石的）
+     * @param options        能现做的几种，按现场优先级排列
      */
     public static Decision decide(DigToolChoice.Block block, int handTicks, int expectedBlocks, List<Option> options,
             Stock stock) {
@@ -103,18 +102,6 @@ public final class ToolMaking {
 
     private static Optional<String> missing(Option option, Stock stock) {
         return shortOf(option.head(), option.headCount(), stock);
-    }
-
-    /** 身上不留的石质料够不够一把三件头料的石制工具（镐、斧）；锹、锄按实际配方问 {@link #shortOf}。 */
-    public static boolean stoneHeadOnHand(Stock stock) {
-        return stock.stone() >= HEAD;
-    }
-
-    /**
-     * 料够不够做一把这种头料的工具（按三件头料，镐斧这类）：见 {@link #shortOf(Head, int, Stock)}。
-     */
-    public static Optional<String> shortOf(Head head, Stock stock) {
-        return shortOf(head, HEAD, stock);
     }
 
     /**

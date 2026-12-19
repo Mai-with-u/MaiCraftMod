@@ -567,4 +567,30 @@ class MiningSourceTest {
         List<MinableSpot> batch = MiningSource.batchOf(List.of(trunk0, beam, trunk1, trunk2), 8);
         assertEquals(List.of(trunk0, trunk1, trunk2), batch);
     }
+
+    @Test
+    void 成批挖土_一块圆石就够锹头时先备石锹() {
+        FakeDigs digs = new FakeDigs();
+        tags.put("minecraft:cobblestone", "minecraft:stone_tool_materials");
+        backpack.add("minecraft:cobblestone", 1);
+        var spots = new ArrayList<MinableSpot>();
+        for (int i = 1; i <= 6; i++) {
+            spots.add(new MinableSpot(new BlockPos(i, 64, 0), "minecraft:dirt", "minecraft:dirt"));
+        }
+        MiningSource source = source(new FakeMinables(spots, true), digs);
+        source.prepareWorkTools(new ReadsWorkTools() {
+            @Override public Optional<String> toolFor(String blockTypeId, int work) {
+                return Optional.of("minecraft:stone_shovel");
+            }
+            @Override public int headCount(String tool) {
+                return 1;
+            }
+            @Override public int bootstrap(String blockTypeId) {
+                return 0;
+            }
+        }, List::of);
+        runAll(source.begin(new ItemRequest(WantedItem.ofItem("minecraft:dirt"), 6, "备土"),
+                new SourceQuote.Offer("采掘", 6, new AcquisitionCost(3, 6), null), CONTEXT).orElseThrow());
+        assertEquals("minecraft:stone_shovel", needs.asked.getFirst().wanted().specifier());
+    }
 }

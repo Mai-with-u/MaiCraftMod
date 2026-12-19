@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
@@ -22,12 +23,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
@@ -87,13 +82,14 @@ public final class ToolFirstDigging implements DigsBlocks {
      * @param needs 拿东西的引擎的内需入口：现做走它
      * @param kept  要留的东西：做工具的料只用多出来的
      * @param tags  物品挂着哪些标签：认木板、原木、石质工具材料
+     * @param headCount 按当前世界配方读取每一把工具的头料件数
      */
     public ToolFirstDigging(DigsBlocks digs, LiveDigToolRule tools, ItemNeeds needs, ItemsToKeep kept,
-            ReadsItemTags tags) {
+            ReadsItemTags tags, ToIntFunction<String> headCount) {
         this(digs, needs, new LiveSite(
                 Objects.requireNonNull(tools, "tools"),
                 Objects.requireNonNull(kept, "kept"),
-                Objects.requireNonNull(tags, "tags")));
+                Objects.requireNonNull(tags, "tags"), Objects.requireNonNull(headCount, "headCount")));
     }
 
     ToolFirstDigging(DigsBlocks digs, ItemNeeds needs, Site site) {
@@ -287,7 +283,10 @@ public final class ToolFirstDigging implements DigsBlocks {
         private final ItemsToKeep kept;
         private final ReadsItemTags tags;
 
-        LiveSite(LiveDigToolRule tools, ItemsToKeep kept, ReadsItemTags tags) {
+        private final ToIntFunction<String> headCount;
+
+        LiveSite(LiveDigToolRule tools, ItemsToKeep kept, ReadsItemTags tags, ToIntFunction<String> headCount) {
+            this.headCount = headCount;
             this.tools = tools;
             this.kept = kept;
             this.tags = tags;
@@ -299,15 +298,16 @@ public final class ToolFirstDigging implements DigsBlocks {
             BlockState state = player.level().getBlockState(target);
             if (state.isAir()) return Optional.empty();
             String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            // 已有趁手工具时不用查现做配方。缺工具才按候选工具查索引。
+            OptionalInt handTicks = tools.handTicksWithoutTool(player, state, wantsDrop);
             return Optional.of(new TargetCell(blockId, state.requiresCorrectToolForDrops(),
-                    tools.block(player, state), tools.handTicksWithoutTool(player, state, wantsDrop),
-                    options(player, state, wantsDrop)));
+                    tools.block(player, state), handTicks, handTicks.isPresent() ? options(state, wantsDrop) : List.of()));
         }
 
         // 能现做的几种：看这一格归哪种工具挖（镐、斧、锹、锄，按方块标签认），石头优先、圆石不够才做木的——
         // 石镐每一趟都更便宜，木镐只在料不够时顶用；要掉落时只保留真能挖出掉落的档位，避免做把木镐把矿挖废。
         // 头料件数按这件工具的实际配方读，不再把所有工具都当成三件：锹只要一件、锄两件、镐斧三件。
-        private static List<ToolMaking.Option> options(Player player, BlockState state, boolean wantsDrop) {
+        private List<ToolMaking.Option> options(BlockState state, boolean wantsDrop) {
             String kind = state.is(BlockTags.MINEABLE_WITH_PICKAXE) ? "pickaxe"
                     : state.is(BlockTags.MINEABLE_WITH_AXE) ? "axe"
                     : state.is(BlockTags.MINEABLE_WITH_SHOVEL) ? "shovel"
@@ -321,29 +321,10 @@ public final class ToolFirstDigging implements DigsBlocks {
                 if (tool.isEmpty()) continue;
                 boolean drops = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
                 if (wantsDrop && state.requiresCorrectToolForDrops() && !drops) continue;
-                options.add(new ToolMaking.Option(itemId, head, headCount(player, toolItem),
+                options.add(new ToolMaking.Option(itemId, head, headCount.applyAsInt(itemId),
                         tool.getDestroySpeed(state), drops));
             }
             return List.copyOf(options);
-        }
-
-        // 从真实合成配方数这件工具要几件头料（扣掉木棍格；空格不算）：原版镐斧三件、锹一件、锄两件；
-        // 找不到配方（模组工具或配方被改）时按三件保守估，仍能算账。
-        private static int headCount(Player player, Item tool) {
-            Level level = player.level();
-            if (level == null) return 3;
-            ItemStack stick = new ItemStack(Items.STICK);
-            for (RecipeHolder<CraftingRecipe> holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-                ItemStack result = holder.value().getResultItem(level.registryAccess());
-                if (result.isEmpty() || !result.is(tool)) continue;
-                int heads = 0;
-                for (Ingredient ingredient : holder.value().getIngredients()) {
-                    if (ingredient == null || ingredient.isEmpty() || ingredient.test(stick)) continue;
-                    heads++;
-                }
-                if (heads > 0) return heads;
-            }
-            return 3;
         }
 
         // 身上能拿来做工具的料：每种按身上件数减去要留的，木板、原木、木棍、石质工具材料、工作台分开数；被留着的另记。

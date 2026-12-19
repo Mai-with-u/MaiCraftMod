@@ -230,6 +230,10 @@ final class MiningSourceTestDoubles {
                 return blockTypeId.endsWith("_log") ? Optional.of("minecraft:stone_axe") : Optional.empty();
             }
 
+            @Override public int headCount(String tool) {
+                return 3;
+            }
+
             @Override public int bootstrap(String blockTypeId) {
                 return bootstrap;
             }

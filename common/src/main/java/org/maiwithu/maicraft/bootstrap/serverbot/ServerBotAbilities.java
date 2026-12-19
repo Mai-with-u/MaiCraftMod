@@ -42,6 +42,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
+import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
 import org.maiwithu.maicraft.behavior.acquire.mining.ToolFirstDigging;
 import org.maiwithu.maicraft.behavior.acquire.sources.ContainerSource;
 import org.maiwithu.maicraft.behavior.approach.LiveApproachWorld;
@@ -269,7 +270,7 @@ final class ServerBotAbilities {
             PlayerServices playerServices,
             ChainMiningLedger chainMining,
             List<BreakAccelerator> breakAccelerators,
-            DigsBlocks digging,
+            DigsBlocks digging, RegistryRecipeReads recipeReads,
             ClientDropPickup drops,
             ClientCollectsBlocks collects,
             DropsItems.Parts dropping,
@@ -323,9 +324,11 @@ final class ServerBotAbilities {
                 backpack, parts.digTools(), parts.refusals(), parts.obstacles(), drops);
         ChainMiningLedger chainMining = new ChainMiningLedger();
         List<BreakAccelerator> breakAccelerators = parts.compat().breakAccelerators(playerServices);
+        // 成批备料、临时做工具与合成询价共用当前世界的配方索引，重载后也按同一张表查。
+        RegistryRecipeReads recipeReads = new RegistryRecipeReads(parts.now(), itemTags, parts.furnaceFuels());
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),
                 breakAccelerators, parts.othersNotice(), chainMining), parts.digTools(),
-                innerNeeds, parts.kept(), itemTags);
+                innerNeeds, parts.kept(), itemTags, recipeReads::toolHeadCount);
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         DropAvoidance dropAvoidance = new DropAvoidance();
         ClientStepsAside stepsAside = new ClientStepsAside(parts.inputDriver(), dropAvoidance);
@@ -345,14 +348,14 @@ final class ServerBotAbilities {
                 Optional.of(new RememberedContainers(standingContainers, position, parts.protection())),
                 Optional.of(storing), () -> networks.stream().findFirst());
         return new Shared(backpack, offhand, itemTags, itemRegistry, position, gearChanges, permission,
-                bringsClose, innerNeeds, playerServices, chainMining, breakAccelerators, digging, drops,
+                bringsClose, innerNeeds, playerServices, chainMining, breakAccelerators, digging, recipeReads, drops,
                 collects, dropping, storing, networks, carriedBackpacks, space);
     }
 
     private static AcquisitionWiring.Deps acquisitionDeps(Parts parts, Shared shared) {
         return new AcquisitionWiring.Deps(
                 parts.now(), shared.backpack(), shared.offhand(), shared.itemTags(), shared.itemRegistry(),
-                shared.position(), parts.furnaceFuels(), parts.memory(), parts.blockScans(), parts.facilities(),
+                shared.position(), shared.recipeReads(), parts.memory(), parts.blockScans(), parts.facilities(),
                 parts.generatedTerrain(), parts.entitySight(), parts.blockSight(),
                 parts.timers(), parts.interactions(), parts.walks(), parts.protection(),
                 parts.creatures(), parts.othersNotice(), parts.rareLootNotice(), parts.itemsInUse(), parts.kept(),

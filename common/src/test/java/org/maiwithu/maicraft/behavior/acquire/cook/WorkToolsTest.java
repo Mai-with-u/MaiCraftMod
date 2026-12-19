@@ -3,7 +3,10 @@ package org.maiwithu.maicraft.behavior.acquire.cook;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import java.util.Optional;
+import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe.IngredientStack;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.junit.jupiter.api.Test;
 
 /** 成批干活先备效率工具：砍一片树先做石斧，木镐挖三块石头就换石镐；开局先徒手弄够做第一把工具的料。 */
@@ -71,5 +74,20 @@ class WorkToolsTest {
     @Test
     void 没有镐的石头_不算开局料() {
         assertEquals(0, WorkTools.bootstrap(false, true, 0, 0, 0, false, false, 0));
+    }
+
+    @Test
+    void 工具看当前配方的用量_木棍和修理配方不能算成头料() {
+        var stick = new IngredientStack(WantedItem.ofItem("minecraft:stick"), 2);
+        var stone = WantedItem.ofItem("minecraft:cobblestone");
+        for (int count : List.of(1, 2, 3)) {
+            // 同一种工具换配方后，按原料的合计件数算，不能只数原料有几行。
+            ReadsRecipes recipes = wanted -> List.of(
+                    new WorkstationRecipe("test:repair", WorkstationRecipe.Kind.CRAFTING, wanted, 1,
+                            List.of(new IngredientStack(wanted, 2))),
+                    new WorkstationRecipe("test:craft", WorkstationRecipe.Kind.CRAFTING, wanted, 1,
+                            List.of(stick, new IngredientStack(stone, count))));
+            assertEquals(count, recipes.toolHeadCount("minecraft:stone_shovel"));
+        }
     }
 }

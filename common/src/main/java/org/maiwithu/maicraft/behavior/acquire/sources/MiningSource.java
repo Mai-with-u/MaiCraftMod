@@ -679,13 +679,16 @@ public final class MiningSource implements ItemSource {
         ToolMaking.Stock stock = new ToolMaking.Stock(count(WantedItem.ofTag("minecraft:planks")),
                 count(WantedItem.ofTag("minecraft:logs")), carried("minecraft:stick"), count(STONE_TOOL_MATERIALS),
                 carried("minecraft:crafting_table") > 0, 0, 0);
-        boolean stoneAtHand = ToolMaking.stoneHeadOnHand(stock)
+        // 石锹与石斧用料不同。石料不足而改备木制时，按木制工具自己的做法算。
+        boolean stoneAtHand = stock.stone() >= workTools.headCount(tool)
                 || !minables.minable(STONE_TOOL_MATERIALS, DropsFrom.NONE, context.characterAt(),
                         searchRadius(context)).isEmpty()
                 || needs.cheapestCost(new ItemRequest(WantedItem.ofItem(tool), 1, "看现成的这把有没有来路"),
                         context.permissions(), false).isPresent();
-        return WorkTools.affordable(tool, stoneAtHand, carried(WorkTools.woodenOf(tool)) > 0,
-                ToolMaking.shortOf(ToolMaking.Head.PLANKS, stock).isEmpty());
+        if (stoneAtHand) return Optional.of(tool);
+        String wooden = WorkTools.woodenOf(tool);
+        return WorkTools.affordable(tool, false, carried(wooden) > 0,
+                ToolMaking.shortOf(ToolMaking.Head.PLANKS, workTools.headCount(wooden), stock).isEmpty());
     }
 
     /** 做石制工具的料：圆石、深板岩圆石、黑石这类（原版的石质工具材料标签）。 */

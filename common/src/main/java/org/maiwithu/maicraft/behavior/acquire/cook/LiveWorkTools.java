@@ -28,8 +28,16 @@ public final class LiveWorkTools implements ReadsWorkTools {
 
     private final Supplier<PlayerContext> context;
 
-    public LiveWorkTools(Supplier<PlayerContext> context) {
+    private final ReadsRecipes recipes;
+
+    public LiveWorkTools(Supplier<PlayerContext> context, ReadsRecipes recipes) {
+        this.recipes = Objects.requireNonNull(recipes, "recipes");
         this.context = Objects.requireNonNull(context, "context");
+    }
+
+    // 备工具时只读这把工具的配方，不在每次询价时扫描整张配方表。
+    @Override public int headCount(String tool) {
+        return recipes.toolHeadCount(tool);
     }
 
     // 对口的基准工具（至少石制）；身上有木制工具在干这活时活再少也换，已有同样快、耐久够的就不备。

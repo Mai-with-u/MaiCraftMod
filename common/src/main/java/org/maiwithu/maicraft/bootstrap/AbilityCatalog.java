@@ -15,6 +15,7 @@ import java.util.random.RandomGenerator;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.inventory.CombinedCarriedBackpacks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
+import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
 import org.maiwithu.maicraft.behavior.acquire.mining.ToolFirstDigging;
 import org.maiwithu.maicraft.behavior.interaction.spi.BreakAccelerator;
 import org.maiwithu.maicraft.ability.bodylanguage.LiveNonverbalMoves;
@@ -269,8 +270,9 @@ public final class AbilityCatalog {
         // 拿到物品：身上的不算来源（引擎开场就清点），已实现的途径都登记，见 obtainModule。
         // 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份），
         // 刚摆下、记忆里还没有的箱子也接得住；拿到物品的引擎与附魔的受限补齐共用同一份。
-        ContainerSource containerSource = containerSource(deps, shared);
-        registry.register(obtainModule(deps, shared, containerSource));
+        AcquisitionWiring.Deps acquireDeps = acquisitionDeps(deps, shared);
+        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps);
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
 
         // 存东西、搜刮战利品容器与用现成多余废料填平地面坑。
         registry.register(SiteTidyWiring.depositModule(deps, shared));
@@ -308,7 +310,7 @@ public final class AbilityCatalog {
      * 游戏拒绝读取接口、许可检查点、联动能用的那份玩家行为、丢东西与存放的现场部件，以及腾地方。
      */
     record Shared(LiveApproaches bringClose, ClientMovesToMainhand toMainhand, DigsBlocks digging,
-            ClientDropPickup drops, ClientCollectsBlocks collects, DeferredInnerNeeds innerNeeds,
+            RegistryRecipeReads recipeReads, ClientDropPickup drops, ClientCollectsBlocks collects, DeferredInnerNeeds innerNeeds,
             ClientGameRefusals refusals, PermissionCheck permission, PlayerServices playerServices,
             DropsItems.Parts dropping, StoresInContainer.Parts storing, InventorySpace space,
             List<NetworkStorage> networks, List<CarriedBackpack> carriedBackpacks,
@@ -350,9 +352,12 @@ public final class AbilityCatalog {
         // 现做工具包在外面：挖楼梯、清障、采掘带着这一趟的规模挖时，身上没有对路的工具、划算又有料就先做一把。
         ChainMiningLedger chainMining = new ChainMiningLedger();
         List<BreakAccelerator> breakAccelerators = deps.compat().breakAccelerators(playerServices);
+        // 成批备料、临时做工具与合成询价共用当前世界的配方索引，重载后也按同一张表查。
+        RegistryRecipeReads recipeReads = new RegistryRecipeReads(deps.character().context(),
+                deps.items().itemTags(), deps.items().furnaceFuels());
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(deps.hands().digging(),
                 breakAccelerators, deps.guards().othersNotice(), chainMining), deps.hands().digTools(),
-                innerNeeds, deps.kept(), deps.items().itemTags());
+                innerNeeds, deps.kept(), deps.items().itemTags(), recipeReads::toolHeadCount);
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         // 丢弃落点避让与走开读取接口：丢弃能力用这一份，谁丢的都登记进同一本账，
         // 走路时一并绕开，不把刚丢出去的又吸回来。
@@ -381,7 +386,7 @@ public final class AbilityCatalog {
                         deps.guards().protection())),
                 Optional.of(storing),
                 () -> networks.stream().findFirst());
-        return new Shared(bringsClose, toMainhand, digging, drops, collects, innerNeeds, refusals,
+        return new Shared(bringsClose, toMainhand, digging, recipeReads, drops, collects, innerNeeds, refusals,
                 permission, playerServices, dropping, storing, space, networks, carriedBackpacks,
                 breakAccelerators, chainMining);
     }
@@ -396,14 +401,6 @@ public final class AbilityCatalog {
     }
 
     /**
-     * 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份）。
-     * 谁放的箱子都能翻，只有地标旁与记住的区域里的跳过。
-     */
-    private static ContainerSource containerSource(Deps deps, Shared shared) {
-        return AcquisitionWiring.containerSource(acquisitionDeps(deps, shared));
-    }
-
-    /**
      * 把客户端模式的依赖收拢成拿东西共用的创建输入：现场服务两边同名同义，
      * 角色的读取都取当刻供给者（进世界为空时各来源如实回答做不了）。
      */
@@ -411,7 +408,7 @@ public final class AbilityCatalog {
         return new AcquisitionWiring.Deps(
                 deps.character().context(), deps.character().backpack(), deps.character().offhand(),
                 deps.items().itemTags(), deps.items().itemRegistry(), deps.character().position(),
-                deps.items().furnaceFuels(), deps.world().memory(), deps.world().blockScans(),
+                shared.recipeReads(), deps.world().memory(), deps.world().blockScans(),
                 deps.world().facilities(), deps.world().generatedTerrain(),
                 deps.world().entitySight(), deps.world().blockSight(), deps.channels().timers(),
                 deps.hands().interactions(), deps.travel().walks(), deps.guards().protection(),
@@ -709,11 +706,6 @@ public final class AbilityCatalog {
         // 逐字打字开关必须从实例配置接进来：它决定发话任务一开始是逐字打草稿，还是整句直接提交。
         return new ChatAbility(chat::send, echo, new ClientChatDraftScreen(), deps.config().allowGameCommands(),
                 deps.config().chatTypewriter(), commandTree::adminOnly, listeners);
-    }
-
-    /** 拿到物品能力的一份：身外的来源清单、营地避让、采掘坑口回填与连锁挖掘统计见 AcquisitionWiring。 */
-    private static AbilityModule obtainModule(Deps deps, Shared shared, ContainerSource containerSource) {
-        return AcquisitionWiring.obtainModule(acquisitionDeps(deps, shared), containerSource);
     }
 
     /** 照明能力的一份：区域补光量光选灯位、放灯交给施工引擎；随行补光的开关接会话设置。 */

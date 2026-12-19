@@ -94,7 +94,6 @@ import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
-import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 
@@ -116,7 +115,7 @@ public final class AcquisitionWiring {
             ReadsItemTags itemTags,
             ReadsItemRegistry itemRegistry,
             ReadsCharacterPosition position,
-            FurnaceFuels furnaceFuels,
+            RegistryRecipeReads recipeReads,
             WorldMemory memory,
             BlockScanService blockScans,
             FacilityKinds facilities,
@@ -156,7 +155,7 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(itemTags, "itemTags");
             Objects.requireNonNull(itemRegistry, "itemRegistry");
             Objects.requireNonNull(position, "position");
-            Objects.requireNonNull(furnaceFuels, "furnaceFuels");
+            Objects.requireNonNull(recipeReads, "recipeReads");
             Objects.requireNonNull(memory, "memory");
             Objects.requireNonNull(blockScans, "blockScans");
             Objects.requireNonNull(facilities, "facilities");
@@ -210,7 +209,7 @@ public final class AcquisitionWiring {
      * 引擎要等来源清单建好才建得出来，所以内需入口先接住、引擎建好后接上。
      */
     public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource) {
-        RegistryRecipeReads recipeReads = new RegistryRecipeReads(deps.now(), deps.itemTags(), deps.furnaceFuels());
+        RegistryRecipeReads recipeReads = deps.recipeReads();
         FurnacesLeftCooking.SetsTimers timerHook = timersOf(deps.timers());
         FurnacesLeftCooking leftCooking = new FurnacesLeftCooking(timerHook);
         StationsLeftCooking stationLeft = new StationsLeftCooking(timerHook);
@@ -293,7 +292,7 @@ public final class AcquisitionWiring {
         strippingSource.watchChain(acquisition::inProgress, acquisition::outerWanted);
         applicationSources.forEach(source -> source.watchChain(acquisition::inProgress, acquisition::outerWanted));
         // 成批砍树挖石头前先备一把石制工具；正在为做这把工具挖料时不再先要它。
-        miningSource.prepareWorkTools(new LiveWorkTools(deps.now()), acquisition::inProgress);
+        miningSource.prepareWorkTools(new LiveWorkTools(deps.now(), deps.recipeReads()), acquisition::inProgress);
         smeltSource.watchChain(acquisition::inProgress, acquisition::outerWanted);
         smithSource.watchChain(acquisition::inProgress, acquisition::outerWanted);
         // 饿了身上没吃的：吃饭的临时任务经同一个引擎去弄口粮。
