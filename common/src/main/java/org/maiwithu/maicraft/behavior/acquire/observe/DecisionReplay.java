@@ -56,6 +56,14 @@ public final class DecisionReplay {
         return summaries;
     }
 
+    /**
+     * 只留某刻（含）之后开始的记录：按时间把前一段和后续一段分开，
+     * 用前一段定下的判断去验证后续场次，不拿后来的数据回头调同样的样本。
+     */
+    public static List<DecisionRecord> startedAtOrAfter(List<DecisionRecord> records, long tick) {
+        return records.stream().filter(record -> record.startedTick() >= tick).toList();
+    }
+
     /** 一组决策的统计。时长与误差只在有完整起止刻的记录上算；空着的组给 0。 */
     public record Summary(String group, int decisions, int finished, int done, int partial, int failed, int unknown,
             double whiteRunRate, double medianTicks, double slowestTenPercentMeanTicks,

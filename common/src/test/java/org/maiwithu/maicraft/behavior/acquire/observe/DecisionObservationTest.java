@@ -94,6 +94,16 @@ class DecisionObservationTest {
         assertEquals(10, group.medianAbsEstimateErrorTicks());
     }
 
+    @Test
+    void 离线回放能按开始时刻切出后续场次的记录() {
+        DecisionRecord early = record("1", 2, 0, 100, 2, "done", 90);
+        DecisionRecord late = record("2", 2, 500, 600, 2, "done", 90);
+
+        List<DecisionRecord> later = DecisionReplay.startedAtOrAfter(List.of(early, late), 500);
+
+        assertEquals(List.of(late), later, "后续场次不混进更早的记录");
+    }
+
     private static DecisionRecord record(String id, int requested, long start, long end, int gained,
             String outcome, double estimated) {
         return new DecisionRecord(id, start, end, "minecraft:oak_log", requested, List.of(), "箱子", "container",
