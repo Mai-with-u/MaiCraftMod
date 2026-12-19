@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.kernel.param.ParamValues;
 class SleepModuleEstimateTest {
 
     private static final Goal SLEEP = Goal.of("maicraft:sleep", null, ParamValues.EMPTY);
+    private static final WorldPosition HERE = WorldPosition.here(0, 64, 0);
 
     private static BedCandidate bed(BlockPos at, double distance) {
         return new BedCandidate(at, false, false, false, distance, false);
@@ -35,7 +36,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(bed(new BlockPos(20, 64, 0), 20)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made);
+                null, SleepModuleEstimateTest::made, HERE);
 
         assertEquals(Effort.NEARBY, estimate.effort(), "实际会走去找世界里的床，估算不能谎称就地放床");
         assertEquals(20.0, estimate.farthestBlocks());
@@ -44,6 +45,7 @@ class SleepModuleEstimateTest {
         assertTrue(estimate.how().contains("重生点"), "说明新床会影响重生点");
         assertEquals(new WorldPosition(20, 64, 0, null), estimate.ending().at(),
                 "睡完还在这张床边，后面的步骤从这里起算");
+        assertTrue(estimate.ending().ticks() > 0, "走到床边的时间要带进后面的钟");
     }
 
     @Test
@@ -51,11 +53,13 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made);
+                null, SleepModuleEstimateTest::made, HERE);
 
         assertEquals(Effort.READY, estimate.effort());
         assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
         assertTrue(estimate.how().contains(SleepModule.RESPAWN_WARNING), "野外放床要提醒重生点变化");
+        assertEquals(HERE, estimate.ending().at());
+        assertEquals(8, estimate.ending().withinBlocks());
     }
 
     @Test
@@ -63,7 +67,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), false);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made);
+                null, SleepModuleEstimateTest::made, HERE);
 
         assertEquals(Effort.UNKNOWN, estimate.effort());
         assertTrue(estimate.stillLooking(), "实际任务会等扫描完再决定，不把没扫完当成没床");
@@ -74,7 +78,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.empty(),
-                null, SleepModuleEstimateTest::made);
+                null, SleepModuleEstimateTest::made, HERE);
 
         assertEquals(Effort.BLOCKED, estimate.effort());
         assertTrue(estimate.how().contains("要备一张"), estimate.how());
@@ -85,7 +89,8 @@ class SleepModuleEstimateTest {
     void 备好床以后还要算上放床躺下的时间() {
         var prepare = new GoalEstimate(Effort.NEARBY, "床", "取羊毛再做床", 36.0, 25, List.of(), false);
         var estimate = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
-                null, () -> prepare);
+                null, () -> prepare, HERE);
         assertEquals(25 + GoalEstimate.SECONDS_STEP, estimate.roughSeconds());
+        assertEquals(HERE, estimate.ending().at(), "备床放在身边，睡完仍在附近");
     }
 }

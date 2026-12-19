@@ -407,10 +407,13 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         if (goal.target() != null && area.isEmpty()) {
             return GoalEstimate.unknown(what, "睡觉的地方说不清，无法估计要走多远");
         }
+        WorldPosition here = current == null || current.player() == null ? null
+                : WorldPosition.here(current.player().blockPosition().getX(),
+                        current.player().blockPosition().getY(), current.player().blockPosition().getZ());
         BedScanner.BedScan scan = beds.preview(goal.permissions().protectedLandmarks());
         // 前面步骤估算会拿到床时，按推演里已经带着床来估，不把同一张床再估一遍要现做。
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
-                () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions()));
+                () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions()), here);
     }
 
     // 身上的床优先按真实背包读；真实背包没有时再看前面步骤估算会拿到的床（只是估算推演）。
@@ -430,7 +433,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     // 选床估算与实际睡觉共用同一份候选与优先级：看得见的床先选，等扫描扫完才轮到自带的床，最后才估现做；
     // 抽成静态纯判断，方便离线钉住"身上有床且远处有床"时估的和实际走的是同一张。
     static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
-            WorldPosition bedArea, Supplier<GoalEstimate> missingBed) {
+            WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here) {
         String what = goal.ability();
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
@@ -438,7 +441,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             // 走过去睡完还在这张床边，位置是确切的；睡到天亮多久由世界定，不按粗估秒数往后面的钟上加。
             BlockPos cell = bed.get().cell();
             GoalEstimate.Ending ending = GoalEstimate.Ending.at(
-                    new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null), 0);
+                    new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null),
+                    Math.round((distance / GoalEstimate.BLOCKS_PER_SECOND + 3) * 20));
             // 身上带着床时把另一条已有合法路径也写明代价，但保留世界里能用的床优先这份选床结论。
             String alternative = carried.map(name -> "；身上带着 " + name + "，也可就地放下睡（"
                     + GoalEstimate.SECONDS_STEP + " 秒左右，会改绑重生点）").orElse("");
@@ -449,17 +453,21 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         }
         if (!scan.complete()) return GoalEstimate.stillLooking(what, "附近的床还没扫完");
         if (carried.isPresent()) {
+            GoalEstimate.Ending ending = here == null ? GoalEstimate.Ending.NONE
+                    : GoalEstimate.Ending.within(here, 8, GoalEstimate.SECONDS_STEP * 20L);
             return new GoalEstimate(Effort.READY, what,
                     "身上带着 " + carried.get() + "，就地放下睡；" + RESPAWN_WARNING, null,
-                    GoalEstimate.SECONDS_STEP, List.of(), false);
+                    GoalEstimate.SECONDS_STEP, List.of(), false, false, ending);
         }
         GoalEstimate made = missingBed.get();
         // 备床算到拿进背包为止，还要和自带床一样放下并躺下。原料未定时不能保证备得齐。
         Integer seconds = made.roughSeconds() == null ? null
                 : Math.addExact(made.roughSeconds(), GoalEstimate.SECONDS_STEP);
+        GoalEstimate.Ending ending = here == null ? GoalEstimate.Ending.NONE
+                : GoalEstimate.Ending.within(here, 8, made.ending().ticks() + GoalEstimate.SECONDS_STEP * 20L);
         return new GoalEstimate(made.effort(), what,
                 "附近没有能用的床，要备一张：" + made.how() + "；" + RESPAWN_WARNING,
-                made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity());
+                made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity(), ending);
     }
 
     /** 放新床睡前的关键提示：可能改绑重生点，收床不保证恢复旧绑定，不能默默拿秒数抵消。 */
