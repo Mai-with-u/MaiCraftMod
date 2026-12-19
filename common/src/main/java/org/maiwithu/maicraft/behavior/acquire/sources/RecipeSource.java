@@ -211,7 +211,8 @@ public final class RecipeSource implements ItemSource {
                     new AcquisitionCost(RememberedStations.distance(back.get().furnace(), context.characterAt()),
                             6 + recipe.ingredients().size())
                             .withWait(cookWait(recipe, timesNeeded(recipe, request.count()))),
-                    "回 " + back.get().where() + " 的" + recipe.kind().displayName() + "取留着烧的那一炉", recipe.id());
+                    "回 " + back.get().where() + " 的" + recipe.kind().displayName() + "取留着烧的那一炉", recipe.id())
+                    .at(back.get().furnace());
         }
         // 身上缺几件原料就把先去弄它们的麻烦算进报价：缺料的做法排在现成的、近的来路后面。
         double shortfall = missingFor(recipe, request.count()) * SHORTFALL_BLOCKS_PER_ITEM;
@@ -219,7 +220,8 @@ public final class RecipeSource implements ItemSource {
         if (inInventory(recipe)) {
             return new SourceQuote.Offer(describe(), request.count(),
                     new AcquisitionCost(0, 4 + recipe.ingredients().size(), shortfall),
-                    "在背包的合成格里做，不用工作台", recipe.id());
+                    "在背包的合成格里做，不用工作台", recipe.id())
+                    .at(context.characterAt());
         }
         Optional<MemoryRecord> station = handyStation(recipe.kind(), context);
         if (station.isEmpty()) {
@@ -229,7 +231,8 @@ public final class RecipeSource implements ItemSource {
         return new SourceQuote.Offer(describe(), request.count(),
                 new AcquisitionCost(distance(station.get(), context), 6 + recipe.ingredients().size(), shortfall)
                         .withWait(cookWait(recipe, times)),
-                riskNote(recipe, times, context), recipe.id());
+                riskNote(recipe, times, context), recipe.id())
+                .at(station.get().position());
     }
 
     // 一条能走的做法都没有时的说明：配方本来有（也不反噬要的东西）、但缺的原料都被确认拿不到的，

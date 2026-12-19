@@ -9,6 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Goal;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.param.ParamSpecs;
@@ -62,6 +63,39 @@ class GoalEstimatesProjectionTest {
         }
     }
 
+    /** 假能力：记下估这一样时看到的前面推演，再交出自己的终点与耗时。 */
+    private static final class Walks implements AbilityModule, EstimatesGoal {
+        private final AbilitySpec spec;
+        private final GoalEstimate.Ending ending;
+        EstimationState seenState;
+        TickContext seenTick;
+
+        Walks(String id, GoalEstimate.Ending ending) {
+            this.spec = new AbilitySpec(id, "假能力", AbilityDoc.forAbility(id.substring(id.indexOf(':') + 1)),
+                    ParamSpecs.EMPTY, Set.of(), ExecutionMode.CONTROLS_PLAYER, Set.of(), List.of(), Listing.LISTED);
+            this.ending = ending;
+        }
+
+        @Override public AbilitySpec spec() {
+            return spec;
+        }
+
+        @Override public StepDecision decide(StepContext step) {
+            return new StepDecision.Finish(TaskResult.done("做完"));
+        }
+
+        @Override public GoalEstimate estimate(Goal goal, TickContext tick) {
+            return estimate(goal, tick, EstimationState.empty());
+        }
+
+        @Override public GoalEstimate estimate(Goal goal, TickContext tick, EstimationState before) {
+            seenState = before;
+            seenTick = tick;
+            return new GoalEstimate(GoalEstimate.Effort.NEARBY, "走", "走过去", 10.0, 5, List.of(), false, false,
+                    ending);
+        }
+    }
+
     @Test
     void 第一步估出来的东西交给第二步_套在里面的步骤也接着同一份推演() {
         AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
@@ -93,5 +127,47 @@ class GoalEstimatesProjectionTest {
         Goal sequence = new Goal("maicraft:sequence", null, null, ParamValues.EMPTY, null,
                 List.of(sleep, take, sleep), null);
         assertEquals(List.of(), new GoalEstimates(registry).readyAfter(sequence, 0, new Tick(1)));
+    }
+
+    @Test
+    void 后面的估算从前面推演到的位置和时刻起算() {
+        AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
+        WorldPosition at = new WorldPosition(10, 64, 0, null);
+        registry.register(new Walks("maicraft:use", GoalEstimate.Ending.at(at, 200)));
+        Walks second = new Walks("maicraft:obtain", GoalEstimate.Ending.within(at, 4, 60));
+        registry.register(second);
+        Goal first = Goal.of("maicraft:use", null, ParamValues.EMPTY);
+        Goal next = Goal.of("maicraft:obtain", null, ParamValues.EMPTY);
+        Goal sequence = new Goal("maicraft:sequence", null, null, ParamValues.EMPTY, null,
+                List.of(first, next), null);
+
+        new GoalEstimates(registry).steps(sequence, 0, new Tick(1));
+
+        assertEquals(at, second.seenState.position().orElseThrow(), "前一步的终点交给后面步骤");
+        assertEquals(0, second.seenState.positionSpreadBlocks());
+        assertEquals(200, second.seenState.elapsedTicks());
+        assertEquals(201, second.seenTick.gameTick(), "依赖时间的判断按推演后的时刻看");
+    }
+
+    @Test
+    void 终点不明时保留已经扩大的位置范围_不把角色当成回到原点() {
+        AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
+        WorldPosition center = new WorldPosition(0, 64, 0, null);
+        registry.register(new Walks("maicraft:use", GoalEstimate.Ending.within(center, 12, 60)));
+        Walks second = new Walks("maicraft:obtain", GoalEstimate.Ending.within(center, 25, 40));
+        registry.register(second);
+        Walks third = new Walks("maicraft:sleep", GoalEstimate.Ending.NONE);
+        registry.register(third);
+        Goal sequence = new Goal("maicraft:sequence", null, null, ParamValues.EMPTY, null,
+                List.of(Goal.of("maicraft:use", null, ParamValues.EMPTY),
+                        Goal.of("maicraft:obtain", null, ParamValues.EMPTY),
+                        Goal.of("maicraft:sleep", null, ParamValues.EMPTY)), null);
+
+        new GoalEstimates(registry).steps(sequence, 0, new Tick(1));
+
+        assertEquals(center, third.seenState.position().orElseThrow());
+        assertEquals(25, third.seenState.positionSpreadBlocks());
+        assertEquals(100, third.seenState.elapsedTicks());
+        assertEquals(101, third.seenTick.gameTick());
     }
 }

@@ -27,9 +27,11 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 
@@ -520,5 +522,57 @@ class AcquisitionEstimatesTest {
         assertEquals(46.0, estimate.farthestBlocks());
         assertTrue(estimate.uncertainQuantity());
         assertTrue(estimate.how().contains("还差 1 件"));
+    }
+
+    @Test
+    void 多步估算从上一处拿到的位置起算_并带上估算耗时() {
+        WorldPosition box = new WorldPosition(10, 64, 0, null);
+        chest.offer("maicraft_test:a", (request, context) -> new SourceQuote.Offer("记得的箱子", 1,
+                new AcquisitionCost(10, 2), null).at(box), List.of());
+
+        GoalEstimate first = engine().estimate(want("maicraft_test:a", 1), PERMISSIONS);
+
+        assertEquals(box, first.ending().at());
+        assertEquals(0, first.ending().withinBlocks());
+        assertTrue(first.ending().ticks() > 0, "估算要把这一步花多少刻带进推演");
+        EstimationState afterFirst = EstimationState.empty().advance(first.ending());
+
+        AtomicReference<WorldPosition> seenAt = new AtomicReference<>();
+        chest.offer("maicraft_test:b", (request, context) -> {
+            seenAt.set(context.characterAt());
+            return new SourceQuote.Offer("记得的箱子", 1,
+                    new AcquisitionCost(Math.abs(30 - context.characterAt().x()), 2), null)
+                    .at(new WorldPosition(30, 64, 0, null));
+        }, List.of());
+
+        GoalEstimate second = engine().estimate(List.of(want("maicraft_test:b", 1)), PERMISSIONS,
+                ItemAcquisition.Scope.ALL, afterFirst);
+
+        assertEquals(box, seenAt.get(), "第二步从第一步拿完的位置问价");
+        assertEquals(20.0, second.farthestBlocks(), "只算从上一处到下一处的路");
+        assertEquals(30, second.ending().at().x());
+    }
+
+    @Test
+    void 来源不报位置时保留已经扩大的范围_不传送回原点() {
+        chest.offer("maicraft_test:a", (request, context) -> new SourceQuote.Offer("记得的箱子", 1,
+                new AcquisitionCost(10, 2), null), List.of());
+        GoalEstimate first = engine().estimate(want("maicraft_test:a", 1), PERMISSIONS);
+        assertEquals(new WorldPosition(0, 64, 0, null), first.ending().at());
+        assertEquals(10.0, first.ending().withinBlocks());
+        EstimationState afterFirst = EstimationState.empty().advance(first.ending());
+
+        AtomicReference<WorldPosition> seenAt = new AtomicReference<>();
+        chest.offer("maicraft_test:b", (request, context) -> {
+            seenAt.set(context.characterAt());
+            return new SourceQuote.Offer("记得的箱子", 1, new AcquisitionCost(5, 2), null);
+        }, List.of());
+
+        GoalEstimate second = engine().estimate(List.of(want("maicraft_test:b", 1)), PERMISSIONS,
+                ItemAcquisition.Scope.ALL, afterFirst);
+
+        assertEquals(new WorldPosition(0, 64, 0, null), seenAt.get());
+        assertEquals(15.0, second.farthestBlocks(), "原来的范围加上这一步再走的最远距离");
+        assertEquals(15.0, second.ending().withinBlocks(), "终点仍是一个范围，不冒充确切位置");
     }
 }

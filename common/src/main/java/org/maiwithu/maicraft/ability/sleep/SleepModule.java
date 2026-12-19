@@ -435,9 +435,14 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
             double distance = bed.get().distance();
+            // 走过去睡完还在这张床边，位置是确切的；睡到天亮多久由世界定，不按粗估秒数往后面的钟上加。
+            BlockPos cell = bed.get().cell();
+            GoalEstimate.Ending ending = GoalEstimate.Ending.at(
+                    new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null), 0);
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
                     "附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下", distance,
-                    GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false);
+                    GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,
+                    false, ending);
         }
         if (!scan.complete()) return GoalEstimate.stillLooking(what, "附近的床还没扫完");
         if (carried.isPresent()) {

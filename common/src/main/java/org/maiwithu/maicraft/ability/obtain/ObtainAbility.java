@@ -179,12 +179,16 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
     // 估算：参数照下达时一样读、一样查；写错了的不进世界，估成"按这次的写法弄不到"并写清哪里不对。
     // 限定（途径、距离、半径）照这次的写法，只管最外层要的那几样。
     @Override public GoalEstimate estimate(Goal goal, TickContext tick) {
+        return estimate(goal, tick, EstimationState.empty());
+    }
+
+    @Override public GoalEstimate estimate(Goal goal, TickContext tick, EstimationState before) {
         Reading reading = read(goal);
         if (!reading.invalid().isEmpty()) {
             return new GoalEstimate(GoalEstimate.Effort.BLOCKED, goal.ability(),
                     "参数有问题：" + String.join("；", reading.invalid()), null, null, List.of(), false);
         }
-        return acquisition.estimate(reading.requests(), goal.permissions(), scope(goal.params()));
+        return acquisition.estimate(reading.requests(), goal.permissions(), scope(goal.params()), before);
     }
 
     // 这一步按估算能拿到东西、估得出在哪以后，交给后面的步骤一笔推演：拿到的东西会留在身上。

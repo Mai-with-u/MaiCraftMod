@@ -18,9 +18,11 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,9 +77,28 @@ final class AcquisitionEstimates {
 
     /** 估一样东西：限定照最外层的写法，原料不带。 */
     GoalEstimate estimate(ItemRequest request, Permissions permissions, ItemAcquisition.Scope scope) {
+        return estimate(request, permissions, scope, EstimationState.empty());
+    }
+
+    /** 估一张要货单：单子里的几样会按顺序一样样拿，后一样从前一样估完的终点和时刻起算。 */
+    GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, ItemAcquisition.Scope scope,
+            EstimationState before) {
+        List<GoalEstimate> parts = new ArrayList<>();
+        EstimationState projected = before;
+        for (ItemRequest request : requests) {
+            GoalEstimate part = estimate(request, permissions, scope, projected);
+            parts.add(part);
+            projected = projected.advance(part.ending());
+        }
+        return GoalEstimate.several(ItemAcquisition.describeAll(requests), parts);
+    }
+
+    /** 估一样东西，并从前面步骤推演到的位置和停留范围起算，不把角色当成回到出发点。 */
+    GoalEstimate estimate(ItemRequest request, Permissions permissions, ItemAcquisition.Scope scope,
+            EstimationState before) {
         long started = System.nanoTime();
         QuoteBudget budget = new QuoteBudget(MAX_QUOTES, System::nanoTime, MAX_ESTIMATE_NANOS);
-        Session session = new Session(permissions, budget);
+        Session session = new Session(permissions, budget, before);
         // 估的时候游戏停着：排做法时问过的原料价记下来，同一样原料别的做法、别的层再问直接用；
         // 排做法时问原料价也从这次估算的额度里扣，一次报价里问上几十遍也收得住。
         Part part = priceAsks.during(budget, () -> session.estimate(request, scope));
@@ -103,14 +124,14 @@ final class AcquisitionEstimates {
      * @param how  这一层的全部说法：路、缺的原料、定了档位的那样原料怎么来；弄不到时是这一层问过的各来源的原因
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
-            boolean stillLooking, boolean uncertainQuantity) {
+            boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending) {
 
         static Part blocked(String what, String why) {
-            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false);
+            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE);
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
-            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false);
+            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE);
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -125,7 +146,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity);
+                    stillLooking, uncertainQuantity, ending);
         }
     }
 
@@ -135,6 +156,10 @@ final class AcquisitionEstimates {
      */
     private final class Session {
         private final Permissions permissions;
+        /** 这次估算的出发点：前面步骤推演到的位置中心；还没推演过时用真实现场。 */
+        private final WorldPosition origin;
+        /** 实际出发点可能偏离中心的最大格数，用来保留位置范围而不是冒充确切位置。 */
+        private final double originSpread;
         private final Deque<String> chain = new ArrayDeque<>();
         private final Map<String, String> blockedWhy = new LinkedHashMap<>();
         /** 估过的记在这里（问价本身的记忆在 PriceAsks 一份）：问价的键不带来源，一样东西一种问法一条。 */
@@ -148,9 +173,11 @@ final class AcquisitionEstimates {
         private final Map<String, Integer> quotesBySource = new HashMap<>();
         private final Map<String, Long> slowestQuoteBySource = new HashMap<>();
 
-        Session(Permissions permissions, QuoteBudget budget) {
+        Session(Permissions permissions, QuoteBudget budget, EstimationState before) {
             this.permissions = permissions;
             this.budget = budget;
+            this.origin = before.position().orElseGet(position::currentPosition);
+            this.originSpread = before.position().isEmpty() ? 0 : before.positionSpreadBlocks();
         }
 
         Part estimate(ItemRequest request, ItemAcquisition.Scope scope) {
@@ -231,7 +258,7 @@ final class AcquisitionEstimates {
 
         // 问遍来源 → 按总代价挑出要走的那几处 → 每处往下估原料；挑中的走不通就划掉它再挑，都走不通才说弄不到。
         private Part consult(ItemRequest request, ItemAcquisition.Scope scope, String what) {
-            SourceContext context = SourceContext.scoped(position.currentPosition(), permissions,
+            SourceContext context = SourceContext.scoped(origin, permissions,
                     scope.radiusBlocks(), scope.maxDistanceBlocks());
             List<QuoteRound.Answered> answers = new ArrayList<>();
             for (ItemSource source : sources) {
@@ -301,10 +328,12 @@ final class AcquisitionEstimates {
         // 一处来源这一段：要不要出门、走多远、几秒；现做的再往下估缺的原料，整段取最重的档位。
         private Part leg(QuoteRound.Chosen planned, ItemRequest portion, SourceContext context, String what) {
             SourceQuote.Offer offer = planned.offer();
-            double distance = offer.cost().distanceBlocks();
+            // 出发点本身有范围时，按中心报价再加一份可能多走的路，不能把不确定位置当成原点。
+            double distance = offer.cost().distanceBlocks() + originSpread;
             Effort own = offer.searching() ? Effort.SEARCH : GoalEstimate.byDistance(distance);
             // 风险只影响去哪一处。预计时间按走路、动作和等待算，缺料另算下面的备料时间。
-            double seconds = offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND;
+            double seconds = offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND
+                    + originSpread / GoalEstimate.BLOCKS_PER_SECOND;
             double farthest = distance;
             boolean stillLooking = false;
             Effort effort = own;
@@ -336,7 +365,7 @@ final class AcquisitionEstimates {
             }
             // 配方能做不代表原料一定能拿够，逐层保留原料里的缺口。
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
-                    parts.stream().anyMatch(Part::uncertainQuantity));
+                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds));
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -363,7 +392,29 @@ final class AcquisitionEstimates {
                 how += "；明确能拿到的只够 " + coverage.known() + " 件，还差 " + (wanted - coverage.known()) + " 件";
             }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
-                    coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity));
+                    coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
+                    joinEnding(effort, legs));
+        }
+
+        // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，
+        // 出发点本来就有范围时把范围一起带上，不把角色传送回原点。弄不到、没估完的没有终点。
+        private GoalEstimate.Ending ending(SourceQuote.Offer offer, Effort own, Effort effort, double seconds) {
+            if (effort == Effort.BLOCKED || effort == Effort.UNKNOWN) return GoalEstimate.Ending.NONE;
+            long ticks = Math.max(0, Math.round(seconds * 20));
+            if (offer.at() != null) return GoalEstimate.Ending.at(offer.at(), ticks);
+            if (own == Effort.READY) return GoalEstimate.Ending.within(origin, originSpread, ticks);
+            return GoalEstimate.Ending.within(origin, originSpread + offer.cost().distanceBlocks(), ticks);
+        }
+
+        // 几处凑够时的终点：停在最后一处估到的位置，耗时是各处相加。整件弄不到或没估完时不推演终点。
+        private GoalEstimate.Ending joinEnding(Effort effort, List<Part> legs) {
+            if (legs.isEmpty() || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) {
+                return GoalEstimate.Ending.NONE;
+            }
+            GoalEstimate.Ending last = legs.getLast().ending();
+            if (last.at() == null) return GoalEstimate.Ending.NONE;
+            long ticks = legs.stream().mapToLong(part -> part.ending().ticks()).sum();
+            return new GoalEstimate.Ending(last.at(), last.withinBlocks(), ticks);
         }
 
         // 挑中的几处里：数量明确的一共能给几件、另有多少处数量说不准（开了才知道）。

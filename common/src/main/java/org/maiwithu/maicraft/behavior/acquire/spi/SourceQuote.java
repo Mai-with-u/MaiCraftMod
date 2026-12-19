@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.spi;
 
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 
 /**
@@ -22,9 +23,11 @@ public sealed interface SourceQuote {
      * @param hint            来源自己认的线索（哪个箱子、哪条配方），引擎原样带回去不解读
      * @param searching       要出去找：只知道往哪去找、走着看碰上才有（出去找猎物、沿矿层挖通道碰矿）；
      *                        知道东西在哪一格的（看得见、记得、网络里查得到、就在脚下）为假。估算按它分档
+     * @param at              拿到东西时角色会在哪一格（箱子、站点、资源点）；来源不报精确位置时为 null，
+     *                        估算只保留"从出发点到目标最远这么远"的范围，不把它当成回到原地
      */
     record Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
-            String hint, boolean searching) implements SourceQuote {
+            String hint, boolean searching, WorldPosition at) implements SourceQuote {
 
         public Offer {
             if (obtainableCount != UNKNOWN_COUNT && obtainableCount <= 0) {
@@ -32,9 +35,15 @@ public sealed interface SourceQuote {
             }
         }
 
+        /** 不带估算终点的报价：来源只报代价，多步估算按最远走了多少保留位置范围。 */
+        public Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
+                String hint, boolean searching) {
+            this(source, obtainableCount, cost, risk, hint, searching, null);
+        }
+
         /** 知道东西在哪的报价：绝大多数来源都是这样。 */
         public Offer(String source, int obtainableCount, AcquisitionCost cost, String risk, String hint) {
-            this(source, obtainableCount, cost, risk, hint, false);
+            this(source, obtainableCount, cost, risk, hint, false, null);
         }
 
         /** 数量明确、没有线索的报价。 */
@@ -44,7 +53,12 @@ public sealed interface SourceQuote {
 
         /** 同一份报价，改说成"要出去找、碰上才有"：出去找猎物、长程挖矿这类走着看的来源用。 */
         public Offer outToSearch() {
-            return new Offer(source, obtainableCount, cost, risk, hint, true);
+            return new Offer(source, obtainableCount, cost, risk, hint, true, at);
+        }
+
+        /** 同一份报价，补上拿到东西时角色会在哪一格；只给多步估算推演用。 */
+        public Offer at(WorldPosition at) {
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at);
         }
 
         /** 数量未知的报价：只记得有个箱子、没开过的时候给。 */

@@ -129,7 +129,7 @@ public final class Ae2TerminalSource implements ItemSource {
     private static SourceQuote withNote(SourceQuote quote, String note) {
         if (quote instanceof SourceQuote.Offer offer) {
             return new SourceQuote.Offer(offer.source(), offer.obtainableCount(), offer.cost(),
-                    offer.risk() + "；" + note, offer.hint());
+                    offer.risk() + "；" + note, offer.hint(), offer.searching(), offer.at());
         }
         if (quote instanceof SourceQuote.Unavailable unavailable) {
             return new SourceQuote.Unavailable(unavailable.source(), unavailable.reason() + "；" + note);

@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -61,5 +62,14 @@ public interface StartsAcquisition {
                 .map(request -> GoalEstimate.unknown(request.wanted().specifier() + " ×" + request.count(),
                         "拿东西的引擎还没接上"))
                 .toList());
+    }
+
+    /**
+     * 估一张要货单，并带上前面步骤推演到的位置、时刻与物品变化：后面的步骤从推演到的位置起算，
+     * 不把角色当成还在出发点。实现不认推演时按上面那份现场估算。
+     */
+    default GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, ItemAcquisition.Scope scope,
+            EstimationState before) {
+        return estimate(requests, permissions, scope);
     }
 }

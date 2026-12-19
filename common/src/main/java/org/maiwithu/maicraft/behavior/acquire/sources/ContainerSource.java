@@ -157,7 +157,8 @@ public final class ContainerSource implements ItemSource {
         if (stale != null) {
             return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
                     new AcquisitionCost(stale.walkCost(), 4).withRisk(RECHECK_NEAR_BLOCKS),
-                    "上回开的时候没有，就在跟前，再开一眼看看有没有新放进去的", positionHint(stale));
+                    "上回开的时候没有，就在跟前，再开一眼看看有没有新放进去的", positionHint(stale))
+                    .at(stale.at());
         }
         // 附近的容器还没扫完时不冒充没有：交回"再问"，引擎等一会儿重新问价，等太久才如实收场。
         if (!spots.scanComplete()) {
@@ -173,14 +174,16 @@ public final class ContainerSource implements ItemSource {
     private SourceQuote.Offer knownOrMaybeOffer(TierPick tier, ItemRequest request, SourceContext context) {
         if (tier.known != null) {
             return new SourceQuote.Offer(describe(), tier.quantity, offerCost(tier.known, context),
-                    depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known));
+                    depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known))
+                    .at(tier.known.at());
         }
         if (tier.maybe != null) {
             return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
                     offerCost(tier.maybe, context),
                     depthNote(tier.maybe, context, tier.maybeUnsureKind
                             ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
-                            : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(tier.maybe));
+                            : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(tier.maybe))
+                    .at(tier.maybe.at());
         }
         return null;
     }

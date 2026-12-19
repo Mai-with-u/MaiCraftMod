@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+
 /**
  * 一份估算：一件事此刻要花多大功夫——要不要离开这里、知不知道东西在哪、怎么弄、最远走多远、粗估几秒。
  *
@@ -19,15 +21,59 @@ import java.util.Objects;
  * @param items          一次要几样时每样一份；只要一样时为空
  * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西。只在估算内部使用。
  * @param stillLooking   估不了是因为附近还没扫完：等一会儿再估可能就有了。不对外写出
+ * @param ending         按估算做完以后会在哪、花多少刻。只给多步估算往后推演用，不对外写出
  */
 public record GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
-        List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
+        List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending) {
+
+    /**
+     * 这一步估算的终点：做完以后站在哪、这个位置有多大范围、这一趟估几刻。
+     *
+     * <p>{@code at} 为空表示这一步没推演出终点（弄不到、没估完或原地不动）；有终点时
+     * {@code withinBlocks} 为 0 是确切位置，大于 0 表示实际终点可能落在以它为中心这么大半径里。
+     * 只活在估算推演里，不写进真实世界记忆或背包。
+     *
+     * @param at           推演出的终点中心；null 表示没有终点
+     * @param withinBlocks 终点可能偏离中心的半径（格）；确切位置为 0
+     * @param ticks        这一步估算要花的游戏刻；不知道为 0
+     */
+    public record Ending(WorldPosition at, double withinBlocks, long ticks) {
+
+        /** 没有推演出终点，也没有可累计的耗时。 */
+        public static final Ending NONE = new Ending(null, 0, 0);
+
+        public Ending {
+            if (at == null && withinBlocks != 0) {
+                throw new IllegalArgumentException("没有终点时不能给位置范围");
+            }
+            if (!(withinBlocks >= 0) || Double.isInfinite(withinBlocks)) {
+                throw new IllegalArgumentException("位置范围必须有限且不能为负：" + withinBlocks);
+            }
+            if (ticks < 0) throw new IllegalArgumentException("耗时不能为负：" + ticks);
+        }
+
+        /** 确切到达某处，花了这么多刻。 */
+        public static Ending at(WorldPosition at, long ticks) {
+            return new Ending(Objects.requireNonNull(at, "at"), 0, ticks);
+        }
+
+        /** 只知道终点在以某处为中心、这么多格以内，花了这么多刻。 */
+        public static Ending within(WorldPosition center, double radiusBlocks, long ticks) {
+            return new Ending(Objects.requireNonNull(center, "center"), radiusBlocks, ticks);
+        }
+    }
 
     /** 没有缺货疑问的单项估算。多样一起要时，只要一样数量没把握就不能按全部到手推演。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity));
+                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity), Ending.NONE);
+    }
+
+    /** 没有终点推演的估算：内容与旧写法一致，后面步骤仍从真实现场起算。 */
+    public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
+            List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
+        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, Ending.NONE);
     }
 
     /**
@@ -85,9 +131,16 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         Objects.requireNonNull(what, "what");
         how = how == null ? "" : how;
         items = items == null ? List.of() : List.copyOf(items);
+        ending = ending == null ? Ending.NONE : ending;
         // 秒数只在算得出来的两档给；不用离开时不说走多远。要出门找、弄不到、估不了不编数字。
         if (!effort.timed()) roughSeconds = null;
         if (effort == Effort.READY || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) farthestBlocks = null;
+    }
+
+    /** 同一份估算，补上推演终点和耗时，只给多步估算往后推。 */
+    public GoalEstimate withEnding(Ending ending) {
+        return new GoalEstimate(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
+                uncertainQuantity, ending);
     }
 
     /** 估不了：说清为什么（这项能力还不估、原料链转回了自己）。 */
@@ -115,13 +168,21 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         double farthest = 0;
         int seconds = 0;
         boolean looking = false;
+        long ticks = 0;
         for (GoalEstimate part : parts) {
             effort = effort.heavier(part.effort());
             if (part.farthestBlocks() != null) farthest = Math.max(farthest, part.farthestBlocks());
             if (part.roughSeconds() != null) seconds += part.roughSeconds();
             looking |= part.stillLooking();
+            ticks += part.ending().ticks();
+        }
+        Ending ending = Ending.NONE;
+        if (!parts.isEmpty()) {
+            Ending last = parts.getLast().ending();
+            if (last.at() != null) ending = new Ending(last.at(), last.withinBlocks(), ticks);
         }
         return new GoalEstimate(effort, what, "一次要 " + parts.size() + " 样，逐样看 items",
-                farthest > 0 ? farthest : null, seconds, parts, looking);
+                farthest > 0 ? farthest : null, seconds, parts, looking,
+                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending);
     }
 }

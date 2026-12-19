@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.behavior.survival.beds.BedScanner.BedScan;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
 import org.maiwithu.maicraft.kernel.goal.Goal;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.param.ParamValues;
 
 /** 睡觉估算与实际任务选同一张床：世界里的床优先于身上带着的床，扫描没完不拿自带床冒充能就地睡。 */
@@ -39,6 +40,8 @@ class SleepModuleEstimateTest {
         assertEquals(Effort.NEARBY, estimate.effort(), "实际会走去找世界里的床，估算不能谎称就地放床");
         assertEquals(20.0, estimate.farthestBlocks());
         assertTrue(estimate.how().contains("附近有能用的床"), estimate.how());
+        assertEquals(new WorldPosition(20, 64, 0, null), estimate.ending().at(),
+                "睡完还在这张床边，后面的步骤从这里起算");
     }
 
     @Test

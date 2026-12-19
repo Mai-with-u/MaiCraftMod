@@ -5,12 +5,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 按能力把一个目标估一遍：单件事问那项能力的估算口，sequence 逐步估（步骤本身是 sequence 的再套一层）。
- * 前一步做完后的变化由能力自己的估算钩子交出，后面的步骤按推演下来的变化估；
+ * 前一步做完后的变化由能力自己的估算钩子交出，终点与耗时再由估算本身带着往后推：
+ * 后面的步骤从推演到的位置和时刻起算，按推演下来的变化估。
  * 推演只活在这次估算里，不改真实背包、世界记忆或任务。只问价不动手，在客户端线程上调。
  */
 public final class GoalEstimates {
@@ -71,9 +73,10 @@ public final class GoalEstimates {
         for (int index = Math.max(0, from); index < sequence.steps().size(); index++) {
             Goal step = sequence.steps().get(index);
             if (step.steps().isEmpty()) {
-                GoalEstimate estimate = single(step, tick, after);
+                // 前面步骤估几刻，后面的估算就把钟拨到几刻以后：依赖时间或炉子完成时刻的判断才看得到真实起算点。
+                GoalEstimate estimate = single(step, shifted(tick, after.elapsedTicks()), after);
                 steps.add(new StepEstimate(index, step, estimate, List.of()));
-                after = project(step, estimate, after);
+                after = advance(step, estimate, after);
             } else {
                 Walk nested = walk(step, 0, tick, after);
                 steps.add(new StepEstimate(index, step, null, nested.steps()));
@@ -83,6 +86,12 @@ public final class GoalEstimates {
         return new Walk(steps, after);
     }
 
+    // 这一步做完后的推演：先让能力补上物品等变化，再把估算自己带的终点与耗时接上。
+    // 终点不明时 advance 保留原来的位置和范围，不把角色当成回到出发点。
+    private EstimationState advance(Goal goal, GoalEstimate estimate, EstimationState before) {
+        return project(goal, estimate, before).advance(estimate.ending());
+    }
+
     // 这一步估完以后交给能力自己的钩子推演下一步的变化；钩子出错只当没推演，不让估算整件失败。
     private EstimationState project(Goal goal, GoalEstimate estimate, EstimationState before) {
         if (!(registry.find(goal.ability()).orElse(null) instanceof EstimatesGoal estimates)) return before;
@@ -90,6 +99,22 @@ public final class GoalEstimates {
             return estimates.project(goal, estimate, before);
         } catch (RuntimeException failed) {
             return before;
+        }
+    }
+
+    // 估算按推算出来的时刻往外看：基础刻号加上前面步骤已经估出的耗时，角色仍是此刻的同一个。
+    private static TickContext shifted(TickContext base, long elapsedTicks) {
+        if (elapsedTicks == 0) return base;
+        return new ShiftedTick(base, elapsedTicks);
+    }
+
+    private record ShiftedTick(TickContext base, long offset) implements TickContext {
+        @Override public long gameTick() {
+            return Math.addExact(base.gameTick(), offset);
+        }
+
+        @Override public PlayerContext player() {
+            return base.player();
         }
     }
 

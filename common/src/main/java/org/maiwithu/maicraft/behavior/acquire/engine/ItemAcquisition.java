@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -139,8 +140,13 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
     // obtain 的估算：限定照这次的写法，只管最外层要的那几样；一张单子每样一份，合起来取最重的。
     @Override public GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, Scope scope) {
-        return GoalEstimate.several(describeAll(requests), requests.stream()
-                .map(request -> estimates.estimate(request, permissions, scope)).toList());
+        return estimate(requests, permissions, scope, EstimationState.empty());
+    }
+
+    // 带前面步骤推演的估算：单子里的几样会按顺序一样样拿，后一样从前一样估完的终点和时刻起算。
+    @Override public GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, Scope scope,
+            EstimationState before) {
+        return estimates.estimate(requests, permissions, scope, before);
     }
 
     /** 一张要货单的写法：minecraft:oak_log ×8、minecraft:white_wool ×3。 */
