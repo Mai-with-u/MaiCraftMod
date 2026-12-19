@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -230,6 +231,71 @@ class DecisionObservationTest {
     }
 
     // ———— 造数据的替身 ———
+
+    @Test
+    void 离线回放按来源与需求量分组算完成时间最慢一成与白跑率() {
+        DecisionRecord doneFast = record("1", 2, 0, 100, 2, "done", 90);
+        DecisionRecord doneSlow = record("2", 3, 10, 210, 3, "done", 190);
+        DecisionRecord whiteRun = record("3", 2, 0, 50, 0, "failed", 40);
+        DecisionRecord unknown = record("4", 2, 0, -1, 0, "unknown", 0);
+
+        Map<String, DecisionReplay.Summary> summary = DecisionReplay.summarize(
+                List.of(doneFast, doneSlow, whiteRun, unknown));
+
+        DecisionReplay.Summary group = summary.get("箱子 / 2-4件");
+        assertEquals(4, group.decisions());
+        assertEquals(3, group.finished());
+        assertEquals(2, group.done());
+        assertEquals(1, group.failed());
+        assertEquals(1, group.unknown());
+        assertEquals(1.0 / 3, group.whiteRunRate(), 1e-9, "未结算的未知不拉低白跑率");
+        assertEquals(100, group.medianTicks());
+        assertEquals(200, group.slowestTenPercentMeanTicks());
+        assertEquals(10, group.medianAbsEstimateErrorTicks());
+    }
+
+    @Test
+    void 离线回放能按开始时刻切出后续场次的记录() {
+        DecisionRecord early = record("1", 2, 0, 100, 2, "done", 90);
+        DecisionRecord late = record("2", 2, 500, 600, 2, "done", 90);
+
+        List<DecisionRecord> later = DecisionReplay.startedAtOrAfter(List.of(early, late), 500);
+
+        assertEquals(List.of(late), later, "后续场次不混进更早的记录");
+    }
+
+    @Test
+    void 先开箱后合成_全程耗时不归给最后一处() throws Exception {
+        var log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        var trace = log.begin(new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "备料"), 0);
+        trace.chosen("箱子", "container", new SourceQuote.Offer("箱子", 1, new AcquisitionCost(43, 0), null));
+        trace.observe(5, ActionStatus.running(), 0, WorldPosition.here(0, 64, 0));
+        trace.chosen("合成", "craft", new SourceQuote.Offer("合成", 1, new AcquisitionCost(86, 0), null));
+        trace.observe(605, ActionStatus.done(), 1, WorldPosition.here(0, 64, 0));
+        var records = DecisionReplay.read(temp);
+        assertEquals(600, records.getFirst().estimatedTicks());
+        var summary = DecisionReplay.summarize(records);
+        assertEquals(0, summary.get("箱子 → 合成 / 1件").medianAbsEstimateErrorTicks());
+    }
+
+    @Test
+    void 十一条完整样本只取最慢一条和次慢的一成_中断不参与时长() {
+        var records = new ArrayList<DecisionRecord>();
+        for (int i = 0; i < 10; i++) records.add(record("短" + i, 1, 0, 100, 1, "done", 100));
+        records.add(record("长", 1, 0, 1200, 1, "done", 1200));
+        records.add(record("断线", 1, 0, 9999, 0, "unknown", 0));
+        var summary = DecisionReplay.summarize(records).get("箱子 / 1件");
+        assertEquals(11, summary.finished());
+        assertEquals(1100, summary.slowestTenPercentMeanTicks(), 1e-9);
+    }
+
+
+    /** 造一条旧字段组合的记录：没有可见证据、位置与逐次尝试，按空收场。 */
+    private static DecisionRecord record(String id, int requested, long start, long end, int gained,
+            String outcome, double estimated) {
+        return new DecisionRecord(id, start, end, "minecraft:oak_log", requested, List.of(), "箱子", "container",
+                estimated, gained, outcome, "failed".equals(outcome) ? "not_found" : "", List.of());
+    }
 
     private static ItemRequest request(String item, int count) {
         return new ItemRequest(WantedItem.ofItem(item), count, "备料");
