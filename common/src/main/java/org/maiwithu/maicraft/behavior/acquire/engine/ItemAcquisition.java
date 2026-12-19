@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -95,7 +93,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
      * 这一刻推进完就弹出。防环、限深、接外层记账口都看它。只算正在推进的：建出来还没开始做的备料动作
      * 不在链上，暂停着的另一件事也不在链上，免得它们挡住后来的请求。
      */
-    private final Deque<Run> advancing = new ArrayDeque<>();
+    private final AdvancingChain<Run> advancing =
+            new AdvancingChain<>(run -> run.request, run -> run.alsoWanted.remaining(), run -> run.forTool);
     /**
      * @param sources  已登记的物品来源，启动时明确登记
      * @param backpack 背包视图：重新清点以它读到的现场为准
@@ -155,34 +154,14 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         return estimates.estimate(requests, permissions, scope, before);
     }
 
-    /**
-     * 此刻正在拿的那一串请求，外层在前：路上垫脚不先动它们（拿石镐途中爬坡，不把要做镐的圆石垫掉）。
-     * 走路是在来源动作里推进的，那一刻整串都在链上；只在客户端线程读。
-     */
+    /** 此刻正在拿的那一串请求，外层在前：路上垫脚不先动它们（拿石镐途中爬坡，不把要做镐的圆石垫掉）。 */
     public List<ItemRequest> inProgress() {
-        List<ItemRequest> chain = new ArrayList<>();
-        advancing.descendingIterator().forEachRemaining(run -> {
-            chain.add(run.request);
-            // 这一趟顺手还要拿的也是手上正在拿的：路上垫脚不先动它们。
-            chain.addAll(run.alsoWanted.remaining());
-        });
-        return List.copyOf(chain);
+        return advancing.inProgress();
     }
 
-    /**
-     * 做法不拿来当原料的那段外层（外层在前）：从最里层往外到最近一次备工具的那一层为止（含）。外层要的被里层拿去做原料是
-     * 白白压回去（把刚做好的合金压成块）；工具不会被做进外层的东西里，为它花掉更外层的东西不算压回去。只在客户端线程读。
-     */
+    /** 做法不拿来当原料的那段外层（外层在前）：从最里层往外到最近一次备工具的那一层为止（含）。 */
     public List<ItemRequest> outerWanted() {
-        // 从最里层往外一层层往前插，插完外层在前；碰到备工具的那一层收进来就停。
-        List<ItemRequest> outerFirst = new ArrayList<>();
-        for (Run run : advancing) {
-            List<ItemRequest> layer = new ArrayList<>(run.alsoWanted.remaining());
-            layer.addFirst(run.request);
-            outerFirst.addAll(0, layer);
-            if (run.forTool) break;
-        }
-        return List.copyOf(outerFirst);
+        return advancing.outerWanted();
     }
 
     /** 这一場拿到现在为止试过的办法与结果，由最外层那一场交代；不在拿东西的半路上时为空串。 */
@@ -444,12 +423,12 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 return Problem.of(Problem.Kind.NEED_ITEM, "还要" + request.count() + "个" + request.wanted().describe()
                         + "（" + request.purpose() + "），这一次前面已经问遍各来源，没拿到");
             }
-            if (advancing.stream().anyMatch(outer -> outer.request.wanted().specifier().equals(key))) {
+            if (advancing.innerFirstView().stream().anyMatch(outer -> outer.request.wanted().specifier().equals(key))) {
                 return Problem.of(Problem.Kind.NEED_ITEM, "备料转了圈：" + request.purpose() + "需要"
                         + request.wanted().describe() + "，而它又要回到自己头上，不再往下试");
             }
-            if (advancing.size() >= maxDepth) {
-                return Problem.of(Problem.Kind.NEED_ITEM, "备料已经递归了 " + advancing.size() + " 层，还要为"
+            if (advancing.depth() >= maxDepth) {
+                return Problem.of(Problem.Kind.NEED_ITEM, "备料已经递归了 " + advancing.depth() + " 层，还要为"
                         + request.purpose() + "再去弄" + request.wanted().describe() + "，层数太深不再往下试");
             }
             if (records == null && !advancing.isEmpty()) {
@@ -514,7 +493,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             Run outermost = advancing.peekLast();
             Set<String> knownNo = outermost == null ? Set.of() : outermost.unobtainable.keySet();
             List<String> outerPrefer = new ArrayList<>();
-            for (Run run : advancing) outerPrefer.addAll(run.request.prefer());
+            for (Run run : advancing.innerFirstView()) outerPrefer.addAll(run.request.prefer());
             return PriceAsks.stateFingerprint(position.currentPosition(), backpack, offhand, carried,
                     knownNo, outerPrefer, excluded.size(), unreachable().size(), digTool);
         }
@@ -714,12 +693,12 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             String key = request.wanted().specifier();
             shortage = new Shortage(key, request.wanted().describe(), CarriedItems.missing(target, carried), request.purpose(),
                     Shortage.reasons(refusals, deadEnds), causes);
-            advancing.getLast().unobtainable.put(key, shortage);
+            advancing.last().unobtainable.put(key, shortage);
             // 走不到跟前的地方只由最外层说一次，备料的里层不重复。
-            String message = shortage.message(advancing.size() <= 1 ? unreachable.lines() : List.of());
+            String message = shortage.message(advancing.depth() <= 1 ? unreachable.lines() : List.of());
             // 指定了途径（例如只从 ME 网络取）时如实说只走了这几条：没有现货不等于做不出来，
             // 实机用 via=ae2 试探"有没有铁粒"得到"没有"，其实网络里的铁块合成下去就有。
-            String suggestion = scope.vias().isEmpty() || advancing.size() > 1 ? null
+            String suggestion = scope.vias().isEmpty() || advancing.depth() > 1 ? null
                     : "这次只走了 " + String.join("、", scope.vias()) + "；不指定 via 再下达一次，会试合成、烧炼等别的途径（例如用网络里的整块拆出来）";
             return Problem.of(Problem.Kind.NEED_ITEM, message, suggestion);
         }
