@@ -401,13 +401,38 @@ class MekanismCompatTest {
         assertEquals("on", knownSetting.value());
     }
 
+    /**
+     * 离线仿一份服务端机器回答：mekanism.machine 的回答由 neoforge 读写实现按 MekanismReplyFields 的登记写，
+     * common 的离线测试拿不到那段实现，这里按同一登记的键名仿一份，字段名与客户端折读数的键靠它对齐验证。
+     */
+    private static JsonObject machineReply(boolean working, Optional<Double> progress,
+            Optional<MekanismMachineReads.Energy> energy, List<MekanismMachineReads.Slots> slots) {
+        JsonObject out = new JsonObject();
+        out.addProperty("found", true);
+        out.addProperty("working", working);
+        progress.ifPresent(value -> out.addProperty("progress", value));
+        energy.ifPresent(buffer -> {
+            out.addProperty("energy_stored", buffer.stored());
+            out.addProperty("energy_max", buffer.max());
+        });
+        for (MekanismMachineReads.Slots group : slots) {
+            StringBuilder joined = new StringBuilder();
+            for (MekanismMachineReads.Stack stack : group.stacks()) {
+                if (joined.length() > 0) joined.append("，");
+                joined.append(stack.itemId()).append(" ×").append(stack.count());
+            }
+            out.addProperty("slot_" + group.kind(), joined.toString());
+        }
+        return out;
+    }
+
     /** 服务端按它自己的写法写一份加工中的机器回答：字段名与客户端折读数的键靠这份回答对齐验证。 */
     private static JsonObject processingReply() {
-        return MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(true,
+        return machineReply(true,
                 Optional.of(0.4), Optional.of(new MekanismMachineReads.Energy(48_000L, 96_000L)),
                 List.of(new MekanismMachineReads.Slots("input",
                                 List.of(new MekanismMachineReads.Stack("minecraft:iron_ore", 3))),
-                        new MekanismMachineReads.Slots("output", List.of()))));
+                        new MekanismMachineReads.Slots("output", List.of())));
     }
 
     @Test
@@ -428,10 +453,10 @@ class MekanismCompatTest {
 
     @Test
     void 发电机的附加格读数叫燃料格_说明写明燃料存量读不出() {
-        JsonObject reply = MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(true,
+        JsonObject reply = machineReply(true,
                 Optional.empty(), Optional.of(new MekanismMachineReads.Energy(2_000L, 20_000L)),
                 List.of(new MekanismMachineReads.Slots("extra",
-                        List.of(new MekanismMachineReads.Stack("minecraft:lava_bucket", 1))))));
+                        List.of(new MekanismMachineReads.Stack("minecraft:lava_bucket", 1)))));
         MachineState state = MekanismMachineType.composeState(Map.of("energy_out", "south"),
                 new MekanismMachineRuntime.Answer(true, Optional.of(reply), ""), Map.of(), true, true, "");
         assertEquals("minecraft:lava_bucket ×1", state.readings().get("slots_fuel"), "发电机的附加格就是燃料格");
@@ -458,10 +483,10 @@ class MekanismCompatTest {
         assertEquals("minecraft:bucket ×1", opened.readings().get("slots_extra"));
         assertTrue(opened.note().contains("开着界面读"), opened.note());
 
-        JsonObject idleReply = MekanismServerCompat.machineJson(new MekanismMachineReads.MachineRuntime(false,
+        JsonObject idleReply = machineReply(false,
                 Optional.empty(), Optional.empty(),
                 List.of(new MekanismMachineReads.Slots("output",
-                        List.of(new MekanismMachineReads.Stack("minecraft:iron_ingot", 2))))));
+                        List.of(new MekanismMachineReads.Stack("minecraft:iron_ingot", 2)))));
         MachineState fromServer = MekanismMachineType.composeState(Map.of(),
                 new MekanismMachineRuntime.Answer(true, Optional.of(idleReply), "；这是 6 秒前的读数，正在重读"),
                 menu, false, false, "；这是 6 秒前的读数，正在重读");

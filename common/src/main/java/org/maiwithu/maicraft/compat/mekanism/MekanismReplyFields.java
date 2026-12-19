@@ -7,9 +7,8 @@ import org.maiwithu.maicraft.compat.ServerReplyField;
 
 /**
  * mekanism.machine 服务端回答里的字段登记：机器运行读数客户端按名读取的每个键一条，
- * 键名与取值类型写在一处。客户端折读数引用这里的登记；服务端写读数（server 侧）目前仍写字面量——
- * server 不引 compat，编译期两端共登记做不到，由对照测试钉住两端一致。
- * 格内容的键按"slot_ + 格角色"拼成，对应关系也登记在这里，两端共用同一份拼法。
+ * 键名与取值类型写在一处。客户端折读数与服务端写读数（neoforge 的机器读写实现）引用这里的同一条登记，
+ * 键名改了两端一起过编译。格内容的键按"slot_ + 格角色"拼成，对应关系也登记在这里，两端共用同一份拼法。
  */
 public final class MekanismReplyFields {
 

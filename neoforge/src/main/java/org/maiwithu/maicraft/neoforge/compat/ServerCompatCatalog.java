@@ -48,8 +48,11 @@ public final class ServerCompatCatalog {
                 // 通用机械：管网里存着多少电、多少流体只在服务端的网络对象里，经只读操作 mekanism.network 回答；
                 // 机器在不在干活、进度、电量与格内容经 mekanism.machine 回答。
                 new SupportedMod<>(MekanismServerCompat.MOD_ID, "通用机械", VerifiedModVersions.MEKANISM,
-                        () -> new MekanismServerCompat(new MekanismNetworkServerReads(),
-                                new MekanismMachineServerReads())),
+                        () -> {
+                            MekanismMachineServerReads machineReads = new MekanismMachineServerReads();
+                            return new MekanismServerCompat(new MekanismNetworkServerReads(),
+                                    machineReads, machineReads);
+                        }),
                 // Sable：质量、重心、各处的力只在服务端，看载具的受力经只读操作 sable.body 回答。
                 new SupportedMod<>(SableServerCompat.MOD_ID, "Sable 物理结构", VerifiedModVersions.SABLE,
                         () -> new SableServerCompat(new SableForceServerReads())),
