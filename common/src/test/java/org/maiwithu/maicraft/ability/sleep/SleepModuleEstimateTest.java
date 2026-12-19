@@ -163,17 +163,20 @@ class SleepModuleEstimateTest {
     }
 
     @Test
-    void 四十格外的床_重生点没绑过_两条代价都写就地放床更快() {
+    void 四十格外的床_重生点没绑过_估算照任务走过去_随身床只在how里写代价() {
+        // 公开睡觉的任务没有距离上限，有已知的床就走过去：估算按走过去给档位与秒数，
+        // 随身床这条路的代价（含收床约 15 秒）只在 how 里说，不改结论。
         var scan = new BedScan(List.of(bed(new BlockPos(40, 64, 0), 40)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
                 null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
 
-        assertEquals(Effort.READY, estimate.effort());
-        assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
+        assertEquals(Effort.NEARBY, estimate.effort());
+        assertEquals(40.0, estimate.farthestBlocks());
+        assertEquals(new WorldPosition(40, 64, 0, null), estimate.ending().at(), "推演终点在那张床边");
+        assertTrue(estimate.how().contains("也可就地放下睡"), estimate.how());
         assertTrue(estimate.how().contains("约 15 秒"), estimate.how());
         assertTrue(estimate.how().contains("约 19 秒"), estimate.how());
-        assertTrue(estimate.how().contains("就地放更快"), estimate.how());
         assertTrue(estimate.how().contains("重生点还在世界出生点"), estimate.how());
     }
 

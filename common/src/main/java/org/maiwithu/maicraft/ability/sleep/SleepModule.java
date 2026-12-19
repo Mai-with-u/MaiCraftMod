@@ -462,42 +462,36 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return Optional.empty();
     }
 
-    // 选床估算与实际睡觉共用同一份候选与结论：已知床与随身床之间按「睡醒回到站位」的总耗时取更快的，
-    // 重生点冲突不折秒数；抽成静态纯判断，方便离线钉住估算和夜休任务在同一个现场给出同一个结论。
+    // 选床估算与实际睡觉共用同一份候选与结论：有已知的床就走过去睡（公开睡觉的任务没有距离上限，
+    // 也不因随身床更快改道），随身床这条路只在 how 里写代价。按「睡醒回到站位」的总耗时比较
+    // （重生点冲突不折秒数）只给自动夜休用；抽成静态纯判断，方便离线钉住估算与任务走向一致。
     static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
             WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
             double spread, RespawnPoint.Reading respawn) {
         String what = goal.ability();
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
-            // 就地放床的格是此刻站位；放床处在家附近时这张床醒后留着不收，重生点绑定不丢，不算冲突。
-            boolean atRisk = carried.isPresent() && BedChooser.respawnAtRisk(respawn, here, home);
-            BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), carried.isPresent(), atRisk);
             double distance = bed.get().distance();
-            if (pick.placeCarriedInstead()) {
-                // 随身床严格更快且不碰重生点冲突：估算按就地放床走，起止都在原地；睡到天亮多久由世界定，不往钟上加。
-                GoalEstimate.Ending ending = here == null ? GoalEstimate.Ending.NONE
-                        : GoalEstimate.Ending.within(here, spread + GoalEstimate.READY_WITHIN_BLOCKS,
-                                GoalEstimate.SECONDS_STEP * 20L);
-                String how = "身上带着 " + carried.get() + "，就地放下睡；" + pick.note()
-                        + "；" + respawnNow(respawn) + "；" + RESPAWN_WARNING;
-                return new GoalEstimate(Effort.READY, what, withHome(how, home), null,
-                        GoalEstimate.roughSeconds(pick.carriedBedSeconds()), List.of(), false, false, ending);
+            // 身上带着床时算一算另一条已有合法路径的代价，只在 how 里说，不改走过去的结论。
+            // 就地放床的格是此刻站位；放床处在家附近时这张床醒后留着不收，重生点绑定不丢，不算冲突。
+            Optional<String> alternative = Optional.empty();
+            if (carried.isPresent()) {
+                boolean atRisk = BedChooser.respawnAtRisk(respawn, here, home);
+                BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), true, atRisk);
+                alternative = Optional.of(carriedAlternative(pick, carried.get(), respawn));
             }
             // 走过去睡完还在这张床边，位置是确切的；睡到天亮多久由世界定，不按粗估秒数往后面的钟上加。
             BlockPos cell = bed.get().cell();
             GoalEstimate.Ending ending = GoalEstimate.Ending.at(
                     new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null),
                     Math.round((distance / GoalEstimate.BLOCKS_PER_SECOND + 3) * 20));
-            // 身上带着床时把另一条已有合法路径也写明代价；更快却没换的（重生点冲突）写明要明确意图。
-            String alternative = carried.map(name -> carriedAlternative(pick, name, respawn)).orElse("");
             // 扑空了怎么办也写进 how：床到跟前没了或被占，换下一张；身上有床还能改放随身床。
             String fallback = "；床若到跟前没了或被占，换下一张" + (carried.isPresent() ? "，或改放随身床" : "");
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
                     withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下，"
                             + "按夜休回到站位算来回约 "
                             + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒"
-                            + alternative + fallback, home),
+                            + alternative.orElse("") + fallback, home),
                     distance,
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,
                     false, ending);
@@ -533,7 +527,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity(), ending);
     }
 
-    // 身上带着床时的另一条路径一句：两条各多少秒、怎么取舍的；重生点此刻的读数一并写明，读不到就说读不到。
+    // 身上带着床时的另一条路径只写代价：两条各多少秒、重生点冲突时为什么不能拿秒数抵消；
+    // 结论仍按任务会走的路（走过去），这里不改。重生点此刻的读数一并写明，读不到就说读不到。
     private static String carriedAlternative(BedChooser.RoundTripChoice pick, String bedName,
             RespawnPoint.Reading respawn) {
         if (pick.carriedBedSeconds() == null) {
