@@ -239,9 +239,11 @@ class ContainerSourceTest {
                 "minecraft:iron_ingot"), NOW);
         ContainerSource source = source(memory);
 
-        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request(5), CONTEXT));
-        assertEquals(5, offer.obtainableCount());
-        assertEquals(12.0, offer.cost().distanceBlocks(), 0.01, "挑的是能一处凑够 5 件的那只");
+        SourceQuote.Offers offers = assertInstanceOf(SourceQuote.Offers.class, source.quote(request(5), CONTEXT));
+        assertEquals(2, offers.offers().size(), "同档两只箱子都留着，让挑路器比较");
+        SourceQuote.Offer enough = offers.offers().stream()
+                .filter(offer -> offer.obtainableCount() == 5).findFirst().orElseThrow();
+        assertEquals(12.0, enough.cost().distanceBlocks(), 0.01, "其中一只一处就能凑够 5 件");
     }
 
     @Test
@@ -463,11 +465,12 @@ class ContainerSourceTest {
         memory.rememberContainerOpened(WorldPosition.here(12, 64, 0), "minecraft:chest", List.of(iron, iron), NOW);
         var source = source(memory);
         var limit = SourceContext.scoped(CONTEXT.characterAt(), CONTEXT.permissions(), null, 8.0);
-        // 要一件就取最近的。要两件但只走八格时，也要如实报近处能拿的一件。
-        for (var quote : List.of(source.quote(request(1), CONTEXT), source.quote(request(2), limit))) {
-            var offer = assertInstanceOf(SourceQuote.Offer.class, quote);
-            assertEquals(3.0, offer.cost().distanceBlocks());
-            assertEquals(1, offer.obtainableCount());
-        }
+        // 不限距离时两只都留着可比；要两件但只走八格时，超出距离的远箱不挤掉近处能拿的一件。
+        var offers = assertInstanceOf(SourceQuote.Offers.class, source.quote(request(1), CONTEXT));
+        assertTrue(offers.offers().stream().anyMatch(offer -> offer.cost().distanceBlocks() == 3.0
+                && offer.obtainableCount() == 1), "近箱保留自己的一件报价");
+        var limited = assertInstanceOf(SourceQuote.Offer.class, source.quote(request(2), limit));
+        assertEquals(3.0, limited.cost().distanceBlocks());
+        assertEquals(1, limited.obtainableCount());
     }
 }

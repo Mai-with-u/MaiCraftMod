@@ -399,7 +399,7 @@ final class PriceAsks {
         try {
             for (int i = 0; i < participants.size(); i++) {
                 SourceQuote quote = quoteRemembered(participants.get(i), questions.get(i), request, context);
-                if (quote instanceof SourceQuote.Offer offer) {
+                for (SourceQuote.Offer offer : offersIn(quote)) {
                     double cost = offer.cost().total() + (offer.countUnknown() ? UNKNOWN_STOCK_BLOCKS : 0);
                     if (cheapest.isEmpty() || cost < cheapest.get()) cheapest = Optional.of(cost);
                 }
@@ -443,7 +443,7 @@ final class PriceAsks {
         try {
             for (int i = 0; i < participants.size(); i++) {
                 SourceQuote quote = quoteRemembered(participants.get(i), questions.get(i), request, context);
-                if (quote instanceof SourceQuote.Offer offer) {
+                for (SourceQuote.Offer offer : offersIn(quote)) {
                     double distance = offer.cost().distanceBlocks()
                             + (offer.countUnknown() ? UNKNOWN_STOCK_BLOCKS : 0);
                     if (nearest.isEmpty() || distance < nearest.get()) nearest = Optional.of(distance);
@@ -453,6 +453,13 @@ final class PriceAsks {
             activeAsks.remove(request.wanted());
         }
         return nearest;
+    }
+
+    // 一份回答里的报价：单处报价是一份，多处候选是每处一份，其余回答没有可报的货。
+    private static List<SourceQuote.Offer> offersIn(SourceQuote quote) {
+        if (quote instanceof SourceQuote.Offer offer) return List.of(offer);
+        if (quote instanceof SourceQuote.Offers many) return many.offers();
+        return List.of();
     }
 
     /** 本轮问价的数量额度或墙钟时限是否已经耗尽。 */

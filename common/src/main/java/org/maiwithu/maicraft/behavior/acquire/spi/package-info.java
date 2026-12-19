@@ -26,8 +26,9 @@
  *     留在世界的位置，供后面步骤估算直接复用；用完收回的临时工作台不给。</li>
  * </ul>
  *
- * <p>{@code SourceQuote} 的五种变体按现场如实选：
+ * <p>{@code SourceQuote} 的六种变体按现场如实选：
  * {@code Offer} 给得了（数量写不出来时用 {@code UNKNOWN_COUNT}，但要留意：0 件不该报价，应回答给不了）；
+ * {@code Offers} 同一来源交出多处候选报价，每处带着自己的位置、库存和代价分别参与挑路；
  * {@code Unavailable} 这次问询下没有货，reason 写清游戏里的事实；
  * {@code NeedsApproval} 货可能有但这次任务的许可不让动，problem 里写清要哪一项许可；
  * {@code Unsupported} 需要的模组没装或还没实现，引擎不会在它身上空转；

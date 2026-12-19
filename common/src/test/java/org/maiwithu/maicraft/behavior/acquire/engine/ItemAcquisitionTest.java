@@ -143,6 +143,50 @@ class ItemAcquisitionTest {
     }
 
     @Test
+    void 同一来源交出多处报价时_问价与执行都能比较并依次取用() {
+        List<String> picked = new ArrayList<>();
+        ItemSource boxes = new ItemSource() {
+            private boolean firstGone;
+
+            @Override public String describe() {
+                return "记得的箱子";
+            }
+            @Override public AcquireVia via() {
+                return AcquireVia.CONTAINER;
+            }
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                List<SourceQuote.Offer> offers = new ArrayList<>();
+                if (!firstGone) {
+                    offers.add(new SourceQuote.Offer("记得的箱子", 2, new AcquisitionCost(1, 1), null, "box-1"));
+                }
+                offers.add(new SourceQuote.Offer("记得的箱子", 4, new AcquisitionCost(2, 1), null, "box-2"));
+                return offers.size() == 1 ? offers.getFirst() : new SourceQuote.Offers(offers);
+            }
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+                picked.add(offer.hint());
+                if ("box-1".equals(offer.hint())) firstGone = true;
+                int take = Math.min(request.count(), offer.obtainableCount());
+                return Optional.of(new Action() {
+                    @Override public ActionStatus tick(TickContext tick) {
+                        backpack.add("minecraft:iron_ingot", take);
+                        return ActionStatus.done();
+                    }
+                    @Override public String describe() {
+                        return "开" + offer.hint();
+                    }
+                });
+            }
+        };
+        ItemAcquisition acquiring = engine(boxes);
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 5, "备料");
+
+        assertEquals(11, acquiring.cheapestCost(request, PERMISSIONS, true).orElseThrow(),
+                "问价时也看多处候选取最省的一份");
+        assertInstanceOf(ActionStatus.Done.class, runToSettlement(acquiring.need(request, PERMISSIONS)));
+        assertEquals(List.of("box-1", "box-2"), picked, "先取第一只的两件，再取第二只的四件凑够");
+    }
+
+    @Test
     void 备工具那一层以里_更外层正在拿的东西不算做法不吃的外层() {
         // 实机 11-04：海边要 6 根橡木，先备斧头，斧头要木板：用身上的橡木做木板是花在工具上，不是把要的原木压回去。
         // 做法不吃的外层看到备工具那一层（斧头）为止；整串照旧都在推进链上（路上垫脚不动它们）。

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.spi;
 
+import java.util.List;
+
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
 
@@ -86,5 +88,21 @@ public sealed interface SourceQuote {
      * 引擎等一会儿再问遍，不把"还没看完"当成"没有"，等太久才按给不了收场。
      */
     record NotYet(String source, String reason) implements SourceQuote {
+    }
+
+    /**
+     * 一个来源同时对几处候选报价：例如同一档里的几只箱子各带着自己的位置、库存和一次性成本。
+     * 引擎按每份报价分别挑，不会因为只留第一只而把同档其余候选丢掉；每份报价报的来源名应一致。
+     */
+    record Offers(List<Offer> offers) implements SourceQuote {
+
+        public Offers {
+            offers = List.copyOf(offers);
+            if (offers.isEmpty()) throw new IllegalArgumentException("几处报价至少要有一处");
+        }
+
+        @Override public String source() {
+            return offers.getFirst().source();
+        }
     }
 }

@@ -302,7 +302,13 @@ final class AcquisitionEstimates {
                 SourceQuote quote = quote(source, request, scope, context);
                 // 问满了价：这一样不再往下估，如实说没估完；它和它上面几层都是半截的，不记下来给别处用。
                 if (quote == null) return outOfQuotes(what);
-                answers.add(new QuoteRound.Answered(source, quote));
+                if (quote instanceof SourceQuote.Offers many) {
+                    for (SourceQuote.Offer offer : many.offers()) {
+                        answers.add(new QuoteRound.Answered(source, offer));
+                    }
+                } else {
+                    answers.add(new QuoteRound.Answered(source, quote));
+                }
             }
             QuoteRound.Sorted sorted = QuoteRound.sort(answers, request.count(), scope.maxDistanceBlocks(), Set.of());
             List<String> approvals = new ArrayList<>();
@@ -317,6 +323,7 @@ final class AcquisitionEstimates {
                     case SourceQuote.Unsupported unsupported -> { }
                     case SourceQuote.NotYet notYet -> looking.add(notYet.source() + "：" + notYet.reason());
                     case SourceQuote.Offer offer -> { }
+                    case SourceQuote.Offers offers -> { }
                 }
             }
             // 有来源还没看清现场：动手时引擎拿着别的报价也先等它看完再挑路，这时挑出来的未必是动手时走的那条，

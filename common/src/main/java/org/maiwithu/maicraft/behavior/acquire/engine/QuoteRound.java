@@ -47,14 +47,22 @@ final class QuoteRound {
      * 余下给不了的按原样收进 refusals，给得了的经 {@link AcquisitionSelector#choose} 排序凑够件数。
      */
     static Sorted sort(List<Answered> answers, int stillNeeded, Double maxDistanceBlocks, Set<String> excludedOffers) {
+        List<Answered> flat = new ArrayList<>();
+        for (Answered answered : answers) {
+            if (answered.quote() instanceof SourceQuote.Offers many) {
+                for (SourceQuote.Offer offer : many.offers()) flat.add(new Answered(answered.source(), offer));
+            } else {
+                flat.add(answered);
+            }
+        }
         List<Answered> offerable = new ArrayList<>();
         List<SourceQuote> refusals = new ArrayList<>();
-        for (Answered answered : answers) {
+        for (Answered answered : flat) {
             switch (answered.quote()) {
                 // 报价写的来源名和来源自称的不一样时（同一来源分好几路报价），也按报价上的名字认划掉的：
                 // 不然做砸了划掉的名字对不上，又来问价、又去跑同一趟，原地转圈。划掉的来源必另有当时的经过。
                 case SourceQuote.Offer offer -> {
-                    if (excludedOffers.contains(offer.source())) continue;
+                    if (excludedOffers.contains(offer.source()) || excludedOffers.contains(offerKey(offer))) continue;
                     if (maxDistanceBlocks != null && offer.cost().distanceBlocks() > maxDistanceBlocks) {
                         refusals.add(new SourceQuote.Unavailable(offer.source(),
                                 "在愿意走的 " + blocks(maxDistanceBlocks) + " 格之外"));
@@ -89,5 +97,10 @@ final class QuoteRound {
             return chosen.source().describe() + "｜" + offer.source() + "｜" + count + "｜代价"
                     + Math.round(offer.cost().total());
         }).toList();
+    }
+
+    /** 同一来源下某一份具体报价的键：来源名加线索，用于只划掉做不成的那一处而不牵连同来源别的候选。 */
+    static String offerKey(SourceQuote.Offer offer) {
+        return offer.source() + "\u0000" + offer.hint();
     }
 }

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -591,5 +592,18 @@ class AcquisitionEstimatesTest {
 
         engine.estimate(want("maicraft_test:a", 1), PERMISSIONS);
         assertEquals(Boolean.FALSE, seen.get(), "内部估算默认不装炉先走");
+    }
+
+    @Test
+    void 同一来源交来多处候选时_估算能按两处凑够件数() {
+        chest.offer("maicraft_test:a", (request, context) -> new SourceQuote.Offers(List.of(
+                new SourceQuote.Offer("记得的箱子", 3, new AcquisitionCost(10, 2), null, "box-1"),
+                new SourceQuote.Offer("记得的箱子", 3, new AcquisitionCost(12, 2), null, "box-2"))), List.of());
+
+        GoalEstimate estimate = engine().estimate(want("maicraft_test:a", 5), PERMISSIONS);
+
+        assertEquals(Effort.NEARBY, estimate.effort());
+        assertTrue(estimate.how().contains("另外"), "两处箱子各算一段凑够要的件数：" + estimate.how());
+        assertFalse(estimate.uncertainQuantity(), "两处共 6 件明确够 5 件");
     }
 }

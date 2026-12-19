@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,13 +96,11 @@ public final class ContainerSource implements ItemSource {
         return AcquireVia.CONTAINER;
     }
 
-    /** 一拨候选箱子里挑出来的头名：记得有货的、没开过可能有的、跟前顺手重看的。 */
+    /** 一拨候选箱子按可信度分成的几组：记得有货的、没开过可能有的、跟前顺手重看的。 */
     private static final class TierPick {
-        ContainerChooser.Candidate known;
-        int quantity;
-        ContainerChooser.Candidate maybe;
-        boolean maybeUnsureKind;
-        ContainerChooser.Candidate stale;
+        final List<ContainerChooser.Candidate> known = new ArrayList<>();
+        final List<ContainerChooser.Candidate> maybe = new ArrayList<>();
+        final List<ContainerChooser.Candidate> stale = new ArrayList<>();
     }
 
     @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
@@ -149,17 +148,10 @@ public final class ContainerSource implements ItemSource {
             TierPick tier = placedByOtherPlayer(candidate) ? others : preferred;
             consider(candidate, tier, request, context);
         }
-        SourceQuote.Offer firstChoice = knownOrMaybeOffer(preferred, request, context);
-        if (firstChoice != null) return firstChoice;
-        SourceQuote.Offer othersChoice = knownOrMaybeOffer(others, request, context);
-        if (othersChoice != null) return othersChoice;
-        ContainerChooser.Candidate stale = preferred.stale != null ? preferred.stale : others.stale;
-        if (stale != null) {
-            return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
-                    new AcquisitionCost(stale.walkCost(), 4).withRisk(RECHECK_NEAR_BLOCKS),
-                    "上回开的时候没有，就在跟前，再开一眼看看有没有新放进去的", positionHint(stale))
-                    .at(stale.at());
-        }
+        SourceQuote tiered = tierOffers(preferred, request, context);
+        if (tiered != null) return tiered;
+        SourceQuote otherTier = tierOffers(others, request, context);
+        if (otherTier != null) return otherTier;
         // 附近的容器还没扫完时不冒充没有：交回"再问"，引擎等一会儿重新问价，等太久才如实收场。
         if (!spots.scanComplete()) {
             return new SourceQuote.NotYet(describe(), "附近的容器还没扫完，扫完再答有没有");
@@ -170,53 +162,74 @@ public final class ContainerSource implements ItemSource {
         return nothingHere(request, skipped, skippedUnreachable && considered == 0);
     }
 
-    // 这一拨候选里有记得装着的或没开过的，就按先确定、后未开过的顺序给出报价；都没有回 null，轮到下一拨。
-    private SourceQuote.Offer knownOrMaybeOffer(TierPick tier, ItemRequest request, SourceContext context) {
-        if (tier.known != null) {
-            return new SourceQuote.Offer(describe(), tier.quantity, offerCost(tier.known, context),
-                    depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known))
-                    .at(tier.known.at());
-        }
-        if (tier.maybe != null) {
-            return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
-                    offerCost(tier.maybe, context),
-                    depthNote(tier.maybe, context, tier.maybeUnsureKind
-                            ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
-                            : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(tier.maybe))
-                    .at(tier.maybe.at());
+    // 这一拨候选按先确定、后未开过、最后跟前重看的顺序给出这一档的全部报价；都没有回 null，轮到下一拨。
+    private SourceQuote tierOffers(TierPick tier, ItemRequest request, SourceContext context) {
+        if (!tier.known.isEmpty()) return pack(knownOffers(tier.known, request, context));
+        if (!tier.maybe.isEmpty()) return pack(maybeOffers(tier.maybe, request, context));
+        if (!tier.stale.isEmpty()) {
+            return pack(tier.stale.stream().sorted(Comparator.comparingDouble(candidate -> offerCost(candidate, context)
+                    .total())).map(this::staleOffer).toList());
         }
         return null;
     }
 
-    // 每只箱子只清点一次。两只都够时，多出的库存没有收益，比较走过去的代价即可。
+    // 一组报价：只有一处时仍交单份，多处时一起交出去让挑路器比较；每处还带着自己的箱子位置。
+    private SourceQuote pack(List<SourceQuote.Offer> offers) {
+        return offers.size() == 1 ? offers.getFirst() : new SourceQuote.Offers(offers);
+    }
+
+    // 记得有货的箱子各报能拿几件（不超过这次要的），按总代价排；同档各只都是可比较的备选。
+    private List<SourceQuote.Offer> knownOffers(List<ContainerChooser.Candidate> boxes, ItemRequest request,
+            SourceContext context) {
+        return boxes.stream()
+                .map(box -> new SourceQuote.Offer(describe(), Math.min(request.count(), countWanted(box, request)),
+                        offerCost(box, context), depthNote(box, context, "开箱时以现场为准"), positionHint(box))
+                        .at(box.at()))
+                .sorted(Comparator.comparingDouble(offer -> offer.cost().total()))
+                .toList();
+    }
+
+    // 没开过的箱子各报数量未知，按代价排；药水只记了瓶子没记种类时把原因写明。
+    private List<SourceQuote.Offer> maybeOffers(List<ContainerChooser.Candidate> boxes, ItemRequest request,
+            SourceContext context) {
+        return boxes.stream()
+                .map(box -> new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
+                        offerCost(box, context),
+                        depthNote(box, context, isOpened(box) && kindNotRecorded(box, request)
+                                ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
+                                : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(box))
+                        .at(box.at()))
+                .sorted(Comparator.comparingDouble(offer -> offer.cost().total()))
+                .toList();
+    }
+
+    private SourceQuote.Offer staleOffer(ContainerChooser.Candidate stale) {
+        return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(stale.walkCost(), 4).withRisk(RECHECK_NEAR_BLOCKS),
+                "上回开的时候没有，就在跟前，再开一眼看看有没有新放进去的", positionHint(stale))
+                .at(stale.at());
+    }
+
+    // 这只箱子开过、记过内容：与现场扫描出来的未开箱区别开。
+    private static boolean isOpened(ContainerChooser.Candidate box) {
+        return box.knownContents() != null;
+    }
+
+    // 每只箱子只清点一次，按可信度分进对应的组；同档不先删掉别的箱子，留给挑路器一起比较。
     private void consider(ContainerChooser.Candidate box, TierPick tier, ItemRequest request, SourceContext context) {
         boolean opened = box.knownContents() != null;
         int quantity = opened ? Math.min(request.count(), countWanted(box, request)) : 0;
         if (quantity > 0) {
-            if (quantity > tier.quantity || (quantity == tier.quantity && cheaper(box, tier.known, context))) {
-                tier.quantity = quantity;
-                tier.known = box;
-            }
+            tier.known.add(box);
             return;
         }
         // 只记了药水瓶却没记种类时，仍要打开核对。已知没货的箱子只在跟前才值得再看。
         boolean unsure = opened && kindNotRecorded(box, request);
         if (!opened || unsure) {
-            if (cheaper(box, tier.maybe, context)) {
-                tier.maybe = box;
-                tier.maybeUnsureKind = unsure;
-            }
-        } else if (box.walkCost() <= RECHECK_NEAR_BLOCKS && cheaper(box, tier.stale, context)) {
-            tier.stale = box;
+            tier.maybe.add(box);
+        } else if (box.walkCost() <= RECHECK_NEAR_BLOCKS) {
+            tier.stale.add(box);
         }
-    }
-
-    // 同档报价总价相同时，去直线更近的那只箱子。
-    private static boolean cheaper(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
-            SourceContext context) {
-        if (current == null) return true;
-        int order = offerCost(candidate, context).compareTo(offerCost(current, context));
-        return order < 0 || (order == 0 && candidate.walkCost() < current.walkCost());
     }
 
     // 自然战利品容器与自家、无记录容器都不算别人放的；只有归属明确写着其他玩家放的非战利品容器才排最后。

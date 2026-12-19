@@ -58,6 +58,7 @@ record Shortage(String key, String wanted, int missing, String purpose, List<Str
             case SourceQuote.NotYet notYet -> refusal.source() + "：等了 " + ItemAcquisition.MAX_CONSULT_WAIT_TICKS
                     + " 刻还没看完现场（" + notYet.reason() + "）";
             case SourceQuote.Offer offer -> refusal.source();
+            case SourceQuote.Offers offers -> refusal.source() + "：" + offers.offers().size() + " 处报价";
         };
     }
 

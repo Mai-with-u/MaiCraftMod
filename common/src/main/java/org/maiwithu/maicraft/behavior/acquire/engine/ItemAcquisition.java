@@ -118,13 +118,12 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         this(sources, backpack, offhand, tags, position, space, maxDepth, CookingLeftBehind.NONE);
     }
 
-    /** 同上，再接上装炉就走的记录：来源装好一炉就走时，这一场拿东西当场收场。 */
+    /** 同上，再接上装炉就走的记录或决策旁路记录。 */
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft) {
         this(sources, backpack, offhand, tags, position, space, maxDepth, cookingLeft, DecisionLog.NONE);
     }
-
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft, DecisionLog decisions) {
@@ -702,7 +701,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             if (begun.isEmpty()) {
                 // 来源接不下这次执行（报价时选的做法动手时已经不在、设施没了）：划掉换下一个，下一轮重新问价。
                 // 也记一笔经过，不然全部来源都这样走完时，失败说明里一条原因都没有（实机做床失败只剩一句"问过各来源都拿不到"）。
-                excluded.add(planned.offer().source());
+                // 只划掉这一份接不下的报价：同一来源下另有别的候选时还能接着试。
+                excluded.add(QuoteRound.offerKey(planned.offer()));
                 deadEnds.add(planned.offer().source() + "（接不下这次执行，动手时现场对不上了）");
                 stage = Stage.CONSULT;
                 // 这个来源接不下、换下一个也是换了想法再试，不算真实进展，不让停滞守卫的计时清零。
