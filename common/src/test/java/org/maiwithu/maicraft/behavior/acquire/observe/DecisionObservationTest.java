@@ -88,7 +88,7 @@ class DecisionObservationTest {
         assertEquals(2, group.done());
         assertEquals(1, group.failed());
         assertEquals(1, group.unknown());
-        assertEquals(0.25, group.whiteRunRate());
+        assertEquals(1.0 / 3, group.whiteRunRate(), 1e-9, "未结算的未知不拉低白跑率");
         assertEquals(100, group.medianTicks());
         assertEquals(200, group.slowestTenPercentMeanTicks());
         assertEquals(10, group.medianAbsEstimateErrorTicks());

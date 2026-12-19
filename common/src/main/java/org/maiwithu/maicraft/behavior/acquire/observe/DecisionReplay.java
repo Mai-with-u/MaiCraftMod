@@ -92,8 +92,9 @@ public final class DecisionReplay {
             }
             durations.sort(Comparator.naturalOrder());
             errors.sort(Comparator.naturalOrder());
+            int resolved = done + partial + failed;
             return new Summary(group, records.size(), durations.size(), done, partial, failed, unknown,
-                    records.isEmpty() ? 0 : (double) whiteRuns / records.size(),
+                    resolved == 0 ? 0 : (double) whiteRuns / resolved,
                     median(durations), slowestTenPercentMean(durations), median(errors));
         }
     }
