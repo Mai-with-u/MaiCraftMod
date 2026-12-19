@@ -396,6 +396,23 @@ class RecipeSourceTest {
         assertEquals(1, missing.getFirst().count());
     }
 
+    @Test
+    void 配方推演把返还的容器也记回库存_不只是扣掉原料() {
+        WorkstationRecipe cake = new WorkstationRecipe("test:milk_cake", WorkstationRecipe.Kind.CRAFTING,
+                WantedItem.ofItem("minecraft:cake"), 1,
+                List.of(new WorkstationRecipe.IngredientStack(WantedItem.ofItem("minecraft:milk_bucket"), 3,
+                        List.of(), "minecraft:bucket")), true);
+        RecipeSource recipeSource = new RecipeSource(recipes -> List.of(cake), memory(), itemId -> 0,
+                new InventoryRuns(), backpack, offhand, tags, new CapturingNeeds());
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:cake"), 1, "吃");
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, CONTEXT));
+
+        Map<String, Long> changes = recipeSource.estimatedStockChanges(request, offer, CONTEXT).orElseThrow();
+        assertEquals(1L, changes.get("minecraft:cake"));
+        assertEquals(-3L, changes.get("minecraft:milk_bucket"));
+        assertEquals(3L, changes.get("minecraft:bucket"), "三个牛奶桶合成后返还三个空桶");
+    }
+
     private static WorkstationRecipe ironSmelting() {
         return new WorkstationRecipe("minecraft:iron_ingot", WorkstationRecipe.Kind.SMELTING,
                 WantedItem.ofItem("minecraft:iron_ingot"), 1,

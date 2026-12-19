@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.cook;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 
@@ -127,17 +128,29 @@ public record WorkstationRecipe(String id, Kind kind, WantedItem result, int res
      * choices 列出收的全部物品，item 是其中第一样；身上有哪样就用哪样，缺了由来源挑最省的那样去弄，不只认第一样。
      *
      * @param choices 这一格收的全部物品 ID；只收一样或写成标签时为空
+     * @param returnedItem 做一次每占用一格这格原料返还的物品 ID（例如牛奶桶返还空桶）；不返还或收的物品返还不同时为 null
      */
-    public record IngredientStack(WantedItem item, int count, List<String> choices) {
+    public record IngredientStack(WantedItem item, int count, List<String> choices, String returnedItem) {
         public IngredientStack {
             if (item == null) throw new IllegalArgumentException("原料必须写要什么");
             if (count < 1) throw new IllegalArgumentException("原料数量至少为 1：" + count);
             choices = choices == null ? List.of() : List.copyOf(choices);
+            if (returnedItem != null && returnedItem.isBlank()) returnedItem = null;
+        }
+
+        /** 不返还容器、或收的几种东西返还不同的原料。 */
+        public IngredientStack(WantedItem item, int count, List<String> choices) {
+            this(item, count, choices, null);
         }
 
         /** 只收一样东西（或一个标签）的原料。 */
         public IngredientStack(WantedItem item, int count) {
-            this(item, count, List.of());
+            this(item, count, List.of(), null);
+        }
+
+        /** 这一格原料做一次返还的容器物品；不返还为空。 */
+        public Optional<String> returns() {
+            return Optional.ofNullable(returnedItem);
         }
 
         /** 这一格收哪几样：可以互换的列全部，否则就是 item 一样。 */

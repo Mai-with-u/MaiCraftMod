@@ -154,6 +154,9 @@ final class RecipeEstimateChanges {
         changes.merge(recipe.result().specifier(), times * recipe.resultCount(), Long::sum);
         for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
             changes.merge(ingredient.item().specifier(), -times * ingredient.count(), Long::sum);
+            // 牛奶桶这类原料做成东西后容器还给回来，批量把返还的容器也记进推演账。
+            ingredient.returns().ifPresent(returned ->
+                    changes.merge(returned, times * ingredient.count(), Long::sum));
         }
         return changes;
     }

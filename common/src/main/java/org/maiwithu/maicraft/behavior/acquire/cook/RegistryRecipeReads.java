@@ -167,6 +167,7 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
     private List<WorkstationRecipe.IngredientStack> ingredients(List<Ingredient> ingredients) {
         Map<String, Integer> merged = new LinkedHashMap<>();
         Map<String, List<String>> choices = new LinkedHashMap<>();
+        Map<String, String> returned = new LinkedHashMap<>();
         for (Ingredient ingredient : ingredients) {
             specifierOf(ingredient).ifPresent(specifier -> {
                 List<String> accepted = specifier.startsWith("#") ? List.of() : itemIds(ingredient.getItems());
@@ -174,6 +175,12 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
                 String key = accepted.size() > 1 ? String.join("|", accepted) : specifier;
                 merged.merge(key, 1, Integer::sum);
                 choices.putIfAbsent(key, accepted.size() > 1 ? accepted : List.of());
+                String back = returnedBy(ingredient);
+                if (returned.containsKey(key) && !Objects.equals(returned.get(key), back)) {
+                    returned.put(key, null);
+                } else {
+                    returned.putIfAbsent(key, back);
+                }
             });
         }
         List<WorkstationRecipe.IngredientStack> stacks = new ArrayList<>();
@@ -185,9 +192,26 @@ public final class RegistryRecipeReads implements ReadsRecipes, ReadsFuels {
                     specifier.startsWith("#")
                             ? WantedItem.ofTag(specifier.substring(1))
                             : WantedItem.ofItem(specifier),
-                    entry.getValue(), accepted));
+                    entry.getValue(), accepted, returned.get(key)));
         }
         return List.copyOf(stacks);
+    }
+
+    // 这一格原料做一次返还的容器：这一格收的物品都返还同一种才算，没写或得不一致时为 null。
+    static String returnedBy(Ingredient ingredient) {
+        boolean seen = false;
+        String outcome = null;
+        for (ItemStack stack : ingredient.getItems()) {
+            Item remaining = stack.getItem().getCraftingRemainingItem();
+            String id = remaining == null ? null : BuiltInRegistries.ITEM.getKey(remaining).toString();
+            if (!seen) {
+                outcome = id;
+                seen = true;
+            } else if (!Objects.equals(outcome, id)) {
+                return null;
+            }
+        }
+        return outcome;
     }
 
     // 一格收的全部物品 ID，按配方给的先后，去重。
