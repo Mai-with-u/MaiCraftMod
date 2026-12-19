@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 
 /**
  * 备料弄不来的经过：一样原料弄不来，身上这样原料还够做一份就接着备别的，先把够做的做掉；
@@ -83,9 +84,14 @@ public final class RecipeShortfall {
 
     // 估算时问：此刻还缺的原料逐样一条请求（去弄哪一样和动手备料时同一套挑法），都够时为空。
     List<ItemRequest> stillMissing(int times) {
+        return stillMissing(times, EstimationState.empty());
+    }
+
+    // 带上前面步骤的推演账：推演里已经有的算库存，会被前面步骤用掉的先扣掉，再看还缺多少。
+    List<ItemRequest> stillMissing(int times, EstimationState before) {
         List<ItemRequest> missing = new ArrayList<>();
         for (WorkstationRecipe.IngredientStack ingredient : ordered(times)) {
-            missingRequest(ingredient, times).ifPresent(missing::add);
+            missingRequest(ingredient, times, before).ifPresent(missing::add);
         }
         return missing;
     }
@@ -104,8 +110,15 @@ public final class RecipeShortfall {
 
     // 一条原料这一刻还缺几件、去弄哪一样：按现场重算，不拿开始备料那一刻的数。
     private Optional<ItemRequest> missingRequest(WorkstationRecipe.IngredientStack ingredient, int times) {
+        return missingRequest(ingredient, times, EstimationState.empty());
+    }
+
+    // 估算时按推演账重算：身上原有的加上推演净变化，减到零就不再去弄；被用掉得多反而缺得更多。
+    private Optional<ItemRequest> missingRequest(WorkstationRecipe.IngredientStack ingredient, int times,
+            EstimationState before) {
         int needed = needOf(ingredient, times);
-        int carried = choice.carried(ingredient);
+        long projected = (long) choice.carried(ingredient) + ProjectedStock.netForIngredient(ingredient, before, tags);
+        int carried = (int) Math.clamp(projected, 0L, Integer.MAX_VALUE);
         if (carried >= needed) return Optional.empty();
         int shortfall = needed - carried;
         return Optional.of(new ItemRequest(picker.pick(ingredient, shortfall, context), shortfall,

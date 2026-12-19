@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -59,6 +60,7 @@ final class AcquisitionEstimates {
 
     private final List<ItemSource> sources;
     private final ReadsCharacterPosition position;
+    private final ReadsItemTags tags;
     private final int maxDepth;
     /** 做法排先后时问原料价走的那一份：估算期间由它记住问过的原料价，问一遍从这次估算的额度里扣一次。 */
     private final PriceAsks priceAsks;
@@ -66,10 +68,11 @@ final class AcquisitionEstimates {
     /** 做法不拿来当原料的那段外层此刻要的东西：估过的、问过的价按它分开记，和动手问价同一个口径。 */
     private final Supplier<List<WantedItem>> outerWanted;
 
-    AcquisitionEstimates(List<ItemSource> sources, ReadsCharacterPosition position, int maxDepth, PriceAsks priceAsks,
-            Supplier<List<WantedItem>> outerWanted) {
+    AcquisitionEstimates(List<ItemSource> sources, ReadsCharacterPosition position, ReadsItemTags tags, int maxDepth,
+            PriceAsks priceAsks, Supplier<List<WantedItem>> outerWanted) {
         this.sources = List.copyOf(sources);
         this.position = position;
+        this.tags = tags;
         this.maxDepth = maxDepth;
         this.priceAsks = priceAsks;
         this.outerWanted = outerWanted;
@@ -88,9 +91,32 @@ final class AcquisitionEstimates {
         for (ItemRequest request : requests) {
             GoalEstimate part = estimate(request, permissions, scope, projected);
             parts.add(part);
-            projected = projected.advance(part.ending());
+            projected = applyStockChanges(projected.advance(part.ending()), part);
         }
         return GoalEstimate.several(ItemAcquisition.describeAll(requests), parts);
+    }
+
+    // 单子里后一样从前一样的物品账接着算：前一步拿到的、用掉的都要记上，不能只看最初现场。
+    private EstimationState applyStockChanges(EstimationState state, GoalEstimate part) {
+        EstimationState after = state;
+        for (Map.Entry<String, Long> change : part.stockChanges().entrySet()) {
+            if (change.getValue() != 0) after = after.change(change.getKey(), change.getValue(), this::sameKind);
+        }
+        return after;
+    }
+
+    // 推演账里两种写法算不算同一类物品：同名直接算，标签与具体物品按游戏里挂着的标签互相认。
+    private boolean sameKind(String key, String incoming) {
+        if (key.equals(incoming)) return true;
+        try {
+            WantedItem left = new WantedItem(key);
+            WantedItem right = new WantedItem(incoming);
+            if (left.isTag() && !right.isTag()) return left.matches(right.itemId(), tags.tagsOf(right.itemId()));
+            if (!left.isTag() && right.isTag()) return right.matches(left.itemId(), tags.tagsOf(left.itemId()));
+            return left.isTag() && right.isTag() && left.tagId().equals(right.tagId());
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     /** 估一样东西，并从前面步骤推演到的位置和停留范围起算，不把角色当成回到出发点。 */
@@ -124,14 +150,17 @@ final class AcquisitionEstimates {
      * @param how  这一层的全部说法：路、缺的原料、定了档位的那样原料怎么来；弄不到时是这一层问过的各来源的原因
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
-            boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending) {
+            boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending,
+            Map<String, Long> stockChanges) {
 
         static Part blocked(String what, String why) {
-            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE);
+            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE,
+                    Map.of());
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
-            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE);
+            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE,
+                    Map.of());
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -146,7 +175,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity, ending);
+                    stillLooking, uncertainQuantity, ending, stockChanges);
         }
     }
 
@@ -160,6 +189,8 @@ final class AcquisitionEstimates {
         private final WorldPosition origin;
         /** 实际出发点可能偏离中心的最大格数，用来保留位置范围而不是冒充确切位置。 */
         private final double originSpread;
+        /** 前面步骤推演下来的物品账：判断这一步实际还缺什么、做完又留下什么。 */
+        private final EstimationState before;
         private final Deque<String> chain = new ArrayDeque<>();
         private final Map<String, String> blockedWhy = new LinkedHashMap<>();
         /** 估过的记在这里（问价本身的记忆在 PriceAsks 一份）：问价的键不带来源，一样东西一种问法一条。 */
@@ -176,6 +207,7 @@ final class AcquisitionEstimates {
         Session(Permissions permissions, QuoteBudget budget, EstimationState before) {
             this.permissions = permissions;
             this.budget = budget;
+            this.before = before;
             this.origin = before.position().orElseGet(position::currentPosition);
             this.originSpread = before.position().isEmpty() ? 0 : before.positionSpreadBlocks();
         }
@@ -338,7 +370,7 @@ final class AcquisitionEstimates {
             boolean stillLooking = false;
             Effort effort = own;
             int refusedBefore = budget.refused();
-            List<ItemRequest> missing = planned.source().missingIngredients(portion, offer, context);
+            List<ItemRequest> missing = planned.source().missingIngredients(portion, offer, context, before);
             // 列缺料时又排了一遍做法、中途把额度问光了：缺料清单是拿不全的原料价排出来的，不作数，说没估完。
             if (budget.refused() != refusedBefore) return outOfQuotes(what);
             List<Part> parts = new ArrayList<>();
@@ -364,8 +396,18 @@ final class AcquisitionEstimates {
                 }
             }
             // 配方能做不代表原料一定能拿够，逐层保留原料里的缺口。
+            Map<String, Long> changes = new LinkedHashMap<>();
+            Optional<Map<String, Long>> ownChanges = planned.source().estimatedStockChanges(portion, offer, context);
+            if (ownChanges.isPresent()) {
+                ownChanges.get().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
+            } else {
+                changes.merge(portion.wanted().specifier(), (long) portion.count(), Long::sum);
+            }
+            for (Part part : parts) {
+                part.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
+            }
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
-                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds));
+                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds), changes);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -377,12 +419,14 @@ final class AcquisitionEstimates {
             double farthest = 0;
             boolean stillLooking = false;
             List<String> hows = new ArrayList<>();
+            Map<String, Long> changes = new LinkedHashMap<>();
             for (Part leg : legs) {
                 effort = effort.heavier(leg.effort());
                 seconds += leg.seconds();
                 farthest = Math.max(farthest, leg.farthest());
                 stillLooking |= leg.stillLooking();
                 hows.add(leg.how());
+                leg.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
             }
             String how = String.join("；另外 ", hows);
             if (coverage.unknown() > 0) {
@@ -393,7 +437,7 @@ final class AcquisitionEstimates {
             }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
                     coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
-                    joinEnding(effort, legs));
+                    joinEnding(effort, legs), changes);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，

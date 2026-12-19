@@ -17,8 +17,11 @@
  *     动手前重新看现场，现场已经做不了（设施没了、记忆过时）就返回 empty，引擎划掉它换下一个。</li>
  * <li>{@code look(request, context)}：可选。报价要"打开看一眼才知道有没有"的来源（随身终端、
  *     没读过的背包）给一个看一眼的动作，看完记下存货；不用看或看不了给空。</li>
- * <li>{@code missingIngredients(request, offer, context)}：可选。现做的来源回答这次动手还缺哪几样
- *     原料（每样一条请求、件数是还缺的），估算按它逐样往下估；现成拿的来源没有原料要备，默认为空。</li>
+ * <li>{@code missingIngredients(request, offer, context[, before])}：可选。现做的来源回答这次动手还缺哪几样
+ *     原料（每样一条请求、件数是还缺的），估算按它逐样往下估；带推演的版本把前面步骤已有、会用掉的算进去；
+ *     现成拿的来源没有原料要备，默认为空。</li>
+ * <li>{@code estimatedStockChanges(request, offer, context)}：可选。现做类来源交出这一步按批量产出与
+ *     整份原料的净变化，供多步估算往后推演；没有特殊结算的来源返回空，由引擎按要多拿的件数记。</li>
  * </ul>
  *
  * <p>{@code SourceQuote} 的五种变体按现场如实选：

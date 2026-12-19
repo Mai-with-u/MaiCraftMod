@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -210,7 +211,7 @@ public final class RecipeSource implements ItemSource {
             return new SourceQuote.Offer(describe(), request.count(),
                     new AcquisitionCost(RememberedStations.distance(back.get().furnace(), context.characterAt()),
                             6 + recipe.ingredients().size())
-                            .withWait(cookWait(recipe, timesNeeded(recipe, request.count()))),
+                            .withWait(cookWait(recipe, recipe.timesFor(request.count()))),
                     "回 " + back.get().where() + " 的" + recipe.kind().displayName() + "取留着烧的那一炉", recipe.id())
                     .at(back.get().furnace());
         }
@@ -227,11 +228,12 @@ public final class RecipeSource implements ItemSource {
         if (station.isEmpty()) {
             return placementQuote(recipe, request.count(), context, shortfall);
         }
-        int times = timesNeeded(recipe, request.count());
+        int times = recipe.timesFor(request.count());
         return new SourceQuote.Offer(describe(), request.count(),
-                new AcquisitionCost(distance(station.get(), context), 6 + recipe.ingredients().size(), shortfall)
+                new AcquisitionCost(RememberedStations.distance(station.get().position(), context.characterAt()),
+                        6 + recipe.ingredients().size(), shortfall)
                         .withWait(cookWait(recipe, times)),
-                riskNote(recipe, times, context), recipe.id())
+                RecipeEstimateChanges.riskNote(recipe, times), recipe.id())
                 .at(station.get().position());
     }
 
@@ -259,21 +261,31 @@ public final class RecipeSource implements ItemSource {
 
     // 估算时问：照报价挑中的那条配方做够件数，身上还缺的原料逐样列出（挑哪一样和动手备料时一样），
     // 烧炼再加上身上不够时要去弄的燃料。工作台、熔炉这类就地摆的设施不列：报价的说明里已经写着要摆一个。
+    @Override public List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+        return missingIngredients(request, offer, context, EstimationState.empty());
+    }
+
+    // 带前面步骤推演的估算：推演里已经备好的原料不再要，会被前面步骤用掉的照实补上。
     @Override public List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer,
-            SourceContext context) {
-        Optional<WorkstationRecipe> recipe = ranked(request, context).candidates().stream()
-                .filter(candidate -> candidate.id().equals(offer.hint()))
-                .findFirst();
+            SourceContext context, EstimationState before) {
+        Optional<WorkstationRecipe> recipe = ranked(request, context).candidates().stream().filter(candidate -> candidate.id().equals(offer.hint())).findFirst();
         if (recipe.isEmpty()) return List.of();
         // 回留着烧的那台取：不先去备料，没有要先去弄的。
         if (leftFor(recipe.get(), context).isPresent()) return List.of();
-        int times = timesNeeded(recipe.get(), request.count());
+        int times = recipe.get().timesFor(request.count());
         List<ItemRequest> missing = new ArrayList<>(new RecipeShortfall(recipe.get(), context, choice, needs, backpack,
-                offhand, tags, this::pick).stillMissing(times));
-        if (recipe.get().kind().cooks()) fuel.need(recipe.get(), times).ifPresent(missing::add);
+                offhand, tags, this::pick).stillMissing(times, before));
+        if (recipe.get().kind().cooks()) fuel.need(recipe.get(), times)
+                .flatMap(needed -> ProjectedStock.reduce(needed, before, tags)).ifPresent(missing::add);
         // 锻造台上要升级的那件穿在身上：动手时脱下来用，不算还要去弄的。
         List<GearSlotName> wornSlots = wornToTakeOff(recipe.get(), times);
         return wornSlots.isEmpty() ? missing : worn.notWorn(missing, wornSlots);
+    }
+
+    // 估算时问这一步做完推演账的净变化：按挑中的配方批量结算成品与整份原料，回留炉只多成品。
+    @Override public Optional<Map<String, Long>> estimatedStockChanges(ItemRequest request, SourceQuote.Offer offer,
+            SourceContext context) {
+        return RecipeEstimateChanges.changes(ranked(request, context).candidates(), offer.hint(), request.count(), found -> leftFor(found, context).isPresent());
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
@@ -288,7 +300,7 @@ public final class RecipeSource implements ItemSource {
         }
         // 锻造台上要升级的那件背包里没有、身上正穿着：先脱下来放进背包，再按背包里现在的东西排做法、备料、动手，
         // 不然备料会去另做一件（钻石胸甲要八颗钻石），身上那件原样穿着。
-        List<GearSlotName> wornSlots = wornToTakeOff(recipe, Math.min(timesNeeded(recipe, request.count()),
+        List<GearSlotName> wornSlots = wornToTakeOff(recipe, Math.min(recipe.timesFor(request.count()),
                 MAX_CRAFTS_PER_RUN));
         if (!wornSlots.isEmpty()) {
             // 脱下 → 升级 → 穿回原来那一格：升级好的是配方产出的那件。
@@ -332,7 +344,7 @@ public final class RecipeSource implements ItemSource {
     // 这种做法缺的第一样原料，按还缺几件发请求；什么都不缺给空。
     private Optional<ItemRequest> firstMissing(WorkstationRecipe variant, ItemRequest request, SourceContext context) {
         for (WorkstationRecipe.IngredientStack ingredient : variant.ingredients()) {
-            int needed = ingredient.count() * timesNeeded(variant, request.count());
+            int needed = ingredient.count() * variant.timesFor(request.count());
             int carried = choice.carried(ingredient);
             if (carried < needed) {
                 return Optional.of(new ItemRequest(pick(ingredient, needed - carried, context), needed - carried,
@@ -375,7 +387,7 @@ public final class RecipeSource implements ItemSource {
     private double missingIngredientDistance(WorkstationRecipe variant, ItemRequest request, SourceContext context) {
         double farthest = 0;
         for (WorkstationRecipe.IngredientStack ingredient : variant.ingredients()) {
-            int needed = ingredient.count() * timesNeeded(variant, request.count());
+            int needed = ingredient.count() * variant.timesFor(request.count());
             int carried = choice.carried(ingredient);
             if (carried >= needed) continue;
             Optional<Double> distance = needs.nearestDistanceBlocks(
@@ -464,7 +476,7 @@ public final class RecipeSource implements ItemSource {
     // 报价：外层 pricingIngredients 挡住里层再算，收得住。价问不出还要分清是不是"还没看清现场"：方块没扫完
     // 时价空着只是暂时的，记下来让报价改答"还在看现场"，不把眼前的树排到几十格外深箱的后面。
     private Availability availabilityOf(WorkstationRecipe recipe, ItemRequest request, SourceContext context) {
-        int times = timesNeeded(recipe, request.count());
+        int times = recipe.timesFor(request.count());
         double worst = 0;
         boolean stillLooking = false;
         for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
@@ -492,7 +504,7 @@ public final class RecipeSource implements ItemSource {
     // 这条做法缺的每样原料是不是都已被确认拿不到：引擎问遍了各来源都没拿到的那样，再往这条做法上备料只会
     // 原地转圈。可以互换的几样里还有一样没被确认拿不到，就当还有来路，照旧报价（动手时挑得了别的样）。
     private boolean ingredientsAllUnobtainable(WorkstationRecipe recipe, ItemRequest request) {
-        int times = timesNeeded(recipe, request.count());
+        int times = recipe.timesFor(request.count());
         boolean anyMissing = false;
         for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
             int needed = ingredient.count() * times;
@@ -515,7 +527,7 @@ public final class RecipeSource implements ItemSource {
     // 最后一步没料可用（实机要 50 个大齿轮，13 根原木全做成了齿轮，只出了 1 个大齿轮）。
     // 烧炼一趟最多一炉（一组）：装炉就走时一次装满一炉，回来取完再装下一炉。
     private Action attempt(WorkstationRecipe recipe, ItemRequest request, SourceContext context) {
-        int times = Math.min(timesNeeded(recipe, request.count()), recipe.kind().cooks() ? COOKS_PER_RUN : MAX_CRAFTS_PER_RUN);
+        int times = Math.min(recipe.timesFor(request.count()), recipe.kind().cooks() ? COOKS_PER_RUN : MAX_CRAFTS_PER_RUN);
         if (inInventory(recipe)) {
             return assembleInInventory(recipe, times, context);
         }
@@ -571,7 +583,7 @@ public final class RecipeSource implements ItemSource {
 
     // 照这条配方做够要的件数，身上还缺几件原料（各种原料缺的加起来）。
     private int missingFor(WorkstationRecipe recipe, int count) {
-        int times = timesNeeded(recipe, count);
+        int times = recipe.timesFor(count);
         int missing = 0;
         for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
             missing += Math.max(0, ingredient.count() * times - choice.carried(ingredient));
@@ -702,7 +714,6 @@ public final class RecipeSource implements ItemSource {
                 : shortfall.problem();
     }
 
-
     // 摆一个设施要的几步：身上没有设施方块就先去弄一个，然后在身边放下。摆不了（没接上）时给一个当场说明问题的动作。
     // 真放下了，落在哪一格写进 placedAt：做完合成按这一格收回。
     private List<Action> placeSteps(WorkstationRecipe recipe, Permissions permissions,
@@ -742,7 +753,7 @@ public final class RecipeSource implements ItemSource {
                 : "，会在身边放一个，做完挖下来收回背包";
         return new SourceQuote.Offer(describe(), count,
                 new AcquisitionCost(0, 8 + recipe.ingredients().size(), shortfall)
-                        .withWait(cookWait(recipe, timesNeeded(recipe, count))),
+                        .withWait(cookWait(recipe, recipe.timesFor(count))),
                 "附近没有" + recipe.kind().displayName() + placing,
                 recipe.id());
     }
@@ -759,16 +770,13 @@ public final class RecipeSource implements ItemSource {
                 .min(Comparator.comparingDouble(cooking -> RememberedStations.distance(cooking.furnace(), at)));
     }
 
-    private int timesNeeded(WorkstationRecipe recipe, int count) {
-        return (int) Math.ceil((double) count / recipe.resultCount());
-    }
-
     // 这次用哪台记得的设施：工作台离得远、又能就地摆一张时不用它，报价与动手看的是同一个结论。
     private Optional<MemoryRecord> handyStation(WorkstationRecipe.Kind kind, SourceContext context) {
         Optional<MemoryRecord> station = findStation(kind, context);
         boolean mayPlace = placer != null && context.permissions().changeBlocks() != Permissions.BlockChanges.NONE;
         if (station.isPresent() && kind == WorkstationRecipe.Kind.CRAFTING && mayPlace
-                && distance(station.get(), context) > HANDY_CRAFTING_TABLE_BLOCKS) {
+                && RememberedStations.distance(station.get().position(), context.characterAt())
+                        > HANDY_CRAFTING_TABLE_BLOCKS) {
             return Optional.empty();
         }
         return station;
@@ -778,18 +786,4 @@ public final class RecipeSource implements ItemSource {
         return stations.nearest(kind, context.characterAt());
     }
 
-    private String riskNote(WorkstationRecipe recipe, int times, SourceContext context) {
-        StringBuilder note = new StringBuilder("还要备齐原料：");
-        for (WorkstationRecipe.IngredientStack ingredient : recipe.ingredients()) {
-            note.append(ingredient.describe()).append("×").append(ingredient.count() * times).append(" ");
-        }
-        if (recipe.kind().cooks()) {
-            note.append("；").append(recipe.kind().displayName()).append("烧").append(times).append("次还要燃料");
-        }
-        return note.toString().trim();
-    }
-
-    private static double distance(MemoryRecord record, SourceContext context) {
-        return RememberedStations.distance(record.position(), context.characterAt());
-    }
 }

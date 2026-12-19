@@ -37,6 +37,11 @@ public record WorkstationRecipe(String id, Kind kind, WantedItem result, int res
         }
     }
 
+    /** 做够 count 件要按配方做几次：向上取整，一次多出来的留在手里。 */
+    public int timesFor(int count) {
+        return (int) (((long) count + resultCount - 1) / resultCount);
+    }
+
     /**
      * 做这条配方的设施。设施在哪种方块上、叫什么、要不要燃料、角色会不会为了做东西就地摆一个、
      * 规划时按多少刻烧一件，都只在这里记一份：报价、备料、走到设施跟前、认界面都按它答。

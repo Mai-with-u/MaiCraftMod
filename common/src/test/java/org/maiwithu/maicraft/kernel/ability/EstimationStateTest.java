@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.kernel.ability;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+
+/** 多步估算推演的物品账、位置范围与耗时：只活在估算里，账上同类先正负抵消。 */
+class EstimationStateTest {
+
+    @Test
+    void 用掉原料先抵消前面步骤多出来的同类物品_抵不完才记负数() {
+        EstimationState state = EstimationState.empty().plus("minecraft:oak_log", 2);
+
+        state = state.change("minecraft:oak_log", -1, String::equals);
+        assertEquals(1, state.extra("minecraft:oak_log"));
+
+        state = state.change("minecraft:oak_log", -3, String::equals);
+        assertEquals(-2, state.extra("minecraft:oak_log"), "不够的才记成还缺两件");
+    }
+
+    @Test
+    void 终点给范围时保留中心与半径_没终点时保留原来的位置和范围() {
+        WorldPosition here = WorldPosition.here(0, 64, 0);
+        EstimationState state = EstimationState.empty()
+                .advance(GoalEstimate.Ending.within(here, 12, 60));
+        assertEquals(12, state.positionSpreadBlocks());
+        assertEquals(60, state.elapsedTicks());
+
+        state = state.advance(GoalEstimate.Ending.NONE);
+        assertEquals(here, state.position().orElseThrow());
+        assertEquals(12, state.positionSpreadBlocks());
+        assertEquals(60, state.elapsedTicks());
+    }
+}

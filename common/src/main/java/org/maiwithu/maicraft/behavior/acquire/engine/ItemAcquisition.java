@@ -130,7 +130,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         // 问价记忆按做法不拿来当原料的那段外层分开记：这段外层不同，做法剔掉的就不同。
         Supplier<List<WantedItem>> outer = () -> outerWanted().stream().map(ItemRequest::wanted).toList();
         this.priceAsks = new PriceAsks(this.sources, position, outer);
-        this.estimates = new AcquisitionEstimates(this.sources, position, maxDepth, this.priceAsks, outer);
+        this.estimates = new AcquisitionEstimates(this.sources, position, tags, maxDepth, this.priceAsks, outer);
     }
 
     // 估算：只问价不拿，按此刻会走的路往下估原料。内部需求不带限定（夜里比床和武器哪个费事）。

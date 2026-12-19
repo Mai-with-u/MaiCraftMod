@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.kernel.ability;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
@@ -46,6 +48,37 @@ public final class EstimationState {
         Map<String, Long> next = new LinkedHashMap<>(itemChanges);
         // 多个步骤的总件数可能比一张要货单多，合并时不能翻成负数。
         next.merge(itemSpecifier, (long) count, Long::sum);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks);
+    }
+
+    /**
+     * 在推演里的物品账上记一笔净变化：正数表示多出、负数表示用掉。
+     * 同类的旧账先按正负抵消（例如前一步拿到原木，这一步合成把它用掉），抵不完的才落在本次写法上；
+     * 是否属于同一类由调用方按物品与标签的规则判断，内核不认具体物品。
+     */
+    public EstimationState change(String itemSpecifier, long delta, BiPredicate<String, String> sameKind) {
+        if (delta == 0) return this;
+        Map<String, Long> next = new LinkedHashMap<>(itemChanges);
+        long left = delta;
+        for (var entry : new ArrayList<>(next.entrySet())) {
+            if (left == 0) break;
+            long value = entry.getValue();
+            if (!sameKind.test(entry.getKey(), itemSpecifier)) continue;
+            if (left < 0 && value > 0) {
+                long take = Math.min(-left, value);
+                next.put(entry.getKey(), value - take);
+                left += take;
+            } else if (left > 0 && value < 0) {
+                long give = Math.min(left, -value);
+                next.put(entry.getKey(), value + give);
+                left -= give;
+            }
+        }
+        if (left != 0) {
+            long merged = next.getOrDefault(itemSpecifier, 0L) + left;
+            if (merged == 0) next.remove(itemSpecifier); else next.put(itemSpecifier, merged);
+        }
+        next.values().removeIf(value -> value == 0);
         return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks);
     }
 

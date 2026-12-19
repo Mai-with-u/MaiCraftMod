@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -392,5 +393,24 @@ class ObtainAbilityTest {
                     List.of(), false, uncertain);
             assertEquals(uncertain ? 0 : 1, module.project(goal, estimate, before).extra(bed));
         }
+    }
+
+    @Test
+    void 推演账按批量和扣料记账_用掉的原木不再留在包里() {
+        var module = ability();
+        var params = new JsonObject();
+        String bed = "minecraft:white_bed";
+        params.addProperty("item", bed);
+        var goal = obtainGoal(module, params);
+        var before = EstimationState.empty().plus("minecraft:oak_log", 1).plus("minecraft:torch", 1);
+        var estimate = new GoalEstimate(GoalEstimate.Effort.NEARBY, bed, "自己做", 10.0, 15,
+                List.of(), false, false, GoalEstimate.Ending.NONE,
+                Map.of(bed, 4L, "minecraft:oak_log", -1L));
+
+        EstimationState after = module.project(goal, estimate, before);
+
+        assertEquals(4, after.extra(bed), "合一次多出的四件都算进推演");
+        assertEquals(0, after.extra("minecraft:oak_log"), "合成用掉的那根原木被扣掉");
+        assertEquals(1, after.extra("minecraft:torch"), "其它物品不受影响");
     }
 }

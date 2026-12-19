@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -357,6 +358,40 @@ class RecipeSourceTest {
         backpack.add("minecraft:raw_iron", 2);
         backpack.add("minecraft:coal", 1);
         assertTrue(recipeSource.missingIngredients(request, offer, CONTEXT).isEmpty());
+    }
+
+    @Test
+    void 推演里已经备好原料就不再去弄_合成按批量算出成品并扣掉原料() {
+        RecipeSource recipeSource = new RecipeSource(recipes -> List.of(smallPlankRecipe()), memory(),
+                itemId -> 0, new InventoryRuns(), backpack, offhand, tags, new CapturingNeeds());
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:oak_planks"), 1, "做工作台");
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, CONTEXT));
+        EstimationState before = EstimationState.empty().plus("minecraft:oak_log", 1);
+
+        assertTrue(recipeSource.missingIngredients(request, offer, CONTEXT, before).isEmpty(),
+                "推演里那根原木够做一次，不用再去弄");
+        Map<String, Long> changes = recipeSource.estimatedStockChanges(request, offer, CONTEXT).orElseThrow();
+        assertEquals(4L, changes.get("minecraft:oak_planks"), "要 1 块也要合一次，四块都进包");
+        assertEquals(-1L, changes.get("minecraft:oak_log"), "合成会扣掉那根原木");
+    }
+
+    @Test
+    void 推演里的具体原木能顶上标签原料_被前面用掉的原料要照实补上() {
+        tags.put("minecraft:oak_log", "minecraft:oak_logs");
+        WorkstationRecipe tagged = new WorkstationRecipe("minecraft:oak_planks", WorkstationRecipe.Kind.CRAFTING,
+                WantedItem.ofItem("minecraft:oak_planks"), 4,
+                List.of(new WorkstationRecipe.IngredientStack(WantedItem.ofTag("minecraft:oak_logs"), 1)), true);
+        RecipeSource recipeSource = new RecipeSource(recipes -> List.of(tagged), memory(), itemId -> 0,
+                new InventoryRuns(), backpack, offhand, tags, new CapturingNeeds());
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:oak_planks"), 4, "做工作台");
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, CONTEXT));
+        backpack.add("minecraft:oak_log", 1);
+        EstimationState used = EstimationState.empty().change("minecraft:oak_log", -1, String::equals);
+
+        List<ItemRequest> missing = recipeSource.missingIngredients(request, offer, CONTEXT, used);
+
+        assertEquals(1, missing.size(), "身上的原木会被前面步骤用掉，这一步要补一根");
+        assertEquals(1, missing.getFirst().count());
     }
 
     private static WorkstationRecipe ironSmelting() {

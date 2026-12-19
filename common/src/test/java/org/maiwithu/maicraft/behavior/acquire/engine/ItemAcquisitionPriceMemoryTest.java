@@ -318,7 +318,7 @@ class ItemAcquisitionPriceMemoryTest {
         holder[0] = asks;
 
         AcquisitionEstimates estimates = new AcquisitionEstimates(List.of(outerSensitive),
-                new FixedSpot(0, 64, 0), 4, asks, () -> List.copyOf(outer));
+                new FixedSpot(0, 64, 0), tags, 4, asks, () -> List.copyOf(outer));
         asks.during(new QuoteBudget(100), () -> {
             QuoteQuestion withLog = asks.questionOf(outerSensitive, want(PLANKS, 2), PERMISSIONS, false,
                     ItemAcquisition.Scope.ALL);

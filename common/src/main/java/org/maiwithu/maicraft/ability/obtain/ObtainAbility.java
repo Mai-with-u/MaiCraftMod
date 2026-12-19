@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.ability.obtain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -201,10 +202,32 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
             return before;
         }
         EstimationState after = before;
+        // 估算交出了这一步真实的进出账：成品按批量加、用掉的原料按标签对上扣，不把整份配方当成凭空变出来。
+        if (!estimate.stockChanges().isEmpty()) {
+            for (Map.Entry<String, Long> change : estimate.stockChanges().entrySet()) {
+                if (change.getValue() != 0) after = after.change(change.getKey(), change.getValue(), this::sameKind);
+            }
+            return after;
+        }
+        // 没给净变化的估算（例如替身或简单来源）仍按这次要多拿的件数记。
         for (ItemRequest request : reading.requests()) {
             after = after.plus(request.wanted().specifier(), request.count());
         }
         return after;
+    }
+
+    // 推演账里两种写法算不算同一类物品：同名直接算，标签与具体物品按游戏里挂着的标签互相认。
+    private boolean sameKind(String key, String incoming) {
+        if (key.equals(incoming)) return true;
+        try {
+            WantedItem left = new WantedItem(key);
+            WantedItem right = new WantedItem(incoming);
+            if (left.isTag() && !right.isTag()) return left.matches(right.itemId(), tags.tagsOf(right.itemId()));
+            if (!left.isTag() && right.isTag()) return right.matches(left.itemId(), tags.tagsOf(left.itemId()));
+            return left.isTag() && right.isTag() && left.tagId().equals(right.tagId());
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     /** 读出来的要货单，与参数在游戏里立不住的地方（一处一句）。 */

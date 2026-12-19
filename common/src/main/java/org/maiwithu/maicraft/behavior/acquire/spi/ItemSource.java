@@ -2,9 +2,11 @@
 package org.maiwithu.maicraft.behavior.acquire.spi;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.task.Action;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -53,5 +55,24 @@ public interface ItemSource {
      */
     default List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         return List.of();
+    }
+
+    /**
+     * 带前面步骤推演的版本：和上面一样列出还缺哪些原料，但可以在推演里已经有、或者会被前面步骤用掉时算进去。
+     * 现做类来源覆写它；不认推演的来源沿用上一份现场清单。
+     */
+    default List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer, SourceContext context,
+            EstimationState before) {
+        return missingIngredients(request, offer, context);
+    }
+
+    /**
+     * 估算时问：照这份报价做成这一件，会往推演账上多出（正数）或用掉（负数）哪些物品。
+     * 现做类来源按配方真实批量、扣掉整份原料后回答，让前面的准备与后面的消耗能对得上；
+     * 没有特殊结算的来源返回空，由引擎按"多拿请求的件数"记。
+     */
+    default Optional<Map<String, Long>> estimatedStockChanges(ItemRequest request, SourceQuote.Offer offer,
+            SourceContext context) {
+        return Optional.empty();
     }
 }
