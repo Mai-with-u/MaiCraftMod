@@ -33,18 +33,20 @@ public final class Ae2ServerCompat extends ServerCompatModule {
     private final Ae2GridReads reads;
     private final Ae2NetworkServerExtras networkExtras;
     private final DeviceReply.Reader deviceReads;
+    private final MeNetworkReplyJson networkReplyJson;
 
     /** 没有扩展网络明细与单格设备读取接口时：只答基础网络摘要，ae2.device 回答未找到。 */
     public Ae2ServerCompat(Ae2GridReads reads) {
-        this(reads, Ae2NetworkServerExtras.NONE, DeviceReply.Reader.NONE);
+        this(reads, Ae2NetworkServerExtras.NONE, DeviceReply.Reader.NONE, MeNetworkReplyJson.NONE);
     }
 
     public Ae2ServerCompat(Ae2GridReads reads, Ae2NetworkServerExtras networkExtras,
-            DeviceReply.Reader deviceReads) {
+            DeviceReply.Reader deviceReads, MeNetworkReplyJson networkReplyJson) {
         super(MOD_ID, "应用能源2");
         this.reads = Objects.requireNonNull(reads, "reads");
         this.networkExtras = Objects.requireNonNull(networkExtras, "networkExtras");
         this.deviceReads = Objects.requireNonNull(deviceReads, "deviceReads");
+        this.networkReplyJson = Objects.requireNonNull(networkReplyJson, "networkReplyJson");
     }
 
     @Override public void contribute(ServerCompatRegistry registry) {
@@ -55,7 +57,8 @@ public final class Ae2ServerCompat extends ServerCompatModule {
     }
 
     // 问哪一格就答哪一格所在的网：先核对这一格在角色附近、已加载，再读网格服务汇总，
-    // 有扩展明细时向后兼容地附加供电消耗、设备分组、合成 CPU 作业与样板容器列表。
+    // 有扩展明细时由回答写出实现向后兼容地附加供电消耗、设备分组、合成 CPU 作业与样板容器列表。
+    // 读数键由回答写出实现按 MeNetworkReplyFields 的登记写（实现在 NeoForge 模块）。
     private JsonObject answer(ServerPlayer player, JsonObject body) {
         AskedCell cell = AskedCell.nearPlayer(player, body);
         Optional<Ae2GridReads.GridSummary> summary = call("读 ME 网络摘要",
@@ -67,35 +70,6 @@ public final class Ae2ServerCompat extends ServerCompatModule {
         }
         Optional<Ae2NetworkServerExtras.NetworkDetail> detail = call("读 ME 网络扩展明细",
                 () -> networkExtras.detail(cell.level(), cell.at()));
-        return json(summary.get(), detail);
-    }
-
-    /** 汇总写成回答：字段名就是客户端读的名字。 */
-    static JsonObject json(Ae2GridReads.GridSummary summary) {
-        return json(summary, Optional.empty());
-    }
-
-    /** 汇总与扩展明细一起写成回答：完全保留基础字段，有扩展明细时追加耗电、CPU 与样板容器字段。 */
-    static JsonObject json(Ae2GridReads.GridSummary summary,
-            Optional<Ae2NetworkServerExtras.NetworkDetail> detail) {
-        JsonObject out = new JsonObject();
-        out.addProperty("found", true);
-        out.addProperty("grid", summary.gridKey());
-        out.addProperty("nodes", summary.nodes());
-        out.addProperty("controller", summary.controller());
-        out.addProperty("booting", summary.booting());
-        out.addProperty("channel_mode", summary.channelMode());
-        out.addProperty("channels_used", summary.channelsUsed());
-        out.addProperty("ad_hoc_limit", summary.adHocLimit());
-        out.addProperty("ad_hoc_problem", summary.adHocProblem());
-        out.addProperty("powered", summary.powered());
-        out.addProperty("energy_stored", summary.energyStored());
-        out.addProperty("energy_max", summary.energyMax());
-        out.addProperty("stored_types", summary.storedTypes());
-        out.addProperty("stored_amount", summary.storedAmount());
-        out.addProperty("crafting_cpus", summary.craftingCpus());
-        out.addProperty("crafting_busy", summary.craftingBusy());
-        detail.ifPresent(extra -> Ae2NetworkServerExtras.appendTo(out, extra));
-        return out;
+        return networkReplyJson.json(summary.get(), detail);
     }
 }

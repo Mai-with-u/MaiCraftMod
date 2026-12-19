@@ -39,9 +39,12 @@ public final class ServerCompatCatalog {
         return List.of(
                 // 应用能源2：ME 网络汇总与扩展明细经 ae2.network 回答，单台设备与线缆部件的权威状态经 ae2.device 回答。
                 new SupportedMod<>(Ae2ServerCompat.MOD_ID, "应用能源2", VerifiedModVersions.AE2,
-                        () -> new Ae2ServerCompat(new AppliedEnergisticsGridReads(),
-                                new AppliedEnergisticsDeviceServerReadsExtras(),
-                                new AppliedEnergisticsDeviceServerReads())),
+                        () -> {
+                            AppliedEnergisticsGridReads gridReads = new AppliedEnergisticsGridReads();
+                            return new Ae2ServerCompat(gridReads,
+                                    new AppliedEnergisticsDeviceServerReadsExtras(),
+                                    new AppliedEnergisticsDeviceServerReads(), gridReads);
+                        }),
                 // 机械动力：列车时刻表只在服务端，没装铁路导航时坐火车经只读操作 create.trains 查哪趟车去哪。
                 new SupportedMod<>(CreateServerCompat.MOD_ID, "机械动力", VerifiedModVersions.CREATE,
                         () -> new CreateServerCompat(new CreateTrainScheduleReads())),

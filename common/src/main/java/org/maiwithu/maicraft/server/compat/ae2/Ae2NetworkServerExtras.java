@@ -5,17 +5,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * AE2 服务端只读操作 ae2.network 的扩展详情接口与 JSON 写出工具：
+ * AE2 服务端只读操作 ae2.network 的扩展详情接口：
  * 在既有网络基础摘要（控制器、频道、能量、存储总量、合成 CPU 数量）之上，向后兼容地补充
- * 电网输入/消耗与按设备分组的耗电统计（{@code power_injection}、{@code power_usage}、
- * {@code channel_power}、{@code machines[]}）、各台合成 CPU 的详细状态与在途/待产物料明细
- * （{@code cpus[]}），以及全网样板容器分组与产出清单（{@code pattern_containers[]}）。
+ * 电网输入/消耗与按设备分组的耗电统计（power_injection、power_usage、channel_power、machines[]）、
+ * 各台合成 CPU 的详细状态与在途/待产物料明细（cpus[]），以及全网样板容器分组与产出清单
+ * （pattern_containers[]）。回答里这些键怎么写由回答写出实现负责（键名登记在
+ * compat.ae2.MeNetworkReplyFields，写键的实现是 NeoForge 模块的网络读写实现）。
  * 仅做服务端只读汇总，不列仓库存货明细，也不替角色操作网络。
  */
 public interface Ae2NetworkServerExtras {
@@ -129,96 +128,5 @@ public interface Ae2NetworkServerExtras {
             iconItemId = iconItemId == null ? "" : iconItemId;
             outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
         }
-    }
-
-    /**
-     * 把网络扩展明细并入既有 ae2.network 回答对象：不覆盖已有基础字段，保持完全向后兼容。
-     */
-    static void appendTo(JsonObject target, NetworkDetail detail) {
-        Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(detail, "detail");
-        target.addProperty("power_injection", detail.powerInjection());
-        target.addProperty("power_usage", detail.powerUsage());
-        target.addProperty("channel_power", detail.channelPower());
-        target.add("machines", machinesJson(detail.machines()));
-        target.add("cpus", cpusJson(detail.cpus()));
-        target.add("pattern_containers", patternContainersJson(detail.patternContainers()));
-        if (detail.chemicalTypes() > 0 || !detail.storedChemicals().isEmpty()) {
-            target.addProperty("chemical_types", detail.chemicalTypes());
-            target.add("stored_chemicals", stocksJson(detail.storedChemicals()));
-        }
-    }
-
-    /** 独立写出扩展明细 JSON（便于测试与外部汇总校验）。 */
-    static JsonObject toJson(NetworkDetail detail) {
-        JsonObject out = new JsonObject();
-        appendTo(out, detail);
-        return out;
-    }
-
-    private static JsonArray machinesJson(List<MachineEntry> machines) {
-        JsonArray array = new JsonArray();
-        for (MachineEntry entry : machines) {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("item", entry.itemId());
-            obj.addProperty("name", entry.displayName());
-            obj.addProperty("count", entry.count());
-            obj.addProperty("idle_power", entry.idlePowerUsage());
-            obj.addProperty("generation_capacity", entry.powerGenerationCapacity());
-            obj.addProperty("missing_channel", entry.missingChannel());
-            array.add(obj);
-        }
-        return array;
-    }
-
-    private static JsonArray cpusJson(List<CpuEntry> cpus) {
-        JsonArray array = new JsonArray();
-        for (CpuEntry cpu : cpus) {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("serial", cpu.serial());
-            obj.addProperty("name", cpu.name());
-            obj.addProperty("storage", cpu.storage());
-            obj.addProperty("co_processors", cpu.coProcessors());
-            obj.addProperty("mode", cpu.mode());
-            obj.addProperty("busy", cpu.busy());
-            obj.addProperty("suspended", cpu.suspended());
-            obj.addProperty("cant_store", cpu.cantStore());
-            obj.addProperty("current_job", cpu.currentJob());
-            obj.addProperty("progress", cpu.progress());
-            obj.addProperty("total_items", cpu.totalItems());
-            obj.add("active", stocksJson(cpu.active()));
-            obj.add("pending", stocksJson(cpu.pending()));
-            array.add(obj);
-        }
-        return array;
-    }
-
-    private static JsonArray stocksJson(List<StockAmount> items) {
-        JsonArray array = new JsonArray();
-        for (StockAmount item : items) {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("id", item.keyId());
-            obj.addProperty("amount", item.amount());
-            array.add(obj);
-        }
-        return array;
-    }
-
-    private static JsonArray patternContainersJson(List<PatternGroupEntry> groups) {
-        JsonArray array = new JsonArray();
-        for (PatternGroupEntry group : groups) {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("name", group.name());
-            obj.addProperty("icon", group.iconItemId());
-            obj.addProperty("total_slots", group.totalSlots());
-            obj.addProperty("used_slots", group.usedSlots());
-            JsonArray outputs = new JsonArray();
-            for (String output : group.outputs()) {
-                outputs.add(output);
-            }
-            obj.add("outputs", outputs);
-            array.add(obj);
-        }
-        return array;
     }
 }

@@ -66,6 +66,7 @@ import org.maiwithu.maicraft.server.ServerOperationRegistry;
 import org.maiwithu.maicraft.server.compat.DeviceReply;
 import org.maiwithu.maicraft.server.compat.ServerCompatRegistry;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2NetworkServerExtras;
+import org.maiwithu.maicraft.server.compat.ae2.MeNetworkReplyJson;
 import org.maiwithu.maicraft.server.compat.ae2.Ae2ServerCompat;
 
 /**
@@ -235,7 +236,8 @@ class Ae2FullWiringTest {
         Ae2ServerCompat serverCompat = new Ae2ServerCompat(
                 (level, at) -> Optional.empty(),
                 Ae2NetworkServerExtras.NONE,
-                DeviceReply.Reader.NONE);
+                DeviceReply.Reader.NONE,
+                MeNetworkReplyJson.NONE);
         new ServerCompatRegistry(serverOps).add(serverCompat);
         assertTrue(serverOps.registered(Ae2ServerCompat.OPERATION));
         assertTrue(serverOps.registered(Ae2ServerCompat.DEVICE_OPERATION));
