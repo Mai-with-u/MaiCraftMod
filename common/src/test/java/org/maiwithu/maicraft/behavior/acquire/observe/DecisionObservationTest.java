@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -89,6 +90,20 @@ class DecisionObservationTest {
         assertEquals(List.of(new Fallback("记得的箱子", "10,64,5", "empty_chest")), record.fallbacks(),
                 "走空的来源连失败发生在哪一格一起记");
         assertEquals("failed", record.outcome());
+        Map<String, DecisionReplay.Summary> summary = DecisionReplay.summarize(List.of(record));
+        assertEquals(1.0, summary.get("记得的箱子 / 2-4件").whiteRunRate(), 1e-9, "走空算一次白跑");
+    }
+
+    @Test
+    void 箱子被拆走与开箱是空的_记录里分开_回放只把开箱确认的算空箱() {
+        DecisionRecord gone = 走空记录("gone", "20,64,3", "target_gone");
+        DecisionRecord empty = 走空记录("empty", "21,64,3", "empty_chest");
+
+        List<DecisionReplay.ChestEvidence> samples = DecisionReplay.evidenceSamples(List.of(gone, empty));
+
+        DecisionReplay.ChestEvidence goneSample = sampleAt(samples, "20,64,3");
+        assertFalse("empty".equals(goneSample.stock()), "被拆走不是开箱确认的空箱");
+        assertEquals("empty", sampleAt(samples, "21,64,3").stock(), "开箱看了确认一件没有才算空箱");
     }
 
     @Test
@@ -96,12 +111,14 @@ class DecisionObservationTest {
         JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
         DecisionTrace trace = log.begin(request("minecraft:oak_log", 2), 0);
         trace.observe(10, ActionStatus.running(), 0, WorldPosition.here(1, 64, 2));
-        trace.observe(50, ActionStatus.running(), 0, WorldPosition.here(1, 64, 2));
-        trace.observe(80, ActionStatus.done(), 2, WorldPosition.here(1, 64, 2));
+        trace.observe(50, ActionStatus.done(), 2, WorldPosition.here(1, 64, 2));
 
         DecisionRecord record = DecisionReplay.read(temp).getFirst();
         assertEquals(List.of(new Interruption(11, 50)), record.interruptions(),
                 "从没推进的第一刻起，到回到这次拿东西的那一刻止记一段");
+        Map<String, DecisionReplay.Summary> summary = DecisionReplay.summarize(List.of(record));
+        assertEquals(1.0, summary.get("未选出来源 / 2-4件").interruptionsPerDecision(), 1e-9);
+        assertEquals(39, summary.get("未选出来源 / 2-4件").interruptionTicks());
     }
 
     @Test
@@ -119,6 +136,8 @@ class DecisionObservationTest {
         DecisionRecord record = DecisionReplay.read(temp).getFirst();
         assertEquals(List.of(new Consumption("dropped", "minecraft:cobblestone", 64, 0),
                 new Consumption("consumed", "minecraft:coal", 3, 1)), record.consumed(), "入包的不算消耗");
+        assertEquals(1, DecisionReplay.summarize(List.of(record))
+                .get("未选出来源 / 2-4件").reservedOverspend(), "误花预留按动掉的预留件数算");
     }
 
     @Test
@@ -143,6 +162,9 @@ class DecisionObservationTest {
         assertEquals(0, record.quoteNanos());
         DecisionReplay.Summary summary = DecisionReplay.summarize(records).get("箱子 / 2-4件");
         assertEquals(40, summary.medianTicks(), 1e-9, "旧记录照常算时长");
+        assertEquals(0, summary.interruptionTicks(), "没有中断字段的记录不参与中断统计");
+        assertEquals(0, summary.medianQuoteNanosPerTick(), 1e-9, "没有问价开销的记录不参与每刻开销统计");
+        assertTrue(DecisionReplay.evidenceSamples(records).isEmpty(), "旧证据没有位置，进不了按箱统计");
     }
 
     @Test
@@ -175,9 +197,36 @@ class DecisionObservationTest {
         trace.observe(10, ActionStatus.done(), 2, WorldPosition.here(10, 64, 6));
 
         DecisionRecord record = DecisionReplay.read(temp).getFirst();
-        assertEquals(47, record.estimateLowerTicks(), 1e-9, "下界先落点估计：10 格按走路速度折成刻");
+        assertEquals(140, record.estimateLowerTicks(), 1e-9, "下界先落点估计：走路折刻，连上动手的动作数");
         assertEquals(-1, record.estimateUpperTicks(), 1e-9);
         assertTrue(record.estimateNote().contains("上界"), record.estimateNote());
+        DecisionReplay.Summary summary = DecisionReplay.summarize(List.of(record)).get("记得的箱子 / 2-4件");
+        assertEquals(0, summary.medianTicks(), 1e-9, "一按刻结束的记录时长为 0，照常统计");
+        assertEquals(140, summary.medianAbsEstimateErrorTicks(), 1e-9, "只有下界的记录照常算点估计误差");
+    }
+
+    @Test
+    void 同一只箱子在两条记录里各问一次_回放的证据只算一个样本() {
+        DecisionRecord first = 问过箱子("1", "30,64,2", 5);
+        DecisionRecord second = 问过箱子("2", "30,64,2", 5);
+
+        List<DecisionReplay.ChestEvidence> samples = DecisionReplay.evidenceSamples(List.of(first, second));
+
+        assertEquals(1, samples.size(), "同一位置同一库存版本的重复询问只算一个样本");
+        assertEquals(2, samples.getFirst().asks(), "原始询问都记着数");
+        assertEquals("enough", samples.getFirst().stock(), "报价给得出要的数算够数");
+    }
+
+    @Test
+    void 证据里的箱子按报价与开箱结果定档_数量未知的不算够数() {
+        DecisionRecord unknown = 问过箱子("1", "31,64,2", -1);
+        DecisionRecord partial = 问过箱子("2", "32,64,2", 1);
+
+        List<DecisionReplay.ChestEvidence> samples =
+                DecisionReplay.evidenceSamples(List.of(unknown, partial));
+
+        assertEquals("unknown", sampleAt(samples, "31,64,2").stock());
+        assertEquals("partial", sampleAt(samples, "32,64,2").stock());
     }
 
     // ———— 造数据的替身 ———
@@ -190,4 +239,26 @@ class DecisionObservationTest {
         return new SourceQuote.Offer(source, count, new AcquisitionCost(10, 2), null, "线索").at(WorldPosition.here(x, y, z));
     }
 
+    /** 一条走到空的记录：在指定位置走空，按给定的失败种类划掉。 */
+    private static DecisionRecord 走空记录(String id, String chestAt, String fallbackKind) {
+        return new DecisionRecord(id, 10, 50, "minecraft:oak_log", 2, "1,64,2", "1,64,2",
+                List.of(new EvidenceEntry("记得的箱子｜记得的箱子｜2件｜代价40", 2, chestAt, "", "")),
+                List.of("记得的箱子｜记得的箱子｜2件｜代价40"), "记得的箱子", "container", "按总代价选中",
+                40, List.of("记得的箱子｜" + chestAt), 0, "failed", "need_item",
+                List.of(new Fallback("记得的箱子", chestAt, fallbackKind)),
+                List.of(), List.of(), 40, -1, "上界还没法估：扑空后要走多远还没法估", 500);
+    }
+
+    /** 一条问过某只箱子的记录：报价给 count 件（-1 数量未知），没动手就结束了。 */
+    private static DecisionRecord 问过箱子(String id, String chestAt, int count) {
+        return new DecisionRecord(id, 10, 50, "minecraft:oak_log", 2, "1,64,2", "1,64,2",
+                List.of(new EvidenceEntry("记得的箱子｜记得的箱子｜" + count + "件｜代价40", count, chestAt, "", "")),
+                List.of("记得的箱子｜记得的箱子｜" + count + "件｜代价40"), "记得的箱子", "container", "按总代价选中",
+                40, List.of("记得的箱子｜" + chestAt), 2, "done", "",
+                List.of(), List.of(), List.of(), 40, -1, "上界还没法估：扑空后要走多远还没法估", 500);
+    }
+
+    private static DecisionReplay.ChestEvidence sampleAt(List<DecisionReplay.ChestEvidence> samples, String at) {
+        return samples.stream().filter(sample -> sample.at().equals(at)).findFirst().orElseThrow();
+    }
 }
