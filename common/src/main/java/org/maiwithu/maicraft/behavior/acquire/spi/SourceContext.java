@@ -106,4 +106,10 @@ public record SourceContext(WorldPosition characterAt, Permissions permissions, 
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
                 unreachable, leavesLongCooking, projection);
     }
+
+    /** 同一处现场改成一炉烧得久时可以先装炉再走（估价按外层的拿东西写法带上）。 */
+    public SourceContext withLeavesLongCooking(boolean leavesLongCooking) {
+        return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
+                unreachable, leavesLongCooking, projection);
+    }
 }

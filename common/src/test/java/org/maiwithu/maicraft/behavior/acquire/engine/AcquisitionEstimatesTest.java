@@ -575,4 +575,21 @@ class AcquisitionEstimatesTest {
         assertEquals(15.0, second.farthestBlocks(), "原来的范围加上这一步再走的最远距离");
         assertEquals(15.0, second.ending().withinBlocks(), "终点仍是一个范围，不冒充确切位置");
     }
+
+    @Test
+    void 估算把外层能不能装炉先走交给来源_内部估算不装炉先走() {
+        AtomicReference<Boolean> seen = new AtomicReference<>();
+        chest.offer("maicraft_test:a", (request, context) -> {
+            seen.set(context.leavesLongCooking());
+            return new SourceQuote.Offer("记得的箱子", 1, new AcquisitionCost(5, 2), null);
+        }, List.of());
+        ItemAcquisition engine = engine();
+
+        engine.estimate(List.of(want("maicraft_test:a", 1)), PERMISSIONS,
+                new ItemAcquisition.Scope(Set.of(), null, null, true), EstimationState.empty());
+        assertEquals(Boolean.TRUE, seen.get(), "obtain 允许装炉先走，来源估算时看得到");
+
+        engine.estimate(want("maicraft_test:a", 1), PERMISSIONS);
+        assertEquals(Boolean.FALSE, seen.get(), "内部估算默认不装炉先走");
+    }
 }

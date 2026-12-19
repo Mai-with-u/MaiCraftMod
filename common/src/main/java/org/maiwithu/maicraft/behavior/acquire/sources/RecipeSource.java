@@ -26,6 +26,7 @@ import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -204,16 +205,22 @@ public final class RecipeSource implements ItemSource {
                     + "的做法，但有的原料附近的方块还没扫完，这一刻排不出先做哪种");
         }
         // 装炉就走留下的那一炉还在烧：回来按那条配方、那台炉子报价，不先去备料，缺的原料不加价。
-        WorkstationRecipe recipe = ranked.candidates().stream().filter(candidate -> leftFor(candidate, context).isPresent())
+        WorkstationRecipe recipe = ranked.candidates().stream()
+                .filter(candidate -> leftFor(candidate, context).isPresent()
+                        || RecipeEstimateChanges.projectedCook(candidate, context).isPresent())
                 .findFirst().orElse(ranked.candidates().getFirst());
         Optional<LeftCooking> back = leftFor(recipe, context);
         if (back.isPresent()) {
             return new SourceQuote.Offer(describe(), request.count(),
                     new AcquisitionCost(RememberedStations.distance(back.get().furnace(), context.characterAt()),
                             6 + recipe.ingredients().size())
-                            .withWait(cookWait(recipe, recipe.timesFor(request.count()))),
+                            .withWait(RecipeEstimateChanges.cookTicks(recipe, recipe.timesFor(request.count()))),
                     "回 " + back.get().where() + " 的" + recipe.kind().displayName() + "取留着烧的那一炉", recipe.id())
                     .at(back.get().furnace());
+        }
+        Optional<EstimationState.Station> projectedCook = RecipeEstimateChanges.projectedCook(recipe, context);
+        if (projectedCook.isPresent()) {
+            return RecipeEstimateChanges.retrievalOffer(describe(), recipe, request, projectedCook.get(), context);
         }
         // 身上缺几件原料就把先去弄它们的麻烦算进报价：缺料的做法排在现成的、近的来路后面。
         double shortfall = missingFor(recipe, request.count()) * SHORTFALL_BLOCKS_PER_ITEM;
@@ -232,8 +239,8 @@ public final class RecipeSource implements ItemSource {
         return new SourceQuote.Offer(describe(), request.count(),
                 new AcquisitionCost(RememberedStations.distance(station.get(), context.characterAt()),
                         6 + recipe.ingredients().size(), shortfall)
-                        .withWait(cookWait(recipe, times)),
-                RecipeEstimateChanges.riskNote(recipe, times), recipe.id())
+                        .withWait(RecipeEstimateChanges.waitTicks(recipe, times, context)),
+                RecipeEstimateChanges.riskNote(recipe, times, context), recipe.id())
                 .at(station.get());
     }
 
@@ -253,12 +260,6 @@ public final class RecipeSource implements ItemSource {
         return StationFallbacks.noRecipeReason(request.wanted(), recipes.recipesProducing(request.wanted()), kinds);
     }
 
-    // 烧炼要站着等炉子烧完：每件按这种炉子的规划时长算（熔炉 200 刻、高炉烟熏炉 100 刻），合成、切石不用等。
-    // 报价算上它，烧一炉铁要好几分钟时，箱子里、网络里现成的排在前面。
-    private static long cookWait(WorkstationRecipe recipe, int times) {
-        return (long) recipe.kind().plannedCookTicks() * times;
-    }
-
     // 估算时问：照报价挑中的那条配方做够件数，身上还缺的原料逐样列出（挑哪一样和动手备料时一样），
     // 烧炼再加上身上不够时要去弄的燃料。工作台、熔炉这类就地摆的设施不列：报价的说明里已经写着要摆一个。
     @Override public List<ItemRequest> missingIngredients(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
@@ -271,7 +272,8 @@ public final class RecipeSource implements ItemSource {
         Optional<WorkstationRecipe> recipe = ranked(request, context).candidates().stream().filter(candidate -> candidate.id().equals(offer.hint())).findFirst();
         if (recipe.isEmpty()) return List.of();
         // 回留着烧的那台取：不先去备料，没有要先去弄的。
-        if (leftFor(recipe.get(), context).isPresent()) return List.of();
+        if (leftFor(recipe.get(), context).isPresent()
+                || RecipeEstimateChanges.projectedCook(recipe.get(), context).isPresent()) return List.of();
         int times = recipe.get().timesFor(request.count());
         List<ItemRequest> missing = new ArrayList<>(new RecipeShortfall(recipe.get(), context, choice, needs, backpack,
                 offhand, tags, this::pick).stillMissing(times, before));
@@ -290,16 +292,21 @@ public final class RecipeSource implements ItemSource {
     @Override public Optional<Map<String, Long>> estimatedStockChanges(ItemRequest request, SourceQuote.Offer offer,
             SourceContext context) {
         return RecipeEstimateChanges.changes(ranked(request, context).candidates(), offer.hint(), request.count(),
-                found -> leftFor(found, context).isPresent(),
-                found -> leftFor(found, context).isEmpty() && stationAt(found.kind(), context).isEmpty());
+                found -> leftFor(found, context).isPresent()
+                        || RecipeEstimateChanges.projectedCook(found, context).isPresent(),
+                found -> leftFor(found, context).isEmpty() && stationAt(found.kind(), context).isEmpty(),
+                found -> leftFor(found, context).isEmpty()
+                        && RecipeEstimateChanges.projectedCook(found, context).isEmpty()
+                        && RecipeEstimateChanges.leavesCooking(found, found.timesFor(request.count()), context));
     }
 
     // 估算时问这一步会把哪台设施留在世界：就地放下的熔炉这类，位置记在推演里供后面步骤复用。
     @Override public List<EstimationState.Station> estimatedStations(ItemRequest request, SourceQuote.Offer offer,
             SourceContext context) {
-        return RecipeEstimateChanges.placedStations(ranked(request, context).candidates(), offer.hint(),
-                context.characterAt(), found -> leftFor(found, context).isPresent(),
-                found -> stationAt(found.kind(), context).isPresent());
+        long stepTicks = Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
+        return RecipeEstimateChanges.afterStations(ranked(request, context).candidates(), offer.hint(),
+                request.count(), context, stepTicks, found -> leftFor(found, context).isPresent(),
+                kind -> stationAt(kind, context));
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
@@ -761,15 +768,7 @@ public final class RecipeSource implements ItemSource {
                     "有配方（" + recipe.id() + "），附近没有" + recipe.kind().displayName()
                             + "，就地放一个需要改方块的许可，这次的许可不给");
         }
-        // 工作台、石切台做完挖回背包，熔炉放下就留着：报价把这一点说清，LLM 不用猜野外会不会多出一台。
-        String placing = recipe.kind().cooks()
-                ? "，会在身边放一个（消耗一个）并记下位置"
-                : "，会在身边放一个，做完挖下来收回背包";
-        return new SourceQuote.Offer(describe(), count,
-                new AcquisitionCost(0, 8 + recipe.ingredients().size(), shortfall)
-                        .withWait(cookWait(recipe, recipe.timesFor(count))),
-                "附近没有" + recipe.kind().displayName() + placing,
-                recipe.id());
+        return RecipeEstimateChanges.placementOffer(describe(), recipe, count, context, shortfall);
     }
 
     // 装炉就走留下、还在烧这条配方的那一台（这一维度里，近的先）；没有为空。炉子已经不在了的划掉，不往那儿跑。

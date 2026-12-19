@@ -20,11 +20,37 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 public final class EstimationState {
 
-    /** 推演里留在世界的设施：方块类型与所在位置；工作台这类用完收回的不记。 */
-    public record Station(String blockType, WorldPosition at) {
+    /**
+     * 推演里留在世界或正留在世界烧着的设施：方块类型、所在位置，以及正在烧的那一炉。
+     * 工作台这类用完收回的不记；{@code recipeId} 为空表示这台设施眼下没在烧推演里记着的批次。
+     */
+    public record Station(String blockType, WorldPosition at, String recipeId, String resultSpecifier, int makes,
+            long readyAtElapsedTicks) {
+
         public Station {
             Objects.requireNonNull(blockType, "blockType");
             Objects.requireNonNull(at, "at");
+            if (recipeId == null && (resultSpecifier != null || makes != 0 || readyAtElapsedTicks != 0)) {
+                throw new IllegalArgumentException("没有在烧的批次时不能带成品或完成时刻");
+            }
+            if (recipeId != null && (resultSpecifier == null || makes <= 0 || readyAtElapsedTicks < 0)) {
+                throw new IllegalArgumentException("在烧的批次要有配方、成品、件数与非负完成时刻");
+            }
+        }
+
+        /** 没在烧东西的设施。 */
+        public Station(String blockType, WorldPosition at) {
+            this(blockType, at, null, null, 0, 0);
+        }
+
+        /** 这台设施里有没有推演中还在烧的批次。 */
+        public boolean cooking() {
+            return recipeId != null;
+        }
+
+        /** 同一台设施烧完取走，清掉批次只留位置。 */
+        public Station collected() {
+            return new Station(blockType, at);
         }
     }
 

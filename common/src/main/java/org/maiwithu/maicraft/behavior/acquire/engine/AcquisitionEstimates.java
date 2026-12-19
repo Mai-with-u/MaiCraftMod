@@ -124,7 +124,7 @@ final class AcquisitionEstimates {
             EstimationState before) {
         long started = System.nanoTime();
         QuoteBudget budget = new QuoteBudget(MAX_QUOTES, System::nanoTime, MAX_ESTIMATE_NANOS);
-        Session session = new Session(permissions, budget, before);
+        Session session = new Session(permissions, budget, before, scope.leavesLongCooking());
         // 估的时候游戏停着：排做法时问过的原料价记下来，同一样原料别的做法、别的层再问直接用；
         // 排做法时问原料价也从这次估算的额度里扣，一次报价里问上几十遍也收得住。
         Part part = priceAsks.during(budget, () -> session.estimate(request, scope));
@@ -191,6 +191,8 @@ final class AcquisitionEstimates {
         private final double originSpread;
         /** 前面步骤推演下来的物品账：判断这一步实际还缺什么、做完又留下什么。 */
         private final EstimationState before;
+        /** 这一场拿东西能不能装好炉先走（外层 obtain 的写法）：备料的每一层都跟着。 */
+        private final boolean leavesLongCooking;
         private final Deque<String> chain = new ArrayDeque<>();
         private final Map<String, String> blockedWhy = new LinkedHashMap<>();
         /** 估过的记在这里（问价本身的记忆在 PriceAsks 一份）：问价的键不带来源，一样东西一种问法一条。 */
@@ -204,10 +206,11 @@ final class AcquisitionEstimates {
         private final Map<String, Integer> quotesBySource = new HashMap<>();
         private final Map<String, Long> slowestQuoteBySource = new HashMap<>();
 
-        Session(Permissions permissions, QuoteBudget budget, EstimationState before) {
+        Session(Permissions permissions, QuoteBudget budget, EstimationState before, boolean leavesLongCooking) {
             this.permissions = permissions;
             this.budget = budget;
             this.before = before;
+            this.leavesLongCooking = leavesLongCooking;
             this.origin = before.position().orElseGet(position::currentPosition);
             this.originSpread = before.position().isEmpty() ? 0 : before.positionSpreadBlocks();
         }
@@ -291,7 +294,8 @@ final class AcquisitionEstimates {
         // 问遍来源 → 按总代价挑出要走的那几处 → 每处往下估原料；挑中的走不通就划掉它再挑，都走不通才说弄不到。
         private Part consult(ItemRequest request, ItemAcquisition.Scope scope, String what) {
             SourceContext context = SourceContext.scoped(origin, permissions,
-                    scope.radiusBlocks(), scope.maxDistanceBlocks()).withProjection(before);
+                    scope.radiusBlocks(), scope.maxDistanceBlocks())
+                    .withLeavesLongCooking(leavesLongCooking).withProjection(before);
             List<QuoteRound.Answered> answers = new ArrayList<>();
             for (ItemSource source : sources) {
                 if (!scope.allows(source.via().name())) continue;

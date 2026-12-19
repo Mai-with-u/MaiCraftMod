@@ -5,10 +5,10 @@ package org.maiwithu.maicraft.behavior.acquire.cook;
  * 装炉就走的判断：这一炉还要烧多久、值不值得走开，回到留下的那台时里面还是不是那一炉、有什么要照实说。
  * 只看给进来的数，不碰游戏。
  */
-final class FurnaceLeaving {
+public final class FurnaceLeaving {
 
     /** 这一炉还要烧这么久以上（一分钟）就装好炉先走：小活站着等完，不来回跑。 */
-    static final int LEAVE_AFTER_TICKS = 20 * 60;
+    public static final int LEAVE_AFTER_TICKS = 20 * 60;
     /** 关着界面最少等多久再回来看（刻）。 */
     private static final long MIN_AWAY_TICKS = 40;
     /** 最多隔多久回来收一次货（刻）。 */

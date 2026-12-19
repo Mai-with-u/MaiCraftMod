@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -822,6 +824,46 @@ class RecipeSourceTest {
                 "后面一步直接用留下的炉子");
         assertEquals(0L, recipeSource.estimatedStockChanges(request, reused, next).orElseThrow()
                 .getOrDefault("minecraft:furnace", 0L), "复用不再扣第二台炉子");
+    }
+
+    @Test
+    void 烧得久的炉子装炉先走_回来取按完成刻算还要等多久() {
+        WorldMemory memory = memory();
+        memory.rememberWorkstationUsed(TABLE_AT, "minecraft:furnace", NOW);
+        RecipeSource recipeSource = new RecipeSource(Set.of(WorkstationRecipe.Kind.SMELTING),
+                wanted -> List.of(ironSmelting()), memory, itemId -> itemId.equals("minecraft:coal") ? 1600 : 0,
+                FakeRuns.READY, backpack, offhand, tags, new CapturingNeeds(), null, null);
+        WorldPosition here = WorldPosition.here(0, 64, 0);
+        SourceContext starting = SourceContext.unscoped(here, Permissions.DEFAULT).withLeavesLongCooking(true);
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 16, "工具准备");
+
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, starting));
+        assertEquals(0, offer.cost().waitTicks(), "装炉先走，不在炉边等烧完");
+        assertTrue(offer.risk().contains("装炉先走"), offer.risk());
+        Map<String, Long> changes = recipeSource.estimatedStockChanges(request, offer, starting).orElseThrow();
+        assertFalse(changes.containsKey("minecraft:iron_ingot"), "还没烧好，不能算进包");
+        assertEquals(-16L, changes.get("minecraft:raw_iron"), "原料已经放进炉子扣掉");
+
+        EstimationState.Station station = recipeSource.estimatedStations(request, offer, starting).getFirst();
+        assertTrue(station.cooking());
+        assertEquals(16, station.makes());
+        long stepTicks = Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
+        assertEquals(stepTicks + 16L * 200, station.readyAtElapsedTicks());
+        EstimationState projected = EstimationState.empty().advance(GoalEstimate.Ending.at(here, stepTicks))
+                .withStation(station);
+        SourceContext later = SourceContext.unscoped(here, Permissions.DEFAULT)
+                .withLeavesLongCooking(true).withProjection(projected);
+
+        SourceQuote.Offer pick = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, later));
+        long arrivalTicks = Math.round(new AcquisitionCost(pick.cost().distanceBlocks(), 7).workBlocks()
+                / GoalEstimate.BLOCKS_PER_SECOND * 20);
+        assertEquals(Math.max(0, station.readyAtElapsedTicks() - (stepTicks + arrivalTicks)),
+                pick.cost().waitTicks(), "额外等待按完成刻减到达刻算");
+        assertTrue(pick.risk().contains("还在烧"), pick.risk());
+        assertTrue(recipeSource.missingIngredients(request, pick, later, projected).isEmpty());
+        assertEquals(16L, recipeSource.estimatedStockChanges(request, pick, later).orElseThrow()
+                .get("minecraft:iron_ingot"));
+        assertFalse(recipeSource.estimatedStations(request, pick, later).getFirst().cooking(), "取走后清掉这炉");
     }
 
     @Test
