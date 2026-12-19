@@ -101,9 +101,17 @@ public final class GoalEstimates {
      * 只看这件 sequence 自己写的步骤；套在里面的 sequence 整体没有一个档位，不列。
      */
     public List<StepEstimate> readyAfter(Goal sequence, int finished, TickContext tick) {
-        return walk(sequence, finished + 1, tick, EstimationState.empty()).steps().stream()
-                .filter(step -> step.estimate() != null && step.estimate().effort() == GoalEstimate.Effort.READY)
-                .toList();
+        // 这里问的是此刻能做什么，每步只读真实现场。未来某步还没拿到的东西不能提前借用。
+        List<StepEstimate> ready = new ArrayList<>();
+        for (int index = Math.max(0, finished + 1); index < sequence.steps().size(); index++) {
+            Goal step = sequence.steps().get(index);
+            if (!step.steps().isEmpty()) continue;
+            GoalEstimate estimate = single(step, tick);
+            if (estimate.effort() == GoalEstimate.Effort.READY && !estimate.uncertainQuantity()) {
+                ready.add(new StepEstimate(index, step, estimate, List.of()));
+            }
+        }
+        return List.copyOf(ready);
     }
 
     /** 估的是什么：能力，写了目的就带上目的。 */

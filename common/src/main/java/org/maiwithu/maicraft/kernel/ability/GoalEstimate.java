@@ -17,10 +17,18 @@ import java.util.Objects;
  * @param farthestBlocks 最远要走到离现在多远（格）；要出去找时是最远找多远；不用离开、弄不到、估不了时为 null
  * @param roughSeconds   粗估秒数，只在不用离开、知道在哪两档给；其余为 null
  * @param items          一次要几样时每样一份；只要一样时为空
+ * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西。只在估算内部使用。
  * @param stillLooking   估不了是因为附近还没扫完：等一会儿再估可能就有了。不对外写出
  */
 public record GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
-        List<GoalEstimate> items, boolean stillLooking) {
+        List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
+
+    /** 没有缺货疑问的单项估算。多样一起要时，只要一样数量没把握就不能按全部到手推演。 */
+    public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
+            List<GoalEstimate> items, boolean stillLooking) {
+        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
+                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity));
+    }
 
     /**
      * 档位，从轻到重排：合起来时取最重的。估不了排在要出去找前面——已经知道有一处要出门找，

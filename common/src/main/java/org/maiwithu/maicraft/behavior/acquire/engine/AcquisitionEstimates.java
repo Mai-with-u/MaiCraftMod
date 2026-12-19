@@ -103,14 +103,14 @@ final class AcquisitionEstimates {
      * @param how  这一层的全部说法：路、缺的原料、定了档位的那样原料怎么来；弄不到时是这一层问过的各来源的原因
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
-            boolean stillLooking) {
+            boolean stillLooking, boolean uncertainQuantity) {
 
         static Part blocked(String what, String why) {
-            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false);
+            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false);
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
-            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking);
+            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false);
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -125,7 +125,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking);
+                    stillLooking, uncertainQuantity);
         }
     }
 
@@ -303,10 +303,8 @@ final class AcquisitionEstimates {
             SourceQuote.Offer offer = planned.offer();
             double distance = offer.cost().distanceBlocks();
             Effort own = offer.searching() ? Effort.SEARCH : GoalEstimate.byDistance(distance);
-            // 总代价是按走路速度折成的格数，除回去就是秒；现做时报价里"缺料折几格"是挑路用的粗算，
-            // 估算换成原料自己估出来的秒数。
-            double seconds = (offer.cost().total() - offer.cost().shortfallBlocks())
-                    / GoalEstimate.BLOCKS_PER_SECOND;
+            // 风险只影响去哪一处。预计时间按走路、动作和等待算，缺料另算下面的备料时间。
+            double seconds = offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND;
             double farthest = distance;
             boolean stillLooking = false;
             Effort effort = own;
@@ -336,7 +334,9 @@ final class AcquisitionEstimates {
                     break;
                 }
             }
-            return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking);
+            // 配方能做不代表原料一定能拿够，逐层保留原料里的缺口。
+            return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
+                    parts.stream().anyMatch(Part::uncertainQuantity));
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -362,12 +362,13 @@ final class AcquisitionEstimates {
             if (coverage.known() < wanted) {
                 how += "；明确能拿到的只够 " + coverage.known() + " 件，还差 " + (wanted - coverage.known()) + " 件";
             }
-            return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking);
+            return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
+                    coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity));
         }
 
         // 挑中的几处里：数量明确的一共能给几件、另有多少处数量说不准（开了才知道）。
         private Coverage coverage(List<QuoteRound.Chosen> plan) {
-            int known = 0;
+            long known = 0;
             int unknown = 0;
             for (QuoteRound.Chosen planned : plan) {
                 if (planned.offer().countUnknown()) unknown++;
@@ -378,7 +379,7 @@ final class AcquisitionEstimates {
     }
 
     /** 挑中的几处合起来：明确能拿到的件数与数量说不准的处数。 */
-    private record Coverage(int known, int unknown) {}
+    private record Coverage(long known, int unknown) {}
 
     // 这一处怎么拿的一句：来源名，远的带上几格外，再接上来源自己的风险说明（要出去找的说明里已写着最远找多远）。
     private static String line(SourceQuote.Offer offer) {

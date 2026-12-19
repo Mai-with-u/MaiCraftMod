@@ -63,10 +63,14 @@ public record AcquisitionCost(double distanceBlocks, int actionCount, double sho
         return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, waitTicks, risk);
     }
 
+    /** 按走路速度折算的行动时间。风险和备料粗估只供挑路，备料用各样原料自己的时间。 */
+    public double workBlocks() {
+        return distanceBlocks + actionCount * DISTANCE_PER_ACTION + waitTicks * BLOCKS_PER_WAITED_TICK;
+    }
+
     /** 折算成同一把尺子的总代价，来源之间比的就是它。 */
     public double total() {
-        return distanceBlocks + actionCount * DISTANCE_PER_ACTION + shortfallBlocks
-                + waitTicks * BLOCKS_PER_WAITED_TICK + riskBlocks;
+        return workBlocks() + shortfallBlocks + riskBlocks;
     }
 
     @Override public int compareTo(AcquisitionCost other) {

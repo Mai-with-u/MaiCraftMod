@@ -269,6 +269,7 @@ class AcquisitionEstimatesTest {
         GoalEstimate estimate = engine().estimate(want(SWORD, 10), PERMISSIONS);
 
         assertEquals(Effort.NEARBY, estimate.effort());
+        assertTrue(estimate.uncertainQuantity(), "能走到箱边不能算前一步已经拿够");
         assertTrue(estimate.how().contains("数量说不准"), estimate.how());
         assertTrue(estimate.how().contains("明确能拿到的只够 0 件，还差 10 件"), estimate.how());
     }
@@ -322,6 +323,7 @@ class AcquisitionEstimatesTest {
 
         assertEquals(Effort.NEARBY, estimate.effort());
         assertEquals(322.0, estimate.farthestBlocks());
+        assertTrue(estimate.uncertainQuantity(), "原料来自未知箱子，不能推演成成品到手");
         // 秒数相加：三百二十六格的箱子段折成约 77 秒，外层三段现做的动作秒各加上，取整到 5 秒。
         assertEquals(135, estimate.roughSeconds());
         assertTrue(estimate.how().contains("记得的箱子（322 格外）"), estimate.how());
@@ -507,5 +509,16 @@ class AcquisitionEstimatesTest {
             begun++;
             return Optional.empty();
         }
+    }
+
+    @Test
+    void 只有部分床能拿到时不能推演成已经拿够_风险不折进秒数() {
+        chest.offer(BED, (request, context) -> new SourceQuote.Offer("记得的箱子", 1,
+                new AcquisitionCost(46, 4).withRisk(86), null), List.of());
+        var estimate = engine().estimate(want(BED, 2), PERMISSIONS);
+        assertEquals(20, estimate.roughSeconds());
+        assertEquals(46.0, estimate.farthestBlocks());
+        assertTrue(estimate.uncertainQuantity());
+        assertTrue(estimate.how().contains("还差 1 件"));
     }
 }

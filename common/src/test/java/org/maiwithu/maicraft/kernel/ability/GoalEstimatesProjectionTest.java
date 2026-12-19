@@ -82,4 +82,16 @@ class GoalEstimatesProjectionTest {
                 "套在里面的第一步同样还没推演戏出东西");
         assertEquals("ready", steps.get(2).estimate().effort().wireName(), "前面两步推演出来的东西够第二步用");
     }
+
+    @Test
+    void 此刻顺手能做的事不能依赖还没开始的取货() {
+        AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
+        registry.register(new Produces("maicraft:obtain", "test:thing"));
+        registry.register(new Produces("maicraft:sleep", "test:thing"));
+        Goal take = Goal.of("maicraft:obtain", null, ParamValues.EMPTY);
+        Goal sleep = Goal.of("maicraft:sleep", null, ParamValues.EMPTY);
+        Goal sequence = new Goal("maicraft:sequence", null, null, ParamValues.EMPTY, null,
+                List.of(sleep, take, sleep), null);
+        assertEquals(List.of(), new GoalEstimates(registry).readyAfter(sequence, 0, new Tick(1)));
+    }
 }

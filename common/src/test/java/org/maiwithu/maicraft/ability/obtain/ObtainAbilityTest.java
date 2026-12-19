@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
 import org.maiwithu.maicraft.game.world.SimilarIds;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -45,7 +46,7 @@ class ObtainAbilityTest {
     /** 替身：登记了哪些物品与标签全写死在这里。 */
     private record FakeRegistry() implements ReadsItemRegistry {
         @Override public boolean itemExists(String itemId) {
-            return itemId.equals("minecraft:torch") || itemId.equals("minecraft:coal");
+            return itemId.equals("minecraft:torch") || itemId.equals("minecraft:coal") || itemId.equals("minecraft:white_bed");
         }
 
         @Override public boolean tagHasItems(String tagId) {
@@ -375,5 +376,21 @@ class ObtainAbilityTest {
                 return 36;
             }
         };
+    }
+
+    @Test
+    void 预览取床时只把能拿够的床交给后面的步骤() {
+        var module = ability();
+        var params = new JsonObject();
+        String bed = "minecraft:white_bed";
+        params.addProperty("item", bed);
+        var goal = obtainGoal(module, params);
+        var before = EstimationState.empty();
+        // 同样距离的两条路，未知箱子不能让后面的睡觉步骤省掉备床。
+        for (boolean uncertain : List.of(true, false)) {
+            var estimate = new GoalEstimate(GoalEstimate.Effort.NEARBY, bed, "取床", 15.0, 15,
+                    List.of(), false, uncertain);
+            assertEquals(uncertain ? 0 : 1, module.project(goal, estimate, before).extra(bed));
+        }
     }
 }

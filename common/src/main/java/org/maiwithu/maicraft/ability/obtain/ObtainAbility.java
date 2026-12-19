@@ -191,7 +191,8 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
     // 只记在本次估算的推演里，不写真实记忆或背包；弄不到、还要出去找、附近没看完的都不算已经拿到。
     @Override public EstimationState project(Goal goal, GoalEstimate estimate, EstimationState before) {
         Reading reading = read(goal);
-        if (!reading.invalid().isEmpty() || estimate.stillLooking()) return before;
+        // 附近有箱子只说明能去看。货没数清、几处加起来仍不够或原料不确定时，后面不能凭空多出床。
+        if (!reading.invalid().isEmpty() || estimate.stillLooking() || estimate.uncertainQuantity()) return before;
         if (estimate.effort() != GoalEstimate.Effort.READY && estimate.effort() != GoalEstimate.Effort.NEARBY) {
             return before;
         }
