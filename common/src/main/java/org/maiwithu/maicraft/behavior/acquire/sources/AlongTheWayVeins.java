@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
 import net.minecraft.core.BlockPos;
@@ -23,9 +22,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
-import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
 import org.maiwithu.maicraft.behavior.acquire.mining.DiggingDurability;
-import org.maiwithu.maicraft.behavior.acquire.mining.FailedSpots;
 import org.maiwithu.maicraft.behavior.acquire.mining.MinableSpot;
 import org.maiwithu.maicraft.behavior.acquire.mining.PermittedSpots;
 import org.maiwithu.maicraft.behavior.acquire.mining.ScansMinables;
@@ -76,17 +73,13 @@ final class AlongTheWayVeins {
     private final OffhandContents offhand;
     private final ReadsItemTags tags;
     private final ItemNeeds needs;
-    private final FailedSpots failedSpots;
-    /** 营地范围判断是启动一侧挂上、还可能换的：每次挑矿时现读。 */
-    private final Supplier<Campground> campground;
-    /** 与主需求共用的两道筛：去建筑档案与在役机器保护区上的格、这次任务允许搜的半径。 */
-    private final BiFunction<List<MinableSpot>, String, List<MinableSpot>> outsideBuildings;
+    /** 与主需求共用的现场筛：去建筑档案与在役机器保护区、刚失败的格、营地平地，再按露头与远近排。 */
+    private final BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen;
     private final ToIntFunction<SourceContext> searchRadius;
 
     AlongTheWayVeins(ScansMinables minables, ReadsToolRequirements tools, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ItemNeeds needs,
-            FailedSpots failedSpots, Supplier<Campground> campground,
-            BiFunction<List<MinableSpot>, String, List<MinableSpot>> outsideBuildings,
+            BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen,
             ToIntFunction<SourceContext> searchRadius) {
         this.minables = minables;
         this.tools = tools;
@@ -95,9 +88,7 @@ final class AlongTheWayVeins {
         this.offhand = offhand;
         this.tags = tags;
         this.needs = needs;
-        this.failedSpots = failedSpots;
-        this.campground = campground;
-        this.outsideBuildings = outsideBuildings;
+        this.siteScreen = siteScreen;
         this.searchRadius = searchRadius;
     }
 
@@ -234,23 +225,13 @@ final class AlongTheWayVeins {
     private record Take(List<BlockPos> cells, List<ItemRequest> wanteds, AlongTheWaySpending spending,
             AlongTheWayMining.Choice choice, String tried) {}
 
-    // 与主需求同一套现场筛出来的、这一趟能顺手挖的格：过视线闸（不透视）、去建筑档案与刚失败的格、
-    // 避开营地平地、过许可与保护，只留一挖就掉想掉的东西的。
+    // 与主需求同一套现场筛出来的、这一趟能顺手挖的格：过视线闸（不透视），建筑保护、刚失败的格、
+    // 营地平地与排序走共用的一份现场筛，再过许可，只留一挖就掉想掉的东西的。
     private List<MinableSpot> sameTripSpots(WantedItem wanted, DropsFrom dropsFrom, SourceContext context) {
-        String dimension = context.characterAt().dimension();
-        List<MinableSpot> spots = SurfaceMiningPolicy.prioritizeExposed(
-                SurfaceMiningPolicy.outsideCampFlatGround(
-                        withoutFailed(outsideBuildings.apply(minables.minable(wanted, dropsFrom,
-                                context.characterAt(), searchRadius.applyAsInt(context)), dimension), dimension),
-                        dimension, campground.get()),
-                context.characterAt());
+        List<MinableSpot> spots = siteScreen.apply(minables.minable(wanted, dropsFrom,
+                context.characterAt(), searchRadius.applyAsInt(context)), context);
         return PermittedSpots.screen(spots, MinableSpot::pos, MinableSpot::blockType,
                 context.permissions(), permission).allowed().stream().filter(spot -> !spot.byChance()).toList();
-    }
-
-    // 刚试过做不成的那几格这一阵不挑（与主需求共用同一份账，不另写一遍）。
-    private List<MinableSpot> withoutFailed(List<MinableSpot> spots, String dimension) {
-        return spots.stream().filter(spot -> !failedSpots.recent(dimension, spot.pos())).toList();
     }
 
     private static WorldPosition at(BlockPos pos, String dimension) {

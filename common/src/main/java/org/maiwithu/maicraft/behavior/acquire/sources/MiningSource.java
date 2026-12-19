@@ -142,7 +142,7 @@ public final class MiningSource implements ItemSource {
         this.failedRoutes = new FailedRoutes(clock);
         this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
         this.alongTheWay = new AlongTheWayVeins(minables, tools, permission, backpack, offhand, tags, needs,
-                failedSpots, () -> campground, this::outsideBuildings, MiningSource::searchRadius);
+                this::siteScreen, MiningSource::searchRadius);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;
@@ -188,7 +188,7 @@ public final class MiningSource implements ItemSource {
         List<MinableSpot> seen = minables.minable(request.wanted(), request.dropsFrom(), context.characterAt(),
                 searchRadius(context));
         List<MinableSpot> outside = outsideBuildings(seen, dimension);
-        List<MinableSpot> unfailed = withoutFailed(outside, dimension);
+        List<MinableSpot> unfailed = outsideFailed(outside, dimension);
         List<MinableSpot> spots = SurfaceMiningPolicy.prioritizeExposed(
                 SurfaceMiningPolicy.outsideCampFlatGround(unfailed, dimension, campground), context.characterAt());
         if (spots.isEmpty() && !minables.scanComplete()) {
@@ -219,7 +219,6 @@ public final class MiningSource implements ItemSource {
         // 动作数按要挖的格数算：一挖就掉的每格一件，要几件挖几格，看得见的再多也只挖要的那几格。
         // 不按看得见的全部格数算——那样树林里原木越多这条路反倒越"贵"，会舍下眼前的树去远处箱子拿。
         int digs = Math.min(request.count(), certain.size());
-        // 耐久估算按这里的格数算：只算主需求要挖的格，动手时顺手采并进来的格不在这份报价里。
         return new SourceQuote.Offer(describe(), certain.size(),
                 new AcquisitionCost(distanceToNearest(certain, context), digs),
                 riskNote(certain.getFirst().blockType()))
@@ -258,14 +257,10 @@ public final class MiningSource implements ItemSource {
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
-        // 动手前重新扫一遍：问价到动手之间矿可能被挖走了，以现场为准；先过滤建筑/机器结构保护格，再去掉近期失败格。
+        // 动手前重新扫一遍：问价到动手之间矿可能被挖走了，以现场为准；现场筛与顺路采集共用一份。
         String dimension = context.characterAt().dimension();
-        List<MinableSpot> spots = SurfaceMiningPolicy.prioritizeExposed(
-                SurfaceMiningPolicy.outsideCampFlatGround(
-                        withoutFailed(outsideBuildings(minables.minable(request.wanted(), request.dropsFrom(),
-                                context.characterAt(), searchRadius(context)), dimension), dimension),
-                        dimension, campground),
-                context.characterAt());
+        List<MinableSpot> spots = siteScreen(minables.minable(request.wanted(), request.dropsFrom(),
+                context.characterAt(), searchRadius(context)), context);
         if (spots.isEmpty() && !minables.scanComplete()) {
             // 还没扫完就不动手：交回空，引擎重新问价时会等它扫完。
             return Optional.empty();
@@ -430,11 +425,27 @@ public final class MiningSource implements ItemSource {
                 tool.get(), digging), digging);
     }
 
-    // 看得见的候选里去掉刚试过做不成的那几格：这一阵先挑别的格、别的树、别的矿。
-    // 建筑档案里房子上的格也去掉：缺材料时自己挑点不拆房子，点名那一格才动（gather 不走这里）。
+    /**
+     * 看得见的候选过一遍现场筛（主需求动手与顺路采集共用这一份）：去建筑档案与在役机器保护上的格、
+     * 刚试过做不成的格、营地平地，再按露头面与远近排；许可与"排除碰运气挖"由调用方按各自的用法过。
+     */
+    List<MinableSpot> siteScreen(List<MinableSpot> spots, SourceContext context) {
+        String dimension = context.characterAt().dimension();
+        return SurfaceMiningPolicy.prioritizeExposed(
+                SurfaceMiningPolicy.outsideCampFlatGround(
+                        outsideFailed(outsideBuildings(spots, dimension), dimension), dimension, campground),
+                context.characterAt());
+    }
+
+    // 刚试过做不成的那几格这一阵不挑，建筑档案与在役机器保护上的格也去掉：缺材料时自己挑点不拆房子，
+    // 点名那一格才动（gather 不走这里）。
     private List<MinableSpot> withoutFailed(List<MinableSpot> spots, String dimension) {
-        return outsideBuildings(spots, dimension).stream().filter(spot -> !failedSpots.recent(dimension, spot.pos()))
-                .toList();
+        return outsideBuildings(outsideFailed(spots, dimension), dimension);
+    }
+
+    // 刚试过做不成的那几格：与主需求共用同一份账，不另写一遍。
+    private List<MinableSpot> outsideFailed(List<MinableSpot> spots, String dimension) {
+        return spots.stream().filter(spot -> !failedSpots.recent(dimension, spot.pos())).toList();
     }
 
     // 不在已登记建筑档案或在役机器档案结构保护区上的那些格。
