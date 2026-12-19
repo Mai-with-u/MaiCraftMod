@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.SupportedMod;
-import org.maiwithu.maicraft.compat.VerifiedVersions;
+import org.maiwithu.maicraft.compat.VerifiedModVersions;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeCompat;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.appmek.AppMekCompat;
@@ -82,11 +82,11 @@ public final class ServerBotCompatCatalog {
         ExternalKeyWrappers externalKeys = new ExternalKeyWrappers();
         return List.of(
                 // 精妙背包：读取角色背负与饰品栏背包并识别其容器槽位布局。
-                new SupportedMod<>(BackpackCompat.MOD_ID, "精妙背包", new VerifiedVersions("3.25.69", "3.27"),
+                new SupportedMod<>(BackpackCompat.MOD_ID, "精妙背包", VerifiedModVersions.BACKPACK,
                         () -> new BackpackCompat(new SophisticatedBackpackItems(),
                                 new SophisticatedBackpackMenus(), Instant::now)),
                 // 应用能源2：覆盖 ME 终端读写、网络存取、自动合成、流体转化、压印器与样板编码。
-                new SupportedMod<>(Ae2Compat.MOD_ID, "应用能源2", new VerifiedVersions("19.2.17", "19.3"),
+                new SupportedMod<>(Ae2Compat.MOD_ID, "应用能源2", VerifiedModVersions.AE2,
                         () -> new Ae2Compat(new AppliedEnergisticsTerminals(), new AppliedEnergisticsTerminalMenu(),
                                 new AppliedEnergisticsGrid(), new AppliedEnergisticsPatterns(),
                                 new AppliedEnergisticsTransforms(), new AppliedEnergisticsInscribers(),
@@ -94,36 +94,36 @@ public final class ServerBotCompatCatalog {
                                 new AppliedEnergisticsParts(externalKeys), new AppliedEnergisticsTools(),
                                 new AppliedEnergisticsAdvanced(), externalKeys)),
                 // 机械动力：覆盖动力学机器、传送带、链条输送、物流、蓝图、车站组车、电梯与列车出行。
-                new SupportedMod<>(CreateCompat.MOD_ID, "机械动力", new VerifiedVersions("6.0.11", "6.1"),
+                new SupportedMod<>(CreateCompat.MOD_ID, "机械动力", VerifiedModVersions.CREATE,
                         () -> new CreateCompat(new CreateKineticReads(), new CreateBeltReads(),
                                 new CreateChainConveyorReads(), new CreateStationReads(), new CreateToolReads(),
                                 new CreateValueReads(), new CreateSchematicReads(), new CreateFilterReads(),
                                 new CreateLogisticsReads(), new CreateContraptionReads(), new CreateElevatorReads(),
                                 new CreateRailwayReads(), new CreateClipboardReads())),
                 // 通用机械：传入当前服务端角色供给者，服务端分支直接调用公开服务端 API，不触碰客户端单例。
-                new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械", new VerifiedVersions("10.7.19", "10.8"),
+                new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械", VerifiedModVersions.MEKANISM,
                         () -> new MekanismCompat(new MekanismClientReads(() -> onlineBot.get()))),
                 // 车万女仆：纯服务端读取模型表、女仆状态并直接调用服务端接口配置女仆与五子棋交互，不触碰客户端 AI 对话窗。
-                new SupportedMod<>(TouhouLittleMaidCompat.MOD_ID, "车万女仆", new VerifiedVersions("1.5.3", "1.5.4"),
+                new SupportedMod<>(TouhouLittleMaidCompat.MOD_ID, "车万女仆", VerifiedModVersions.TOUHOU_LITTLE_MAID,
                         () -> new TouhouLittleMaidCompat(TouhouLittleMaidReads.forServer(),
                                 new TouhouLittleMaidActions(() -> onlineBot.get()))),
                 // 农夫乐事：覆盖厨锅菜单识别与烹饪机器支持。
-                new SupportedMod<>(FarmersDelightCompat.MOD_ID, "农夫乐事", new VerifiedVersions("1.3.2", "1.4"),
+                new SupportedMod<>(FarmersDelightCompat.MOD_ID, "农夫乐事", VerifiedModVersions.FARMERS_DELIGHT,
                         () -> new FarmersDelightCompat(new FarmersDelightClientReads())),
                 // 应用机械：补充 AE2 对通用机械化学品介质的识别与读写。
-                new SupportedMod<>(AppMekCompat.MOD_ID, "应用机械", new VerifiedVersions("1.6.3", "1.7"),
+                new SupportedMod<>(AppMekCompat.MOD_ID, "应用机械", VerifiedModVersions.APP_MEK,
                         () -> new AppMekCompat(new AppliedMekanisticsReads(), externalKeys)),
                 // 高级 AE：覆盖反应仓等扩展设备的读写与界面操作。
-                new SupportedMod<>(AdvancedAeCompat.MOD_ID, "高级 AE", new VerifiedVersions("1.6.11", "1.7"),
+                new SupportedMod<>(AdvancedAeCompat.MOD_ID, "高级 AE", VerifiedModVersions.ADVANCED_AE,
                         () -> new AdvancedAeCompat(new AdvancedAeClientReads())),
                 // AE2 扩展：覆盖扩展终端与扩展机械的读写与界面操作。
-                new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", new VerifiedVersions("1.21-2.2.33", "1.21-2.3"),
+                new SupportedMod<>(ExtendedAeCompat.MOD_ID, "AE2 扩展", VerifiedModVersions.EXTENDED_AE,
                         () -> new ExtendedAeCompat(new ExtendedAeClientReads())),
-                // EnderIO：覆盖合金炉的读写与界面操作；版本范围与客户端清单同一行。
-                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", new VerifiedVersions("8.2.6", "8.3"),
+                // EnderIO：覆盖合金炉的读写与界面操作。
+                new SupportedMod<>(EnderIOCompat.MOD_ID, "EnderIO", VerifiedModVersions.ENDER_IO,
                         () -> new EnderIOCompat(new EnderIOClientReads())),
                 // FTB 任务：服务端直读权威任务书与队伍进度并执行提交/勾选/领奖，零客户端依赖。
-                new SupportedMod<>(FtbQuestsCompat.MOD_ID, "FTB 任务", new VerifiedVersions("2101.1.36", "2101.2"),
+                new SupportedMod<>(FtbQuestsCompat.MOD_ID, "FTB 任务", VerifiedModVersions.FTB_QUESTS,
                         () -> new FtbQuestsCompat(new FtbQuestsServerReads(onlineBot)::read,
                                 new FtbQuestsServerSends(onlineBot))));
     }
