@@ -131,7 +131,7 @@ public final class AppliedEnergisticsDeviceServerReads implements DeviceReply.Re
             readings.put(Ae2DeviceReplyFields.PRIORITY.name(), priorityHost.getPriority());
         }
         if (part instanceof IConfigInvHost configHost) {
-            putGenericSlots(readings, "config_slots", "config_slot_types", configHost.getConfig());
+            putGenericSlots(readings, Ae2DeviceReplyFields.CONFIG_SLOTS.name(), Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name(), configHost.getConfig());
         }
         if (part instanceof InterfaceLogicHost interfaceHost) {
             putGenericSlots(readings, "storage_slots", "storage_slot_types", interfaceHost.getStorage());
@@ -237,7 +237,7 @@ public final class AppliedEnergisticsDeviceServerReads implements DeviceReply.Re
         FuzzyMode fuzzy = cell.isEmpty() ? null : cell.get(AEComponents.STORAGE_CELL_FUZZY_MODE);
         readings.put(Ae2DeviceReplyFields.FUZZY_MODE.name(), fuzzy == null ? "" : fuzzy.name().toLowerCase(Locale.ROOT));
         readings.put("upgrade_slot_count", upgrades == null ? 0 : upgrades.size());
-        putGenericSlots(readings, "config_slots", "config_slot_types", workbench.getConfig());
+        putGenericSlots(readings, Ae2DeviceReplyFields.CONFIG_SLOTS.name(), Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name(), workbench.getConfig());
         return new DeviceSnapshot("cell_workbench", blockId, "", "",
                 exportSettings(workbench), readUpgrades(workbench), readings);
     }
@@ -407,7 +407,7 @@ public final class AppliedEnergisticsDeviceServerReads implements DeviceReply.Re
             readings.put(Ae2DeviceReplyFields.Z_SIZE.name(), 0);
             if (includePylonCounts) {
                 readings.put(Ae2DeviceReplyFields.PYLON_BLOCKS.name(), countOnlinePylonBlocks(grid, spatial.getLevel()));
-                readings.put("required_pylon_blocks", 0);
+                readings.put(Ae2DeviceReplyFields.REQUIRED_PYLON_BLOCKS.name(), 0);
             }
         }
     }
@@ -455,7 +455,7 @@ public final class AppliedEnergisticsDeviceServerReads implements DeviceReply.Re
             readings.put(Ae2DeviceReplyFields.PRIORITY.name(), priorityHost.getPriority());
         }
         if (entity instanceof IConfigInvHost configHost) {
-            putGenericSlots(readings, "config_slots", "config_slot_types", configHost.getConfig());
+            putGenericSlots(readings, Ae2DeviceReplyFields.CONFIG_SLOTS.name(), Ae2DeviceReplyFields.CONFIG_SLOT_TYPES.name(), configHost.getConfig());
         }
         if (entity instanceof InterfaceLogicHost interfaceHost) {
             putGenericSlots(readings, "storage_slots", "storage_slot_types", interfaceHost.getStorage());
