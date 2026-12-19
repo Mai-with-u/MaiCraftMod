@@ -104,10 +104,10 @@ class AlongTheWayEngineTest {
         }
     }
 
-    private ItemAcquisition engine(ReadsReserveShortages shortReserves, ItemSource... sources) {
+    private ItemAcquisition engine(ReadsReserveShortages reserveShortages, ItemSource... sources) {
         return new ItemAcquisition(List.of(sources), backpack, offhand, tags, new FixedSpot(0, 64, 0),
                 Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH, CookingLeftBehind.NONE,
-                DecisionLog.NONE, shortReserves);
+                DecisionLog.NONE, reserveShortages);
     }
 
     private ActionStatus runToSettlement(Action action) {

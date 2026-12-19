@@ -18,10 +18,10 @@ import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
  */
 final class AlongTheWay {
 
-    private final ReadsReserveShortages shortReserves;
+    private final ReadsReserveShortages reserveShortages;
 
-    AlongTheWay(ReadsReserveShortages shortReserves) {
-        this.shortReserves = shortReserves;
+    AlongTheWay(ReadsReserveShortages reserveShortages) {
+        this.reserveShortages = reserveShortages;
     }
 
     /**
@@ -33,7 +33,7 @@ final class AlongTheWay {
         known.add(main.wanted().specifier());
         for (ItemRequest gap : orderGaps) known.add(gap.wanted().specifier());
         List<ItemRequest> merged = new ArrayList<>(orderGaps);
-        for (ReserveShortage reserve : shortReserves.shortNow()) {
+        for (ReserveShortage reserve : reserveShortages.shortNow()) {
             if (known.add(reserve.wanted().specifier())) {
                 merged.add(new ItemRequest(reserve.wanted(), reserve.missing(), "顺路补预留还差的"));
             }

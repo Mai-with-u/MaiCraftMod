@@ -126,10 +126,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     /** 同上，再接上预留：为主需求启动一步采掘时预留还差的几样一起算进顺路采集的缺口。 */
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
-            CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages shortReserves) {
+            CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages reserveShortages) {
         this.cookingLeft = cookingLeft;
         this.decisions = decisions;
-        this.alongTheWay = new AlongTheWay(shortReserves);
+        this.alongTheWay = new AlongTheWay(reserveShortages);
         this.sources = List.copyOf(sources);
         this.backpack = backpack;
         this.offhand = offhand;

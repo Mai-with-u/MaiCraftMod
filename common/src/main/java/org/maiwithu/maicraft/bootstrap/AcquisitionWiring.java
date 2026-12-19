@@ -151,7 +151,7 @@ public final class AcquisitionWiring {
             Optional<StepsAside> stepsAside,
             DecisionLog decisionLog,
             /** 预留：为主需求启动一步采掘时，预留还差的几样算进顺路采集的缺口。 */
-            ReadsReserveShortages shortReserves) {
+            ReadsReserveShortages reserveShortages) {
 
         public Deps {
             Objects.requireNonNull(now, "now");
@@ -190,7 +190,7 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(drops, "drops");
             Objects.requireNonNull(stepsAside, "stepsAside");
             Objects.requireNonNull(decisionLog, "decisionLog");
-            shortReserves = shortReserves == null ? ReadsReserveShortages.NONE : shortReserves;
+            reserveShortages = reserveShortages == null ? ReadsReserveShortages.NONE : reserveShortages;
         }
     }
 
@@ -270,7 +270,7 @@ public final class AcquisitionWiring {
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
-                deps.decisionLog(), deps.shortReserves());
+                deps.decisionLog(), deps.reserveShortages());
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
