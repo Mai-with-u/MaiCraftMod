@@ -40,6 +40,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -57,6 +58,8 @@ class MiningAlongTheWayTest {
     private final FakeOffhand offhand = new FakeOffhand();
     private final FakeTags tags = new FakeTags();
     private final List<String> attempts = new ArrayList<>();
+    /** 结果句带上的完整说明（重复尝试的合并计数在里面），与 attempts 一一对应。 */
+    private final List<String> attemptNotes = new ArrayList<>();
     private final List<List<BlockPos>> batches = new ArrayList<>();
     private final TaskRecords records = new TaskRecords() {
         @Override public void change(Change change) {}
@@ -65,6 +68,7 @@ class MiningAlongTheWayTest {
 
         @Override public void attempt(String tried, String whatHappened) {
             attempts.add(tried);
+            attemptNotes.add(whatHappened);
         }
     };
 
@@ -244,6 +248,41 @@ class MiningAlongTheWayTest {
         assertTrue(batches.getFirst().stream().anyMatch(pos -> pos.getX() >= 4 && pos.getX() <= 6),
                 "铁的格子并进来了：" + batches.getFirst());
         assertEquals("顺路采了" + IRON + " ×3", attempts.getFirst(), String.join("；", attempts));
+    }
+
+    @Test
+    void 同一来源连两次拿东西都顺手采同一片_第二次的次数重新数() {
+        // 两次不相干的拿东西各自一本预算账：第一次试过这片几次不带到第二次，第二次的第一句不带「共试了」；
+        // 同一次拿东西里再次动手（同一本账）重试同一片，仍合并计数。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 1, "火把");
+        ItemRequest iron = order(IRON, 3, "火把");
+
+        Optional<Action> first = source.begin(coal, coalOffer(),
+                miningContext(List.of(iron), new AlongTheWaySpending(10000L)));
+        assertTrue(first.isPresent());
+        runAll(first.get());
+        AlongTheWaySpending secondBook = new AlongTheWaySpending(10000L);
+        Optional<Action> second = source.begin(coal, coalOffer(),
+                miningContext(List.of(iron), secondBook));
+        assertTrue(second.isPresent());
+        runAll(second.get());
+
+        assertEquals("顺路采了" + IRON + " ×3", attempts.get(1), String.join("；", attempts));
+        assertFalse(attemptNotes.get(1).contains("共试了"), attemptNotes.get(1));
+
+        // 同一本账再试一次同一片：结果句带上「共试了 2 次」。
+        Optional<Action> again = source.begin(coal, coalOffer(),
+                miningContext(List.of(iron), secondBook));
+        assertTrue(again.isPresent());
+        runAll(again.get());
+        assertTrue(attemptNotes.get(2).contains("同样的顺路采这一片共试了 2 次"), attemptNotes.get(2));
     }
 
     @Test

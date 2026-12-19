@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.Map;
@@ -107,9 +106,6 @@ final class AlongTheWayVeins {
     record Settlement(AlongTheWaySpending spending, AlongTheWayMining.Choice choice, String tried,
             TaskRecords records) {}
 
-    /** 同一样顺手采收场过几次：结果里同样的原因合并成一条、带次数。 */
-    private final Map<String, Integer> reportedTries = new LinkedHashMap<>();
-
     /**
      * 把这一趟顺手采的矿并进主批次：现场看得见的候选经取舍判断，划算才加格子、放宽连锁判断；
      * 记账留给收场（ {@link #settlesOnFinish}）——动手时不记，失败重试不再重复记账、
@@ -155,11 +151,12 @@ final class AlongTheWayVeins {
         };
     }
 
-    // 一条收场账：采成了才花预算；试过的按样合并计数，同样的原因只说一条（带次数）。
+    // 一条收场账：采成了才花预算；试过的按样合并计数（记在这次拿东西的预算账里，一次拿东西一本），
+    // 同样的原因只说一条（带次数）。
     private void settle(Settlement settlement, boolean mined) {
         if (mined) settlement.spending().spend(settlement.choice().addedTicks());
         if (settlement.records() == null) return;
-        int count = reportedTries.merge(settlement.tried(), 1, Integer::sum);
+        int count = settlement.spending().recordTry(settlement.tried());
         settlement.records().attempt(settlement.tried(), settlement.choice().reason()
                 + (count > 1 ? "；同样的顺路采这一片共试了 " + count + " 次" : ""));
     }
