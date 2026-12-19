@@ -156,15 +156,31 @@ public final class ReservedItems implements ItemsToKeep {
 
     /**
      * 身上这件东西还欠着哪条预留：写明了件数的预留、这件东西归它管、身上还没留够时为真。
-     * 只问“缺不缺”，不说具体差几件；读不到身上时按什么都没带算。
+     * 读不到身上时按什么都没带算。
      */
     public boolean shortOf(String itemId) {
+        return shortBy(itemId) > 0;
+    }
+
+    /**
+     * 这件东西还差几件才够写明件数的预留（不欠就是 0）：与 {@link #shortOf} 用同一份账算出来，
+     * 几条重叠的预留取最严的那条；不写件数（全都留着）的不参与，那种说不出差几件。
+     * 标签的按合计算，和 {@link #keep} 一样——先扣同一标签下别的几种身上已有的，再扣这一种身上的，剩下的就是这一种还差的（ {@link #shortOf} 对标签的判断正是「这个数大于 0」）。
+     * 读不到身上时按什么都没带算，宁可多留。
+     */
+    public int shortBy(String itemId) {
+        if (reservations.isEmpty()) return 0;
         Set<String> itemTags = tags.tagsOf(itemId);
+        Map<String, Integer> carriedNow = null;
+        int shortBy = 0;
         for (Reservation reservation : reservations.values()) {
             if (reservation.atLeast() == null || !reservation.covers(itemId, itemTags)) continue;
-            if (carriedFor(reservation) < reservation.atLeast()) return true;
+            if (carriedNow == null) carriedNow = carriedOrNone();
+            int need = reservation.atLeast();
+            if (reservation.tag()) need = Math.max(0, need - othersUnder(reservation, itemId, carriedNow));
+            shortBy = Math.max(shortBy, need - carriedNow.getOrDefault(itemId, 0));
         }
-        return false;
+        return Math.max(0, shortBy);
     }
 
     // 读不到当刻的角色时按身上什么都没有算：留够几件按写下的件数，宁可多留。

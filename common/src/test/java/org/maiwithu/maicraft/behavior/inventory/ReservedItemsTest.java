@@ -83,6 +83,59 @@ class ReservedItemsTest {
     }
 
     @Test
+    void 预留差几件_不欠就是零_没预留的也是零() {
+        reserved.set(List.of(keep("minecraft:iron_ingot", 9)));
+        assertEquals(9, reserved.shortBy("minecraft:iron_ingot"), "身上一件没有，差 9 件");
+        carriedNow.put("minecraft:iron_ingot", 2);
+        assertEquals(7, reserved.shortBy("minecraft:iron_ingot"));
+        carriedNow.put("minecraft:iron_ingot", 12);
+        assertEquals(0, reserved.shortBy("minecraft:iron_ingot"), "留够了不欠");
+        assertEquals(0, reserved.shortBy("minecraft:coal"), "没预留的东西不算缺口");
+    }
+
+    @Test
+    void 预留差几件_几条重叠取最严的那条_全都留着的不参与() {
+        reserved.set(List.of(keep("minecraft:iron_ingot", 4), keep("minecraft:iron_ingot", 10),
+                keep("minecraft:diamond", null)));
+        assertEquals(10, reserved.shortBy("minecraft:iron_ingot"), "写明件数的几条里取最严的");
+        assertEquals(0, reserved.shortBy("minecraft:diamond"), "全都留着的说不出差几件，不算缺口");
+    }
+
+    @Test
+    void 预留差几件_标签按合计_别的几种身上有多少这一种就少差多少() {
+        tags.put("minecraft:oak_planks", "minecraft:planks");
+        tags.put("minecraft:spruce_planks", "minecraft:planks");
+        reserved.set(List.of(keep("#minecraft:planks", 40)));
+        carriedNow.put("minecraft:oak_planks", 35);
+        carriedNow.put("minecraft:spruce_planks", 30);
+
+        assertEquals(0, reserved.shortBy("minecraft:oak_planks"), "合计 65 已够 40");
+        carriedNow.remove("minecraft:spruce_planks");
+        assertEquals(5, reserved.shortBy("minecraft:oak_planks"), "合计 35，还差 5 件");
+    }
+
+    @Test
+    void 预留差几件_标签的先扣别的几种再扣这一种_真欠时按这一种差几件答() {
+        tags.put("minecraft:oak_planks", "minecraft:planks");
+        tags.put("minecraft:spruce_planks", "minecraft:planks");
+        reserved.set(List.of(keep("#minecraft:planks", 40)));
+        carriedNow.put("minecraft:oak_planks", 30);
+        carriedNow.put("minecraft:spruce_planks", 5);
+
+        // 合计 35，还欠 5 件；按这一种问：橡木身上 30、这一种还差 5（云杉同样差 5，缺的是整份预留）。
+        assertEquals(5, reserved.shortBy("minecraft:oak_planks"));
+        assertTrue(reserved.shortOf("minecraft:oak_planks"), "与改前的 shortOf 同判：合计 35 < 40");
+    }
+
+    @Test
+    void 预留差几件_读不到身上时按什么都没带算() {
+        reserved.set(List.of(keep("minecraft:iron_ingot", 4)));
+        ReservedItems blind = new ReservedItems(tags, () -> null);
+        blind.set(List.of(keep("minecraft:iron_ingot", 4)));
+        assertEquals(4, blind.shortBy("minecraft:iron_ingot"), "宁可多留");
+    }
+
+    @Test
     void 同一样再写一次换成新件数_撤掉的只算本来有的() {
         reserved.set(List.of(keep("minecraft:iron_ingot", 23)));
         reserved.set(List.of(keep("minecraft:iron_ingot", 9)));
