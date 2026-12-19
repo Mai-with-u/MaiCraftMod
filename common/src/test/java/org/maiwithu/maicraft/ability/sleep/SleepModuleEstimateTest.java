@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.sleep;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -196,5 +197,31 @@ class SleepModuleEstimateTest {
                 null, SleepModuleEstimateTest::made, HERE, null, 0, null);
 
         assertTrue(estimate.how().contains("重生点读不到"), estimate.how());
+    }
+
+    @Test
+    void 估算的how写明床扑空后换下一张或改放随身床() {
+        var scan = new BedScan(List.of(bed(new BlockPos(5, 64, 0), 5)), true);
+
+        GoalEstimate withCarried = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
+                null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
+        assertTrue(withCarried.how().contains("没了或被占"), withCarried.how());
+        assertTrue(withCarried.how().contains("换下一张"), withCarried.how());
+        assertTrue(withCarried.how().contains("或改放随身床"), withCarried.how());
+
+        GoalEstimate withoutCarried = SleepModule.estimateSleep(SLEEP, scan, Optional.empty(),
+                null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
+        assertTrue(withoutCarried.how().contains("换下一张"), withoutCarried.how());
+        assertFalse(withoutCarried.how().contains("或改放随身床"), withoutCarried.how());
+    }
+
+    @Test
+    void 备床落空时写明缺什么与还要走多远() {
+        var prepare = new GoalEstimate(Effort.NEARBY, "床", "做床缺 2 块白色羊毛", 36.0, 25, List.of(), false);
+        var estimate = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
+                null, () -> prepare, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
+
+        assertTrue(estimate.how().contains("缺 2 块白色羊毛"), estimate.how());
+        assertTrue(estimate.how().contains("最远要走约 36 格"), estimate.how());
     }
 }

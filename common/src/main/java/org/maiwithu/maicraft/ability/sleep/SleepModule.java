@@ -491,10 +491,13 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                     Math.round((distance / GoalEstimate.BLOCKS_PER_SECOND + 3) * 20));
             // 身上带着床时把另一条已有合法路径也写明代价；更快却没换的（重生点冲突）写明要明确意图。
             String alternative = carried.map(name -> carriedAlternative(pick, name, respawn)).orElse("");
+            // 扑空了怎么办也写进 how：床到跟前没了或被占，换下一张；身上有床还能改放随身床。
+            String fallback = "；床若到跟前没了或被占，换下一张" + (carried.isPresent() ? "，或改放随身床" : "");
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
                     withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下，"
                             + "按夜休回到站位算来回约 "
-                            + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒" + alternative, home),
+                            + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒"
+                            + alternative + fallback, home),
                     distance,
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,
                     false, ending);
@@ -522,8 +525,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             if (at != null) ending = GoalEstimate.Ending.within(at, radius + GoalEstimate.READY_WITHIN_BLOCKS,
                     setup + GoalEstimate.SECONDS_STEP * 20L);
         }
+        // 备床的报价落空时（羊毛不够这类）说清缺什么、还要走多远：缺什么在备床的 how 里，走多远按它的最远取货距离。
+        String shortage = made.farthestBlocks() == null ? ""
+                : "；缺的料最远要走约 " + Math.round(made.farthestBlocks()) + " 格";
         return new GoalEstimate(made.effort(), what,
-                withHome("附近没有能用的床，要备一张：" + made.how() + "；" + RESPAWN_WARNING, home),
+                withHome("附近没有能用的床，要备一张：" + made.how() + shortage + "；" + RESPAWN_WARNING, home),
                 made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity(), ending);
     }
 
