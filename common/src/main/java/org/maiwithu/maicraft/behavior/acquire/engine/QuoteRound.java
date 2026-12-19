@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -74,17 +75,17 @@ final class QuoteRound {
                 default -> refusals.add(answered.quote());
             }
         }
-        List<SourceQuote.Offer> chosen = AcquisitionSelector.choose(
-                offerable.stream().map(Answered::quote).map(SourceQuote.Offer.class::cast).toList(), stillNeeded);
-        List<Chosen> candidates = chosen.stream()
-                .map(offer -> offerable.stream()
-                        .filter(answered -> answered.quote() == offer)
-                        .findFirst().orElseThrow())
-                .map(answered -> new Chosen(answered.source(), (SourceQuote.Offer) answered.quote()))
-                .toList();
-        List<Chosen> considered = offerable.stream()
-                .map(answered -> new Chosen(answered.source(), (SourceQuote.Offer) answered.quote()))
-                .toList();
+        // 每份报价都绑定出价的那一处，不能按内容合并。候选很多时也只需遍历一遍。
+        var byOffer = new IdentityHashMap<SourceQuote.Offer, Chosen>();
+        List<Chosen> considered = new ArrayList<>();
+        for (Answered answer : offerable) {
+            SourceQuote.Offer offer = (SourceQuote.Offer) answer.quote();
+            Chosen choice = new Chosen(answer.source(), offer);
+            considered.add(choice);
+            byOffer.put(offer, choice);
+        }
+        List<Chosen> candidates = AcquisitionSelector.choose(
+                considered.stream().map(Chosen::offer).toList(), stillNeeded).stream().map(byOffer::get).toList();
         return new Sorted(candidates, refusals, considered);
     }
 

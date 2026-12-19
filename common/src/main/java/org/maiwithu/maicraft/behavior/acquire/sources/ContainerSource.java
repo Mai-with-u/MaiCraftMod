@@ -360,7 +360,7 @@ public final class ContainerSource implements ItemSource {
         private final String label;
         private final String asking;
         private final String unsupportedKey;
-        private boolean unsupportedSpot;
+        private boolean failedSpot;
 
         NotesUnreachable(Action take, UnreachablePlaces unreachable, WorldPosition at, String label,
                 String asking, String unsupportedKey) {
@@ -375,16 +375,18 @@ public final class ContainerSource implements ItemSource {
         @Override protected Action wrapped() { return take; }
 
         @Override public boolean onlyThoseSpotsFailed() {
-            return unsupportedSpot || (take instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed());
+            return failedSpot || (take instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed());
         }
 
         @Override public ActionStatus tick(TickContext context) {
             ActionStatus status = take.tick(context);
             if (status instanceof ActionStatus.Failed failed) {
                 if (failed.problem().kind() == Problem.Kind.UNREACHABLE && unreachable != null) {
+                    // 只证实这一只箱子到不了。让引擎重问同来源的其余箱子，仍沿用连续失败次数限制。
+                    failedSpot = true;
                     unreachable.note(at, label, asking, failed.problem().message());
                 } else if (failed.problem().kind() == Problem.Kind.UNSUPPORTED) {
-                    unsupportedSpot = true;
+                    failedSpot = true;
                     unsupportedContainers.putIfAbsent(unsupportedKey, failed.problem().message());
                     if (unreachable != null) {
                         unreachable.noteUnsupported(at, label, asking, failed.problem().message());

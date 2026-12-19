@@ -180,4 +180,14 @@ class ContainerSourceUnreachableTest {
                 .withUnreachable(new UnreachablePlaces());
         assertInstanceOf(SourceQuote.Offer.class, source.quote(wanted("minecraft:iron_ingot"), replacedRun));
     }
+
+    @Test
+    void unreachableIsLocalSoAnotherChestCanStillSupplyThisItem() {
+        var source = source(Problem.Kind.UNREACHABLE);
+        var request = wanted("minecraft:coal");
+        var offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request, context));
+        var take = source.begin(request, offer, context).orElseThrow();
+        assertInstanceOf(ActionStatus.Failed.class, take.tick(new StubTick(1)));
+        assertTrue(assertInstanceOf(FailedOnlyAtSpots.class, take).onlyThoseSpotsFailed());
+    }
 }
