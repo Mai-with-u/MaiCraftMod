@@ -68,6 +68,16 @@ public record AcquisitionCost(double distanceBlocks, int actionCount, double sho
         return distanceBlocks + actionCount * DISTANCE_PER_ACTION + waitTicks * BLOCKS_PER_WAITED_TICK;
     }
 
+    /** 一格路程折多少刻：等待折算的倒数。顺路采集的出行折算、挖一格折多少刻都从它推，不另写数字。 */
+    public static double ticksPerBlock() {
+        return 1 / BLOCKS_PER_WAITED_TICK;
+    }
+
+    /** 做一个动作（点几下、挖一格）折多少刻：动作折格再按走路折回刻。 */
+    public static double ticksPerAction() {
+        return DISTANCE_PER_ACTION / BLOCKS_PER_WAITED_TICK;
+    }
+
     /** 折算成同一把尺子的总代价，来源之间比的就是它。 */
     public double total() {
         return workBlocks() + shortfallBlocks + riskBlocks;

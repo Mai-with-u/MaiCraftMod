@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.acquire.engine;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining.Batch;
+import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining.Budget;
+import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining.Choice;
+import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining.Gap;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 顺路采集的取舍判断：时间都是构造值（沿用「一次取足与顺路采矿」示例的数量级：以后补齐共 386 刻、
+ * 顺手采约 220 刻）。出行刻按直线折刻再乘保守放大（直线是下界，按翻倍留出绕行），只验采不采、
+ * 采哪几处与账上的刻数，不验游戏里的真实耗时。
+ */
+class AlongTheWayMiningTest {
+
+    private static final WorldPosition HERE = WorldPosition.here(0, 64, 0);
+    /** 下一站：离脚下 14 格（直线 65 刻、保守折 130 刻的量级）。 */
+    private static final WorldPosition NEXT_STOP = WorldPosition.here(14, 64, 0);
+    /** 宽裕的预算：主线还要 10000 刻，累计上限取 10%＝1000 刻与封顶 600 刻的小者 600 刻。 */
+    private static final Budget ROOMY = new Budget(10000L, 0);
+
+    private static Gap gap(String item, int missing, long laterCostTicks) {
+        return new Gap(item, item, missing, laterCostTicks);
+    }
+
+    private static Batch batch(String describe, int x, int mineTicks, int switchTicks, int missingNow,
+            int slots, int durability) {
+        return new Batch(describe, WorldPosition.here(x, 64, 0), mineTicks, switchTicks,
+                Map.of("minecraft:raw_iron", missingNow), slots, durability);
+    }
+
+    /** 示例第一幕：路过的一片铁矿（脚下 4 格），挖加换手约 99 刻，保守折下来绕行约 229 刻，以后专门补齐要 386 刻。 */
+    private static List<Batch> ironVein() {
+        // 直线 4 格保守折 37 刻 + 回到下一站 10 格折 93 刻 = 130 刻，加挖 84 刻、换手 15 刻 = 229 刻。
+        return List.of(batch("铁矿", 4, 84, 15, 3, 2, 3));
+    }
+
+    @Test
+    void 以后补齐要386刻_顺手采只花229刻_采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 9, 100, ROOMY);
+
+        assertEquals(1, choice.taken().size(), choice.reason());
+        assertEquals("铁矿", choice.taken().getFirst().describe());
+        assertEquals(229, choice.addedTicks(), "多付的绕行按构造值约 229 刻");
+    }
+
+    @Test
+    void 出口绕远_绕行比以后补齐还贵_不采() {
+        // 同一片铁矿挪远：直线 20 格保守折 186 刻、回到下一站 6 格折 56 刻，挖 129 刻、换手 15 刻 = 386 刻，
+        // 与以后专门补齐打平：打平不采，继续走主线。
+        List<Batch> even = List.of(batch("铁矿", 20, 129, 15, 3, 2, 3));
+        Choice tie = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), even, 9, 100, ROOMY);
+        assertTrue(tie.taken().isEmpty(), tie.reason());
+
+        // 再远一点就亏了。
+        List<Batch> worse = List.of(batch("铁矿", 30, 129, 15, 3, 2, 3));
+        Choice losing = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), worse, 9, 100, ROOMY);
+        assertTrue(losing.taken().isEmpty(), losing.reason());
+    }
+
+    @Test
+    void 只剩一个空位_采完装不下_不采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 1, 100, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 扣掉主任务要用的耐久不够挖_不采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 9, 2, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 工具还剩多少耐久说不准_不采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 9, null, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 主线还要多久估不出来_不采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 9, 100, new Budget(null, 0));
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 以后怎么补不知道_替代方案要出门找_不采() {
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(new Gap("minecraft:raw_iron", "粗铁", 3, null)), ironVein(), 9, 100, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 候选超过12处_如实说没估完_不采() {
+        List<Batch> many = new ArrayList<>();
+        for (int i = 0; i < AlongTheWayMining.MAX_CANDIDATES + 1; i++) {
+            many.add(batch("铁矿" + i, i + 1, 10, 0, 3, 1, 1));
+        }
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), many, 9, 100, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+        assertTrue(choice.reason().contains("没估完"), choice.reason());
+    }
+
+    @Test
+    void 不减少缺口的候选跳过_余料不加分() {
+        // 一片只掉煤的矿（缺口里没有煤）：不给这趟加分，账上只认补上整份缺口的 386 刻。
+        Batch coal = new Batch("煤矿", WorldPosition.here(5, 64, 0), 20, 0,
+                Map.of("minecraft:coal", 5), 1, 1);
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), List.of(coal), 9, 100, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 同样补得上_采得近够用的那处_不为多余的产出多绕() {
+        // 近处 5 格折 47 刻、回下一站 9 格折 84 刻、挖 50 刻 = 181 刻；远处的富矿 10 格折 93 刻、回 4 格折 37 刻、
+        // 挖 60 刻 = 190 刻：两处都补得上整份缺口，多出来的产出不加分，采得近的省得多。
+        Batch near = batch("近处的铁矿", 5, 50, 0, 3, 1, 3);
+        Batch far = batch("远处的富矿", 10, 60, 0, 10, 1, 3);
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), List.of(near, far), 9, 100, ROOMY);
+
+        assertEquals(1, choice.taken().size(), choice.reason());
+        assertEquals("近处的铁矿", choice.taken().getFirst().describe(), choice.reason());
+    }
+
+    @Test
+    void 铁和煤一起要_分开各估一次都不划算_一趟合拿才采() {
+        // 下一站就在矿旁边（12 格外）：铁与煤各单独绕一次都比以后专门补齐贵，挨着一趟合拿省下两段绕行——
+        // 联算才看得见。刻数全是构造值。
+        WorldPosition nearbyStop = WorldPosition.here(12, 64, 0);
+        Gap iron = gap("minecraft:raw_iron", 3, 100);
+        Gap coal = gap("minecraft:coal", 2, 100);
+        // 铁：直线 5 格折 47 刻、回到下一站 7 格折 65 刻，挖 25 刻 = 137 刻；煤：65 + 47 + 25 = 137 刻。
+        Batch ironVein = new Batch("铁矿", WorldPosition.here(5, 64, 0), 25, 0,
+                Map.of("minecraft:raw_iron", 3), 1, 3);
+        Batch coalVein = new Batch("煤矿", WorldPosition.here(7, 64, 0), 25, 0,
+                Map.of("minecraft:coal", 2), 1, 2);
+
+        Choice each = AlongTheWayMining.choose(HERE, nearbyStop, List.of(iron), List.of(ironVein), 9, 100, ROOMY);
+        assertTrue(each.taken().isEmpty(), "只补铁这一样：绕行 137 刻比以后补的 100 刻贵，" + each.reason());
+        Choice together = AlongTheWayMining.choose(HERE, nearbyStop, List.of(iron, coal),
+                List.of(ironVein, coalVein), 9, 100, ROOMY);
+
+        // 合拿：47 + 19 + 47 + 25 + 25 = 163 刻，省 200 − 163 = 37 刻。
+        assertEquals(2, together.taken().size(), together.reason());
+    }
+
+    @Test
+    void 单次净增加超过240刻_不采() {
+        // 绕行本身 250 刻（130 刻走路加挖 105 刻、换手 15 刻）：虽比以后补齐的 386 刻省，但超出试验上限。
+        List<Batch> heavy = List.of(batch("铁矿", 4, 105, 15, 3, 2, 3));
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), heavy, 9, 100, ROOMY);
+
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 累计到上限_封顶_重新问价不重新领() {
+        // 主线还剩 1000 刻：累计上限取 10%＝100 刻与封顶 600 刻的小者 100 刻；
+        // 一批绕行 139 刻（走路 130 加挖 9），已超 100 刻的累计上限：不采。
+        List<Batch> small = List.of(batch("铁矿", 4, 9, 0, 3, 2, 3));
+        Choice exhausted = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), small, 9, 100, new Budget(1000L, 0));
+        assertTrue(exhausted.taken().isEmpty(), exhausted.reason());
+
+        // 宽裕的主线下每批绕行恰好 240 刻（130 刻走路加挖 110 刻）：第一、二批采了，账上带着已花的刻
+        // 不重新领，第三批累计 720 刻已超封顶 600 刻，不再采。
+        List<Batch> cost240 = List.of(batch("铁矿", 4, 110, 0, 3, 2, 3));
+        Choice first = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), cost240, 9, 100, ROOMY);
+        assertEquals(1, first.taken().size(), first.reason());
+        assertEquals(240, first.addedTicks(), first.reason());
+
+        Choice second = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), cost240, 9, 100,
+                new Budget(10000L, first.addedTicks()));
+        assertEquals(1, second.taken().size(), "累计 240 + 240 未到封顶：" + second.reason());
+
+        Choice third = AlongTheWayMining.choose(HERE, NEXT_STOP,
+                List.of(gap("minecraft:raw_iron", 3, 386)), cost240, 9, 100,
+                new Budget(10000L, first.addedTicks() + second.addedTicks()));
+        assertTrue(third.taken().isEmpty(), "累计 480 + 240 已超封顶 600 刻：" + third.reason());
+    }
+}

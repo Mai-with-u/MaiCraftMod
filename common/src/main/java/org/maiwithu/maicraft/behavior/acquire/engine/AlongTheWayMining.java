@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.acquire.engine;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+
+/**
+ * 顺路采集的取舍判断：手上有一趟必须去的地方（下一站）和一份还缺的东西，路过看得见能补缺口的矿时，
+ * 比「现在路过不采、以后专门补齐」和「现在顺手采了、回到主线、以后补齐剩下的」两边谁省时间，
+ * 决定这一趟顺手采哪几处。只算给结论，不动手；采不采都不挡主任务——不采时主需求照常进行。
+ *
+ * <p>比较的两边：不采，以后补齐要付每样的替代方案代价；采，现在多付一段绕行（走过去、挖、换手、
+ * 从矿上回到下一站）。采的那边省下的就是不再要付的那部分替代方案代价；保守情形（按每格掉一件的
+ * 保底产出、只认采够整份缺口的批次）仍然省时间才采，打平不采，并列时继续走。
+ *
+ * <p>几样合拿能省一趟时要联算：铁和煤一起要时，两处矿挨着，一趟拿两样可能才划算，
+ * 分开各估一次会漏掉。候选不超过 {@link #MAX_CANDIDATES} 处时把各种采法一起比
+ * （每处最多去一次，最多二的十二次方种，一次估得完）；超过就不估，如实说没估完。
+ * 出行刻按直线距离折刻，再乘保守放大（ {@link #STRAIGHT_LINE_ALLOWANCE}）：仓库还没有
+ * 逐格路程的读数，直线是下界，不能拿它冒充路程说省时间。
+ *
+ * <p>余料不按无限价值加分：产出超过缺口的部分不给这趟加分，只采到够补缺口为止。
+ * 余空位、扣掉主任务要用的之后剩下的耐久不够，或者以后怎么补不知道（替代方案代价未知）、
+ * 主线还要多久估不出来，都不采。
+ */
+public final class AlongTheWayMining {
+
+    /**
+     * 一次估得完的顺路候选上限：超过就如实说没估完，不硬着头皮比。
+     * 类别：C 玩家常识（顺路的事扫一眼就比完，没人为一桩顺手的小忙排一长串清单）；
+     * 来源：「一次取足与顺路采矿」定的示例上限，未经实机校准，改动须用户拍板。
+     */
+    public static final int MAX_CANDIDATES = 12;
+    /**
+     * 单次绕行最多净增加多少刻：超过就不顺手采——顺路的事不多绕，绕多了就不是顺手而是另一趟活。
+     * 类别：C 玩家常识；来源：执行决策的试验值（20 TPS 时约 12 秒），尚未实机校准，改动须用户拍板。
+     */
+    public static final int PER_DET_MAX_TICKS = 240;
+    /**
+     * 整段顺路采集累计最多多少刻：封顶值。
+     * 类别：C 玩家常识（一桩活里顺手帮的忙有个总数）；来源：执行决策的试验值（20 TPS 时约 30 秒），
+     * 尚未实机校准，改动须用户拍板。
+     */
+    public static final long TOTAL_CAP_TICKS = 600;
+    /**
+     * 累计上限占最初主线剩余耗时的比例：与 {@link #TOTAL_CAP_TICKS} 取小作累计上限。
+     * 类别：C 玩家常识（顺手占的功夫别超过主线的一成）；来源：执行决策的试验值，尚未实机校准。
+     */
+    public static final double MAIN_REMAINING_SHARE = 0.10;
+    /**
+     * 出行刻的保守放大：只有直线距离可用时，按它的倍数折刻——直线是路径长的下界，绕行、爬坡、
+     * 垫桥都只会更久，保守情形要按更坏的算才敢说省时间。
+     * 类别：C 玩家常识（看一眼的直线距离当两倍的路走）；来源：执行决策要求不拿直线格数当路程，
+     * 本仓尚无逐格路程读数，取翻倍作保守留量，未经实机校准，改动须用户拍板。
+     */
+    public static final double STRAIGHT_LINE_ALLOWANCE = 2.0;
+    /** 走路折刻：从拿东西代价的等待折算推出来（每秒约 4.3 格的倒数），全仓同一把尺子。 */
+    static final double TICKS_PER_BLOCK = AcquisitionCost.ticksPerBlock();
+
+    /**
+     * 一份还缺的东西：现在缺几件、以后专门补齐它一趟大约多少刻（保守的替代方案代价）。
+     * {@code laterCostTicks} 为 null 是以后怎么补不知道（问不出价、要出门找），这样不参与省时的账。
+     */
+    public record Gap(String item, String describe, int missing, Long laterCostTicks) {
+        public Gap {
+            if (missing < 1) throw new IllegalArgumentException("缺口至少缺 1 件：" + describe);
+        }
+    }
+
+    /**
+     * 一处顺路采的候选：看得见的一片会掉缺的东西的方块。
+     *
+     * @param describe    说给人听的这一处（哪种矿）
+     * @param at          这一处在哪
+     * @param mineTicks   挖下来、捡起来大约多少刻
+     * @param switchTicks 换手（换到合用的工具再换回来）大约多少刻；不用换为 0
+     * @param yield       保底产出：每样东西能采到几件（一格掉一件的保守算法）
+     * @param slots       采完要占几个背包格
+     * @param durability  要磨掉多少工具耐久
+     */
+    public record Batch(String describe, WorldPosition at, int mineTicks, int switchTicks,
+            Map<String, Integer> yield, int slots, int durability) {
+        public Batch {
+            yield = Map.copyOf(yield);
+        }
+    }
+
+    /**
+     * 这次顺路采集的预算：主线最初还要多久（拿不到为 null，那样不采）与整段已经用掉的刻。
+     * 已用刻由拿东西的那次任务一路记着，重新问价、被打断回来都不重新领。
+     */
+    public record Budget(Long mainRemainingTicks, long usedTicks) {
+        /** 累计上限：最初主线剩余耗时的 10% 与封顶值取小。 */
+        public long capTicks() {
+            return Math.min((long) (mainRemainingTicks * MAIN_REMAINING_SHARE), TOTAL_CAP_TICKS);
+        }
+    }
+
+    /**
+     * 结论：这一趟采哪几处（按顺路的先后）、约多花多少刻，与一句话理由。
+     * 一处都不采时 taken 为空，reason 写清为什么不采（包括候选太多没估完）。
+     */
+    public record Choice(List<Batch> taken, long addedTicks, String reason) {
+    }
+
+    private AlongTheWayMining() {}
+
+    /**
+     * 比一遍：这一趟顺手采哪几处。
+     *
+     * @param here             角色此刻在哪
+     * @param nextStop         主线必须去的那一处（下一站）
+     * @param gaps             现在还缺的东西，各带以后补齐的替代方案代价
+     * @param batches          路过得见的候选，每处一片
+     * @param freeSlots        背包还空几格
+     * @param spareDurability  扣掉主任务与已知返程要用的之后还剩多少工具耐久；说不准为 null，那样不采
+     * @param budget           这次顺路采集的预算
+     */
+    public static Choice choose(WorldPosition here, WorldPosition nextStop, List<Gap> gaps,
+            List<Batch> batches, int freeSlots, Integer spareDurability, Budget budget) {
+        if (budget.mainRemainingTicks() == null) {
+            return new Choice(List.of(), 0, "主线还要多久估不出来，不顺路采，先记下这些矿的位置");
+        }
+        if (spareDurability == null) {
+            return new Choice(List.of(), 0, "要用的工具还剩多少耐久说不准，不顺路采");
+        }
+        if (batches.size() > MAX_CANDIDATES) {
+            return new Choice(List.of(), 0, "顺路候选有 " + batches.size() + " 处，一次估得完的只有 "
+                    + MAX_CANDIDATES + " 处，没估完，先不采");
+        }
+        // 只认采了能补整份缺口的候选：补不满的（产出不够）、以后怎么补不知道的，都不给这趟加分。
+        List<Integer> worthwhile = new ArrayList<>();
+        for (int i = 0; i < batches.size(); i++) {
+            if (coversWholeGap(gaps, batches.get(i).yield())) worthwhile.add(i);
+        }
+        if (worthwhile.isEmpty()) {
+            return new Choice(List.of(), 0, "路过的矿都补不上现在还缺的东西，不顺手采");
+        }
+        long cap = budget.capTicks();
+        Plan best = new Plan(List.of(), 0, 0);
+        // 各种采法一起比：选「省下的替代方案代价 − 多付的绕行」最大的一种；
+        // 保守情形打平或亏就不采，并列时按先少绕、再少采几处挑一种，再并列就取先看到的。
+        for (int mask = (1 << worthwhile.size()) - 1; mask >= 1; mask--) {
+            List<Integer> picked = new ArrayList<>();
+            for (int i = 0; i < worthwhile.size(); i++) {
+                if ((mask & (1 << i)) != 0) picked.add(worthwhile.get(i));
+            }
+            List<Batch> route = picked.stream().map(batches::get).toList();
+            long added = addedTicks(here, nextStop, route);
+            if (added > PER_DET_MAX_TICKS || budget.usedTicks() + added > cap) continue;
+            if (!fits(route, freeSlots, spareDurability)) continue;
+            long saving = savingOf(gaps, unionYield(route));
+            long profit = saving - added;
+            boolean better = profit > best.profit()
+                    || profit == best.profit() && profit > 0
+                    && (added < best.addedTicks() || added == best.addedTicks()
+                        && picked.size() < best.batches().size());
+            if (better) best = new Plan(route, added, profit);
+        }
+        if (best.profit() <= 0) {
+            return new Choice(List.of(), 0, "顺路采要绕的刻数不比以后专门补齐省，先不采");
+        }
+        StringBuilder describes = new StringBuilder();
+        for (Batch batch : best.batches()) {
+            if (!describes.isEmpty()) describes.append("、");
+            describes.append(batch.describe());
+        }
+        return new Choice(best.batches(), best.addedTicks(), "顺路采 " + describes + "，约多花 "
+                + seconds(best.addedTicks()) + " 秒，省下以后专门补齐的约 " + seconds(best.profit()) + " 秒");
+    }
+
+    /** 一种采法的账：采哪几处、多付多少刻、净省多少刻。profit 大于零才值得采。 */
+    private record Plan(List<Batch> batches, long addedTicks, long profit) {}
+
+    // 这一批批次按就近顺序走一遍、回到下一站，走路加挖加换手一共多少刻。
+    private static long addedTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
+        WorldPosition from = here;
+        List<Batch> remaining = new ArrayList<>(picked);
+        long ticks = 0;
+        while (!remaining.isEmpty()) {
+            int nearest = 0;
+            double nearestDistance = Double.MAX_VALUE;
+            for (int i = 0; i < remaining.size(); i++) {
+                double distance = from == null ? 0 : distanceBlocks(from, remaining.get(i).at());
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = i;
+                }
+            }
+            Batch batch = remaining.remove(nearest);
+            if (from != null) ticks += Math.round(nearestDistance * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+            ticks += batch.mineTicks() + batch.switchTicks();
+            from = batch.at();
+        }
+        if (from != null) ticks += Math.round(distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+        return ticks;
+    }
+
+    // 余空位与剩下的耐久装不装得下这一批：装不下就不采，不为可选的顺手采挤占主任务要用的。
+    private static boolean fits(List<Batch> route, int freeSlots, int spareDurability) {
+        int slots = 0;
+        int durability = 0;
+        for (Batch batch : route) {
+            slots += batch.slots();
+            durability += batch.durability();
+        }
+        return slots <= freeSlots && durability <= spareDurability;
+    }
+
+    // 这一种采法省下的以后补齐的代价：合起来的产出把哪几样还缺的整份补上了，就省下那几样的替代方案代价；
+    // 产出超过缺口的部分不算钱（余料不按无限价值加分），补不满整份的也不算（以后照样要专门跑一趟）。
+    private static long savingOf(List<Gap> gaps, Map<String, Integer> unionYield) {
+        long saving = 0;
+        for (Gap gap : gaps) {
+            Integer produced = unionYield.get(gap.item());
+            if (produced != null && produced >= gap.missing() && gap.laterCostTicks() != null) {
+                saving += gap.laterCostTicks();
+            }
+        }
+        return saving;
+    }
+
+    // 这一处候选的产出能不能把哪一样还缺的整份补上（只认整份：补不满的以后照样要专门跑一趟）。
+    private static boolean coversWholeGap(List<Gap> gaps, Map<String, Integer> yield) {
+        return savingOf(gaps, yield) > 0;
+    }
+
+    // 几处合起来的产出：每样按几处加起来的件数算。
+    private static Map<String, Integer> unionYield(List<Batch> route) {
+        Map<String, Integer> union = new LinkedHashMap<>();
+        for (Batch batch : route) {
+            batch.yield().forEach((item, count) -> union.merge(item, count, Integer::sum));
+        }
+        return union;
+    }
+
+    // 两点直线距离（格）；跨维度没法直接量，当最远算，这样的候选不会被选中。
+    private static double distanceBlocks(WorldPosition a, WorldPosition b) {
+        if (a.dimension() != null && b.dimension() != null && !a.dimension().equals(b.dimension())) {
+            return Double.MAX_VALUE / 4;
+        }
+        double dx = (double) a.x() - b.x();
+        double dy = (double) a.y() - b.y();
+        double dz = (double) a.z() - b.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private static long seconds(long ticks) {
+        return Math.round(ticks / 20.0);
+    }
+}
