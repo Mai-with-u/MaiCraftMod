@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.game.interaction.DigTool;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
@@ -32,15 +33,25 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  * @param unreachable  这一次拿东西里走不到跟前的地方：去过走不到的不再问，走不到时记进来；null 表示不记
  * @param leavesLongCooking 一炉要烧很久时能不能装好炉就走、到点回来取：只有 obtain 这一场（连同它备料的每一层）能，
  *                     别的能力途中缺料去烧照旧在炉边等
+ * @param projection  估算推演里前面步骤的现场（位置范围、物品账、留在世界的设施）；动手问价时为空的推演
  */
 public record SourceContext(WorldPosition characterAt, Permissions permissions, Integer radiusBlocks,
         Double maxDistanceBlocks, TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool,
-        UnreachablePlaces unreachable, boolean leavesLongCooking) {
+        UnreachablePlaces unreachable, boolean leavesLongCooking, EstimationState projection) {
 
     public SourceContext {
         if (characterAt == null) throw new IllegalArgumentException("问询来源必须带着角色的位置");
         if (permissions == null) throw new IllegalArgumentException("问询来源必须带着这次的许可");
         alsoWanted = alsoWanted == null ? List.of() : List.copyOf(alsoWanted);
+        projection = projection == null ? EstimationState.empty() : projection;
+    }
+
+    /** 不接估算推演的一次现场。 */
+    public SourceContext(WorldPosition characterAt, Permissions permissions, Integer radiusBlocks,
+            Double maxDistanceBlocks, TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool,
+            UnreachablePlaces unreachable, boolean leavesLongCooking) {
+        this(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool, unreachable,
+                leavesLongCooking, EstimationState.empty());
     }
 
     /** 不装炉就走的一次现场：一炉再久也在炉边等。 */
@@ -81,12 +92,18 @@ public record SourceContext(WorldPosition characterAt, Permissions permissions, 
     /** 同一处现场再带上这次点名的挖方块工具。 */
     public SourceContext withDigTool(DigTool tool) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, tool,
-                unreachable, leavesLongCooking);
+                unreachable, leavesLongCooking, projection);
     }
 
     /** 同一处现场再带上这一次拿东西里走不到跟前的地方。 */
     public SourceContext withUnreachable(UnreachablePlaces places) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
-                places, leavesLongCooking);
+                places, leavesLongCooking, projection);
+    }
+
+    /** 同一处现场带上估算推演里前面步骤留下的变化；只在估算问价时带，动手问价不带。 */
+    public SourceContext withProjection(EstimationState projection) {
+        return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
+                unreachable, leavesLongCooking, projection);
     }
 }

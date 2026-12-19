@@ -795,6 +795,36 @@ class RecipeSourceTest {
     }
 
     @Test
+    void 没有炉子要就地摆时_估算把炉子算进缺料和消耗_留下位置供后面复用() {
+        WorldMemory memory = memory();
+        PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
+        RecipeSource recipeSource = new RecipeSource(Set.of(WorkstationRecipe.Kind.SMELTING),
+                wanted -> List.of(ironSmelting()), memory, itemId -> 0,
+                FakeRuns.READY, backpack, offhand, tags, new CapturingNeeds(), placer, null);
+        WorldPosition here = WorldPosition.here(0, 64, 0);
+        SourceContext context = SourceContext.unscoped(here, Permissions.DEFAULT);
+        ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 1, "工具准备");
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, context));
+
+        List<ItemRequest> missing = recipeSource.missingIngredients(request, offer, context, EstimationState.empty());
+        assertTrue(missing.stream().anyMatch(need -> need.wanted().specifier().equals("minecraft:furnace")),
+                "身上没炉子要去弄一台");
+        Map<String, Long> changes = recipeSource.estimatedStockChanges(request, offer, context).orElseThrow();
+        assertEquals(-1L, changes.get("minecraft:furnace"), "炉子放下就留在世界，要从背包扣掉");
+        List<EstimationState.Station> stations = recipeSource.estimatedStations(request, offer, context);
+        assertEquals(1, stations.size());
+        EstimationState projected = EstimationState.empty().withStation(stations.getFirst());
+
+        SourceContext next = SourceContext.unscoped(here, Permissions.DEFAULT).withProjection(projected);
+        SourceQuote.Offer reused = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, next));
+        assertTrue(recipeSource.missingIngredients(request, reused, next, projected).stream()
+                .noneMatch(need -> need.wanted().specifier().equals("minecraft:furnace")),
+                "后面一步直接用留下的炉子");
+        assertEquals(0L, recipeSource.estimatedStockChanges(request, reused, next).orElseThrow()
+                .getOrDefault("minecraft:furnace", 0L), "复用不再扣第二台炉子");
+    }
+
+    @Test
     void 先做的木棍吃掉了镐头要的木板_差一点回手再补_不说原料不够() {
         // 实机（208 现象二前半）：空手做木镐，先做 4 块木板，又被木棍用掉 2 块，剩 2 块不够 3 块，
         // 手上还有原木却报"身上的原料不够做一份"。关口现在把缺的再补一轮。

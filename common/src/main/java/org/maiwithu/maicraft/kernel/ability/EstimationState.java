@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.kernel.ability;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,7 +20,15 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 public final class EstimationState {
 
-    private static final EstimationState EMPTY = new EstimationState(Map.of(), null, 0, 0);
+    /** 推演里留在世界的设施：方块类型与所在位置；工作台这类用完收回的不记。 */
+    public record Station(String blockType, WorldPosition at) {
+        public Station {
+            Objects.requireNonNull(blockType, "blockType");
+            Objects.requireNonNull(at, "at");
+        }
+    }
+
+    private static final EstimationState EMPTY = new EstimationState(Map.of(), null, 0, 0, List.of());
 
     /** 物品写法（具体物品 ID，或标签写法）到净变化件数的对应；只记非零的。 */
     private final Map<String, Long> itemChanges;
@@ -29,13 +38,16 @@ public final class EstimationState {
     private final double positionSpreadBlocks;
     /** 从第一次估算起已经推演过的游戏刻数。 */
     private final long elapsedTicks;
+    /** 推演里留在世界的设施；同一方块类型只留最新的位置。 */
+    private final List<Station> stations;
 
     private EstimationState(Map<String, Long> itemChanges, WorldPosition position, double positionSpreadBlocks,
-            long elapsedTicks) {
+            long elapsedTicks, List<Station> stations) {
         this.itemChanges = Map.copyOf(itemChanges);
         this.position = position;
         this.positionSpreadBlocks = positionSpreadBlocks;
         this.elapsedTicks = elapsedTicks;
+        this.stations = List.copyOf(stations);
     }
 
     public static EstimationState empty() {
@@ -48,7 +60,7 @@ public final class EstimationState {
         Map<String, Long> next = new LinkedHashMap<>(itemChanges);
         // 多个步骤的总件数可能比一张要货单多，合并时不能翻成负数。
         next.merge(itemSpecifier, (long) count, Long::sum);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations);
     }
 
     /**
@@ -79,7 +91,7 @@ public final class EstimationState {
             if (merged == 0) next.remove(itemSpecifier); else next.put(itemSpecifier, merged);
         }
         next.values().removeIf(value -> value == 0);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations);
     }
 
     /** 前面估算会多出的东西各是多少件；没有时为空。 */
@@ -106,6 +118,25 @@ public final class EstimationState {
         return elapsedTicks;
     }
 
+    /** 推演里留在世界的设施各在哪；用完收回的临时工作台不在里面。 */
+    public List<Station> stations() {
+        return stations;
+    }
+
+    /** 推演里这种方块类型的设施在哪；没有时为空。 */
+    public Optional<Station> station(String blockType) {
+        return stations.stream().filter(station -> station.blockType().equals(blockType)).findFirst();
+    }
+
+    /** 记下一台留在世界的设施；同一种方块只留它，位置换成这一台。 */
+    public EstimationState withStation(Station station) {
+        Objects.requireNonNull(station, "station");
+        List<Station> next = new ArrayList<>(stations);
+        next.removeIf(existing -> existing.blockType().equals(station.blockType()));
+        next.add(station);
+        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, next);
+    }
+
     /**
      * 接着这一步的估算终点往下推：位置与范围换成终点，耗时累加上这一步的估算刻数。
      * 这一步没推演出终点（例如弄不到、没估完）时保持原来的位置和范围，只累加说得准的耗时。
@@ -117,7 +148,7 @@ public final class EstimationState {
                 : (nextPosition == null ? 0 : positionSpreadBlocks);
         long nextElapsed = Math.addExact(elapsedTicks, ending.ticks());
         if (nextPosition == position && nextSpread == positionSpreadBlocks && nextElapsed == elapsedTicks) return this;
-        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed);
+        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed, stations);
     }
 
     @Override public boolean equals(Object other) {
@@ -126,10 +157,11 @@ public final class EstimationState {
         return elapsedTicks == state.elapsedTicks
                 && Double.compare(positionSpreadBlocks, state.positionSpreadBlocks) == 0
                 && itemChanges.equals(state.itemChanges)
-                && Objects.equals(position, state.position);
+                && Objects.equals(position, state.position)
+                && stations.equals(state.stations);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks);
+        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations);
     }
 }

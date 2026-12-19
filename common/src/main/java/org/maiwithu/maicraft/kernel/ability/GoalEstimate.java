@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.kernel.ability;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,10 +26,11 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * @param stillLooking   估不了是因为附近还没扫完：等一会儿再估可能就有了。不对外写出
  * @param ending         按估算做完以后会在哪、花多少刻。只给多步估算往后推演用，不对外写出
  * @param stockChanges   按估算做成这一步会多出（正数）或用掉（负数）哪些物品，只给后面步骤推演用，不对外写出
+ * @param stations       按估算做成这一步会留在世界的设施（放下就不收回的熔炉等），只给后面步骤推演用
  */
 public record GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
         List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
-        Map<String, Long> stockChanges) {
+        Map<String, Long> stockChanges, List<EstimationState.Station> stations) {
 
     /**
      * 这一步估算的终点：做完以后站在哪、这个位置有多大范围、这一趟估几刻。
@@ -71,20 +73,30 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity), Ending.NONE, Map.of());
+                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity), Ending.NONE, Map.of(),
+                List.of());
     }
 
     /** 没有终点推演的估算：内容与旧写法一致，后面步骤仍从真实现场起算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
         this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, Ending.NONE,
-                Map.of());
+                Map.of(), List.of());
     }
 
     /** 带终点推演、但没写物品净变化的估算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending) {
-        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending, Map.of());
+        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending, Map.of(),
+                List.of());
+    }
+
+    /** 带终点与物品净变化、但没写留在世界设施的估算。 */
+    public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
+            List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
+            Map<String, Long> stockChanges) {
+        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending,
+                stockChanges, List.of());
     }
 
     /**
@@ -144,6 +156,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         items = items == null ? List.of() : List.copyOf(items);
         ending = ending == null ? Ending.NONE : ending;
         stockChanges = stockChanges == null ? Map.of() : Map.copyOf(stockChanges);
+        stations = stations == null ? List.of() : List.copyOf(stations);
         // 秒数只在算得出来的两档给；不用离开时不说走多远。要出门找、弄不到、估不了不编数字。
         if (!effort.timed()) roughSeconds = null;
         if (effort == Effort.READY || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) farthestBlocks = null;
@@ -152,7 +165,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
     /** 同一份估算，补上推演终点和耗时，只给多步估算往后推。 */
     public GoalEstimate withEnding(Ending ending) {
         return new GoalEstimate(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                uncertainQuantity, ending, stockChanges);
+                uncertainQuantity, ending, stockChanges, stations);
     }
 
     /** 估不了：说清为什么（这项能力还不估、原料链转回了自己）。 */
@@ -182,6 +195,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         boolean looking = false;
         long ticks = 0;
         Map<String, Long> changes = new LinkedHashMap<>();
+        List<EstimationState.Station> placed = new ArrayList<>();
         for (GoalEstimate part : parts) {
             effort = effort.heavier(part.effort());
             if (part.farthestBlocks() != null) farthest = Math.max(farthest, part.farthestBlocks());
@@ -189,6 +203,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
             looking |= part.stillLooking();
             ticks += part.ending().ticks();
             part.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
+            placed.addAll(part.stations());
         }
         Ending ending = Ending.NONE;
         if (!parts.isEmpty()) {
@@ -197,6 +212,6 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         }
         return new GoalEstimate(effort, what, "一次要 " + parts.size() + " 样，逐样看 items",
                 farthest > 0 ? farthest : null, seconds, parts, looking,
-                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending, changes);
+                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending, changes, placed);
     }
 }

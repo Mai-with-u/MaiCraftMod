@@ -207,12 +207,14 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
             for (Map.Entry<String, Long> change : estimate.stockChanges().entrySet()) {
                 if (change.getValue() != 0) after = after.change(change.getKey(), change.getValue(), this::sameKind);
             }
-            return after;
+        } else {
+            // 没给净变化的估算（例如替身或简单来源）仍按这次要多拿的件数记。
+            for (ItemRequest request : reading.requests()) {
+                after = after.plus(request.wanted().specifier(), request.count());
+            }
         }
-        // 没给净变化的估算（例如替身或简单来源）仍按这次要多拿的件数记。
-        for (ItemRequest request : reading.requests()) {
-            after = after.plus(request.wanted().specifier(), request.count());
-        }
+        // 放下就不再收回的设施留给后面步骤复用，临时工作台这类不在这里留位置。
+        for (EstimationState.Station station : estimate.stations()) after = after.withStation(station);
         return after;
     }
 

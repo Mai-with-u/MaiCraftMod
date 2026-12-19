@@ -151,16 +151,16 @@ final class AcquisitionEstimates {
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
             boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending,
-            Map<String, Long> stockChanges) {
+            Map<String, Long> stockChanges, List<EstimationState.Station> stations) {
 
         static Part blocked(String what, String why) {
             return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE,
-                    Map.of());
+                    Map.of(), List.of());
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
             return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE,
-                    Map.of());
+                    Map.of(), List.of());
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -175,7 +175,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity, ending, stockChanges);
+                    stillLooking, uncertainQuantity, ending, stockChanges, stations);
         }
     }
 
@@ -291,7 +291,7 @@ final class AcquisitionEstimates {
         // 问遍来源 → 按总代价挑出要走的那几处 → 每处往下估原料；挑中的走不通就划掉它再挑，都走不通才说弄不到。
         private Part consult(ItemRequest request, ItemAcquisition.Scope scope, String what) {
             SourceContext context = SourceContext.scoped(origin, permissions,
-                    scope.radiusBlocks(), scope.maxDistanceBlocks());
+                    scope.radiusBlocks(), scope.maxDistanceBlocks()).withProjection(before);
             List<QuoteRound.Answered> answers = new ArrayList<>();
             for (ItemSource source : sources) {
                 if (!scope.allows(source.via().name())) continue;
@@ -406,8 +406,12 @@ final class AcquisitionEstimates {
             for (Part part : parts) {
                 part.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
             }
+            List<EstimationState.Station> stations = new ArrayList<>(planned.source().estimatedStations(
+                    portion, offer, context));
+            for (Part part : parts) stations.addAll(part.stations());
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
-                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds), changes);
+                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds), changes,
+                    stations);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -420,6 +424,7 @@ final class AcquisitionEstimates {
             boolean stillLooking = false;
             List<String> hows = new ArrayList<>();
             Map<String, Long> changes = new LinkedHashMap<>();
+            List<EstimationState.Station> stations = new ArrayList<>();
             for (Part leg : legs) {
                 effort = effort.heavier(leg.effort());
                 seconds += leg.seconds();
@@ -427,6 +432,7 @@ final class AcquisitionEstimates {
                 stillLooking |= leg.stillLooking();
                 hows.add(leg.how());
                 leg.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
+                stations.addAll(leg.stations());
             }
             String how = String.join("；另外 ", hows);
             if (coverage.unknown() > 0) {
@@ -437,7 +443,7 @@ final class AcquisitionEstimates {
             }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
                     coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
-                    joinEnding(effort, legs), changes);
+                    joinEnding(effort, legs), changes, stations);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，

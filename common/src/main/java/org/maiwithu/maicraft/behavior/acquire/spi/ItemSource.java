@@ -75,4 +75,13 @@ public interface ItemSource {
             SourceContext context) {
         return Optional.empty();
     }
+
+    /**
+     * 估算时问：照这份报价做成这一步会把哪台设施留在世界不收回（放下就留着的熔炉、酿造台）。
+     * 用完收回的工作台、石切台这类不交给它，后面步骤仍按现场重新摆；默认没有。
+     */
+    default List<EstimationState.Station> estimatedStations(ItemRequest request, SourceQuote.Offer offer,
+            SourceContext context) {
+        return List.of();
+    }
 }

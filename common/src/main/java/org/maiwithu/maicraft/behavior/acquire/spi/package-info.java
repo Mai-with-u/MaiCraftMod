@@ -22,6 +22,8 @@
  *     现成拿的来源没有原料要备，默认为空。</li>
  * <li>{@code estimatedStockChanges(request, offer, context)}：可选。现做类来源交出这一步按批量产出与
  *     整份原料的净变化，供多步估算往后推演；没有特殊结算的来源返回空，由引擎按要多拿的件数记。</li>
+ * <li>{@code estimatedStations(request, offer, context)}：可选。放下就不再收回的设施（熔炉这类）交出
+ *     留在世界的位置，供后面步骤估算直接复用；用完收回的临时工作台不给。</li>
  * </ul>
  *
  * <p>{@code SourceQuote} 的五种变体按现场如实选：

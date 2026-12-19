@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
 import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.param.ParseResult;
@@ -412,5 +413,21 @@ class ObtainAbilityTest {
         assertEquals(4, after.extra(bed), "合一次多出的四件都算进推演");
         assertEquals(0, after.extra("minecraft:oak_log"), "合成用掉的那根原木被扣掉");
         assertEquals(1, after.extra("minecraft:torch"), "其它物品不受影响");
+    }
+
+    @Test
+    void 放下就留着的设施记进推演_交给后面步骤复用() {
+        var module = ability();
+        var params = new JsonObject();
+        String bed = "minecraft:white_bed";
+        params.addProperty("item", bed);
+        var goal = obtainGoal(module, params);
+        var station = new EstimationState.Station("minecraft:furnace", WorldPosition.here(3, 64, 1));
+        var estimate = new GoalEstimate(GoalEstimate.Effort.NEARBY, bed, "自己做", 10.0, 15,
+                List.of(), false, false, GoalEstimate.Ending.NONE, Map.of(), List.of(station));
+
+        EstimationState after = module.project(goal, estimate, EstimationState.empty());
+
+        assertEquals(station, after.station("minecraft:furnace").orElseThrow());
     }
 }

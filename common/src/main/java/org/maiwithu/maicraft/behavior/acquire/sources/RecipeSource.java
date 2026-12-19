@@ -224,17 +224,17 @@ public final class RecipeSource implements ItemSource {
                     "在背包的合成格里做，不用工作台", recipe.id())
                     .at(context.characterAt());
         }
-        Optional<MemoryRecord> station = handyStation(recipe.kind(), context);
+        Optional<WorldPosition> station = stationAt(recipe.kind(), context);
         if (station.isEmpty()) {
             return placementQuote(recipe, request.count(), context, shortfall);
         }
         int times = recipe.timesFor(request.count());
         return new SourceQuote.Offer(describe(), request.count(),
-                new AcquisitionCost(RememberedStations.distance(station.get().position(), context.characterAt()),
+                new AcquisitionCost(RememberedStations.distance(station.get(), context.characterAt()),
                         6 + recipe.ingredients().size(), shortfall)
                         .withWait(cookWait(recipe, times)),
                 RecipeEstimateChanges.riskNote(recipe, times), recipe.id())
-                .at(station.get().position());
+                .at(station.get());
     }
 
     // 一条能走的做法都没有时的说明：配方本来有（也不反噬要的东西）、但缺的原料都被确认拿不到的，
@@ -277,6 +277,10 @@ public final class RecipeSource implements ItemSource {
                 offhand, tags, this::pick).stillMissing(times, before));
         if (recipe.get().kind().cooks()) fuel.need(recipe.get(), times)
                 .flatMap(needed -> ProjectedStock.reduce(needed, before, tags)).ifPresent(missing::add);
+        if (!inInventory(recipe.get()) && stationAt(recipe.get().kind(), context).isEmpty()) {
+            RecipeEstimateChanges.stationToBring(recipe.get().kind(), CarriedItems.matching(backpack, offhand,
+                    WantedItem.ofItem(recipe.get().kind().blockType()), tags), before, tags).ifPresent(missing::add);
+        }
         // 锻造台上要升级的那件穿在身上：动手时脱下来用，不算还要去弄的。
         List<GearSlotName> wornSlots = wornToTakeOff(recipe.get(), times);
         return wornSlots.isEmpty() ? missing : worn.notWorn(missing, wornSlots);
@@ -285,7 +289,17 @@ public final class RecipeSource implements ItemSource {
     // 估算时问这一步做完推演账的净变化：按挑中的配方批量结算成品与整份原料，回留炉只多成品。
     @Override public Optional<Map<String, Long>> estimatedStockChanges(ItemRequest request, SourceQuote.Offer offer,
             SourceContext context) {
-        return RecipeEstimateChanges.changes(ranked(request, context).candidates(), offer.hint(), request.count(), found -> leftFor(found, context).isPresent());
+        return RecipeEstimateChanges.changes(ranked(request, context).candidates(), offer.hint(), request.count(),
+                found -> leftFor(found, context).isPresent(),
+                found -> leftFor(found, context).isEmpty() && stationAt(found.kind(), context).isEmpty());
+    }
+
+    // 估算时问这一步会把哪台设施留在世界：就地放下的熔炉这类，位置记在推演里供后面步骤复用。
+    @Override public List<EstimationState.Station> estimatedStations(ItemRequest request, SourceQuote.Offer offer,
+            SourceContext context) {
+        return RecipeEstimateChanges.placedStations(ranked(request, context).candidates(), offer.hint(),
+                context.characterAt(), found -> leftFor(found, context).isPresent(),
+                found -> stationAt(found.kind(), context).isPresent());
     }
 
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
@@ -538,8 +552,8 @@ public final class RecipeSource implements ItemSource {
                     times, context.permissions(), context.records(), context.leavesLongCooking())
                     .orElseGet(() -> StationFallbacks.nothingToDo(recipe));
         }
-        Optional<MemoryRecord> station = handyStation(recipe.kind(), context);
-        return assemble(recipe, station.map(MemoryRecord::position).orElse(null), times, context);
+        Optional<WorldPosition> station = stationAt(recipe.kind(), context);
+        return assemble(recipe, station.orElse(null), times, context);
     }
 
     // 外层正要的东西当这一步的原料：为了做安山合金去弄合金块，又拿身上刚做好的合金压成块——白白压掉。
@@ -770,16 +784,10 @@ public final class RecipeSource implements ItemSource {
                 .min(Comparator.comparingDouble(cooking -> RememberedStations.distance(cooking.furnace(), at)));
     }
 
-    // 这次用哪台记得的设施：工作台离得远、又能就地摆一张时不用它，报价与动手看的是同一个结论。
-    private Optional<MemoryRecord> handyStation(WorkstationRecipe.Kind kind, SourceContext context) {
-        Optional<MemoryRecord> station = findStation(kind, context);
-        boolean mayPlace = placer != null && context.permissions().changeBlocks() != Permissions.BlockChanges.NONE;
-        if (station.isPresent() && kind == WorkstationRecipe.Kind.CRAFTING && mayPlace
-                && RememberedStations.distance(station.get().position(), context.characterAt())
-                        > HANDY_CRAFTING_TABLE_BLOCKS) {
-            return Optional.empty();
-        }
-        return station;
+    private Optional<WorldPosition> stationAt(WorkstationRecipe.Kind kind, SourceContext context) {
+        Optional<EstimationState.Station> projected = context.projection().station(kind.blockType());
+        return projected.map(EstimationState.Station::at).or(() -> RecipeEstimateChanges
+                .handyStation(kind, context, stations, placer).map(MemoryRecord::position));
     }
 
     private Optional<MemoryRecord> findStation(WorkstationRecipe.Kind kind, SourceContext context) {

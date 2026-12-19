@@ -33,4 +33,14 @@ class EstimationStateTest {
         assertEquals(12, state.positionSpreadBlocks());
         assertEquals(60, state.elapsedTicks());
     }
+
+    @Test
+    void 留在世界的同种设施只记最新一台_位置跟着换() {
+        EstimationState state = EstimationState.empty()
+                .withStation(new EstimationState.Station("minecraft:furnace", WorldPosition.here(1, 64, 1)))
+                .withStation(new EstimationState.Station("minecraft:furnace", WorldPosition.here(5, 64, 5)));
+
+        assertEquals(1, state.stations().size());
+        assertEquals(WorldPosition.here(5, 64, 5), state.station("minecraft:furnace").orElseThrow().at());
+    }
 }
