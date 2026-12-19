@@ -17,7 +17,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.bootstrap.InstanceConfig;
-import org.maiwithu.maicraft.bootstrap.ServerStartup;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
@@ -129,10 +128,10 @@ public final class ServerBotRuntime implements AutoCloseable {
         ServerBotConfig config = readConfigSafely(configDirectory);
         Path worldRoot = server.getWorldPath(LevelResource.ROOT);
         String worldKey = resolveWorldKey(worldRoot, worldId);
-        // 优先复用 ServerLinkServices 挂接的同一份权威 DocumentStore，未挂接时自建常驻长连接并在停服时归属释放。
-        DocumentStore sharedDocuments = ServerStartup.authorityStateStore(server);
-        DocumentStore ownedDocuments = sharedDocuments == null ? openDocumentsSafely(worldRoot) : null;
-        DocumentStore documents = sharedDocuments != null ? sharedDocuments : ownedDocuments;
+        // 状态库与 designs 库的打开与归属只在这里决定一次：复用权威库不释放，自建的登记停服释放，打开失败降级为 null。
+        ServerBotStoreOwnership stores = ServerBotStoreOwnership.open(server);
+        DocumentStore documents = stores.stateStore();
+        DocumentStore ownedDocuments = stores.ownsStateStore() ? documents : null;
         StoredEventJournal journal = openJournalSafely(documents, worldKey, clock);
         ServerBotHost host = ServerBotHost.forServer(server, roster, config, configDirectory, worldKey, journal, clock);
         ServerBotWorldScope scope;
@@ -141,7 +140,7 @@ public final class ServerBotRuntime implements AutoCloseable {
             Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> resolvedBotCompat =
                     botCompatFactory == null ? ignored -> List.of() : botCompatFactory;
             scope = createWorldScopeSafely(
-                    server, roster, host, loader, configDirectory, documents, journal, clock, operations,
+                    server, roster, host, loader, configDirectory, stores, journal, clock, operations,
                     resolvedBotCompat);
             ServerBotToolRelay relay = new ServerBotToolRelay(host::recordActivity);
             if (scope != null) {
@@ -380,16 +379,6 @@ public final class ServerBotRuntime implements AutoCloseable {
         }
     }
 
-    private static @Nullable DocumentStore openDocumentsSafely(Path worldRoot) {
-        Path storePath = worldRoot.resolve("data").resolve("maicraft").resolve(DocumentStore.FILE_NAME);
-        try {
-            return DocumentStore.persistent(storePath);
-        } catch (RuntimeException failure) {
-            LOG.error("打开服务端角色世界存储失败（{}），本次将跳过状态落盘", storePath, failure);
-            return null;
-        }
-    }
-
     static @Nullable StoredEventJournal openJournalSafely(
             @Nullable DocumentStore documents, String worldKey, Clock clock) {
         return openJournalSafely(documents, worldKey, SELF_EVENT_TOPIC, clock);
@@ -428,13 +417,13 @@ public final class ServerBotRuntime implements AutoCloseable {
 
     private static @Nullable ServerBotWorldScope createWorldScopeSafely(
             MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-            LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
+            LoaderEnvironment loader, Path configDirectory, ServerBotStoreOwnership stores,
             @Nullable StoredEventJournal journal, Clock clock,
             @Nullable ServerOperationRegistry operations,
             Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
         try {
             return new ServerBotWorldScope(server, roster, host, loader, configDirectory,
-                    documents, journal, clock, operations, botCompatFactory);
+                    stores, journal, clock, operations, botCompatFactory);
         } catch (RuntimeException failure) {
             LOG.error("初始化纯服务端世界作用域失败，将退回仅开放 /control/* 端点", failure);
             return null;

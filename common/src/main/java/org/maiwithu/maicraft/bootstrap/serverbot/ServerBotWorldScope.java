@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
-import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.machine.MachineAbilities;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
@@ -85,7 +84,6 @@ import org.maiwithu.maicraft.bootstrap.NotesGoalGains;
 import org.maiwithu.maicraft.bootstrap.OwnHomeSnapshot;
 import org.maiwithu.maicraft.bootstrap.PlayerViews;
 import org.maiwithu.maicraft.bootstrap.ReadySequenceSteps;
-import org.maiwithu.maicraft.bootstrap.ServerStartup;
 import org.maiwithu.maicraft.bootstrap.SettlesReservations;
 import org.maiwithu.maicraft.bootstrap.StructureProtectionSnapshot;
 import org.maiwithu.maicraft.bootstrap.SurvivalWiring;
@@ -162,10 +160,12 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final ServerBotRoster roster;
     private final ServerBotHost host;
     private final SaveIdentity saveIdentity;
+    /** 世界状态库长连接：复用权威库或自建，启动时已在这里决定；状态库打不开时本次不会创建本作用域。 */
     private final DocumentStore store;
     private final boolean ownsStore;
     private final Path designsFile;
-    private final DocumentStore designStore;
+    /** 设计图纸库长连接：复用权威库或自建；自建打开失败降级为 null，建造接线按文件按需打开并在使用点如实报错。 */
+    private final @Nullable DocumentStore designStore;
     private final boolean ownsDesignStore;
     private final CompatRegistry compat;
     private final DirectServerReads serverReads;
@@ -235,7 +235,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private boolean closed;
 
     ServerBotWorldScope(MinecraftServer server, ServerBotRoster roster, ServerBotHost host,
-                        LoaderEnvironment loader, Path configDirectory, @Nullable DocumentStore documents,
+                        LoaderEnvironment loader, Path configDirectory, ServerBotStoreOwnership stores,
                         @Nullable StoredEventJournal selfJournal, Clock clock,
                         @Nullable ServerOperationRegistry operations,
                         Function<Supplier<ServerPlayer>, List<SupportedMod<CompatModule>>> botCompatFactory) {
@@ -248,13 +248,13 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.compat = loadBotCompat(botCompatFactory, this::onlineBot, loader);
         this.serverReads = ServerBotAbilities.directServerReads(this::onlineBot, operations, server::getTickCount);
         Path stateDir = server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("maicraft");
-        DocumentStore sharedState = documents != null ? documents : ServerStartup.authorityStateStore(server);
-        this.ownsStore = sharedState == null;
-        this.store = sharedState != null ? sharedState : DocumentStore.persistent(stateDir.resolve(DocumentStore.FILE_NAME));
-        this.designsFile = resolveAuthorityDesignsFile(server, stateDir);
-        DocumentStore sharedDesigns = ServerStartup.authorityDesignStore(server);
-        this.ownsDesignStore = sharedDesigns == null;
-        this.designStore = sharedDesigns != null ? sharedDesigns : DocumentStore.persistent(designsFile);
+        // 两份库的打开与归属在启动时已决定一次：这里只接收结果，不再问权威、也不对同一 SQLite 文件自开连接。
+        // 状态库缺失时本次不会创建本作用域（构造在这里快速失败，由 Runtime 的作用域容错降级为仅 /control 端点）。
+        this.store = Objects.requireNonNull(stores.stateStore(), "stateStore");
+        this.ownsStore = stores.ownsStateStore();
+        this.designsFile = stores.designsFile();
+        this.designStore = stores.designStore();
+        this.ownsDesignStore = stores.ownsDesignStore();
         String worldKey = host.worldKey();
         this.saveIdentity = new SaveIdentity(worldKey, SaveIdentity.Source.WORLD_ID_FILE,
                 ServerBotRuntime.readLevelName(server), worldKey, stateDir, server.usesAuthentication());
@@ -368,11 +368,6 @@ final class ServerBotWorldScope implements AutoCloseable {
         RegionsSnapshot snapshot = new RegionsSnapshot(memory);
         snapshot.refresh();
         return snapshot;
-    }
-
-    private static Path resolveAuthorityDesignsFile(MinecraftServer server, Path stateDir) {
-        Path shared = ServerStartup.authorityDesignsFile(server);
-        return shared != null ? shared : stateDir.resolve(DesignStore.FILE_NAME);
     }
 
     private ModFeatures.WorldAbilities registerAbilities(
