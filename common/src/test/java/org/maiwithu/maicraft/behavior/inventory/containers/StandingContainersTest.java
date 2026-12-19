@@ -122,4 +122,14 @@ class StandingContainersTest {
         assertTrue(memory.recordAt(MemoryKind.CONTAINER, GOOD_CHEST).isEmpty(),
                 "记成箱子、现场是木桶：这条记忆已错，划掉");
     }
+
+    @Test
+    void 预览旧位置能排除空地但不能删除记忆() {
+        var memory = memoryWith(PHANTOM, List.of("minecraft:wheat"));
+        var containers = standing(memory, Map.of(PHANTOM, "minecraft:stone"));
+        assertTrue(containers.near(PHANTOM, 2, false).isEmpty());
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, PHANTOM).isPresent());
+        assertTrue(containers.near(PHANTOM, 2).isEmpty());
+        assertTrue(memory.recordAt(MemoryKind.CONTAINER, PHANTOM).isEmpty());
+    }
 }

@@ -85,34 +85,39 @@ public final class StandingContainers {
      * 到得了的格子现场对不上的，划掉后不给。
      */
     public List<MemoryRecord> near(WorldPosition center, double radiusBlocks) {
+        return near(center, radiusBlocks, true);
+    }
+
+    // 询价只筛掉与可见现场不符的旧记录。真正观察或前往取货时才划掉记录。
+    List<MemoryRecord> near(WorldPosition center, double radiusBlocks, boolean updateMemory) {
         return memory.recordsNear(center, radiusBlocks).stream()
                 .filter(record -> record.kind() == MemoryKind.CONTAINER)
-                .filter(record -> stillThere(record))
+                .filter(record -> stillThere(record, updateMemory))
                 .toList();
     }
 
     /** 指定那一格的记得容器：现场对不上的划掉并给空；没加载的按记忆给，到场再核对。 */
     public Optional<MemoryRecord> at(WorldPosition position) {
-        return memory.recordAt(MemoryKind.CONTAINER, position).filter(this::stillThere);
+        return memory.recordAt(MemoryKind.CONTAINER, position).filter(record -> stillThere(record, true));
     }
 
     /** 扫一遍世界记忆里的全部容器记录：区块已加载且现场确认已不再是该容器的，当场从记忆里淘汰；未加载区块原样保留。 */
     public void pruneLoaded() {
         for (MemoryRecord record : List.copyOf(memory.allRecords())) {
             if (record.kind() == MemoryKind.CONTAINER) {
-                stillThere(record);
+                stillThere(record, true);
             }
         }
     }
 
     // 现场核对：只有亲眼看清那一格时才按此刻的方块判——不是容器、或不是记下的那种，这条记忆已错，划掉；
     // 记忆里没记方块类型的按"这里是容器就算数"认（开箱时以现场为准）。被挡住或没加载给不了现场，记忆先算数。
-    private boolean stillThere(MemoryRecord record) {
+    private boolean stillThere(MemoryRecord record, boolean updateMemory) {
         String here = cells.blockIdAt(record.position()).orElse(null);
         if (here == null) return true;
         if (!isContainer.test(here) || (record.blockType() != null && !record.blockType().equals(here))) {
             // 到现场发现东西没了、搬走了，留着旧记录只会再骗一次：当场从记忆里划掉。
-            memory.forget(MemoryKind.CONTAINER, record.position());
+            if (updateMemory) memory.forget(MemoryKind.CONTAINER, record.position());
             return false;
         }
         return true;

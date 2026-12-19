@@ -98,6 +98,7 @@ public final class ContainerSource implements ItemSource {
     /** 一拨候选箱子里挑出来的头名：记得有货的、没开过可能有的、跟前顺手重看的。 */
     private static final class TierPick {
         ContainerChooser.Candidate known;
+        int quantity;
         ContainerChooser.Candidate maybe;
         boolean maybeUnsureKind;
         ContainerChooser.Candidate stale;
@@ -107,13 +108,14 @@ public final class ContainerSource implements ItemSource {
         // 候选由找容器的读取接口给出：现场扫到的（刚摆下、记忆里还没有的箱子也在内）与记过的并成一份，近的在前。
         // 自动取材先翻自己放的、自然战利品容器与无放置记录的，别人放的排最后，只有前面几类都没有要的东西时才去翻。
         List<ContainerChooser.Candidate> candidates =
-                spots.around(cellOf(context.characterAt()), searchRadius(context));
+                spots.preview(cellOf(context.characterAt()), searchRadius(context));
         TierPick preferred = new TierPick();
         TierPick others = new TierPick();
         // 挡住的箱子按是哪一路合并计数：几只同一个原因只说一次带只数。
         Map<StorageUse, Integer> skipped = new LinkedHashMap<>();
         boolean skippedUnreachable = false;
         int considered = 0;
+        boolean beyondLimit = false;
         UnreachablePlaces unreachable = context.unreachable();
         for (ContainerChooser.Candidate candidate : candidates) {
             // 会话内已经证实认不出界面布局的容器：即使换了新一趟取货或进入递归备料，也不再重复走过去无效点击。
@@ -138,27 +140,14 @@ public final class ContainerSource implements ItemSource {
                 skipped.merge(use, 1, Integer::sum);
                 continue;
             }
+            // 一轮只交出一只箱子的报价。远箱即使货多，也不能挤掉任务允许去的近箱。
+            if (context.maxDistanceBlocks() != null && candidate.walkCost() > context.maxDistanceBlocks()) {
+                beyondLimit = true;
+                continue;
+            }
             considered++;
             TierPick tier = placedByOtherPlayer(candidate) ? others : preferred;
-            if (candidate.knownContents() != null && holdsWanted(candidate, request)
-                    && betterKnown(candidate, tier.known, request, context)) {
-                tier.known = candidate;
-            }
-            // 点名了药水种类、记得这只箱子里有这种药水瓶却没记下是哪种（认种类以前记的）：
-            // 和没开过的一样，走过去打开看了再拿，不当成没有。
-            boolean unsureKind = candidate.knownContents() != null && !holdsWanted(candidate, request)
-                    && kindNotRecorded(candidate, request);
-            if ((candidate.knownContents() == null || unsureKind)
-                    && betterMaybe(candidate, tier.maybe, context)) {
-                tier.maybe = candidate;
-                tier.maybeUnsureKind = unsureKind;
-            }
-            // 开过、记得里面没有，但就在跟前：记忆可能过时（主播刚往里放了东西），真人会顺手再开一眼。
-            if (candidate.knownContents() != null && !holdsWanted(candidate, request) && !unsureKind
-                    && candidate.walkCost() <= RECHECK_NEAR_BLOCKS
-                    && betterStale(candidate, tier.stale, context)) {
-                tier.stale = candidate;
-            }
+            consider(candidate, tier, request, context);
         }
         SourceQuote.Offer firstChoice = knownOrMaybeOffer(preferred, request, context);
         if (firstChoice != null) return firstChoice;
@@ -174,18 +163,17 @@ public final class ContainerSource implements ItemSource {
         if (!spots.scanComplete()) {
             return new SourceQuote.NotYet(describe(), "附近的容器还没扫完，扫完再答有没有");
         }
+        if (beyondLimit && considered == 0 && skipped.isEmpty()) {
+            return new SourceQuote.Unavailable(describe(), "附近的容器都在愿意走的距离之外");
+        }
         return nothingHere(request, skipped, skippedUnreachable && considered == 0);
     }
 
     // 这一拨候选里有记得装着的或没开过的，就按先确定、后未开过的顺序给出报价；都没有回 null，轮到下一拨。
     private SourceQuote.Offer knownOrMaybeOffer(TierPick tier, ItemRequest request, SourceContext context) {
         if (tier.known != null) {
-            int count = countWanted(tier.known, request);
-            if (count > 0) {
-                return new SourceQuote.Offer(describe(), SeenStockQuotes.withinRequest(count, request),
-                        offerCost(tier.known, context),
-                        depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known));
-            }
+            return new SourceQuote.Offer(describe(), tier.quantity, offerCost(tier.known, context),
+                    depthNote(tier.known, context, "开箱时以现场为准"), positionHint(tier.known));
         }
         if (tier.maybe != null) {
             return new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
@@ -197,35 +185,35 @@ public final class ContainerSource implements ItemSource {
         return null;
     }
 
-    // 记得有货的箱子里挑最合适的：优先一处就够这次要的件数，其次记得的件数多，最后才比路线与风险；
-    // 同档第二只不再因为排在后面就被丢掉。
-    private boolean betterKnown(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
-            ItemRequest request, SourceContext context) {
-        if (current == null) return true;
-        int have = countWanted(candidate, request);
-        int now = countWanted(current, request);
-        boolean covers = have >= request.count();
-        boolean nowCovers = now >= request.count();
-        if (covers != nowCovers) return covers;
-        if (have != now) return have > now;
-        return offerCost(candidate, context).total() < offerCost(current, context).total();
+    // 每只箱子只清点一次。两只都够时，多出的库存没有收益，比较走过去的代价即可。
+    private void consider(ContainerChooser.Candidate box, TierPick tier, ItemRequest request, SourceContext context) {
+        boolean opened = box.knownContents() != null;
+        int quantity = opened ? Math.min(request.count(), countWanted(box, request)) : 0;
+        if (quantity > 0) {
+            if (quantity > tier.quantity || (quantity == tier.quantity && cheaper(box, tier.known, context))) {
+                tier.quantity = quantity;
+                tier.known = box;
+            }
+            return;
+        }
+        // 只记了药水瓶却没记种类时，仍要打开核对。已知没货的箱子只在跟前才值得再看。
+        boolean unsure = opened && kindNotRecorded(box, request);
+        if (!opened || unsure) {
+            if (cheaper(box, tier.maybe, context)) {
+                tier.maybe = box;
+                tier.maybeUnsureKind = unsure;
+            }
+        } else if (box.walkCost() <= RECHECK_NEAR_BLOCKS && cheaper(box, tier.stale, context)) {
+            tier.stale = box;
+        }
     }
 
-    // 没开过的箱子挑路线与风险总额最低的；一样时取直线更近的，结果稳定。
-    private boolean betterMaybe(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
+    // 同档报价总价相同时，去直线更近的那只箱子。
+    private static boolean cheaper(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
             SourceContext context) {
         if (current == null) return true;
-        double mine = offerCost(candidate, context).total();
-        double now = offerCost(current, context).total();
-        if (mine != now) return mine < now;
-        return candidate.walkCost() < current.walkCost();
-    }
-
-    // 跟前重看的箱子挑总额最低的。
-    private boolean betterStale(ContainerChooser.Candidate candidate, ContainerChooser.Candidate current,
-            SourceContext context) {
-        if (current == null) return true;
-        return offerCost(candidate, context).total() < offerCost(current, context).total();
+        int order = offerCost(candidate, context).compareTo(offerCost(current, context));
+        return order < 0 || (order == 0 && candidate.walkCost() < current.walkCost());
     }
 
     // 自然战利品容器与自家、无记录容器都不算别人放的；只有归属明确写着其他玩家放的非战利品容器才排最后。

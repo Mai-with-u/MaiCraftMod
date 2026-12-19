@@ -454,4 +454,20 @@ class ContainerSourceTest {
                 source.quote(request(1), CONTEXT));
         assertTrue(notYet.reason().contains("还没扫完"));
     }
+
+    @Test
+    void 有余货不多拿且超出距离的箱子不会挤掉近箱() {
+        WorldMemory memory = memory();
+        String iron = "minecraft:iron_ingot";
+        memory.rememberContainerOpened(WorldPosition.here(3, 64, 0), "minecraft:chest", List.of(iron), NOW);
+        memory.rememberContainerOpened(WorldPosition.here(12, 64, 0), "minecraft:chest", List.of(iron, iron), NOW);
+        var source = source(memory);
+        var limit = SourceContext.scoped(CONTEXT.characterAt(), CONTEXT.permissions(), null, 8.0);
+        // 要一件就取最近的。要两件但只走八格时，也要如实报近处能拿的一件。
+        for (var quote : List.of(source.quote(request(1), CONTEXT), source.quote(request(2), limit))) {
+            var offer = assertInstanceOf(SourceQuote.Offer.class, quote);
+            assertEquals(3.0, offer.cost().distanceBlocks());
+            assertEquals(1, offer.obtainableCount());
+        }
+    }
 }

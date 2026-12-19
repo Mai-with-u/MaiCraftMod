@@ -4,7 +4,9 @@ package org.maiwithu.maicraft.behavior.acquire.engine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
@@ -93,5 +95,50 @@ class AcquisitionSelectorTest {
     @Test
     void 一条报价都没有_计划为空() {
         assertTrue(AcquisitionSelector.choose(List.of(), 3).isEmpty());
+    }
+
+    @Test
+    void 凑四件不能拿同一份库存两次() {
+        // 最后两件比前两处合起来便宜，但不能倒过来改写凑四件时用掉的那两处。
+        var offers = List.of(offer("甲", 1, 2, 0), offer("乙", 1, 3, 0), offer("丙", 2, 4, 0));
+        assertEquals(offers, AcquisitionSelector.choose(offers, 4));
+    }
+
+    @Test
+    void 需求再大也只按实际报价凑数() {
+        var few = List.of(offer("少量", 3, 1, 0), unknown("未开过", 3));
+        assertEquals(few, AcquisitionSelector.choose(few, Integer.MAX_VALUE));
+        var many = List.of(offer("甲", 1_500_000_000, 2, 0), offer("乙", 1_500_000_000, 3, 0));
+        assertEquals(many, AcquisitionSelector.choose(List.of(many.getFirst(), many.getLast(),
+                unknown("未开过", 1)), Integer.MAX_VALUE));
+    }
+
+    @Test
+    void 各处报价最多取一次_最低总代价和枚举每个组合相同() {
+        var random = new Random(117);
+        for (int trial = 0; trial < 500; trial++) {
+            int need = 1 + random.nextInt(30);
+            var offers = new ArrayList<SourceQuote.Offer>();
+            for (int i = 0; i < 7; i++) {
+                offers.add(offer("仓库" + i, 1 + random.nextInt(8), random.nextInt(12), 0));
+            }
+            // 全部加起来仍然缺货时，先尽量多拿。能凑够时，只比较凑够的方案。
+            int target = Math.min(need, offers.stream().mapToInt(SourceQuote.Offer::obtainableCount).sum());
+            double best = Double.POSITIVE_INFINITY;
+            for (int mask = 0; mask < (1 << offers.size()); mask++) {
+                int count = 0;
+                double cost = 0;
+                for (int i = 0; i < offers.size(); i++) {
+                    if ((mask & (1 << i)) == 0) continue;
+                    count += offers.get(i).obtainableCount();
+                    cost += offers.get(i).cost().total();
+                }
+                if (count >= target) best = Math.min(best, cost);
+            }
+            var plan = AcquisitionSelector.choose(offers, need);
+            assertEquals(plan.size(), plan.stream().distinct().count());
+            assertTrue(plan.stream().mapToInt(SourceQuote.Offer::obtainableCount).sum() >= target);
+            assertEquals(best, plan.stream().mapToDouble(offer -> offer.cost().total()).sum());
+        }
     }
 }

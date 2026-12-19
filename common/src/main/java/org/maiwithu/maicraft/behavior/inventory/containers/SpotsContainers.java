@@ -19,6 +19,11 @@ public interface SpotsContainers {
     /** 一片地方 radius 格内的候选容器；一个都没扫完时不冒充扫完了。 */
     List<ContainerChooser.Candidate> around(BlockPos center, int radius);
 
+    /** 问价只读候选。会在现场核对时更新记忆的读取实现要提供只读查询。 */
+    default List<ContainerChooser.Candidate> preview(BlockPos center, int radius) {
+        return around(center, radius);
+    }
+
     /** 上一次 {@link #around} 是否已经把范围扫完；没扫完不等于没有。 */
     boolean scanComplete();
 

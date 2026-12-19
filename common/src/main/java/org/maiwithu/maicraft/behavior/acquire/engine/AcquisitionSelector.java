@@ -2,9 +2,10 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TreeMap;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 
 /**
@@ -33,65 +34,46 @@ public final class AcquisitionSelector {
         known.sort(Comparator.comparing(SourceQuote.Offer::cost));
         unknown.sort(Comparator.comparing(SourceQuote.Offer::cost));
 
-        List<SourceQuote.Offer> plan = cheapestCover(known, stillNeeded);
-        int covered = 0;
-        for (SourceQuote.Offer offer : plan) covered += offer.obtainableCount();
-        // 明确的货不够，又记得有个可能装着的箱子：带上它碰碰运气，开了才知道。
-        if (covered < stillNeeded && !unknown.isEmpty()) {
-            plan.add(unknown.getFirst());
+        if (stillNeeded <= 0) return List.of();
+        long available = known.stream().mapToLong(SourceQuote.Offer::obtainableCount).sum();
+        // 所有已知库存合起来也不够时，各处都得拿，再试最便宜的一处未知库存。
+        if (available <= stillNeeded) {
+            if (available < stillNeeded && !unknown.isEmpty()) known.add(unknown.getFirst());
+            return known;
         }
-        return plan;
+        return cheapestCover(known, stillNeeded);
     }
 
-    /**
-     * 已知数量的报价里凑够 stillNeeded 件的最低总代价组合（凑不够时取能拿到最多件数的最省组合）。
-     * 每处报价各算各的代价；件数封顶在 stillNeeded，状态是"这几处一共能给多少件"。
-     */
-    private static List<SourceQuote.Offer> cheapestCover(List<SourceQuote.Offer> known, int stillNeeded) {
-        if (known.isEmpty() || stillNeeded <= 0) return new ArrayList<>();
-        int need = Math.max(1, stillNeeded);
-        // best[q] = 凑到恰好（封顶后至少）q 件的最低总代价；choice 记下这一格选了哪条报价和从哪一格来。
-        double[] best = new double[need + 1];
-        int[] from = new int[need + 1];
-        int[] picked = new int[need + 1];
-        Arrays.fill(best, Double.POSITIVE_INFINITY);
-        best[0] = 0;
-        for (int index = 0; index < known.size(); index++) {
-            SourceQuote.Offer offer = known.get(index);
-            int gives = Math.min(need, offer.obtainableCount());
-            double cost = offer.cost().total();
-            // 每处报价只用一次：从后往前更新，避免同一处被重复装进组合。
-            for (int have = need; have >= 0; have--) {
-                if (best[have] == Double.POSITIVE_INFINITY) continue;
-                int next = Math.min(need, have + gives);
-                double candidate = best[have] + cost;
-                if (candidate + 1e-9 < best[next]) {
-                    best[next] = candidate;
-                    from[next] = have;
-                    picked[next] = index;
-                }
-            }
-        }
-        // 目标够数就取够数那一格；怎么凑都够不着时，取能凑到最多件数的那一格。
-        int target = need;
-        if (best[target] == Double.POSITIVE_INFINITY) {
-            for (int q = need; q >= 0; q--) {
-                if (best[q] != Double.POSITIVE_INFINITY) {
-                    target = q;
-                    break;
+    /** 已选的报价和当时的前一段。后来出现更便宜的组合也不改写已经用过的那段路。 */
+    private record Plan(double cost, SourceQuote.Offer last, Plan previous) {}
+
+    // 只保留实际能凑到的件数。相同或更低的代价能拿更多件时，少拿的分支不可能更好。
+    private static List<SourceQuote.Offer> cheapestCover(List<SourceQuote.Offer> known, int need) {
+        var plans = new TreeMap<Integer, Plan>();
+        plans.put(0, new Plan(0, null, null));
+        for (SourceQuote.Offer offer : known) {
+            // 每处最多拿一次。单独保存上一轮，避免这次拿到的货再次参与同一份报价。
+            var previous = plans;
+            plans = new TreeMap<>(previous);
+            for (var entry : previous.entrySet()) {
+                int have = entry.getKey();
+                if (have == need) continue;
+                int next = have + Math.min(need - have, offer.obtainableCount());
+                Plan prefix = entry.getValue();
+                double cost = prefix.cost() + offer.cost().total();
+                var enough = plans.ceilingEntry(next);
+                if (enough != null && enough.getValue().cost() <= cost) continue;
+                plans.put(next, new Plan(cost, offer, prefix));
+                var less = plans.lowerEntry(next);
+                while (less != null && less.getValue().cost() >= cost) {
+                    plans.remove(less.getKey());
+                    less = plans.lowerEntry(next);
                 }
             }
         }
         List<SourceQuote.Offer> chosen = new ArrayList<>();
-        int at = target;
-        while (at > 0 && picked[at] >= 0 && best[at] != Double.POSITIVE_INFINITY) {
-            // 回溯时从后往前记录；倒回来按选的顺序，最后再按总代价排执行顺序。
-            chosen.add(known.get(picked[at]));
-            int previous = from[at];
-            if (previous == at) break;
-            at = previous;
-        }
-        chosen.sort(Comparator.comparing(SourceQuote.Offer::cost));
+        for (Plan p = plans.get(need); p.last() != null; p = p.previous()) chosen.add(p.last());
+        Collections.reverse(chosen);
         return chosen;
     }
 }

@@ -79,6 +79,15 @@ public final class ClientSpotsContainers implements SpotsContainers {
 
     @Override
     public List<ContainerChooser.Candidate> around(BlockPos center, int radius) {
+        return around(center, radius, true);
+    }
+
+    @Override public List<ContainerChooser.Candidate> preview(BlockPos center, int radius) {
+        return around(center, radius, false);
+    }
+
+    // 同一批扫描与记忆分别供问价和现场取用，问价不写记忆。
+    private List<ContainerChooser.Candidate> around(BlockPos center, int radius, boolean updateMemory) {
         PlayerContext current = context.get();
         Level level = current == null ? null : current.gameLevel();
         if (level == null || current.player() == null) {
@@ -102,12 +111,11 @@ public final class ClientSpotsContainers implements SpotsContainers {
         // 记得的位置亲眼看清了、现场却不是那个容器：这条记忆已与现场对不上，按着它走只会白奔一趟，
         // 由 StandingContainers 当场从记忆里划掉，不再补进候选；看不见时不删、照记忆保留。
         for (MemoryRecord record : remembered(current)
-                .near(WorldPosition.here(center.getX(), center.getY(), center.getZ()), radius)) {
+                .near(WorldPosition.here(center.getX(), center.getY(), center.getZ()), radius, updateMemory)) {
             BlockPos at = new BlockPos(record.position().x(), record.position().y(), record.position().z());
             if (seen.contains(at)) continue;
-            if (blockSight.visible(current.player(), at)) {
-                candidateFromWorld(level, at, center).ifPresentOrElse(found::add,
-                        () -> found.add(candidateFromMemory(record, center)));
+            if (level.isLoaded(at) && blockSight.visible(current.player(), at)) {
+                candidateFromWorld(level, at, center).ifPresent(found::add);
             } else {
                 found.add(candidateFromMemory(record, center));
             }
@@ -192,7 +200,9 @@ public final class ClientSpotsContainers implements SpotsContainers {
         Optional<MemoryRecord> known = memory.recordAt(MemoryKind.CONTAINER, WorldPosition.here(
                 at.getX(), at.getY(), at.getZ()));
         WorldPosition position = positionOf(level, at);
-        boolean openedBefore = known.map(MemoryRecord::openedBefore).orElse(false);
+        // 同一位置的木桶换成了箱子时，不能把木桶的存货记在新箱子上。
+        boolean openedBefore = known.filter(record -> record.blockType() == null || blockTypeId.equals(record.blockType()))
+                .map(MemoryRecord::openedBefore).orElse(false);
         ContainerWhose origin = ContainerWhose.of(position, kinds.isNaturalLootContainer(blockTypeId),
                 protection, openedBefore);
         return Optional.of(new ContainerChooser.Candidate(
