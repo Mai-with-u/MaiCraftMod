@@ -40,6 +40,8 @@ class SleepModuleEstimateTest {
         assertEquals(Effort.NEARBY, estimate.effort(), "实际会走去找世界里的床，估算不能谎称就地放床");
         assertEquals(20.0, estimate.farthestBlocks());
         assertTrue(estimate.how().contains("附近有能用的床"), estimate.how());
+        assertTrue(estimate.how().contains("也可就地放下睡"), "带上另一条可选路径的代价");
+        assertTrue(estimate.how().contains("重生点"), "说明新床会影响重生点");
         assertEquals(new WorldPosition(20, 64, 0, null), estimate.ending().at(),
                 "睡完还在这张床边，后面的步骤从这里起算");
     }
@@ -53,6 +55,7 @@ class SleepModuleEstimateTest {
 
         assertEquals(Effort.READY, estimate.effort());
         assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
+        assertTrue(estimate.how().contains(SleepModule.RESPAWN_WARNING), "野外放床要提醒重生点变化");
     }
 
     @Test
@@ -75,6 +78,7 @@ class SleepModuleEstimateTest {
 
         assertEquals(Effort.BLOCKED, estimate.effort());
         assertTrue(estimate.how().contains("要备一张"), estimate.how());
+        assertTrue(estimate.how().contains(SleepModule.RESPAWN_WARNING), "备好的新床也会改绑重生点");
     }
 
     @Test

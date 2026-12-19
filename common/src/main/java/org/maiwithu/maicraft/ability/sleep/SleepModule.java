@@ -439,23 +439,31 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             BlockPos cell = bed.get().cell();
             GoalEstimate.Ending ending = GoalEstimate.Ending.at(
                     new WorldPosition(cell.getX(), cell.getY(), cell.getZ(), null), 0);
+            // 身上带着床时把另一条已有合法路径也写明代价，但保留世界里能用的床优先这份选床结论。
+            String alternative = carried.map(name -> "；身上带着 " + name + "，也可就地放下睡（"
+                    + GoalEstimate.SECONDS_STEP + " 秒左右，会改绑重生点）").orElse("");
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
-                    "附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下", distance,
+                    "附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下" + alternative, distance,
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,
                     false, ending);
         }
         if (!scan.complete()) return GoalEstimate.stillLooking(what, "附近的床还没扫完");
         if (carried.isPresent()) {
-            return new GoalEstimate(Effort.READY, what, "身上带着 " + carried.get() + "，就地放下睡", null,
+            return new GoalEstimate(Effort.READY, what,
+                    "身上带着 " + carried.get() + "，就地放下睡；" + RESPAWN_WARNING, null,
                     GoalEstimate.SECONDS_STEP, List.of(), false);
         }
         GoalEstimate made = missingBed.get();
         // 备床算到拿进背包为止，还要和自带床一样放下并躺下。原料未定时不能保证备得齐。
         Integer seconds = made.roughSeconds() == null ? null
                 : Math.addExact(made.roughSeconds(), GoalEstimate.SECONDS_STEP);
-        return new GoalEstimate(made.effort(), what, "附近没有能用的床，要备一张：" + made.how(),
+        return new GoalEstimate(made.effort(), what,
+                "附近没有能用的床，要备一张：" + made.how() + "；" + RESPAWN_WARNING,
                 made.farthestBlocks(), seconds, made.items(), made.stillLooking(), made.uncertainQuantity());
     }
+
+    /** 放新床睡前的关键提示：可能改绑重生点，收床不保证恢复旧绑定，不能默默拿秒数抵消。 */
+    static final String RESPAWN_WARNING = "野外放新床会把重生点改到这张床，收床不保证恢复原来的重生点";
 
     /** 备今晚的床此刻多费事：和备床任务同一个请求、同一份许可。夜里该先备武器还是先备床拿它来比。 */
     public GoalEstimate tonightsBed() {
