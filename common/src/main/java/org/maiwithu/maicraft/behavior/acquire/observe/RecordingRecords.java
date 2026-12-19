@@ -24,8 +24,8 @@ public final class RecordingRecords implements TaskRecords {
     }
 
     @Override public void change(Change change) {
-        if (delegate == null) return;
-        delegate.change(change);
+        // 没接发起任务的记账口（delegate 为 null）时只进决策记录：决策记录恰恰在这种不进结果的情形最该记。
+        if (delegate != null) delegate.change(change);
         // 只抄确认过的消耗：材料与工具是 consumed，腾背包丢掉的是 dropped；预留件数照抄，回放数误花预留用。
         switch (change.kind()) {
             case ITEM_CONSUMED -> trace.consumed(new Consumption("consumed", change.what(), change.count(),

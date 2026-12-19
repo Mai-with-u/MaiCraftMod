@@ -197,6 +197,55 @@ class ItemAcquisitionTest {
     }
 
     @Test
+    void 发起方不给记账口时_途中的消耗照样抄进决策记录_原行为不变() throws Exception {
+        // 没接发起任务的记账口（need 不带 records）：途中的事实本来就不进任何结果，
+        // 但决策记录恰恰在这种情形最该记——丢掉的、用掉的照抄，动作照常收场。
+        Path dir = Files.createTempDirectory("decision-log");
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
+        try {
+            ItemSource spender = new ItemSource() {
+                @Override public String describe() {
+                    return "自己做";
+                }
+                @Override public AcquireVia via() {
+                    return AcquireVia.CRAFT;
+                }
+                @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                    return new SourceQuote.Offer("自己做", request.count(), new AcquisitionCost(0, 4), null);
+                }
+                @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer,
+                        SourceContext context) {
+                    TaskRecords records = context.records();
+                    return Optional.of(new Action() {
+                        @Override public ActionStatus tick(TickContext tick) {
+                            records.change(new Change(Change.Kind.ITEM_DROPPED, "minecraft:cobblestone", 64, "腾格子丢掉"));
+                            backpack.add(request.wanted().specifier(), 1);
+                            return ActionStatus.done();
+                        }
+                        @Override public String describe() {
+                            return "在工作台上做一次";
+                        }
+                    });
+                }
+            };
+            ItemAcquisition engine = new ItemAcquisition(List.of(spender), backpack, offhand, tags,
+                    new FixedSpot(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                    CookingLeftBehind.NONE, DecisionLogs.optIn("world-test", () -> null));
+
+            assertInstanceOf(ActionStatus.Done.class, runToSettlement(engine.need(
+                    new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "备料"), PERMISSIONS,
+                    ItemAcquisition.Scope.ALL, null, null)));
+
+            DecisionRecord record = DecisionReplay.read(dir).getFirst();
+            assertEquals(List.of(new Consumption("dropped", "minecraft:cobblestone", 64, 0)), record.consumed(),
+                    "没接记账口时丢掉的东西照样进决策记录");
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
+        }
+    }
+
+    @Test
     void 来源动手那一刻_正在拿的这一串看得见_做完就空了() {
         // 路上垫脚要知道正在拿什么：来源动作里走路时，拿东西的这一串都在链上。
         List<List<ItemRequest>> seen = new ArrayList<>();

@@ -397,8 +397,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             this.alsoWanted = new AlsoWantedTargets(request, alsoWanted, backpack, offhand, tags);
             this.digTool = digTool;
             this.trace = advancing.isEmpty() ? decisions.begin(request, CarriedItems.matching(backpack, offhand, request, tags)) : DecisionTrace.NONE;
-            // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的。
-            this.records = trace.active() && records != null ? new RecordingRecords(records, trace) : records;
+            // 途中的消耗旁路抄一份进决策记录：记账口原样收每一笔，记录只抄用掉与丢掉的；
+            // 发起方没接记账口也包这一层——不进结果的事实，决策记录恰恰最该记。
+            this.records = trace.active() ? new RecordingRecords(records, trace) : records;
         }
 
         // 推进一刻：先压进"正在推进"的链，来源在这一刻里回引擎要原料时才看得见外层；推进完不管成败都弹出。
