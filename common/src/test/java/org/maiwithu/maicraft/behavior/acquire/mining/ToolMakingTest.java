@@ -16,11 +16,13 @@ class ToolMakingTest {
     private static final DigToolChoice.Block STONE = new DigToolChoice.Block(1.5f, true, true);
     private static final DigToolChoice.Block DIRT = new DigToolChoice.Block(0.5f, false, false);
     private static final ToolMaking.Option WOODEN_PICKAXE =
-            new ToolMaking.Option("minecraft:wooden_pickaxe", ToolMaking.Head.PLANKS, 2, true);
+            new ToolMaking.Option("minecraft:wooden_pickaxe", ToolMaking.Head.PLANKS, 3, 2, true);
     private static final ToolMaking.Option STONE_PICKAXE =
-            new ToolMaking.Option("minecraft:stone_pickaxe", ToolMaking.Head.STONE, 4, true);
+            new ToolMaking.Option("minecraft:stone_pickaxe", ToolMaking.Head.STONE, 3, 4, true);
     private static final ToolMaking.Option WOODEN_SHOVEL =
-            new ToolMaking.Option("minecraft:wooden_shovel", ToolMaking.Head.PLANKS, 2, true);
+            new ToolMaking.Option("minecraft:wooden_shovel", ToolMaking.Head.PLANKS, 1, 2, true);
+    private static final ToolMaking.Option STONE_HOE =
+            new ToolMaking.Option("minecraft:stone_hoe", ToolMaking.Head.STONE, 2, 2, true);
 
     private static ToolMaking.Stock planks(int planks, int keptPlanks) {
         return new ToolMaking.Stock(planks, 0, 0, 0, false, keptPlanks, 0);
@@ -68,5 +70,24 @@ class ToolMakingTest {
         var make = assertInstanceOf(ToolMaking.Decision.Make.class,
                 ToolMaking.decide(STONE, 150, 1, List.of(WOODEN_PICKAXE, STONE_PICKAXE), stock));
         assertEquals("minecraft:stone_pickaxe", make.option().itemId());
+    }
+
+    @Test
+    void 锹只要一件头料_七块木板就够做木锹而不是按三件算成九块() {
+        // 木锹配方是一块木板加两根木棍；没带工作台、没木棍时还要 2 块木板现做木棍、4 块做工作台，共 7 块。
+        var stock = new ToolMaking.Stock(7, 0, 0, 0, false, 0, 0);
+        var make = assertInstanceOf(ToolMaking.Decision.Make.class,
+                ToolMaking.decide(DIRT, 15, 40, List.of(WOODEN_SHOVEL), stock));
+        assertEquals("minecraft:wooden_shovel", make.option().itemId());
+    }
+
+    @Test
+    void 锄要两件石料_两块圆石加木板就够() {
+        var stock = new ToolMaking.Stock(6, 0, 0, 2, false, 0, 0);
+        var make = assertInstanceOf(ToolMaking.Decision.Make.class,
+                ToolMaking.decide(DIRT, 15, 40, List.of(STONE_HOE), stock));
+        assertEquals("minecraft:stone_hoe", make.option().itemId());
+        assertTrue(ToolMaking.shortOf(ToolMaking.Head.STONE, 2, stock).isEmpty());
+        assertTrue(ToolMaking.shortOf(ToolMaking.Head.STONE, 3, stock).isPresent());
     }
 }

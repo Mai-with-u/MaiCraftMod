@@ -20,7 +20,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
@@ -294,12 +301,13 @@ public final class ToolFirstDigging implements DigsBlocks {
             String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
             return Optional.of(new TargetCell(blockId, state.requiresCorrectToolForDrops(),
                     tools.block(player, state), tools.handTicksWithoutTool(player, state, wantsDrop),
-                    options(state, wantsDrop)));
+                    options(player, state, wantsDrop)));
         }
 
         // 能现做的几种：看这一格归哪种工具挖（镐、斧、锹、锄，按方块标签认），石头优先、圆石不够才做木的——
         // 石镐每一趟都更便宜，木镐只在料不够时顶用；要掉落时只保留真能挖出掉落的档位，避免做把木镐把矿挖废。
-        private static List<ToolMaking.Option> options(BlockState state, boolean wantsDrop) {
+        // 头料件数按这件工具的实际配方读，不再把所有工具都当成三件：锹只要一件、锄两件、镐斧三件。
+        private static List<ToolMaking.Option> options(Player player, BlockState state, boolean wantsDrop) {
             String kind = state.is(BlockTags.MINEABLE_WITH_PICKAXE) ? "pickaxe"
                     : state.is(BlockTags.MINEABLE_WITH_AXE) ? "axe"
                     : state.is(BlockTags.MINEABLE_WITH_SHOVEL) ? "shovel"
@@ -308,13 +316,34 @@ public final class ToolFirstDigging implements DigsBlocks {
             List<ToolMaking.Option> options = new ArrayList<>();
             for (ToolMaking.Head head : List.of(ToolMaking.Head.STONE, ToolMaking.Head.PLANKS)) {
                 String itemId = "minecraft:" + (head == ToolMaking.Head.PLANKS ? "wooden_" : "stone_") + kind;
-                ItemStack tool = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId)));
+                Item toolItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId));
+                ItemStack tool = new ItemStack(toolItem);
                 if (tool.isEmpty()) continue;
                 boolean drops = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
                 if (wantsDrop && state.requiresCorrectToolForDrops() && !drops) continue;
-                options.add(new ToolMaking.Option(itemId, head, tool.getDestroySpeed(state), drops));
+                options.add(new ToolMaking.Option(itemId, head, headCount(player, toolItem),
+                        tool.getDestroySpeed(state), drops));
             }
             return List.copyOf(options);
+        }
+
+        // 从真实合成配方数这件工具要几件头料（扣掉木棍格；空格不算）：原版镐斧三件、锹一件、锄两件；
+        // 找不到配方（模组工具或配方被改）时按三件保守估，仍能算账。
+        private static int headCount(Player player, Item tool) {
+            Level level = player.level();
+            if (level == null) return 3;
+            ItemStack stick = new ItemStack(Items.STICK);
+            for (RecipeHolder<CraftingRecipe> holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
+                ItemStack result = holder.value().getResultItem(level.registryAccess());
+                if (result.isEmpty() || !result.is(tool)) continue;
+                int heads = 0;
+                for (Ingredient ingredient : holder.value().getIngredients()) {
+                    if (ingredient == null || ingredient.isEmpty() || ingredient.test(stick)) continue;
+                    heads++;
+                }
+                if (heads > 0) return heads;
+            }
+            return 3;
         }
 
         // 身上能拿来做工具的料：每种按身上件数减去要留的，木板、原木、木棍、石质工具材料、工作台分开数；被留着的另记。

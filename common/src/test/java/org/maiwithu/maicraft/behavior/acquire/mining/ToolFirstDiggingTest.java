@@ -31,10 +31,10 @@ class ToolFirstDiggingTest {
     private static final DigToolChoice.Block STONE = new DigToolChoice.Block(1.5f, true, true);
     private static final DigToolChoice.Block DIRT = new DigToolChoice.Block(0.5f, false, false);
     private static final List<ToolMaking.Option> PICKAXES = List.of(
-            new ToolMaking.Option("minecraft:stone_pickaxe", ToolMaking.Head.STONE, 4, true),
-            new ToolMaking.Option("minecraft:wooden_pickaxe", ToolMaking.Head.PLANKS, 2, true));
+            new ToolMaking.Option("minecraft:stone_pickaxe", ToolMaking.Head.STONE, 3, 4, true),
+            new ToolMaking.Option("minecraft:wooden_pickaxe", ToolMaking.Head.PLANKS, 3, 2, true));
     private static final List<ToolMaking.Option> SHOVELS = List.of(
-            new ToolMaking.Option("minecraft:wooden_shovel", ToolMaking.Head.PLANKS, 2, true));
+            new ToolMaking.Option("minecraft:wooden_shovel", ToolMaking.Head.PLANKS, 1, 2, true));
 
     private static TickContext tick(long gameTick) {
         return new TickContext() {

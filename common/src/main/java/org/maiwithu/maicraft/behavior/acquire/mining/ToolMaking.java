@@ -13,8 +13,9 @@ import org.maiwithu.maicraft.behavior.inventory.hands.DigToolChoice;
  * 石头徒手一格 150 刻、木镐 23 刻，一格就回本；泥土每格只省几刻，十几格才回本。做哪种按最省来：木的先于石的。
  *
  * <p>料只算身上过得了"要留的东西"那道关的（预留的、正要用的不算），不为做一把工具出去砍树挖石。
- * 一把工具三件头料（木板或石质工具材料）加两根木棍；木棍一次两块木板出四根；没带工作台再要四块木板做一个
- * （做好放下、用完收回）。一根原木能出四块木板。这几样是原版配方的件数（C 玩家常识常数），不实测。
+ * 头料件数按这件工具的实际配方来（镐斧三件，锹一件、锄两件，由现场读配方时算好放进选项）；另加两根木棍；
+ * 木棍一次两块木板出四根；没带工作台再要四块木板做一个（做好放下、用完收回）。
+ * 一根原木能出四块木板。木棍、工作台、木板换算按原版配方的件数（C 玩家常识常数），不实测。
  */
 public final class ToolMaking {
 
@@ -34,12 +35,17 @@ public final class ToolMaking {
     /**
      * 一种能现做的工具。
      *
-     * @param itemId 物品 ID，例如 minecraft:wooden_pickaxe
-     * @param head   头料
-     * @param speed  它挖这一格的速度倍数（原版问出来的）
-     * @param drops  拿它挖这一格掉不掉东西
+     * @param itemId    物品 ID，例如 minecraft:wooden_pickaxe
+     * @param head      头料
+     * @param headCount 这件工具的配方要几件头料（镐斧三件、锹一件、锄两件；由现场实际配方读出）
+     * @param speed     它挖这一格的速度倍数（原版问出来的）
+     * @param drops     拿它挖这一格掉不掉东西
      */
-    public record Option(String itemId, Head head, float speed, boolean drops) {}
+    public record Option(String itemId, Head head, int headCount, float speed, boolean drops) {
+        public Option {
+            if (headCount < 1) throw new IllegalArgumentException("头料件数至少为 1：" + headCount);
+        }
+    }
 
     /**
      * 身上能拿来做工具的料，都是过了要留的东西那道关之后的件数；另记被留着的有多少，挡住时说得清。
@@ -96,25 +102,33 @@ public final class ToolMaking {
     }
 
     private static Optional<String> missing(Option option, Stock stock) {
-        return shortOf(option.head(), stock);
+        return shortOf(option.head(), option.headCount(), stock);
     }
 
-    /** 身上不留的石质料够不够一把石制工具的头料（三块）；木棍、木板另算。 */
+    /** 身上不留的石质料够不够一把三件头料的石制工具（镐、斧）；锹、锄按实际配方问 {@link #shortOf}。 */
     public static boolean stoneHeadOnHand(Stock stock) {
         return stock.stone() >= HEAD;
     }
 
     /**
-     * 料够不够做一把这种头料的工具：头料三件、木棍两根（不够就拿两块木板现做四根）、没带工作台再四块木板。
-     * 够了给空；不够说缺的是什么。成批采掘前备建议用的工具时也问这一本账。
+     * 料够不够做一把这种头料的工具（按三件头料，镐斧这类）：见 {@link #shortOf(Head, int, Stock)}。
      */
     public static Optional<String> shortOf(Head head, Stock stock) {
+        return shortOf(head, HEAD, stock);
+    }
+
+    /**
+     * 料够不够做一把这种头料、这种头料件数的工具：头料 headCount 件、木棍两根（不够就拿两块木板现做四根）、
+     * 没带工作台再四块木板。够了给空；不够说缺的是什么。成批采掘前备建议用的工具时也问这一本账。
+     */
+    public static Optional<String> shortOf(Head head, int headCount, Stock stock) {
+        if (headCount < 1) throw new IllegalArgumentException("头料件数至少为 1：" + headCount);
         int planksNeeded = (stock.sticks() >= STICKS ? 0 : PLANKS_PER_STICK_CRAFT)
                 + (stock.table() ? 0 : PLANKS_PER_TABLE)
-                + (head == Head.PLANKS ? HEAD : 0);
+                + (head == Head.PLANKS ? headCount : 0);
         int planksOnHand = stock.planks() + stock.logs() * PLANKS_PER_LOG;
-        if (head == Head.STONE && stock.stone() < HEAD) {
-            return Optional.of("石质的料（圆石这类）要 " + HEAD + " 块，身上不留的只有 " + stock.stone() + " 块"
+        if (head == Head.STONE && stock.stone() < headCount) {
+            return Optional.of("石质的料（圆石这类）要 " + headCount + " 块，身上不留的只有 " + stock.stone() + " 块"
                     + (stock.keptStone() > 0 ? "（留着 " + stock.keptStone() + " 块）" : ""));
         }
         if (planksOnHand < planksNeeded) {
