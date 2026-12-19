@@ -382,7 +382,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         /** 当前来源动作已经交回过几句没能确认的交互：收尾时再交一次也不重复。 */
         private int forwardedFacts;
         /** 拿够了是身上有几件：第一次推进时身上原有的加上这次要多拿的；还没推进过为 -1。 */
-        private int target = -1;
+        private long target = -1;
         /** 这一趟顺手还要拿的另外几样（同一次要货里还缺的）各要拿到几件；没有为空。 */
         private final AlsoWantedTargets alsoWanted;
         /** 目标里点名的挖方块工具：途中要挖方块时只用那一件；null 按每格代价自动挑。 */
@@ -460,7 +460,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             int carried = CarriedItems.matching(backpack, offhand, request, tags);
             if (target < 0) {
                 // 请求的数量是"这次再多拿几件"：从第一次推进时身上原有的起算，原有的不算这次拿到的。
-                target = carried + request.count();
+                target = CarriedItems.targetCount(carried, request);
             }
             // 正在用一个来源：东西进了背包也先让它把这一步做完（放好光标、关上界面这类收尾都在里面），
             // 再回来清点、记下这次走的途径；"数够就收工"只在没在用来源时判断。来源各有自己的期限，
@@ -496,7 +496,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     return ActionStatus.progressed();
                 }
             }
-            return priceAsks.duringConsult(request.just(target - carried), gameTick, fingerprint, () -> {
+            return priceAsks.duringConsult(request.just(CarriedItems.missing(target, carried)), gameTick, fingerprint, () -> {
                 if (consultWaits >= 1 && consultWaits < MAX_CONSULT_WAIT_TICKS && !pendingScanProbes.isEmpty()) {
                     pendingScanProbes = priceAsks.probePendingScans(pendingScanProbes, digTool, unreachable());
                     if (!pendingScanProbes.isEmpty()) {
@@ -519,7 +519,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
         // 问遍所有来源：给得了的按代价排队，给不了的记下原因，超出许可的原样带问题。
         private ActionStatus quoteAndChoose(int carried, String fingerprint) {
-            int stillNeeded = target - carried;
+            int stillNeeded = CarriedItems.missing(target, carried);
             ItemRequest askReq = request.just(stillNeeded);
             SourceContext context = SourceContext.scoped(position.currentPosition(), permissions,
                     scope.radiusBlocks(), scope.maxDistanceBlocks()).withDigTool(digTool).withUnreachable(unreachable());
@@ -568,7 +568,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             // 要拿的东西能全并进身上已有的半堆（挖圆石时身上已有 30 块）：不用空格，直接去拿，
             // 不为它先存箱子或丢东西。只认确切物品；按标签要的不知道会拿到哪种，照旧先腾一格。
             if (room == null && CarriedItems.fitsIntoPartialStacks(backpack, request,
-                    target - CarriedItems.matching(backpack, offhand, request, tags))) {
+                    CarriedItems.missing(target, CarriedItems.matching(backpack, offhand, request, tags)))) {
                 return startStep();
             }
             if (room == null) {
@@ -685,7 +685,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             SourceContext context = new SourceContext(position.currentPosition(), permissions, scope.radiusBlocks(),
                     scope.maxDistanceBlocks(), bookedRecords(), alsoWanted.remaining(), digTool, unreachable(), leaves);
             QuoteRound.Chosen planned = plan.getFirst();
-            int stillNeeded = target - CarriedItems.matching(backpack, offhand, request, tags);
+            int stillNeeded = CarriedItems.missing(target, CarriedItems.matching(backpack, offhand, request, tags));
             Optional<Action> begun = planned.source()
                     .begin(request.just(Math.max(1, stillNeeded)), planned.offer(), context);
             if (begun.isEmpty()) {
@@ -722,7 +722,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             }
             // 这一次里问遍了都没拿到，记在最外层：换一种做法又要到它时不再问一遍。
             String key = request.wanted().specifier();
-            shortage = new Shortage(key, request.wanted().describe(), target - carried, request.purpose(),
+            shortage = new Shortage(key, request.wanted().describe(), CarriedItems.missing(target, carried), request.purpose(),
                     Shortage.reasons(refusals, deadEnds), causes);
             advancing.getLast().unobtainable.put(key, shortage);
             // 走不到跟前的地方只由最外层说一次，备料的里层不重复。

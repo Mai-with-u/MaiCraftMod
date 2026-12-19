@@ -759,4 +759,18 @@ class ItemAcquisitionTest {
         assertEquals(Optional.of(PriceAsks.UNKNOWN_STOCK_BLOCKS), engine(backpackUnknown).nearestDistanceBlocks(
                 new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), 1, "做木板"), PERMISSIONS));
     }
+
+    @Test
+    void 身上已有货又要最大件数时_没有来源不能直接报拿够() {
+        // 三件原有库存不能被误当成新拿到的货，整单和单样取货都要如实报缺。
+        backpack.add("minecraft:oak_log", 3);
+        var logs = new ItemRequest(WantedItem.ofItem("minecraft:oak_log"), Integer.MAX_VALUE, "备料");
+        var coal = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 1, "备料");
+        var empty = new ScriptedSource("空箱子", backpack)
+                .answer(new SourceQuote.Unavailable("空箱子", "没有货"));
+        assertInstanceOf(ActionStatus.Failed.class, runToSettlement(engine(empty).need(logs, PERMISSIONS)));
+        var several = engine(empty).needSeveral(List.of(coal, logs), PERMISSIONS, ItemAcquisition.Scope.ALL, null, null);
+        var failure = assertInstanceOf(ActionStatus.Failed.class, runToSettlement(several));
+        assertTrue(failure.problem().message().contains("2147483647"), failure.problem().message());
+    }
 }

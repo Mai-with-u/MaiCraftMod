@@ -23,7 +23,7 @@ final class AlsoWantedTargets {
     private final OffhandContents offhand;
     private final ReadsItemTags tags;
     /** 顺手还要的那几样第一次推进时定的目标件数（身上原有加还缺的），按物品写法记。 */
-    private final Map<String, Integer> alsoTargets = new LinkedHashMap<>();
+    private final Map<String, Long> alsoTargets = new LinkedHashMap<>();
     /** 顺手还要的那几样的目标定过没有。 */
     private boolean alsoStarted;
 
@@ -42,9 +42,9 @@ final class AlsoWantedTargets {
         if (!alsoStarted) return List.of();
         List<ItemRequest> pending = new ArrayList<>();
         for (ItemRequest extra : alsoWanted) {
-            Integer goal = alsoTargets.get(extra.wanted().specifier());
+            Long goal = alsoTargets.get(extra.wanted().specifier());
             if (goal == null) continue;
-            int remaining = goal - CarriedItems.matching(backpack, offhand, extra, tags);
+            int remaining = CarriedItems.missing(goal, CarriedItems.matching(backpack, offhand, extra, tags));
             if (remaining > 0) pending.add(extra.just(remaining));
         }
         return pending;
@@ -57,7 +57,7 @@ final class AlsoWantedTargets {
             String key = extra.wanted().specifier();
             if (key.equals(request.wanted().specifier())) continue;
             alsoTargets.putIfAbsent(key,
-                    CarriedItems.matching(backpack, offhand, extra, tags) + extra.count());
+                    CarriedItems.targetCount(CarriedItems.matching(backpack, offhand, extra, tags), extra));
         }
     }
 }

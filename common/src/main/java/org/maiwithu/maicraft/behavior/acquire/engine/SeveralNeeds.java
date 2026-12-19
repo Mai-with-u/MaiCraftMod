@@ -35,7 +35,7 @@ final class SeveralNeeds implements Action {
     private final ReadsItemTags tags;
     private final Starts starts;
     /** 每样要拿到"身上原有加还缺的"那么多，按物品写法记；第一次推进时定下。 */
-    private final Map<String, Integer> targets = new LinkedHashMap<>();
+    private final Map<String, Long> targets = new LinkedHashMap<>();
     /** 没弄到的那几样各一句结论。 */
     private final List<String> failures = new ArrayList<>();
     /** 各条结论原来的问题种类：合并成整场的问题时按它定种类，不把提问压成缺东西。 */
@@ -60,7 +60,7 @@ final class SeveralNeeds implements Action {
             started = true;
             for (ItemRequest request : requests) {
                 targets.putIfAbsent(request.wanted().specifier(),
-                        CarriedItems.matching(backpack, offhand, request, tags) + request.count());
+                        CarriedItems.targetCount(CarriedItems.matching(backpack, offhand, request, tags), request));
             }
         }
         if (current == null) {
@@ -89,8 +89,8 @@ final class SeveralNeeds implements Action {
 
     // 这一样此刻还缺几件：目标减身上现有的，目标在第一次推进时按当时的身上定的。
     private int remaining(ItemRequest request) {
-        Integer goal = targets.get(request.wanted().specifier());
-        return goal == null ? 0 : Math.max(0, goal - CarriedItems.matching(backpack, offhand, request, tags));
+        Long goal = targets.get(request.wanted().specifier());
+        return goal == null ? 0 : CarriedItems.missing(goal, CarriedItems.matching(backpack, offhand, request, tags));
     }
 
     // 除开正在弄的这样，其它几样这一刻还缺的：交给来源当"顺路还要的"。

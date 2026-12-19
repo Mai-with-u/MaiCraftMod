@@ -22,6 +22,16 @@ public final class CarriedItems {
 
     private CarriedItems() {}
 
+    // 原有的货加上这次要多拿的，合计可能超过单次请求能写的最大件数。完成判断始终按完整目标算。
+    static long targetCount(int carried, ItemRequest request) {
+        return (long) carried + request.count();
+    }
+
+    // 途中消耗了原有物品时，一次最多按请求能表达的数量补货，下一轮仍按真实背包重新清点。
+    static int missing(long target, int carried) {
+        return (int) Math.clamp(target - carried, 0L, Integer.MAX_VALUE);
+    }
+
     /** 身上（主背包与副手）有多少件请求要的东西。 */
     public static int matching(BackpackView backpack, OffhandContents offhand,
             ItemRequest request, ReadsItemTags tags) {
