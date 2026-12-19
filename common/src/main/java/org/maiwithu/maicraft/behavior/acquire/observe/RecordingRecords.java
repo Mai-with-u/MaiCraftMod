@@ -11,10 +11,7 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  */
 public final class RecordingRecords implements TaskRecords {
 
-    /** 不进任何结果的记账口：动作记了什么都到不了任何任务，旁路记录也没有。 */
-    public static final TaskRecords NONE = new RecordingRecords(null, DecisionTrace.NONE);
-
-    /** 发起任务的记账口；null 是 {@link #NONE}，动作记了什么都不进结果。 */
+    /** 发起任务的记账口；为 null 表示没接上发起任务：消耗仍会进决策记录，没能确认的交互与试过的办法不进任何结果。 */
     private final TaskRecords delegate;
     private final DecisionTrace trace;
 

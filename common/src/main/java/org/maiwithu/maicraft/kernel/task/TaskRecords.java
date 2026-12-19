@@ -12,6 +12,15 @@ import org.maiwithu.maicraft.kernel.result.Change;
  */
 public interface TaskRecords {
 
+    /** 不接任何记账口的空份：拿东西途中的腾地方、备料这些小动作没接上发起任务时，做了什么都不记。 */
+    TaskRecords NONE = new TaskRecords() {
+        @Override public void change(Change change) {}
+
+        @Override public void unconfirmed(Change change) {}
+
+        @Override public void attempt(String tried, String whatHappened) {}
+    };
+
     /** 一条已确认发生的变化，进结果的 changes。 */
     void change(Change change);
 

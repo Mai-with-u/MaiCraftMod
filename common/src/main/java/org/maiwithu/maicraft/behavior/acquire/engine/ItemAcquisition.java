@@ -23,7 +23,6 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
-import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionTrace;
 import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
@@ -577,7 +576,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             if (room == null) {
                 Set<String> keep = request.wanted().isTag() ? Set.of() : Set.of(request.wanted().itemId());
                 room = space.get().makeRoom(1, request.purpose(), keep, permissions,
-                        records != null ? records : RecordingRecords.NONE);
+                        records != null ? records : TaskRecords.NONE);
             }
             return switch (room.tick(tick)) {
                 case ActionStatus.Running running -> running;
