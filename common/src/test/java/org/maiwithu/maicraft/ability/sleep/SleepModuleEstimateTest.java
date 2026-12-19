@@ -177,6 +177,8 @@ class SleepModuleEstimateTest {
         assertTrue(estimate.how().contains("也可就地放下睡"), estimate.how());
         assertTrue(estimate.how().contains("约 15 秒"), estimate.how());
         assertTrue(estimate.how().contains("约 19 秒"), estimate.how());
+        assertTrue(estimate.how().contains("这次仍走过去睡"),
+                "就地放更快也不能读成要改放床：" + estimate.how());
         assertTrue(estimate.how().contains("重生点还在世界出生点"), estimate.how());
     }
 

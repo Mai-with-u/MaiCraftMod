@@ -217,7 +217,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     }
 
     // 夜休选床：已知的床与随身床都有时，按「睡醒回到站位接着干」的总耗时比——随身床放床按失手重放一次
-    // 多算一次，严格更快才换，打平照旧走去已知的床。就地放床会把绑着的重生点改丢的冲突不折秒数：
+    // 多算一次、收床也计一步，严格更快才换，打平照旧走去已知的床。就地放床会把绑着的重生点改丢的冲突不折秒数：
     // 快也不换，这笔账留在选床的结论里，收场交代为什么没放床；要这么做需要明确意图。
     @Override
     protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {

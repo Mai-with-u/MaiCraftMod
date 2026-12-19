@@ -489,7 +489,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             String fallback = "；床若到跟前没了或被占，换下一张" + (carried.isPresent() ? "，或改放随身床" : "");
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
                     withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下，"
-                            + "按夜休回到站位算来回约 "
+                            + "睡前后走过去再走回来约 "
                             + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒"
                             + alternative.orElse("") + fallback, home),
                     distance,
@@ -535,7 +535,9 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             // 没跑比较（身上刚有床、或结论来自不带重生点读数的旧调用）：只写有这条路径与它的风险。
             return "；身上带着 " + bedName + "，也可就地放下睡；" + RESPAWN_WARNING;
         }
-        return "；身上带着 " + bedName + "，也可就地放下睡——" + pick.note() + "；" + respawnNow(respawn);
+        // 公开睡觉的任务仍走过去睡：就地放床的比较只是另一条已有路径的账，不在这里改走向。
+        return "；身上带着 " + bedName + "，也可就地放下睡——" + pick.note()
+                + "；这只是另一条路的账，这次仍走过去睡；" + respawnNow(respawn);
     }
 
     // 重生点此刻的读数一句：读得到说绑在哪；读不到时原版规则能推出的照说（睡下新床会把重生点
