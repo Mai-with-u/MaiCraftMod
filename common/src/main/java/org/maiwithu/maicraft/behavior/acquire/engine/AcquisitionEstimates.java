@@ -271,7 +271,7 @@ final class AcquisitionEstimates {
                     return Part.blocked(what, why);
                 }
                 List<Part> legs = legs(sorted.candidates(), request, context, what);
-                Part combined = combine(what, legs, covered(sorted.candidates()), request.count());
+                Part combined = combine(what, legs, coverage(sorted.candidates()), request.count());
                 if (combined.effort() != Effort.BLOCKED) return combined;
                 // 挑中的有一处走不通：像引擎做砸了一样划掉它，经过记下，再挑下一条。
                 for (int i = 0; i < sorted.candidates().size(); i++) {
@@ -339,9 +339,10 @@ final class AcquisitionEstimates {
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking);
         }
 
-        // 几处凑够件数：取最重的档位、秒数相加、最远取最大；几处加起来不够数时如实说还差几件。
-        private Part combine(String what, List<Part> legs, int covered, int wanted) {
-            if (legs.size() == 1 && covered >= wanted) return legs.getFirst();
+        // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
+        // 没开过、数量说不准的箱子单独说明打开才知道，不把它当成已经凑够。
+        private Part combine(String what, List<Part> legs, Coverage coverage, int wanted) {
+            if (legs.size() == 1 && coverage.unknown() == 0 && coverage.known() >= wanted) return legs.getFirst();
             Effort effort = Effort.READY;
             double seconds = 0;
             double farthest = 0;
@@ -355,20 +356,29 @@ final class AcquisitionEstimates {
                 hows.add(leg.how());
             }
             String how = String.join("；另外 ", hows);
-            if (covered < wanted) how += "；这几处加起来只够 " + covered + " 件，还差 " + (wanted - covered) + " 件";
+            if (coverage.unknown() > 0) {
+                how += "；其中 " + coverage.unknown() + " 处没开过、数量说不准，打开才知道能补几件，不够还得再找";
+            }
+            if (coverage.known() < wanted) {
+                how += "；明确能拿到的只够 " + coverage.known() + " 件，还差 " + (wanted - coverage.known()) + " 件";
+            }
             return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking);
         }
 
-        // 挑中的几处里数量明确的一共能给几件；有一处数量说不准就当够数（开了才知道）。
-        private int covered(List<QuoteRound.Chosen> plan) {
-            int total = 0;
+        // 挑中的几处里：数量明确的一共能给几件、另有多少处数量说不准（开了才知道）。
+        private Coverage coverage(List<QuoteRound.Chosen> plan) {
+            int known = 0;
+            int unknown = 0;
             for (QuoteRound.Chosen planned : plan) {
-                if (planned.offer().countUnknown()) return Integer.MAX_VALUE;
-                total += planned.offer().obtainableCount();
+                if (planned.offer().countUnknown()) unknown++;
+                else known += planned.offer().obtainableCount();
             }
-            return total;
+            return new Coverage(known, unknown);
         }
     }
+
+    /** 挑中的几处合起来：明确能拿到的件数与数量说不准的处数。 */
+    private record Coverage(int known, int unknown) {}
 
     // 这一处怎么拿的一句：来源名，远的带上几格外，再接上来源自己的风险说明（要出去找的说明里已写着最远找多远）。
     private static String line(SourceQuote.Offer offer) {

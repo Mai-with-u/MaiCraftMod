@@ -261,6 +261,19 @@ class AcquisitionEstimatesTest {
     }
 
     @Test
+    void 没开过的箱子_不冒充已经凑够件数() {
+        chest.offer(SWORD, (request, context) -> new SourceQuote.Offer("记得的箱子",
+                SourceQuote.Offer.UNKNOWN_COUNT, new AcquisitionCost(12, 4),
+                "这只箱子只是看见过，没开过，不确定里面有什么", "chest"), List.of());
+
+        GoalEstimate estimate = engine().estimate(want(SWORD, 10), PERMISSIONS);
+
+        assertEquals(Effort.NEARBY, estimate.effort());
+        assertTrue(estimate.how().contains("数量说不准"), estimate.how());
+        assertTrue(estimate.how().contains("明确能拿到的只够 0 件，还差 10 件"), estimate.how());
+    }
+
+    @Test
     void 一次要两样_外层取重的那档_秒数相加() {
         chest.offer(STICK, (request, context) -> new SourceQuote.Offer("记得的箱子", 4, new AcquisitionCost(3, 4), null),
                 List.of());
