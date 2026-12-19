@@ -180,22 +180,26 @@ class BedChooserTest {
 
     @Test
     void carriedBedIsChosenOnlyWhenStrictlyFasterThanTheRoundTrip() {
-        // 30 格外有一张能用的床：走去睡再走回原地约 14 秒，就地放床（按失手重放一次算）约 10 秒，随身床更快才换。
-        BedCandidate far = bed(30, 0, false, false, false, 30);
+        // 40 格外有一张能用的床：走去睡再走回原地约 19 秒，就地放床（按失手重放一次放床加收床算）约 15 秒，
+        // 随身床更快才换。
+        BedCandidate far = bed(40, 0, false, false, false, 40);
         BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(far, true, false);
         assertTrue(pick.placeCarriedInstead());
-        assertEquals(30.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
-        assertEquals(10.0, pick.carriedBedSeconds(), 1e-9);
+        assertEquals(40.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
+        assertEquals(15.0, pick.carriedBedSeconds(), 1e-9);
         assertTrue(pick.note().contains("就地放更快"), pick.note());
-        assertTrue(pick.note().contains("约 10 秒"), pick.note());
-        assertTrue(pick.note().contains("约 14 秒"), pick.note());
+        assertTrue(pick.note().contains("约 15 秒"), pick.note());
+        assertTrue(pick.note().contains("约 19 秒"), pick.note());
 
+        // 30 格（夜里走床上限内）：来回约 14 秒不比放床两次加收床的 15 秒慢，照旧走过去睡。
+        assertFalse(BedChooser.chooseByRoundTrip(bed(30, 0, false, false, false, 30), true, false)
+                .placeCarriedInstead());
         // 5 格内：来回两秒多，照旧走过去睡。
         assertFalse(BedChooser.chooseByRoundTrip(bed(5, 0, false, false, false, 5), true, false)
                 .placeCarriedInstead());
-        // 打平（约 21.5 格，来回与两次放床一样是 10 秒）也保持先后：走过去。
-        double tieDistance = GoalEstimate.SECONDS_STEP * GoalEstimate.BLOCKS_PER_SECOND;
-        assertFalse(BedChooser.chooseByRoundTrip(bed(22, 0, false, false, false, tieDistance), true, false)
+        // 打平（约 32.3 格，来回与放床两次加收床一样是 15 秒）也保持先后：走过去。
+        double tieDistance = 1.5 * GoalEstimate.SECONDS_STEP * GoalEstimate.BLOCKS_PER_SECOND;
+        assertFalse(BedChooser.chooseByRoundTrip(bed(33, 0, false, false, false, tieDistance), true, false)
                 .placeCarriedInstead());
         // 身上没床：没有比较，照旧走去已知的床。
         assertFalse(BedChooser.chooseByRoundTrip(far, false, false).placeCarriedInstead());
@@ -206,11 +210,11 @@ class BedChooserTest {
     void respawnConflictKeepsTheKnownBedEvenWhenTheCarriedOneIsFaster() {
         // 重生点绑在别处、就地放床会把绑定改丢：这笔账不折成秒数，快也不换，代价写给要明确意图的人看。
         BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(
-                bed(30, 0, false, false, false, 30), true, true);
+                bed(40, 0, false, false, false, 40), true, true);
         assertFalse(pick.placeCarriedInstead());
         assertTrue(pick.note().contains("需要明确意图"), pick.note());
-        assertEquals(30.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
-        assertEquals(10.0, pick.carriedBedSeconds(), 1e-9);
+        assertEquals(40.0 * 2 / GoalEstimate.BLOCKS_PER_SECOND, pick.knownBedSeconds(), 1e-9);
+        assertEquals(15.0, pick.carriedBedSeconds(), 1e-9);
     }
 
     @Test

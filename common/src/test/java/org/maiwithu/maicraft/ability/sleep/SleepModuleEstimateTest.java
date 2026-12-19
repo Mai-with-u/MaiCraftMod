@@ -146,41 +146,57 @@ class SleepModuleEstimateTest {
     }
 
     @Test
-    void 三十格外的床_重生点没绑过_两条代价都写就地放床更快() {
-        // 分界：放床按失手重放一次算两次 5 秒，走过去再走回 30 格约 14 秒，随身床严格更快才换成放床。
+    void 三十格外的床不比就地放床快_两条代价照写仍按走过去估() {
+        // 收床算进代价后分界约 32.3 格：30 格（夜里走床上限内）走过去来回约 14 秒，
+        // 不比放床两次加收床的 15 秒慢，照旧走过去，两条代价照写。
         var scan = new BedScan(List.of(bed(new BlockPos(30, 64, 0), 30)), true);
+
+        GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
+                null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
+
+        assertEquals(Effort.NEARBY, estimate.effort());
+        assertEquals(30.0, estimate.farthestBlocks());
+        assertTrue(estimate.how().contains("约 15 秒"), estimate.how());
+        assertTrue(estimate.how().contains("约 14 秒"), estimate.how());
+        assertTrue(estimate.how().contains("走过去睡不慢"), estimate.how());
+        assertTrue(estimate.how().contains("重生点还在世界出生点"), estimate.how());
+    }
+
+    @Test
+    void 四十格外的床_重生点没绑过_两条代价都写就地放床更快() {
+        var scan = new BedScan(List.of(bed(new BlockPos(40, 64, 0), 40)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
                 null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));
 
         assertEquals(Effort.READY, estimate.effort());
         assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
-        assertTrue(estimate.how().contains("约 10 秒"), estimate.how());
-        assertTrue(estimate.how().contains("约 14 秒"), estimate.how());
+        assertTrue(estimate.how().contains("约 15 秒"), estimate.how());
+        assertTrue(estimate.how().contains("约 19 秒"), estimate.how());
         assertTrue(estimate.how().contains("就地放更快"), estimate.how());
         assertTrue(estimate.how().contains("重生点还在世界出生点"), estimate.how());
     }
 
     @Test
-    void 三十格外的床_重生点绑在别处_快也不换并写明需要明确意图() {
+    void 四十格外的床_重生点绑在别处_快也不换并写明需要明确意图() {
         // 重生点冲突不折秒数：就地放床更快也保持走过去，两条代价照写，换床留给明确意图。
-        var scan = new BedScan(List.of(bed(new BlockPos(30, 64, 0), 30)), true);
+        var scan = new BedScan(List.of(bed(new BlockPos(40, 64, 0), 40)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
                 null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.BED));
 
         assertEquals(Effort.NEARBY, estimate.effort(), "走过去睡，不为省几秒丢重生点");
-        assertEquals(30.0, estimate.farthestBlocks());
-        assertTrue(estimate.how().contains("约 10 秒"), estimate.how());
-        assertTrue(estimate.how().contains("约 14 秒"), estimate.how());
+        assertEquals(40.0, estimate.farthestBlocks());
+        assertTrue(estimate.how().contains("约 15 秒"), estimate.how());
+        assertTrue(estimate.how().contains("约 19 秒"), estimate.how());
         assertTrue(estimate.how().contains("需要明确意图"), estimate.how());
         assertTrue(estimate.how().contains("重生点现在绑在"), estimate.how());
     }
 
     @Test
-    void 二十一五格打平_照旧走过去睡() {
-        double tieDistance = GoalEstimate.SECONDS_STEP * GoalEstimate.BLOCKS_PER_SECOND;
-        var scan = new BedScan(List.of(bed(new BlockPos(22, 64, 0), tieDistance)), true);
+    void 三十二三格打平_照旧走过去睡() {
+        double tieDistance = 1.5 * GoalEstimate.SECONDS_STEP * GoalEstimate.BLOCKS_PER_SECOND;
+        var scan = new BedScan(List.of(bed(new BlockPos(33, 64, 0), tieDistance)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
                 null, SleepModuleEstimateTest::made, HERE, null, 0, respawn(RespawnPoint.Source.WORLD_SPAWN));

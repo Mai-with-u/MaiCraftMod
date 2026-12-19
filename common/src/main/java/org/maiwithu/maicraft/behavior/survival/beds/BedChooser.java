@@ -214,7 +214,7 @@ public final class BedChooser {
      * @param knownBed          那张已知的可用床：选它就是要走去睡的；没选它是输给随身床（或因重生点冲突让位）的备选
      * @param placeCarriedInstead 为真走就地放随身床这条；为假走去已知的床（没有已知床时由调用方按身上有没有床分流）
      * @param knownBedSeconds   走去已知床再走回站位的来回耗时（秒），不含睡到天亮；没有已知床时为 null
-     * @param carriedBedSeconds 就地放随身床的耗时（秒），放床按失手重放一次算了两次；身上没床时为 null
+     * @param carriedBedSeconds 就地放随身床的耗时（秒），放床按失手重放一次算了两次，再加收床一次；身上没床时为 null
      * @param note              给人看的一句比较结论：两条各多少秒、怎么选的、重生点冲突时为什么没选快的；没得比时为 null
      */
     public record RoundTripChoice(BedCandidate knownBed, boolean placeCarriedInstead,
@@ -227,10 +227,13 @@ public final class BedChooser {
     }
 
     /**
-     * 已知的床与随身床之间按总耗时选。两条路的差别部分：已知床是来回走 2×d 格；随身床是放床（保守按失手重放一次，
-     * 算两次），放床、收床、回站位都在原地，不再走路。睡到天亮多久两边一样，不参与比较。
-     * 换算沿用估算的常数：走路每秒约 4.3 格，放一次床按粗估步长（5 秒）。由此算出分界：
-     * 床在 2×5÷2×4.3 ≈ 21.5 格以外随身床才严格更快，打平或更近都保持"世界里选得到床就先走过去"。
+     * 已知的床与随身床之间按总耗时选。两条路的差别部分：已知床是来回走 2×d 格；随身床是放床加收床——
+     * 放床保守按失手重放一次算两次，收床（走过去拆床捡起）算一次，各按粗估步长（5 秒），
+     * 其余动作都在原地，不再走路。睡到天亮多久两边一样，不参与比较。
+     * 换算沿用估算的常数：走路每秒约 4.3 格，一步动作按粗估步长（5 秒）。由此算出分界：
+     * 2×5+5 秒 < 2×d÷4.3 秒 ⟺ d > 约 32.3 格——已超出夜里走床上限 32 格：夜休有已知的床时，
+     * 32 格内走过去来回都不比「放床两次加收床」慢，照旧先走过去；这条比较保留，把两条代价
+     * 写给估算的 how 与选床交代（公开睡觉的估算没有走床上限，床超过约 32.3 格时按就地放床估）。
      * 重生点冲突不折秒数：就地放床会把绑着的重生点改丢时，快也不换，只把代价写给要明确意图的人看。
      */
     public static RoundTripChoice chooseByRoundTrip(BedCandidate knownBed, boolean carriedBed, boolean respawnAtRisk) {
@@ -238,16 +241,16 @@ public final class BedChooser {
             return RoundTripChoice.forKnownBed(knownBed);
         }
         double knownSeconds = knownBed.distance() * 2 / GoalEstimate.BLOCKS_PER_SECOND;
-        double carriedSeconds = 2 * (double) GoalEstimate.SECONDS_STEP;
-        String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒（按失手重放一次放床算），"
+        double carriedSeconds = 3 * (double) GoalEstimate.SECONDS_STEP;
+        String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒（按失手重放一次放床加收床算），"
                 + "走去 " + Math.round(knownBed.distance()) + " 格外的床再走回原地约 "
                 + Math.round(knownSeconds) + " 秒";
-        if (respawnAtRisk) {
-            return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
-                    costs + "，但野外放新床会把重生点改到这张床，收床不保证恢复原来的重生点，"
-                            + "要这么做需要明确意图，先走去已知的床");
-        }
         if (carriedSeconds < knownSeconds) {
+            if (respawnAtRisk) {
+                return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
+                        costs + "，但野外放新床会把重生点改到这张床，收床不保证恢复原来的重生点，"
+                                + "要这么做需要明确意图，先走去已知的床");
+            }
             return new RoundTripChoice(knownBed, true, knownSeconds, carriedSeconds, costs + "，就地放更快");
         }
         return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
