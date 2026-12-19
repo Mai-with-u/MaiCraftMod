@@ -484,7 +484,9 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
     }
 
     // 自己放的床还留在世界里时的一句交代：床在哪、重生点改没改。改没改以真实重生点读数为准：
-    // 读到绑在这张床就说改到了，读到绑在别处就说没变，读不到就明说读不到，不拿本地推断冒充。
+    // 读到绑在这张床就说改到了，读到绑在别处就说没变；读不到时不冒充读数，但原版规则能推出的
+    // 那句话照说——本任务观察到躺下成功（或被「不是晚上」「床边有怪」拒绝，原版在这两道检查前
+    // 已设重生点）时，按原版规则重生点应已设到这张床，把推断与「读不到」分开讲。
     // 没放过床或已经收回来时为 null。
     private String bedLeftBehind() {
         BlockPos bed = placedBed();
@@ -493,15 +495,18 @@ final class NightRestTask extends SleepTask implements AnnouncesFinish, WakesFor
         }
         String where = "自己放的床留在 " + bed.toShortString();
         RespawnPoint.Reading reading = respawnReadings.get();
-        if (reading == null || reading.status() != RespawnPoint.Status.READ) {
-            return where + "，重生点读不到，改没改说不准";
+        if (reading != null && reading.status() == RespawnPoint.Status.READ) {
+            RespawnPoint.Spot spot = reading.spot();
+            if (spot.source() == RespawnPoint.Source.BED
+                    && spot.x() == bed.getX() && spot.y() == bed.getY() && spot.z() == bed.getZ()) {
+                return where + "，重生点已改到这张床";
+            }
+            return where + "，重生点没变，仍在 (" + spot.x() + ", " + spot.y() + ", " + spot.z() + ")";
         }
-        RespawnPoint.Spot spot = reading.spot();
-        if (spot.source() == RespawnPoint.Source.BED
-                && spot.x() == bed.getX() && spot.y() == bed.getY() && spot.z() == bed.getZ()) {
-            return where + "，重生点已改到这张床";
+        if (bed.equals(spawnSetAt())) {
+            return where + "，按原版规则重生点应已设到这张床，重生点读不到，没能确认";
         }
-        return where + "，重生点没变，仍在 (" + spot.x() + ", " + spot.y() + ", " + spot.z() + ")";
+        return where + "，重生点读不到，改没改说不准";
     }
 
     // 夜里自己去睡了一觉要告诉 LLM：时间一下跳到天亮、人挪过地方，不说它就不知道。实机 10-14 角色夜里自己睡了两回，

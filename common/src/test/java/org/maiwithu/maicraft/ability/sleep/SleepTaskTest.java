@@ -531,8 +531,9 @@ class SleepTaskTest {
     }
 
     @Test
-    void aPlacedBedLeftBehindSaysSoWhenTheRespawnPointCannotBeRead() {
-        // 连着别人的服务器读不到重生点：收场明说"读不到"，不沿用"躺过哪张床"的本地推断冒充。
+    void aPlacedBedLeftBehindSaysTheVanillaRuleInferenceWhenTheRespawnPointCannotBeRead() {
+        // 连着别人的服务器读不到重生点：不冒充读数，但本任务观察到「床边有怪」拒绝
+        // （原版在过这道检查前已设重生点）时，按原版规则应已改绑的那句话照说，推断与「读不到」分开讲。
         FakeScanner scanner = new FakeScanner();
         scanner.offer(new BedScanner.BedScan(List.of(), true));
         StubPlacer placer = new StubPlacer();
@@ -548,7 +549,8 @@ class SleepTaskTest {
                 moment -> true, new HashSet<>(), new NightRestReports(() -> 1), () -> null);
         TaskResult result = runToCompletion(rest);
         assertEquals(TaskResult.Status.FAILED, result.status());
-        assertTrue(result.problem().message().contains("自己放的床留在 -86, 66, 50，重生点读不到"),
+        assertTrue(result.problem().message().contains(
+                        "自己放的床留在 -86, 66, 50，按原版规则重生点应已设到这张床，重生点读不到，没能确认"),
                 result.problem().message());
     }
 

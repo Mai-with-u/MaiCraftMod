@@ -106,6 +106,12 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     /** 自己放下的床（床头那一格）与它是什么床；没放过为 null。夜休据此交代床留在哪、收回了没有。 */
     private BlockPos placedBed;
     private String placedBedId;
+    /**
+     * 按原版规则已把重生点设到哪张床：躺下成功时，或被「不是晚上」「床边有怪」拒绝时
+     * （原版在过这两道检查之前已经设了）。这是规则推断不是读数：只在真实重生点读不到时
+     * 用来交代「按原版规则应已改绑」，不冒充读数。没设过为 null。
+     */
+    private BlockPos spawnSetAt;
     /** 选床时等方块扫描扫完已经等了几刻。 */
     private int scanWaitTicks;
     private boolean enteredSleep;
@@ -292,7 +298,8 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             // 成功的这一条不写，读结果的人会拿最后一条失败记录当成实际躺下的床
             // （实机结果只见"点床 63, 65, -44 被拒"，人却躺在 93, 64, -68 的床上）。
             recordAttempt("点床 " + chosenBed.toShortString(), "躺下了");
-            // 原版躺下时把重生点设到这张床；改没改以真实重生点读数为准，不在这里推断。
+            // 原版躺下时把重生点设到这张床；改没改以真实重生点读数为准，读不到时按这条规则推断交代。
+            spawnSetAt = chosenBed;
             // 躺下了：记住这张床，下次夜里离家不远就回这张床睡。
             if (scanner != null && chosenBed != null) scanner.sleptIn(chosenBed);
             return afterFellAsleep(context);
@@ -324,7 +331,10 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         }
         SleepRefusal kind = SleepRefusal.of(text);
         // 原版先查够不够得着、床头有没有被挡，过了就先改重生点，再查是不是晚上、周围有没有怪：
-        // 被这两样拒绝时重生点多半已经改到这张床；改没改以真实重生点读数为准。
+        // 被这两样拒绝时重生点已经按原版规则设到这张床；真实读数读得到时以读数为准。
+        if (kind == SleepRefusal.NOT_SLEEP_TIME || kind == SleepRefusal.MONSTERS_NEARBY) {
+            spawnSetAt = chosenBed;
+        }
         return switch (kind) {
             case OCCUPIED, MONSTERS_NEARBY -> {
                 // 床被占用、床边有怪：这张床排除掉，换下一张；接连不行到上限就如实结束。
@@ -489,6 +499,11 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     /** 给子类读的身上此刻带着的床：夜休比较随身床路径、交代床的去向时读。 */
     protected final Optional<String> carriedBedNow() {
         return carriedBed.get();
+    }
+
+    /** 给子类读的按原版规则已设重生点的床；没设过为 null。夜休在重生点读不到时用它交代改绑推断。 */
+    protected final BlockPos spawnSetAt() {
+        return spawnSetAt;
     }
 
     /** 给子类读的"一觉睡到了天亮"：确认期间日期前进时为真。 */

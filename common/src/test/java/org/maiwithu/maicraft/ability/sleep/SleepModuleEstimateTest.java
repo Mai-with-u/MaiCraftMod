@@ -190,13 +190,15 @@ class SleepModuleEstimateTest {
     }
 
     @Test
-    void 重生点读不到时写明读不到_不沿用推断冒充() {
+    void 重生点读不到时写明读不到与原版规则的推断_不冒充读数() {
         var scan = new BedScan(List.of(), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
                 null, SleepModuleEstimateTest::made, HERE, null, 0, null);
 
         assertTrue(estimate.how().contains("重生点读不到"), estimate.how());
+        assertTrue(estimate.how().contains("按原版规则睡下新床会把重生点设到新床"), estimate.how());
+        assertTrue(estimate.how().contains("没法用读数确认"), estimate.how());
     }
 
     @Test

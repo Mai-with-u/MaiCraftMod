@@ -543,10 +543,11 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return "；身上带着 " + bedName + "，也可就地放下睡——" + pick.note() + "；" + respawnNow(respawn);
     }
 
-    // 重生点此刻的读数一句：读得到说绑在哪，读不到就明说读不到，不拿本地推断冒充。
+    // 重生点此刻的读数一句：读得到说绑在哪；读不到时原版规则能推出的照说（睡下新床会把重生点
+    // 设到新床），并写明这条推断没法用读数确认，不冒充读数。
     private static String respawnNow(RespawnPoint.Reading respawn) {
         if (respawn == null || respawn.status() != RespawnPoint.Status.READ) {
-            return "重生点读不到，睡新床改没改说不准";
+            return "重生点读不到，按原版规则睡下新床会把重生点设到新床，这条推断没法用读数确认";
         }
         RespawnPoint.Spot spot = respawn.spot();
         if (spot.source() == RespawnPoint.Source.WORLD_SPAWN) {
