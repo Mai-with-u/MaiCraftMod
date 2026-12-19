@@ -419,7 +419,7 @@ final class ServerBotAbilities {
                 parts.combatSenses(), parts.rangedWeapons(), parts.kept(), parts.sneaks(), parts.taskEvents()));
         registry.register(ServerBotTravelWiring.exploreAbility(
                 parts.now(), parts.blockScans(), parts.walks(), parts.memory(), parts.taskEvents(), parts.scene(),
-                parts.entitySight(), parts.blockSight()));
+                parts.entitySight(), parts.blockSight(), parts.reserved()::shortOf));
         registry.register(ServerBotTravelWiring.findModule(
                 parts.now(), parts.blockScans(), new ClientEntitySight(parts.now(), parts.trusted(), parts.entitySight()),
                 parts, parts.toMainhand(), shared.drops()));

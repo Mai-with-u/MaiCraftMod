@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.bootstrap.serverbot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.maiwithu.maicraft.ability.explore.ExploreAbility;
 import org.maiwithu.maicraft.ability.fight.FightModule;
@@ -172,9 +173,10 @@ final class ServerBotTravelWiring {
             TaskEventSink taskEvents,
             Scene scene,
             EntityVisibilityTable entitySight,
-            BlockVisibilityTable blockSight) {
+            BlockVisibilityTable blockSight,
+            Predicate<String> shortOf) {
         return ExploreAbility.live(now, blockScans, walks, memory, taskEvents, scene::caveOpenings, () -> null,
-                entitySight, blockSight);
+                entitySight, blockSight, shortOf);
     }
 
     /** 构造纯服务端寻找能力：复用方块扫描、实体视线、世界记忆与末影之眼指路。 */

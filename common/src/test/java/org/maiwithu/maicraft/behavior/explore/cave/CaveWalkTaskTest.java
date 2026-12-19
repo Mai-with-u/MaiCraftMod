@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +22,8 @@ import org.maiwithu.maicraft.behavior.worldmemory.MemoryOrigin;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.event.TaskEvent;
+import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -41,6 +44,10 @@ class CaveWalkTaskTest {
     private WorldMemory memory;
 
     private CaveWalkTask task(CaveWalkPlan plan) {
+        return task(plan, item -> false, (kind, message) -> { });
+    }
+
+    private CaveWalkTask task(CaveWalkPlan plan, Predicate<String> shortOf, TaskEventSink events) {
         if (memory == null) {
             memory = new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "key");
         }
@@ -48,7 +55,7 @@ class CaveWalkTaskTest {
             CaveFakes.Look look = new CaveFakes.Look();
             looks.add(look);
             return look;
-        }, walked, memory, (kind, message) -> { });
+        }, walked, memory, events, shortOf);
     }
 
     private static CaveWalkPlan plan(int maxDistance) {
@@ -161,6 +168,23 @@ class CaveWalkTaskTest {
         assertTrue(details(result).findings().stream().anyMatch(finding -> finding.kind() == ExploreFinding.Kind.ORE_VEIN
                 && "minecraft:coal_ore".equals(finding.targetId()) && finding.blocks() == 1),
                 "顺路看见的矿也记下");
+    }
+
+    @Test
+    void 看见能补预留缺口的矿给一次简短建议_同种矿不重复打扰() {
+        cave.tunnel(new BlockPos(0, 64, -1), new BlockPos(30, 64, 1));
+        cave.feet = new BlockPos(5, 64, 0);
+        cave.sightings.add(new CaveWorld.Sighting("minecraft:iron_ore", new BlockPos(12, 63, 1),
+                true, false, true, 10));
+        List<String> messages = new ArrayList<>();
+        TaskEventSink events = (kind, message) -> messages.add(kind + "：" + message);
+
+        run(task(plan(2048), item -> item.equals("minecraft:raw_iron"), events), 2000);
+
+        List<String> advice = messages.stream().filter(message -> message.contains("补上预留")).toList();
+        assertEquals(1, advice.size(), "一趟同种矿只提醒一次：" + messages);
+        assertTrue(advice.getFirst().contains("minecraft:raw_iron"), advice.getFirst());
+        assertTrue(advice.getFirst().startsWith(TaskEvent.Kind.DISCOVERED.name()), advice.getFirst());
     }
 
     @Test

@@ -3,11 +3,15 @@ package org.maiwithu.maicraft.behavior.explore.cave;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.acquire.mining.VanillaBlockDrops;
 import org.maiwithu.maicraft.behavior.explore.ExplorationSector;
 import org.maiwithu.maicraft.behavior.explore.ExploreDetails;
 import org.maiwithu.maicraft.behavior.explore.ExploreFinding;
@@ -23,6 +27,7 @@ import org.maiwithu.maicraft.behavior.perception.OreVeins;
 import org.maiwithu.maicraft.behavior.perception.SeeingInTheDark;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryOrigin;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -73,6 +78,11 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private final WalkedArea walked;
     private final ExploreFindings findings = new ExploreFindings();
     private final FindingRecorder recorder;
+    private final TaskEventSink events;
+    /** 这件东西还欠着预留时问它；用来在看见能补缺口的矿时给一次简短建议。 */
+    private final Predicate<String> shortOf;
+    /** 这一趟已经建议过的矿种：同一种矿只提醒一次，不每格打扰。 */
+    private final Set<String> advisedOres = new HashSet<>();
     private final CaveTrip trip = new CaveTrip();
     private final String startDimension;
     private final BlockPos origin;
@@ -100,7 +110,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
 
     public CaveWalkTask(CaveWalkPlan plan, CaveWorld world, WalkTo walks,
             Supplier<List<CaveOpenings.Opening>> openings, Supplier<Action> look, WalkedArea walked,
-            WorldMemory memory, TaskEventSink events) {
+            WorldMemory memory, TaskEventSink events, Predicate<String> shortOf) {
         super("钻洞", Phase.START, new ProgressTracker(
                 plan.maxSeconds() > 0 ? plan.maxSeconds() * 20L : DEFAULT_STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.plan = plan;
@@ -109,6 +119,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         this.openings = openings;
         this.look = look;
         this.walked = walked;
+        this.events = events;
+        this.shortOf = shortOf;
         this.recorder = new FindingRecorder(findings, world::currentSpot, memory, events);
         WorldPosition spot = world.currentSpot();
         this.origin = spot == null ? BlockPos.ZERO : new BlockPos(spot.x(), spot.y(), spot.z());
@@ -315,6 +327,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         for (OreVeins.Vein vein : OreVeins.group(trip.ores(), feet)) {
             recorder.record(new ExploreFinding(ExploreFinding.Kind.ORE_VEIN, vein.blockId(), at(vein.nearest()),
                     MemoryOrigin.SEEN));
+            adviseShortfall(vein);
         }
         for (CaveWorld.Sighting sighting : sightings) {
             if (sighting.lava()) {
@@ -322,6 +335,16 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
                         MemoryOrigin.SEEN));
             }
         }
+    }
+
+    // 看见能补预留缺口的矿：同一种矿这一趟只提醒一次，给一句简短建议，不自动挖、不打断钻洞。
+    private void adviseShortfall(OreVeins.Vein vein) {
+        String dropped = VanillaBlockDrops.droppedBy(vein.blockId());
+        if (!shortOf.test(dropped)) return;
+        if (!advisedOres.add(vein.blockId())) return;
+        events.publish(TaskEvent.Kind.DISCOVERED,
+                "看见的 " + vein.blockId() + "（" + vein.blocks() + " 块）能补上预留还差的 " + dropped
+                        + "；要拿就用 obtain 点名它");
     }
 
     /** 挑下一段：眼前看得见的新地方挑一个走过去；没有就去最近的没走的岔路；岔路也没了，这片洞走完了。 */

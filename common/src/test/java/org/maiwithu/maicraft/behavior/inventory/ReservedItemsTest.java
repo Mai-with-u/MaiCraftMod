@@ -74,6 +74,15 @@ class ReservedItemsTest {
     }
 
     @Test
+    void 写入件数的预留没留够时算缺口_留够了就不欠() {
+        reserved.set(List.of(keep("minecraft:iron_ingot", 4)));
+        assertTrue(reserved.shortOf("minecraft:iron_ingot"));
+        carriedNow.put("minecraft:iron_ingot", 4);
+        assertTrue(!reserved.shortOf("minecraft:iron_ingot"));
+        assertEquals(false, reserved.shortOf("minecraft:coal"), "没预留的东西不算缺口");
+    }
+
+    @Test
     void 同一样再写一次换成新件数_撤掉的只算本来有的() {
         reserved.set(List.of(keep("minecraft:iron_ingot", 23)));
         reserved.set(List.of(keep("minecraft:iron_ingot", 9)));

@@ -154,6 +154,19 @@ public final class ReservedItems implements ItemsToKeep {
         return carriedUnder(reservation, carriedOrNone());
     }
 
+    /**
+     * 身上这件东西还欠着哪条预留：写明了件数的预留、这件东西归它管、身上还没留够时为真。
+     * 只问“缺不缺”，不说具体差几件；读不到身上时按什么都没带算。
+     */
+    public boolean shortOf(String itemId) {
+        Set<String> itemTags = tags.tagsOf(itemId);
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.atLeast() == null || !reservation.covers(itemId, itemTags)) continue;
+            if (carriedFor(reservation) < reservation.atLeast()) return true;
+        }
+        return false;
+    }
+
     // 读不到当刻的角色时按身上什么都没有算：留够几件按写下的件数，宁可多留。
     private Map<String, Integer> carriedOrNone() {
         Map<String, Integer> now = carried.get();
