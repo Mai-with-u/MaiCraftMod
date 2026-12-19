@@ -38,6 +38,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.CollectedRecords;
+import org.maiwithu.maicraft.kernel.task.ReportsUnconfirmed;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.behavior.acquire.StubTick;
@@ -67,6 +68,36 @@ class ItemAcquisitionTest {
     private ItemAcquisition engine(ItemSource... sources) {
         return new ItemAcquisition(List.of(sources), backpack, offhand, tags,
                 new FixedSpot(0, 64, 0), Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH);
+    }
+
+    /** 一步一个没能确认事实的剧本动作：当场做完（货已进包），事实留在动作上交回接口。 */
+    private static final class UnconfirmedBatch implements Action, ReportsUnconfirmed {
+        private final FakeBackpack backpack;
+        private final String itemId;
+        private final String fact;
+        private boolean delivered;
+
+        UnconfirmedBatch(FakeBackpack backpack, String itemId, String fact) {
+            this.backpack = backpack;
+            this.itemId = itemId;
+            this.fact = fact;
+        }
+
+        @Override public ActionStatus tick(TickContext context) {
+            if (!delivered) {
+                delivered = true;
+                backpack.add(itemId, 1);
+            }
+            return ActionStatus.done();
+        }
+
+        @Override public List<String> unconfirmedFacts() {
+            return List.of(fact);
+        }
+
+        @Override public String describe() {
+            return fact;
+        }
     }
 
     /** 一刻一刻推进，直到动作定局，返回终态。 */
@@ -564,6 +595,43 @@ class ItemAcquisitionTest {
         assertInstanceOf(ActionStatus.Failed.class, status);
         assertEquals(List.of("记得的箱子里拿minecraft:coal：点出去了但没能确认结果"), reported.unconfirmedNotes());
         assertEquals("取货", reported.unconfirmed.getFirst().what());
+    }
+
+    @Test
+    void 同一场拿东西连续两步_各有没能确认的交互_一句一条都交回() {
+        // 同一个来源起两步（第一次拿 1 件不够、重新问价再起一步拿第 2 件）：两步各自点出去没确认的
+        // 事实都要交回，第二步的不能被第一步的偏移整段挤掉——每换一步事实从头计数。
+        ItemSource stepwise = new ItemSource() {
+            private int begun;
+
+            @Override public String describe() {
+                return "矿";
+            }
+
+            @Override public AcquireVia via() {
+                return AcquireVia.MINE;
+            }
+
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                return new SourceQuote.Offer("矿", 1, new AcquisitionCost(4, 2), null);
+            }
+
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer,
+                    SourceContext context) {
+                begun++;
+                return Optional.of(new UnconfirmedBatch(backpack, request.wanted().specifier(),
+                        "矿里挖第 " + begun + " 批：点出去了但没能确认结果"));
+            }
+        };
+        CollectedRecords reported = new CollectedRecords();
+        ActionStatus status = runToSettlement(engine(stepwise).need(
+                new ItemRequest(WantedItem.ofItem("minecraft:coal"), 2, "火把"), PERMISSIONS,
+                ItemAcquisition.Scope.ALL, null, reported));
+
+        assertEquals(ActionStatus.done(), status);
+        assertEquals(List.of(
+                "矿里挖第 1 批：点出去了但没能确认结果",
+                "矿里挖第 2 批：点出去了但没能确认结果"), reported.unconfirmedNotes());
     }
 
     @Test

@@ -375,8 +375,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private int carriedAtStepStart;
         /** 当前来源动手前身上每样东西各几件：一件要的都没拿到时，比一比说得出进包的是什么。 */
         private Map<String, Integer> carriedByItemAtStepStart = Map.of();
-        /** 当前来源动作已经交回过几句没能确认的交互：收尾时再交一次也不重复。 */
-        private int forwardedFacts;
+        /** 没能确认的交互转发：只转新交回的，收尾时再问一次也不重复；每次换来源动作换一份（从头计数）。 */
+        private UnconfirmedForward unconfirmed;
         /** 拿够了是身上有几件：第一次推进时身上原有的加上这次要多拿的；还没推进过为 -1。 */
         private long target = -1;
         /** 这一趟顺手还要拿的另外几样（同一次要货里还缺的）各要拿到几件；没有为空。 */
@@ -606,7 +606,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 case ActionStatus.Running running -> running;
                 case ActionStatus.Done done -> {
                     // 来源动作里点了但没能确认结果的交互先交回，白跑与失败的归并都不吞掉它。
-                    forwardUnconfirmed();
+                    unconfirmed.forwardFrom(step, records);
                     // 白跑一趟（来源说能拿、实际一件没进背包）也划掉并记下一笔，不然会围着空箱子转圈。
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
                     if (carried <= carriedAtStepStart) {
@@ -623,7 +623,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     yield ActionStatus.progressed();
                 }
                 case ActionStatus.Failed failed -> {
-                    forwardUnconfirmed();
+                    unconfirmed.forwardFrom(step, records);
                     // 只坏在现场几处（坡上那棵树顶的原木够不着、那块煤挖不下来）：来源已经把那几处记下，
                     // 换别的格、别的树、别的矿还能接着拿，不把整个来源划掉；连着几次都这样才当它这次走不通。
                     boolean onlySpots = step instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed();
@@ -653,22 +653,13 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         // 备料的里层留下的也一样，外层看到留下过就跟着收场，手上没做完的这一步收掉。这一步里已经进包的照记途径。
         private ActionStatus leftCooking() {
             step.close();
-            forwardUnconfirmed();
+            unconfirmed.forwardFrom(step, records);
             if (onDelivered != null && CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart) {
                 onDelivered.accept(stepSourceVia);
             }
             step = null;
             stage = Stage.CONSULT;
             return ActionStatus.failed(cookingLeft.lastLeft());
-        }
-
-        // 来源动作里没能确认的交互一句一条记进发起任务的结果；只记新交回的，收尾时再问一次也不重复。
-        private void forwardUnconfirmed() {
-            if (records == null || !(step instanceof ReportsUnconfirmed reporting)) return;
-            List<String> facts = reporting.unconfirmedFacts();
-            while (forwardedFacts < facts.size()) {
-                records.unconfirmed(new Change(Change.Kind.OTHER, "取货", 1, facts.get(forwardedFacts++)));
-            }
         }
 
         /**
@@ -711,7 +702,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             carriedByItemAtStepStart = CarriedItems.byItem(backpack, offhand);
             unreachableAtStepStart = unreachable().size();
             leftAtStepStart = cookingLeft.timesLeft();
-            forwardedFacts = 0;
+            // 每次换来源动作换一份转发（动作自己的没能确认交互从头计数），收尾再问也不重复。
+            unconfirmed = new UnconfirmedForward();
             stage = Stage.RUN;
             // 起了一步还没有世界效果；走没走动、拿没拿到由这一步自己的推进状态如实报告。
             return ActionStatus.running();
@@ -760,7 +752,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             if (step != null) {
                 step.close();
                 // 收尾时才记下的没能确认交互（界面刚被关那一类）也交回去，不悄悄丢掉。
-                forwardUnconfirmed();
+                unconfirmed.forwardFrom(step, records);
                 step = null;
             }
             // 腾地方可能还在半路上：收掉它，开着的界面请游戏关上，没等到确认的交互照实记进结果。
