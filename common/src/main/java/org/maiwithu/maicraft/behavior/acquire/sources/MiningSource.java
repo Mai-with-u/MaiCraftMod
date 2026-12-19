@@ -624,33 +624,7 @@ public final class MiningSource implements ItemSource {
         steps.add(stairs.digDown(blockType -> minables.dropsWanted(request.wanted(), request.dropsFrom(), blockType),
                 request.count(), permissions));
         return new NotesRouteFailure(new StepwiseActions("往下挖楼梯找" + request.wanted().describe(),
-                steps.toArray(Action[]::new)), here);
-    }
-
-    /** 记路线失败的壳：楼梯收场只剩"营地里走不到家外能站的天然地面"这类路线级 NOT_FOUND 时记下这一片。 */
-    private final class NotesRouteFailure implements Action {
-        private final Action inner;
-        private final WorldPosition here;
-
-        NotesRouteFailure(Action inner, WorldPosition here) {
-            this.inner = inner;
-            this.here = here;
-        }
-
-        @Override public ActionStatus tick(TickContext context) {
-            ActionStatus status = inner.tick(context);
-            if (status instanceof ActionStatus.Failed failed
-                    && failed.problem().kind() == Problem.Kind.NOT_FOUND
-                    && failed.problem().message().contains("家外能站的天然地面")) {
-                failedRoutes.note(here.dimension(), here.x(), here.z());
-            }
-            return status;
-        }
-
-        @Override public void pause() { inner.pause(); }
-        @Override public void close() { inner.close(); }
-        @Override public Interruptibility interruptibility() { return inner.interruptibility(); }
-        @Override public String describe() { return inner.describe(); }
+                steps.toArray(Action[]::new)), here, failedRoutes);
     }
 
     /** 连通矿脉或地形从本次搜索半径边缘自然往外延伸时允许顺带并入连锁的余量（格）。 */
