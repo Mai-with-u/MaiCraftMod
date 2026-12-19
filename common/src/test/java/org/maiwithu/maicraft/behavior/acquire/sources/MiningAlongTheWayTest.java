@@ -346,6 +346,28 @@ class MiningAlongTheWayTest {
     }
 
     @Test
+    void 手上两把镐合计耐久够_但动手磨的第一把只够主需求_不顺路采() {
+        // 动手时磨的是第一把够格的镐：第一把剩 2 点、主需求挖完就用光，第二把再满也轮不到它先磨。
+        // 顺路的取舍按同一把尺子（第一件够格的工具）算，不把两把的耐久合起来高估富余。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(10, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(11, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        backpack.stacks.add(new BackpackStack("minecraft:iron_pickaxe", 1, 1, true, false, false, false, null, 2, 100));
+        backpack.stacks.add(new BackpackStack("minecraft:iron_pickaxe", 1, 1, true, false, false, false, null, 131, 131));
+        MiningSource source = source(minables);
+        ItemRequest coal = order(COAL, 2, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(1, batches.getFirst().size(), "耐久按第一把镐算，留给主需求，不顺手采");
+        assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+
+    @Test
     void 顺路的铁在建筑档案图上_不采_主需求照常() {
         // 煤在房外（x=6、7），铁在房子墙上（x=1、3）：铁一格都不挖，主需求的煤照挖。
         ByDrop minables = new ByDrop(List.of(

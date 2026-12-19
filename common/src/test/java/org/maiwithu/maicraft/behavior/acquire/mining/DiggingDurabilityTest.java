@@ -107,6 +107,25 @@ class DiggingDurabilityTest {
     }
 
     @Test
+    void 这类方块身上那件够格的工具剩多少次_只认第一件够格的() {
+        // 「一件工具还能挖几格」全仓从这一处读：两把镐在身上时只认第一把（动手磨的就是它），
+        // 不把第二把的耐久也合进来；推演账里扣过的优先于真身；没有够格的工具为空。
+        BackpackStack first = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 2, 131);
+        BackpackStack second = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 131, 131);
+        assertEquals(Optional.of(2), DiggingDurability.heldToolUsesLeft(
+                backpack(first, second), offhand(null), TOOLS, STONE, EstimationState.empty()));
+        EstimationState worn = EstimationState.empty().withToolUsesLeft(PICK, 20);
+        assertEquals(Optional.of(20), DiggingDurability.heldToolUsesLeft(
+                backpack(first, second), offhand(null), TOOLS, STONE, worn));
+        // 主背包没有够格的、副手上有：按副手那把算；都没有为空。
+        BackpackStack offPick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 50, 131);
+        assertEquals(Optional.of(50), DiggingDurability.heldToolUsesLeft(
+                backpack(), offhand(offPick), TOOLS, STONE, EstimationState.empty()));
+        assertEquals(Optional.empty(), DiggingDurability.heldToolUsesLeft(
+                backpack(), offhand(null), TOOLS, STONE, EstimationState.empty()));
+    }
+
+    @Test
     void 正好挖完时剩零_不出负数() {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 40, 131);
         ToolWear wear = wear(backpack(pick), offhand(null), 40, EstimationState.empty());

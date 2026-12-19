@@ -27,7 +27,8 @@ public sealed interface SourceQuote {
      *                        知道东西在哪一格的（看得见、记得、网络里查得到、就在脚下）为假。估算按它分档
      * @param at              拿到东西时角色会在哪一格（箱子、站点、资源点）；来源不报精确位置时为 null，
      *                        估算只保留"从出发点到目标最远这么远"的范围，不把它当成回到原地
-     * @param digging         照这份报价动手要挖的方块与格数；不挖方块的报价为 null
+     * @param digging         照这份报价动手要挖的方块与格数；不挖方块的报价为 null。
+     *                        只算主需求要挖的格，不含动手那一趟顺手采并进来的格——顺路采的取舍在动手时另算
      */
     record Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
             String hint, boolean searching, WorldPosition at, Digging digging) implements SourceQuote {
@@ -79,7 +80,8 @@ public sealed interface SourceQuote {
 
     /**
      * 一段动手要挖的方块与格数：采掘按要挖几格（一挖就掉的每格一件）、碰运气挖按期望要挖几块、
-     * 挖楼梯按要几件。估算用它问"这一段会用工具磨掉多少耐久"；不放进报价文字，动手以现场为准。
+     * 挖楼梯按要几件。只算主需求要挖的格，不含动手时顺手采并进来的格。
+     * 估算用它问"这一段会用工具磨掉多少耐久"；不放进报价文字，动手以现场为准。
      *
      * @param blocks    要挖的格数
      * @param blockType 要挖的方块（用哪种工具按它算）

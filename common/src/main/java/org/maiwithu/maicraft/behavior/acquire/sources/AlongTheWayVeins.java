@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.Map;
@@ -23,6 +24,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
 import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
+import org.maiwithu.maicraft.behavior.acquire.mining.DiggingDurability;
 import org.maiwithu.maicraft.behavior.acquire.mining.FailedSpots;
 import org.maiwithu.maicraft.behavior.acquire.mining.MinableSpot;
 import org.maiwithu.maicraft.behavior.acquire.mining.PermittedSpots;
@@ -34,8 +36,8 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
-import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
@@ -176,6 +178,7 @@ final class AlongTheWayVeins {
         List<ItemRequest> wanteds = new ArrayList<>();
         List<List<MinableSpot>> slices = new ArrayList<>();
         Integer spareDurability = null;
+        Map<String, Integer> spareByBlockType = new LinkedHashMap<>();
         for (ItemRequest extra : context.alsoWanted()) {
             if (extra.wanted().specifier().equals(request.wanted().specifier())) continue;
             List<MinableSpot> seen = sameTripSpots(extra.wanted(), extra.dropsFrom(), context);
@@ -200,8 +203,12 @@ final class AlongTheWayVeins {
                     Map.of(extra.wanted().specifier(), digs), 1, digs));
             wanteds.add(extra);
             slices.add(slice);
-            // 顺路挖的几格连同主需求还要挖的几格，都得在剩下的耐久里装得下。
-            int spare = spareToolUses(blockType) - digs - request.count();
+            // 顺路挖的格数得装进动手磨的那一件工具扣掉主需求之后剩的耐久里：按第一件够格的工具读
+            // （与耐久估算同一把尺子），动手路径没有推演账，读真身。几样候选共用同一种方块（同一把工具）时
+            // 主需求要挖的格数只扣一次；顺路各片自己的格数由取舍判断按各批的耐久再核。
+            int spare = spareByBlockType.computeIfAbsent(blockType, type ->
+                    DiggingDurability.heldToolUsesLeft(backpack, offhand, tools, type, EstimationState.empty())
+                            .map(left -> left - request.count()).orElse(0));
             if (spareDurability == null || spare < spareDurability) spareDurability = spare;
         }
         if (gaps.isEmpty()) return null;
@@ -244,15 +251,6 @@ final class AlongTheWayVeins {
     // 刚试过做不成的那几格这一阵不挑（与主需求共用同一份账，不另写一遍）。
     private List<MinableSpot> withoutFailed(List<MinableSpot> spots, String dimension) {
         return spots.stream().filter(spot -> !failedSpots.recent(dimension, spot.pos())).toList();
-    }
-
-    // 背包里能挖这种方块的工具一共还剩多少次可用耐久：一件能用的都没有为 0，顺路采的账把它当不够用。
-    private int spareToolUses(String blockType) {
-        int spare = 0;
-        for (BackpackStack stack : backpack.stacks()) {
-            if (tools.sufficient(stack.itemId(), blockType)) spare += stack.durability();
-        }
-        return spare;
     }
 
     private static WorldPosition at(BlockPos pos, String dimension) {
