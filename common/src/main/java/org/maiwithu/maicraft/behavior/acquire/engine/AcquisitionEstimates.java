@@ -91,32 +91,14 @@ final class AcquisitionEstimates {
         for (ItemRequest request : requests) {
             GoalEstimate part = estimate(request, permissions, scope, projected);
             parts.add(part);
-            projected = applyStockChanges(projected.advance(part.ending()), part);
+            projected = projected.applyChanges(part, tags::sameKind).advance(part.ending());
         }
-        return GoalEstimate.several(ItemAcquisition.describeAll(requests), parts);
+        return GoalEstimate.several(describeAll(requests), parts);
     }
 
-    // 单子里后一样从前一样的物品账接着算：前一步拿到的、用掉的都要记上，不能只看最初现场。
-    private EstimationState applyStockChanges(EstimationState state, GoalEstimate part) {
-        EstimationState after = state;
-        for (Map.Entry<String, Long> change : part.stockChanges().entrySet()) {
-            if (change.getValue() != 0) after = after.change(change.getKey(), change.getValue(), this::sameKind);
-        }
-        return after;
-    }
-
-    // 推演账里两种写法算不算同一类物品：同名直接算，标签与具体物品按游戏里挂着的标签互相认。
-    private boolean sameKind(String key, String incoming) {
-        if (key.equals(incoming)) return true;
-        try {
-            WantedItem left = new WantedItem(key);
-            WantedItem right = new WantedItem(incoming);
-            if (left.isTag() && !right.isTag()) return left.matches(right.itemId(), tags.tagsOf(right.itemId()));
-            if (!left.isTag() && right.isTag()) return right.matches(left.itemId(), tags.tagsOf(left.itemId()));
-            return left.isTag() && right.isTag() && left.tagId().equals(right.tagId());
-        } catch (IllegalArgumentException malformed) {
-            return false;
-        }
+    /** 一张要货单的写法：minecraft:oak_log ×8、minecraft:white_wool ×3。 */
+    static String describeAll(List<ItemRequest> requests) {
+        return String.join("、", requests.stream().map(AcquisitionEstimates::describe).toList());
     }
 
     /** 估一样东西，并从前面步骤推演到的位置和停留范围起算，不把角色当成回到出发点。 */
@@ -362,21 +344,30 @@ final class AcquisitionEstimates {
             for (QuoteRound.Chosen planned : plan) {
                 int portion = planned.offer().countUnknown() ? remaining
                         : Math.min(remaining, planned.offer().obtainableCount());
-                legs.add(leg(planned, request.just(Math.max(1, portion)), context, what));
+                // 同一轮的报价都从起点量起。两处位置明确时，第二段要从上一处取货的位置走过去。
+                SourceQuote.Offer offer = planned.offer();
+                double walk = offer.cost().distanceBlocks() + originSpread;
+                if (!legs.isEmpty() && offer.at() != null) {
+                    GoalEstimate.Ending from = legs.getLast().ending();
+                    if (from.at() != null) walk = from.distanceTo(offer.at());
+                }
+                legs.add(leg(planned, request.just(Math.max(1, portion)), context, what, walk));
                 remaining = Math.max(0, remaining - portion);
             }
             return legs;
         }
 
         // 一处来源这一段：要不要出门、走多远、几秒；现做的再往下估缺的原料，整段取最重的档位。
-        private Part leg(QuoteRound.Chosen planned, ItemRequest portion, SourceContext context, String what) {
+        private Part leg(QuoteRound.Chosen planned, ItemRequest portion, SourceContext context, String what,
+                double walk) {
             SourceQuote.Offer offer = planned.offer();
             // 出发点本身有范围时，按中心报价再加一份可能多走的路，不能把不确定位置当成原点。
             double distance = offer.cost().distanceBlocks() + originSpread;
+            // 最远地点仍相对最初出发点报告，不能把两箱之间的距离当成最远范围。
             Effort own = offer.searching() ? Effort.SEARCH : GoalEstimate.byDistance(distance);
             // 风险只影响去哪一处。预计时间按走路、动作和等待算，缺料另算下面的备料时间。
-            double seconds = offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND
-                    + originSpread / GoalEstimate.BLOCKS_PER_SECOND;
+            double seconds = (offer.cost().workBlocks() - offer.cost().distanceBlocks() + walk)
+                    / GoalEstimate.BLOCKS_PER_SECOND;
             double farthest = distance;
             boolean stillLooking = false;
             Effort effort = own;
@@ -421,7 +412,7 @@ final class AcquisitionEstimates {
                     portion, offer, context));
             for (Part part : parts) stations.addAll(part.stations());
             return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
-                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, own, effort, seconds), changes,
+                    parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, effort, seconds), changes,
                     stations);
         }
 
@@ -459,11 +450,10 @@ final class AcquisitionEstimates {
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，
         // 出发点本来就有范围时把范围一起带上，不把角色传送回原点。弄不到、没估完的没有终点。
-        private GoalEstimate.Ending ending(SourceQuote.Offer offer, Effort own, Effort effort, double seconds) {
+        private GoalEstimate.Ending ending(SourceQuote.Offer offer, Effort effort, double seconds) {
             if (effort == Effort.BLOCKED || effort == Effort.UNKNOWN) return GoalEstimate.Ending.NONE;
             long ticks = Math.max(0, Math.round(seconds * 20));
             if (offer.at() != null) return GoalEstimate.Ending.at(offer.at(), ticks);
-            if (own == Effort.READY) return GoalEstimate.Ending.within(origin, originSpread, ticks);
             return GoalEstimate.Ending.within(origin, originSpread + offer.cost().distanceBlocks(), ticks);
         }
 

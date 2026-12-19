@@ -606,4 +606,33 @@ class AcquisitionEstimatesTest {
         assertTrue(estimate.how().contains("另外"), "两处箱子各算一段凑够要的件数：" + estimate.how());
         assertFalse(estimate.uncertainQuantity(), "两处共 6 件明确够 5 件");
     }
+
+    @Test
+    void 分两箱取货按上一只箱子到下一只的路算() {
+        // 两处离起点一样远，但沿同一条路过去只需多走十格，走反方向却要多走九十格。
+        for (int end : List.of(50, -50)) {
+            chest.offer(LOG, (request, context) -> new SourceQuote.Offers(List.of(
+                    new SourceQuote.Offer("仓库", 1, new AcquisitionCost(40, 0), null, "一")
+                            .at(WorldPosition.here(40, 64, 0)),
+                    new SourceQuote.Offer("仓库", 1, new AcquisitionCost(50, 0), null, "二")
+                            .at(WorldPosition.here(end, 64, 0)))), List.of());
+            var estimate = engine().estimate(want(LOG, 2), PERMISSIONS);
+            assertEquals(GoalEstimate.roughSeconds((40 + Math.abs(end - 40)) / GoalEstimate.BLOCKS_PER_SECOND),
+                    estimate.roughSeconds());
+            assertEquals(50.0, estimate.farthestBlocks());
+        }
+    }
+
+    @Test
+    void 单子里第一样拿不够时不能按已经取足去估第二样() {
+        chest.offer(LOG, (request, context) -> new SourceQuote.Offer("仓库", SourceQuote.Offer.UNKNOWN_COUNT,
+                new AcquisitionCost(5, 1), null), List.of());
+        AtomicReference<EstimationState> observed = new AtomicReference<>();
+        chest.offer(BED, (request, context) -> {
+            observed.set(context.projection());
+            return new SourceQuote.Offer("仓库", 1, new AcquisitionCost(5, 1), null);
+        }, List.of());
+        engine().estimate(List.of(want(LOG, 3), want(BED, 1)), PERMISSIONS, ItemAcquisition.Scope.ALL);
+        assertEquals(0L, observed.get().extra(LOG), "未开箱的木料不能先拿来做床");
+    }
 }

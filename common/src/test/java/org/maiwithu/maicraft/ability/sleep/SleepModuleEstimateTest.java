@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner.BedScan;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
 import org.maiwithu.maicraft.kernel.goal.Goal;
@@ -36,7 +37,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(bed(new BlockPos(20, 64, 0), 20)), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made, HERE, null);
+                null, SleepModuleEstimateTest::made, HERE, null, 0);
 
         assertEquals(Effort.NEARBY, estimate.effort(), "实际会走去找世界里的床，估算不能谎称就地放床");
         assertEquals(20.0, estimate.farthestBlocks());
@@ -53,7 +54,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made, HERE, null);
+                null, SleepModuleEstimateTest::made, HERE, null, 0);
 
         assertEquals(Effort.READY, estimate.effort());
         assertTrue(estimate.how().contains("就地放下睡"), estimate.how());
@@ -67,7 +68,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), false);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made, HERE, null);
+                null, SleepModuleEstimateTest::made, HERE, null, 0);
 
         assertEquals(Effort.UNKNOWN, estimate.effort());
         assertTrue(estimate.stillLooking(), "实际任务会等扫描完再决定，不把没扫完当成没床");
@@ -78,7 +79,7 @@ class SleepModuleEstimateTest {
         BedScan scan = new BedScan(List.of(), true);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.empty(),
-                null, SleepModuleEstimateTest::made, HERE, null);
+                null, SleepModuleEstimateTest::made, HERE, null, 0);
 
         assertEquals(Effort.BLOCKED, estimate.effort());
         assertTrue(estimate.how().contains("要备一张"), estimate.how());
@@ -89,7 +90,7 @@ class SleepModuleEstimateTest {
     void 备好床以后还要算上放床躺下的时间() {
         var prepare = new GoalEstimate(Effort.NEARBY, "床", "取羊毛再做床", 36.0, 25, List.of(), false);
         var estimate = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
-                null, () -> prepare, HERE, null);
+                null, () -> prepare, HERE, null, 0);
         assertEquals(25 + GoalEstimate.SECONDS_STEP, estimate.roughSeconds());
         assertEquals(HERE, estimate.ending().at(), "备床放在身边，睡完仍在附近");
     }
@@ -100,10 +101,40 @@ class SleepModuleEstimateTest {
         var home = WorldPosition.here(40, 64, -20);
 
         GoalEstimate estimate = SleepModule.estimateSleep(SLEEP, scan, Optional.of("minecraft:white_bed"),
-                null, SleepModuleEstimateTest::made, HERE, home);
+                null, SleepModuleEstimateTest::made, HERE, home, 0);
 
         assertTrue(estimate.how().contains("回家的路线与返程还没核实"), estimate.how());
         assertTrue(estimate.how().contains("(40, 64, -20)"), estimate.how());
         assertTrue(estimate.roughSeconds() <= GoalEstimate.SECONDS_STEP, "不得按直线距离编回家秒数");
+    }
+
+    @Test
+    void 远处取到的床就在取货处放下_回程不应凭空完成() {
+        var there = WorldPosition.here(100, 64, 0);
+        var fetched = new GoalEstimate(Effort.NEARBY, "床", "去仓库取床", 100.0, 35, List.of(), false)
+                .withEnding(GoalEstimate.Ending.at(there, 700));
+        var sleep = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
+                null, () -> fetched, HERE, null, 0);
+        assertEquals(there, sleep.ending().at());
+        assertEquals(800L, sleep.ending().ticks());
+    }
+
+    @Test
+    void 备床失败时不产生就地放床的终点和耗时() {
+        var sleep = SleepModule.estimateSleep(SLEEP, new BedScan(List.of(), true), Optional.empty(),
+                null, SleepModuleEstimateTest::made, HERE, null, 0);
+        assertEquals(GoalEstimate.Ending.NONE, sleep.ending());
+    }
+
+    @Test
+    void 从上一处取货点选床_保留位置范围和保护条件() {
+        var scan = new BedScan(List.of(bed(new BlockPos(2, 64, 0), 2), bed(new BlockPos(84, 64, 0), 84),
+                new BedCandidate(new BlockPos(99, 64, 0), false, true, false, 99)), true);
+        WorldPosition there = WorldPosition.here(100, 64, 0);
+        var before = EstimationState.empty().advance(GoalEstimate.Ending.within(there, 4, 400));
+        var sleep = SleepModule.estimateSleep(SLEEP, SleepModule.fromPreviousStep(scan, before), Optional.empty(),
+                null, SleepModuleEstimateTest::made, there, null, 4);
+        assertEquals(20.0, sleep.farthestBlocks());
+        assertEquals(WorldPosition.here(84, 64, 0), sleep.ending().at());
     }
 }

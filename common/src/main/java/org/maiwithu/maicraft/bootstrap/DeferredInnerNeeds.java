@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -64,6 +65,11 @@ public final class DeferredInnerNeeds implements ItemNeeds {
     // 只问价不拿的估算（夜里先备武器还是先备床比哪个费事）：引擎建好后按引擎此刻会走的路估，还没建好时估不了。
     @Override public GoalEstimate estimate(ItemRequest request, Permissions permissions) {
         return engine == null ? ItemNeeds.super.estimate(request, permissions) : engine.estimate(request, permissions);
+    }
+
+    // 估算后续步骤的内需时，和外层要货单共用推演现场。
+    @Override public GoalEstimate estimate(ItemRequest request, Permissions permissions, EstimationState before) {
+        return engine == null ? estimate(request, permissions) : engine.estimate(request, permissions, before);
     }
 
     // 问价与估算同族（只看不拿）：经引擎此刻会走的路报价，还没建好时按接口默认落回。

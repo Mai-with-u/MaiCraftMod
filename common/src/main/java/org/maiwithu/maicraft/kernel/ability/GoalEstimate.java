@@ -58,6 +58,18 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
             if (ticks < 0) throw new IllegalArgumentException("耗时不能为负：" + ticks);
         }
 
+        /** 从上一处估到的位置去下一处要走的直线距离上界，跨维度时不能把两边的坐标直接相减。 */
+        public double distanceTo(WorldPosition destination) {
+            if (at == null || (at.dimension() != null && destination.dimension() != null
+                    && !at.dimension().equals(destination.dimension()))) {
+                throw new IllegalArgumentException("无法直接比较两个位置");
+            }
+            double dx = (double) destination.x() - at.x();
+            double dy = (double) destination.y() - at.y();
+            double dz = (double) destination.z() - at.z();
+            return Math.sqrt(dx * dx + dy * dy + dz * dz) + withinBlocks;
+        }
+
         /** 确切到达某处，花了这么多刻。 */
         public static Ending at(WorldPosition at, long ticks) {
             return new Ending(Objects.requireNonNull(at, "at"), 0, ticks);
@@ -154,7 +166,10 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         Objects.requireNonNull(what, "what");
         how = how == null ? "" : how;
         items = items == null ? List.of() : List.copyOf(items);
-        ending = ending == null ? Ending.NONE : ending;
+        // 备料失败、扫描未完或几样合起来有一步做不了，不能再把后面某处的预计到达当成已经发生。
+        if (ending == null || effort == Effort.BLOCKED || effort == Effort.UNKNOWN || stillLooking) {
+            ending = Ending.NONE;
+        }
         stockChanges = stockChanges == null ? Map.of() : Map.copyOf(stockChanges);
         stations = stations == null ? List.of() : List.copyOf(stations);
         // 秒数只在算得出来的两档给；不用离开时不说走多远。要出门找、弄不到、估不了不编数字。

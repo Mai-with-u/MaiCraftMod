@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -165,6 +166,11 @@ public interface ItemNeeds {
      */
     default GoalEstimate estimate(ItemRequest request, Permissions permissions) {
         return GoalEstimate.unknown(request.wanted().specifier() + " ×" + request.count(), "拿东西的引擎还没接上");
+    }
+
+    /** 后续步骤备料时带上之前估到的位置、库存与在途加工。只读现场的实现仍按自己的估算回答。 */
+    default GoalEstimate estimate(ItemRequest request, Permissions permissions, EstimationState before) {
+        return estimate(request, permissions);
     }
 
     /**

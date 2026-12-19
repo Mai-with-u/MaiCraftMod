@@ -58,7 +58,7 @@ public interface StartsAcquisition {
      * 每样一份，合起来取最重的档位、秒数相加；实现不估时每样都是"估不了"。
      */
     default GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, ItemAcquisition.Scope scope) {
-        return GoalEstimate.several(ItemAcquisition.describeAll(requests), requests.stream()
+        return GoalEstimate.several(AcquisitionEstimates.describeAll(requests), requests.stream()
                 .map(request -> GoalEstimate.unknown(request.wanted().specifier() + " ×" + request.count(),
                         "拿东西的引擎还没接上"))
                 .toList());

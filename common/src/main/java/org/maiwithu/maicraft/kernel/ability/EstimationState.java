@@ -120,6 +120,17 @@ public final class EstimationState {
         return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations);
     }
 
+    /** 取货单里相邻两样与两步之间按同一规则结算。未知库存不能当材料，已摆的设施留给后面复用。 */
+    public EstimationState applyChanges(GoalEstimate estimate, BiPredicate<String, String> sameKind) {
+        if (!estimate.effort().timed() || estimate.stillLooking() || estimate.uncertainQuantity()) return this;
+        EstimationState after = this;
+        for (var entry : estimate.stockChanges().entrySet()) {
+            after = after.change(entry.getKey(), entry.getValue(), sameKind);
+        }
+        for (Station station : estimate.stations()) after = after.withStation(station);
+        return after;
+    }
+
     /** 前面估算会多出的东西各是多少件；没有时为空。 */
     public Map<String, Long> itemChanges() {
         return itemChanges;

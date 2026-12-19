@@ -148,6 +148,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         return estimates.estimate(request, permissions, Scope.ALL);
     }
 
+    @Override public GoalEstimate estimate(ItemRequest request, Permissions permissions, EstimationState before) {
+        return estimates.estimate(request, permissions, Scope.ALL, before);
+    }
+
     // obtain 的估算：限定照这次的写法，只管最外层要的那几样；一张单子每样一份，合起来取最重的。
     @Override public GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, Scope scope) {
         return estimate(requests, permissions, scope, EstimationState.empty());
@@ -157,11 +161,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     @Override public GoalEstimate estimate(List<ItemRequest> requests, Permissions permissions, Scope scope,
             EstimationState before) {
         return estimates.estimate(requests, permissions, scope, before);
-    }
-
-    /** 一张要货单的写法：minecraft:oak_log ×8、minecraft:white_wool ×3。 */
-    static String describeAll(List<ItemRequest> requests) {
-        return String.join("、", requests.stream().map(AcquisitionEstimates::describe).toList());
     }
 
     /**
@@ -557,7 +556,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             pendingScanProbes = List.of();
             waitingFingerprint = null;
             plan = sorted.candidates();
-            trace.plan(QuoteRound.describe(sorted.candidates()), QuoteRound.describe(sorted.considered()));
+            if (trace.active()) trace.plan(QuoteRound.describe(plan), QuoteRound.describe(sorted.considered()));
             if (plan.isEmpty()) {
                 // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。
                 return ActionStatus.failed(noWayProblem(sorted.refusals(), carried));
