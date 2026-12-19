@@ -16,6 +16,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 
 /** 决策旁路记录：按存档与角色分开落 JSONL，读回后按来源与需求量统计，未结算的不冒充空手而回。 */
@@ -32,8 +33,9 @@ class DecisionObservationTest {
                 List.of("记得的箱子｜记得的箱子｜5件｜代价42"));
         trace.chosen("记得的箱子", "container",
                 new SourceQuote.Offer("记得的箱子", 5, new AcquisitionCost(10, 2), null, "10,64,5"));
-        trace.observe(100, ActionStatus.running(), 2, List.of());
-        trace.observe(140, ActionStatus.done(), 7, List.of("合成（一件都没拿到）"));
+        trace.observe(100, ActionStatus.running(), 2, List.of(), WorldPosition.here(1, 64, 2));
+        trace.observe(140, ActionStatus.done(), 7, List.of("合成（一件都没拿到）"),
+                WorldPosition.here(1, 64, 2));
 
         Path file = temp.resolve("world-1").resolve("player-1").resolve("decisions.jsonl");
         assertTrue(Files.exists(file), "按存档与角色分目录写出");
@@ -47,6 +49,8 @@ class DecisionObservationTest {
         assertEquals("done", record.outcome());
         assertEquals(5, record.gained());
         assertEquals(40, record.durationTicks());
+        assertEquals("1,64,2", record.startedAt());
+        assertEquals("1,64,2", record.endedAt());
         assertFalse(record.evidence().isEmpty(), "记下当时能看见的全部报价");
         assertFalse(record.candidates().isEmpty());
         assertTrue(record.selectionReason().contains("按总代价选中"), record.selectionReason());
@@ -58,7 +62,7 @@ class DecisionObservationTest {
         JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-2", () -> "player-2");
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 1, "燃料");
         DecisionTrace trace = log.begin(request, 0);
-        trace.observe(20, ActionStatus.running(), 0, List.of());
+        trace.observe(20, ActionStatus.running(), 0, List.of(), WorldPosition.here(1, 64, 2));
         trace.abandon();
 
         DecisionRecord record = DecisionReplay.read(temp).getFirst();

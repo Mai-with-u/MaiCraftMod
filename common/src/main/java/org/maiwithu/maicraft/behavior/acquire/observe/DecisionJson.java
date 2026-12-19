@@ -18,6 +18,8 @@ final class DecisionJson {
         json.addProperty("id", record.id());
         json.addProperty("started_tick", record.startedTick());
         json.addProperty("ended_tick", record.endedTick());
+        json.addProperty("started_at", record.startedAt());
+        json.addProperty("ended_at", record.endedAt());
         json.addProperty("request", record.request());
         json.addProperty("requested", record.requested());
         json.add("evidence", array(record.evidence()));
@@ -37,6 +39,7 @@ final class DecisionJson {
     static DecisionRecord read(JsonObject json) {
         return new DecisionRecord(text(json, "id"), (long) number(json, "started_tick", -1),
                 (long) number(json, "ended_tick", -1), text(json, "request"), (int) number(json, "requested", 0),
+                text(json, "started_at"), text(json, "ended_at"),
                 strings(json, "evidence"), strings(json, "candidates"), text(json, "source"), text(json, "via"),
                 text(json, "selection_reason"), number(json, "estimated_ticks", 0), strings(json, "attempts"),
                 (int) number(json, "gained", 0), text(json, "outcome"), text(json, "failure_type"),

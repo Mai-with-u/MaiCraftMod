@@ -10,6 +10,8 @@ import java.util.List;
  * @param id              这次决策的编号（同一角色日志内递增）
  * @param startedTick     第一次推进的游戏刻；未知为 -1
  * @param endedTick       收场时的游戏刻；没结算为 -1
+ * @param startedAt       第一次推进时角色所在位置（x,y,z@维度）；未知为空串
+ * @param endedAt         收场时角色所在位置；未知为空串
  * @param request         要的东西写法，例如 minecraft:oak_log
  * @param requested       这次要多拿几件
  * @param evidence        问价时所有给得出价的来源与报价（来源、件数、总代价）
@@ -25,13 +27,15 @@ import java.util.List;
  * @param fallbacks       这次划掉或走空过的来源说明
  */
 public record DecisionRecord(String id, long startedTick, long endedTick, String request, int requested,
-        List<String> evidence, List<String> candidates, String source, String via, String selectionReason,
-        double estimatedTicks, List<String> attempts, int gained, String outcome, String failureType,
-        List<String> fallbacks) {
+        String startedAt, String endedAt, List<String> evidence, List<String> candidates, String source, String via,
+        String selectionReason, double estimatedTicks, List<String> attempts, int gained, String outcome,
+        String failureType, List<String> fallbacks) {
 
     public DecisionRecord {
         id = id == null ? "" : id;
         request = request == null ? "" : request;
+        startedAt = startedAt == null ? "" : startedAt;
+        endedAt = endedAt == null ? "" : endedAt;
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
         candidates = candidates == null ? List.of() : List.copyOf(candidates);
         source = source == null ? "" : source;
@@ -57,7 +61,7 @@ public record DecisionRecord(String id, long startedTick, long endedTick, String
     public DecisionRecord(String id, long startedTick, long endedTick, String request, int requested,
             List<String> candidates, String source, String via, double estimatedTicks, int gained,
             String outcome, String failureType, List<String> fallbacks) {
-        this(id, startedTick, endedTick, request, requested, List.of(), candidates, source, via, "", estimatedTicks,
-                List.of(), gained, outcome, failureType, fallbacks);
+        this(id, startedTick, endedTick, request, requested, "", "", List.of(), candidates, source, via, "",
+                estimatedTicks, List.of(), gained, outcome, failureType, fallbacks);
     }
 }

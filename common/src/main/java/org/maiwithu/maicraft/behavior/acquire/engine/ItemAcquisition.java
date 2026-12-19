@@ -424,7 +424,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             } finally {
                 advancing.pop();
             }
-            if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), deadEnds);
+            if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), deadEnds, position.currentPosition());
             return status instanceof ActionStatus.Failed failed ? settle(failed.problem()) : status;
         }
 
