@@ -211,11 +211,64 @@ class Ae2UseTaskTest {
         TaskResult result = runToCompletion(new UseTask(input, services));
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals("ae2:item_storage_cell_4k", receivedInsert[0], "应把手中存储元件传给界面查看器尝试放入空槽");
-        assertTrue(result.summary().contains("已把 ae2:item_storage_cell_4k 放进界面"), result.summary());
+        assertTrue(result.summary().contains("已把 ae2:item_storage_cell_4k ×1 放进界面"), result.summary());
         assertTrue(result.summary().contains("ae2:item_storage_cell_1k ×1"), result.summary());
         assertTrue(result.changes().stream().anyMatch(change -> change.kind() == Change.Kind.ITEM_STORED
-                && "ae2:item_storage_cell_4k".equals(change.what())), result.changes().toString());
+                && "ae2:item_storage_cell_4k".equals(change.what())
+                && change.count() == 1), result.changes().toString());
         assertTrue(memory.allRecords().isEmpty(), "驱动器不是通用储物箱，不写进容器表");
+    }
+
+    @Test
+    void useInsertionRecordsActualMovedStackCount() {
+        // 手上整叠 20 件快速移动全进了机器界面：变更记录与收场摘要都按实际搬过去的 20 件记账，不把一次移动当成一件。
+        WorldMemory memory = new WorldMemory(new DocumentStore(temp.resolve("stack-insert.sqlite")), "4".repeat(64));
+        BlockPos cellCell = new BlockPos(-360, 64, 51);
+        Map<String, Integer> backpack = new LinkedHashMap<>();
+        backpack.put("minecraft:coal", 20);
+        UseApi.ReadsWorld.Held[] hand = {new UseApi.ReadsWorld.Held("minecraft:coal", 20)};
+        UseApi.ReadsWorld world = new DriveBlockWorld(cellCell, hand, backpack, "mekanismgenerators:heat_generator");
+        UseApi.BuildsInteraction interactions = (target, writesSign) -> {
+            InteractionResult applied = new InteractionResult(InteractionOutcome.APPLIED, "打开了机器界面");
+            Action action = new Action() {
+                @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+                @Override public String describe() { return "右键机器"; }
+            };
+            return new UseApi.Built.Ready(action, () -> applied, ItemUseAim.Gesture.USE_TARGET,
+                    hand[0], 0, cellCell);
+        };
+        UseApi.LooksInMenus machineMenus = new UseApi.LooksInMenus() {
+            @Override public Optional<UseApi.MenuLook> opened(int menuBefore) { return Optional.empty(); }
+            @Override public Optional<UseApi.MenuLook> opened(int menuBefore, BlockPos clickedCell,
+                    Direction clickedFace, String insertItem) {
+                return Optional.of(new UseApi.MenuLook() {
+                    @Override public Optional<Map<String, Integer>> contents() {
+                        // 有清单才算"看清了点开的界面"，记账分支才会走到；给一份放下后机器里的样子。
+                        Map<String, Integer> slots = new LinkedHashMap<>();
+                        slots.put("minecraft:coal", 20);
+                        return Optional.of(slots);
+                    }
+                    @Override public Insertion insertion() { return Insertion.INSERTED; }
+                    // 整叠 20 件都搬过去了：替身按现场复盘的数字交账。
+                    @Override public int insertedCount() { return 20; }
+                    @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+                    @Override public String describe() { return "整叠放进机器燃料格"; }
+                });
+            }
+        };
+        UseServices services = new UseServices(world, interactions, new CapturingClose(),
+                item -> new UseApi.HandPlan.Ready(), null, null, null, null, null, null, null,
+                machineMenus, memory, new UnprotectedOthers(), null, new FacilityKinds(FakeBlockTags.vanilla()), noSneak());
+        UseInput input = new UseInput(
+                new Target.Position(cellCell.getX(), cellCell.getY(), cellCell.getZ(), null),
+                "minecraft:coal", "mekanismgenerators:heat_generator", null, 1, 16, List.of(),
+                Permissions.DEFAULT, null, 0, false);
+
+        TaskResult result = runToCompletion(new UseTask(input, services));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("已把 minecraft:coal ×20 放进界面"), result.summary());
+        assertTrue(result.changes().stream().anyMatch(change -> change.kind() == Change.Kind.ITEM_STORED
+                && "minecraft:coal".equals(change.what()) && change.count() == 20), result.changes().toString());
     }
 
     /** 驱动器测试替身世界：指定坐标是带方块实体的 ae2:drive，实时返回可变的手持物与背包计数。 */
@@ -223,21 +276,28 @@ class Ae2UseTaskTest {
         private final BlockPos cell;
         private final Held[] hand;
         private final Map<String, Integer> backpack;
+        private final String blockId;
 
         DriveBlockWorld(BlockPos cell, Held[] hand, Map<String, Integer> backpack) {
+            this(cell, hand, backpack, "ae2:drive");
+        }
+
+        /** 换成别的方块 ID 复用：目标格是哪种带方块实体的方块按测试给。 */
+        DriveBlockWorld(BlockPos cell, Held[] hand, Map<String, Integer> backpack, String blockId) {
             this.cell = cell;
             this.hand = hand;
             this.backpack = backpack;
+            this.blockId = blockId;
         }
 
         @Override public String dimension() { return OVERWORLD; }
         @Override public BlockPos feet() { return cell.south(2); }
         @Override public boolean loaded(BlockPos pos) { return true; }
         @Override public Optional<String> blockId(BlockPos pos) {
-            return pos.equals(cell) ? Optional.of("ae2:drive") : Optional.of("minecraft:air");
+            return pos.equals(cell) ? Optional.of(blockId) : Optional.of("minecraft:air");
         }
         @Override public boolean blockIs(BlockPos pos, String blockOrTag) {
-            return pos.equals(cell) && "ae2:drive".equals(blockOrTag);
+            return pos.equals(cell) && blockId.equals(blockOrTag);
         }
         @Override public boolean hasBlockEntity(BlockPos pos) { return pos.equals(cell); }
         @Override public Optional<BlockPos> ground(int x, int z) { return Optional.of(new BlockPos(x, 64, z)); }

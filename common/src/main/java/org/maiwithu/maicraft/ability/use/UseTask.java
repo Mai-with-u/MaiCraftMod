@@ -611,7 +611,8 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
             }
             menuInsertion = looking.insertion();
             if (menuInsertion == UseApi.MenuLook.Insertion.INSERTED && menuInsertItem != null) {
-                recordChange(new Change(Change.Kind.ITEM_STORED, menuInsertItem, 1,
+                // 记账按实际搬过去的件数：快速移动可能把手上整份都送进去，只记一件会让后面的判断拿错存量。
+                recordChange(new Change(Change.Kind.ITEM_STORED, menuInsertItem, looking.insertedCount(),
                         "放进了 " + describeTarget()));
             }
             recordProgress("看清了点开的界面");
@@ -732,7 +733,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         return Next.done(UseSummary.finish(new UseSummary.Facts(describeTarget(), input.item(), appliedTimes, tail,
                 placedIntoUnrecognizedProcessor, openedUnrecognizedBlockMenu,
                 consumedHeldInUse, openedMenu, menuUnreadable, unrecognizedSnapshotNote, disassembledSummary,
-                menuInsertion, menuInsertItem, campfireSummary)));
+                menuInsertion, menuInsertItem, looking != null ? looking.insertedCount() : 0, campfireSummary)));
     }
 
     // 认不出布局的界面关窗前抓下的只读现场那句：菜单类型与背包外的槽里可能有什么，附进失败结论或收场摘要。

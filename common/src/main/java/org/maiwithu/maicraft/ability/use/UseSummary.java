@@ -36,7 +36,7 @@ final class UseSummary {
             boolean placedIntoUnrecognizedProcessor,
             boolean openedUnrecognizedBlockMenu, boolean consumedHeldInUse,
             String openedMenu, boolean menuUnreadable, String unrecognizedSnapshotNote, String disassembledSummary,
-            UseApi.MenuLook.Insertion menuInsertion, String menuInsertItem,
+            UseApi.MenuLook.Insertion menuInsertion, String menuInsertItem, int menuInsertedCount,
             String campfireSummary) {}
 
     /** 手持物品或实体点开了不在支持布局里的界面时的明确失败结论；关窗前抓到的只读现场附在句尾。 */
@@ -93,8 +93,9 @@ final class UseSummary {
             return TaskResult.done(facts.targetLabel() + "：手上的 " + facts.disassembledSummary() + facts.tail());
         }
         if (facts.menuInsertion() == UseApi.MenuLook.Insertion.INSERTED && facts.menuInsertItem() != null) {
+            // 件数按实际搬过去的写，快速移动整份都进去时就是整份的件数。
             return TaskResult.done(facts.targetLabel() + "：已把 " + facts.menuInsertItem()
-                    + " 放进界面" + openedNote + facts.tail());
+                    + " ×" + facts.menuInsertedCount() + " 放进界面" + openedNote + facts.tail());
         }
         if (facts.menuInsertion() == UseApi.MenuLook.Insertion.REJECTED && facts.menuInsertItem() != null) {
             return TaskResult.done(facts.targetLabel() + "：点开了界面，但手上的 " + facts.menuInsertItem()

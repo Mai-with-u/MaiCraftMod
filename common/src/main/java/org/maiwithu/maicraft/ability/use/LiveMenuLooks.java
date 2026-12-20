@@ -170,6 +170,8 @@ final class LiveMenuLooks implements UseApi.LooksInMenus {
         private int insertWaits;
         private int frameWaits;
         private Insertion insertion = Insertion.NONE;
+        /** 确认放进去了之后，按背包该物品减少量记的实际搬运件数；一次快速移动可能搬走整份。 */
+        private int insertedCount;
         private Map<String, Integer> contents;
         private List<RareLootNotice.SeenPrecious> preciousItems = List.of();
         private boolean unrecognized;
@@ -195,6 +197,11 @@ final class LiveMenuLooks implements UseApi.LooksInMenus {
 
         @Override public Insertion insertion() {
             return insertion;
+        }
+
+        // 放进去的件数按背包减少量记，不按"动了一次手"记；给不出减少量（确认窗口期没抓到前后两读）按一件兜底。
+        @Override public int insertedCount() {
+            return insertedCount > 0 ? insertedCount : 1;
         }
 
         @Override public List<RareLootNotice.SeenPrecious> preciousItems() {
@@ -302,6 +309,8 @@ final class LiveMenuLooks implements UseApi.LooksInMenus {
             Optional<MenuContent.Reading> latest = content.current();
             if (latest.isPresent() && countInPlayer(latest.get(), insertItem) < countBeforeInsert) {
                 insertion = Insertion.INSERTED;
+                // 实际搬过去的件数 = 动手前背包里的件数 - 动手后剩下的件数；整份快速移动搬走整份时就是整份。
+                insertedCount = countBeforeInsert - countInPlayer(latest.get(), insertItem);
                 captureReading(latest.get());
                 stage = Stage.CLOSE;
                 return ActionStatus.progressed();

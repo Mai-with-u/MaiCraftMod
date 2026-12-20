@@ -414,6 +414,15 @@ final class UseApi {
             return Insertion.NONE;
         }
 
+        /**
+         * 这次顺手放入实际搬过去的件数：按动手前后背包里该物品的减少量记账。
+         * 快速移动整份都过去时就是手上那份的件数，不能把一次快速移动当成一件；
+         * 已确认放进去了（INSERTED）而给不出减少量时按一件记。
+         */
+        default int insertedCount() {
+            return 1;
+        }
+
         /** 容器那一侧看到的稀罕贵重物品（taken=0，只打开查看不取物）；测试替身默认为空。 */
         default List<RareLootNotice.SeenPrecious> preciousItems() {
             return List.of();
