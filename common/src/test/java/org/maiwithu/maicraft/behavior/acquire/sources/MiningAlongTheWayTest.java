@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 
@@ -61,6 +62,7 @@ class MiningAlongTheWayTest {
     /** 结果句带上的完整说明（重复尝试的合并计数在里面），与 attempts 一一对应。 */
     private final List<String> attemptNotes = new ArrayList<>();
     private final List<List<BlockPos>> batches = new ArrayList<>();
+    private Predicate<BlockPos> mayChain;
     private final TaskRecords records = new TaskRecords() {
         @Override public void change(Change change) {}
 
@@ -121,6 +123,13 @@ class MiningAlongTheWayTest {
     private final class Digs implements CollectsBlocks {
         @Override public Optional<Action> collect(BlockPos target, Permissions permissions) {
             return collectBatch(List.of(target), permissions);
+        }
+
+        // 一起核对要挖的格和允许连锁的范围，防止未选中的矿从连锁判断混进来。
+        @Override public Optional<Action> collectBatch(List<BlockPos> cells, Permissions permissions,
+                Predicate<BlockPos> chainable) {
+            mayChain = chainable;
+            return collectBatch(cells, permissions);
         }
 
         @Override public Optional<Action> collectBatch(List<BlockPos> cells, Permissions permissions) {
@@ -221,6 +230,29 @@ class MiningAlongTheWayTest {
             if (!(action.tick(new StubTick(tick)) instanceof ActionStatus.Running)) return;
         }
         throw new AssertionError("一百刻还没做完");
+    }
+
+    @Test
+    void 只有铁能补足时_没选中的金不交给挖掘也不记为采到() {
+        // 金在手边但只见一格，补不齐两件。把金排在铁前面，避免按选中数量截取候选也能过关。
+        String gold = "minecraft:raw_gold";
+        BlockPos coalAt = new BlockPos(2, 64, 0);
+        BlockPos ironAt = new BlockPos(4, 64, 0);
+        ByDrop seen = new ByDrop(List.of(
+                new MinableSpot(coalAt, "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(3, 64, 0), "minecraft:gold_ore", gold),
+                new MinableSpot(ironAt, "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        AlongTheWaySpending spending = new AlongTheWaySpending(10000L);
+        List<ItemRequest> gaps = List.of(order(gold, 2, "备料"), order(IRON, 1, "备料"));
+        runAll(source(seen).begin(order(COAL, 1, "火把"), coalOffer(),
+                miningContext(gaps, spending)).orElseThrow());
+
+        assertEquals(List.of("顺路采了" + IRON + " ×1"), attempts);
+        assertTrue(spending.usedTicks() > 0);
+        assertEquals(List.of(List.of(coalAt, ironAt)), batches, "动手只带选中的矿");
+        assertTrue(mayChain.test(ironAt));
+        assertFalse(mayChain.test(new BlockPos(3, 64, 0)), "没选中的金也不能连锁挖");
     }
 
     @Test

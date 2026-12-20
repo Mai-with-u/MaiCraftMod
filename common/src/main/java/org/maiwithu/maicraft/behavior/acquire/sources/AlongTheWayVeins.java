@@ -165,9 +165,7 @@ final class AlongTheWayVeins {
         String mainBlockType = mainBatch.getFirst().blockType();
         Optional<String> mainRequired = tools.toolRequired(mainBlockType);
         List<AlongTheWayMining.Gap> gaps = new ArrayList<>();
-        List<AlongTheWayMining.Batch> batches = new ArrayList<>();
-        List<ItemRequest> wanteds = new ArrayList<>();
-        List<List<MinableSpot>> slices = new ArrayList<>();
+        Map<AlongTheWayMining.Batch, Candidate> candidates = new LinkedHashMap<>();
         Integer spareDurability = null;
         Map<String, Integer> spareByBlockType = new LinkedHashMap<>();
         for (ItemRequest extra : context.alsoWanted()) {
@@ -188,12 +186,14 @@ final class AlongTheWayVeins {
             gaps.add(new AlongTheWayMining.Gap(extra.wanted().specifier(), extra.wanted().describe(),
                     extra.count(), laterCostTicks));
             // 与主需求要的不是同一把工具时记一次换手（换过去再换回来）。
-            batches.add(new AlongTheWayMining.Batch(extra.wanted().describe(), at(slice.getFirst().pos(), dimension),
+            AlongTheWayMining.Batch batch = new AlongTheWayMining.Batch(extra.wanted().describe(), at(slice.getFirst().pos(), dimension),
                     digTicksGuess(digs),
                     required.isPresent() && !required.equals(mainRequired) ? switchTicksGuess() : 0,
-                    Map.of(extra.wanted().specifier(), digs), 1, digs));
-            wanteds.add(extra);
-            slices.add(slice);
+                    Map.of(extra.wanted().specifier(), digs), 1, digs);
+            // 批次按内容等价去重：两样缺口要的东西、挖的格、位置完全相同时只留一份，不然取舍判断会
+            // 把同一片矿算成两批（挖两遍、耗两份耐久）。缺口清单里真出现两份一样的要货时，采一次就够了，
+            // 多余的一份下一轮清点自然还在缺口里，不会因为这里合并而漏记。
+            candidates.putIfAbsent(batch, new Candidate(extra, slice));
             // 顺路挖的格数得装进动手磨的那一件工具扣掉主需求之后剩的耐久里：按第一件够格的工具读
             // （与耐久估算同一把尺子），动手路径没有推演账，读真身。几样候选共用同一种方块（同一把工具）时
             // 主需求要挖的格数只扣一次；顺路各片自己的格数由取舍判断按各批的耐久再核。
@@ -204,13 +204,17 @@ final class AlongTheWayVeins {
         }
         if (gaps.isEmpty()) return null;
         AlongTheWayMining.Choice choice = AlongTheWayMining.choose(context.characterAt(),
-                at(mainBatch.getFirst().pos(), dimension), gaps, batches,
+                at(mainBatch.getFirst().pos(), dimension), gaps, List.copyOf(candidates.keySet()),
                 backpack.freeSlots(), spareDurability,
                 new AlongTheWayMining.Budget(spending.mainRemainingTicks(), spending.usedTicks()));
         if (choice.taken().isEmpty()) return null;
         List<BlockPos> cells = new ArrayList<>();
-        for (List<MinableSpot> slice : slices) {
-            for (MinableSpot spot : slice) cells.add(spot.pos());
+        // 只有选中的矿才占了预算。要挖的格和允许连锁的掉落物都从同一批取。
+        List<ItemRequest> wanteds = new ArrayList<>();
+        for (AlongTheWayMining.Batch batch : choice.taken()) {
+            Candidate candidate = candidates.get(batch);
+            wanteds.add(candidate.request());
+            for (MinableSpot spot : candidate.spots()) cells.add(spot.pos());
         }
         StringBuilder tried = new StringBuilder("顺路采了");
         for (int i = 0; i < choice.taken().size(); i++) {
@@ -220,6 +224,9 @@ final class AlongTheWayVeins {
         }
         return new Take(cells, wanteds, spending, choice, tried.toString());
     }
+
+    /** 参与取舍比较的一片候选矿和它要补的缺口，选中后靠它取回现场格子。 */
+    private record Candidate(ItemRequest request, List<MinableSpot> spots) {}
 
     /** 一趟顺手采挑中的账：挖的格子、哪几样、预算账、取舍结论与"试过的办法"那一句。 */
     private record Take(List<BlockPos> cells, List<ItemRequest> wanteds, AlongTheWaySpending spending,
