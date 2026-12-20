@@ -41,7 +41,7 @@ public final class AlongTheWayMining {
      * 单次绕行最多净增加多少刻：超过就不顺手采——顺路的事不多绕，绕多了就不是顺手而是另一趟活。
      * 类别：C 玩家常识；来源：执行决策的试验值（20 TPS 时约 12 秒），尚未实机校准，改动须用户拍板。
      */
-    public static final int PER_DET_MAX_TICKS = 240;
+    public static final int PER_DETOUR_MAX_TICKS = 240;
     /**
      * 整段顺路采集累计最多多少刻：封顶值。
      * 类别：C 玩家常识（一桩活里顺手帮的忙有个总数）；来源：执行决策的试验值（20 TPS 时约 30 秒），
@@ -153,7 +153,7 @@ public final class AlongTheWayMining {
             }
             List<Batch> route = picked.stream().map(batches::get).toList();
             long added = addedTicks(here, nextStop, route);
-            if (added > PER_DET_MAX_TICKS || budget.usedTicks() + added > cap) continue;
+            if (added > PER_DETOUR_MAX_TICKS || budget.usedTicks() + added > cap) continue;
             if (!fits(route, freeSlots, spareDurability)) continue;
             long saving = savingOf(gaps, unionYield(route));
             long profit = saving - added;
