@@ -48,6 +48,7 @@ import org.maiwithu.maicraft.behavior.menu.spi.MenuLayoutProof;
 import org.maiwithu.maicraft.behavior.recipe.OpensRecipePage;
 import org.maiwithu.maicraft.behavior.recipe.RecipeViewer;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.compat.vanilla.VanillaMachinesCompat;
 import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.game.serverlink.ClientOperation;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeSource;
@@ -144,7 +145,26 @@ public final class CompatRegistry {
         for (SupportedMod<CompatModule> mod : catalog) {
             registry.check(mod, loader);
         }
+        registry.installVanillaMachines();
         return registry;
+    }
+
+    /**
+     * 登记原版机器（熔炉、烟熏炉）：原版不是模组，不进联动清单、也没有装没装的检查，这里始终登记；
+     * 不进 modules 与 decisions（那些是"装了哪些模组"的账），只写一行日志。
+     * 纯原版代码没有版本对不上的问题，出错按交接的规矩撤回，不让启动炸掉。
+     */
+    private void installVanillaMachines() {
+        int[] before = allSlots.stream().mapToInt(Slot::size).toArray();
+        try {
+            VanillaMachinesCompat.create().contribute(this);
+            LOG.info("联动 原版（minecraft）：已登记，熔炉与烟熏炉随游戏自带");
+        } catch (RuntimeException | LinkageError failure) {
+            for (int i = 0; i < allSlots.size(); i++) {
+                allSlots.get(i).truncate(before[i]);
+            }
+            LOG.error("联动 原版（minecraft）：机器登记出错，不登记：", failure);
+        }
     }
 
     private void check(SupportedMod<CompatModule> mod, LoaderEnvironment loader) {
