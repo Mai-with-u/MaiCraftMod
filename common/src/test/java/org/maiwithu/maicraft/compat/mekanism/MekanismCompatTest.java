@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import com.google.gson.JsonObject;
@@ -148,6 +149,24 @@ class MekanismCompatTest {
                 .contains("side.north.item"));
         assertTrue(registry.knowledgeSources().getFirst().read(MekanismMachineKnowledge.INDEX).text()
                 .contains("eject.item"));
+    }
+
+    @Test
+    void 电解分离器与提纯仓在目录里_不再落进兜底的其他机器() {
+        SupportedMod<CompatModule> supported = new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械",
+                new VerifiedVersions("10.7.19", "10.8"), () -> new MekanismCompat(new StubReads()));
+        CompatRegistry registry = CompatRegistry.load(List.of(supported), loader("10.7.19"));
+        Map<String, MachineType> byId = registry.machineTypes(offline()).stream()
+                .collect(Collectors.toMap(MachineType::id, type -> type));
+        // 巡检回执里这两台要有自己的编号与方块认领，而不是"其他 Mekanism 机器"兜底。
+        for (String id : List.of("mekanism:electrolytic_separator", "mekanism:purification_chamber")) {
+            MachineType type = byId.get(id);
+            assertTrue(type != null, id + " 在目录里有自己的条目");
+            assertTrue(type.role() == MachineRole.PROCESSING);
+            assertTrue(MekanismMachineCatalog.kinds().stream().filter(kind -> kind.id().equals(id))
+                    .allMatch(kind -> kind.blocks().contains(id)), id + " 认领自己的方块");
+        }
+        assertTrue(byId.containsKey(MekanismCompat.OTHER.id()), "兜底条目仍在，别的能配侧面的机器照样认得出侧面配置");
     }
 
     @Test

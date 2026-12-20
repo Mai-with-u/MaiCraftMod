@@ -60,6 +60,10 @@ final class MekanismMachineCatalog {
                 single("enrichment_chamber", "富集仓", MachineRole.PROCESSING),
                 single("crusher", "粉碎机", MachineRole.PROCESSING),
                 single("osmium_compressor", "锇压缩机", MachineRole.PROCESSING),
+                // 这两台吃的是流体与化学品（提纯仓吃氧气出水/氢、电解分离器把水电解成氢和氧），
+                // 但进料口与出气口走机器的侧面配置，运行时逐面读，目录条目只管认出方块。
+                single("purification_chamber", "提纯仓", MachineRole.PROCESSING),
+                single("electrolytic_separator", "电解分离器", MachineRole.PROCESSING),
                 single("logistical_sorter", "物流分拣器", MachineRole.LOGISTICS),
                 // 发电机：热能、生物、燃气三种有燃料格，machine_run 把 item 当燃料投；太阳能、风力不吃料。
                 // 收什么燃料是燃料格自己的判断（TileEntityHeatGenerator 等的燃料格），这里只给 LLM 看的说明。
