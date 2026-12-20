@@ -254,6 +254,30 @@ final class UseTaskTestDoubles {
             script(InteractionResult.applied(scene), onWorldChanged, new UseApi.ReadsWorld.Held(itemId, 1));
         }
 
+        /** 一次持流体桶点到目标、效果格在旁格的生效：手势为 POUR，主手按 onEnd 的现场结算。 */
+        void scriptPourAt(String bucketItemId, BlockPos effectCell, Runnable onEnd) {
+            InteractionResult result = InteractionResult.applied("用了一下流体桶");
+            UseApi.ReadsWorld.Held held = new UseApi.ReadsWorld.Held(bucketItemId, 1);
+            InteractionResult[] settled = {null};
+            Scripted action = new Scripted(2, ActionStatus.done(), () -> {
+                settled[0] = result;
+                onEnd.run();
+            });
+            script.add(new UseApi.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.POUR, held, 0, effectCell));
+        }
+
+        /** 一次空桶对流体源格舀水的生效（effectCell 为目标格本身，手势为 SCOOP），主手换成满桶。 */
+        void scriptScoop(String fullBucketItemId, Runnable onEnd) {
+            InteractionResult result = InteractionResult.applied("舀起了流体");
+            UseApi.ReadsWorld.Held held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
+            InteractionResult[] settled = {null};
+            Scripted action = new Scripted(2, ActionStatus.done(), () -> {
+                settled[0] = result;
+                onEnd.run();
+            });
+            script.add(new UseApi.Built.Ready(action, () -> settled[0], ItemUseAim.Gesture.SCOOP, held, 0, LEVER));
+        }
+
         /** 一次持流体桶直接右键目标方块本体倒流体的生效（effectCell 为目标格本身，手势为 POUR）。 */
         void scriptDirectPour(String bucketItemId, String scene, Runnable onEnd) {
             InteractionResult result = InteractionResult.applied(scene);
