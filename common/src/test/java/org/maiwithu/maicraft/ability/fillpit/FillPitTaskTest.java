@@ -128,6 +128,33 @@ class FillPitTaskTest {
         assertEquals(new BlockPos(9, 64, 7), chosen.get());
     }
 
+    @Test
+    void retiresFilledPitFromSightingsAndNamesItInReceiptOnSuccess() {
+        FakeSite site = new FakeSite();
+        site.giveFiller("minecraft:cobblestone", 6);
+        List<BlockPos> cells = List.of(new BlockPos(2, 63, 0), new BlockPos(2, 64, 0));
+        site.addPit(new BlockPos(2, 64, 0), 2, cells);
+
+        TaskResult result = runToEnd(new FillPitTask(
+                new FillPitInput(null, 16, Permissions.DEFAULT), site));
+
+        assertEquals(TaskResult.Status.DONE, result.status());
+        // 填平后必须立刻重扫销账：登记里不再有这处坑，宿主的待填事项不再被它喂着。
+        assertEquals(1, site.pitRefreshCount);
+        String summary = ResultJson.result(result).get("summary").getAsString();
+        assertTrue(summary.contains("(2,64,0)"), "结果要点名填平坑的坐标，宿主好销账：" + summary);
+    }
+
+    @Test
+    void doesNotRescanSightingsWhenNothingWasFilled() {
+        FakeSite site = new FakeSite();
+        TaskResult result = runToEnd(new FillPitTask(
+                new FillPitInput(null, 16, Permissions.DEFAULT), site));
+
+        assertEquals(TaskResult.Status.DONE, result.status());
+        assertEquals(0, site.pitRefreshCount);
+    }
+
     private static TaskResult runToEnd(FillPitTask task) {
         task.start(TickContext.of(0, null));
         for (long t = 1; t <= 40; t++) {
@@ -145,6 +172,7 @@ class FillPitTaskTest {
         final List<CampPits.Pit> pits = new ArrayList<>();
         final Set<BlockPos> openCells = new HashSet<>();
         final Deque<String> fillers = new ArrayDeque<>();
+        int pitRefreshCount;
 
         void addPit(BlockPos center, int depth, List<BlockPos> fillCells) {
             pits.add(new CampPits.Pit(center, center.getY(), depth, 1, fillCells));
@@ -162,6 +190,7 @@ class FillPitTaskTest {
         @Override public List<SceneSign> signs() { return List.of(); }
         @Override public boolean cellProtected(WorldPosition position, Set<String> protectedLandmarks) { return false; }
         @Override public List<CampPits.Pit> scanPits(TickContext context, BlockPos origin, int radius, boolean requireCamp) { return List.copyOf(pits); }
+        @Override public void refreshPits(TickContext context) { pitRefreshCount++; }
         @Override public List<String> availableFillers(TickContext context) { return fillers.isEmpty() ? List.of() : List.of(fillers.peek()); }
         @Override public boolean needsFill(TickContext context, BlockPos cell) { return openCells.contains(cell); }
 

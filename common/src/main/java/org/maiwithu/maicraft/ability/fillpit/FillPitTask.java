@@ -185,7 +185,7 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
         String dim = site.dimension(context);
         while (true) {
             if (currentPit == null) {
-                if (pitQueue.isEmpty()) return finishSummary();
+                if (pitQueue.isEmpty()) return finishSummary(context);
                 currentPit = pitQueue.poll();
                 cellIndex = 0;
                 placedInCurrentPit = 0;
@@ -203,7 +203,7 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
                 if (fillers.isEmpty()) {
                     fillerExhausted = true;
                     settleCurrentPit(context, false);
-                    return finishSummary();
+                    return finishSummary(context);
                 }
                 currentCell = candidate;
                 currentFiller = fillers.getFirst();
@@ -269,7 +269,7 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
         currentPit = null;
     }
 
-    private Next<Phase> finishSummary() {
+    private Next<Phase> finishSummary(TickContext context) {
         if (totalPlaced == 0) {
             if (fillerExhausted) {
                 return Next.fail(Problem.of(Problem.Kind.NEED_ITEM,
@@ -277,12 +277,18 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
             }
             return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "站在坑边够不着或没有结实支撑面，一块都没填上", null));
         }
+        // 世界已经变了，立刻按当前地面重扫并刷新场景里的营地坑登记，刚填平的坑不再作为待填下发。
+        site.refreshPits(context);
         int filledCount = (int) settledPits.stream().filter(FillPitDetails.FilledPit::filled).count();
         String usedText = usedByBlock.entrySet().stream()
                 .map(e -> e.getKey() + " ×" + e.getValue())
                 .reduce((a, b) -> a + "、" + b).orElse(totalPlaced + " 块");
+        // 任务结果点名填平的坑坐标，宿主好把照着这些坐标记下的待填事项销账。
+        String filledPlaces = settledPits.stream().filter(FillPitDetails.FilledPit::filled)
+                .map(pit -> shortPos(new BlockPos(pit.position().x(), pit.position().y(), pit.position().z())))
+                .reduce((a, b) -> a + "、" + b).orElse("");
         String summary = filledCount > 0
-                ? "用现成废料（" + usedText + "）填平了 " + filledCount + " 处地面坑"
+                ? "用现成废料（" + usedText + "）填平了 " + filledCount + " 处地面坑（" + filledPlaces + "）"
                 : "用现成废料（" + usedText + "）回填了 " + totalPlaced + " 格";
         if (fillerExhausted) {
             summary += "；身上的多余泥土圆石已经用完，剩下的没有另去挖料";

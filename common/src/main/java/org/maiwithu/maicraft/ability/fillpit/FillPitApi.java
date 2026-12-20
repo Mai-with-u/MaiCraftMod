@@ -35,6 +35,9 @@ final class FillPitApi {
 
         List<CampPits.Pit> scanPits(TickContext context, BlockPos origin, int radius, boolean requireCamp);
 
+        /** 按当前世界重扫营地地面坑并刷新场景登记：填平收场时调它，让刚填掉的坑不再作为待填下发。 */
+        void refreshPits(TickContext context);
+
         /** 角色身上扣除预留需求后现成多余的可回填方块（泥土、圆石等），不为填坑另去挖料或翻箱。 */
         List<String> availableFillers(TickContext context);
 

@@ -105,6 +105,16 @@ final class LiveFillPitSite implements FillPitApi.Site {
         return campPits.scanNow(context.player(), origin, radius, requireCamp);
     }
 
+    // 填平收场后立刻按当前世界重扫并刷新场景登记，不等周期刷新：否则刚填掉的坑还会作为待填下发一段。
+    @Override
+    public void refreshPits(TickContext context) {
+        Scene current = scene.get();
+        if (current == null) return;
+        List<CampPits.Pit> found = campPits.scanNow(context.player(), feet(context),
+                CampPits.SCAN_RADIUS, true);
+        current.updateCampPits(context.gameTick(), found);
+    }
+
     @Override
     public List<String> availableFillers(TickContext context) {
         Player self = self(context);
