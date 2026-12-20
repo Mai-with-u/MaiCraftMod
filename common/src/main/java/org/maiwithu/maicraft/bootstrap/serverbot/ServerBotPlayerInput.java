@@ -59,6 +59,23 @@ final class ServerBotPlayerInput implements PlayerInput {
     }
 
     @Override
+    public void applySteering(Steering steering, float currentYaw, long requestTick) {
+        Objects.requireNonNull(steering, "steering");
+        ServerBotPlayer bot = botSupplier.get();
+        if (bot == null || bot.isRemoved()) return;
+        if (requestTick != currentTick.getAsLong()) return;
+        // 先按当前朝向求值一次，让潜行续按与移动记账走 applyMovement 同一条路；真正生效的按键
+        // 由移动缓冲在本刻物理消费、平滑转头完成后用最终身体朝向重新换算，按键与该刻朝向一致，
+        // 掉头处不再倒着走（对齐客户端"镜头转完再写按键"的时序）。
+        applyMovement(steering.atYaw(currentYaw), requestTick);
+        bot.moveInput().setYawKeys(yaw -> {
+            Movement keys = steering.atYaw(yaw);
+            return new ServerBotMoveInput.MovementKeys(keys.forward(), keys.strafe(),
+                    keys.jumping(), keys.sneaking(), keys.sprinting());
+        });
+    }
+
+    @Override
     public void requestLook(float yaw, float pitch, long requestTick) {
         ServerBotPlayer bot = botSupplier.get();
         if (bot == null || bot.isRemoved()) return;

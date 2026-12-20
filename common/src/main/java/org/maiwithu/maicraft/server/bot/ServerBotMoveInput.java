@@ -22,6 +22,14 @@ public final class ServerBotMoveInput {
     public record Frame(float forward, float strafe, boolean jumping, boolean sneaking, boolean sprinting,
                         float yaw, float pitch, boolean hasRotationTarget) {}
 
+    /** 按某个身体朝向换算出的单刻按键：前进、横移、跳跃、潜行、疾跑。 */
+    public record MovementKeys(float forward, float strafe, boolean jumping, boolean sneaking, boolean sprinting) {}
+
+    /** 按身体朝向换算按键的函数：调用方存下世界方向，求值时才拿到该刻的实际朝向。 */
+    public interface KeysAtYaw {
+        MovementKeys atYaw(float yaw);
+    }
+
     /** 单步平滑转头结果（归一化后的偏航与俯仰）。 */
     public record Rotation(float yaw, float pitch) {}
 
@@ -31,6 +39,7 @@ public final class ServerBotMoveInput {
     private boolean sneaking;
     private boolean sprinting;
     private int holdTicks;
+    private KeysAtYaw yawKeys;
 
     private boolean hasLookTarget;
     private float targetYaw;
@@ -54,6 +63,17 @@ public final class ServerBotMoveInput {
         // 潜行或未向前移动时不允许疾跑，与原版玩家规则一致。
         this.sprinting = sprinting && !sneaking && this.forward > 0.0F;
         this.holdTicks = Math.max(1, holdTicks);
+        // 后写的一路普通按键顶掉之前存下的按朝向换算闭包：同一刻里最后一次写入生效。
+        this.yawKeys = null;
+    }
+
+    /**
+     * 存下按朝向换算的按键闭包：写入时不求值，等物理消费这一刻、平滑转头完成后，
+     * 才用该刻最终身体朝向换算出前进与横移。对齐客户端"镜头转完再写按键"的时序，
+     * 路点掉头处不再用上一刻的旧朝向算出倒退按键。
+     */
+    public synchronized void setYawKeys(KeysAtYaw keys) {
+        this.yawKeys = keys;
     }
 
     /** 设定目标朝向，后续每刻按当前最大角速度平滑逼近，不瞬移甩头。 */
@@ -86,6 +106,7 @@ public final class ServerBotMoveInput {
         this.sneaking = false;
         this.sprinting = false;
         this.holdTicks = 0;
+        this.yawKeys = null;
     }
 
     /** 仅清空视角目标，保留当前移动输入与保持刻数，避免松开视角时顺手刹停行进。 */
@@ -106,12 +127,37 @@ public final class ServerBotMoveInput {
                         this.maxYawStep, this.maxPitchStep)
                 : new Rotation(Mth.wrapDegrees(currentYaw), clampPitch(currentPitch));
         if (this.holdTicks <= 0) {
+            this.yawKeys = null;
             return new Frame(0.0F, 0.0F, false, false, false, nextLook.yaw(), nextLook.pitch(), this.hasLookTarget);
         }
+        // 先转头后按键：闭包按本刻平滑转头后的最终身体朝向求值，原版物理再按同一朝向旋转输入向量，
+        // 实际移动方向与上层给定的世界方向一致；闭包一次有效，下一刻没有续发就回落到普通按键（也是每刻续发的语义）。
+        float rawForward;
+        float rawStrafe;
+        boolean jumping;
+        boolean sneaking;
+        boolean sprinting;
+        if (this.yawKeys != null) {
+            MovementKeys keys = this.yawKeys.atYaw(nextLook.yaw());
+            this.yawKeys = null;
+            rawForward = keys.forward();
+            rawStrafe = keys.strafe();
+            jumping = keys.jumping();
+            sneaking = keys.sneaking();
+            sprinting = keys.sprinting();
+        } else {
+            rawForward = this.forward;
+            rawStrafe = this.strafe;
+            jumping = this.jumping;
+            sneaking = this.sneaking;
+            sprinting = this.sprinting;
+        }
         // 潜行时按原版系数缩减前进与横移幅度，防止潜行仍按全速冲出方块边缘。
-        float appliedForward = this.sneaking ? this.forward * SNEAK_IMPULSE_SCALE : this.forward;
-        float appliedStrafe = this.sneaking ? this.strafe * SNEAK_IMPULSE_SCALE : this.strafe;
-        Frame frame = new Frame(appliedForward, appliedStrafe, this.jumping, this.sneaking, this.sprinting,
+        float appliedForward = sneaking ? rawForward * SNEAK_IMPULSE_SCALE : rawForward;
+        float appliedStrafe = sneaking ? rawStrafe * SNEAK_IMPULSE_SCALE : rawStrafe;
+        // 潜行或身体没朝前（含倒退按键）时不允许疾跑，与原版玩家规则一致。
+        boolean appliedSprint = sprinting && !sneaking && appliedForward > 0.0F;
+        Frame frame = new Frame(appliedForward, appliedStrafe, jumping, sneaking, appliedSprint,
                 nextLook.yaw(), nextLook.pitch(), this.hasLookTarget);
         this.holdTicks--;
         if (this.holdTicks <= 0) {
