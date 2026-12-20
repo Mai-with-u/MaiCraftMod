@@ -179,11 +179,14 @@ public final class AlongTheWayMining {
     private record Plan(List<Batch> batches, long addedTicks, long profit) {}
 
     // 这一批批次按就近顺序走一遍、回到下一站，整段走路加挖加换手一共多少刻。
-    // 脚下位置读不到的腿按 0 刻走：保守账算不出那段就当不花时间。
+    // 走路各段的距离（double）先累计，最后折刻舍入一次：分段各舍各的会把每段的零头都各自进位或丢掉，
+    // 累计后再舍只对总账舍一次。挖与换手本来就是整数刻，直接加。
+    // 脚下位置读不到的那段按 0 刻走：保守账算不出那段就当不花时间。
     static long wholeTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
         WorldPosition from = here;
         List<Batch> remaining = new ArrayList<>(picked);
-        long ticks = 0;
+        double travel = 0;
+        long work = 0;
         while (!remaining.isEmpty()) {
             int nearest = 0;
             double nearestDistance = Double.MAX_VALUE;
@@ -195,14 +198,14 @@ public final class AlongTheWayMining {
                 }
             }
             Batch batch = remaining.remove(nearest);
-            if (from != null) ticks += Math.round(nearestDistance * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
-            ticks += batch.mineTicks() + batch.switchTicks();
+            if (from != null) travel += nearestDistance * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
+            work += batch.mineTicks() + batch.switchTicks();
             from = batch.at();
         }
         if (from != null && nextStop != null) {
-            ticks += Math.round(distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+            travel += distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
         }
-        return ticks;
+        return work + Math.round(travel);
     }
 
     // 多付的绕行：绕行整段减去本来要走的直取那段（两边同一把尺子折刻，差值就是多走的路加挖加换手）。

@@ -39,7 +39,7 @@ class AlongTheWayMiningTest {
                 Map.of("minecraft:raw_iron", missingNow), slots, durability);
     }
 
-    /** 示例第一幕：路过的一片铁矿（脚下 4 格）。去 37 刻、回下一站 93 刻、挖 84 刻、换手 15 刻＝整段 229 刻；直取下一站 130 刻，净增 99 刻。 */
+    /** 示例第一幕：路过的一片铁矿（脚下 4 格）。去回合计 14 格折 130 刻（各段距离累计后舍入一次），加挖 84 刻、换手 15 刻＝整段 229 刻；直取下一站 130 刻，净增 99 刻。 */
     private static List<Batch> ironVein() {
         return List.of(batch("铁矿", 4, 84, 15, 3, 2, 3));
     }
@@ -205,11 +205,35 @@ class AlongTheWayMiningTest {
     @Test
     void 单次净增加超过240刻_不采() {
         // 净增 245 刻（直取抵掉走路后剩挖 230 刻、换手 15 刻）：虽比以后补齐的 386 刻省，但超出试验上限。
+        // 预算这边还有大把余量（累计上限 600 刻、已用 0）：这条钉住单次净增的上限先于预算比较起作用——
+        // 增量超过上限的采法直接出局，轮不到与预算比较。
         List<Batch> heavy = List.of(batch("铁矿", 4, 230, 15, 3, 2, 3));
         Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP,
                 List.of(gap("minecraft:raw_iron", 3, 386)), heavy, 9, 100, ROOMY);
 
         assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 两处矿按就近顺序算账_不按给出的先后顺序走() {
+        // 铁矿在 4 格、煤矿在 10 格，下一站在 14 格，给判断时煤排在前。按给出的顺序先煤后铁
+        // 要走 10+6+10=26 格、折 242 刻；按就近顺序先铁后煤只要 4+6+4=14 格、折 130 刻。
+        // 累计上限压到 100 刻：只有按就近顺序把账算出来（整段 130 加挖 20＝150 刻、净增 20 刻）
+        // 两处才采得成；按给出的顺序净增 132 刻早超上限、一处都轮不到。刻数全是构造值。
+        Gap iron = gap("minecraft:raw_iron", 3, 386);
+        Gap coal = gap("minecraft:coal", 2, 300);
+        Batch coalVein = new Batch("煤矿", WorldPosition.here(10, 64, 0), 10, 0,
+                Map.of("minecraft:coal", 2), 1, 1);
+        Batch ironVein = new Batch("铁矿", WorldPosition.here(4, 64, 0), 10, 0,
+                Map.of("minecraft:raw_iron", 3), 1, 1);
+
+        assertEquals(150, AlongTheWayMining.wholeTicks(HERE, NEXT_STOP, List.of(coalVein, ironVein)),
+                "按就近顺序先铁后煤折 130 刻加挖 20 刻；按给出的顺序是 242 加 20＝262 刻");
+
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, coal),
+                List.of(coalVein, ironVein), 9, 100, new Budget(1000L, 0));
+        assertEquals(2, choice.taken().size(), choice.reason());
+        assertEquals(20, choice.addedTicks(), choice.reason());
     }
 
     @Test
