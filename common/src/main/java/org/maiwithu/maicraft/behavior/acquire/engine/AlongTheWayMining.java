@@ -15,8 +15,8 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 比「现在路过不采、以后专门补齐」和「现在顺手采了、回到主线、以后补齐剩下的」两边谁省时间，
  * 决定这一趟顺手采哪几处。只算给结论，不动手；采不采都不挡主任务——不采时主需求照常进行。
  *
- * <p>比较的两边：不采，以后补齐要付每样的替代方案代价；采，现在多付一段绕行（走过去、挖、换手、
- * 从矿上回到下一站）。采的那边省下的就是不再要付的那部分替代方案代价；保守情形（按每格掉一件的
+ * <p>比较的两边：不采，以后补齐要付每样的替代方案代价；采，现在多付一段绕行（按绕行整段减去
+ * 本来要走的直取那段算：多走的路加挖加换手，两边同一把尺子折刻）。采的那边省下的就是不再要付的那部分替代方案代价；保守情形（按每格掉一件的
  * 保底产出、只认采够整份缺口的批次）仍然省时间才采，打平不采，并列时继续走。
  *
  * <p>几样合拿能省一趟时要联算：铁和煤一起要时，两处矿挨着，一趟拿两样可能才划算，
@@ -178,8 +178,9 @@ public final class AlongTheWayMining {
     /** 一种采法的账：采哪几处、多付多少刻、净省多少刻。profit 大于零才值得采。 */
     private record Plan(List<Batch> batches, long addedTicks, long profit) {}
 
-    // 这一批批次按就近顺序走一遍、回到下一站，走路加挖加换手一共多少刻。
-    private static long addedTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
+    // 这一批批次按就近顺序走一遍、回到下一站，整段走路加挖加换手一共多少刻。
+    // 脚下位置读不到的腿按 0 刻走：保守账算不出那段就当不花时间。
+    static long wholeTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
         WorldPosition from = here;
         List<Batch> remaining = new ArrayList<>(picked);
         long ticks = 0;
@@ -198,8 +199,22 @@ public final class AlongTheWayMining {
             ticks += batch.mineTicks() + batch.switchTicks();
             from = batch.at();
         }
-        if (from != null) ticks += Math.round(distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+        if (from != null && nextStop != null) {
+            ticks += Math.round(distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+        }
         return ticks;
+    }
+
+    // 多付的绕行：绕行整段减去本来要走的直取那段（两边同一把尺子折刻，差值就是多走的路加挖加换手）。
+    // 脚下或下一站的位置读不到时无从谈直取，按整段算不减；跨维度量不出直取段，也不减——
+    // 整段账本来就是坏情形，这样的候选不会被选中。差值不为负。
+    private static long addedTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
+        long whole = wholeTicks(here, nextStop, picked);
+        if (here == null || nextStop == null) return whole;
+        if (here.dimension() != null && nextStop.dimension() != null
+                && !here.dimension().equals(nextStop.dimension())) return whole;
+        long direct = Math.round(distanceBlocks(here, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
+        return Math.max(0, whole - direct);
     }
 
     // 余空位与剩下的耐久装不装得下这一批：装不下就不采，不为可选的顺手采挤占主任务要用的。
