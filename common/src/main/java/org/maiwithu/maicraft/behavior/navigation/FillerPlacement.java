@@ -56,7 +56,7 @@ public final class FillerPlacement implements Action {
 
     /**
      * 能拿去垫的废料：和走路垫脚同一份先后（泥土、废石先，圆石最后），沙砾这类会往下掉的不要——垫在空洞上面会掉下去；
-     * 预留的、正要用的留够数，只垫多出来的。
+     * 要留的留够数，只垫多出来的。传入哪一档"要留"由调用方定：顺路垫脚过"预留加正要用的"，填坑与挖楼梯垫脚只过预留。
      */
     public static List<String> carriedFillers(Player self, ItemsToKeep keeps) {
         Map<String, Integer> carried = new HashMap<>();
@@ -65,6 +65,14 @@ public final class FillerPlacement implements Action {
                 carried.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
             }
         }
+        return fillable(carried, keeps);
+    }
+
+    /**
+     * 挑垫料的判断，与当刻玩家无关的一份：身上每种几件、过哪一档"要留"，照上面同样的先后与排除算。
+     * 独立出来是为了离线测：背包里明明有圆石时判断不得说身上没有。
+     */
+    public static List<String> fillable(Map<String, Integer> carried, ItemsToKeep keeps) {
         List<String> fillers = new ArrayList<>();
         for (String itemId : ScaffoldBlocks.usable(id -> carried.getOrDefault(id, 0), keeps)) {
             if (!(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(itemId)) instanceof FallingBlock)) fillers.add(itemId);

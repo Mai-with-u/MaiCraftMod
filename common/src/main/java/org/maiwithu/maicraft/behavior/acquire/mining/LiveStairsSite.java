@@ -44,7 +44,7 @@ public final class LiveStairsSite implements ClientStairsDown.Site {
     /** 点方块、换手：只读现场时为空，这时不垫。 */
     private final Interactions interactions;
     private final ClientMovesToMainhand toMainhand;
-    /** 要留的东西：填空洞只垫多出来的废料；只读现场时为空。 */
+    /** 要留的东西：填空洞只垫多出来的废料；组装时只接主人写下的预留，"上一个目标刚拿到的"保护不挡进度必需的垫脚。只读现场时为空。 */
     private final ItemsToKeep keeps;
     /** 这个世界的世界生成铺的地形方块：搭出来的不为挖楼梯拆，这些算地里本来就有的。 */
     private final GeneratedTerrain generated;

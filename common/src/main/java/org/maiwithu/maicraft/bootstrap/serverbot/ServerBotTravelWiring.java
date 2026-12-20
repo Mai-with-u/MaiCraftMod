@@ -119,8 +119,9 @@ final class ServerBotTravelWiring {
                 parts.scene(), now, parts.blockScans(), portals);
         GeneratedTerrain terrain = parts.generatedTerrain();
         ClientStairsUp stairsUp = new ClientStairsUp(new LiveStairsSite(parts.walks(), terrain), digging, permission);
+        // 往下走的垫脚是进度必需，"上一个目标刚拿到的"保护不该把它挡成没法垫：只过主人写下的预留。
         ClientStairsDown stairsDown = new ClientStairsDown(
-                new LiveStairsSite(parts.walks(), parts.interactions(), parts.toMainhand(), parts.kept(), terrain),
+                new LiveStairsSite(parts.walks(), parts.interactions(), parts.toMainhand(), parts.reserved(), terrain),
                 digging, dropPickup, permission, Campground.of(permission, parts.memory()));
         // 手里拴绳牵着动物时出行照它的脚步走：拴绳连接读当刻的生物处境，与客户端模式同一份读法。
         return new TravelAbility(parts.walks(), resolver, parts.placedBlocks(), parts.travelProgress(), portals,

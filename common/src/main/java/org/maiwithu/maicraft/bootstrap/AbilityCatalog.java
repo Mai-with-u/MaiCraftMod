@@ -394,9 +394,10 @@ public final class AbilityCatalog {
 
     /** 往下挖楼梯的现场部件：出行往上/往下挖台阶时走下一级，挖一格与捡这一级掉的东西共用采掘那一套。 */
     private static ClientStairsDown stairsDown(Deps deps, Shared shared) {
+        // 往下走的垫脚是进度必需，"上一个目标刚拿到的"保护不该把它挡成没法垫：只过主人写下的预留。
         return new ClientStairsDown(
-                new LiveStairsSite(deps.travel().walks(), deps.hands().interactions(), shared.toMainhand(), deps.kept(),
-                        deps.world().generatedTerrain()),
+                new LiveStairsSite(deps.travel().walks(), deps.hands().interactions(), shared.toMainhand(),
+                        deps.reserved(), deps.world().generatedTerrain()),
                 shared.digging(), shared.drops(), shared.permission(),
                 Campground.of(shared.permission(), deps.world().memory()));
     }

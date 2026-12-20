@@ -32,8 +32,9 @@ final class SiteTidyWiring {
     }
 
     static FillPitModule fillPitModule(AbilityCatalog.Deps deps, AbilityCatalog.Shared shared) {
+        // 填坑的目的就是消耗废料，"上一个目标刚拿到的"保护不该把它挡成身上没料：只过主人写下的预留。
         return FillPitModule.live(deps.world()::scene, deps.world().memory(), deps.guards().protection(),
                 deps.world().campPits(), deps.travel().walks(), deps.hands().interactions(),
-                shared.toMainhand(), deps.kept());
+                shared.toMainhand(), deps.reserved());
     }
 }

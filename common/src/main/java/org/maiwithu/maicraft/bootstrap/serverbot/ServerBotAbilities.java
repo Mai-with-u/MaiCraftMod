@@ -379,7 +379,7 @@ final class ServerBotAbilities {
                 parts.campPitSight(), parts.blockScans(), parts.generatedTerrain(), parts.lightLevels(),
                 parts.lightingWorld(), parts.followLighting(), parts.instanceConfig(), shared.backpack(),
                 shared.offhand(), shared.itemTags(), shared.itemRegistry(), shared.position(), parts.itemsInUse(),
-                parts.kept(), parts.chatSender(), parts.chatEcho(), parts.dropConfirmations(), parts.interactions(),
+                parts.kept(), parts.reserved(), parts.chatSender(), parts.chatEcho(), parts.dropConfirmations(), parts.interactions(),
                 parts.toMainhand(), shared.gearChanges(), parts.diggings(), parts.walks(), parts.sneaks(),
                 parts.protection(), parts.creatures(), parts.othersNotice(), parts.rareLootNotice(),
                 parts.refusals(), parts.keepInventory(), parts.compat(), shared.playerServices(),

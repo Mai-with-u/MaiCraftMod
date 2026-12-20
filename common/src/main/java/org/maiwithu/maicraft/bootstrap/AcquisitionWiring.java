@@ -12,7 +12,6 @@ import org.maiwithu.maicraft.ability.obtain.ObtainAbility;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.BackpackWithArmor;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsReserveShortages;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
@@ -76,6 +75,7 @@ import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
+import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.behavior.inventory.containers.ClientSpotsContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
@@ -150,8 +150,8 @@ public final class AcquisitionWiring {
             ClientDropPickup drops,
             Optional<StepsAside> stepsAside,
             DecisionLog decisionLog,
-            /** 预留：为主需求启动一步采掘时，预留还差的几样算进顺路采集的缺口。 */
-            ReadsReserveShortages reserveShortages) {
+            /** 预留：为主需求启动一步采掘时，预留还差的几样算进顺路采集的缺口；往下挖楼梯垫脚的挑料也只过它。 */
+            ReservedItems reserved) {
 
         public Deps {
             Objects.requireNonNull(now, "now");
@@ -190,7 +190,7 @@ public final class AcquisitionWiring {
             Objects.requireNonNull(drops, "drops");
             Objects.requireNonNull(stepsAside, "stepsAside");
             Objects.requireNonNull(decisionLog, "decisionLog");
-            reserveShortages = reserveShortages == null ? ReadsReserveShortages.NONE : reserveShortages;
+            Objects.requireNonNull(reserved, "reserved");
         }
     }
 
@@ -270,7 +270,7 @@ public final class AcquisitionWiring {
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
-                deps.decisionLog(), deps.reserveShortages());
+                deps.decisionLog(), deps.reserved());
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
@@ -323,8 +323,9 @@ public final class AcquisitionWiring {
     private static MiningSource miningSource(Deps deps, ClientYieldScans yieldScans,
                                              ClientWorkstationPlacer placer, DugPits dugPits) {
         Campground campground = Campground.of(deps.permission(), deps.memory());
+        // 采掘挖楼梯的垫脚是进度必需，"上一个目标刚拿到的"保护不该把它挡成没法垫：只过主人写下的预留。
         LiveStairsSite stairsSite = new LiveStairsSite(deps.walks(), deps.interactions(),
-                deps.toMainhand(), deps.kept(), deps.generatedTerrain());
+                deps.toMainhand(), deps.reserved(), deps.generatedTerrain());
         DigsStairsDown stairs = PitBackfill.wrapStairs(
                 new ClientStairsDown(stairsSite, deps.digging(), deps.drops(), deps.permission(), campground),
                 stairsSite, dugPits);

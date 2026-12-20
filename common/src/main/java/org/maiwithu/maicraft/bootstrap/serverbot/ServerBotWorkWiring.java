@@ -181,6 +181,8 @@ final class ServerBotWorkWiring {
             ReadsCharacterPosition position,
             ItemsInUse itemsInUse,
             ItemsToKeep kept,
+            /** 预留：填坑挑垫料只过预留，不过"上一个目标刚拿到的"保护。 */
+            ReservedItems reserved,
             SendsChatMessage chatSender,
             ReadsChatEcho chatEcho,
             DropConfirmations dropConfirmations,
@@ -234,6 +236,7 @@ final class ServerBotWorkWiring {
             Objects.requireNonNull(itemRegistry, "itemRegistry");
             Objects.requireNonNull(position, "position");
             Objects.requireNonNull(itemsInUse, "itemsInUse");
+            Objects.requireNonNull(reserved, "reserved");
             Objects.requireNonNull(kept, "kept");
             Objects.requireNonNull(chatSender, "chatSender");
             Objects.requireNonNull(chatEcho, "chatEcho");
@@ -356,8 +359,9 @@ final class ServerBotWorkWiring {
                 deps.protection(), deps.facilities(), deps.collects(), deps.compat().menuLayouts(),
                 deps.bringsClose(), deps.interactions(), deps.toMainhand(), deps.sneaks(), deps.kept(),
                 deps.rareLootNotice(), deps.blockSight()));
+        // 填坑的目的就是消耗废料，"上一个目标刚拿到的"保护不该把它挡成身上没料：只过主人写下的预留。
         registry.register(FillPitModule.live(deps::scene, deps.memory(), deps.protection(), deps.campPitSight(),
-                deps.walks(), deps.interactions(), deps.toMainhand(), deps.kept()));
+                deps.walks(), deps.interactions(), deps.toMainhand(), deps.reserved()));
 
         registry.register(new EnchantModule(deps.now(), containerOnlyAcquisition, deps.space(),
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
