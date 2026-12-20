@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
@@ -146,6 +147,43 @@ class MiningAlongTheWayTest {
         }
     }
 
+    /** 挖的时候某些格走不到或挖不下来：把跳过的格报给调用方（记进刚试过做不成的账），其余照常收完、整批算成。 */
+    private final class DigsAndGivesUp implements CollectsBlocks {
+        private final List<BlockPos> givenUpCells;
+
+        DigsAndGivesUp(List<BlockPos> givenUpCells) {
+            this.givenUpCells = givenUpCells;
+        }
+
+        @Override public Optional<Action> collect(BlockPos target, Permissions permissions) {
+            return collectBatch(List.of(target), permissions);
+        }
+
+        @Override public Optional<Action> collectBatch(List<BlockPos> cells, Permissions permissions,
+                Predicate<BlockPos> chainable, Consumer<BlockPos> givenUp) {
+            mayChain = chainable;
+            batches.add(List.copyOf(cells));
+            return Optional.of(new Action() {
+                private boolean given;
+
+                @Override public ActionStatus tick(TickContext context) {
+                    // 像真实现一样在挖的那一步里才报跳过的格（调用方这时才接得上），报完这一批就算收场成。
+                    if (!given) {
+                        given = true;
+                        for (BlockPos cell : givenUpCells) {
+                            if (cells.contains(cell)) givenUp.accept(cell);
+                        }
+                    }
+                    return ActionStatus.done();
+                }
+
+                @Override public String describe() {
+                    return "收 " + cells.size() + " 格";
+                }
+            });
+        }
+    }
+
     /** 问价不拿的替身：以后专门补齐一样东西约走 100 格。 */
     private final ItemNeeds needs = new ItemNeeds() {
         @Override public Action actionFor(ItemRequest request, Permissions permissions) {
@@ -168,6 +206,10 @@ class MiningAlongTheWayTest {
 
     /** 全空的替身保护：本场景里没有任何受保护的东西，挡路的只有许可档位。 */
     private MiningSource source(ScansMinables minables) {
+        return source(minables, new Digs());
+    }
+
+    private MiningSource source(ScansMinables minables, CollectsBlocks collects) {
         PermissionCheck check = new PermissionCheck(
                 new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
                         name -> Optional.empty(), "self"),
@@ -176,7 +218,7 @@ class MiningAlongTheWayTest {
                         return Optional.empty();
                     }
                 });
-        return new MiningSource(minables, new Digs(), new MiningSourceTestDoubles.FakeStairs(),
+        return new MiningSource(minables, collects, new MiningSourceTestDoubles.FakeStairs(),
                 new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null);
     }
 
@@ -438,5 +480,70 @@ class MiningAlongTheWayTest {
 
         assertEquals(1, batches.getFirst().size(), "耐久留给主需求，不顺手采");
         assertTrue(attempts.isEmpty(), String.join("；", attempts));
+    }
+
+    @Test
+    void 顺路矿有一格没挖下来_说法带实际挖成的件数与没挖下来的那句() {
+        // 主需求的煤照挖成；顺路的铁三格里有一格（x=6）走不到挖不下来，整批仍算收场。
+        // 结果句按实绩说 ×2，不按取舍判断的保底产出冒充三件都拿到了；试过的办法不多不少就这一条。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables, new DigsAndGivesUp(List.of(new BlockPos(6, 64, 0))));
+        ItemRequest coal = order(COAL, 1, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(List.of("顺路采了" + IRON + " ×2（有一格没挖下来）"), attempts, String.join("；", attempts));
+    }
+
+    @Test
+    void 顺路矿整片都没挖下来_说法明说没采到_预算账照现行口径记() {
+        // 顺路的铁三格全都没挖下来，整批仍收场成：结果句不冒充采到了，预算账按现行规则
+        // 整批 Done 全额记取舍判断算出的绕行刻（按实际收获计费是待定的规格差异，这轮不改）。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        AlongTheWaySpending spending = new AlongTheWaySpending(10000L);
+        MiningSource source = source(minables, new DigsAndGivesUp(
+                List.of(new BlockPos(4, 64, 0), new BlockPos(5, 64, 0), new BlockPos(6, 64, 0))));
+        ItemRequest coal = order(COAL, 1, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), spending));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(List.of("想顺路采 " + IRON + "，3 格都没挖下来"), attempts, String.join("；", attempts));
+        assertTrue(spending.usedTicks() > 0, "整批收场成，绕行刻照现行口径全额记账");
+    }
+
+    @Test
+    void 没挖下来的是主需求的格_顺路格全成_说法按顺路实绩全额记() {
+        // 主需求那格煤挖不下来，顺路的铁三格全成：顺路的实绩不打折，结果句仍按三格全额说。
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        MiningSource source = source(minables, new DigsAndGivesUp(List.of(new BlockPos(2, 64, 0))));
+        ItemRequest coal = order(COAL, 1, "火把");
+
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+
+        assertEquals(List.of("顺路采了" + IRON + " ×3"), attempts, String.join("；", attempts));
     }
 }

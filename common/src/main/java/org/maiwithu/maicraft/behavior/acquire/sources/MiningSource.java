@@ -141,8 +141,8 @@ public final class MiningSource implements ItemSource {
         this.failedSpots = new FailedSpots(clock);
         this.failedRoutes = new FailedRoutes(clock);
         this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
-        this.alongTheWay = new AlongTheWayVeins(minables, tools, permission, backpack, offhand, tags, needs,
-                this::siteScreen, MiningSource::searchRadius);
+        this.alongTheWay = new AlongTheWayVeins(failedSpots, minables, tools, permission, backpack, offhand, tags,
+                needs, this::siteScreen, MiningSource::searchRadius);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;

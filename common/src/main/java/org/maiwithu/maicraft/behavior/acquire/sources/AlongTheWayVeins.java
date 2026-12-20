@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
 import org.maiwithu.maicraft.behavior.acquire.mining.DiggingDurability;
+import org.maiwithu.maicraft.behavior.acquire.mining.FailedSpots;
 import org.maiwithu.maicraft.behavior.acquire.mining.MinableSpot;
 import org.maiwithu.maicraft.behavior.acquire.mining.PermittedSpots;
 import org.maiwithu.maicraft.behavior.acquire.mining.ScansMinables;
@@ -66,6 +67,8 @@ final class AlongTheWayVeins {
         return (int) Math.round(AcquisitionCost.ticksPerAction());
     }
 
+    /** 刚试过做不成的格：收场时按它核对顺路各片实际挖成了几格，与主需求共用同一份账。 */
+    private final FailedSpots failedSpots;
     private final ScansMinables minables;
     private final ReadsToolRequirements tools;
     private final PermissionCheck permission;
@@ -77,10 +80,12 @@ final class AlongTheWayVeins {
     private final BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen;
     private final ToIntFunction<SourceContext> searchRadius;
 
-    AlongTheWayVeins(ScansMinables minables, ReadsToolRequirements tools, PermissionCheck permission,
+    AlongTheWayVeins(FailedSpots failedSpots, ScansMinables minables, ReadsToolRequirements tools,
+            PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ItemNeeds needs,
             BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen,
             ToIntFunction<SourceContext> searchRadius) {
+        this.failedSpots = failedSpots;
         this.minables = minables;
         this.tools = tools;
         this.permission = permission;
@@ -95,9 +100,9 @@ final class AlongTheWayVeins {
     /** 一趟顺手采下来的账：并进主批次的格子、换过的连锁判断，与收场时要记的那一笔（没采为 null）。 */
     record Merged(List<BlockPos> cells, Predicate<BlockPos> chain, Settlement settlement) {}
 
-    /** 收场时要记的一笔：预算账、取舍结论、结果里"试过的办法"那一句与记账口。 */
-    record Settlement(AlongTheWaySpending spending, AlongTheWayMining.Choice choice, String tried,
-            TaskRecords records) {}
+    /** 收场时要记的一笔：预算账、取舍结论、选中的各片（按 FailedSpots 的账核对实绩用）与记账口。 */
+    record Settlement(AlongTheWaySpending spending, AlongTheWayMining.Choice choice, List<Candidate> taken,
+            String dimension, TaskRecords records) {}
 
     /**
      * 把这一趟顺手采的矿并进主批次：现场看得见的候选经取舍判断，划算才加格子、放宽连锁判断；
@@ -119,14 +124,14 @@ final class AlongTheWayVeins {
         for (ItemRequest extra : take.wanteds()) {
             chain = chain.or(chainableOf.apply(extra));
         }
-        return new Merged(cells, chain,
-                new Settlement(take.spending(), take.choice(), take.tried(), context.records()));
+        return new Merged(cells, chain, new Settlement(take.spending(), take.choice(), take.taken(),
+                context.characterAt().dimension(), context.records()));
     }
 
     /**
      * 顺手采那一步的收场：整批挖完捡起、这一步收场才算采成，这时把多付的刻记上预算账、
-     * 记一句「顺路采了」；没采成（失败收场）不记账，只把试过说出去。同一样的重复尝试合并计数，
-     * 不再各添一条一模一样的。
+     * 按实际挖成的格数记一句「顺路采了」；没采成（失败收场）不记账，按实绩把试过说出去。
+     * 同一样的重复尝试合并计数，不再各添一条一模一样的。
      */
     Action settlesOnFinish(Action inner, Settlement settlement) {
         return new Action() {
@@ -144,14 +149,43 @@ final class AlongTheWayVeins {
         };
     }
 
-    // 一条收场账：采成了才花预算；试过的按样合并计数（记在这次拿东西的预算账里，一次拿东西一本），
+    // 一条收场账：采成了才花预算。预算 spend 的口径是现行规则：整批收场 Done 按取舍判断算出的
+    // 绕行刻全额记、Failed 不记——按 FailedSpots 的账逐格核对实际挖成几格再计费是待定的规格差异，
+    // 这里不动，只让结果句按实绩说话。试过的按样合并计数（记在这次拿东西的预算账里，一次拿东西一本），
     // 同样的原因只说一条（带次数）。
     private void settle(Settlement settlement, boolean mined) {
         if (mined) settlement.spending().spend(settlement.choice().addedTicks());
         if (settlement.records() == null) return;
-        int count = settlement.spending().recordTry(settlement.tried());
-        settlement.records().attempt(settlement.tried(), settlement.choice().reason()
+        String tried = triedByActualYield(settlement);
+        int count = settlement.spending().recordTry(tried);
+        settlement.records().attempt(tried, settlement.choice().reason()
                 + (count > 1 ? "；同样的顺路采这一片共试了 " + count + " 次" : ""));
+    }
+
+    // 结果句按实际挖成的格说：收场时按 FailedSpots 的账逐样核对选中各片挖成了几格。
+    // 全部挖成的照旧说「顺路采了 X ×N」；有格没挖下来的带实际件数与没挖下来的格数；
+    // 一格都没挖成的不冒充已收货，明说想采没采到。
+    private String triedByActualYield(Settlement settlement) {
+        List<String> dug = new ArrayList<>();
+        List<String> missed = new ArrayList<>();
+        for (Candidate candidate : settlement.taken()) {
+            int total = candidate.spots().size();
+            int failed = 0;
+            for (MinableSpot spot : candidate.spots()) {
+                if (failedSpots.recent(settlement.dimension(), spot.pos())) failed++;
+            }
+            String describe = candidate.request().wanted().describe();
+            if (failed == 0) {
+                dug.add(describe + " ×" + total);
+            } else if (failed == total) {
+                missed.add("想顺路采 " + describe + "，" + total + " 格都没挖下来");
+            } else {
+                dug.add(describe + " ×" + (total - failed)
+                        + (failed == 1 ? "（有一格没挖下来）" : "（有 " + failed + " 格没挖下来）"));
+            }
+        }
+        if (dug.isEmpty()) return String.join("；", missed);
+        return "顺路采了" + String.join("、", dug) + (missed.isEmpty() ? "" : "；" + String.join("；", missed));
     }
 
     /**
@@ -209,28 +243,24 @@ final class AlongTheWayVeins {
                 new AlongTheWayMining.Budget(spending.mainRemainingTicks(), spending.usedTicks()));
         if (choice.taken().isEmpty()) return null;
         List<BlockPos> cells = new ArrayList<>();
-        // 只有选中的矿才占了预算。要挖的格和允许连锁的掉落物都从同一批取。
-        List<ItemRequest> wanteds = new ArrayList<>();
+        // 只有选中的矿才占了预算。要挖的格和允许连锁的掉落物都从同一批取；
+        // 选中的各片原样带到收场，实绩句由收场按 FailedSpots 的账核对实际挖成的格数再写。
+        List<Candidate> taken = new ArrayList<>();
         for (AlongTheWayMining.Batch batch : choice.taken()) {
             Candidate candidate = candidates.get(batch);
-            wanteds.add(candidate.request());
+            taken.add(candidate);
             for (MinableSpot spot : candidate.spots()) cells.add(spot.pos());
         }
-        StringBuilder tried = new StringBuilder("顺路采了");
-        for (int i = 0; i < choice.taken().size(); i++) {
-            if (i > 0) tried.append("、");
-            tried.append(choice.taken().get(i).describe()).append(" ×")
-                    .append(choice.taken().get(i).yield().values().iterator().next());
-        }
-        return new Take(cells, wanteds, spending, choice, tried.toString());
+        List<ItemRequest> wanteds = taken.stream().map(Candidate::request).toList();
+        return new Take(cells, wanteds, spending, choice, taken);
     }
 
     /** 参与取舍比较的一片候选矿和它要补的缺口，选中后靠它取回现场格子。 */
     private record Candidate(ItemRequest request, List<MinableSpot> spots) {}
 
-    /** 一趟顺手采挑中的账：挖的格子、哪几样、预算账、取舍结论与"试过的办法"那一句。 */
+    /** 一趟顺手采挑中的账：挖的格子、哪几样、预算账、取舍结论与选中的各片。 */
     private record Take(List<BlockPos> cells, List<ItemRequest> wanteds, AlongTheWaySpending spending,
-            AlongTheWayMining.Choice choice, String tried) {}
+            AlongTheWayMining.Choice choice, List<Candidate> taken) {}
 
     // 与主需求同一套现场筛出来的、这一趟能顺手挖的格：过视线闸（不透视），建筑保护、刚失败的格、
     // 营地平地与排序走共用的一份现场筛，再过许可，只留一挖就掉想掉的东西的。
