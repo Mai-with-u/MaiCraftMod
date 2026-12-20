@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
  * 寻路停滞检测与临时障碍记忆：逐刻追踪角色位置位移、半截路目标靠近进度与水下换气次数；
  * 连续多刻卡在某格时先尝试局部重算，同一格再次卡住则记入临时障碍集合供下次快照绕行，
  * 障碍名额耗尽或半截路长时间不再靠近目标时如实报告无路可走。
+ * 每次位移都能刷新进展刻的原地来回摆动由单步圈判据单独识别，避免摆动持续不被重算。
  */
 final class NavStallTracker {
 
@@ -32,6 +33,12 @@ final class NavStallTracker {
     static final double PARTIAL_MIN_IMPROVEMENT = 1.5;
     /** 水下为换气被迫中断上浮的最大无进展次数。 */
     static final int MAX_BREATH_STOPS = 3;
+    /** 识别原地摆动的单步圈半径（格）：路点间距约 1 格，圈在步长尺度，圈内久留只可能是来回摆。 */
+    static final double PACING_RADIUS = 1.0;
+    /** 摆动圈内的水平累计走动至少这么多格才算原地摆动，排除站着不动被碰撞箱微颤或推挤凑数。 */
+    static final double PACING_MIN_TRAVEL = 1.0;
+    /** 忽略单刻小于此水平距离的微抖，不把它算进摆动圈的累计走动。 */
+    private static final double PACING_MIN_STEP_SQUARED = 0.05 * 0.05;
 
     /** 卡住后的处置建议。 */
     enum Decision {
@@ -60,6 +67,14 @@ final class NavStallTracker {
     private Vec3 progressAnchor;
     private long lastProgressTick = Long.MIN_VALUE;
 
+    // 原地摆动识别：单步圈内滞留时刻、圈内水平累计走动与上一刻坐标。
+    private double pacingAnchorX;
+    private double pacingAnchorZ;
+    private double lastPacingX;
+    private double lastPacingZ;
+    private long pacingStartTick = Long.MIN_VALUE;
+    private double pacingTravel;
+
     private double bestPartialHeuristic = Double.POSITIVE_INFINITY;
     private long lastPartialProgressTick = Long.MIN_VALUE;
 
@@ -75,9 +90,10 @@ final class NavStallTracker {
         this.partialLimitTicks = Math.max(20, partialLimitTicks > 0 ? partialLimitTicks : DEFAULT_PARTIAL_LIMIT_TICKS);
     }
 
-    /** 观察本刻角色真实位置：位移超过阈值即刷新进展刻。 */
+    /** 观察本刻角色真实位置：位移超过阈值即刷新进展刻，同时喂给原地摆动识别。 */
     void observePosition(Vec3 position, long gameTick) {
         if (position == null) return;
+        trackPacing(position.x, position.z, gameTick);
         if (progressAnchor == null || lastProgressTick == Long.MIN_VALUE) {
             progressAnchor = position;
             lastProgressTick = gameTick;
@@ -89,10 +105,11 @@ final class NavStallTracker {
         }
     }
 
-    /** 原地合法作业（挖格、开门、换手、垫块）或重算起步时刷新进展刻，不误判卡住。 */
+    /** 原地合法作业（挖格、开门、换手、垫块）或重算起步时刷新进展刻，不误判卡住；摆动窗口一并重新起算。 */
     void confirmProgress(Vec3 position, long gameTick) {
         if (position != null) {
             progressAnchor = position;
+            setPacingAnchor(position.x, position.z, gameTick);
         }
         lastProgressTick = gameTick;
     }
@@ -105,9 +122,50 @@ final class NavStallTracker {
         return gameTick - lastProgressTick;
     }
 
-    /** 是否已达到单步停滞阈值，需要记录受阻并触发重算。 */
+    /** 是否已达到单步停滞阈值（含原地摆动），需要记录受阻并触发重算。 */
     boolean isStepStalled(long gameTick) {
-        return stalledTicks(gameTick) >= stepStallTicks;
+        return stalledTicks(gameTick) >= stepStallTicks || isPacingStalled(gameTick);
+    }
+
+    /**
+     * 是否正陷入原地摆动：每次位移都能刷新进展刻的单步来回摆，位移判据对它失效，
+     * 改用"在单步圈内滞留满停滞刻数且水平累计走动足够"识别；确认进展或走出圈都会重置窗口。
+     */
+    boolean isPacingStalled(long gameTick) {
+        return pacingStartTick != Long.MIN_VALUE && gameTick >= pacingStartTick
+                && gameTick - pacingStartTick >= stepStallTicks
+                && pacingTravel >= PACING_MIN_TRAVEL;
+    }
+
+    // 跟踪水平单步圈：走出圈即把锚点挪到当前位置重新起算；圈内只累计水平步长。
+    private void trackPacing(double x, double z, long tick) {
+        if (pacingStartTick == Long.MIN_VALUE || tick < pacingStartTick) {
+            setPacingAnchor(x, z, tick);
+            return;
+        }
+        double stepX = x - lastPacingX;
+        double stepZ = z - lastPacingZ;
+        double stepSq = stepX * stepX + stepZ * stepZ;
+        lastPacingX = x;
+        lastPacingZ = z;
+        double fromAnchorX = x - pacingAnchorX;
+        double fromAnchorZ = z - pacingAnchorZ;
+        if (fromAnchorX * fromAnchorX + fromAnchorZ * fromAnchorZ > PACING_RADIUS * PACING_RADIUS) {
+            setPacingAnchor(x, z, tick);
+            return;
+        }
+        if (stepSq >= PACING_MIN_STEP_SQUARED) {
+            pacingTravel += Math.sqrt(stepSq);
+        }
+    }
+
+    private void setPacingAnchor(double x, double z, long tick) {
+        pacingAnchorX = x;
+        pacingAnchorZ = z;
+        lastPacingX = x;
+        lastPacingZ = z;
+        pacingStartTick = tick;
+        pacingTravel = 0.0;
     }
 
     /**
@@ -187,6 +245,8 @@ final class NavStallTracker {
     void onResume() {
         progressAnchor = null;
         lastProgressTick = Long.MIN_VALUE;
+        pacingStartTick = Long.MIN_VALUE;
+        pacingTravel = 0.0;
         resetPartialWatch();
     }
 

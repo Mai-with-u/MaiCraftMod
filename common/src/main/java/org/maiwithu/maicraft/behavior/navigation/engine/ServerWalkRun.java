@@ -537,7 +537,9 @@ final class ServerWalkRun implements WalkRun {
             case WORKING -> stallTracker.confirmProgress(position, gameTick);
             case MOVING -> {
                 if (stallTracker.isStepStalled(gameTick)) {
-                    recoverFromStall(context, feet, position, gameTick, "多刻原地停滞未前进");
+                    // 摆动与原地不动分开说：摆动每次位移都刷新进展刻，靠圈判据识别。
+                    recoverFromStall(context, feet, position, gameTick,
+                            stallTracker.isPacingStalled(gameTick) ? "在原地来回摆动未接近路点" : "多刻原地停滞未前进");
                 }
             }
             case COMPLETED -> advanceToNextMove(context, feet, position, onGround, inWater, gameTick);
