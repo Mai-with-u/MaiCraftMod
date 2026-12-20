@@ -88,6 +88,63 @@ class EatsCarriedFoodTest {
     }
 
     @Test
+    void 预留压着的土豆不当零食_有别的吃的就吃别的() {
+        // 场次 100：预留"土豆留 10"留着引猪，身上还有面包——不管饿到哪一档，
+        // 有不受预留约束的替代食物时反射都吃替代的，不动预留的土豆。
+        BackpackView reservedAndSpare = new BackpackView() {
+            @Override public List<BackpackStack> stacks() {
+                return List.of(new BackpackStack("minecraft:potato", 10, 64, false, true, false, false),
+                        new BackpackStack("minecraft:bread", 2, 64, false, true, false, false));
+            }
+
+            @Override public int usedSlots() { return 2; }
+
+            @Override public int totalSlots() { return 36; }
+        };
+        ReadsFoodValues values = id -> switch (id) {
+            case "minecraft:potato" -> Optional.of(new ReadsFoodValues.FoodValue(id, 1, 0.6f, 1.6f, false, List.of()));
+            case "minecraft:bread" -> Optional.of(new ReadsFoodValues.FoodValue(id, 5, 6.0f, 1.6f, false, List.of()));
+            default -> Optional.empty();
+        };
+        ItemsToKeep potatoReserved = id -> id.equals("minecraft:potato") ? 10 : 0;
+        EatsCarriedFood reflex = new EatsCarriedFood(reservedAndSpare, values, item -> Optional.empty(), null,
+                potatoReserved);
+
+        // 趁空当垫一口（饱食 14）：预留的不算口粮，面包还在，该吃。
+        assertTrue(reflex.carriesBite(new HungerNeed.Facts(14, false, 0)));
+        // 饿到不能疾跑（SOON）：先吃不留的，挑中的还是面包，不碰预留的土豆。
+        assertEquals(Optional.of("minecraft:bread"), FoodPicker.keptLast(reservedAndSpare.stacks(), values,
+                potatoReserved, carried -> FoodPicker.forHunger(carried, HungerNeed.SPRINT_FLOOR, false)));
+    }
+
+    @Test
+    void 口粮全被预留压着_非紧急不吃_饿到不能疾跑按保命动预留的() {
+        // 场次 100 20:15:32：预留"土豆留 10"、身上正好 10 个、没有别的吃的——
+        // 非紧急时预留的不算口粮，反射不插，由吃饭任务去弄吃的；饱食度掉到疾跑线才按保命例外动预留的，
+        // 动的那口在目标结算时带 from_reserved 如实记账。
+        BackpackView potatoOnly = new BackpackView() {
+            @Override public List<BackpackStack> stacks() {
+                return List.of(new BackpackStack("minecraft:potato", 10, 64, false, true, false, false));
+            }
+
+            @Override public int usedSlots() { return 1; }
+
+            @Override public int totalSlots() { return 36; }
+        };
+        ReadsFoodValues values = id -> "minecraft:potato".equals(id)
+                ? Optional.of(new ReadsFoodValues.FoodValue(id, 1, 0.6f, 1.6f, false, List.of()))
+                : Optional.empty();
+        ItemsToKeep potatoReserved = id -> id.equals("minecraft:potato") ? 10 : 0;
+        EatsCarriedFood reflex = new EatsCarriedFood(potatoOnly, values, item -> Optional.empty(), null,
+                potatoReserved);
+
+        // 只是没吃饱（饱食 7，还在疾跑线上）：预留的一个不动。
+        assertFalse(reflex.carriesBite(new HungerNeed.Facts(7, false, 0)));
+        // 饿到不能疾跑：先顾身体，动预留的土豆。
+        assertTrue(reflex.carriesBite(new HungerNeed.Facts(HungerNeed.SPRINT_FLOOR, false, 0)));
+    }
+
+    @Test
     void 身上只有可烹饪生鱼_平时不生吃_真正挨饿或重伤回血才应急吃() {
         BackpackView rawFishOnly = new BackpackView() {
             @Override public List<BackpackStack> stacks() {
