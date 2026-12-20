@@ -311,6 +311,38 @@ class TravelLeashFollowTest {
     }
 
     @Test
+    void detourArrivalStartsOnwardWalkAsTheTaskAction() {
+        // 绕行落脚后另开的那段走到必须成为任务当前推进的运行：不走阶段走向另开的话，
+        // 基类还在逐刻推进已到达的旧段，旧段的"做完"跟新段的"正在算路"拼在一起，
+        // 会冒出"走到报了做完，但到达情况不是到达：PLANNING"的内部错误。
+        leash.put(near(PIG, 2, 0, 0));
+        leash.reach(PIG, false);
+        ScriptedWalk leg = new ScriptedWalk(
+                WalkReport.onTheWay(new BlockPos(2, 64, 0), false),
+                WalkReport.stopped(new BlockPos(2, 64, 0), false));
+        ScriptedWalk onward = new ScriptedWalk(WalkReport.arrived(HOME, false));
+        walks.enqueue(leg);
+        walks.enqueue(onward);
+        world.surface = 64;
+        TravelTask travel = task();
+        travel.start(tick);
+        assertTrue(travel.tick(tick) instanceof TickResult.Running);
+        tick.nextTick();
+        travel.tick(tick);
+        tick.nextTick();
+        leash.reach(PIG, true);
+        travel.tick(tick);
+
+        leg.rerun(WalkReport.arrived(leg.retargets.get(1).goal().center(), false));
+        tick.nextTick();
+        assertTrue(travel.tick(tick) instanceof TickResult.Running, "到绕行落脚点不算到目的地");
+        assertEquals(2, walks.started.size(), "从绕行落脚点另开一段往目的地走");
+        tick.nextTick();
+        TaskResult result = assertInstanceOf(TickResult.Finished.class, travel.tick(tick)).result();
+        assertEquals(TaskResult.Status.DONE, result.status(), "另开的那段走到到达后出行如实完成");
+    }
+
+    @Test
     void retreatReachingCompanionWithoutAnyPathEndsAsLeftBehind() {
         // 退到随行实体身边它仍没有可走的路（且不在水里也不恐慌）：按走不下去收场，不把等待无限拖下去。
         leash.put(near(PIG, 2, 0, 0));
@@ -388,6 +420,39 @@ class TravelLeashFollowTest {
         tick.nextTick();
         TaskResult result = assertInstanceOf(TickResult.Finished.class, travel.tick(tick)).result();
         assertEquals(TaskResult.Status.DONE, result.status());
+    }
+
+    @Test
+    void retreatArrivalStartsOnwardWalkAsTheTaskAction() {
+        // 倒退到随行实体身边后另开的那段走到同样必须成为任务当前推进的运行：
+        // 已到达的旧段是终态，不再接换目标；不经阶段走向另开的话，基类还在推进旧段，
+        // 旧段的"做完"跟新段的"正在算路"拼在一起，会冒出"报了做完但没到达"的内部错误。
+        LeashedCreature inWater = new LeashedCreature(PIG, "minecraft:pig", "1, 64, 2",
+                new LeashLink(SELF, false, 2), true, HX + 2, HY, HZ, true, false);
+        leash.put(inWater);
+        leash.reach(PIG, false);
+        ScriptedWalk leg = new ScriptedWalk(
+                WalkReport.onTheWay(new BlockPos(2, 64, 0), false),
+                WalkReport.stopped(new BlockPos(2, 64, 0), false),
+                WalkReport.arrived(new BlockPos(14, 64, -1), false));
+        ScriptedWalk onward = new ScriptedWalk(WalkReport.arrived(HOME, false));
+        walks.enqueue(leg);
+        walks.enqueue(onward);
+        TravelTask travel = task();
+        travel.start(tick);
+        assertTrue(travel.tick(tick) instanceof TickResult.Running);
+        tick.nextTick();
+        travel.tick(tick);
+        tick.nextTick();
+        assertTrue(travel.tick(tick) instanceof TickResult.Running, "它还在水里：在岸边继续等，不误判走不下去");
+
+        leash.put(near(PIG, 2, 0, 0));
+        leash.reach(PIG, true);
+        tick.nextTick();
+        assertTrue(travel.tick(tick) instanceof TickResult.Running, "它出水了：同一趟出行重新算路");
+        tick.nextTick();
+        TaskResult result = assertInstanceOf(TickResult.Finished.class, travel.tick(tick)).result();
+        assertEquals(TaskResult.Status.DONE, result.status(), "另开的那段走到到达后出行如实完成");
     }
 
     @Test

@@ -11,7 +11,6 @@ import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
-import org.maiwithu.maicraft.behavior.navigation.calc.StandingDry;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanion;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing;
@@ -31,10 +30,10 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.StandableWidening;
+import org.maiwithu.maicraft.behavior.travel.planning.SurfaceLegPlanner;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelDestination;
 
 /**
@@ -99,6 +98,11 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private int surfaceLegFailures;
 
     private WalkRun walk;
+    /** 换段重开走路时指定这一程的目标：拴绳绕行、倒退接上之后重开的那段用它；常规出发为 null。
+     *  走到运行只在 startWalk 里创建：牵行途中要换一趟新的，把目标记在这里、经换阶段走回 startWalk，
+     *  让新的走到同时成为任务当前动作——不这样做的话，字段里挂了新运行、基类还在逐刻推进旧运行，
+     *  旧运行报的"做完"与新运行的"正在算路"拼在一起，会冒出"报了做完但没到达"的内部错误。 */
+    private NavGoal restartLegGoal;
     private TravelSettlement settlement;
     private boolean stopRequested;
     private boolean crossedWater;
@@ -205,41 +209,24 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         // 每一段走路从当前站的地方起算：段末有没有比段首挖得更深，是下掘分段要不要再拆的依据。
         legStartFeet = lastFeet;
         // 出行没有途中要保护的方块：目的地是去站的地方，不是要去动的东西。
-        NavGoal leg = surfaceLeg();
-        onSurfaceLeg = leg != null;
+        NavGoal leg;
+        if (restartLegGoal != null) {
+            // 换段重开（牵行绕行、倒退接上之后）：目标由换段处指定，onSurfaceLeg 也是它维护好的，这里只管用。
+            leg = restartLegGoal;
+            restartLegGoal = null;
+        } else {
+            leg = surfaceLeg();
+            onSurfaceLeg = leg != null;
+        }
         walk = walks.start(GoalCompiler.of(leg != null ? leg : destination.navGoal()),
                 permit);
         return walk;
     }
 
-    /** 远了才分段：离目的地这么远（格）以上。 */
-    private static final double SURFACE_LEG_FROM = 96;
-    /** 每段往目的地方向走这么远（格），落在那一列的地表上。 */
-    private static final double SURFACE_LEG = 48;
-    /** 到了那一段落点附近这么近（格）就算走完这段。 */
-    private static final double SURFACE_LEG_RADIUS = 4;
-    /** 地表小段接连走不通这么多次就不再分段。 */
-    private static final int SURFACE_LEG_GIVE_UP = 3;
-
-    // 远程出行一段一段沿地表走：寻路对着几百格外的一柱列算，山地里常钻进洞里绕圈子（实机 1000 格往北，
-    // 在地下绕了几分钟才走了两百多格）。真人赶远路是在地面上朝那个方向跑，看见坎就绕。
-    // 往目的地方向 48 格那一列的地表当这一段的落点；那一列没加载、读不到地表就按目的地直接走。
+    // 远程出行一段一段沿地表走：分段的目标与落点由地表分段判断给出，这里只管接上与计数。
     private NavGoal surfaceLeg() {
-        if (world == null || surfaceLegFailures >= SURFACE_LEG_GIVE_UP) return null;
-        WorldPosition here = world.currentSpot();
-        if (here == null) return null;
-        BlockPos aim = destination.aimFrom(new BlockPos(here.x(), here.y(), here.z()));
-        double dx = aim.getX() - here.x();
-        double dz = aim.getZ() - here.z();
-        double distance = Math.hypot(dx, dz);
-        if (distance < SURFACE_LEG_FROM) return null;
-        int x = here.x() + (int) Math.round(dx / distance * SURFACE_LEG);
-        int z = here.z() + (int) Math.round(dz / distance * SURFACE_LEG);
-        OptionalInt y = world.surfaceFeet(x, z);
-        // 地表小段的落点同样要站在干地上：水里漂到不算走完这段，不然一段落进水里，
-        // 下一段从水里出发，与乘船腿的干地出发点互相矛盾。
-        return y.isEmpty() ? null
-                : new StandingDry(NavGoal.near(new BlockPos(x, y.getAsInt(), z), SURFACE_LEG_RADIUS));
+        WorldPosition here = world == null ? null : world.currentSpot();
+        return SurfaceLegPlanner.nextLeg(world, destination, here, surfaceLegFailures);
     }
 
     @Override
@@ -428,7 +415,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (leashFollow == null) return null;
         if (!leashFollow.active()) {
             if (leashBacktracking) {
-                if (restoreForwardGoal()) return Next.stay();
+                Next<Phase> restored = restoreForwardGoal();
+                if (restored != null) return restored;
                 if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
             }
             if (leashWaiting) {
@@ -444,7 +432,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (!step.active()) {
             // 随行实体一个不剩（都解了绳或没了）：回到普通 travel，不再控速，同段行程接着走。
             if (leashBacktracking) {
-                if (restoreForwardGoal()) return Next.stay();
+                Next<Phase> restored = restoreForwardGoal();
+                if (restored != null) return restored;
                 if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
             }
             if (leashWaiting && stillStoppingForLeash()) return Next.stay();
@@ -454,8 +443,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         WalkReport report = walk.report();
         if (leashDetouring && report.state() == WalkReport.State.ARRIVED) {
             leashDetouring = false;
-            walk = walks.start(GoalCompiler.of(forwardLeg()), permit);
-            return Next.stay();
+            // 绕行落脚点走到了：经换阶段重开一段走路去原目的地，让新的走到同时成为任务当前动作。
+            restartLegGoal = forwardLeg();
+            return Next.go(Phase.WALK, "绕行落脚点走到了，接着去目的地");
         }
         boolean arrived = report.state() == WalkReport.State.ARRIVED && !leashBacktracking;
         if (conclusion.move() == LeashCompanionPacing.Move.WAIT) {
@@ -470,7 +460,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         }
         // 接着走：从停步恢复时同一趟运行续上，同一段行程不清零重算；疾跑开关照结论放开或收起。
         if (leashBacktracking) {
-            if (restoreForwardGoal()) return Next.stay();
+            Next<Phase> restored = restoreForwardGoal();
+            if (restored != null) return restored;
             report = walk.report();
         }
         leashWaiting = false;
@@ -533,8 +524,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         return true;
     }
 
-    /** 恢复后从当前站的位置重新算路去原目的地；走到倒退目标已经报到达时另开一段，仍算同一趟出行。 */
-    private boolean restoreForwardGoal() {
+    /** 恢复后从当前站的位置重新算路去原目的地；走到倒退目标已经报到达时经换阶段另开一段，仍算同一趟出行。
+     *  返回要交给任务走向的那一步；接不上（沿用手里这趟继续牵行判断）返回 null。 */
+    private Next<Phase> restoreForwardGoal() {
         leashBacktracking = false;
         NavGoal leg = forwardLeg();
         NavGoal detour = lastFeet == null || !leashFollow.active() ? null
@@ -552,14 +544,17 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
                 walk.resume();
             }
             recordProgress("随行实体能跟上了，重新算路接着去目的地");
-            return false;
+            return null;
         }
         if (current.state() == WalkReport.State.ARRIVED) {
-            walk = walks.start(GoalCompiler.of(leg), permit);
+            // 倒退目标已经走到、这趟运行已是终态接不上换目标：把目标记下来经换阶段重开一段走路，
+            // 让新的走到同时成为任务当前动作；不走阶段的话，字段换了新运行而基类还在逐刻推进旧的终态运行，
+            // 旧运行报的"做完"会跟新运行的"正在算路"拼在一起，冒出"报了做完但没到达"的内部错误。
+            restartLegGoal = leg;
             recordProgress("随行实体能跟上了，重新算路接着去目的地");
-            return true;
+            return Next.go(Phase.WALK, "随行实体能跟上了，重新算路接着去目的地");
         }
-        return false;
+        return null;
     }
 
     /** 原目的地这一程的导航目标：远路仍沿地表分段，否则直接去目的地。 */
@@ -581,8 +576,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private Next<Phase> settleArrival(WalkReport report) {
         if (report.state() != WalkReport.State.ARRIVED || report.feet() == null) {
             // 走到报了做完但身体没到位：到达以走到运行的结论为准，结论不对就不能冒充到达。
+            // 正常推进到不了这里（动作状态与走到情况同源）；真出现时带上停在哪，按没走到如实收场。
             return failWithJourney(Problem.of(Problem.Kind.INTERNAL_ERROR,
-                    "走到报了做完，但到达情况不是到达：" + report.state()));
+                    "走到报了做完，但到达情况不是到达：" + report.state()
+                            + (lastFeet == null ? "" : "，停在 " + TravelProgress.spot(lastFeet))));
         }
         buildSettlement(lastFeet, true, null);
         String water = crossedWater ? "，途中泅渡过水" : "";
