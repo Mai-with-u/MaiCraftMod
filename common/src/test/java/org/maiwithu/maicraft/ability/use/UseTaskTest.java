@@ -1158,7 +1158,7 @@ class UseTaskTest {
     }
 
     @Test
-    void 持水桶点机器_桶空而效果格没有流体_回执写明流体进了目标机器() {
+    void 持水桶点机器_桶空而效果格没有流体_结果写明流体进了目标机器() {
         // 实机场景：对电解分离器倒水，机器本体收下流体退回空桶；被点面外的效果格里是机器自带的管线，出手前就在那里。
         Rig rig = new Rig();
         BlockPos tube = LEVER.relative(Direction.NORTH);
@@ -1177,13 +1177,13 @@ class UseTaskTest {
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertFalse(result.summary().contains("拆解"), "流体进了机器不是拆解：" + result.summary());
         assertTrue(result.summary().contains("mekanism:electrolytic_separator"), result.summary());
-        assertTrue(result.summary().contains("倒空"), "回执要写明流体倒进了目标机器：" + result.summary());
+        assertTrue(result.summary().contains("倒空"), "结果要写明流体倒进了目标机器：" + result.summary());
         assertTrue(result.changes().stream().noneMatch(change -> change.kind() == Change.Kind.BLOCK_PLACED),
                 "机器自带的管线不是这次落下的方块：" + result.changes());
     }
 
     @Test
-    void 持水桶对支撑面倒水_效果格出现水_回执写明倒在了哪格() {
+    void 持水桶对支撑面倒水_效果格出现水_结果写明倒在了哪格() {
         Rig rig = new Rig();
         BlockPos water = LEVER.above();
         rig.world.blocks.put(LEVER, "minecraft:grass_block");
@@ -1200,11 +1200,11 @@ class UseTaskTest {
         TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:water_bucket", null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertTrue(result.summary().contains("倒在了"), result.summary());
-        assertTrue(result.summary().contains(water.toShortString()), "回执要带倒水坐标：" + result.summary());
+        assertTrue(result.summary().contains(water.toShortString()), "结果要带倒水坐标：" + result.summary());
     }
 
     @Test
-    void 持水桶点不收流体的方块_生效但桶没空_回执明说水没倒出去() {
+    void 持水桶点不收流体的方块_生效但桶没空_结果明说水没倒出去() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:stone");
         rig.world.held = new UseApi.ReadsWorld.Held("minecraft:water_bucket", 1);
@@ -1218,7 +1218,7 @@ class UseTaskTest {
     }
 
     @Test
-    void 空桶舀水_回执写明舀起了目标的水_满桶差值不当拆解() {
+    void 空桶舀水_结果写明舀起了目标的水_满桶差值不当拆解() {
         Rig rig = new Rig();
         rig.world.blocks.put(LEVER, "minecraft:water");
         rig.world.fluids.put(LEVER, UseApi.ReadsWorld.Fluid.SOURCE);
@@ -1234,7 +1234,7 @@ class UseTaskTest {
         TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:bucket", null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertFalse(result.summary().contains("拆解"), "舀水后满桶换手不是拆解：" + result.summary());
-        assertTrue(result.summary().contains("舀起"), "回执要写明舀起了目标的水：" + result.summary());
+        assertTrue(result.summary().contains("舀起"), "结果要写明舀起了目标的水：" + result.summary());
     }
 
     private static Target position(BlockPos cell) {

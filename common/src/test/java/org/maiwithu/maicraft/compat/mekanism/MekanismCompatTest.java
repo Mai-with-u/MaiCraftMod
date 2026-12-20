@@ -139,7 +139,8 @@ class MekanismCompatTest {
                 new VerifiedVersions("10.7.19", "10.8"), () -> new MekanismCompat(new StubReads()));
         CompatRegistry registry = CompatRegistry.load(List.of(supported), loader("10.7.19"));
         List<MachineType> types = registry.machineTypes(offline());
-        assertEquals(MekanismMachineCatalog.kinds().size() + 1, types.size());
+        // 注册表交出的是：通用机械目录每一种 + "其他 Mekanism 机器"兜底一条 + 原版炉子两条（熔炉、烟熏炉，不进模组账、始终登记）。
+        assertEquals(MekanismMachineCatalog.kinds().size() + 1 + 2, types.size());
         List<NetworkReader> readers = registry.networkReaders(offline());
         assertEquals(List.of("energy", "fluid", "item", "chemical"),
                 readers.stream().map(reader -> reader.kind().id()).toList());
@@ -158,7 +159,7 @@ class MekanismCompatTest {
         CompatRegistry registry = CompatRegistry.load(List.of(supported), loader("10.7.19"));
         Map<String, MachineType> byId = registry.machineTypes(offline()).stream()
                 .collect(Collectors.toMap(MachineType::id, type -> type));
-        // 巡检回执里这两台要有自己的编号与方块认领，而不是"其他 Mekanism 机器"兜底。
+        // 巡检结果里这两台要有自己的编号与方块认领，而不是"其他 Mekanism 机器"兜底。
         for (String id : List.of("mekanism:electrolytic_separator", "mekanism:purification_chamber")) {
             MachineType type = byId.get(id);
             assertTrue(type != null, id + " 在目录里有自己的条目");

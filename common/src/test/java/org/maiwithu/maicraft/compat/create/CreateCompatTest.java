@@ -71,7 +71,8 @@ class CreateCompatTest {
     void 装了对的版本就交出全部机器类型与应力网读取器() {
         CompatRegistry registry = CompatRegistry.load(List.of(supported()), loaderWith("6.0.11"));
         List<MachineType> types = registry.machineTypes(offlineServices());
-        assertEquals(CreateMachineCatalog.kinds().size() + 2, types.size());
+        // 机械动力目录每种 + 兜底两种；注册表还始终登记原版炉子两条（熔炉、烟熏炉），不进模组账。
+        assertEquals(CreateMachineCatalog.kinds().size() + 2 + 2, types.size());
         List<NetworkReader> readers = registry.networkReaders(offlineServices());
         assertEquals(1, readers.size());
         assertEquals("kinetic", readers.getFirst().kind().id());
@@ -134,7 +135,10 @@ class CreateCompatTest {
     @Test
     void 版本不在验证过的范围就什么都不交() {
         CompatRegistry registry = CompatRegistry.load(List.of(supported()), loaderWith("6.1.0"));
-        assertTrue(registry.machineTypes(offlineServices()).isEmpty());
+        // 机械动力的机器类型一条不交；注册表里只剩始终登记的原版炉子（熔炉、烟熏炉），它们不进模组账。
+        assertTrue(registry.machineTypes(offlineServices()).stream()
+                .allMatch(type -> type.id().startsWith("minecraft:")),
+                "版本不对时只交原版炉子，不交机械动力的机器");
         assertTrue(registry.networkReaders(offlineServices()).isEmpty());
     }
 

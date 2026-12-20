@@ -42,7 +42,7 @@ final class UseChanges {
 
     /**
      * 认流体桶在主手上的换手：倒流体后满桶换成空桶（*_bucket 变 :bucket）、舀流体后空桶换成满桶（:bucket 变 *_bucket）。
-     * 这种换手是流体易手的直接证据，不能把满/空桶的差值当"拆解/转化产物"记账，回执才说得清流体去了哪。
+     * 这种换手是流体易手的直接证据，不能把满/空桶的差值当"拆解/转化产物"记账，任务的"结果"才说得清流体去了哪。
      */
     private static FluidHandSwap fluidHandSwap(ItemUseAim.Gesture gesture, UseApi.ReadsWorld.Held before,
             UseApi.ReadsWorld.Held after) {
@@ -123,7 +123,7 @@ final class UseChanges {
         } else if (!handConsumed && fluidSwap == null
                 && interaction.gesture() == ItemUseAim.Gesture.POUR
                 && target != null && !target.isEntity()) {
-            // 持流体桶点了一下、生效了但桶没空：流体没倒出去，回执明说，不让"确认生效"冒充倒进去了。
+            // 持流体桶点了一下、生效了但桶没空：流体没倒出去，任务结果里明说，不让"确认生效"冒充倒进去了。
             disassembled = interaction.heldBefore().itemId() + " 没有倒出去，手上仍是满的 "
                     + interaction.heldBefore().itemId() + "，目标没有收下流体";
         }
