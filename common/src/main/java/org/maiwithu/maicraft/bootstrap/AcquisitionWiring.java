@@ -206,7 +206,11 @@ public final class AcquisitionWiring {
                 new MenuContainerTakes(deps.bringsClose(), deps.interactions(), deps.itemTags(),
                         deps.memory(), deps.now(), deps.compat().menuLayouts(),
                         deps.othersNotice(), deps.rareLootNotice()),
-                deps.facilities()::isNaturalLootContainer);
+                deps.facilities()::isNaturalLootContainer, () -> {
+                    // 客户端与服务端都以当前世界的运行时间给开箱读数定时。
+                    PlayerContext current = deps.now().get();
+                    return current == null || current.gameLevel() == null ? -1 : current.gameLevel().getGameTime();
+                });
     }
 
     /**

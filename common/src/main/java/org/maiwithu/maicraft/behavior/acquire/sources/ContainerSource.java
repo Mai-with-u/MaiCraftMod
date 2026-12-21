@@ -6,8 +6,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
@@ -53,6 +55,8 @@ public final class ContainerSource implements ItemSource {
     /** 找容器的半径：再远就不算"顺手能拿"，宁可自己去做。 */
     public static final int SEARCH_RADIUS_BLOCKS = 64;
 
+    private final OpeningHistory history = new OpeningHistory();
+    private final LongSupplier gameTime;
     private final SpotsContainers spots;
     private final ReadsItemTags tags;
     private final Protection protection;
@@ -69,6 +73,13 @@ public final class ContainerSource implements ItemSource {
     /** 生产接入方块标签读取接口：按游戏数据认自然战利品容器，自动取材时与自家、无记录容器一起排在别人放的容器前面。 */
     public ContainerSource(SpotsContainers spots, ReadsItemTags tags, Protection protection, ContainerTakes takes,
             Predicate<String> naturalLoot) {
+        this(spots, tags, protection, takes, naturalLoot, () -> 0);
+    }
+
+    /** 按世界已经运行的刻数淡忘经验，睡到早上跳过的夜晚不重复扣时。 */
+    public ContainerSource(SpotsContainers spots, ReadsItemTags tags, Protection protection, ContainerTakes takes,
+            Predicate<String> naturalLoot, LongSupplier gameTime) {
+        this.gameTime = gameTime;
         this.spots = spots;
         this.tags = tags;
         this.protection = protection;
@@ -139,7 +150,7 @@ public final class ContainerSource implements ItemSource {
                 skipped.merge(use, 1, Integer::sum);
                 continue;
             }
-            // 一轮只交出一只箱子的报价。远箱即使货多，也不能挤掉任务允许去的近箱。
+            // 先按任务范围筛一遍，超出范围的箱子不参加顺序比较。
             if (context.maxDistanceBlocks() != null && candidate.walkCost() > context.maxDistanceBlocks()) {
                 beyondLimit = true;
                 continue;
@@ -192,13 +203,19 @@ public final class ContainerSource implements ItemSource {
     // 没开过的箱子各报数量未知，按代价排；药水只记了瓶子没记种类时把原因写明。
     private List<SourceQuote.Offer> maybeOffers(List<ContainerChooser.Candidate> boxes, ItemRequest request,
             SourceContext context) {
+        double reach = context.maxDistanceBlocks() == null ? searchRadius(context)
+                : Math.min(searchRadius(context), context.maxDistanceBlocks());
+        String dimension = boxes.getFirst().at().dimension();
+        Map<String, SourceQuote.Probe> estimates = history.estimates(dimension, request, reach, gameTime.getAsLong());
         return boxes.stream()
                 .map(box -> new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
                         offerCost(box, context),
                         depthNote(box, context, isOpened(box) && kindNotRecorded(box, request)
                                 ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
                                 : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(box))
-                        .at(box.at()))
+                        .at(box.at()).withProbe(isOpened(box) || request.foodReport().open()
+                                || !Objects.equals(dimension, box.at().dimension()) ? null
+                                : estimates.get(box.blockTypeId())))
                 .sorted(Comparator.comparingDouble(offer -> offer.cost().total()))
                 .toList();
     }
@@ -333,16 +350,29 @@ public final class ContainerSource implements ItemSource {
 
         @Override public ActionStatus tick(TickContext context) {
             ActionStatus status = take.tick(context);
+            if (!(status instanceof ActionStatus.Running) && take instanceof ReportsTakeSettlement report) {
+                // 搬完再看可能刚好清空，只有搬之前的第一份同步读数能证明当时有几件。
+                var first = report.firstCount();
+                if (first.isPresent()) {
+                    history.observe(probed, request, first.getAsInt(), gameTime.getAsLong());
+                    if (first.getAsInt() > 0 || !(status instanceof ActionStatus.Done)) return status;
+                    return empty();
+                }
+            }
             if (status instanceof ActionStatus.Done) {
                 Optional<ContainerChooser.Candidate> updated = spots.at(probed.at());
                 if (updated.isPresent() && updated.get().knownContents() != null
                         && !holdsWanted(updated.get(), request)) {
-                    emptySpot = true;
-                    return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
-                            probed.name() + " 打开看了，里面没有" + request.wanted().describe()));
+                    return empty();
                 }
             }
             return status;
+        }
+
+        private ActionStatus empty() {
+            emptySpot = true;
+            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
+                    probed.name() + " 打开看了，里面没有" + request.wanted().describe()));
         }
 
         @Override public boolean onlyThoseSpotsFailed() { return emptySpot; }

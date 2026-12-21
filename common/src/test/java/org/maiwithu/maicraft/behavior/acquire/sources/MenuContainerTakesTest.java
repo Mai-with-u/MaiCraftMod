@@ -112,7 +112,12 @@ class MenuContainerTakesTest {
     void 整堆刚好够用_一笔快速移动整堆拿走() {
         FakeBox box = new FakeBox();
         box.box.set(4, new ItemStack(Items.IRON_INGOT, 64));
-        ActionStatus status = runToFinish(takes(box, 64));
+        // 搬光以后仍要记得打开时确实有货，未同步前不能把空结算当作空箱。
+        Action take = takes(box, 64);
+        ReportsTakeSettlement report = assertInstanceOf(ReportsTakeSettlement.class, take);
+        assertTrue(report.firstCount().isEmpty());
+        ActionStatus status = runToFinish(take);
+        assertEquals(64, report.firstCount().orElseThrow());
 
         assertInstanceOf(ActionStatus.Done.class, status);
         assertEquals(64, box.carried(new ItemStack(Items.IRON_INGOT)));

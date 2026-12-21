@@ -536,7 +536,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 answers.add(new QuoteRound.Answered(source,
                         priceAsks.quoteRemembered(source, question, askReq, context)));
             }
-            QuoteRound.Sorted sorted = QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), excluded);
+            QuoteRound.Sorted sorted = QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), excluded,
+                    name -> spotFailures.getOrDefault(name, 0));
             // 有来源还没看清现场（视野扫描还在补新方块）：先等它看完再排做法。冷索引时看得见的来源
             // 要几秒才报得出价，拿着只有记忆来源的报价先定路，会为眼前的树绕去远处的深箱。
             // 等着看清现场算真实进展（和找东西等视野看稳一样）：这一段有上限，不记的话停滞闸短的任务

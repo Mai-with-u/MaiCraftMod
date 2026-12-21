@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 import org.maiwithu.maicraft.behavior.acquire.observe.EvidenceEntry;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
@@ -50,6 +51,12 @@ final class QuoteRound {
      * 余下给不了的按原样收进 refusals，给得了的经 {@link AcquisitionSelector#choose} 排序凑够件数。
      */
     static Sorted sort(List<Answered> answers, int stillNeeded, Double maxDistanceBlocks, Set<String> excludedOffers) {
+        return sort(answers, stillNeeded, maxDistanceBlocks, excludedOffers, ignored -> 0);
+    }
+
+    /** 扑空过几处就少推演几处，不能把已经不会再试的那一站当成退路。 */
+    static Sorted sort(List<Answered> answers, int stillNeeded, Double maxDistanceBlocks, Set<String> excludedOffers,
+            ToIntFunction<String> failures) {
         List<Answered> flat = new ArrayList<>();
         for (Answered answered : answers) {
             if (answered.quote() instanceof SourceQuote.Offers many) {
@@ -87,6 +94,11 @@ final class QuoteRound {
         }
         List<Chosen> candidates = AcquisitionSelector.choose(
                 considered.stream().map(Chosen::offer).toList(), stillNeeded).stream().map(byOffer::get).toList();
+        if (candidates.size() == 1 && candidates.getFirst().offer().probe() != null) {
+            Chosen first = candidates.getFirst();
+            int attempts = ItemAcquisition.MAX_SPOT_FAILURES - failures.applyAsInt(first.offer().source());
+            candidates = List.of(ProbeRoute.first(first, considered, attempts));
+        }
         return new Sorted(candidates, refusals, considered);
     }
 

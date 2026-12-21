@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import org.maiwithu.maicraft.kernel.result.Problem;
 
@@ -13,6 +14,9 @@ public interface ReportsTakeSettlement {
 
     /** 这次开箱的结算；动作收场后才是最终账，收场前各项按没有算。 */
     TakeSettlement settlement();
+
+    /** 普通取货时，搬动前第一次同步看到的主需求件数。还没读到、另有留料或通报限制时不给。 */
+    default OptionalInt firstCount() { return OptionalInt.empty(); }
 
     /** 点不开容器时的原因；点开过、或还没试完时为空。 */
     Optional<Problem> openFailure();

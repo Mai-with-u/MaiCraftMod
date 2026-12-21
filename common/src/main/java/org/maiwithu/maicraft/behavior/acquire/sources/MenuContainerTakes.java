@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
@@ -205,6 +206,13 @@ public final class MenuContainerTakes implements ContainerBatchTakes {
             this.order = order;
             // 走过去能动多少地形按这次任务的许可来，不另开一套默认档。
             this.opening = openings.apply(at, permissions);
+        }
+
+        @Override public OptionalInt firstCount() {
+            // 整批搬货没有主需求。另几样顺手拿的东西也不能算成第一样有货。
+            if (batch || !(wants.getFirst() instanceof ContainerWant first) || first.startTotal < 0
+                    || first.limited() || first.request().foodReport().bound()) return OptionalInt.empty();
+            return OptionalInt.of(first.startTotal);
         }
 
         // 点开：走不到、点不开、界面认不出或一直没同步，都把打开动作的原因原样交回，引擎换路。

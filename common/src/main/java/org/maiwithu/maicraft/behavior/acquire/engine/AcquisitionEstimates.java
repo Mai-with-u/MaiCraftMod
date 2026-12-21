@@ -315,7 +315,7 @@ final class AcquisitionEstimates {
                 }
             }
             QuoteRound.Sorted sorted = QuoteRound.sort(answers, request.count(), scope.maxDistanceBlocks(),
-                    excludedOffers);
+                    excludedOffers, ignored -> recoveryDepth);
             List<String> approvals = new ArrayList<>();
             List<String> refusals = new ArrayList<>();
             List<String> looking = new ArrayList<>();
@@ -360,7 +360,7 @@ final class AcquisitionEstimates {
                             && answered.quote() == failed.offer());
                     deadEnds.add(legs.get(i).how());
                 }
-                sorted = QuoteRound.sort(remaining, request.count(), scope.maxDistanceBlocks(), excludedOffers);
+                sorted = QuoteRound.sort(remaining, request.count(), scope.maxDistanceBlocks(), excludedOffers, ignored -> recoveryDepth);
             }
         }
 
@@ -594,12 +594,15 @@ final class AcquisitionEstimates {
             case SEARCH -> how.append("；扑空后要出门找：").append(fallback.line());
             case READY, NEARBY -> {
                 long recoveryTicks = Math.max(0, Math.round(fallback.seconds() * 20));
-                upperTicks = hitTicks + recoveryTicks;
+                // 下一站也没把握，只能报再试一次要多久，不能把它当成一定能拿够的上界。
+                if (!fallback.uncertainQuantity()) upperTicks = hitTicks + recoveryTicks;
                 how.append("；扑空后接着走下一条：").append(fallback.line()).append("，约 ")
                         .append(GoalEstimate.roughSeconds(fallback.seconds())).append(" 秒");
                 Integer directTicks = directTicks(considered, shortfall);
                 // 没有一条确定能拿够的替代路（不打开它就得凑好几处）时，"直取"这条路不存在，说不了先试划不划算。
-                if (directTicks == null) {
+                if (upperTicks == null) {
+                    how.append("，这里也要打开才知道，补齐要多久还说不准");
+                } else if (directTicks == null) {
                     how.append("；没有不打开它也能一次拿够的确定路线，说不了先试划不划算");
                 } else {
                     how.append("；").append(breakEvenNote(directTicks, Math.toIntExact(hitTicks),

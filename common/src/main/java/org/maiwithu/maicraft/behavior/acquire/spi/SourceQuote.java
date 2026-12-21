@@ -15,6 +15,9 @@ public sealed interface SourceQuote {
     /** 来源的名字，写进结果让 LLM 看到问过谁，例如"身上的背包""记得的箱子"。 */
     String source();
 
+    /** 首次开箱经验给的界：一处就能拿够的概率下界、至少见到一件的概率上界，以及走到下一处的范围。 */
+    record Probe(double enoughLower, double anyUpper, double reachBlocks) {}
+
     /**
      * 能给：从这里能拿到多少、要走多远做多少动作。
      *
@@ -31,7 +34,18 @@ public sealed interface SourceQuote {
      *                        只算主需求要挖的格，不含动手那一趟顺手采并进来的格——顺路采的取舍在动手时另算
      */
     record Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
-            String hint, boolean searching, WorldPosition at, Digging digging) implements SourceQuote {
+            String hint, boolean searching, WorldPosition at, Digging digging, Probe probe) implements SourceQuote {
+
+        /** 没有首次开箱经验的来源仍按普通报价参与。 */
+        public Offer(String source, int obtainableCount, AcquisitionCost cost, String risk,
+                String hint, boolean searching, WorldPosition at, Digging digging) {
+            this(source, obtainableCount, cost, risk, hint, searching, at, digging, null);
+        }
+
+        /** 只给同档未开箱比较顺序，件数仍须开箱确认。 */
+        public Offer withProbe(Probe evidence) {
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging, evidence);
+        }
 
         public Offer {
             if (obtainableCount != UNKNOWN_COUNT && obtainableCount <= 0) {
@@ -57,17 +71,17 @@ public sealed interface SourceQuote {
 
         /** 同一份报价，改说成"要出去找、碰上才有"：出去找猎物、长程挖矿这类走着看的来源用。 */
         public Offer outToSearch() {
-            return new Offer(source, obtainableCount, cost, risk, hint, true, at, digging);
+            return new Offer(source, obtainableCount, cost, risk, hint, true, at, digging, probe);
         }
 
         /** 同一份报价，补上拿到东西时角色会在哪一格；只给多步估算推演用。 */
         public Offer at(WorldPosition at) {
-            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging);
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging, probe);
         }
 
         /** 同一份报价，补上动手要挖的方块与格数；只给估算算工具耐久用。 */
         public Offer digging(Digging digging) {
-            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging);
+            return new Offer(source, obtainableCount, cost, risk, hint, searching, at, digging, probe);
         }
 
         /** 数量未知的报价：只记得有个箱子、没开过的时候给。 */
