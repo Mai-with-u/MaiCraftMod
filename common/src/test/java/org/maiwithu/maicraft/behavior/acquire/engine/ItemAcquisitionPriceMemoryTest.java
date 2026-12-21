@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import org.maiwithu.maicraft.behavior.acquire.FixedSpot;
 import org.maiwithu.maicraft.behavior.acquire.StubTick;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
+import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds.PriceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
@@ -34,6 +36,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -160,7 +163,7 @@ class ItemAcquisitionPriceMemoryTest {
         PriceAsks asks = new PriceAsks(List.of(outerSensitiveCraft), new FixedSpot(0, 64, 0), () -> List.copyOf(outer));
         holder[0] = asks;
 
-        PriceAsks.Price[] results = new PriceAsks.Price[2];
+        PriceQuote[] results = new PriceQuote[2];
         asks.during(new QuoteBudget(100), () -> {
             results[0] = asks.ask(want(PLANKS, 2), PERMISSIONS, true);
             // 相同外层再问一次命中隔离缓存
@@ -653,5 +656,21 @@ class ItemAcquisitionPriceMemoryTest {
             return null;
         });
         assertEquals(3, reentrantCalls[0], "同刻非重入询问时必须重新计算，不命中重入历史");
+    }
+
+    @Test
+    void 只给足量且知道位置的最省箱子保留同取线索() {
+        // 同一只箱，记得够数才可合算。不确定库存与只够一部分时留着单独估价。
+        WorldPosition box = WorldPosition.here(10, 64, 0);
+        var cost = new AcquisitionCost(10, 4);
+        var full = new SourceQuote.Offer("木料箱", 4, cost, null).at(box);
+        assertEquals(full, engine(new CountingChest(full)).priceOf(want(PLANKS, 4), PERMISSIONS, false)
+                .stockedContainer());
+        var unknown = new SourceQuote.Offer("木料箱", SourceQuote.Offer.UNKNOWN_COUNT, cost, null).at(box);
+        var cheaper = new SourceQuote.Offer("近箱", 2, new AcquisitionCost(1, 4), null).at(WorldPosition.here(1, 64, 0));
+        for (SourceQuote offer : List.of(unknown, new SourceQuote.Offers(List.of(full, cheaper)))) {
+            assertNull(engine(new CountingChest(offer)).priceOf(want(PLANKS, 4), PERMISSIONS, false)
+                    .stockedContainer());
+        }
     }
 }

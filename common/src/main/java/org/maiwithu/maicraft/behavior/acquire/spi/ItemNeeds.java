@@ -138,7 +138,12 @@ public interface ItemNeeds {
     }
 
     /** 一遍原料问价的合并结果：最省总代价（问不出时为空）以及是否还有来源没扫完现场。 */
-    record PriceQuote(Optional<Double> cost, boolean stillLooking) {}
+    record PriceQuote(Optional<Double> cost, boolean stillLooking, SourceQuote.Offer stockedContainer) {
+        /** 没有确定箱位与足量库存的报价不能拿来合算路程。 */
+        public PriceQuote(Optional<Double> cost, boolean stillLooking) {
+            this(cost, stillLooking, null);
+        }
+    }
 
     /**
      * 一次合并查询 {@link #cheapestCost} 与 {@link #priceStillLooking}：排配方候选时同一样缺失原料

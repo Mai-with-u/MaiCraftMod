@@ -141,7 +141,7 @@ public final class MiningSource implements ItemSource {
         this.failedSpots = new FailedSpots(clock);
         this.failedRoutes = new FailedRoutes(clock);
         this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
-        this.alongTheWay = new AlongTheWayVeins(failedSpots, minables, tools, permission, backpack, offhand, tags,
+        this.alongTheWay = new AlongTheWayVeins(minables, tools, permission, backpack, offhand, tags,
                 needs, this::siteScreen, MiningSource::searchRadius);
         this.minables = minables;
         this.collects = collects;
@@ -308,7 +308,7 @@ public final class MiningSource implements ItemSource {
         AlongTheWayVeins.Merged merged = alongTheWay.merge(request, context, batch, batchCells, chain,
                 extra -> chainable(extra, context.characterAt(), searchRadius(context), permissions));
         Optional<Action> collect = collectBatch(collects, merged.cells(), permissions, merged.chain(),
-                cell -> work[0].note(dimension, cell), context.digTool(), context.records());
+                merged.trackSkipped(cell -> work[0].note(dimension, cell)), context.digTool(), context.records());
         if (collect.isEmpty()) {
             // 收的入口接不上，一步都还没动：整串放弃，由引擎换别的路。
             return Optional.empty();

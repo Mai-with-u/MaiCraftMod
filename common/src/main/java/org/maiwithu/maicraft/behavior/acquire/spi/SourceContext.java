@@ -36,11 +36,12 @@ import org.maiwithu.maicraft.kernel.task.TaskRecords;
  * @param projection  估算推演里前面步骤的现场（位置范围、物品账、留在世界的设施）；动手问价时为空的推演
  * @param alongTheWay 顺路采集的预算账：只有引擎为主需求启动一步采掘时带上；问价与别的来源为 null，
  *                    null 时来源不做顺路采集
+ * @param orderGapCount 缺口清单开头来自同一张要货单的项数，末尾另补的预留不参与同箱取货
  */
 public record SourceContext(WorldPosition characterAt, Permissions permissions, Integer radiusBlocks,
         Double maxDistanceBlocks, TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool,
         UnreachablePlaces unreachable, boolean leavesLongCooking, EstimationState projection,
-        AlongTheWaySpending alongTheWay) {
+        AlongTheWaySpending alongTheWay, int orderGapCount) {
 
     public SourceContext {
         if (characterAt == null) throw new IllegalArgumentException("问询来源必须带着角色的位置");
@@ -49,7 +50,16 @@ public record SourceContext(WorldPosition characterAt, Permissions permissions, 
         projection = projection == null ? EstimationState.empty() : projection;
     }
 
-    /** 不带顺路采集预算账的一次现场：问价与动手的老写法都走它。 */
+    /** 只带要货单，不另加预留的问询。 */
+    public SourceContext(WorldPosition characterAt, Permissions permissions, Integer radiusBlocks,
+            Double maxDistanceBlocks, TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool,
+            UnreachablePlaces unreachable, boolean leavesLongCooking, EstimationState projection,
+            AlongTheWaySpending alongTheWay) {
+        this(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool, unreachable,
+                leavesLongCooking, projection, alongTheWay, alsoWanted == null ? 0 : alsoWanted.size());
+    }
+
+    /** 不带顺路采集预算账的一次现场。 */
     public SourceContext(WorldPosition characterAt, Permissions permissions, Integer radiusBlocks,
             Double maxDistanceBlocks, TaskRecords records, List<ItemRequest> alsoWanted, DigTool digTool,
             UnreachablePlaces unreachable, boolean leavesLongCooking, EstimationState projection) {
@@ -103,30 +113,36 @@ public record SourceContext(WorldPosition characterAt, Permissions permissions, 
     /** 同一处现场再带上这次点名的挖方块工具。 */
     public SourceContext withDigTool(DigTool tool) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, tool,
-                unreachable, leavesLongCooking, projection, alongTheWay);
+                unreachable, leavesLongCooking, projection, alongTheWay, orderGapCount);
     }
 
     /** 同一处现场再带上这一次拿东西里走不到跟前的地方。 */
     public SourceContext withUnreachable(UnreachablePlaces places) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
-                places, leavesLongCooking, projection, alongTheWay);
+                places, leavesLongCooking, projection, alongTheWay, orderGapCount);
     }
 
     /** 同一处现场带上估算推演里前面步骤留下的变化；只在估算问价时带，动手问价不带。 */
     public SourceContext withProjection(EstimationState projection) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
-                unreachable, leavesLongCooking, projection, alongTheWay);
+                unreachable, leavesLongCooking, projection, alongTheWay, orderGapCount);
     }
 
     /** 同一处现场再带上顺路采集的预算账：只有引擎为主需求启动一步采掘时带。 */
     public SourceContext withAlongTheWay(AlongTheWaySpending spending) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
-                unreachable, leavesLongCooking, projection, spending);
+                unreachable, leavesLongCooking, projection, spending, orderGapCount);
+    }
+
+    /** 采掘时才把预留追加到要货单之后，仍能分清哪些会从同一只箱子一起取。 */
+    public SourceContext withAlongTheWay(AlongTheWaySpending spending, List<ItemRequest> gaps) {
+        return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, gaps, digTool,
+                unreachable, leavesLongCooking, projection, spending, alsoWanted.size());
     }
 
     /** 同一处现场改成一炉烧得久时可以先装炉再走（估价按外层的拿东西写法带上）。 */
     public SourceContext withLeavesLongCooking(boolean leavesLongCooking) {
         return new SourceContext(characterAt, permissions, radiusBlocks, maxDistanceBlocks, records, alsoWanted, digTool,
-                unreachable, leavesLongCooking, projection, alongTheWay);
+                unreachable, leavesLongCooking, projection, alongTheWay, orderGapCount);
     }
 }

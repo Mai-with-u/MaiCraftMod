@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.sources;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -16,7 +17,10 @@ import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
 import org.maiwithu.maicraft.behavior.acquire.FakeTags;
 import org.maiwithu.maicraft.behavior.acquire.StubTick;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
+import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
+import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
+import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.acquire.mining.MinableSpot;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.mining.ScansMinables;
@@ -36,6 +40,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
+import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -75,13 +80,22 @@ class MiningAlongTheWayTest {
         }
     };
 
+    private final List<MinableSpot> visible = new ArrayList<>();
+
+    // 掉落按这批现场的方块来，移动测试里的矿也能核对收到的物品。
+    private void pickUp(BlockPos cell) {
+        visible.stream().filter(spot -> spot.pos().equals(cell)).findFirst()
+                .ifPresent(spot -> backpack.add(spot.droppedItem(), 1));
+    }
+
     /** 会掉想掉的东西的方块：按掉落物对上想要的东西才算候选，别的来源问它只回自己的矿。 */
-    private static final class ByDrop implements ScansMinables {
+    private final class ByDrop implements ScansMinables {
         private final List<MinableSpot> spots;
         private final ReadsItemTags tags;
 
         ByDrop(List<MinableSpot> spots, ReadsItemTags tags) {
             this.spots = spots;
+            visible.addAll(spots);
             this.tags = tags;
         }
 
@@ -137,6 +151,7 @@ class MiningAlongTheWayTest {
             batches.add(List.copyOf(cells));
             return Optional.of(new Action() {
                 @Override public ActionStatus tick(TickContext context) {
+                    cells.forEach(MiningAlongTheWayTest.this::pickUp);
                     return ActionStatus.done();
                 }
 
@@ -173,6 +188,10 @@ class MiningAlongTheWayTest {
                         for (BlockPos cell : givenUpCells) {
                             if (cells.contains(cell)) givenUp.accept(cell);
                         }
+                        // 让背包反映捡回的铁，没挖下来的格子不会产生物品。
+                        for (BlockPos cell : cells) {
+                            if (!givenUpCells.contains(cell)) pickUp(cell);
+                        }
                     }
                     return ActionStatus.done();
                 }
@@ -183,6 +202,8 @@ class MiningAlongTheWayTest {
             });
         }
     }
+
+    private boolean sharedChest;
 
     /** 问价不拿的替身：以后专门补齐一样东西约走 100 格。 */
     private final ItemNeeds needs = new ItemNeeds() {
@@ -196,6 +217,15 @@ class MiningAlongTheWayTest {
                     return "备" + request.wanted().describe();
                 }
             };
+        }
+
+        @Override public PriceQuote priceOf(ItemRequest request, Permissions permissions, boolean includeMaking) {
+            if (!sharedChest) return ItemNeeds.super.priceOf(request, permissions, includeMaking);
+            // 要多拿的两样都在同一箱，路远，单独取一件划算顺手采，仍要跑这趟时就不划算。
+            var cost = new AcquisitionCost(100, 4);
+            var offer = new SourceQuote.Offer("仓库", request.count(), cost, null)
+                    .at(new WorldPosition(100, 64, 0, HERE.dimension()));
+            return new PriceQuote(Optional.of(cost.total()), false, offer);
         }
 
         @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
@@ -292,7 +322,7 @@ class MiningAlongTheWayTest {
 
         assertEquals(List.of("顺路采了" + IRON + " ×1"), attempts);
         assertTrue(spending.usedTicks() > 0);
-        assertEquals(List.of(List.of(coalAt, ironAt)), batches, "动手只带选中的矿");
+        assertEquals(List.of(List.of(ironAt, coalAt)), batches, "动手只带选中的矿");
         assertTrue(mayChain.test(ironAt));
         assertFalse(mayChain.test(new BlockPos(3, 64, 0)), "没选中的金也不能连锁挖");
     }
@@ -506,7 +536,7 @@ class MiningAlongTheWayTest {
     @Test
     void 顺路矿整片都没挖下来_说法明说没采到_预算账照现行口径记() {
         // 顺路的铁三格全都没挖下来，整批仍收场成：结果句不冒充采到了，预算账按现行规则
-        // 整批 Done 全额记取舍判断算出的绕行刻（按实际收获计费是待定的规格差异，这轮不改）。
+        // 整批 Done 全额记取舍判断算出的绕行刻。
         ByDrop minables = new ByDrop(List.of(
                 new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
                 new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
@@ -545,5 +575,124 @@ class MiningAlongTheWayTest {
         runAll(begun.get());
 
         assertEquals(List.of("顺路采了" + IRON + " ×3"), attempts, String.join("；", attempts));
+    }
+
+    /** 逐格采掘按生产动作推进，靠近、方块消失和拾取由现场替身给出。 */
+    private List<Integer> collectOnRoute(boolean gone, boolean pickupFailed, int gained) {
+        return collectOnRoute(gone, pickupFailed, gained, false);
+    }
+
+    private List<Integer> collectOnRoute(boolean gone, boolean pickupFailed, int gained, boolean interrupt) {
+        holdPickaxe();
+        backpack.add(IRON, 7);
+        ByDrop seen = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(14, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        List<Integer> dug = new ArrayList<>();
+        Action done = new Action() {
+            @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+            @Override public String describe() { return "靠近或挖掘"; }
+        };
+        DigsBlocks digs = new DigsBlocks() {
+            @Override public boolean gone(TickContext context, BlockPos cell) {
+                return gone && cell.getX() == 4;
+            }
+
+            @Override public Optional<Action> dig(BlockPos target) {
+                dug.add(target.getX());
+                return Optional.of(done);
+            }
+        };
+        PicksUpDrops drops = new PicksUpDrops() {
+            @Override public Set<Integer> nearby() { return Set.of(); }
+
+            @Override public Action pickUpNewSince(Set<Integer> before) {
+                return new Action() {
+                    @Override public ActionStatus tick(TickContext context) {
+                        // 角色实际捡了几件与计划打碎的格数分开，测试只在拾取时改变背包。
+                        if (gained > 0) backpack.add(IRON, gained);
+                        if (pickupFailed) {
+                            return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "掉落物够不着", null));
+                        }
+                        backpack.add(COAL, 1);
+                        return ActionStatus.done();
+                    }
+                    @Override public String describe() { return "捡掉落物"; }
+                };
+            }
+        };
+        CollectsBlocks collect = new ClientCollectsBlocks((target, permissions) -> done, digs, drops);
+        var spending = new AlongTheWaySpending(10000L);
+        Action trip = source(seen, collect).begin(order(COAL, 1, "火把"), coalOffer(), miningContext(
+                List.of(order(IRON, 1, "备料")), spending)).orElseThrow();
+        if (interrupt) {
+            // 临时任务插入时身上多了两件，恢复后只知道净增，不能说这两件都是挖的。
+            assertTrue(trip.tick(new StubTick(0)) instanceof ActionStatus.Running);
+            trip.pause();
+            backpack.add(IRON, 2);
+        }
+        runAll(trip);
+        if (!pickupFailed) {
+            long spent = spending.usedTicks();
+            assertTrue(spent > 0);
+            trip.tick(new StubTick(101));
+            assertEquals(spent, spending.usedTicks(), "完成后重复读状态不重复占预算");
+        }
+        assertEquals(1, attempts.size());
+        return dug;
+    }
+
+    @Test
+    void 中断期间收到的铁_恢复后只报身上净增() {
+        collectOnRoute(false, false, 1, true);
+        assertEquals(List.of("顺路采集期间身上新增" + IRON + " ×3"), attempts);
+    }
+
+    @Test
+    void 走近前铁矿已消失_没有新增不能声称收到了铁() {
+        assertEquals(List.of(14), collectOnRoute(true, false, 0));
+        assertFalse(attempts.getFirst().contains("顺路采了"), attempts.toString());
+    }
+
+    @Test
+    void 挖成但拾取失败_没有新增不能声称收到了铁() {
+        assertEquals(2, collectOnRoute(false, true, 0).size());
+        assertFalse(attempts.getFirst().contains("顺路采了"), attempts.toString());
+    }
+
+    @Test
+    void 一格实际捡回三件_按新增报告且不混入原有七件() {
+        collectOnRoute(false, false, 3);
+        assertEquals(List.of("顺路采了" + IRON + " ×3"), attempts);
+    }
+
+    @Test
+    void 顺路矿在主矿前面_执行按报价先经过顺路矿再到主矿() {
+        // 两点都在去程线上，按 0→4→14 折算只多花挖掘时间，反向走会多走十格。
+        assertEquals(List.of(4, 14), collectOnRoute(false, false, 1));
+    }
+
+    @Test
+    void 看不见另一种材料但同箱还要取它_别把这段路算成省下() {
+        // 五格铁要挖约 233 刻。箱子还得去拿木板，只省铁的四次操作约 186 刻。
+        sharedChest = true;
+        holdPickaxe();
+        List<MinableSpot> spots = new ArrayList<>();
+        spots.add(new MinableSpot(new BlockPos(14, 64, 0), "minecraft:coal_ore", COAL));
+        for (int i = 4; i < 9; i++) {
+            spots.add(new MinableSpot(new BlockPos(i, 64, 0), "minecraft:iron_ore", IRON));
+        }
+        ItemRequest iron = order(IRON, 5, "备料");
+        ItemRequest wood = order("minecraft:oak_planks", 2, "备料");
+        var mining = source(new ByDrop(spots, tags));
+        var main = order(COAL, 1, "火把");
+        runAll(mining.begin(main, coalOffer(), miningContext(List.of(iron, wood),
+                new AlongTheWaySpending(10000L))).orElseThrow());
+        assertEquals(1, batches.getFirst().size());
+        // 木板只欠预留，不会为这一张单子开箱去取，铁仍值得采。
+        var context = SourceContext.alsoWanting(HERE, Permissions.DEFAULT, List.of(iron))
+                .withAlongTheWay(new AlongTheWaySpending(10000L), List.of(iron, wood));
+        runAll(mining.begin(main, coalOffer(), context).orElseThrow());
+        assertEquals(6, batches.getLast().size());
     }
 }

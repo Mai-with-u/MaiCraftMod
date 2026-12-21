@@ -233,6 +233,7 @@ class AlongTheWayMiningTest {
         Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, coal),
                 List.of(coalVein, ironVein), 9, 100, new Budget(1000L, 0));
         assertEquals(2, choice.taken().size(), choice.reason());
+        assertEquals(List.of(ironVein, coalVein), choice.taken(), "实际顺路采的次序须与报价一致");
         assertEquals(20, choice.addedTicks(), choice.reason());
     }
 
@@ -262,5 +263,52 @@ class AlongTheWayMiningTest {
                 List.of(gap("minecraft:raw_iron", 3, 386)), cost240, 9, 100,
                 new Budget(10000L, first.addedTicks() + second.addedTicks()));
         assertTrue(third.taken().isEmpty(), "累计 480 + 240 已超封顶 600 刻：" + third.reason());
+    }
+
+    @Test
+    void 不知道主矿位置_不能按零刻折返() {
+        Choice choice = AlongTheWayMining.choose(HERE, null,
+                List.of(gap("minecraft:raw_iron", 3, 386)), ironVein(), 9, 100, ROOMY);
+        assertTrue(choice.taken().isEmpty());
+    }
+
+    @Test
+    void 跨维度的候选不能因折刻溢出成了免费绕行() {
+        WorldPosition here = new WorldPosition(0, 64, 0, "minecraft:overworld");
+        WorldPosition end = new WorldPosition(2, 64, 0, "minecraft:overworld");
+        WorldPosition other = new WorldPosition(4, 64, 0, "minecraft:the_nether");
+        Batch iron = new Batch("铁矿", other, 84, 15, Map.of("minecraft:raw_iron", 3), 2, 3);
+        Choice choice = AlongTheWayMining.choose(here, end, List.of(gap("minecraft:raw_iron", 3, 386)),
+                List.of(iron), 9, 100, ROOMY);
+        assertTrue(choice.taken().isEmpty(), choice.toString());
+    }
+
+    @Test
+    void 两样同箱只省一次去程_只采一样仍要去箱边() {
+        // 铁和煤都在同一只箱里。路程 70 刻，分别操作 15、10 刻，整单补齐只要 95 刻。
+        Gap iron = new Gap("铁", "铁", 1, 85L, NEXT_STOP, 70);
+        Gap coal = new Gap("煤", "煤", 1, 80L, NEXT_STOP, 70);
+        Batch first = new Batch("铁矿", HERE, 55, 0, Map.of("铁", 1), 1, 1);
+        Batch second = new Batch("煤矿", HERE, 55, 0, Map.of("煤", 1), 1, 1);
+        List<Gap> both = List.of(iron, coal);
+        assertTrue(AlongTheWayMining.choose(HERE, NEXT_STOP, both, List.of(first), 2, 2, ROOMY).taken().isEmpty());
+        assertTrue(AlongTheWayMining.choose(HERE, NEXT_STOP, both, List.of(first, second), 2, 2, ROOMY)
+                .taken().isEmpty(), "一趟只省 95 刻，不值得付 110 刻");
+        // 同样的两片矿，分两箱取就要多付一段路，两处都采才划算。
+        Gap separate = new Gap("煤", "煤", 1, 80L, WorldPosition.here(-14, 64, 0), 70);
+        assertEquals(2, AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, separate), List.of(first, second),
+                2, 2, ROOMY).taken().size());
+    }
+
+    @Test
+    void 两片单采都不省_一起采能免去整趟同箱取货() {
+        Gap iron = new Gap("铁", "铁", 1, 85L, NEXT_STOP, 70);
+        Gap coal = new Gap("煤", "煤", 1, 80L, NEXT_STOP, 70);
+        Batch first = new Batch("铁矿", HERE, 40, 0, Map.of("铁", 1), 1, 1);
+        Batch second = new Batch("煤矿", HERE, 40, 0, Map.of("煤", 1), 1, 1);
+        Choice together = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, coal), List.of(first, second),
+                2, 2, ROOMY);
+        assertEquals(2, together.taken().size(), together.reason());
+        assertEquals(80, together.addedTicks());
     }
 }

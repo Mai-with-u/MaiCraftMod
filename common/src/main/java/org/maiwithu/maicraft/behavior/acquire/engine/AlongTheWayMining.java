@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +68,13 @@ public final class AlongTheWayMining {
      * 一份还缺的东西：现在缺几件、以后专门补齐它一趟大约多少刻（保守的替代方案代价）。
      * {@code laterCostTicks} 为 null 是以后怎么补不知道（问不出价、要出门找），这样不参与省时的账。
      */
-    public record Gap(String item, String describe, int missing, Long laterCostTicks) {
+    public record Gap(String item, String describe, int missing, Long laterCostTicks,
+            WorldPosition container, long walkTicks) {
+        /** 没有可同取的箱位时，每样按自己的完整报价算。 */
+        public Gap(String item, String describe, int missing, Long laterCostTicks) {
+            this(item, describe, missing, laterCostTicks, null, 0);
+        }
+
         public Gap {
             if (missing < 1) throw new IllegalArgumentException("缺口至少缺 1 件：" + describe);
         }
@@ -142,6 +149,8 @@ public final class AlongTheWayMining {
         if (worthwhile.isEmpty()) {
             return new Choice(List.of(), 0, "路过的矿都补不上现在还缺的东西，不顺手采");
         }
+        // 同一箱还有别的缺口时只省操作费。所有备选组合共用一次不采的整单报价。
+        long later = remainingCost(gaps, Map.of());
         long cap = budget.capTicks();
         Plan best = new Plan(List.of(), 0, 0);
         // 各种采法一起比：选「省下的替代方案代价 − 多付的绕行」最大的一种；
@@ -151,11 +160,11 @@ public final class AlongTheWayMining {
             for (int i = 0; i < worthwhile.size(); i++) {
                 if ((mask & (1 << i)) != 0) picked.add(worthwhile.get(i));
             }
-            List<Batch> route = picked.stream().map(batches::get).toList();
+            List<Batch> route = visitOrder(here, picked.stream().map(batches::get).toList());
             long added = addedTicks(here, nextStop, route);
             if (added > PER_DETOUR_MAX_TICKS || budget.usedTicks() + added > cap) continue;
             if (!fits(route, freeSlots, spareDurability)) continue;
-            long saving = savingOf(gaps, unionYield(route));
+            long saving = later - remainingCost(gaps, unionYield(route));
             long profit = saving - added;
             boolean better = profit > best.profit()
                     || profit == best.profit() && profit > 0
@@ -178,15 +187,16 @@ public final class AlongTheWayMining {
     /** 一种采法的账：采哪几处、多付多少刻、净省多少刻。profit 大于零才值得采。 */
     private record Plan(List<Batch> batches, long addedTicks, long profit) {}
 
-    // 这一批批次按就近顺序走一遍、回到下一站，整段走路加挖加换手一共多少刻。
-    // 走路各段的距离（double）先累计，最后折刻舍入一次：分段各舍各的会把每段的零头都各自进位或丢掉，
-    // 累计后再舍只对总账舍一次。挖与换手本来就是整数刻，直接加。
-    // 脚下位置读不到的那段按 0 刻走：保守账算不出那段就当不花时间。
+    // 核对一组尚未排好顺序的候选，返回沿报价路线走到主矿的总刻数。
     static long wholeTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
+        return routeTicks(here, nextStop, visitOrder(here, picked));
+    }
+
+    // 报价和实际交给挖掘的清单沿用同一顺序，避免先越过脚边的矿、再从主矿折返。
+    private static List<Batch> visitOrder(WorldPosition here, List<Batch> picked) {
         WorldPosition from = here;
         List<Batch> remaining = new ArrayList<>(picked);
-        double travel = 0;
-        long work = 0;
+        List<Batch> order = new ArrayList<>(picked.size());
         while (!remaining.isEmpty()) {
             int nearest = 0;
             double nearestDistance = Double.MAX_VALUE;
@@ -198,24 +208,38 @@ public final class AlongTheWayMining {
                 }
             }
             Batch batch = remaining.remove(nearest);
-            if (from != null) travel += nearestDistance * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
-            work += batch.mineTicks() + batch.switchTicks();
+            order.add(batch);
             from = batch.at();
         }
-        if (from != null && nextStop != null) {
-            travel += distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
+        return List.copyOf(order);
+    }
+
+    // 走路各段的距离（double）先累计，最后折刻舍入一次：分段各舍各的会把每段的零头都各自进位或丢掉，
+    // 累计后再舍只对总账舍一次。挖与换手本来就是整数刻，直接加。
+    // 直取与绕行必须有可比较的起止位置，缺一端时只保留主任务。
+    private static long routeTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
+        if (here == null || nextStop == null) return Long.MAX_VALUE;
+        WorldPosition from = here;
+        double travel = 0;
+        long work = 0;
+        for (Batch batch : picked) {
+            travel += distanceBlocks(from, batch.at()) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
+            work += (long) batch.mineTicks() + batch.switchTicks();
+            from = batch.at();
         }
-        return work + Math.round(travel);
+        travel += distanceBlocks(from, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE;
+        // 跨维度等无法比较的路程不能与挖掘时间相加后溢出成负数。
+        long walking = Math.round(travel);
+        return walking > Long.MAX_VALUE - work ? Long.MAX_VALUE : work + walking;
     }
 
     // 多付的绕行：绕行整段减去本来要走的直取那段（两边同一把尺子折刻，差值就是多走的路加挖加换手）。
-    // 脚下或下一站的位置读不到时无从谈直取，按整段算不减；跨维度量不出直取段，也不减——
-    // 整段账本来就是坏情形，这样的候选不会被选中。差值不为负。
+    // 跨维度没有可比较的直取段，不能把两个无法量出的距离相减。
     private static long addedTicks(WorldPosition here, WorldPosition nextStop, List<Batch> picked) {
-        long whole = wholeTicks(here, nextStop, picked);
-        if (here == null || nextStop == null) return whole;
+        long whole = routeTicks(here, nextStop, picked);
+        if (whole == Long.MAX_VALUE) return whole;
         if (here.dimension() != null && nextStop.dimension() != null
-                && !here.dimension().equals(nextStop.dimension())) return whole;
+                && !here.dimension().equals(nextStop.dimension())) return Long.MAX_VALUE;
         long direct = Math.round(distanceBlocks(here, nextStop) * TICKS_PER_BLOCK * STRAIGHT_LINE_ALLOWANCE);
         return Math.max(0, whole - direct);
     }
@@ -231,22 +255,24 @@ public final class AlongTheWayMining {
         return slots <= freeSlots && durability <= spareDurability;
     }
 
-    // 这一种采法省下的以后补齐的代价：合起来的产出把哪几样还缺的整份补上了，就省下那几样的替代方案代价；
-    // 产出超过缺口的部分不算钱（余料不按无限价值加分），补不满整份的也不算（以后照样要专门跑一趟）。
-    private static long savingOf(List<Gap> gaps, Map<String, Integer> unionYield) {
-        long saving = 0;
+    // 同箱几样共走一趟，拿每样的操作和等待分别计。只补了一部分还要跑这趟，整份补齐才划掉。
+    private static long remainingCost(List<Gap> gaps, Map<String, Integer> taken) {
+        long total = 0;
+        Set<WorldPosition> visited = new HashSet<>();
         for (Gap gap : gaps) {
-            Integer produced = unionYield.get(gap.item());
-            if (produced != null && produced >= gap.missing() && gap.laterCostTicks() != null) {
-                saving += gap.laterCostTicks();
-            }
+            if (gap.laterCostTicks() == null || taken.getOrDefault(gap.item(), 0) >= gap.missing()) continue;
+            total += gap.laterCostTicks();
+            if (gap.container() != null && !visited.add(gap.container())) total -= gap.walkTicks();
         }
-        return saving;
+        return total;
     }
 
-    // 这一处候选的产出能不能把哪一样还缺的整份补上（只认整份：补不满的以后照样要专门跑一趟）。
+    // 单独采一种可能省不下一趟，仍要保留，连同另一样一起比。
     private static boolean coversWholeGap(List<Gap> gaps, Map<String, Integer> yield) {
-        return savingOf(gaps, yield) > 0;
+        for (Gap gap : gaps) {
+            if (gap.laterCostTicks() != null && yield.getOrDefault(gap.item(), 0) >= gap.missing()) return true;
+        }
+        return false;
     }
 
     // 几处合起来的产出：每样按几处加起来的件数算。

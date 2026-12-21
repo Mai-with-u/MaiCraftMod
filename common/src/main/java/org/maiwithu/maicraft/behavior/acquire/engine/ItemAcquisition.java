@@ -307,13 +307,13 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
     // 与 cheapestCost 同一遍问法：问不出价分两种——真没有来路，或只是还没看清现场；做法排先后要把这两种分开。
     @Override public boolean priceStillLooking(ItemRequest request, Permissions permissions, boolean includeMaking) {
-        return priceAsks.ask(request, permissions, includeMaking).looking();
+        return priceAsks.ask(request, permissions, includeMaking).stillLooking();
     }
 
     // 排做法候选时一次合并取回最省代价与“还在看现场”，问不出价时不再重复第二遍全源问价。
     @Override public PriceQuote priceOf(ItemRequest request, Permissions permissions, boolean includeMaking) {
-        PriceAsks.Price price = priceAsks.ask(request, permissions, includeMaking);
-        return new PriceQuote(price.cost(), price.looking());
+        // 直接传回同一次问价的箱位与路程，避免顺路取舍再查一遍所有来源。
+        return priceAsks.ask(request, permissions, includeMaking);
     }
 
     @Override public boolean quoteBudgetExhausted() {
@@ -671,12 +671,14 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             // 备料的里层与开箱顺路取货不掺进来，一次绕行也不生成第二次。
             List<ItemRequest> gaps = alsoWanted.remaining();
             boolean miningStep = planned.source().via() == AcquireVia.MINE && outermost == this;
-            if (miningStep) gaps = alongTheWay.gapsForMining(request, gaps);
             SourceContext context = new SourceContext(position.currentPosition(), permissions, scope.radiusBlocks(),
                     scope.maxDistanceBlocks(), ExceptOutermostGain.booked(records,
                         outermost == null ? null : outermost.request.wanted(), tags, outermost != null),
                     gaps, digTool, unreachable(), leaves);
-            if (miningStep) context = context.withAlongTheWay(outermost.alongTheWayBudget.get());
+            if (miningStep) {
+                context = context.withAlongTheWay(outermost.alongTheWayBudget.get(),
+                        alongTheWay.gapsForMining(request, gaps));
+            }
             int stillNeeded = CarriedItems.missing(target, CarriedItems.matching(backpack, offhand, request, tags));
             Optional<Action> begun = planned.source()
                     .begin(request.just(Math.max(1, stillNeeded)), planned.offer(), context);

@@ -16,6 +16,7 @@ import java.util.TreeSet;
 import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
+import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds.PriceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
@@ -97,9 +98,6 @@ final class PriceAsks {
         }
         return Optional.empty();
     }
-
-    /** 一遍问价的结果：最省一条路的总代价（问不出时为空），以及有没有来源还没看清现场。 */
-    record Price(Optional<Double> cost, boolean looking) {}
 
     /** 一种问法的完整键（含当前外层约束）；无环子问题复用时自动查它的 withoutOuter 键。 */
     QuoteQuestion questionOf(ItemSource source, ItemRequest request, Permissions permissions, boolean includeMaking,
@@ -374,11 +372,11 @@ final class PriceAsks {
      * 问一遍各来源，求把请求弄进背包的最省总代价（折成格）以及是否还有来源在扫现场。
      * 命中记忆直接返回不扣预算；正在外层问同一样东西时撞环截断，防多来源互相递归成指数树。
      */
-    Price ask(ItemRequest request, Permissions permissions, boolean includeMaking) {
+    PriceQuote ask(ItemRequest request, Permissions permissions, boolean includeMaking) {
         if (activeAsks.contains(request.wanted())) {
             AskFrame top = frames.peek();
             if (top != null) top.touchedCycle = true;
-            return new Price(Optional.empty(), false);
+            return new PriceQuote(Optional.empty(), false);
         }
         List<ItemSource> participants = new ArrayList<>();
         List<QuoteQuestion> questions = new ArrayList<>();
@@ -395,7 +393,7 @@ final class PriceAsks {
             if (budget != null && !budget.takeIngredientAsk()) {
                 AskFrame top = frames.peek();
                 if (top != null) top.budgetCut = true;
-                return new Price(Optional.empty(), false);
+                return new PriceQuote(Optional.empty(), false);
             }
             if (tally != null) tally.askedAround();
         } else if (tally != null) {
@@ -403,6 +401,7 @@ final class PriceAsks {
         }
         SourceContext context = SourceContext.unscoped(position.currentPosition(), permissions);
         Optional<Double> cheapest = Optional.empty();
+        SourceQuote.Offer container = null;
         boolean looking = false;
         activeAsks.add(request.wanted());
         try {
@@ -410,14 +409,21 @@ final class PriceAsks {
                 SourceQuote quote = quoteRemembered(participants.get(i), questions.get(i), request, context);
                 for (SourceQuote.Offer offer : offersIn(quote)) {
                     double cost = offer.cost().total() + (offer.countUnknown() ? UNKNOWN_STOCK_BLOCKS : 0);
-                    if (cheapest.isEmpty() || cost < cheapest.get()) cheapest = Optional.of(cost);
+                    if (cheapest.isEmpty() || cost < cheapest.get()) {
+                        cheapest = Optional.of(cost);
+                        // 只在最省的那条路确实能从同一箱一次拿够时合算去程。换了来源要丢掉旧的箱位。
+                        container = participants.get(i).via().equals(AcquireVia.CONTAINER)
+                                && !offer.searching() && offer.at() != null && !offer.countUnknown()
+                                && offer.obtainableCount() >= request.count() && !request.foodReport().bound()
+                                && !request.wanted().isTag() ? offer : null;
+                    }
                 }
                 if (quote instanceof SourceQuote.NotYet) looking = true;
             }
         } finally {
             activeAsks.remove(request.wanted());
         }
-        return new Price(cheapest, looking);
+        return new PriceQuote(cheapest, looking, container);
     }
 
     /** 问各来源最近一条路的距离（格），复用同一份 DAG 记忆、预算守卫与防环保护，不再绕过缓存裸扫全源。 */
