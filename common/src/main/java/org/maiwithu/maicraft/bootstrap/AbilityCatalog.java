@@ -758,7 +758,7 @@ public final class AbilityCatalog {
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
                         shared.bringClose(), deps.hands().interactions(), deps.character().context()),
                 new SceneSeenTargets(deps.world()::scene), deps.world().memory(), deps.world().blockScans(),
-                deps.items().itemTags(), deps.items().itemRegistry());
+                deps.items().itemTags(), deps.items().itemRegistry(), deps.stores().experience().collector());
     }
 
     /** 用东西能力的一份：游戏拒绝读取接口看动作栏与服务端确认流，与睡觉能力共用一份；线缆终端面板对准与终端存货查看接联动网络存储。 */

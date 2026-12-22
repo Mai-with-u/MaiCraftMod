@@ -371,7 +371,7 @@ final class ServerBotWorkWiring {
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
                         deps.bringsClose(), deps.interactions(), deps.now()),
                 new SceneSeenTargets(deps::scene), deps.memory(), deps.blockScans(),
-                deps.itemTags(), deps.itemRegistry()));
+                deps.itemTags(), deps.itemRegistry(), deps.attempts()));
 
         registry.register(new FishModule(deps.now(), deps.innerNeeds(), deps.toMainhand(), deps.walks(),
                 deps.drops(), deps.space(), new ClientFishingHookFacts(deps.now()), deps.itemsInUse()::noteGained));

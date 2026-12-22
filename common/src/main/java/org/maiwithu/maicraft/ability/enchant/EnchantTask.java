@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.enchant;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
@@ -20,9 +21,12 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 
 /**
  * 附魔任务：解析台子 → 选料与凑青金石（缺的走受限补齐）→ 走到并点开 → 界面里装料、
@@ -58,12 +62,19 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
     private final Prepare prepare = new Prepare();
     /** 界面里的活；任务结束时动作会被收起，引用留在这里给结果细节用。 */
     private EnchantMenuWork work;
+    private final EnchantExperience experience;
 
     EnchantTask(EnchantInput input, EnchantServices services, Permissions permissions) {
+        this(input, services, permissions, AttemptCollector.disabled());
+    }
+
+    EnchantTask(EnchantInput input, EnchantServices services, Permissions permissions,
+                AttemptCollector attempts) {
         super("附魔", Phase.FIND_TABLE, new ProgressTracker(STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.input = input;
         this.services = services;
         this.permissions = permissions;
+        this.experience = new EnchantExperience(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override protected Action enter(Phase phase) {
@@ -84,6 +95,12 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
+        if (phase == Phase.MENU_WORK && prepare.table != null) {
+            if (!experience.active()) {
+                experience.begin(prepare.table, input.item(), input.tier(), currentDimension(context), context.gameTick());
+            }
+            experience.advance(context.gameTick());
+        }
         return switch (phase) {
             case FIND_TABLE -> findTable(context);
             case GET_ITEM -> runActionThen(context, () -> Next.go(Phase.FIND_TABLE, "拿到了要附魔的东西"));
@@ -148,7 +165,8 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
                 return Next.fail(Problem.of(Problem.Kind.NOT_FOUND,
                         range + "已加载的地方没找到附魔台；不会就地造一个，先 travel 或自己去建"));
             }
-            prepare.table = found.hits().get(0);
+            prepare.table = experience.order(found.hits(), input.item(), input.tier(),
+                    currentDimension(context), context.gameTick()).getFirst();
             return null;
         }
         if (target instanceof Target.Seen seen) {
@@ -233,6 +251,16 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
     }
 
     private String currentDimension(TickContext context) {
+        if (context.player() == null || context.player().gameLevel() == null) return "unknown";
         return context.player().gameLevel().dimension().location().toString();
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        experience.finish(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 }

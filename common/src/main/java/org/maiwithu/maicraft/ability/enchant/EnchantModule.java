@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.menu.MenuOpening;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -45,6 +46,7 @@ public final class EnchantModule implements AbilityModule {
     private final Supplier<PlayerContext> context;
     private final EnchantServices services;
     private final ReadsItemRegistry registry;
+    private final AttemptCollector attempts;
 
     private final AbilitySpec spec = new AbilitySpec(
             "maicraft:enchant",
@@ -75,7 +77,17 @@ public final class EnchantModule implements AbilityModule {
                          BiFunction<BlockPos, Permissions, MenuOpening> openings,
                          SceneSeenTargets seen, ReadsRememberedPlaces places,
                          BlockScanService scans, ReadsItemTags tags, ReadsItemRegistry registry) {
+        this(context, obtain, space, openings, seen, places, scans, tags, registry, AttemptCollector.disabled());
+    }
+
+    /** 生产路径另接角色尝试收集入口；离线构造保持旧行为。 */
+    public EnchantModule(Supplier<PlayerContext> context, ItemNeeds obtain, InventorySpace space,
+                         BiFunction<BlockPos, Permissions, MenuOpening> openings,
+                         SceneSeenTargets seen, ReadsRememberedPlaces places,
+                         BlockScanService scans, ReadsItemTags tags, ReadsItemRegistry registry,
+                         AttemptCollector attempts) {
         this.context = Objects.requireNonNull(context, "context");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
         this.services = new EnchantServices(obtain, space, openings, new LiveEnchantReads(context),
                 seen, places, new LiveTableScans(scans, context), tags);
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -112,6 +124,6 @@ public final class EnchantModule implements AbilityModule {
     @Override public void registerTasks(TaskFactories factories) {
         // 附魔本身只耗自己的等级与青金石，但走去台子、腾背包、拿附魔料都要看这次目标的许可：
         // LLM 下 change_blocks=none 或允许动贵重品，都得原样传下去，不悄悄换成默认许可。
-        factories.register(EnchantInput.class, input -> new EnchantTask(input, services, input.permissions()));
+        factories.register(EnchantInput.class, input -> new EnchantTask(input, services, input.permissions(), attempts));
     }
 }
