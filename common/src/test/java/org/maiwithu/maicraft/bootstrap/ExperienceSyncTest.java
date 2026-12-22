@@ -10,25 +10,34 @@ import static org.maiwithu.maicraft.bootstrap.WorldStateClientSyncTest.WORLD_ID;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
+import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser.Candidate;
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser.Lid;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.bootstrap.WorldStateClientSyncTest.LinkHarness;
+import org.maiwithu.maicraft.game.serverlink.ServerLinkSession;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
+import org.maiwithu.maicraft.server.WorldStateSyncOps;
 import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 
 /** 用两个独立的 SQLite 库和真实协议分发器，反复交接同一角色。 */
@@ -210,5 +219,40 @@ class ExperienceSyncTest {
     private static DecisionExperience.Snapshot read(WorldStateAuthority authority, UUID player, JsonObject request) {
         JsonObject page = ServerStartup.exchangeExperience(authority, player, request).getAsJsonObject("entry");
         return DecisionExperience.decode(page.get("payload").getAsString(), true);
+    }
+
+    @Test
+    void 扩展尝试双向交接_两端版本一致且旧格式整份拒绝() throws IOException {
+        try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
+             var server = new DocumentStore(authority.stateFile());
+             var client = DocumentStore.persistent(temp.resolve("client-extension.sqlite"));
+             var bot = new DecisionExperience(server, WORLD_ID, () -> 1000L);
+             var local = new DecisionExperience(client, WORLD_ID, () -> 1000L)) {
+            var key = new AttemptKey(DIM, "gather", "dig", "hand", "0/0");
+            bot.enter(PLAYER_ID);
+            bot.attempts().observe(attempt("b1", key, 100));
+            bot.flush();
+            local.enter(PLAYER_ID);
+            local.attempts().observe(attempt("l1", key, 120));
+            var link = link(authority);
+            var sync = new ExperienceSync(true, link.router, WORLD_ID, local);
+            link.pump(sync::tick, 1000, 15);
+            assertEquals(2, local.attempts().size());
+            bot.enter(PLAYER_ID);
+            assertEquals(local.attempts().snapshot(), bot.attempts().snapshot());
+            assertEquals(3, ServerLinkSession.EXPERIENCE_VERSION);
+            assertEquals(WorldStateSyncOps.EXPERIENCE_VERSION, ServerLinkSession.EXPERIENCE_VERSION);
+            var old = JsonParser.parseString(local.snapshot().encode()).getAsJsonObject();
+            old.addProperty("version", 2);
+            old.remove("attempts");
+            assertTrue(DecisionExperience.decode(old.toString(), true) == null);
+            assertEquals(0, DecisionExperience.decode(old.toString(), false).attempts().size());
+        }
+    }
+
+    private static ActionAttempt attempt(String id, AttemptKey key, long start) {
+        return new ActionAttempt(id, "", "", key, 100, start, start, start + 7, 7, 7, 7, 0,
+                CostAmount.time(7), AttemptEnd.DONE, "", true, start + 7, Map.of(), null, "", -1, "",
+                Set.of());
     }
 }

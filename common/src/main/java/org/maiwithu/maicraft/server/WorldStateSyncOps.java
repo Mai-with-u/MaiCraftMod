@@ -32,8 +32,8 @@ public final class WorldStateSyncOps {
     public static final String PUSH_OPERATION = "world_state.push";
     /** 只交换本次登录角色的经验，公共作用域不能指定其他角色的存档。 */
     public static final String EXPERIENCE_OPERATION = "world_state.experience";
-    /** 补传开箱和夜休读数时，也必须能保留每次尝试实际花费的时间。 */
-    public static final int EXPERIENCE_VERSION = 2;
+    /** 补传开箱、夜休与扩展动作尝试时，也必须能保留每次尝试实际花费的时间、损耗与结局。 */
+    public static final int EXPERIENCE_VERSION = 3;
     /** 双端同步协议版本号。 */
     public static final int VERSION = 1;
 

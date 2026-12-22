@@ -24,8 +24,8 @@ public final class ServerLinkSession {
     public static final String WORLD_STATE_PUSH_OPERATION = "world_state.push";
     /** 登录角色自己的开箱与夜休经验，单独协商，旧服务端继续只用本地经验。 */
     public static final String EXPERIENCE_OPERATION = "world_state.experience";
-    /** 补传开箱和夜休读数时，也必须能保留每次尝试实际花费的时间。 */
-    public static final int EXPERIENCE_VERSION = 2;
+    /** 补传开箱、夜休与扩展动作尝试时，也必须能保留每次尝试实际花费的时间、损耗与结局。 */
+    public static final int EXPERIENCE_VERSION = 3;
     /** 世界状态同步协议版本。 */
     public static final int WORLD_STATE_SYNC_VERSION = 1;
     // Replay Mod / ReForgedPlay 回放使用 Netty 嵌入式通道，远端地址类名为 EmbeddedSocketAddress，不引用包外内部类型名。

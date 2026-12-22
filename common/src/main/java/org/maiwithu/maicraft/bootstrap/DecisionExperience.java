@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
+import java.util.Map;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -28,6 +30,11 @@ import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.experience.ActionExperience;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
+import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.AttemptLog;
 import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
@@ -44,12 +51,16 @@ public final class DecisionExperience implements AutoCloseable {
     private static final Gson GSON = new Gson();
     private static final Logger LOG = LoggerFactory.getLogger(DecisionExperience.class);
     static final String SCOPE = "decision-experience";
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     static final int MAX_BYTES = 2 * 1024 * 1024;
     static final String MODE_PROPERTY = "maicraft.experience.mode";
 
     /** 后台只碰已经确认且不会再变的读数，估算区间和选床结果每次重算。 */
-    record Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs) {
+    record Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs,
+                    List<ActionAttempt> attempts) {
+        Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs) {
+            this(version, openings, trips, costs, List.of());
+        }
         private static final Comparator<WorldPosition> POSITION = Comparator.comparing(WorldPosition::dimension)
                 .thenComparingInt(WorldPosition::x).thenComparingInt(WorldPosition::y).thenComparingInt(WorldPosition::z);
         private static final Comparator<Opening> FIRST = Comparator.comparingLong(Opening::tick)
@@ -67,19 +78,24 @@ public final class DecisionExperience implements AutoCloseable {
                     .filter(sample -> places.add(sample.at())).toList());
             var walks = new BedTrips();
             walks.restore(Stream.concat(trips.stream(), other.trips.stream()).distinct().sorted(RETURNED).toList());
-            return new Snapshot(VERSION, boxes.snapshot(), walks.snapshot(), ActionCosts.merge(costs, other.costs));
+            return new Snapshot(VERSION, boxes.snapshot(), walks.snapshot(), ActionCosts.merge(costs, other.costs),
+                    ActionExperience.merge(attempts, other.attempts));
         }
 
         Snapshot missingFrom(Snapshot known) {
             var boxes = new HashSet<>(known.openings);
             var walks = new HashSet<>(known.trips);
             var paid = new HashSet<>(known.costs);
+            var tries = new HashSet<>(known.attempts);
             return new Snapshot(VERSION, openings.stream().filter(o -> !boxes.contains(o)).toList(),
                     trips.stream().filter(t -> !walks.contains(t)).toList(),
-                    costs.stream().filter(c -> !paid.contains(c)).toList());
+                    costs.stream().filter(c -> !paid.contains(c)).toList(),
+                    attempts.stream().filter(a -> !tries.contains(a)).toList());
         }
 
-        boolean empty() { return openings.isEmpty() && trips.isEmpty() && costs.isEmpty(); }
+        boolean empty() {
+            return openings.isEmpty() && trips.isEmpty() && costs.isEmpty() && attempts.isEmpty();
+        }
 
         String encode() {
             String text = GSON.toJson(this);
@@ -113,7 +129,7 @@ public final class DecisionExperience implements AutoCloseable {
     public DecisionExperience(DocumentStore store, String world, LongSupplier time,
                               ExperienceMode mode, AttemptLog log) {
         this.costs = new ActionCosts(time, this::changed);
-        this.attempts = new ActionExperience(time, () -> {}, new ExperienceModel());
+        this.attempts = new ActionExperience(time, this::changed, new ExperienceModel());
         this.collector = new AttemptCollector(this.attempts, log, time, mode);
         this.store = Objects.requireNonNull(store);
         this.world = Objects.requireNonNull(world);
@@ -150,7 +166,7 @@ public final class DecisionExperience implements AutoCloseable {
     boolean available() { return writer != null; }
 
     Snapshot snapshot() {
-        return new Snapshot(VERSION, openings.snapshot(), trips.snapshot(), costs.snapshot());
+        return new Snapshot(VERSION, openings.snapshot(), trips.snapshot(), costs.snapshot(), attempts.snapshot());
     }
 
     /** 只在完整读回后合并，使用此刻的内存，保留传输期间新学到的读数。 */
@@ -161,6 +177,7 @@ public final class DecisionExperience implements AutoCloseable {
         openings.restore(combined.openings());
         trips.restore(combined.trips());
         costs.restore(combined.costs());
+        attempts.restore(combined.attempts());
         changed();
     }
 
@@ -197,6 +214,7 @@ public final class DecisionExperience implements AutoCloseable {
         openings.restore(decoded.openings());
         trips.restore(decoded.trips());
         costs.restore(decoded.costs());
+        attempts.restore(decoded.attempts());
         return true;
     }
 
@@ -225,11 +243,12 @@ public final class DecisionExperience implements AutoCloseable {
         if (saved.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IllegalArgumentException("经验过大");
         JsonObject root = JsonParser.parseString(saved).getAsJsonObject();
         long version = number(root, "version");
-        // 只有开箱和往返的存档仍可读，传输要双方都认识实测代价，避免漏掉整组读数。
-        if (version != VERSION && (strict || version != 1)) return null;
+        // 旧存档仍可读；传输只接受当前版本的整份格式，避免漏掉它不认识的读数。
+        if (version < 1 || version > VERSION || (strict && version != VERSION)) return null;
         return new Snapshot(VERSION, readings(root, "openings", DecisionExperience::opening, strict),
                 readings(root, "trips", DecisionExperience::trip, strict),
-                version == 1 ? List.of() : readings(root, "costs", DecisionExperience::sample, strict));
+                version == 1 ? List.of() : readings(root, "costs", DecisionExperience::sample, strict),
+                version < 3 ? List.of() : readings(root, "attempts", DecisionExperience::attempt, strict));
     }
 
     // 单条损坏只丢这一条。尤其不能把缺失的件数读成零，凭空学到一次扑空。
@@ -264,6 +283,86 @@ public final class DecisionExperience implements AutoCloseable {
         int actual = Math.toIntExact(number(entry, "actual"));
         if (expected <= 0 || actual <= 0) throw new IllegalArgumentException("尝试刻数无效");
         return new Sample(situation, tick(entry), expected, actual, entry.get("failed").getAsBoolean());
+    }
+
+    // 扩展尝试按编号、完整代价向量、结论与证据缺口恢复；缺测项保持原标记，不补成零。
+    private static ActionAttempt attempt(JsonObject entry) {
+        JsonObject key = object(entry, "key");
+        var attemptKey = new AttemptKey(text(key, "dimension"), text(key, "task"), text(key, "method"),
+                text(key, "equipment"), optionalText(key, "area"));
+        JsonObject cost = object(entry, "cost");
+        var amount = new CostAmount(decimal(cost, "ticks"), decimal(cost, "hp"), decimal(cost, "hunger"),
+                decimal(cost, "wear"), amounts(cost.get("items")));
+        Set<CostPart> unobserved = new HashSet<>();
+        JsonElement marks = entry.get("unobserved");
+        if (marks != null && marks.isJsonArray()) {
+            for (JsonElement mark : marks.getAsJsonArray()) {
+                unobserved.add(CostPart.valueOf(mark.getAsString()));
+            }
+        }
+        WorldPosition anchor = entry.has("anchor") && entry.get("anchor").isJsonObject()
+                ? position(entry, "anchor") : null;
+        return new ActionAttempt(text(entry, "id"), optionalText(entry, "parentId"),
+                optionalText(entry, "chainId"), attemptKey, decimal(entry, "rawTicks"),
+                whole(entry, "decisionTick"), whole(entry, "startedTick"), whole(entry, "completedTick"),
+                whole(entry, "activeTicks"), whole(entry, "includedTicks"), whole(entry, "elapsedTicks"),
+                whole(entry, "parallelTicks"), amount, AttemptEnd.valueOf(text(entry, "end")),
+                optionalText(entry, "failure"), flag(entry, "attributable"), whole(entry, "observedUntil"),
+                amounts(entry.get("remaining")), anchor, optionalText(entry, "resumeBand"),
+                optionalWhole(entry, "resumedAt", -1), optionalText(entry, "successor"), unobserved);
+    }
+
+    private static JsonObject object(JsonObject entry, String field) {
+        JsonElement value = entry.get(field);
+        if (value == null || !value.isJsonObject()) throw new IllegalArgumentException("缺少对象 " + field);
+        return value.getAsJsonObject();
+    }
+
+    private static Map<String, Double> amounts(JsonElement value) {
+        Map<String, Double> result = new LinkedHashMap<>();
+        if (value == null || value.isJsonNull()) return Map.of();
+        if (!value.isJsonObject()) throw new IllegalArgumentException("数量表格式无效");
+        for (Map.Entry<String, JsonElement> item : value.getAsJsonObject().entrySet()) {
+            if (item.getKey().isBlank() || !item.getValue().isJsonPrimitive()
+                    || !item.getValue().getAsJsonPrimitive().isNumber()) {
+                throw new IllegalArgumentException("数量表含无效项");
+            }
+            result.put(item.getKey(), Double.parseDouble(item.getValue().getAsString()));
+        }
+        return result;
+    }
+
+    private static double decimal(JsonObject entry, String field) {
+        JsonElement value = entry.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("缺少数字 " + field);
+        }
+        return Double.parseDouble(value.getAsString());
+    }
+
+    private static long whole(JsonObject entry, String field) {
+        return Math.round(decimal(entry, field));
+    }
+
+    private static long optionalWhole(JsonObject entry, String field, long fallback) {
+        return entry.has(field) && !entry.get(field).isJsonNull() ? whole(entry, field) : fallback;
+    }
+
+    private static boolean flag(JsonObject entry, String field) {
+        JsonElement value = entry.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException("缺少真假值 " + field);
+        }
+        return value.getAsBoolean();
+    }
+
+    private static String optionalText(JsonObject entry, String field) {
+        JsonElement value = entry.get(field);
+        if (value == null || value.isJsonNull()) return "";
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("文字格式无效 " + field);
+        }
+        return value.getAsString();
     }
 
     private static Opening opening(JsonObject entry) {

@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
@@ -25,6 +28,7 @@ import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -153,7 +157,7 @@ class DecisionExperienceTest {
                 assertEquals(2, next.openings().snapshot().getFirst().at().x());
                 assertTrue(next.trips().estimate(SITE, BED, 30).observed());
             }
-            saved.addProperty("version", 3);
+            saved.addProperty("version", 4);
             store.write(SCOPE, WORLD, PLAYER.toString(), saved.toString(), false);
             try (var next = new DecisionExperience(store, WORLD)) {
                 next.enter(PLAYER);
@@ -243,8 +247,41 @@ class DecisionExperienceTest {
             tracker.start(100);
             tracker.advance(101, true);
             assertTrue(tracker.finish(105, CostAmount.time(5), AttemptEnd.DONE, "").isEmpty());
-            assertEquals(0, off.attempts().size());
+            assertEquals(1, off.attempts().size());
             assertEquals(1, logged.size());
+        }
+    }
+
+    @Test
+    void 扩展尝试随存档恢复_旧版两组读数仍可读且不补造尝试() throws IOException {
+        long[] now = {100};
+        var key = new AttemptKey(DIM, "gather", "dig", "hand", "0/0");
+        var attempt = new ActionAttempt("try-1", "", "", key, 10, 100, 100, 105, 5, 5, 5, 0,
+                CostAmount.time(5), AttemptEnd.DONE, "", true, 105, Map.of(), null, "", -1, "",
+                Set.of());
+        try (var store = open(); var exp = new DecisionExperience(store, WORLD, () -> now[0],
+                ExperienceMode.APPLY, AttemptLog.NONE)) {
+            exp.enter(PLAYER);
+            assertTrue(exp.attempts().observe(attempt));
+            exp.openings().observe(box(1), WANT, 4, 10);
+            exp.trips().completed(SITE, BED.cell(), 15, 500);
+            exp.flush();
+        }
+        try (var store = open(); var next = new DecisionExperience(store, WORLD, () -> now[0])) {
+            next.enter(PLAYER);
+            assertEquals(List.of(attempt), next.attempts().snapshot());
+        }
+        try (var store = open()) {
+            var saved = JsonParser.parseString(store.read(SCOPE, WORLD, PLAYER.toString(), 8192)).getAsJsonObject();
+            saved.remove("attempts");
+            saved.addProperty("version", 2);
+            store.write(SCOPE, WORLD, PLAYER.toString(), saved.toString(), false);
+            try (var legacy = new DecisionExperience(store, WORLD, () -> now[0])) {
+                legacy.enter(PLAYER);
+                assertTrue(legacy.attempts().snapshot().isEmpty());
+                assertEquals(1, legacy.openings().snapshot().size());
+                assertEquals(1, legacy.trips().snapshot().size());
+            }
         }
     }
 }
