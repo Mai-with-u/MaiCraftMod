@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -36,11 +37,14 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.Standing;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 
 /**
  * 钓鱼任务：备竿 → 找钓位 → 走到 → 瞄准抛竿 → 等咬钩 → 收竿取获，钓满收竿或一直钓。
@@ -110,6 +114,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private final FishInput input;
     private final FishServices services;
     private final Permissions permissions;
+    private final FishExperience experience;
     private final CastRun cast = new CastRun();
     private final CollectRun collect = new CollectRun();
     private final Set<BlockPos> excludedStances = new HashSet<>();
@@ -128,15 +133,21 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private final Map<String, Integer> totalGains = new HashMap<>();
 
     FishTask(FishInput input, FishServices services, Permissions permissions) {
-        this(input, services, permissions, Phase.CHECK_ROD);
+        this(input, services, permissions, Phase.CHECK_ROD, AttemptCollector.disabled());
     }
 
     FishTask(FishInput input, FishServices services, Permissions permissions, Phase startPhase) {
+        this(input, services, permissions, startPhase, AttemptCollector.disabled());
+    }
+
+    FishTask(FishInput input, FishServices services, Permissions permissions, Phase startPhase,
+             AttemptCollector attempts) {
         super("钓鱼", startPhase, new ProgressTracker(STUCK_AFTER_TICKS,
                 input.maxSeconds() > 0 ? input.maxSeconds() * 20 : Long.MAX_VALUE));
         this.input = input;
         this.services = services;
         this.permissions = permissions;
+        this.experience = new FishExperience(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override protected Action enter(Phase phase) {
@@ -158,6 +169,13 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
+        if (phase == Phase.CAST && spot != null && !experience.active()) {
+            experience.begin(spot, dimension(context), context.gameTick());
+        }
+        if (experience.active() && (phase == Phase.CAST || phase == Phase.WAIT_BITE || phase == Phase.REEL
+                || phase == Phase.COLLECT)) {
+            experience.advance(context.gameTick());
+        }
         // 竿是唯一会耗尽的用具：耐久打空消灭（gear_broken 事件照发）或被拿走后如实结束，已钓到的照算。
         if (phase != Phase.CHECK_ROD && phase != Phase.GET_ROD && !hasRod(context)) {
             return Next.fail(Problem.of(Problem.Kind.NEED_ITEM,
@@ -196,11 +214,13 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     private Next<Phase> findSpot(TickContext context) {
         // 上一次被排除过的落点在小池塘里可能是唯一落点：全试过一轮后清空再算一次，不因一次不走运判这里钓不了。
         FishingSpot.Search search = FishingSpot.search(world(context), feet(context),
-                excludedStances, excludedLandings);
+                excludedStances, excludedLandings, stance -> experience.preference(stance, dimension(context),
+                        context.gameTick()));
         if (search instanceof FishingSpot.Search.NoLandingFromHere && !excludedLandings.isEmpty() && !retriedAfterClear) {
             retriedAfterClear = true;
             excludedLandings.clear();
-            search = FishingSpot.search(world(context), feet(context), excludedStances, excludedLandings);
+            search = FishingSpot.search(world(context), feet(context), excludedStances, excludedLandings,
+                    stance -> experience.preference(stance, dimension(context), context.gameTick()));
         }
         if (!(search instanceof FishingSpot.Search.Found found)) {
             return Next.fail(Problem.of(Problem.Kind.UNREACHABLE, FishingSpot.messageOf(search),
@@ -370,6 +390,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
                 growth += entry.getValue() - before;
             }
         }
+        experience.finish(growth > 0 ? AttemptEnd.DONE : AttemptEnd.BLOCKED, "");
         if (growth <= 0) {
             // 收竿确认了、钓获却一件都没进包：整竿钓获没进包是正常游戏事件（鱼没上钩时收线、东西掉进水里捞不到），
             // 记一次失败竿接着钓；连续多次都这样才结束，不把一次不走运当成钓不了。
@@ -456,6 +477,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
 
     /** 报废的结算：水面按原因进排除集，计数加一；连续五次结束（UNREACHABLE，建议换开阔的岸边）。 */
     private Next<Phase> finishScrap(String why, boolean rejectLanding) {
+        experience.finish(AttemptEnd.BLOCKED, why);
         recordAttempt("抛竿", why);
         if (rejectLanding && landing != null) excludedLandings.add(landing);
         failedCasts++;
@@ -583,6 +605,20 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         return new FishDetails(caught, casts);
     }
 
+    private static String dimension(TickContext context) {
+        if (context.player() == null || context.player().gameLevel() == null) return "unknown";
+        return context.player().gameLevel().dimension().location().toString();
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        experience.finish(end, result.problem() == null ? reason.name() : result.problem().kind().name());
+    }
+
     /** 抛出后钩要挂上、收线后钩要消失：以角色关联的鱼钩出现与消失确认这两下交互。 */
     private record HookConfirmation(BooleanSupplier expected) implements InteractionConfirmation {
         @Override public Outcome observe(PlayerContext context) {
@@ -598,6 +634,10 @@ class FishTask extends PhasedTask<FishTask.Phase> {
     static final class StandingFish extends FishTask implements Standing {
         StandingFish(FishInput input, FishServices services, Permissions permissions) {
             super(input, services, permissions);
+        }
+
+        StandingFish(FishInput input, FishServices services, Permissions permissions, AttemptCollector attempts) {
+            super(input, services, permissions, Phase.CHECK_ROD, attempts);
         }
     }
 

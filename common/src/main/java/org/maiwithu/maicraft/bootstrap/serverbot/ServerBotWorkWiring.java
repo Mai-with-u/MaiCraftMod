@@ -374,7 +374,8 @@ final class ServerBotWorkWiring {
                 deps.itemTags(), deps.itemRegistry(), deps.attempts()));
 
         registry.register(new FishModule(deps.now(), deps.innerNeeds(), deps.toMainhand(), deps.walks(),
-                deps.drops(), deps.space(), new ClientFishingHookFacts(deps.now()), deps.itemsInUse()::noteGained));
+                deps.drops(), deps.space(), new ClientFishingHookFacts(deps.now()), deps.itemsInUse()::noteGained,
+                deps.attempts()));
 
         registry.register(new LightModule(deps.followLighting(), anchors(deps), deps.position(), construction,
                 deps.lightLevels(), deps.lightingWorld(), deps.backpack(), deps.offhand()));

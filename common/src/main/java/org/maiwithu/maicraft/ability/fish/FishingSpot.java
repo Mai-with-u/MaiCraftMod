@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -77,6 +78,12 @@ final class FishingSpot {
      */
     static Search search(World world, BlockPos feet, Set<BlockPos> excludedStances,
                          Set<BlockPos> excludedLandings) {
+        return search(world, feet, excludedStances, excludedLandings, null);
+    }
+
+    /** 同“可抛、已加载、未排除”的候选站位内可按钓位经历重排；评分不可比时保持原近远顺序。 */
+    static Search search(World world, BlockPos feet, Set<BlockPos> excludedStances,
+                         Set<BlockPos> excludedLandings, ToDoubleFunction<BlockPos> preference) {
         // 受保护的格不站：脚下就算站得稳也换圈内别的干站位组合。
         if (world.dryStance(feet) && !world.protectedCell(feet)) {
             Optional<BlockPos> landing = landingFrom(world, feet, excludedLandings);
@@ -108,7 +115,12 @@ final class FishingSpot {
         if (!sawWater) return new Search.NoVisibleWater(STANCE_RADIUS, WATER_PROBE_VERTICAL);
         if (stances.isEmpty()) return new Search.NoStanceWithWater(STANCE_RADIUS, STANCE_VERTICAL, checked);
         // 就近取：先看离得最近的几个站位能不能抛，最多核对 256 个候选。
-        stances.sort(Comparator.comparingDouble(at -> at.distSqr(feet)));
+        Comparator<BlockPos> byDistance = Comparator.comparingDouble(at -> at.distSqr(feet));
+        if (preference != null && stances.stream().allMatch(at -> !Double.isNaN(preference.applyAsDouble(at)))) {
+            stances.sort(Comparator.comparingDouble(preference).thenComparing(byDistance));
+        } else {
+            stances.sort(byDistance);
+        }
         for (BlockPos stance : stances.subList(0, Math.min(stances.size(), MAX_STANCE_CHECKS))) {
             Optional<BlockPos> landing = landingFrom(world, stance, excludedLandings);
             if (landing.isPresent()) return new Search.Found(stance, landing.get());

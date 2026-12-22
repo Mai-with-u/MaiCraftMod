@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.hands.MovesToMainhand;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
@@ -40,6 +41,7 @@ public final class FishModule implements AbilityModule {
 
     private final Supplier<PlayerContext> context;
     private final FishServices services;
+    private final AttemptCollector attempts;
 
     private final AbilitySpec spec = new AbilitySpec(
             "maicraft:fish",
@@ -68,7 +70,15 @@ public final class FishModule implements AbilityModule {
     public FishModule(Supplier<PlayerContext> context, ItemNeeds obtain, MovesToMainhand toMainhand,
                       WalkTo walks, PicksUpDrops pickups, InventorySpace space, FishingHookFacts hooks,
                       Consumer<Map<String, Integer>> protectLoot) {
+        this(context, obtain, toMainhand, walks, pickups, space, hooks, protectLoot, AttemptCollector.disabled());
+    }
+
+    /** 生产路径另接角色尝试收集入口；离线构造保持旧行为。 */
+    public FishModule(Supplier<PlayerContext> context, ItemNeeds obtain, MovesToMainhand toMainhand,
+                      WalkTo walks, PicksUpDrops pickups, InventorySpace space, FishingHookFacts hooks,
+                      Consumer<Map<String, Integer>> protectLoot, AttemptCollector attempts) {
         this.context = Objects.requireNonNull(context, "context");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
         // 受保护的格暂无生产读取实现：钓位判断按"没有格子受保护"处理，保护判断接上后在清单里补一行。
         this.services = new FishServices(obtain, toMainhand, walks, pickups, space, hooks,
                 FishServices.nothingProtected(), Objects.requireNonNull(protectLoot, "protectLoot"));
@@ -97,7 +107,7 @@ public final class FishModule implements AbilityModule {
     @Override public void registerTasks(TaskFactories factories) {
         // 走去钓位、弄鱼竿、腾背包都按这次目标的许可：change_blocks=none 的钓鱼走路不挖，允许动贵重品才动。
         factories.register(FishInput.class, input -> input.count() > 0
-                ? new FishTask(input, services, input.permissions())
-                : new FishTask.StandingFish(input, services, input.permissions()));
+                ? new FishTask(input, services, input.permissions(), FishTask.Phase.CHECK_ROD, attempts)
+                : new FishTask.StandingFish(input, services, input.permissions(), attempts));
     }
 }
