@@ -120,7 +120,8 @@ public final class DeferredFlusher<S> implements AutoCloseable {
             synchronized (writeLock) {
                 S latest = pending.getAndSet(null);
                 if (latest != null && !alreadySaved.test(latest)) {
-                    writeOrRequeue(latest);
+                    // 磁盘暂不可写时把快照留给下一次投递或离场刷盘，避免后台不停重试同一份。
+                    if (!writeOrRequeue(latest)) return;
                 }
             }
             if (pending.get() == null || !drainScheduled.compareAndSet(false, true)) {
@@ -130,9 +131,9 @@ public final class DeferredFlusher<S> implements AutoCloseable {
     }
 
     // 写回调说这份快照没写成（失败由它自己记日志）就放回待写槽：槽还空着才放，更新的快照优先。
-    private void writeOrRequeue(S snapshot) {
-        if (!writer.write(snapshot)) {
-            pending.compareAndSet(null, snapshot);
-        }
+    private boolean writeOrRequeue(S snapshot) {
+        if (writer.write(snapshot)) return true;
+        pending.compareAndSet(null, snapshot);
+        return false;
     }
 }

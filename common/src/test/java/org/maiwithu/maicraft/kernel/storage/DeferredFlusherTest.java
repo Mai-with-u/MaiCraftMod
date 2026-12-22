@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.kernel.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -67,6 +68,23 @@ class DeferredFlusherTest {
 
         flusher.submit("迟到的");
         assertEquals(List.of("赶在关停前"), writer.snapshots(), "关停后的投递不再排空写盘");
+    }
+
+    @Test
+    void 写盘失败等下一次刷盘再试_后台不反复抢写同一份() throws Exception {
+        Semaphore attempted = new Semaphore(0);
+        AtomicBoolean recovered = new AtomicBoolean();
+        try (var flusher = new DeferredFlusher<String>(THREAD_NAME, snapshot -> {
+            attempted.release();
+            return recovered.getAndSet(true);
+        })) {
+            // 第一次模拟磁盘暂不可写。没有新读数时，等离场的同步刷盘才重试原件。
+            flusher.submit("最后一趟");
+            assertTrue(attempted.tryAcquire(5, TimeUnit.SECONDS));
+            assertFalse(attempted.tryAcquire(150, TimeUnit.MILLISECONDS));
+            flusher.flush();
+            assertTrue(attempted.tryAcquire());
+        }
     }
 
     @Test
