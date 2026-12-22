@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.experience;
+
+import java.util.List;
+
+/**
+ * 领域候选按时间代价比较的统一入口：只用调用方给出的当前原价作先验，
+ * 冷启动、观察档、关闭档与无效时刻返回 NaN 让调用方保留原顺序。
+ */
+public final class ExperienceScore {
+    private static final ShadowRanking.Goal TIME_ONLY =
+            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
+
+    private ExperienceScore() {}
+
+    public static double timePreference(AttemptCollector attempts, AttemptKey key, double rawTicks, long asOf) {
+        if (!attempts.mode().applies() || asOf < 0 || attempts.history().size() == 0) return Double.NaN;
+        double raw = Math.max(1, rawTicks);
+        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
+        CostView view = attempts.predict(key, raw, prior, asOf);
+        return ShadowRanking.scored(view, TIME_ONLY);
+    }
+}

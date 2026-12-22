@@ -12,15 +12,13 @@ import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser;
 
 /** 存东西到容器的历史观测：每个目标容器一次真实存放记一笔；同“已存同类/有空位”档内按预计耗时选箱。 */
 final class DepositExperience {
-    private static final ShadowRanking.Goal GOAL =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
-
     private final AttemptCollector attempts;
     private final AttemptRun run;
 
@@ -38,11 +36,8 @@ final class DepositExperience {
     }
 
     double preference(ContainerChooser.Candidate candidate, String itemTypeId, long asOf) {
-        if (!attempts.mode().applies() || asOf < 0 || attempts.history().size() == 0) return Double.NaN;
         double raw = raw(candidate);
-        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-        CostView view = attempts.predict(key(candidate, itemTypeId), raw, prior, asOf);
-        return ShadowRanking.scored(view, GOAL);
+        return ExperienceScore.timePreference(attempts, key(candidate, itemTypeId), raw, asOf);
     }
 
     void begin(ContainerChooser.Candidate candidate, String itemTypeId, long gameTick) {

@@ -12,15 +12,13 @@ import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.perception.CampPits;
 
 /** 填坑经历：只计真正往坑里放方块的推进刻，按坑位规模与预计耗时在同批坑之间排序。 */
 final class FillPitExperience {
-    private static final ShadowRanking.Goal GOAL =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
-
     private final AttemptCollector attempts;
     private final AttemptRun run;
 
@@ -62,9 +60,7 @@ final class FillPitExperience {
 
     private double score(CampPits.Pit pit, String dimension, long asOf) {
         double raw = raw(pit);
-        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-        CostView view = attempts.predict(key(pit, dimension), raw, prior, asOf);
-        return ShadowRanking.scored(view, GOAL);
+        return ExperienceScore.timePreference(attempts, key(pit, dimension), raw, asOf);
     }
 
     private static AttemptKey key(CampPits.Pit pit, String dimension) {

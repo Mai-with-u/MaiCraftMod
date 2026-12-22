@@ -11,6 +11,7 @@ import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
@@ -18,9 +19,6 @@ import net.minecraft.core.BlockPos;
 
 /** 夜休往返经历：走向已知床、睡成并回到原位计为一次确认往返；同核对档内按预测耗时选床。 */
 final class RestExperience {
-    private static final ShadowRanking.Goal GOAL =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
-
     private final AttemptCollector attempts;
     private final AttemptRun run;
 
@@ -30,11 +28,8 @@ final class RestExperience {
     }
 
     double preference(BedCandidate bed, String dimension, long asOf) {
-        if (!attempts.mode().applies() || asOf < 0 || attempts.history().size() == 0) return Double.NaN;
         double raw = raw(bed);
-        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-        CostView view = attempts.predict(key(bed, dimension), raw, prior, asOf);
-        return ShadowRanking.scored(view, GOAL);
+        return ExperienceScore.timePreference(attempts, key(bed, dimension), raw, asOf);
     }
 
     void begin(BedCandidate bed, String dimension, long gameTick) {

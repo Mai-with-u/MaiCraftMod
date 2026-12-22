@@ -12,15 +12,13 @@ import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.inventory.containers.LootContainerChooser;
 
 /** 搜刮容器的历史观测：按真实开箱动作记成功、失败与取消，同价值档内按预计耗时重排。 */
 final class LootExperience {
-    private static final ShadowRanking.Goal GOAL =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
-
     private final AttemptCollector attempts;
     private final AttemptRun run;
 
@@ -34,11 +32,8 @@ final class LootExperience {
     }
 
     double preference(LootContainerChooser.Entry entry, long asOf) {
-        if (!attempts.mode().applies() || asOf < 0 || attempts.history().size() == 0) return Double.NaN;
         double raw = raw(entry);
-        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-        CostView view = attempts.predict(key(entry), raw, prior, asOf);
-        return ShadowRanking.scored(view, GOAL);
+        return ExperienceScore.timePreference(attempts, key(entry), raw, asOf);
     }
 
     void advance(LootContainerChooser.Entry entry, long gameTick) {

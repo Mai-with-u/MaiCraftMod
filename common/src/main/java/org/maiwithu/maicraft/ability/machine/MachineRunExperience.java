@@ -13,15 +13,13 @@ import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 
 /** 机器运行经历：选配方时只作同档最后比较，选定后在真实推进中计时并按确认终态留档。 */
 final class MachineRunExperience {
-    private static final ShadowRanking.Goal GOAL =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
-
     private final MachineServices services;
     private final AttemptCollector attempts;
     private final AttemptRun run;
@@ -33,11 +31,8 @@ final class MachineRunExperience {
     }
 
     double recipePreference(ShownRecipe recipe, String typeId, String targetItem, BlockPos cell, long asOf) {
-        if (!attempts.mode().applies() || asOf < 0 || attempts.history().size() == 0) return Double.NaN;
         double raw = raw(recipe);
-        var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-        CostView view = attempts.predict(key(recipe, typeId, targetItem, cell), raw, prior, asOf);
-        return ShadowRanking.scored(view, GOAL);
+        return ExperienceScore.timePreference(attempts, key(recipe, typeId, targetItem, cell), raw, asOf);
     }
 
     void begin(ShownRecipe recipe, String typeId, String targetItem, BlockPos cell, long gameTick) {
