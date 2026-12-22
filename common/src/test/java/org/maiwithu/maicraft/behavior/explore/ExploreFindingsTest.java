@@ -85,7 +85,7 @@ class ExploreFindingsTest {
     }
 
     @Test
-    void 一条发现都没有时清单给空串回执不加空段() {
+    void 一条发现都没有时清单给空串结果不加空段() {
         assertEquals("", new ExploreFindings().passedBySection());
     }
 }

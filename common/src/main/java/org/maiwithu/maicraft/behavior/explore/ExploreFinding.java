@@ -30,7 +30,7 @@ public record ExploreFinding(Kind kind, String targetId, WorldPosition position,
         ORE_VEIN
     }
 
-    /** 这种发现对玩家的一句话叫法：事件、回执与清单用同一个词。 */
+    /** 这种发现对玩家的一句话叫法：事件、结果与清单用同一个词。 */
     public String kindWord() {
         return switch (kind) {
             case BIOME -> "群系";

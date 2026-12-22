@@ -72,8 +72,8 @@ public final class ExploreFindings {
     }
 
     /**
-     * 终态回执附的途中路过清单：按发现的种类分组（枚举顺序即排列顺序），每条带坐标，按记下的先后排。
-     * 一条发现都没有给空串，回执不加空段。
+     * 终态结果附的途中路过清单：按发现的种类分组（枚举顺序即排列顺序），每条带坐标，按记下的先后排。
+     * 一条发现都没有给空串，结果不加空段。
      */
     public String passedBySection() {
         if (recorded.isEmpty()) {
