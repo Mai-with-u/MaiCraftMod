@@ -20,6 +20,8 @@ import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
@@ -34,6 +36,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -111,6 +114,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     private boolean wokenByOrders;
     /** 本刻的上下文：收尾钩子要用它读现场，只在同一次推进里有效。 */
     private TickContext now;
+    private final RestExperience rest;
 
     NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
@@ -131,7 +135,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
             Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp) {
         this(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed, collects,
                 rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, respawnReadings, getsUp,
-                new BedTrips());
+                new BedTrips(), AttemptCollector.disabled());
     }
 
     NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
@@ -140,6 +144,18 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
             SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
             Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp, BedTrips trips) {
+        this(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed, collects,
+                rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, respawnReadings, getsUp,
+                trips, AttemptCollector.disabled());
+    }
+
+    NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
+            ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
+            Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
+            CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
+            SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
+            Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp, BedTrips trips,
+            AttemptCollector attempts) {
         super(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
                 sleepWindow, sharedExclusions);
         this.trips = Objects.requireNonNull(trips, "trips");
@@ -150,6 +166,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         this.respawnReadings = Objects.requireNonNull(respawnReadings, "respawnReadings");
         // 起身接口没接上时被新指令叫醒也照让位：收场里如实说没能主动起身，不干等。
         this.getsUp = getsUp;
+        this.rest = new RestExperience(Objects.requireNonNull(attempts, "attempts"));
     }
 
     /** 控制循环叫起身（LLM 换了主任务或取消旧目标）：只有睡着等天亮在占身体，这时起身让位。 */
@@ -193,6 +210,12 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         }
         // 只数动作真正推进的刻，睡眠、暂停和等时间包不算走路。中途换床不把几趟路记在最后一张床上。
         if (phase == Phase.APPROACH || phase == Phase.WALK_BACK) walkingTicks++;
+        if (phase == Phase.APPROACH && !rest.active() && chosenBed != null) {
+            rest.begin(chosenBed, dimension(context), context.gameTick());
+        }
+        if (rest.active() && (phase == Phase.APPROACH || phase == Phase.WALK_BACK)) {
+            rest.advance(context.gameTick());
+        }
         if (phase == Phase.CHOOSE_BED && walkingTicks > 0) interruptedTrip = true;
         Next<Phase> next = super.tick(phase, context);
         if (phase == Phase.PLACE_BED && tryingCarried && next instanceof Next.Fail<Phase> failed
@@ -265,7 +288,8 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     // 快也不换，这笔账留在选床的结论里，收场交代为什么没放床；要这么做需要明确意图。
     @Override
     protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {
-        Optional<BedCandidate> known = BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit());
+        Optional<BedCandidate> known = BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit(),
+                bed -> rest.preference(bed, dimension(context), context.gameTick()));
         tryingCarried = false;
         if (known.isEmpty() || carriedBedNow().isEmpty() || placementFailed != null || !scan.complete()) {
             return BedChooser.RoundTripChoice.forKnownBed(known.orElse(null));
@@ -279,6 +303,15 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         var pick = BedChooser.chooseByRoundTrip(known.get(), trip, atRisk);
         tryingCarried = pick.placeCarriedInstead();
         return pick;
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        rest.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     @Override protected boolean canPlaceCarried() { return placementFailed == null; }

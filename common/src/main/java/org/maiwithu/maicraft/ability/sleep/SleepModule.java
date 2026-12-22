@@ -20,6 +20,7 @@ import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.ClientBedPlacer;
 import org.maiwithu.maicraft.behavior.survival.beds.LiveBedFinder;
@@ -111,6 +112,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     private final NightRestReports nightRestReports;
     /** 真实重生点的读数接口：选床比较、估算的 how 与夜休收场都按它说，读不到就说读不到。 */
     private final Supplier<RespawnPoint.Reading> respawnReadings;
+    private final AttemptCollector attempts;
 
     public SleepModule(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
             BackpackView backpack, OffhandContents offhand,
@@ -139,6 +141,19 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             WorldMemory rememberedPlaces, DestinationResolver destinations,
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
             BlockVisibilityTable blockSight, Supplier<RespawnPoint.Reading> respawnReadings, BedTrips trips) {
+        this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
+                destinations, obtain, actionBar, autoSleep, blockSight, respawnReadings, trips,
+                AttemptCollector.disabled());
+    }
+
+    /** 生产路径另接夜休尝试收集入口；默认构造保留给只测原行为的离线替身。 */
+    public SleepModule(Supplier<PlayerContext> context, BlockScanService scans, Protection protection,
+            BackpackView backpack, OffhandContents offhand,
+            Interactions interactions, BringsPlayerClose approaches, CollectsBlocks collects,
+            WorldMemory rememberedPlaces, DestinationResolver destinations,
+            ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
+            BlockVisibilityTable blockSight, Supplier<RespawnPoint.Reading> respawnReadings, BedTrips trips,
+            AttemptCollector attempts) {
         // 夜休走完的路要能在下次进世界时继续给选床和估算共用。
         this.trips = Objects.requireNonNull(trips);
         this.autoSleep = Objects.requireNonNull(autoSleep, "autoSleep");
@@ -160,6 +175,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         this.destinations = Objects.requireNonNull(destinations, "destinations");
         this.actionBar = Objects.requireNonNull(actionBar, "actionBar");
         this.respawnReadings = Objects.requireNonNull(respawnReadings, "respawnReadings");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
     }
 
     @Override
@@ -396,7 +412,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 interactions::useBlock, actionBar, beds::carriedBed, collects, rememberedPlaces,
                 moment -> moment.player() != null && moment.player().player() != null
                         && moment.player().player().isSleeping(),
-                sleepWindow, nightTriedBeds, nightRestReports, respawnReadings, interactions::getOutOfBed, trips);
+                sleepWindow, nightTriedBeds, nightRestReports, respawnReadings, interactions::getOutOfBed, trips,
+                attempts);
     }
 
     /** 夜晚这项生存需求读的"今晚有没有床"：附近有能用的床或身上带着床。 */

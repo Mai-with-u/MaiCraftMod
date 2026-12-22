@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
@@ -53,9 +54,24 @@ public final class BedChooser {
     /** 同上，再只留离角色不超过 {@code maxDistance} 格的床：夜里自己去睡只走近处的床。 */
     public static Optional<BedCandidate> choose(List<BedCandidate> candidates, Set<BlockPos> excluded,
             WorldPosition bedArea, double maxDistance) {
+        return choose(candidates, excluded, bedArea, maxDistance, null);
+    }
+
+    /** 同核对状态内可按领域历史评分重排；评分未知的床保持档内距离顺序，不跨过没核对过的整批。 */
+    public static Optional<BedCandidate> choose(List<BedCandidate> candidates, Set<BlockPos> excluded,
+            WorldPosition bedArea, double maxDistance, ToDoubleFunction<BedCandidate> preference) {
         List<BedCandidate> usable = usable(candidates, excluded, bedArea).stream()
                 .filter(bed -> bed.distance() <= maxDistance)
                 .toList();
+        if (preference != null && usable.size() > 1) {
+            usable = new ArrayList<>(usable);
+            usable.sort(Comparator.comparingInt((BedCandidate bed) -> bed.unverified() ? 1 : 0)
+                    .thenComparingDouble(bed -> {
+                        double score = preference.applyAsDouble(bed);
+                        return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
+                    })
+                    .thenComparingDouble(BedCandidate::distance));
+        }
         return usable.isEmpty() ? Optional.empty() : Optional.of(usable.getFirst());
     }
 

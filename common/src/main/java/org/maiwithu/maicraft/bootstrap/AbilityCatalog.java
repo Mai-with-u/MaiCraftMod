@@ -489,12 +489,12 @@ public final class AbilityCatalog {
     private static void registerSleep(AbilityRegistry registry, Deps deps, Shared shared) {
         SleepModule sleepModule = new SleepModule(deps.character().context(), deps.world().blockScans(),
                 deps.guards().protection(), deps.character().backpack(), deps.character().offhand(),
-                deps.hands().interactions(), shared.bringClose(), shared.collects(),
-                deps.world().memory(),
+                deps.hands().interactions(), shared.bringClose(), shared.collects(), deps.world().memory(),
                 new DestinationResolver(deps.travel().travelWorld(), deps.world().memory(),
                         new SceneSeenTargets(deps.world()::scene)),
                 shared.innerNeeds(), shared.refusals()::shownMessage, deps.survivalWiring().autoSleep(),
-                deps.world().blockSight(), deps.world().respawnPoint()::read, deps.stores().experience().trips());
+                deps.world().blockSight(), deps.world().respawnPoint()::read, deps.stores().experience().trips(),
+                deps.stores().experience().collector());
         registry.register(sleepModule);
         deps.survivalWiring().attach(sleepModule.bedAvailability(), sleepModule, sleepModule, sleepModule::tonightsBed);
     }
