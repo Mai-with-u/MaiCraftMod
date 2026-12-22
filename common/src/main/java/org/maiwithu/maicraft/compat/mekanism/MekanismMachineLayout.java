@@ -29,6 +29,7 @@ final class MekanismMachineLayout implements MenuLayoutProof {
             "mekanism:enrichment_chamber", "mekanism:crusher", "mekanism:osmium_compressor",
             "mekanism:metallurgic_infuser", "mekanism:energized_smelter", "mekanism:purification_chamber",
             "mekanism:combiner", "mekanism:precision_sawmill", "mekanism:chemical_injection_chamber",
+            "mekanism:electrolytic_separator",
             "mekanism:energy_cube", "mekanism:factory", SORTER_MENU,
             "mekanismgenerators:heat_generator", "mekanismgenerators:bio_generator",
             "mekanismgenerators:gas_burning_generator", "mekanismgenerators:solar_generator",

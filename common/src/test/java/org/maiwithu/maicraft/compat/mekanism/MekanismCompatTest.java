@@ -228,6 +228,26 @@ class MekanismCompatTest {
     }
 
     @Test
+    void 电解分离器界面按同一套证明_进料出气与电池格是真机器格() {
+        // 电解分离器的界面菜单类型必须进机器界面名单：缺了它联动层认不出布局，自动弹出开关（eject.chemical）就开不成。
+        StubReads reads = new StubReads();
+        MekanismMachineLayout layout = new MekanismMachineLayout(new MekanismCompat(reads));
+        assertTrue(MekanismMachineLayout.MACHINE_MENUS.contains("mekanism:electrolytic_separator"),
+                "电解分离器的界面在认得的菜单类型里");
+        MenuSlots slots = new MenuSlots() {
+            @Override public String menuTypeId() { return "mekanism:electrolytic_separator"; }
+            @Override public int slotCount() { return 41; }
+            @Override public boolean playerBacked(int slot) { return slot >= 4; }
+            @Override public int playerInventoryIndex(int slot) { return slot - 4; }
+        };
+        // 分离器的界面：0 进料格、1 与 2 两个出气格、3 电池格（TileEntityElectrolyticSeparator 的四格），后面是角色背包。
+        reads.machineSlots = Set.of(0, 1, 2, 3);
+        MenuLayout.Layout supported = layout.classify(slots, IntStream.range(4, 41).boxed().toList(),
+                List.of(0, 1, 2, 3));
+        assertEquals(List.of(0, 1, 2, 3), ((MenuLayout.Supported) supported).containerSlots());
+    }
+
+    @Test
     void 发电机界面按同一套证明_燃料格与电池格是真机器格() {
         StubReads reads = new StubReads();
         MekanismMachineLayout layout = new MekanismMachineLayout(new MekanismCompat(reads));
