@@ -19,6 +19,8 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
+import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
+import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.ClientBedPlacer;
 import org.maiwithu.maicraft.behavior.survival.beds.LiveBedFinder;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
@@ -83,6 +85,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         NightfallNeed.PreparesNightBed {
 
     private final Supplier<PlayerContext> context;
+    private final BedTrips trips = new BedTrips();
     private final LiveBedFinder beds;
     private final PlacesBed placer;
     private final ItemNeeds obtain;
@@ -391,7 +394,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 interactions::useBlock, actionBar, beds::carriedBed, collects, rememberedPlaces,
                 moment -> moment.player() != null && moment.player().player() != null
                         && moment.player().player().isSleeping(),
-                sleepWindow, nightTriedBeds, nightRestReports, respawnReadings, interactions::getOutOfBed);
+                sleepWindow, nightTriedBeds, nightRestReports, respawnReadings, interactions::getOutOfBed, trips);
     }
 
     /** 夜晚这项生存需求读的"今晚有没有床"：附近有能用的床或身上带着床。 */
@@ -423,15 +426,17 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return GoalEstimate.unknown(what, "睡觉的地方说不清，无法估计要走多远");
         }
         WorldPosition here = current == null || current.player() == null ? null
-                : WorldPosition.here(current.player().blockPosition().getX(),
-                        current.player().blockPosition().getY(), current.player().blockPosition().getZ());
+                : new WorldPosition(current.player().blockPosition().getX(),
+                        current.player().blockPosition().getY(), current.player().blockPosition().getZ(),
+                        current.gameLevel() == null ? null : current.gameLevel().dimension().location().toString());
         // 只能重算当前已经知道的床与预计落脚点的距离，不从未来的位置扫描未见过的方块。
         BedScanner.BedScan scan = fromPreviousStep(beds.preview(goal.permissions().protectedLandmarks()), before);
         // 前面步骤估算会拿到床时，按推演里已经带着床来估，不把同一张床再估一遍要现做。
         WorldPosition home = rememberedPlaces.place("家").orElse(null);
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
                 () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions(), before),
-                before.position().orElse(here), home, before.positionSpreadBlocks(), respawnReadings.get());
+                before.position().orElse(here), home, before.positionSpreadBlocks(), respawnReadings.get(),
+                trips, tick.gameTick() + before.elapsedTicks());
     }
 
     // 保留已知的占用、保护和威胁。只从新的起点重算远近，再交给实际选床规则。
@@ -468,17 +473,31 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
             WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
             double spread, RespawnPoint.Reading respawn) {
+        return estimateSleep(goal, scan, carried, bedArea, missingBed, here, home, spread, respawn, new BedTrips(), 0);
+    }
+
+    static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
+            WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
+            double spread, RespawnPoint.Reading respawn, BedTrips trips, long tick) {
         String what = goal.ability();
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
             double distance = bed.get().distance();
             // 身上带着床时算一算另一条已有合法路径的代价，只在 how 里说，不改走过去的结论。
             // 就地放床的格是此刻站位；放床处在家附近时这张床醒后留着不收，重生点绑定不丢，不算冲突。
+            RestCosts trip = spread > 0 ? RestCosts.direct(bed.get()) : trips.estimate(here, bed.get(), tick);
             Optional<String> alternative = Optional.empty();
             if (carried.isPresent()) {
                 boolean atRisk = BedChooser.respawnAtRisk(respawn, here, home);
-                BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), true, atRisk);
+                BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), trip, atRisk);
                 alternative = Optional.of(carriedAlternative(pick, carried.get(), respawn));
+            } else if (bedArea == null && scan.complete() && trip.carriedFaster() && !BedChooser.atHome(here, home)) {
+                // 每晚放收已比往返慢时再便宜的材料也追不上。能省时才沿同一份许可与推演账问备床的价。
+                String note = trip.preparation(missingBed.get(), here, spread);
+                if (BedChooser.respawnAtRisk(respawn, here, home)) {
+                    note += "；" + RESPAWN_WARNING + "，需要明确意图";
+                }
+                alternative = Optional.of(note + "；这次仍走过去睡");
             }
             // 走过去睡完还在这张床边，位置是确切的；睡到天亮多久由世界定，不按粗估秒数往后面的钟上加。
             BlockPos cell = bed.get().cell();
@@ -490,7 +509,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             return new GoalEstimate(GoalEstimate.byDistance(distance), what,
                     withHome("附近有能用的床（" + Math.round(distance) + " 格外），走过去躺下，"
                             + "睡前后走过去再走回来约 "
-                            + Math.round(distance * 2 / GoalEstimate.BLOCKS_PER_SECOND) + " 秒"
+                            + Math.round(trip.roundTripTicks() / 20) + " 秒"
+                            + (trip.observed() ? "（含过去实际往返的经验）" : "")
                             + alternative.orElse("") + fallback, home),
                     distance,
                     GoalEstimate.roughSeconds(distance / GoalEstimate.BLOCKS_PER_SECOND + 3), List.of(), false,

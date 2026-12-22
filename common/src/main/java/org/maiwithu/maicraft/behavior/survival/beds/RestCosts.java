@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.survival.beds;
+
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+
+/** 以回到同一工地接着干为终点。两边相同的躺下和等天亮抵消，备料与带回来的路只付一次。 */
+public record RestCosts(double roundTripTicks, boolean observed) {
+    // 就地放床按失手重放一次，加醒后收回，床能带走才可以摊到下一晚。
+    public static final int CARRIED_TICKS = 3 * GoalEstimate.SECONDS_STEP * 20;
+
+    public static RestCosts direct(BedCandidate bed) {
+        return new RestCosts(2 * bed.distance() / GoalEstimate.BLOCKS_PER_SECOND * 20, false);
+    }
+
+    public boolean carriedFaster() {
+        return CARRIED_TICKS < roundTripTicks;
+    }
+
+    /** 节省恰好抵消准备耗时的那晚仍然打平，多一晚才值得换。 */
+    long firstSavingNight(double setupTicks) {
+        if (!carriedFaster()) throw new IllegalStateException("每晚放收床都不省时");
+        return (long) (Math.floor(setupTicks / (roundTripTicks - CARRIED_TICKS)) + 1);
+    }
+
+    /** 备床的终点可能在原料点，走回来这段按预计范围的远端估。 */
+    public String preparation(GoalEstimate made, WorldPosition site, double spread) {
+        if (!made.effort().timed() || made.stillLooking() || made.uncertainQuantity()) {
+            return "；备床还说不准是否划算（" + made.how() + "）";
+        }
+        var end = made.ending();
+        if (site == null || end.at() == null || (site.dimension() != null && end.at().dimension() != null
+                && !site.dimension().equals(end.at().dimension()))) {
+            return "；取床后怎么回到这里还说不准，不能估要几晚才省时";
+        }
+        double prepare = end.ticks();
+        if (prepare == 0 && made.roughSeconds() != null) prepare = made.roughSeconds() * 20.0;
+        if (prepare <= 0) return "；还不知道备床要多久";
+        double back = (end.distanceTo(site) + spread) / GoalEstimate.BLOCKS_PER_SECOND * 20;
+        double setup = prepare + back;
+        long nights = firstSavingNight(setup);
+        return "；备床约 " + Math.round(prepare / 20) + " 秒，带回工地约 " + Math.round(back / 20)
+                + " 秒，每晚放收约 " + CARRIED_TICKS / 20 + " 秒，首晚共约 "
+                + Math.round((setup + CARRIED_TICKS) / 20) + " 秒。若都能收回且仍在此干活，"
+                + (nights == 1 ? "一晚就省时" : "至少 " + nights + " 晚才省时");
+    }
+}

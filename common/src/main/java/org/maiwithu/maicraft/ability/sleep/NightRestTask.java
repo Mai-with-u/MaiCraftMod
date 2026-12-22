@@ -15,6 +15,8 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
+import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
+import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
@@ -56,8 +58,6 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
      * 时间包每秒一个，两秒够对齐两次；原先等十秒，人醒了在床边干站，而且正好撞上 200 刻的卡住判断。
      */
     private static final int WAKE_SYNC_TICKS = 40;
-    /** "家"区域的范围：床离记住的家这么近就当是家里的床，不收；与就地放床的重生点冲突判断同用一个常量。 */
-    private static final double HOME_RADIUS_BLOCKS = BedChooser.HOME_RADIUS_BLOCKS;
     /**
      * 回站位的路连续这么多刻没有位移就算走不动，当场收场：走路每刻有位移就报进展，
      * 五秒一步都挪不动是原地沉浮、卡在够不着的岸边这类真走不动的现场，不必等全任务的
@@ -72,6 +72,11 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         Action rise();
     }
 
+    private final BedTrips trips;
+    private int walkingTicks;
+    private boolean interruptedTrip;
+    private boolean tryingCarried;
+    private Problem placementFailed;
     private final CollectsBlocks collects;
     private final ReadsRememberedPlaces rememberedPlaces;
     private final ReadsSleepState sleepState;
@@ -123,8 +128,20 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
             CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
             SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
             Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp) {
+        this(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed, collects,
+                rememberedPlaces, sleepState, sleepWindow, sharedExclusions, reports, respawnReadings, getsUp,
+                new BedTrips());
+    }
+
+    NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
+            ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
+            Supplier<OverlayMessages.Shown> actionBar, Supplier<Optional<String>> carriedBed,
+            CollectsBlocks collects, ReadsRememberedPlaces rememberedPlaces, ReadsSleepState sleepState,
+            SleepTask.ReadsSleepWindow sleepWindow, Set<BlockPos> sharedExclusions, NightRestReports reports,
+            Supplier<RespawnPoint.Reading> respawnReadings, GetsUp getsUp, BedTrips trips) {
         super(input, scanner, placer, obtain, approaches, usesBeds, actionBar, carriedBed,
                 sleepWindow, sharedExclusions);
+        this.trips = Objects.requireNonNull(trips, "trips");
         this.collects = Objects.requireNonNull(collects, "collects");
         this.rememberedPlaces = Objects.requireNonNull(rememberedPlaces, "rememberedPlaces");
         this.sleepState = Objects.requireNonNull(sleepState, "sleepState");
@@ -169,13 +186,39 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         // 飘在上面、正往下掉）不记——实机记成半空一格，睡醒回不去，附近一千多个候选全是"脚下悬空"，人留在了床边。
         // 在水里也不记：水里的格不是能站的位，记成站位睡醒就得往水里走（载具的湿位是上船用的，
         // 回站位没有这个用途）；等角色站上干地再记，整夜没落地就当没处可回。
-        if (homeSpot == null && context.player() != null && context.player().player() != null
-                && spotWorthMemorizing(context.player().player().onGround(),
-                        context.player().player().isInWater())) {
-            var at = context.player().player().blockPosition();
-            homeSpot = WorldPosition.here(at.getX(), at.getY(), at.getZ());
+        if (homeSpot == null) {
+            homeSpot = drySpot(context);
+            if (phase == Phase.APPROACH) interruptedTrip = true;
         }
-        return super.tick(phase, context);
+        // 只数动作真正推进的刻，睡眠、暂停和等时间包不算走路。中途换床不把几趟路记在最后一张床上。
+        if (phase == Phase.APPROACH || phase == Phase.WALK_BACK) walkingTicks++;
+        if (phase == Phase.CHOOSE_BED && walkingTicks > 0) interruptedTrip = true;
+        Next<Phase> next = super.tick(phase, context);
+        if (phase == Phase.PLACE_BED && tryingCarried && next instanceof Next.Fail<Phase> failed
+                && action() instanceof PlacesBed.BedPlacement placement && placement.beforeClick()
+                && (failed.problem().kind() == Problem.Kind.UNREACHABLE
+                    || failed.problem().kind() == Problem.Kind.NEED_ITEM)) {
+            // 没有可放的地方或床已经不在身上，重看已知床。点过但没确认的结果仍然交回。
+            placementFailed = failed.problem();
+            interruptedTrip = true;
+            recordAttempt("就地放床", failed.problem().message());
+            return Next.go(Phase.CHOOSE_BED, "就地放不了，重新找能走过去的床");
+        }
+        return next;
+    }
+
+    /** 只在脚下能站稳时记下要回去的地方，维度不同的同坐标不能共用走路经验。 */
+    protected WorldPosition drySpot(TickContext context) {
+        if (context.player() == null || context.player().player() == null
+                || !spotWorthMemorizing(context.player().player().onGround(),
+                        context.player().player().isInWater())) return null;
+        var at = context.player().player().blockPosition();
+        return new WorldPosition(at.getX(), at.getY(), at.getZ(), dimension(context));
+    }
+
+    private static String dimension(TickContext context) {
+        return context.player() == null || context.player().gameLevel() == null ? null
+                : context.player().gameLevel().dimension().location().toString();
     }
 
     /**
@@ -222,21 +265,28 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     @Override
     protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {
         Optional<BedCandidate> known = BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit());
-        if (known.isEmpty() || carriedBedNow().isEmpty()) {
+        tryingCarried = false;
+        if (known.isEmpty() || carriedBedNow().isEmpty() || placementFailed != null || !scan.complete()) {
             return BedChooser.RoundTripChoice.forKnownBed(known.orElse(null));
         }
         // 就地放床的格就是此刻的站位；放床处在家附近时这张床醒后不收、留在原地，绑定不丢，不算冲突。
         BlockPos feet = currentFeet(context);
-        WorldPosition placedAt = feet == null ? null : WorldPosition.here(feet.getX(), feet.getY(), feet.getZ());
+        WorldPosition placedAt = feet == null ? null : new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), dimension(context));
         boolean atRisk = BedChooser.respawnAtRisk(respawnReadings.get(), placedAt,
                 rememberedPlaces.place("家").orElse(null));
-        return BedChooser.chooseByRoundTrip(known.get(), true, atRisk);
+        RestCosts trip = trips.estimate(homeSpot, known.get(), context.gameTick());
+        var pick = BedChooser.chooseByRoundTrip(known.get(), trip, atRisk);
+        tryingCarried = pick.placeCarriedInstead();
+        return pick;
     }
+
+    @Override protected boolean canPlaceCarried() { return placementFailed == null; }
 
     // 近处没床、身上也没带：夜休任务不摸黑走远路去睡，如实结束；夜晚这项需求随后按"今晚没床"去备一张床来睡。
     // 筛选说明带上：是"没扫到床"还是"有床都开不出去、开不在哪"，两种情况下游要的区别对待（实机 10-16 有床被怪筛掉，被当成没床）。
     @Override
     protected Next<Phase> noBedNearby(String screening) {
+        if (placementFailed != null) return onFail(placementFailed);
         return onFail(Problem.of(Problem.Kind.NOT_FOUND, (int) BedChooser.NIGHT_WALK_LIMIT_BLOCKS
                 + " 格内没有能睡的床，身上也没带床（" + screening + "）：夜里不走远路去睡，也不摸黑去弄床", null));
     }
@@ -303,6 +353,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
             // 醒了还是夜里（被挨打、着火叫醒，处理完回来）：不收床、不回站位，回床上接着睡。
             // 等对齐之后再看时间：醒来那一刻时间包可能还没到，早上自然醒也会被误当成还在夜里。
             if (!nightSkippedBySleep() && sleepWindowOpen(context)) {
+                interruptedTrip = true;
                 wakeCountdown = -1;
                 recordProgress("夜里被叫醒");
                 return Next.go(Phase.APPROACH, "夜里被叫醒，还没天亮，回床上接着睡");
@@ -417,6 +468,12 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
             }
             return deferredFailure != null ? Next.fail(deferredFailure) : Next.fail(failed.problem());
         }
+        // 睡成并且走回出发处才给下一晚留样本。回程卡住、被叫醒或换过床时保留原估算。
+        if (homeSpot != null && enteredSleep() && deferredFailure == null && !interruptedTrip
+                && bedSource() == SleepDetails.BedSource.WORLD && backAtHomeSpot()
+                && Objects.equals(homeSpot.dimension(), dimension(context))) {
+            trips.completed(homeSpot, chosenBed, context.gameTick(), walkingTicks);
+        }
         return deferredFailure != null ? Next.fail(deferredFailure)
                 : Next.done(TaskResult.done(sleptTillMorning ? "睡了一夜，醒来到回了原来的位置"
                         : "睡醒了，回到原来的位置"));
@@ -455,14 +512,8 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
 
     // 床是不是在记住的"家"区域里：家记过且床离它很近就算。
     private boolean insideHome(BlockPos bed) {
-        Optional<WorldPosition> home = rememberedPlaces.place("家");
-        if (home.isEmpty()) {
-            return false;
-        }
-        double dx = home.get().x() - bed.getX();
-        double dy = home.get().y() - bed.getY();
-        double dz = home.get().z() - bed.getZ();
-        return Math.sqrt(dx * dx + dy * dy + dz * dz) <= HOME_RADIUS_BLOCKS;
+        var at = new WorldPosition(bed.getX(), bed.getY(), bed.getZ(), now == null ? null : dimension(now));
+        return BedChooser.atHome(at, rememberedPlaces.place("家").orElse(null));
     }
 
     // 角色此刻脚底在哪一格；读不到角色时为 null。

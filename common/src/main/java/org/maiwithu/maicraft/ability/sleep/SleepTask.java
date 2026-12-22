@@ -103,6 +103,7 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     private String refusalAfterClick;
     /** 要放下的那张床是什么床：放之前从身上读，放下后身上可能就没有了。 */
     private String bedToPlace;
+    private PlacesBed.BedPlacement selectedPlacement;
     /** 自己放下的床（床头那一格）与它是什么床；没放过为 null。夜休据此交代床留在哪、收回了没有。 */
     private BlockPos placedBed;
     private String placedBedId;
@@ -149,9 +150,10 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             // 身上放好床了再放：放床动作自己挑格、换手、点支撑面。先记下放的是什么床，放下后身上就没有了。
             case PLACE_BED -> {
                 bedToPlace = carriedBed.get().orElse(null);
-                yield placer.placeCarriedBed(permissions.protectedLandmarks())
-                        .map(placement -> (Action) placement)
-                        .orElse(null);
+                // 选床时接得上的放床动作直接用；刚备到床则到此刻才生成动作。
+                var selected = selectedPlacement;
+                selectedPlacement = null;
+                yield selected != null ? selected : placer.placeCarriedBed(permissions.protectedLandmarks()).orElse(null);
             }
             default -> null;
         };
@@ -193,6 +195,9 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
     }
 
     // 选床：会爆炸的维度不试；扫描没扫完不能当成"没有"；选中的床排除试过的，按近到远拿第一张。
+    /** 夜休已在这里试过放不下时，只重看已知床。 */
+    protected boolean canPlaceCarried() { return true; }
+
     private Next<Phase> chooseBed(TickContext context) {
         if (context.player() != null && SleepRules.bedsExplodeHere(context.player().gameLevel())) {
             // 下界、末地的床一点就炸，无法事后补救：直接结束并说明，不提问。
@@ -201,6 +206,11 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         BedScanner.BedScan scan = scanner.scan(context, excluded, permissions.protectedLandmarks());
         BedChooser.RoundTripChoice pick = pickBed(scan, excluded, context);
         // placeCarriedInstead 时 knownBed 带着的是输给随身床的那条备选：不去走，转放床的分流。
+        // 有已知床可走时，就地放床的动作没接上也有退路。
+        if (pick.placeCarriedInstead()) {
+            selectedPlacement = placer.placeCarriedBed(permissions.protectedLandmarks()).orElse(null);
+            if (selectedPlacement == null) pick = BedChooser.RoundTripChoice.forKnownBed(pick.knownBed());
+        }
         if (pick.knownBed() != null && !pick.placeCarriedInstead()) {
             chosenBed = pick.knownBed().cell();
             bedTries++;
@@ -231,7 +241,10 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
         String screening = BedChooser.screen(scan.candidates(), excluded, refusedWhy,
                 input.bedArea(), bedWalkLimit()).describe();
         // 身上有就放自带的，没有就先去弄一张；弄不到时拿床那条路自己给原因。
-        if (carriedBed.get().isPresent() && placer.placeCarriedBed(permissions.protectedLandmarks()).isPresent()) {
+        if (selectedPlacement == null && canPlaceCarried() && carriedBed.get().isPresent()) {
+            selectedPlacement = placer.placeCarriedBed(permissions.protectedLandmarks()).orElse(null);
+        }
+        if (selectedPlacement != null) {
             return Next.go(Phase.PLACE_BED, pick.placeCarriedInstead() && pick.note() != null
                     ? pick.note() : "附近没有能用的床，放自带的");
         }

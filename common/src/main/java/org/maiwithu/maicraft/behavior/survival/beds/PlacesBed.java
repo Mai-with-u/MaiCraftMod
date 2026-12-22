@@ -23,5 +23,8 @@ public interface PlacesBed {
 
         /** 放下的床的床头位置；动作没做完时内容无意义。 */
         BlockPos placedHead();
+
+        /** 确认尚未点过支撑面，才能在放不下时直接改走已知床。 */
+        default boolean beforeClick() { return false; }
     }
 }

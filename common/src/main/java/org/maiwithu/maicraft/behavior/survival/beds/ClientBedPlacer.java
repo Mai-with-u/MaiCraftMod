@@ -214,6 +214,11 @@ public final class ClientBedPlacer implements PlacesBed {
         }
 
         @Override
+        public boolean beforeClick() {
+            return placing == null;
+        }
+
+        @Override
         public BlockPos placedHead() {
             return placedHead;
         }
