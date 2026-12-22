@@ -1,0 +1,16 @@
+# id,start,completed,dimension,task,method,equipment,area,raw,ticks,hp,hunger,wear,items,end
+a1,10,110,surface,place,side,hand,plain,60,100,0,0,0,1,DONE
+a2,120,250,surface,place,side,hand,plain,60,130,0,0,0,0,BLOCKED
+a3,260,380,surface,place,side,hand,plain,60,120,0,0,0,1,DONE
+b1,400,1000,surface,process,press,iron,base,400,600,0,0,0,1,DONE
+a4,1010,1125,surface,place,side,hand,plain,60,115,0,0,0,1,DONE
+a5,1130,1250,surface,place,side,hand,plain,60,120,0,0,0,0,BLOCKED
+a6,1260,1305,surface,place,side,hand,plain,60,45,0,0,0,0,CANCELLED
+a7,1310,1400,surface,place,side,hand,plain,60,90,0,0,0,1,DONE
+a7,1310,1400,surface,place,side,hand,plain,60,90,0,0,0,1,DONE
+b2,1410,1600,surface,process,press,iron,base,400,190,0,0,0,1,UNKNOWN
+b3,1610,2110,surface,process,press,iron,base,400,500,0,0,0,1,DONE
+b4,2120,2480,surface,process,press,iron,base,400,360,0,0,0,1,DONE
+a8,2490,2590,nether,place,side,hand,plain,60,100,0,0,0,1,DONE
+c1,2600,2810,surface,battle,melee,iron,forest,180,210,6,1,8,0,DONE
+c2,2820,3000,surface,battle,melee,iron,forest,180,180,16,1,5,0,DIED

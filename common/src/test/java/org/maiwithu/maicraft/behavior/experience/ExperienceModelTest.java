@@ -99,12 +99,16 @@ class ExperienceModelTest {
         assertEquals(100, model.predict(KEY, 24_100, 100, prior,
                 List.of(attempt("3", 24_100, KEY, 100, 400, AttemptEnd.BLOCKED))).meanTicks(), 1e-12);
         var unattributed = new ActionAttempt("4", "", "", KEY, 100, 0, 90, 100, 1, 1, 10, 0,
-                CostAmount.time(400), AttemptEnd.DONE, "", true, 100, Map.of(), null, "", -1, "",
-                Set.of(CostPart.ITEMS));
-        var unrecorded = new ActionAttempt("5", "", "", KEY, 100, 0, 90, 100, 1, 1, 10, 0,
                 CostAmount.time(400), AttemptEnd.DONE, "", false, 100, Map.of(), null, "", -1, "",
                 Set.of(CostPart.ITEMS));
-        assertEquals(0, model.predict(KEY, 200, 100, prior, List.of(unattributed, unrecorded)).weight(), 1e-12);
+        var unrecorded = new ActionAttempt("5", "", "", KEY, 100, 0, 90, 100, 1, 1, 10, 0,
+                CostAmount.time(400), AttemptEnd.DONE, "", true, 100, Map.of(), null, "", -1, "",
+                Set.of(CostPart.ITEMS));
+        var mixed = model.predict(KEY, 200, 100, prior, List.of(unattributed, unrecorded));
+        double fresh = Math.pow(.5, 100.0 / 24_000);
+        assertEquals(fresh, mixed.weight(), 1e-12);
+        assertEquals(fresh, mixed.excludedWeight(), 1e-12);
+        assertEquals(1, mixed.matched());
     }
 
     @Test
