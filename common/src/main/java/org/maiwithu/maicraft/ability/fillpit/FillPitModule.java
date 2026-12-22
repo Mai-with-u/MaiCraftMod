@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
@@ -34,6 +35,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
 public final class FillPitModule implements AbilityModule {
 
     private final FillPitApi.Site site;
+    private final AttemptCollector attempts;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":fill_pit",
             "用身上现成多余的泥土、圆石把营地或指定位置的地面坑填平",
@@ -48,15 +50,28 @@ public final class FillPitModule implements AbilityModule {
             Listing.LISTED);
 
     FillPitModule(FillPitApi.Site site) {
+        this(site, AttemptCollector.disabled());
+    }
+
+    FillPitModule(FillPitApi.Site site, AttemptCollector attempts) {
         this.site = Objects.requireNonNull(site, "site");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
     }
 
     /** 生产入口：复用场景的营地地面坑扫描读取接口与玩家行为层的垫块放置积木。 */
     public static FillPitModule live(Supplier<Scene> scene, WorldMemory memory, Protection protection,
                                      ClientCampPitSight campPits, WalkTo walks, Interactions interactions,
                                      ClientMovesToMainhand toMainhand, ItemsToKeep kept) {
+        return live(scene, memory, protection, campPits, walks, interactions, toMainhand, kept,
+                AttemptCollector.disabled());
+    }
+
+    /** 生产路径注入角色尝试收集入口；离线构造保持旧行为。 */
+    public static FillPitModule live(Supplier<Scene> scene, WorldMemory memory, Protection protection,
+                                     ClientCampPitSight campPits, WalkTo walks, Interactions interactions,
+                                     ClientMovesToMainhand toMainhand, ItemsToKeep kept, AttemptCollector attempts) {
         return new FillPitModule(new LiveFillPitSite(scene, memory, protection, campPits,
-                walks, interactions, toMainhand, kept));
+                walks, interactions, toMainhand, kept), attempts);
     }
 
     @Override
@@ -73,6 +88,6 @@ public final class FillPitModule implements AbilityModule {
 
     @Override
     public void registerTasks(TaskFactories factories) {
-        factories.register(FillPitInput.class, input -> new FillPitTask(input, site));
+        factories.register(FillPitInput.class, input -> new FillPitTask(input, site, attempts));
     }
 }

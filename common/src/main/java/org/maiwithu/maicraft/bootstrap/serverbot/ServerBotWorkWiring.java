@@ -365,7 +365,7 @@ final class ServerBotWorkWiring {
                 deps.rareLootNotice(), deps.blockSight(), deps.attempts()));
         // 填坑的目的就是消耗废料，"上一个目标刚拿到的"保护不该把它挡成身上没料：只过主人写下的预留。
         registry.register(FillPitModule.live(deps::scene, deps.memory(), deps.protection(), deps.campPitSight(),
-                deps.walks(), deps.interactions(), deps.toMainhand(), deps.reserved()));
+                deps.walks(), deps.interactions(), deps.toMainhand(), deps.reserved(), deps.attempts()));
 
         registry.register(new EnchantModule(deps.now(), containerOnlyAcquisition, deps.space(),
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),

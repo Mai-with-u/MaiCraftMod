@@ -24,9 +24,12 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 
 /**
  * 填坑任务：找地面坑 → 视距离走近目标点 → 逐坑挑坑沿平地站好 → 用身上现成多余的泥土、圆石从下往上或从外往里填平。
@@ -55,11 +58,17 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
     private BlockPos currentCell;
     private boolean fillerExhausted;
     private Action prepared;
+    private final FillPitExperience experience;
 
     FillPitTask(FillPitInput input, FillPitApi.Site site) {
+        this(input, site, AttemptCollector.disabled());
+    }
+
+    FillPitTask(FillPitInput input, FillPitApi.Site site, AttemptCollector attempts) {
         super("填平地面坑", Phase.LOCATE, new ProgressTracker(200, 20L * 180));
         this.input = Objects.requireNonNull(input, "input");
         this.site = Objects.requireNonNull(site, "site");
+        this.experience = new FillPitExperience(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override
@@ -145,12 +154,14 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
 
     private Next<Phase> enqueueAreaPits(TickContext context, BlockPos origin, int radius, boolean requireCamp) {
         String dim = site.dimension(context);
+        List<CampPits.Pit> scanned = new ArrayList<>();
         for (CampPits.Pit pit : site.scanPits(context, origin, radius, requireCamp)) {
             WorldPosition at = new WorldPosition(pit.center().getX(), pit.center().getY(), pit.center().getZ(), dim);
             if (!site.cellProtected(at, input.permissions().protectedLandmarks())) {
-                pitQueue.add(pit);
+                scanned.add(pit);
             }
         }
+        pitQueue.addAll(experience.order(scanned, dim, experience.now()));
         if (pitQueue.isEmpty()) {
             return Next.done(TaskResult.done("附近营地没有需要回填的地面坑"));
         }
@@ -159,13 +170,15 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
 
     private Next<Phase> enqueueTargetedPit(TickContext context, BlockPos anchor) {
         String dim = site.dimension(context);
+        List<CampPits.Pit> scanned = new ArrayList<>();
         for (CampPits.Pit pit : site.scanPits(context, anchor, TARGET_SCAN_RADIUS, false)) {
             WorldPosition at = new WorldPosition(pit.center().getX(), pit.center().getY(), pit.center().getZ(), dim);
             if (!site.cellProtected(at, input.permissions().protectedLandmarks())) {
-                pitQueue.add(pit);
+                scanned.add(pit);
                 break;
             }
         }
+        pitQueue.addAll(experience.order(scanned, dim, experience.now()));
         if (pitQueue.isEmpty()) {
             return Next.done(TaskResult.done("指定位置地面已经平齐，没有深度不低于 2 格的地面坑"));
         }
@@ -242,6 +255,8 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
     }
 
     private Next<Phase> placeCell(TickContext context) {
+        if (!experience.active()) experience.begin(currentPit, site.dimension(context), context.gameTick());
+        experience.advance(context.gameTick());
         ActionStatus status = runAction(context);
         if (status instanceof ActionStatus.Running) return Next.stay();
         // 放置动作结束且目标格不再是待填干空位才算放成，没放上的格子记一次尝试后换下一格。
@@ -261,12 +276,24 @@ final class FillPitTask extends PhasedTask<FillPitTask.Phase> {
 
     private void settleCurrentPit(TickContext context, boolean allCellsFilled) {
         if (currentPit == null) return;
+        if (experience.active()) {
+            experience.finish(allCellsFilled && placedInCurrentPit > 0 ? AttemptEnd.DONE : AttemptEnd.BLOCKED, "");
+        }
         String dim = site.dimension(context);
         WorldPosition center = new WorldPosition(currentPit.center().getX(), currentPit.center().getY(),
                 currentPit.center().getZ(), dim);
         settledPits.add(new FillPitDetails.FilledPit(center, currentPit.depth(), currentPit.cells(),
                 placedInCurrentPit, allCellsFilled));
         currentPit = null;
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        experience.finish(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     private Next<Phase> finishSummary(TickContext context) {
