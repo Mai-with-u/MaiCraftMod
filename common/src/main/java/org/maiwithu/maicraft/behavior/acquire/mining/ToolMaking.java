@@ -37,8 +37,13 @@ public final class ToolMaking {
         return new Situation(Activity.TOOL, dimension, item, "prepare");
     }
 
+    /** 补做工具的工期只看做成的经历，决定要不要先做时再算上白跑。 */
+    public static ActionCosts.Forecast forecast(ActionCosts costs, String dimension, String item) {
+        return costs.forecast(preparation(dimension, item), MAKE_TICKS);
+    }
+
     public static int ticks(ActionCosts costs, String dimension, String item) {
-        return (int) Math.round(costs.forecast(preparation(dimension, item), MAKE_TICKS).total());
+        return (int) Math.round(forecast(costs, dimension, item).total());
     }
 
     /**

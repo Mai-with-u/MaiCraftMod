@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
+import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -113,6 +114,77 @@ class AcquisitionAttemptTest {
         assertTrue(engine.estimate(ORE, Permissions.DEFAULT).how().contains("container"));
         perform(engine.need(ORE, Permissions.DEFAULT));
         assertEquals(List.of("mine", "container"), visits);
+    }
+
+    @Test
+    void 备工具整趟包含找材料_合成自己的报价只学动手时间() {
+        String pick = "minecraft:stone_pickaxe";
+        var stone = new ItemRequest(WantedItem.ofItem("minecraft:cobblestone"), 3, "做镐头");
+        // 先向同一引擎要原料，再花七刻做一把镐。
+        class CraftsPick implements ItemSource {
+            ItemAcquisition needs;
+            @Override public String describe() { return "做石镐"; }
+            @Override public AcquireVia via() { return AcquireVia.CRAFT; }
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                return pick.equals(request.wanted().specifier())
+                        ? new SourceQuote.Offer(describe(), 1, new AcquisitionCost(0, 1), null)
+                        : new SourceQuote.Unavailable(describe(), "只做石镐");
+            }
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+                return Optional.of(new Action() {
+                    private Action material = needs.actionFor(stone, context.permissions());
+                    private int spent;
+                    @Override public String describe() { return "备料做镐"; }
+                    @Override public ActionStatus tick(TickContext context) {
+                        if (material != null) {
+                            var result = material.tick(context);
+                            if (!(result instanceof ActionStatus.Done)) return result;
+                            material = null;
+                            return ActionStatus.progressed();
+                        }
+                        if (++spent < 7) return ActionStatus.progressed();
+                        bag.add(pick, 1);
+                        return ActionStatus.done();
+                    }
+                });
+            }
+        }
+        var craft = new CraftsPick();
+        craft.needs = engine(craft, source(AcquireVia.MINE, 20, 50, false));
+        perform(craft.needs.actionForTool(new ItemRequest(WantedItem.ofItem(pick), 1, "现做镐子"),
+                Permissions.DEFAULT, null));
+        var samples = costs.snapshot();
+        assertEquals(List.of(50, 50, 50, 7, tick), samples.stream().map(ActionCosts.Sample::actual).toList());
+        assertTrue(tick > 157);
+    }
+
+    @Test
+    void 备镐白跑影响是否现做_不虚增挖矿成功时的工期() {
+        String pick = "minecraft:iron_pickaxe";
+        var engine = engine(new ItemSource() {
+            @Override public String describe() { return "挖铁"; }
+            @Override public AcquireVia via() { return AcquireVia.MINE; }
+            @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
+                return new SourceQuote.Offer(describe(), 1, new AcquisitionCost(0, 1), null)
+                        .digging(new SourceQuote.Digging(1, "minecraft:iron_ore"));
+            }
+            @Override public Optional<ToolWear> estimatedDigging(ItemRequest request, SourceQuote.Offer offer,
+                                                                  SourceContext context) {
+                return Optional.of(new ToolWear(pick, 1, 1, 249));
+            }
+            @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
+                return Optional.empty();
+            }
+        });
+        // 两次显示都约十秒，直接核对推演账上的预计结束刻数。
+        long original = engine.estimate(ORE, Permissions.DEFAULT).ending().ticks();
+        assertEquals(167, original);
+        var preparation = ToolMaking.preparation(DIM, pick);
+        costs.record(preparation, 120, 400, true);
+        assertEquals(220, ToolMaking.ticks(costs, DIM, pick));
+        assertEquals(original, engine.estimate(ORE, Permissions.DEFAULT).ending().ticks());
+        costs.record(preparation, 120, 480, false);
+        assertEquals(216, engine.estimate(ORE, Permissions.DEFAULT).ending().ticks());
     }
 
     @Test

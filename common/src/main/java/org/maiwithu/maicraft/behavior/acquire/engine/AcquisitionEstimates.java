@@ -476,9 +476,9 @@ final class AcquisitionEstimates {
                 if (wear.isPresent()) {
                     ToolWear tool = wear.get();
                     if (tool.toMake() > 0) {
-                        // 工具不足时按真实备工具的经历报价，与动手前比较徒手和做工具用同一把尺。
-                        int making = ToolMaking.ticks(priceAsks.costs, context.characterAt().dimension(), tool.toolSpecifier());
-                        seconds += (double) tool.toMake() * making / 20;
+                        // 补做一把只加成功所需的时间，比较徒手和做工具时才另计失败损失。
+                        var making = ToolMaking.forecast(priceAsks.costs, context.characterAt().dimension(), tool.toolSpecifier());
+                        seconds += tool.toMake() * making.work() / 20;
                         how.append("；").append(tool.toolSpecifier()).append(" 的耐久不够挖这一趟，会再做 ")
                                 .append(tool.toMake()).append(" 把");
                     }
