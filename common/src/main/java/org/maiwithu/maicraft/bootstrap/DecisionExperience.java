@@ -26,6 +26,11 @@ import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Sample;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
+import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.behavior.acquire.sources.OpeningHistory;
 import org.maiwithu.maicraft.behavior.acquire.sources.OpeningHistory.Opening;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
@@ -41,6 +46,7 @@ public final class DecisionExperience implements AutoCloseable {
     static final String SCOPE = "decision-experience";
     private static final int VERSION = 2;
     static final int MAX_BYTES = 2 * 1024 * 1024;
+    static final String MODE_PROPERTY = "maicraft.experience.mode";
 
     /** 后台只碰已经确认且不会再变的读数，估算区间和选床结果每次重算。 */
     record Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs) {
@@ -89,6 +95,8 @@ public final class DecisionExperience implements AutoCloseable {
     private final OpeningHistory openings = new OpeningHistory(this::changed);
     private final BedTrips trips = new BedTrips(this::changed);
     private final ActionCosts costs;
+    private final ActionExperience attempts;
+    private final AttemptCollector collector;
     private long changes;
     private DeferredFlusher<Snapshot> writer;
 
@@ -98,7 +106,15 @@ public final class DecisionExperience implements AutoCloseable {
 
     /** 角色按存档运行时间给实际付出的代价定年，跨端时不借用开服刻号。 */
     public DecisionExperience(DocumentStore store, String world, LongSupplier time) {
+        this(store, world, time, configuredMode(), AttemptLog.NONE);
+    }
+
+    /** 指定扩展经验档位与本地诊断出口的构造入口；关闭档不采集新尝试，预测只返回原基线。 */
+    public DecisionExperience(DocumentStore store, String world, LongSupplier time,
+                              ExperienceMode mode, AttemptLog log) {
         this.costs = new ActionCosts(time, this::changed);
+        this.attempts = new ActionExperience(time, () -> {}, new ExperienceModel());
+        this.collector = new AttemptCollector(this.attempts, log, time, mode);
         this.store = Objects.requireNonNull(store);
         this.world = Objects.requireNonNull(world);
     }
@@ -106,6 +122,8 @@ public final class DecisionExperience implements AutoCloseable {
     public ActionCosts costs() { return costs; }
     public OpeningHistory openings() { return openings; }
     public BedTrips trips() { return trips; }
+    public ActionExperience attempts() { return attempts; }
+    public AttemptCollector collector() { return collector; }
 
     /** 真人接管时也能学到新经验，服务端角色每次醒来都要重读同一份存档。 */
     public void enter(UUID id) {
@@ -113,6 +131,7 @@ public final class DecisionExperience implements AutoCloseable {
         openings.restore(List.of());
         trips.restore(List.of());
         costs.restore(List.of());
+        attempts.restore(List.of());
         if (id == null) return;
         String key = id.toString();
         try {
@@ -179,6 +198,15 @@ public final class DecisionExperience implements AutoCloseable {
         trips.restore(decoded.trips());
         costs.restore(decoded.costs());
         return true;
+    }
+
+    private static ExperienceMode configuredMode() {
+        try {
+            return ExperienceMode.parse(System.getProperty(MODE_PROPERTY, "apply"));
+        } catch (IllegalArgumentException invalid) {
+            LOG.warn("扩展经验档位不认识，按关闭运行：{}", invalid.getMessage());
+            return ExperienceMode.OFF;
+        }
     }
 
     /** 本地和服务端用同一种损坏恢复规则，能读出的记录都保留，不认识的版本原样留下。 */

@@ -61,6 +61,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.acquire.trade.ClientTradeMenuReads;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.construction.AnchorResolver;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.LiveClicks;
@@ -211,7 +212,8 @@ final class ServerBotWorkWiring {
             InventorySpace space,
             List<NetworkStorage> networks,
             /** 方块看得见结论表：机器盲扫去透视读它，感知每刻驱动。 */
-            BlockVisibilityTable blockSight) {
+            BlockVisibilityTable blockSight,
+            AttemptCollector attempts) {
 
         Deps {
             Objects.requireNonNull(now, "now");
@@ -266,6 +268,7 @@ final class ServerBotWorkWiring {
             Objects.requireNonNull(space, "space");
             Objects.requireNonNull(networks, "networks");
             Objects.requireNonNull(blockSight, "blockSight");
+            Objects.requireNonNull(attempts, "attempts");
         }
     }
 
@@ -348,7 +351,8 @@ final class ServerBotWorkWiring {
                         ApproachTarget.ofBlockToDig(target), permissions, records),
                 deps.digging(), new RegistryToolRequirements(),
                 new ClientCropReplanting(deps.toMainhand(), deps.interactions(), deps.now()),
-                deps.drops(), deps.permission(), deps.backpack(), deps.offhand(), frames, deps.chainMining()));
+                deps.drops(), deps.permission(), deps.backpack(), deps.offhand(), frames, deps.chainMining(),
+                deps.attempts()));
 
         registry.register(DepositModule.live(deps.now(), deps.storing(), deps.collects(), deps.itemTags(),
                 deps.memory(), deps.backpack(), deps.blockScans(), deps.protection(), deps::scene,

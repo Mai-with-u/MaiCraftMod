@@ -47,7 +47,8 @@ class AcquisitionWiringParityTest {
     @Test
     void 客户端与纯服务端登记的拿东西来源途径一致且齐全() throws Exception {
         // 客户端模式：离线清单走 AbilityCatalog 的现场服务注入，登记全部能力。
-        AbilityRegistry clientRegistry = AbilityCatalog.create(OfflineCatalog.deps(tempDir));
+        var deps = OfflineCatalog.deps(tempDir);
+        AbilityRegistry clientRegistry = AbilityCatalog.create(deps);
         List<String> clientVias = viaChoices(module(clientRegistry.find("maicraft:obtain"), "客户端清单没登记 obtain"));
         // 纯服务端模式：同一份共用创建代码，现场服务换成服务端注入；未装联动模组即可对照。
         AbilityRegistry serverRegistry = AbilityRegistry.forServer(new TaskFactories(), mod -> false);
@@ -56,6 +57,7 @@ class AcquisitionWiringParityTest {
                              new DocumentStore(tempDir.resolve("parity-" + DocumentStore.FILE_NAME)),
                              new SurvivalWiring())) {
             ServerBotAbilities.registerAll(serverRegistry, fixture.parts(), null);
+            assertTrue(fixture.parts().experience().collector().enabled(), "纯服务端启动登记必须接上扩展动作经验收集");
             List<String> serverVias = viaChoices(module(serverRegistry.find("maicraft:obtain"), "纯服务端清单没登记 obtain"));
             // 同一批输入下两种执行端的来源集合与顺序必须逐项一致。
             assertEquals(clientVias, serverVias);

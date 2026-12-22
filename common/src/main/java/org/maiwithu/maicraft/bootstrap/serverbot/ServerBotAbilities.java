@@ -297,11 +297,13 @@ final class ServerBotAbilities {
         Shared shared = sharedOf(parts);
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
         ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, parts.experience().openings());
-        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource, parts.experience().costs()));
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource,
+                parts.experience().costs(), parts.experience().collector()));
 
         ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared, designDocuments);
         Function<Permissions, ConstructionServices> construction = ServerBotWorkWiring.constructionServices(workDeps);
-        ItemAcquisition containerOnly = AcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps);
+        ItemAcquisition containerOnly = AcquisitionWiring.containerOnlyAcquisition(containerSource, acquireDeps,
+                parts.experience().costs(), parts.experience().collector());
 
         registerCoreAbilities(registry, parts, shared);
         ServerBotWorkWiring.registerConstructionAndMachines(registry, workDeps, construction);
@@ -388,7 +390,7 @@ final class ServerBotAbilities {
                 parts.refusals(), parts.keepInventory(), parts.compat(), shared.playerServices(),
                 shared.bringsClose(), shared.permission(), shared.innerNeeds(), shared.digging(), shared.drops(),
                 shared.collects(), shared.chainMining(), shared.storing(), shared.space(), shared.networks(),
-                parts.blockSight());
+                parts.blockSight(), parts.experience().collector());
     }
 
     private static void registerCoreAbilities(AbilityRegistry registry, Parts parts, Shared shared) {

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
@@ -21,6 +22,11 @@ import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser.Cand
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser.Lid;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
+import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
@@ -209,6 +215,36 @@ class DecisionExperienceTest {
             assertEquals(64, next.trips().snapshot().size());
             assertEquals(9, next.trips().snapshot().getFirst().walking());
             assertEquals(72, next.trips().snapshot().getLast().walking());
+        }
+    }
+
+    @Test
+    void 扩展尝试随角色进出隔离_关闭档不采集也不写诊断() throws IOException {
+        long[] now = {100};
+        var logged = new ArrayList<ActionAttempt>();
+        var key = new AttemptKey(DIM, "gather", "dig", "hand", "0/0");
+        try (var store = open(); var exp = new DecisionExperience(store, WORLD, () -> now[0],
+                ExperienceMode.APPLY, logged::add)) {
+            exp.enter(PLAYER);
+            var tracker = exp.collector().begin("", "", key, 10, 100);
+            tracker.start(100);
+            tracker.advance(101, true);
+            tracker.finish(105, CostAmount.time(5), AttemptEnd.DONE, "");
+            assertEquals(1, exp.attempts().size());
+            assertEquals(1, logged.size());
+            exp.enter(new UUID(3, 4));
+            assertEquals(0, exp.attempts().size());
+        }
+        try (var store = open(); var off = new DecisionExperience(store, WORLD, () -> now[0],
+                ExperienceMode.OFF, logged::add)) {
+            off.enter(PLAYER);
+            assertFalse(off.collector().enabled());
+            var tracker = off.collector().begin("", "", key, 10, 100);
+            tracker.start(100);
+            tracker.advance(101, true);
+            assertTrue(tracker.finish(105, CostAmount.time(5), AttemptEnd.DONE, "").isEmpty());
+            assertEquals(0, off.attempts().size());
+            assertEquals(1, logged.size());
         }
     }
 }

@@ -273,7 +273,8 @@ public final class AbilityCatalog {
         // 刚摆下、记忆里还没有的箱子也接得住；拿到物品的引擎与附魔的受限补齐共用同一份。
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(deps, shared);
         ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, deps.stores().experience().openings());
-        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource, deps.stores().experience().costs()));
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource,
+                deps.stores().experience().costs(), deps.stores().experience().collector()));
 
         // 存东西、搜刮战利品容器与用现成多余废料填平地面坑。
         registry.register(SiteTidyWiring.depositModule(deps, shared));
@@ -750,7 +751,8 @@ public final class AbilityCatalog {
     /** 附魔能力的一份：缺料只走身上与记得的容器那一条受限补齐，点开附魔台走容器界面，台子按观察编号、记过的地点或分刻扫描找。 */
     private static EnchantModule enchantModule(Deps deps, Shared shared, ContainerSource containerSource) {
         return new EnchantModule(deps.character().context(),
-                AcquisitionWiring.containerOnlyAcquisition(containerSource, acquisitionDeps(deps, shared)), shared.space(),
+                AcquisitionWiring.containerOnlyAcquisition(containerSource, acquisitionDeps(deps, shared),
+                        deps.stores().experience().costs(), deps.stores().experience().collector()), shared.space(),
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
                         shared.bringClose(), deps.hands().interactions(), deps.character().context()),
                 new SceneSeenTargets(deps.world()::scene), deps.world().memory(), deps.world().blockScans(),
@@ -785,7 +787,7 @@ public final class AbilityCatalog {
                 new ClientCropReplanting(shared.toMainhand(), deps.hands().interactions(),
                         deps.character().context()),
                 shared.drops(), shared.permission(), deps.character().backpack(), deps.character().offhand(),
-                frames, shared.chainMining());
+                frames, shared.chainMining(), deps.stores().experience().collector());
     }
 
     /** 采集的靠近：目标落实成一格要挖掉的方块后交给靠近模型，走过去能动多少地形按这次任务的许可来。 */

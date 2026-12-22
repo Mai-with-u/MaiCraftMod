@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.ability.obtain.ObtainAbility;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.BackpackWithArmor;
@@ -77,6 +78,7 @@ import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
+import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.behavior.inventory.containers.ClientSpotsContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
@@ -220,6 +222,12 @@ public final class AcquisitionWiring {
      * 引擎要等来源清单建好才建得出来，所以内需入口先接住、引擎建好后接上。
      */
     public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource, ActionCosts costs) {
+        return obtainModule(deps, containerSource, costs, AttemptCollector.disabled());
+    }
+
+    /** 生产路径接上扩展动作经验收集入口：每次真实开始的来源动作会记一笔联合尝试。 */
+    public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource, ActionCosts costs,
+                                             AttemptCollector attempts) {
         RegistryRecipeReads recipeReads = deps.recipeReads();
         FurnacesLeftCooking.SetsTimers timerHook = timersOf(deps.timers());
         FurnacesLeftCooking leftCooking = new FurnacesLeftCooking(timerHook);
@@ -247,7 +255,7 @@ public final class AcquisitionWiring {
                         deps.backpack(), deps.itemTags()));
         BrewingSource brewSource = new BrewingSource(new ClientBrewingReads(deps.now()), deps.memory(),
                 recipeRuns, placer, deps.innerNeeds(), deps.backpack(), deps.offhand(), deps.itemTags());
-        MiningSource miningSource = miningSource(deps, yieldScans, placer, dugPits);
+        MiningSource miningSource = miningSource(deps, yieldScans, placer, dugPits, attempts);
         HarvestSource harvestSource = new HarvestSource(yieldScans, deps.collects(), deps.permission(),
                 new ClientCropReplanting(deps.toMainhand(), deps.interactions(), deps.now()));
         // 清点身上几件时连穿着的护甲一起数：锻造台上升级好穿回身上的那件照样算拿到了。
@@ -274,7 +282,7 @@ public final class AcquisitionWiring {
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
-                deps.decisionLog(), deps.reserved(), costs);
+                deps.decisionLog(), deps.reserved(), costs, attempts);
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
@@ -325,7 +333,8 @@ public final class AcquisitionWiring {
 
     /** 创建采掘来源：挂上营地地面避让、往下挖台阶入口与平地竖坑收工回填及坑位记账。 */
     private static MiningSource miningSource(Deps deps, ClientYieldScans yieldScans,
-                                             ClientWorkstationPlacer placer, DugPits dugPits) {
+                                             ClientWorkstationPlacer placer, DugPits dugPits,
+                                             AttemptCollector attempts) {
         Campground campground = Campground.of(deps.permission(), deps.memory());
         // 采掘挖楼梯的垫脚是进度必需，"上一个目标刚拿到的"保护不该把它挡成没法垫：只过主人写下的预留。
         LiveStairsSite stairsSite = new LiveStairsSite(deps.walks(), deps.interactions(),
@@ -334,16 +343,24 @@ public final class AcquisitionWiring {
                 new ClientStairsDown(stairsSite, deps.digging(), deps.drops(), deps.permission(), campground),
                 stairsSite, dugPits);
         MiningSource source = new MiningSource(yieldScans, deps.collects(), stairs, new RegistryToolRequirements(),
-                deps.permission(), deps.backpack(), deps.offhand(), deps.itemTags(), deps.innerNeeds(), placer);
+                deps.permission(), deps.backpack(), deps.offhand(), deps.itemTags(), deps.innerNeeds(), placer,
+                System::currentTimeMillis, attempts);
         source.guardCampgroundAndPits(campground, stairsSite, dugPits);
         return source;
     }
 
     /** 附魔专用的受限补齐引擎：仅查身上与已知容器，不擅自下矿或合成。 */
     public static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps) {
+        return containerOnlyAcquisition(containerSource, deps, new ActionCosts(), AttemptCollector.disabled());
+    }
+
+    /** 生产路径的受限补齐引擎同样共用实测代价与扩展动作经验。 */
+    public static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps,
+                                                           ActionCosts costs, AttemptCollector attempts) {
         return new ItemAcquisition(List.of(containerSource),
                 deps.backpack(), deps.offhand(), deps.itemTags(),
-                deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH);
+                deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                CookingLeftBehind.NONE, DecisionLog.NONE, ReadsReserveShortages.NONE, costs, attempts);
     }
 
     /** 和村民买、打掉会掉出它的生物两条来路：交易开村民的交易界面一笔一笔买，狩猎只管选目标与收掉落。 */

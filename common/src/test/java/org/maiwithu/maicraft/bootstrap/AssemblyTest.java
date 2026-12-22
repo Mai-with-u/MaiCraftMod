@@ -53,7 +53,10 @@ class AssemblyTest {
 
     @Test
     void catalogRegistersEveryAssembledAbility() {
-        AbilityRegistry registry = AbilityCatalog.create(OfflineCatalog.deps(tempDir));
+        var deps = OfflineCatalog.deps(tempDir);
+        assertTrue(deps.stores().experience().collector().enabled(),
+                "客户端启动登记必须接上扩展动作经验收集");
+        AbilityRegistry registry = AbilityCatalog.create(deps);
 
         Set<String> registered = new LinkedHashSet<>();
         for (var module : registry.all()) {
