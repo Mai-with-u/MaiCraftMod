@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
-import org.maiwithu.maicraft.behavior.experience.AttemptTracker;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
@@ -24,12 +24,11 @@ final class ApproachExperience {
             new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
 
     private final AttemptCollector attempts;
-    private AttemptTracker tracker;
-    private int ticks;
-    private long lastTick = -1;
+    private final AttemptRun run;
 
     ApproachExperience(AttemptCollector attempts) {
         this.attempts = attempts;
+        this.run = new AttemptRun(attempts);
     }
 
     /** 同安全档内某站位的预测评分；没有证据返回 NaN，让站位排序保留原代价顺序。 */
@@ -42,37 +41,28 @@ final class ApproachExperience {
     }
 
     void begin(ApproachTarget target, StandSpot spot, String dimension, long gameTick) {
-        if (tracker != null) finish(gameTick, AttemptEnd.UNKNOWN, "superseded");
-        ticks = 0;
-        lastTick = gameTick;
-        tracker = attempts.begin("", "", key(target, spot, dimension), raw(spot), gameTick);
-        if (tracker.active()) tracker.unknown(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+        run.begin(key(target, spot, dimension), raw(spot), gameTick);
+        run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
     void advance(long gameTick) {
-        lastTick = gameTick;
-        if (tracker == null || !tracker.active()) return;
-        ticks++;
-        tracker.advance(gameTick, true);
+        run.advance(gameTick);
     }
 
     void finish(long gameTick, AttemptEnd end, String why) {
-        if (tracker == null) return;
-        tracker.finish(Math.max(gameTick, lastTick), CostAmount.time(Math.max(0, ticks)), end,
-                why == null ? "" : why);
-        tracker = null;
+        run.finish(gameTick, end, why);
     }
 
     void failed(String why) {
-        finish(Math.max(lastTick, 0), AttemptEnd.BLOCKED, why);
+        run.finishNow(AttemptEnd.BLOCKED, why);
     }
 
     void unknown(String why) {
-        finish(Math.max(lastTick, 0), AttemptEnd.UNKNOWN, why);
+        run.finishNow(AttemptEnd.UNKNOWN, why);
     }
 
     void cancelled() {
-        finish(Math.max(lastTick, 0), AttemptEnd.CANCELLED, "closed");
+        run.finishNow(AttemptEnd.CANCELLED, "closed");
     }
 
     static AttemptKey key(ApproachTarget target, StandSpot spot, String dimension) {

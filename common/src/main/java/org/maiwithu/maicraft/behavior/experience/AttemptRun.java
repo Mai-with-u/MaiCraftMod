@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.experience;
+
+import java.util.Objects;
+
+/**
+ * 一段真实动作尝试的计时助手：第一次实际推进才通过收集入口开表，暂停不调用，
+ * 每刻记独占与包含相同的一段并保留最后时刻，终态只结算一次；各领域只提供情境键与原价。
+ */
+public final class AttemptRun {
+    private final AttemptCollector collector;
+    private AttemptTracker tracker;
+    private int ticks;
+    private long lastTick = -1;
+
+    public AttemptRun(AttemptCollector collector) {
+        this.collector = Objects.requireNonNull(collector, "collector");
+    }
+
+    public boolean active() {
+        return tracker != null && tracker.active();
+    }
+
+    public void begin(AttemptKey key, double rawTicks, long gameTick) {
+        if (tracker != null) finish(gameTick, AttemptEnd.UNKNOWN, "superseded");
+        ticks = 0;
+        lastTick = gameTick;
+        tracker = collector.begin("", "", key, rawTicks, gameTick);
+    }
+
+    public void advance(long gameTick) {
+        lastTick = gameTick;
+        if (tracker == null || !tracker.active()) return;
+        ticks++;
+        tracker.advance(gameTick, true);
+    }
+
+    public void finish(long gameTick, AttemptEnd end, String why) {
+        if (tracker == null) return;
+        tracker.finish(Math.max(gameTick, lastTick), CostAmount.time(Math.max(0, ticks)), end,
+                why == null ? "" : why);
+        tracker = null;
+    }
+
+    /** 没有当前刻可传时按最后一次推进时刻结算，例如暂停与关闭回调。 */
+    public void finishNow(AttemptEnd end, String why) {
+        finish(Math.max(lastTick, 0), end, why);
+    }
+
+    public long lastTick() {
+        return lastTick;
+    }
+
+    public void markUnobserved(CostPart... parts) {
+        if (tracker == null || !tracker.active() || parts == null) return;
+        tracker.unknown(parts);
+    }
+}

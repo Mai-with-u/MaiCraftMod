@@ -8,7 +8,7 @@ import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
-import org.maiwithu.maicraft.behavior.experience.AttemptTracker;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.CostView;
@@ -22,12 +22,11 @@ final class LootExperience {
             new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
 
     private final AttemptCollector attempts;
-    private AttemptTracker tracker;
-    private int ticks;
-    private long lastTick = -1;
+    private final AttemptRun run;
 
     LootExperience(AttemptCollector attempts) {
         this.attempts = attempts;
+        this.run = new AttemptRun(attempts);
     }
 
     long now() {
@@ -43,23 +42,15 @@ final class LootExperience {
     }
 
     void advance(LootContainerChooser.Entry entry, long gameTick) {
-        if (tracker == null) {
-            ticks = 0;
-            lastTick = gameTick;
-            tracker = attempts.begin("", "", key(entry), raw(entry), gameTick);
-            if (tracker.active()) tracker.unknown(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+        if (!run.active()) {
+            run.begin(key(entry), raw(entry), gameTick);
+            run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
         }
-        lastTick = gameTick;
-        if (tracker.active()) {
-            ticks++;
-            tracker.advance(gameTick, true);
-        }
+        run.advance(gameTick);
     }
 
     void finish(long gameTick, AttemptEnd end, String why) {
-        if (tracker == null) return;
-        tracker.finish(Math.max(gameTick, lastTick), CostAmount.time(ticks), end, why == null ? "" : why);
-        tracker = null;
+        run.finish(gameTick, end, why);
     }
 
     void finishRound(long gameTick, boolean done, String why) {
