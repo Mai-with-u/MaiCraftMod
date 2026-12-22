@@ -10,18 +10,38 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote.Offer;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.game.interaction.DigTool;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /** 从实际接下一个来源到清点收获。换路后重新计时，不把下一条路的成功花费也算进白跑。 */
 final class AcquisitionAttempt {
     private final Situation situation;
+    private final AttemptKey key;
     private final int expected;
     private int elapsed;
     private int own;
 
     AcquisitionAttempt(ItemSource source, ItemRequest request, SourceContext context, Offer offer) {
         situation = situation(source, request, context, offer);
+        key = key(source, request, context, offer);
         expected = offer.cost().expectedTicks();
+    }
+
+    AttemptKey key() {
+        return key;
+    }
+
+    int expectedTicks() {
+        return expected;
+    }
+
+    int ownTicks() {
+        return own;
+    }
+
+    int elapsedTicks() {
+        return elapsed;
     }
 
     void advanced(boolean child) {
@@ -62,5 +82,17 @@ final class AcquisitionAttempt {
             method += context.digTool() instanceof DigTool.Item item ? "/" + item.itemId() : "/hand";
         }
         return new Situation(Activity.ACQUIRE, context.characterAt().dimension(), request.wanted().specifier(), method);
+    }
+
+    static AttemptKey key(ItemSource source, ItemRequest request, SourceContext context, Offer offer) {
+        WorldPosition at = context.characterAt();
+        String dimension = at == null || at.dimension() == null || at.dimension().isBlank()
+                ? "unknown" : at.dimension();
+        String method = source.via().name() + (offer.searching() ? "/search" : offer.countUnknown() ? "/probe" : "/known")
+                + (offer.digging() == null ? "" : "/" + offer.digging().blockType());
+        String equipment = context.digTool() instanceof DigTool.Item item ? item.itemId()
+                : context.digTool() == null ? "none" : "tool";
+        String area = at == null ? "" : Math.floorDiv(at.x(), 64) + "/" + Math.floorDiv(at.z(), 64);
+        return new AttemptKey(dimension, request.wanted().specifier(), method, equipment, area);
     }
 }

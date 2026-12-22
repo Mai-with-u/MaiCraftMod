@@ -26,6 +26,25 @@ final class AcquisitionFailures {
     final Map<String, Shortage> unobtainable = new HashMap<>();
     Shortage shortage;
 
+    /** 备料前先核对这一场是不是已经问遍、转了圈或超过深度；返回非空时这一场当场按拿不到收场。 */
+    Problem chainRefusal(ItemRequest request, List<String> active, Shortage known, int depth, int maxDepth) {
+        String key = request.wanted().specifier();
+        if (known != null) {
+            shortage = known;
+            return Problem.of(Problem.Kind.NEED_ITEM, "还要" + request.count() + "个" + request.wanted().describe()
+                    + "（" + request.purpose() + "），这一次前面已经问遍各来源，没拿到");
+        }
+        if (active.contains(key)) {
+            return Problem.of(Problem.Kind.NEED_ITEM, "备料转了圈：" + request.purpose() + "需要"
+                    + request.wanted().describe() + "，而它又要回到自己头上，不再往下试");
+        }
+        if (depth >= maxDepth) {
+            return Problem.of(Problem.Kind.NEED_ITEM, "备料已经递归了 " + depth + " 层，还要为"
+                    + request.purpose() + "再去弄" + request.wanted().describe() + "，层数太深不再往下试");
+        }
+        return null;
+    }
+
     /** 确认没货就只划掉这一处，连续多处都没拿到才换来源。 */
     void failedAt(SourceQuote.Offer offer, boolean onlySpots, int first) {
         if (onlySpots && first == 0) excluded.add(QuoteRound.offerKey(offer));
