@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -10,24 +11,51 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
-/** 本次进世界后首次开箱看见的货。只学同种箱子的线索，不用取货成败反推箱子内容。 */
-final class OpeningHistory {
+/** 角色首次开箱看见的货。只学同种箱子的线索，不用取货成败反推箱子内容。 */
+public final class OpeningHistory {
     private static final int LIMIT = 512;
     private static final double HALF_LIFE_TICKS = 24_000;
 
     /** 只记主需求，箱子搬空以后再回来不能把原先的命中改成扑空。 */
-    private record Seen(String type, String wanted, int count, long tick) {}
+    public record Opening(WorldPosition at, String type, String wanted, int count, long tick) {}
 
-    private final Map<WorldPosition, Seen> seen = new LinkedHashMap<>();
+    private final Map<WorldPosition, Opening> seen = new LinkedHashMap<>();
+    private final Runnable changed;
 
-    void observe(ContainerChooser.Candidate box, ItemRequest request, int count, long now) {
-        if (box.knownContents() != null || box.blockTypeId() == null || count < 0 || now < 0) return;
-        seen.putIfAbsent(box.at(), new Seen(box.blockTypeId(), request.wanted().specifier(), count, now));
+    public OpeningHistory() {
+        this(() -> {});
+    }
+
+    public OpeningHistory(Runnable changed) {
+        this.changed = changed;
+    }
+
+    public List<Opening> snapshot() {
+        return List.copyOf(seen.values());
+    }
+
+    /** 读档沿用开箱顺序，同一处只认第一眼，读回本身不触发写盘。 */
+    public void restore(List<Opening> readings) {
+        seen.clear();
+        readings.forEach(this::remember);
+    }
+
+    private boolean remember(Opening reading) {
+        if (seen.putIfAbsent(reading.at(), reading) != null) return false;
         if (seen.size() > LIMIT) seen.remove(seen.keySet().iterator().next());
+        return true;
+    }
+
+    public void observe(ContainerChooser.Candidate box, ItemRequest request, int count, long now) {
+        if (box.knownContents() != null || box.blockTypeId() == null || count < 0 || now < 0) return;
+        // 世界回档后，同一格尚未发生的开箱不能挡住今天第一次看到的货。
+        boolean rolledBack = seen.values().removeIf(sample -> sample.tick() > now);
+        if (remember(new Opening(box.at(), box.blockTypeId(), request.wanted().specifier(), count, now))
+                || rolledBack) changed.run();
     }
 
     /** 一次问价只过一遍样本，同一维度同一种箱子共用区间。 */
-    Map<String, SourceQuote.Probe> estimates(String dimension, ItemRequest request, long now) {
+    public Map<String, SourceQuote.Probe> estimates(String dimension, ItemRequest request, long now) {
         Map<String, Counts> groups = new LinkedHashMap<>();
         seen.forEach((at, sample) -> {
             if (!Objects.equals(at.dimension(), dimension) || !sample.wanted().equals(request.wanted().specifier())

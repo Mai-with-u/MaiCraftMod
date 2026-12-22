@@ -57,7 +57,7 @@ public final class ContainerSource implements ItemSource {
     /** 找容器的半径：再远就不算"顺手能拿"，宁可自己去做。 */
     public static final int SEARCH_RADIUS_BLOCKS = 64;
 
-    private final OpeningHistory history = new OpeningHistory();
+    private final OpeningHistory history;
     private final LongSupplier gameTime;
     private final SpotsContainers spots;
     private final ReadsItemTags tags;
@@ -81,6 +81,13 @@ public final class ContainerSource implements ItemSource {
     /** 按世界已经运行的刻数淡忘经验，睡到早上跳过的夜晚不重复扣时。 */
     public ContainerSource(SpotsContainers spots, ReadsItemTags tags, Protection protection, ContainerTakes takes,
             Predicate<String> naturalLoot, LongSupplier gameTime) {
+        this(spots, tags, protection, takes, naturalLoot, gameTime, new OpeningHistory());
+    }
+
+    /** 估算和真正去拿都用这个角色同一份开箱经验。 */
+    public ContainerSource(SpotsContainers spots, ReadsItemTags tags, Protection protection, ContainerTakes takes,
+            Predicate<String> naturalLoot, LongSupplier gameTime, OpeningHistory history) {
+        this.history = Objects.requireNonNull(history);
         this.gameTime = gameTime;
         this.spots = spots;
         this.tags = tags;

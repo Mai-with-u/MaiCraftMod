@@ -34,6 +34,7 @@ final class ServerBotWorldStoreSequence {
 
     private final StoreLifecycle memory;
     private final StoreLifecycle goalRuns;
+    private final StoreLifecycle experience;
     private final Runnable reservedReload;
     private final Runnable reloadPainfulBlocks;
     private final Runnable regionsRefresh;
@@ -53,7 +54,7 @@ final class ServerBotWorldStoreSequence {
     private long snapshotClockBoostMillis;
 
     ServerBotWorldStoreSequence(
-            StoreLifecycle memory, StoreLifecycle goalRuns, Runnable reservedReload,
+            StoreLifecycle memory, StoreLifecycle goalRuns, StoreLifecycle experience, Runnable reservedReload,
             Runnable reloadPainfulBlocks, Runnable regionsRefresh, LongConsumer ownHomeRefresh,
             LongConsumer structureProtectionRefresh, Runnable authorityReconcile, Runnable journalSyncNow,
             Runnable taskEventsWake, Runnable chatEventsWake, @Nullable EventJournalLifecycle selfJournal,
@@ -61,6 +62,7 @@ final class ServerBotWorldStoreSequence {
             Runnable designStoreClose, Runnable stateStoreClose) {
         this.memory = memory;
         this.goalRuns = goalRuns;
+        this.experience = experience;
         this.reservedReload = reservedReload;
         this.reloadPainfulBlocks = reloadPainfulBlocks;
         this.regionsRefresh = regionsRefresh;
@@ -82,6 +84,7 @@ final class ServerBotWorldStoreSequence {
     void flushForHandover() {
         memory.flush();
         goalRuns.flush();
+        experience.flush();
         authorityReconcile.run();
         journalSyncNow.run();
         if (selfJournal != null) selfJournal.flush();
@@ -96,6 +99,7 @@ final class ServerBotWorldStoreSequence {
     void reloadFromAuthority() {
         memory.reload();
         goalRuns.reload();
+        experience.reload();
         reservedReload.run();
         reloadPainfulBlocks.run();
         regionsRefresh.run();
@@ -109,6 +113,7 @@ final class ServerBotWorldStoreSequence {
     void closeAll() {
         memory.close();
         goalRuns.close();
+        experience.close();
         if (chatJournal != null) chatJournal.close();
         navigationClose.run();
         blockScansDropAll.run();

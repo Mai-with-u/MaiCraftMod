@@ -84,6 +84,10 @@ class OpeningHistoryTest implements SpotsContainers {
     }
 
     private ContainerSource source() {
+        return source(new OpeningHistory());
+    }
+
+    private ContainerSource source(OpeningHistory history) {
         var protection = new Protection((dim, x, y, z) -> Optional.empty(), List::of, name -> Optional.empty(), "自己");
         return new ContainerSource(this, new FakeTags(), protection, (container, requests, permissions) ->
                 Optional.of(new Open(stock, () -> {
@@ -93,7 +97,7 @@ class OpeningHistoryTest implements SpotsContainers {
                     visits.add(here.x() + "缺" + need);
                     if (stock > 0) bag.add(iron.wanted().itemId(), Math.min(stock, need));
                     stock = 10;
-                })));
+                })), ignored -> false, () -> 0L, history);
     }
 
     private void teach(ContainerSource source, int x, String type, int count) {
@@ -110,12 +114,16 @@ class OpeningHistoryTest implements SpotsContainers {
 
     @Test
     void 估算和动手都选经常够的那类箱子_扑空从现场走_只拿到六件就只补四件() {
-        var source = source();
+        var history = new OpeningHistory();
+        var source = source(history);
         for (int i = 15; i < 55; i++) {
             teach(source, i, "木箱", 0);
             teach(source, -i, "木桶", 12);
         }
-        var engine = new ItemAcquisition(List.of(source), bag, new FakeOffhand(), new FakeTags(),
+        // 重进后旧的容器来源已经销毁，只凭读回的开箱记录在两个没去过的位置间选择。
+        var restored = new OpeningHistory();
+        restored.restore(history.snapshot());
+        var engine = new ItemAcquisition(List.of(source(restored)), bag, new FakeOffhand(), new FakeTags(),
                 () -> here, Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH);
         for (int first : List.of(0, 6)) {
             here = WorldPosition.here(0, 64, 0);

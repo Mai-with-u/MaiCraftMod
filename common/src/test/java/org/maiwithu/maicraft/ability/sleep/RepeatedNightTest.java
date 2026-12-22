@@ -42,7 +42,7 @@ class RepeatedNightTest {
     private static final BlockPos LOCAL = new BlockPos(1, 64, 0);
     private static final BedCandidate BED = new BedCandidate(new BlockPos(30, 64, 0), false, false, false, 30);
     private static final BedScan SCAN = new BedScan(List.of(BED), true);
-    private final BedTrips trips = new BedTrips();
+    private BedTrips trips = new BedTrips();
     private final List<BlockPos> slept = new ArrayList<>();
 
     private static RespawnPoint.Reading spawn(RespawnPoint.Source source) {
@@ -81,11 +81,23 @@ class RepeatedNightTest {
     }
 
     @Test
+    void 连续估算到睡觉这步时前面经过的时间只算一次() {
+        // 离线步骤刻已包含前面备料的一天，不能把同一天再从绕路经验里扣掉。
+        assertEquals(24100, SleepModule.arrivalTick(-1, 24100, 24000));
+        // 服务端刚重启只跑了百刻，存档本身已运行十天。推演抵达时，经验又老了一天。
+        assertEquals(264000, SleepModule.arrivalTick(240000, 24100, 24000));
+    }
+
+    @Test
     void 上晚绕路睡成再回工地_次晚有随身床才改选_旧绑定不拿时间抵() {
         PlacesBed place = ignored -> Optional.of(new Placed(LOCAL));
         rest(450, false, RespawnPoint.Source.WORLD_SPAWN, place);
         assertEquals((RestCosts.direct(BED).roundTripTicks() + 451) / 2,
                 trips.estimate(SITE, BED, 500).roundTripTicks(), .03);
+        // 重新进世界后只有存下来的往返记录，仍应避开绕路，同时尊重已有重生点。
+        var saved = trips.snapshot();
+        trips = new BedTrips();
+        trips.restore(saved);
         rest(1, false, RespawnPoint.Source.WORLD_SPAWN, place);
         rest(1, false, RespawnPoint.Source.BED, place);
         assertEquals(List.of(BED.cell(), LOCAL, BED.cell()), slept);

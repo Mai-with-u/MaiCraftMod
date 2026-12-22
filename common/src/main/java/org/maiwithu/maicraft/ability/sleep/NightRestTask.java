@@ -25,6 +25,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.game.world.RespawnPoint;
+import org.maiwithu.maicraft.game.world.WorldTime;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.interrupt.AnnouncesFinish;
 import org.maiwithu.maicraft.kernel.interrupt.WakesForNewOrders;
@@ -274,7 +275,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         WorldPosition placedAt = feet == null ? null : new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), dimension(context));
         boolean atRisk = BedChooser.respawnAtRisk(respawnReadings.get(), placedAt,
                 rememberedPlaces.place("家").orElse(null));
-        RestCosts trip = trips.estimate(homeSpot, known.get(), context.gameTick());
+        RestCosts trip = trips.estimate(homeSpot, known.get(), WorldTime.runningTicks(context.player(), context.gameTick()));
         var pick = BedChooser.chooseByRoundTrip(known.get(), trip, atRisk);
         tryingCarried = pick.placeCarriedInstead();
         return pick;
@@ -472,7 +473,8 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         if (homeSpot != null && enteredSleep() && deferredFailure == null && !interruptedTrip
                 && bedSource() == SleepDetails.BedSource.WORLD && backAtHomeSpot()
                 && Objects.equals(homeSpot.dimension(), dimension(context))) {
-            trips.completed(homeSpot, chosenBed, context.gameTick(), walkingTicks);
+            trips.completed(homeSpot, chosenBed,
+                    WorldTime.runningTicks(context.player(), context.gameTick()), walkingTicks);
         }
         return deferredFailure != null ? Next.fail(deferredFailure)
                 : Next.done(TaskResult.done(sleptTillMorning ? "睡了一夜，醒来到回了原来的位置"

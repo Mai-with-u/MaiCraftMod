@@ -157,6 +157,7 @@ public final class WorldScope {
     private volatile String dimension;
     /** 这个世界的权威状态文档库与实例设计图纸文档库：全程复用常驻长连接，离世界时统一释放。 */
     private final DocumentStore documents;
+    private final DecisionExperience experience;
     private final DocumentStore designDocuments;
     /** 这个世界的目标运行存盘：退出游戏、换世界之后，没做完的目标从这里读回来；生产运行走后台合并异步落盘。 */
     private final DocumentGoalRunStore goalRuns;
@@ -288,6 +289,9 @@ public final class WorldScope {
         // 角色是谁、在哪个世界：账号名、UUID 与世界在这一趟进世界里不会变，observe(self) 每次照抄。
         this.selfIdentity = new SelfView.Identity(minecraft.player.getGameProfile().getName(),
                 minecraft.player.getUUID(), save, worldKey);
+        // 按当前登录角色读本地经验，世界状态同步不会拿别人的开箱读数覆盖它。
+        this.experience = new DecisionExperience(documents, identity.key());
+        experience.enter(minecraft.player.getUUID());
         this.memory = WorldMemory.withAsyncPeriodicFlush(documents, identity.key()); // 客户端周期写盘交由后台合并去重守护线程，避免阻塞渲染主线程。
         // 吃过亏的方块：碰着就掉血的那几种记在所有世界共用的一份里，进世界读出来交给寻路绕开。
         this.pains = new PainfulBlocks(documents);
@@ -359,7 +363,7 @@ public final class WorldScope {
                         travelProgress, walks.unreachable()),
                 new Guards(protection, creatures, trusted, othersNotice, rareLootNotice),
                 channels(minecraft, now, eventFeeds.events(), eventFeeds.timers(), session, eventFeeds.chatEvents()),
-                new Stores(documents, designDocuments, worldKey, configDirectory),
+                new Stores(documents, designDocuments, worldKey, configDirectory, experience),
                 compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations,
                 instanceConfig, sparPartner, obstacles), abilities);
     }
@@ -532,6 +536,7 @@ public final class WorldScope {
 
     /** 离开这个世界：先落盘并停掉世界记忆与目标运行写盘线程、尽力推送权威同步，再卸下保护并释放文档库长连接。 */
     public void leave() {
+        experience.close();
         memory.close();
         goalRuns.close();
         worldStateSync.flushBeforeLeave();

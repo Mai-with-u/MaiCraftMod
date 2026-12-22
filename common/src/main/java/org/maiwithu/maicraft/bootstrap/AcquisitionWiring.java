@@ -36,6 +36,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.PitBackfill;
 import org.maiwithu.maicraft.behavior.acquire.sources.BlockApplicationSource;
 import org.maiwithu.maicraft.behavior.acquire.sources.BrewingSource;
 import org.maiwithu.maicraft.behavior.acquire.sources.ContainerSource;
+import org.maiwithu.maicraft.behavior.acquire.sources.OpeningHistory;
 import org.maiwithu.maicraft.behavior.acquire.sources.ContainerStationSource;
 import org.maiwithu.maicraft.behavior.acquire.sources.FluidTransformSource;
 import org.maiwithu.maicraft.behavior.acquire.sources.GroundDropSource;
@@ -97,6 +98,7 @@ import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
+import org.maiwithu.maicraft.game.world.WorldTime;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 
 /**
@@ -198,7 +200,7 @@ public final class AcquisitionWiring {
      * 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份）。
      * 谁放的箱子都能翻，只有地标旁与记住的区域里的跳过。供拿东西全量引擎与附魔受限补齐引擎共用。
      */
-    public static ContainerSource containerSource(Deps deps) {
+    public static ContainerSource containerSource(Deps deps, OpeningHistory openings) {
         return new ContainerSource(
                 new ClientSpotsContainers(deps.blockScans(), deps.now(), deps.memory(),
                         deps.protection(), deps.facilities(), deps.blockSight()),
@@ -206,11 +208,8 @@ public final class AcquisitionWiring {
                 new MenuContainerTakes(deps.bringsClose(), deps.interactions(), deps.itemTags(),
                         deps.memory(), deps.now(), deps.compat().menuLayouts(),
                         deps.othersNotice(), deps.rareLootNotice()),
-                deps.facilities()::isNaturalLootContainer, () -> {
-                    // 客户端与服务端都以当前世界的运行时间给开箱读数定时。
-                    PlayerContext current = deps.now().get();
-                    return current == null || current.gameLevel() == null ? -1 : current.gameLevel().getGameTime();
-                });
+                deps.facilities()::isNaturalLootContainer,
+                () -> WorldTime.runningTicks(deps.now().get(), -1), openings);
     }
 
     /**

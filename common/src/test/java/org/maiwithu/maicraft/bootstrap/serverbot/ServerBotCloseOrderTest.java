@@ -59,7 +59,7 @@ class ServerBotCloseOrderTest {
 
     private static ServerBotWorldStoreSequence sequence(CallLog log) {
         return new ServerBotWorldStoreSequence(
-                log.store("世界记忆"), log.store("目标运行"), log.step("预留.刷入"),
+                log.store("世界记忆"), log.store("目标运行"), log.store("决策经验"), log.step("预留.刷入"),
                 log.step("吃亏方块.重读"), log.step("区域快照.刷新"),
                 log.stepAt(0, "家快照.刷新"), log.stepAt(0, "保护快照.刷新"),
                 log.step("核对权威版本号"), log.step("事件镜像.同步"),
@@ -74,7 +74,7 @@ class ServerBotCloseOrderTest {
         CallLog log = new CallLog();
         sequence(log).flushForHandover();
         assertEquals("""
-                世界记忆.落盘 → 目标运行.落盘 → 核对权威版本号 → 事件镜像.同步 → 角色事件日志.落盘 → \
+                世界记忆.落盘 → 目标运行.落盘 → 决策经验.落盘 → 核对权威版本号 → 事件镜像.同步 → 角色事件日志.落盘 → \
                 聊天事件日志.落盘 → 任务事件.叫醒读者 → 聊天事件.叫醒读者 → 角色事件日志.叫醒读者 → 聊天事件日志.叫醒读者""",
                 log.joined());
     }
@@ -84,7 +84,7 @@ class ServerBotCloseOrderTest {
         CallLog log = new CallLog();
         sequence(log).reloadFromAuthority();
         assertEquals("""
-                世界记忆.刷入 → 目标运行.刷入 → 预留.刷入 → 吃亏方块.重读 → 区域快照.刷新 → \
+                世界记忆.刷入 → 目标运行.刷入 → 决策经验.刷入 → 预留.刷入 → 吃亏方块.重读 → 区域快照.刷新 → \
                 家快照.刷新 → 保护快照.刷新""", log.joined());
     }
 
@@ -93,7 +93,7 @@ class ServerBotCloseOrderTest {
         CallLog log = new CallLog();
         sequence(log).closeAll();
         assertEquals("""
-                世界记忆.释放 → 目标运行.释放 → 聊天事件日志.释放 → 寻路算路池.释放 → 方块扫描.清空 → \
+                世界记忆.释放 → 目标运行.释放 → 决策经验.释放 → 聊天事件日志.释放 → 寻路算路池.释放 → 方块扫描.清空 → \
                 设计库.释放 → 状态库.释放""", log.joined());
     }
 
@@ -147,7 +147,7 @@ class ServerBotCloseOrderTest {
         session(log, Optional.of(BOT_UUID)).detach("交接测试");
         assertEquals("""
                 待通知.冲掉 → 战斗记忆.清空 → 陪练.结束 → 感知.忘掉 → 计时器.清空 → 输入.全部松开 → \
-                交互边界.收回 → 菜单边界.收回 → 世界记忆.落盘 → 目标运行.落盘 → 核对权威版本号 → 事件镜像.同步 → \
+                交互边界.收回 → 菜单边界.收回 → 世界记忆.落盘 → 目标运行.落盘 → 决策经验.落盘 → 核对权威版本号 → 事件镜像.同步 → \
                 角色事件日志.落盘 → 聊天事件日志.落盘 → 任务事件.叫醒读者 → 聊天事件.叫醒读者 → \
                 角色事件日志.叫醒读者 → 聊天事件日志.叫醒读者""", log.joined());
     }

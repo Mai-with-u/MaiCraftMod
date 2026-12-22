@@ -78,6 +78,7 @@ import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.bootstrap.GameTickWork;
+import org.maiwithu.maicraft.bootstrap.DecisionExperience;
 import org.maiwithu.maicraft.bootstrap.InstanceConfig;
 import org.maiwithu.maicraft.bootstrap.ModFeatures;
 import org.maiwithu.maicraft.bootstrap.NotesGoalGains;
@@ -172,6 +173,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final BuildingArchives buildingArchives;
     private final BlockScanService blockScans = new BlockScanService();
     private final WorldMemory memory;
+    private final DecisionExperience experience;
     private volatile Set<Block> painfulBlocks;
     private final RegionsSnapshot regions;
     private final OwnHomeSnapshot ownHome;
@@ -262,6 +264,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
         this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
+        this.experience = new DecisionExperience(store, worldKey);
         this.memory = WorldMemory.withAsyncPeriodicFlush(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
         this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);
@@ -328,7 +331,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     // 落盘、刷入与释放的顺序只在这里登记一次；新增可落盘的存储时给序列类的方法按位置加一步。
     private ServerBotWorldStoreSequence buildStoreSequence() {
         return new ServerBotWorldStoreSequence(
-                new MemoryLifecycle(memory), new GoalRunLifecycle(goalRunStore), reserved::reload,
+                new MemoryLifecycle(memory), new GoalRunLifecycle(goalRunStore), new ExperienceLifecycle(),
+                reserved::reload,
                 () -> this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store), regions::refresh,
                 ownHome::refresh, structureProtection::refresh, this::reconcileAuthoritySafely,
                 journalSync::syncNow, taskEvents::wakeReaders, chatEvents::wakeReaders,
@@ -380,7 +384,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         GeneratedTerrain generatedTerrain = GeneratedTerrain.reported(ServerLinkServices.generatedTerrain(server));
         InputDriver inputDriver = new InputDriver(this::optionalContext, input);
         return ServerBotAbilities.registerAll(abilities, new ServerBotAbilities.Parts(
-                now, scene, memory, store, worldKey, configDirectory, designsFile, buildingArchives,
+                now, scene, memory, store, experience, worldKey, configDirectory, designsFile, buildingArchives,
                 kinds, campPitSight, blockScans, generatedTerrain, furnaceFuels, lightLevels, lightingWorld,
                 followLighting, reserved, itemsInUse, kept, chat, chat, timers, taskEvents, instanceConfig,
                 dropConfirmations, interactions, toMainhand, inputDriver, diggings, digTools, navigation.walks(),
@@ -649,6 +653,13 @@ final class ServerBotWorldScope implements AutoCloseable {
         @Override public void reload() { memory.reload(); }
         @Override public void flush() { memory.flush(); }
         @Override public void close() { memory.close(); }
+    }
+
+    /** 唤醒时才有本次上线的角色身份，交接前把最后确认的读数写完。 */
+    private final class ExperienceLifecycle implements ServerBotWorldStoreSequence.StoreLifecycle {
+        @Override public void reload() { experience.enter(host.configuredUuid().orElse(null)); }
+        @Override public void flush() { experience.flush(); }
+        @Override public void close() { experience.close(); }
     }
 
     /** 把目标运行存储的刷入、落盘、释放转成落盘顺序要的三种批量动作。 */

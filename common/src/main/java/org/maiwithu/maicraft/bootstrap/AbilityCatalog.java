@@ -272,7 +272,7 @@ public final class AbilityCatalog {
         // 从记得的箱子与现场容器拿东西的来源：候选由找容器的读取接口给出（现场扫描与世界记忆并成一份），
         // 刚摆下、记忆里还没有的箱子也接得住；拿到物品的引擎与附魔的受限补齐共用同一份。
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(deps, shared);
-        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps);
+        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, deps.stores().experience().openings());
         registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
 
         // 存东西、搜刮战利品容器与用现成多余废料填平地面坑。
@@ -491,7 +491,7 @@ public final class AbilityCatalog {
                 new DestinationResolver(deps.travel().travelWorld(), deps.world().memory(),
                         new SceneSeenTargets(deps.world()::scene)),
                 shared.innerNeeds(), shared.refusals()::shownMessage, deps.survivalWiring().autoSleep(),
-                deps.world().blockSight(), deps.world().respawnPoint()::read);
+                deps.world().blockSight(), deps.world().respawnPoint()::read, deps.stores().experience().trips());
         registry.register(sleepModule);
         deps.survivalWiring().attach(sleepModule.bedAvailability(), sleepModule, sleepModule, sleepModule::tonightsBed);
     }

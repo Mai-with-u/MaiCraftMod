@@ -18,15 +18,18 @@ record Stores(
         /** 这个世界的身份编号：机器档案按它分开存。 */
         String worldKey,
         /** 这个游戏实例的配置目录：设计库放在这里，导出写到实例的 schematics 目录。 */
-        Path configDirectory) {
+        Path configDirectory,
+        /** 角色实际开箱和夜休走过的路，按自己的世界与身份保存。 */
+        DecisionExperience experience) {
 
     Stores(DocumentStore worldDocuments, String worldKey, Path configDirectory) {
         this(worldDocuments, new DocumentStore(DesignStore.fileIn(Objects.requireNonNull(configDirectory, "configDirectory"))),
-                worldKey, configDirectory);
+                worldKey, configDirectory, new DecisionExperience(worldDocuments, worldKey));
     }
 
     Stores {
         Objects.requireNonNull(worldDocuments, "worldDocuments");
+        Objects.requireNonNull(experience, "experience");
         Objects.requireNonNull(designDocuments, "designDocuments");
         Objects.requireNonNull(worldKey, "worldKey");
         Objects.requireNonNull(configDirectory, "configDirectory");

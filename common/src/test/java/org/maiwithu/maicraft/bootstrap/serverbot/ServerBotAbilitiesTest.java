@@ -66,6 +66,7 @@ import org.maiwithu.maicraft.behavior.permission.TrustedPlayers;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.bootstrap.AcquisitionWiring;
+import org.maiwithu.maicraft.bootstrap.DecisionExperience;
 import org.maiwithu.maicraft.bootstrap.InstanceConfig;
 import org.maiwithu.maicraft.bootstrap.ModFeatures;
 import org.maiwithu.maicraft.bootstrap.PlayerViews;
@@ -449,7 +450,7 @@ class ServerBotAbilitiesTest {
                 Campground.of(new PermissionCheck(protection, creatures), memory), pos -> false);
         ServerBotPlayerInput botInput = new ServerBotPlayerInput(() -> null, () -> 0L);
         ServerBotAbilities.Parts parts = new ServerBotAbilities.Parts(
-                () -> null, scene, memory, documents, WORLD_KEY, tempDir,
+                () -> null, scene, memory, documents, new DecisionExperience(documents, WORLD_KEY), WORLD_KEY, tempDir,
                 tempDir.resolve(DesignStore.FILE_NAME), new BuildingArchives(documents, WORLD_KEY),
                 kinds, campPitSight, new BlockScanService(), GeneratedTerrain.NONE, stack -> 0,
                 new ClientLightLevels(() -> null), new LiveLightingWorld(() -> null), new FollowLighting(),

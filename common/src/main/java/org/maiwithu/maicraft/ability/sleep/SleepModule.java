@@ -85,7 +85,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         NightfallNeed.PreparesNightBed {
 
     private final Supplier<PlayerContext> context;
-    private final BedTrips trips = new BedTrips();
+    private final BedTrips trips;
     private final LiveBedFinder beds;
     private final PlacesBed placer;
     private final ItemNeeds obtain;
@@ -118,7 +118,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             WorldMemory rememberedPlaces, DestinationResolver destinations,
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, BlockVisibilityTable blockSight) {
         this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
-                destinations, obtain, actionBar, new AutoSleep(), blockSight, () -> null);
+                destinations, obtain, actionBar, new AutoSleep(), blockSight, () -> null, new BedTrips());
     }
 
     /** @param autoSleep 夜里自动去睡的开关，与夜晚生存需求共用一份 */
@@ -129,7 +129,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
             BlockVisibilityTable blockSight) {
         this(context, scans, protection, backpack, offhand, interactions, approaches, collects, rememberedPlaces,
-                destinations, obtain, actionBar, autoSleep, blockSight, () -> null);
+                destinations, obtain, actionBar, autoSleep, blockSight, () -> null, new BedTrips());
     }
 
     /** @param respawnReadings 真实重生点的读数接口：客户端由本机集成服务端线程读，纯服务端按角色直接读 */
@@ -138,7 +138,9 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
             Interactions interactions, BringsPlayerClose approaches, CollectsBlocks collects,
             WorldMemory rememberedPlaces, DestinationResolver destinations,
             ItemNeeds obtain, Supplier<OverlayMessages.Shown> actionBar, AutoSleep autoSleep,
-            BlockVisibilityTable blockSight, Supplier<RespawnPoint.Reading> respawnReadings) {
+            BlockVisibilityTable blockSight, Supplier<RespawnPoint.Reading> respawnReadings, BedTrips trips) {
+        // 夜休走完的路要能在下次进世界时继续给选床和估算共用。
+        this.trips = Objects.requireNonNull(trips);
         this.autoSleep = Objects.requireNonNull(autoSleep, "autoSleep");
         this.context = Objects.requireNonNull(context, "context");
         this.nightRestReports = new NightRestReports(() -> {
@@ -436,7 +438,12 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
                 () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions(), before),
                 before.position().orElse(here), home, before.positionSpreadBlocks(), respawnReadings.get(),
-                trips, tick.gameTick() + before.elapsedTicks());
+                trips, arrivalTick(WorldTime.runningTicks(current, -1), tick.gameTick(), before.elapsedTicks()));
+    }
+
+    // 现场的世界运行刻还没加推演耗时，离线传入的步骤刻则已走到这一步。
+    static long arrivalTick(long worldTick, long stepTick, long elapsed) {
+        return worldTick < 0 ? stepTick : Math.addExact(worldTick, elapsed);
     }
 
     // 保留已知的占用、保护和威胁。只从新的起点重算远近，再交给实际选床规则。

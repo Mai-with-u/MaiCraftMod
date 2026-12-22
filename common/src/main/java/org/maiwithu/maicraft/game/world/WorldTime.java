@@ -4,6 +4,8 @@ package org.maiwithu.maicraft.game.world;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 
+import org.maiwithu.maicraft.game.player.PlayerContext;
+
 /**
  * 世界时间规则：按一天二万四千个游戏刻划分凌晨、白天、傍晚和夜晚，并回答“现在能不能睡”。
  *
@@ -32,6 +34,12 @@ public final class WorldTime {
     }
 
     private WorldTime() {}
+
+    /** 开箱与夜休经验按存档实际运行的刻数衰减，开服计数重置、睡觉跳夜都不改样本年龄。 */
+    public static long runningTicks(PlayerContext current, long fallback) {
+        Level level = current == null ? null : current.gameLevel();
+        return level == null ? fallback : level.getGameTime();
+    }
 
     /** 晴朗天气下原版可睡窗口的起点；终点 23458 由同一个天空变暗公式给出，供状态展示参考。 */
     public static final long SLEEP_WINDOW_START = 12_542L;

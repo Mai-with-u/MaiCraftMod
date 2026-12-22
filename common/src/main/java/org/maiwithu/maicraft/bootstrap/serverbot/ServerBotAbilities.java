@@ -103,6 +103,7 @@ import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.bootstrap.AcquisitionWiring;
+import org.maiwithu.maicraft.bootstrap.DecisionExperience;
 import org.maiwithu.maicraft.bootstrap.DeferredInnerNeeds;
 import org.maiwithu.maicraft.bootstrap.InstanceConfig;
 import org.maiwithu.maicraft.bootstrap.ModFeatures;
@@ -148,6 +149,7 @@ final class ServerBotAbilities {
             Scene scene,
             WorldMemory memory,
             DocumentStore worldDocuments,
+            DecisionExperience experience,
             String worldKey,
             Path configDirectory,
             Path designsFile,
@@ -207,6 +209,7 @@ final class ServerBotAbilities {
             Objects.requireNonNull(scene, "scene");
             Objects.requireNonNull(memory, "memory");
             Objects.requireNonNull(worldDocuments, "worldDocuments");
+            Objects.requireNonNull(experience, "experience");
             Objects.requireNonNull(worldKey, "worldKey");
             Objects.requireNonNull(configDirectory, "configDirectory");
             Objects.requireNonNull(designsFile, "designsFile");
@@ -293,7 +296,7 @@ final class ServerBotAbilities {
 
         Shared shared = sharedOf(parts);
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
-        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps);
+        ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, parts.experience().openings());
         registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
 
         ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared, designDocuments);
