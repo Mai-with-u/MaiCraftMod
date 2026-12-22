@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
 import org.maiwithu.maicraft.game.world.SimilarIds;
+import org.maiwithu.maicraft.kernel.ability.EstimateProjection;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.goal.Goal;
@@ -424,7 +425,8 @@ class ObtainAbilityTest {
         var goal = obtainGoal(module, params);
         var station = new EstimationState.Station("minecraft:furnace", WorldPosition.here(3, 64, 1));
         var estimate = new GoalEstimate(GoalEstimate.Effort.NEARBY, bed, "自己做", 10.0, 15,
-                List.of(), false, false, GoalEstimate.Ending.NONE, Map.of(), List.of(station), null, null);
+                List.of(), new EstimateProjection(false, false, GoalEstimate.Ending.NONE, Map.of(),
+                        List.of(station), Map.of(), null));
 
         EstimationState after = module.project(goal, estimate, EstimationState.empty());
 

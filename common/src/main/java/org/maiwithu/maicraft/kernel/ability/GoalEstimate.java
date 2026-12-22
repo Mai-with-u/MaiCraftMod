@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.kernel.ability;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,24 +14,20 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * <p>只给 LLM 看，用来自己排先后：不拦任何操作，不当期限，不当判卡依据，也不改动手时走的路。
  * 动手时以现场为准。估算不进目标结果，不存盘。
  *
+ * <p>只活在估算内部的推演账（会多出用掉哪些物品、留在世界的设施、工具耐久、终点与耗时、
+ * 预测区间、还没看完与数量没把握）收在 {@link EstimateProjection} 一份载体里，这里不散装持有；
+ * 几份账并成一份的并法也只在它上面定义。
+ *
  * @param effort         档位
  * @param what           估的是什么：物品与件数，或这一步要做的事
  * @param how            一句话：走哪条路、缺的原料从哪来；弄不到、估不了时写为什么
  * @param farthestBlocks 最远要走到离现在多远（格）；要出去找时是最远找多远；不用离开、弄不到、估不了时为 null
  * @param roughSeconds   粗估秒数，只在不用离开、知道在哪两档给；其余为 null
  * @param items          一次要几样时每样一份；只要一样时为空
- * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西。只在估算内部使用。
- * @param stillLooking   估不了是因为附近还没扫完：等一会儿再估可能就有了。不对外写出
- * @param ending         按估算做完以后会在哪、花多少刻。只给多步估算往后推演用，不对外写出
- * @param stockChanges   按估算做成这一步会多出（正数）或用掉（负数）哪些物品，只给后面步骤推演用，不对外写出
- * @param stations       按估算做成这一步会留在世界的设施（放下就不收回的熔炉等），只给后面步骤推演用
- * @param toolUsesLeft   按估算做成这一步后身上各件工具（按物品写法）还剩多少耐久，只给推演账往下记账用，不对外写出
- * @param forecast       选中这条路的预测区间（只活在估算内部，不对外写出）；没算过扑空恢复时为 null
+ * @param projection     只活在估算内部的推演账与内部读数，不对外写出
  */
 public record GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
-        List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
-        Map<String, Long> stockChanges, List<EstimationState.Station> stations,
-        Map<String, Integer> toolUsesLeft, Forecast forecast) {
+        List<GoalEstimate> items, EstimateProjection projection) {
 
     /**
      * 选中这条路的花费区间：下界是先试命中那条路要多少刻，上界是加上扑空后最坏的已知恢复花费要多少刻。
@@ -90,34 +84,37 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         }
     }
 
-    /** 没有缺货疑问的单项估算。多样一起要时，只要一样数量没把握就不能按全部到手推演。 */
+    /** 只带对外说法、不带内部账的估算：多样合起来有一步数量没把握时，不能按全部到手推演。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking) {
-        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity), Ending.NONE, Map.of(),
-                List.of(), Map.of(), null);
+        this(effort, what, how, farthestBlocks, roughSeconds, items,
+                EstimateProjection.NONE.withStillLooking(stillLooking)
+                        // 只要一样数量没把握就不能按全部到手推演。
+                        .withUncertainQuantity(items != null && items.stream().anyMatch(GoalEstimate::uncertainQuantity)));
     }
 
-    /** 没有终点推演的估算：内容与旧写法一致，后面步骤仍从真实现场起算。 */
+    /** 明确了数量没把握的估算：内容与上面一致，不确定的标记自己给。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity) {
-        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, Ending.NONE,
-                Map.of(), List.of(), Map.of(), null);
+        this(effort, what, how, farthestBlocks, roughSeconds, items,
+                EstimateProjection.NONE.withStillLooking(stillLooking).withUncertainQuantity(uncertainQuantity));
     }
 
     /** 带终点推演、但没写物品净变化的估算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending) {
-        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending, Map.of(),
-                List.of(), Map.of(), null);
+        this(effort, what, how, farthestBlocks, roughSeconds, items,
+                EstimateProjection.NONE.withStillLooking(stillLooking).withUncertainQuantity(uncertainQuantity)
+                        .withEnding(ending));
     }
 
     /** 带终点与物品净变化、但没写留在世界设施的估算。 */
     public GoalEstimate(Effort effort, String what, String how, Double farthestBlocks, Integer roughSeconds,
             List<GoalEstimate> items, boolean stillLooking, boolean uncertainQuantity, Ending ending,
             Map<String, Long> stockChanges) {
-        this(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking, uncertainQuantity, ending,
-                stockChanges, List.of(), Map.of(), null);
+        this(effort, what, how, farthestBlocks, roughSeconds, items,
+                new EstimateProjection(stillLooking, uncertainQuantity, ending, stockChanges, List.of(), Map.of(),
+                        null));
     }
 
     /**
@@ -175,22 +172,54 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         Objects.requireNonNull(what, "what");
         how = how == null ? "" : how;
         items = items == null ? List.of() : List.copyOf(items);
+        projection = projection == null ? EstimateProjection.NONE : projection;
         // 备料失败、扫描未完或几样合起来有一步做不了，不能再把后面某处的预计到达当成已经发生。
-        if (ending == null || effort == Effort.BLOCKED || effort == Effort.UNKNOWN || stillLooking) {
-            ending = Ending.NONE;
+        if (effort == Effort.BLOCKED || effort == Effort.UNKNOWN || projection.stillLooking()) {
+            projection = projection.withoutEnding();
         }
-        stockChanges = stockChanges == null ? Map.of() : Map.copyOf(stockChanges);
-        stations = stations == null ? List.of() : List.copyOf(stations);
-        toolUsesLeft = toolUsesLeft == null ? Map.of() : Map.copyOf(toolUsesLeft);
         // 秒数只在算得出来的两档给；不用离开时不说走多远。要出门找、弄不到、估不了不编数字。
         if (!effort.timed()) roughSeconds = null;
         if (effort == Effort.READY || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) farthestBlocks = null;
     }
 
+    /** 附近还没看完：等一会儿再估可能就有了。 */
+    public boolean stillLooking() {
+        return projection.stillLooking();
+    }
+
+    /** 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西。 */
+    public boolean uncertainQuantity() {
+        return projection.uncertainQuantity();
+    }
+
+    /** 按估算做完以后会在哪、花多少刻；只给多步估算往后推用，不对外写出。 */
+    public Ending ending() {
+        return projection.ending();
+    }
+
+    /** 按估算做成这一步会多出（正数）或用掉（负数）哪些物品；只给后面步骤推演用，不对外写出。 */
+    public Map<String, Long> stockChanges() {
+        return projection.stockChanges();
+    }
+
+    /** 按估算做成这一步会留在世界的设施（放下就不收回的熔炉等）；只给后面步骤推演用。 */
+    public List<EstimationState.Station> stations() {
+        return projection.stations();
+    }
+
+    /** 做成这一步后身上各件工具（按物品写法）还剩多少耐久；只给推演账往下记账用，不对外写出。 */
+    public Map<String, Integer> toolUsesLeft() {
+        return projection.toolUsesLeft();
+    }
+
+    /** 选中这条路的预测区间；没算过扑空恢复时为 null。只活在估算内部，不对外写出。 */
+    public Forecast forecast() {
+        return projection.forecast();
+    }
+
     /** 同一份估算，补上推演终点和耗时，只给多步估算往后推。 */
     public GoalEstimate withEnding(Ending ending) {
-        return new GoalEstimate(effort, what, how, farthestBlocks, roughSeconds, items, stillLooking,
-                uncertainQuantity, ending, stockChanges, stations, toolUsesLeft, forecast);
+        return new GoalEstimate(effort, what, how, farthestBlocks, roughSeconds, items, projection.withEnding(ending));
     }
 
     /** 估不了：说清为什么（这项能力还不估、原料链转回了自己）。 */
@@ -210,33 +239,22 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
 
     /**
      * 一次要几样：每样各估一份，合起来取最重的档位、秒数相加、最远取最大；
-     * 只要一样时直接就是那一样。
+     * 只要一样时直接就是那一样。内部推演账（物品净变化、设施、耐久、终点、预测区间）
+     * 的并法走 {@link EstimateProjection#merged} 一处：各样按清单顺序接力估出，
+     * 耐久取最后一样做完后的读数（等于把各份的磨损相加），预测区间下界相加、上界取各份最坏。
      */
     public static GoalEstimate several(String what, List<GoalEstimate> parts) {
         if (parts.size() == 1) return parts.getFirst();
         Effort effort = Effort.READY;
         double farthest = 0;
         int seconds = 0;
-        boolean looking = false;
-        long ticks = 0;
-        Map<String, Long> changes = new LinkedHashMap<>();
-        List<EstimationState.Station> placed = new ArrayList<>();
         for (GoalEstimate part : parts) {
             effort = effort.heavier(part.effort());
             if (part.farthestBlocks() != null) farthest = Math.max(farthest, part.farthestBlocks());
             if (part.roughSeconds() != null) seconds += part.roughSeconds();
-            looking |= part.stillLooking();
-            ticks += part.ending().ticks();
-            part.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
-            placed.addAll(part.stations());
         }
-        Ending ending = Ending.NONE;
-        if (!parts.isEmpty()) {
-            Ending last = parts.getLast().ending();
-            if (last.at() != null) ending = new Ending(last.at(), last.withinBlocks(), ticks);
-        }
+        EstimateProjection projection = EstimateProjection.merged(parts.stream().map(GoalEstimate::projection).toList());
         return new GoalEstimate(effort, what, "一次要 " + parts.size() + " 样，逐样看 items",
-                farthest > 0 ? farthest : null, seconds, parts, looking,
-                parts.stream().anyMatch(GoalEstimate::uncertainQuantity), ending, changes, placed, Map.of(), null);
+                farthest > 0 ? farthest : null, seconds, parts, projection);
     }
 }

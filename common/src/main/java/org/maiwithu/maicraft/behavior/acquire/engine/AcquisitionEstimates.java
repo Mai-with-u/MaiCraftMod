@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
+import org.maiwithu.maicraft.kernel.ability.EstimateProjection;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate.Effort;
@@ -137,23 +138,46 @@ final class AcquisitionEstimates {
 
     /**
      * 一层的估算结果，最外层再换成对外的估算。
+     * 只活在估算内部的推演账（物品净变化、设施、耐久、终点、预测区间、还没看完与数量没把握）
+     * 收在 {@link EstimateProjection} 一份载体里，这里不散装持有；几段并成一份走 {@link EstimateProjection#merged}。
      *
      * @param line 这一层走哪条路的一句（"自己做（附近没有工作台…）"）；弄不到时是"弄不到"
      * @param how  这一层的全部说法：路、缺的原料、定了档位的那样原料怎么来；弄不到时是这一层问过的各来源的原因
      */
     private record Part(Effort effort, String what, String line, String how, double seconds, double farthest,
-            boolean stillLooking, boolean uncertainQuantity, GoalEstimate.Ending ending,
-            Map<String, Long> stockChanges, List<EstimationState.Station> stations,
-            Map<String, Integer> toolUsesLeft, GoalEstimate.Forecast forecast) {
+            EstimateProjection projection) {
 
         static Part blocked(String what, String why) {
-            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, false, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of(), Map.of(), null);
+            return new Part(Effort.BLOCKED, what, "弄不到", why, 0, 0, EstimateProjection.NONE);
         }
 
         static Part unknown(String what, String why, boolean stillLooking) {
-            return new Part(Effort.UNKNOWN, what, why, why, 0, 0, stillLooking, false, GoalEstimate.Ending.NONE,
-                    Map.of(), List.of(), Map.of(), null);
+            return new Part(Effort.UNKNOWN, what, why, why, 0, 0,
+                    EstimateProjection.NONE.withStillLooking(stillLooking));
+        }
+
+        boolean stillLooking() {
+            return projection.stillLooking();
+        }
+
+        boolean uncertainQuantity() {
+            return projection.uncertainQuantity();
+        }
+
+        GoalEstimate.Ending ending() {
+            return projection.ending();
+        }
+
+        Map<String, Long> stockChanges() {
+            return projection.stockChanges();
+        }
+
+        List<EstimationState.Station> stations() {
+            return projection.stations();
+        }
+
+        GoalEstimate.Forecast forecast() {
+            return projection.forecast();
         }
 
         GoalEstimate toEstimate(Map<String, String> blockedWhy) {
@@ -168,7 +192,7 @@ final class AcquisitionEstimates {
             }
             Integer rounded = effort.timed() ? GoalEstimate.roughSeconds(seconds) : null;
             return new GoalEstimate(effort, what, said, farthest > 0 ? farthest : null, rounded, List.of(),
-                    stillLooking, uncertainQuantity, ending, stockChanges, stations, toolUsesLeft, forecast);
+                    projection);
         }
     }
 
@@ -512,9 +536,10 @@ final class AcquisitionEstimates {
             List<EstimationState.Station> stations = new ArrayList<>(planned.source().estimatedStations(
                     portion, offer, context));
             for (Part part : parts) stations.addAll(part.stations());
-            return new Part(effort, what, line, how.toString(), seconds, farthest, stillLooking,
+            EstimateProjection projection = new EstimateProjection(stillLooking,
                     parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, effort, seconds), changes,
                     stations, toolUsesLeft, null);
+            return new Part(effort, what, line, how.toString(), seconds, farthest, projection);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -524,20 +549,12 @@ final class AcquisitionEstimates {
             Effort effort = Effort.READY;
             double seconds = 0;
             double farthest = 0;
-            boolean stillLooking = false;
             List<String> hows = new ArrayList<>();
-            Map<String, Long> changes = new LinkedHashMap<>();
-            List<EstimationState.Station> stations = new ArrayList<>();
-            Map<String, Integer> toolUsesLeft = new LinkedHashMap<>();
             for (Part leg : legs) {
                 effort = effort.heavier(leg.effort());
                 seconds += leg.seconds();
                 farthest = Math.max(farthest, leg.farthest());
-                stillLooking |= leg.stillLooking();
                 hows.add(leg.how());
-                leg.stockChanges().forEach((specifier, delta) -> changes.merge(specifier, delta, Long::sum));
-                stations.addAll(leg.stations());
-                toolUsesLeft.putAll(leg.toolUsesLeft());
             }
             String how = String.join("；另外 ", hows);
             if (coverage.unknown() > 0) {
@@ -546,9 +563,14 @@ final class AcquisitionEstimates {
             if (coverage.known() < wanted) {
                 how += "；明确能拿到的只够 " + coverage.known() + " 件，还差 " + (wanted - coverage.known()) + " 件";
             }
-            return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, stillLooking,
-                    coverage.known() < wanted || legs.stream().anyMatch(Part::uncertainQuantity),
-                    joinEnding(effort, legs), changes, stations, toolUsesLeft, null);
+            // 几段的内部账并法全仓只此一份（EstimateProjection.merged）：耐久按几处的先后接着算。
+            EstimateProjection projection = EstimateProjection.merged(
+                    legs.stream().map(Part::projection).toList());
+            // 几处里有一处估不了或都弄不到时，终点不能当作已经发生，只按各段自己有没有推演出终点说。
+            if (effort == Effort.BLOCKED || effort == Effort.UNKNOWN) projection = projection.withoutEnding();
+            // 几处加起来明确不够数时，数量没把握不能只靠各段自报，就地翻开标记。
+            if (coverage.known() < wanted) projection = projection.withUncertainQuantity(true);
+            return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, projection);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，
@@ -558,17 +580,6 @@ final class AcquisitionEstimates {
             long ticks = Math.max(0, Math.round(seconds * 20));
             if (offer.at() != null) return GoalEstimate.Ending.at(offer.at(), ticks);
             return GoalEstimate.Ending.within(origin, originSpread + offer.cost().distanceBlocks(), ticks);
-        }
-
-        // 几处凑够时的终点：停在最后一处估到的位置，耗时是各处相加。整件弄不到或没估完时不推演终点。
-        private GoalEstimate.Ending joinEnding(Effort effort, List<Part> legs) {
-            if (legs.isEmpty() || effort == Effort.BLOCKED || effort == Effort.UNKNOWN) {
-                return GoalEstimate.Ending.NONE;
-            }
-            GoalEstimate.Ending last = legs.getLast().ending();
-            if (last.at() == null) return GoalEstimate.Ending.NONE;
-            long ticks = legs.stream().mapToLong(part -> part.ending().ticks()).sum();
-            return new GoalEstimate.Ending(last.at(), last.withinBlocks(), ticks);
         }
 
         // 挑中的几处里：数量明确的一共能给几件、另有多少处数量说不准（开了才知道）。
@@ -622,9 +633,8 @@ final class AcquisitionEstimates {
             default -> { }
         }
         return new Part(combined.effort(), combined.what(), combined.line(), how.toString(), combined.seconds(),
-                combined.farthest(), combined.stillLooking(), combined.uncertainQuantity(), combined.ending(),
-                combined.stockChanges(), combined.stations(), combined.toolUsesLeft(),
-                new GoalEstimate.Forecast(hitTicks, upperTicks));
+                combined.farthest(), combined.projection()
+                        .withForecast(new GoalEstimate.Forecast(hitTicks, upperTicks)));
     }
 
     /** "直接做"的一条：不赌没把握的那处、自己一次就能拿够扑空的缺口的确定候选里最省的要几刻；没有为 null。 */
