@@ -108,6 +108,30 @@ class ServerLinkSessionTest {
         assertNotNull(router.session().capabilities.scope());
     }
 
+    @Test
+    void 正式会话通过写入许可后把请求交给网络且只发一次() {
+        List<JsonObject> sent = new ArrayList<>();
+        var session = new ServerLinkSession(new LinkTransport() {
+            @Override public boolean available() { return true; }
+            @Override public void send(JsonObject envelope) { sent.add(envelope); }
+        }, () -> {});
+        var router = session.router();
+        router.bind(1, 1, "minecraft:overworld", 0, true, 1);
+        router.observe(1);
+        var server = new FakeServerPeer();
+        var dispatcher = new ServerProtocolDispatcher();
+        router.receive(dispatcher.receive(sent.removeFirst(), server), 1);
+        assertEquals("control", sent.getFirst().get("kind").getAsString());
+        router.receive(dispatcher.receive(sent.removeFirst(), server), 1);
+        assertTrue(router.serverConfirmed());
+        // 通过握手和本刻写入额度检查后，必须把真正的请求发出去才能等到确认。
+        var write = router.submit(ServerLinkSession.WORLD_STATE_PUSH_OPERATION, new JsonObject(), true);
+        router.dispatch(true);
+        router.dispatch(true);
+        assertEquals(1, sent.size());
+        assertEquals(ClientRequest.Status.PENDING, router.poll(write.id()).orElseThrow().status());
+    }
+
     private static final class FakeServerPeer implements ServerProtocolDispatcher.Peer {
         @Override public String dimension() { return "minecraft:overworld"; }
         @Override public long tick() { return 100; }
@@ -117,7 +141,10 @@ class ServerLinkSessionTest {
         @Override public Boolean onlineMode() { return true; }
         @Override public List<String> generatedTerrain() { return List.of(); }
         @Override public boolean mayMutate() { return true; }
-        @Override public List<ServerFeature> features() { return List.of(); }
+        @Override public List<ServerFeature> features() {
+            return List.of(new ServerFeature(ServerLinkSession.WORLD_STATE_PUSH_OPERATION,
+                    ServerLinkSession.WORLD_STATE_SYNC_VERSION, true, true, new JsonObject()));
+        }
         @Override public JsonObject execute(String operationId, JsonObject body) { return new JsonObject(); }
     }
 }

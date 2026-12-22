@@ -37,9 +37,18 @@ public final class ServerLinkSession {
     private String boundDimension;
 
     public ServerLinkSession(LinkTransport transport) {
+        this(transport, () -> requireClientThread(Minecraft.getInstance()));
+    }
+
+    // 离线验证复用正式连接的注册和发送路径，只有游戏主线程检查由调用方提供。
+    ServerLinkSession(LinkTransport transport, Runnable checkThread) {
         this.router = new RequestRouter(transport::available,
                 envelope -> { transport.send(envelope); return true; },
-                () -> requireClientThread(Minecraft.getInstance()), this::enqueue, (request, send) -> true);
+                checkThread, this::enqueue, (request, send) -> {
+                    // 路由已核对角色控制权和本刻额度，通过后实际发出写入请求，等服务器确认。
+                    send.run();
+                    return true;
+                });
         // 角色距离容差随每次入服握手自动协商：新服务端在欢迎包里开启，旧服务端未报时自动退回原版余量。
         this.router.register(new ClientOperation(
                 CharacterReachTolerance.OPERATION, CharacterReachTolerance.VERSION, false));
