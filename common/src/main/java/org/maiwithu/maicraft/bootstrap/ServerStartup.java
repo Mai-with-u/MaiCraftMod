@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -31,6 +32,7 @@ import org.maiwithu.maicraft.game.loader.LoaderEnvironment;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.network.CharacterReachTolerance;
 import org.maiwithu.maicraft.network.MaiCraftPayload;
+import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.server.CharacterAccountCommand;
 import org.maiwithu.maicraft.server.CharacterAccounts;
 import org.maiwithu.maicraft.server.GeneratedTerrainBlocks;
@@ -105,6 +107,10 @@ public final class ServerStartup {
                 WorldStateSyncOps.syncOperation());
         operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
                 WorldStateSyncOps.pushOperation());
+        // 只按已准入的登录角色找经验存档，客户端不能指定其他玩家的 UUID。
+        operations.register(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.VERSION, true,
+                (player, body) -> exchangeExperience(WorldStateSyncOps.requireAuthorizedAuthority(player),
+                        player.getUUID(), body));
         // 服务端一侧的联动清单逐行检查并写日志：通过的联动入口把客户端读不到的模组读数登记成只读操作，握手时协商。
         ServerCompatLoading.load(compatCatalog, loader, new ServerCompatRegistry(operations));
         // 方块归属存盘：主线程只拍快照，压缩写盘在后台，存盘时不卡服。
@@ -172,6 +178,14 @@ public final class ServerStartup {
     public static @Nullable Path authorityDesignsFile(MinecraftServer server) {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         return authority == null ? null : authority.designsFile();
+    }
+
+    /** 经验交给服务端角色同一份库，回到纯服务端时能直接沿用客户端最后一次开箱的读数。 */
+    static JsonObject exchangeExperience(WorldStateAuthority authority, UUID playerId, JsonObject body) {
+        if (!(authority.storage() instanceof AuthorityStorage storage)) {
+            throw ServerOperationException.notApplied("authority_unavailable", "服务端尚未挂接决策经验存档");
+        }
+        return ExperienceExchange.reply(authority, storage.stateStore(), playerId, body);
     }
 
     private static ServerLifecycle buildLifecycle(CharacterAccounts accounts, ServerLinkNetwork network,

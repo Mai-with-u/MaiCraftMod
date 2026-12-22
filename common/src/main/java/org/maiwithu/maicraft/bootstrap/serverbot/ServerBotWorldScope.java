@@ -658,7 +658,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     /** 唤醒时才有本次上线的角色身份，交接前把最后确认的读数写完。 */
     private final class ExperienceLifecycle implements ServerBotWorldStoreSequence.StoreLifecycle {
         @Override public void reload() { experience.enter(host.configuredUuid().orElse(null)); }
-        @Override public void flush() { experience.flush(); }
+        // 交接后客户端会写这份存档，连同旧写入队列一起收尾，避免醒来时拿旧快照覆盖它。
+        @Override public void flush() { experience.close(); }
         @Override public void close() { experience.close(); }
     }
 

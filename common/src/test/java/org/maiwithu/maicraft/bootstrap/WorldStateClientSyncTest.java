@@ -10,12 +10,14 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
@@ -28,6 +30,7 @@ import org.maiwithu.maicraft.game.serverlink.RequestRouter;
 import org.maiwithu.maicraft.game.serverlink.ServerLinkSession;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
+import org.maiwithu.maicraft.network.ProtocolJson;
 import org.maiwithu.maicraft.network.ServerFeature;
 import org.maiwithu.maicraft.network.ServerProtocolDispatcher;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
@@ -40,13 +43,13 @@ import org.maiwithu.maicraft.server.WorldStateSyncOps;
  */
 class WorldStateClientSyncTest {
 
-    private static final String WORLD_ID = "b".repeat(64);
+    static final String WORLD_ID = "b".repeat(64);
     private static final String OTHER_WORLD_ID = "c".repeat(64);
-    private static final UUID PLAYER_ID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    static final UUID PLAYER_ID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
     private static final Instant NOW = Instant.parse("2026-06-01T10:00:00Z");
 
     /** 端到端链路测试夹具：把 RequestRouter 与 ServerProtocolDispatcher 通过内存队列直连。 */
-    private static final class LinkHarness {
+    static final class LinkHarness {
         final RequestRouter router;
         final ServerProtocolDispatcher serverDispatcher = new ServerProtocolDispatcher();
         final Deque<JsonObject> toServer = new ArrayDeque<>();
@@ -56,6 +59,10 @@ class WorldStateClientSyncTest {
         long tick = 1L;
         int syncRequests;
         int pushRequests;
+        boolean supportsExperience;
+        int experiencePulls;
+        int experiencePushes;
+        JsonObject lastUpload;
 
         LinkHarness(WorldStateAuthority authority, boolean serverSupportsSync) {
             this.authority = authority;
@@ -76,17 +83,23 @@ class WorldStateClientSyncTest {
                     ServerLinkSession.WORLD_STATE_SYNC_OPERATION, ServerLinkSession.WORLD_STATE_SYNC_VERSION, false));
             this.router.register(new ClientOperation(
                     ServerLinkSession.WORLD_STATE_PUSH_OPERATION, ServerLinkSession.WORLD_STATE_SYNC_VERSION, true));
+            this.router.register(new ClientOperation(ServerLinkSession.EXPERIENCE_OPERATION,
+                    ServerLinkSession.WORLD_STATE_SYNC_VERSION, true));
             this.router.bind(1L, 1L, "minecraft:overworld", 0L, true, tick);
         }
 
         void pump(WorldStateClientSync sync, long nowMillis, int rounds) {
+            pump(sync::tick, nowMillis, rounds);
+        }
+
+        void pump(LongConsumer step, long nowMillis, int rounds) {
             for (int i = 0; i < rounds; i++) {
                 tick++;
                 router.observe(tick);
                 router.dispatch(true);
                 drainServer();
                 drainClient();
-                sync.tick(nowMillis);
+                step.accept(nowMillis);
                 router.dispatch(true);
                 drainServer();
                 drainClient();
@@ -101,8 +114,9 @@ class WorldStateClientSyncTest {
         private void drainServer() {
             while (!toServer.isEmpty()) {
                 JsonObject request = toServer.pollFirst();
-                JsonObject reply = serverDispatcher.receive(request, peer());
-                if (reply != null) toClient.addLast(reply);
+                // 经验分片走真实信封大小检查和序列化，过大的请求无法蒙混过关。
+                JsonObject reply = serverDispatcher.receive(ProtocolJson.decode(ProtocolJson.encodeRequest(request)), peer());
+                if (reply != null) toClient.addLast(ProtocolJson.decode(ProtocolJson.encode(reply)));
             }
         }
 
@@ -121,9 +135,14 @@ class WorldStateClientSyncTest {
                 @Override public boolean mayMutate() { return true; }
                 @Override public List<ServerFeature> features() {
                     if (!serverSupportsSync) return List.of();
-                    return List.of(
-                            new ServerFeature(WorldStateSyncOps.SYNC_OPERATION, WorldStateSyncOps.VERSION, false, true, new JsonObject()),
-                            new ServerFeature(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true, true, new JsonObject()));
+                    List<ServerFeature> features = new ArrayList<>();
+                    features.add(new ServerFeature(WorldStateSyncOps.SYNC_OPERATION,
+                            WorldStateSyncOps.VERSION, false, true, new JsonObject()));
+                    features.add(new ServerFeature(WorldStateSyncOps.PUSH_OPERATION,
+                            WorldStateSyncOps.VERSION, true, true, new JsonObject()));
+                    if (supportsExperience) features.add(new ServerFeature(WorldStateSyncOps.EXPERIENCE_OPERATION,
+                            WorldStateSyncOps.VERSION, true, true, new JsonObject()));
+                    return features;
                 }
                 @Override public JsonObject execute(String operationId, JsonObject body) {
                     if (WorldStateSyncOps.SYNC_OPERATION.equals(operationId)) {
@@ -133,6 +152,15 @@ class WorldStateClientSyncTest {
                     if (WorldStateSyncOps.PUSH_OPERATION.equals(operationId)) {
                         pushRequests++;
                         return WorldStateSyncOps.applyPushRequest(authority, PLAYER_ID, body);
+                    }
+                    if (WorldStateSyncOps.EXPERIENCE_OPERATION.equals(operationId)) {
+                        if (body.has("entry")) {
+                            experiencePushes++;
+                            lastUpload = body.deepCopy();
+                        } else {
+                            experiencePulls++;
+                        }
+                        return ServerStartup.exchangeExperience(authority, PLAYER_ID, body);
                     }
                     throw new IllegalStateException("未预期的操作：" + operationId);
                 }

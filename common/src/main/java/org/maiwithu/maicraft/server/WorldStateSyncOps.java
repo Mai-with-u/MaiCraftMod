@@ -30,11 +30,13 @@ public final class WorldStateSyncOps {
     public static final String SYNC_OPERATION = "world_state.sync";
     /** 写入推送操作编号：将客户端本地变更原子写入权威库并推进版本号。 */
     public static final String PUSH_OPERATION = "world_state.push";
+    /** 只交换本次登录角色的经验，公共作用域不能指定其他角色的存档。 */
+    public static final String EXPERIENCE_OPERATION = "world_state.experience";
     /** 双端同步协议版本号。 */
     public static final int VERSION = 1;
 
     /** 单页响应条目的 JSON 编码字符上限：协议信封上限为 65536 字，留出充足的外层信封与字段余量。 */
-    static final int PAGE_CHARS = 38_000;
+    public static final int PAGE_CHARS = 38_000;
     /** 单次推送请求允许提交的条目上限。 */
     public static final int MAX_ENTRIES_PER_PUSH = 64;
 
@@ -118,7 +120,7 @@ public final class WorldStateSyncOps {
         }
     }
 
-    private static WorldStateAuthority requireAuthorizedAuthority(ServerPlayer player) {
+    public static WorldStateAuthority requireAuthorizedAuthority(ServerPlayer player) {
         MinecraftServer server = player.serverLevel().getServer();
         CharacterAccounts accounts = ServerLinkServices.characterAccounts(server);
         if (accounts != null && !accounts.admits(player)) {

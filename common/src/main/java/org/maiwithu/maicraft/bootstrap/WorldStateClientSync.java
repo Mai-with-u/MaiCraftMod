@@ -5,14 +5,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -300,7 +296,7 @@ final class WorldStateClientSync {
             if (entry.deleted()) {
                 syncedDigests.remove(docKey);
             } else {
-                syncedDigests.put(docKey, digestOf(entry.payload()));
+                syncedDigests.put(docKey, WorldStateSyncProtocol.digestOf(entry.payload()));
             }
         }
         if (!stateMutations.isEmpty()) {
@@ -378,7 +374,7 @@ final class WorldStateClientSync {
             for (String key : keys) {
                 String payload = target.read(scope, identity, key, limit);
                 if (payload == null) continue;
-                String digest = digestOf(payload);
+                String digest = WorldStateSyncProtocol.digestOf(payload);
                 DocKey docKey = new DocKey(scope, key);
                 if (!digest.equals(syncedDigests.get(docKey))) {
                     changes.add(new LocalMutation(scope, key, false, payload, digest));
@@ -533,16 +529,6 @@ final class WorldStateClientSync {
             return object.get(key).getAsLong();
         } catch (RuntimeException invalid) {
             return fallback;
-        }
-    }
-
-    private static String digestOf(String text) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest((text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
         }
     }
 }

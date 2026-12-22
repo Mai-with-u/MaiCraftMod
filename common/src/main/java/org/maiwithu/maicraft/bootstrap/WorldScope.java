@@ -208,6 +208,7 @@ public final class WorldScope {
     private final ModFeatures.WorldAbilities worldAbilities;
     /** 多人服权威世界状态双向增量同步器；单人世界或连接旧服务端时自动静默降级为纯本地存储。 */
     private final WorldStateClientSync worldStateSync;
+    private final ExperienceSync experienceSync;
     /** 同步合入远端权威档案后用于立刻击穿快照节流的单调时钟偏移。 */
     private long snapshotClockBoostMillis;
 
@@ -337,7 +338,10 @@ public final class WorldScope {
                 compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, furnaceFuels,
                 obstacles, now, creatures, generatedTerrain, rareLootNotice, diggings, identity.key());
         // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；与设计能力共用同一份设计库长连接。
-        this.worldStateSync = createWorldStateSync(minecraft, session, documents, designDocuments, identity.key(), reserved);
+        boolean multiplayer = minecraft.getSingleplayerServer() == null;
+        this.worldStateSync = new WorldStateClientSync(multiplayer, session.router(),
+                documents, designDocuments, identity.key(), () -> refreshModelsAfterSync(reserved));
+        this.experienceSync = new ExperienceSync(multiplayer, session.router(), identity.key(), experience);
     }
 
     private ModFeatures.WorldAbilities registerWorldAbilities(
@@ -366,14 +370,6 @@ public final class WorldScope {
                 new Stores(documents, designDocuments, worldKey, configDirectory, experience),
                 compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations,
                 instanceConfig, sparPartner, obstacles), abilities);
-    }
-
-    private WorldStateClientSync createWorldStateSync(Minecraft minecraft, ServerLinkSession session,
-                                                      DocumentStore stateDocuments, DocumentStore designStore,
-                                                      String worldKey, ReservedItems reserved) {
-        boolean remoteMultiplayer = minecraft.getSingleplayerServer() == null;
-        return new WorldStateClientSync(remoteMultiplayer, session.router(),
-                stateDocuments, designStore, worldKey, () -> refreshModelsAfterSync(reserved));
     }
 
     // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案、目标与吃亏方块当刻生效。
@@ -523,6 +519,8 @@ public final class WorldScope {
         dimension = current.level().dimension().location().toString();
         long wallNow = System.currentTimeMillis();
         worldStateSync.tick(wallNow);
+        // 角色的读数只从本人连接同步，不能随共享地标和档案给其他账号。
+        experienceSync.tick(wallNow);
         regions.refresh();
         long nowMillis = wallNow + snapshotClockBoostMillis;
         ownHome.refresh(nowMillis);
@@ -536,6 +534,7 @@ public final class WorldScope {
 
     /** 离开这个世界：先落盘并停掉世界记忆与目标运行写盘线程、尽力推送权威同步，再卸下保护并释放文档库长连接。 */
     public void leave() {
+        experienceSync.flushBeforeLeave();
         experience.close();
         memory.close();
         goalRuns.close();

@@ -22,6 +22,8 @@ public final class ServerLinkSession {
     public static final String WORLD_STATE_SYNC_OPERATION = "world_state.sync";
     /** 世界状态写入推送操作编号，与服务端注册口径一致。 */
     public static final String WORLD_STATE_PUSH_OPERATION = "world_state.push";
+    /** 登录角色自己的开箱与夜休经验，单独协商，旧服务端继续只用本地经验。 */
+    public static final String EXPERIENCE_OPERATION = "world_state.experience";
     /** 世界状态同步协议版本。 */
     public static final int WORLD_STATE_SYNC_VERSION = 1;
     // Replay Mod / ReForgedPlay 回放使用 Netty 嵌入式通道，远端地址类名为 EmbeddedSocketAddress，不引用包外内部类型名。
@@ -57,6 +59,7 @@ public final class ServerLinkSession {
                 WORLD_STATE_SYNC_OPERATION, WORLD_STATE_SYNC_VERSION, false));
         this.router.register(new ClientOperation(
                 WORLD_STATE_PUSH_OPERATION, WORLD_STATE_SYNC_VERSION, true));
+        this.router.register(new ClientOperation(EXPERIENCE_OPERATION, WORLD_STATE_SYNC_VERSION, true));
     }
 
     /** 本次连接握手确认的服务端交互距离余量（格）：新服务端返回 2.0 格，未握手或旧服务端返回原版 1.0 格。 */

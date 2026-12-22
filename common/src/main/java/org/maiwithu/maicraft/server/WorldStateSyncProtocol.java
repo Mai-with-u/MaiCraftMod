@@ -3,8 +3,12 @@ package org.maiwithu.maicraft.server;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -19,6 +23,17 @@ import org.maiwithu.maicraft.network.ProtocolJson;
  * {@code upload_id} / {@code chunk_index} / {@code chunk_count}）是两端约定，改动即失配。</p>
  */
 public final class WorldStateSyncProtocol {
+
+    /** 用整份正文核对各片是否来自同一次存档，避免把不同时间的读数拼成一份。 */
+    public static String digestOf(String text) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest((text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
 
     public static final String SCOPE_WORLD_MEMORY = "world-memory";
     public static final String SCOPE_BUILDING_ARCHIVE = "building-archive";
@@ -127,7 +142,7 @@ public final class WorldStateSyncProtocol {
             throw new IllegalArgumentException("chunk_offset 超出文档长度");
         }
         int low = 1;
-        int high = Math.max(1, totalChars - chunkOffset);
+        int high = Math.min(pageChars, Math.max(1, totalChars - chunkOffset));
         int bestLength = 1;
         while (low <= high) {
             int mid = low + (high - low) / 2;
@@ -142,6 +157,9 @@ public final class WorldStateSyncProtocol {
             }
         }
         int nextOffset = Math.min(totalChars, chunkOffset + bestLength);
+        // 物品写法里的补充字符跨包时也要完整，分开的代理对经网络编码会变成问号。
+        if (nextOffset < totalChars && Character.isHighSurrogate(text.charAt(nextOffset - 1))) nextOffset--;
+        if (nextOffset == chunkOffset && chunkOffset < totalChars) throw new IllegalArgumentException("分片预算太小");
         boolean complete = nextOffset >= totalChars;
         JsonObject chunkJson = buildSyncChunkJson(scope, key, revision,
                 text.substring(chunkOffset, nextOffset), chunkOffset, totalChars, complete);
@@ -219,7 +237,7 @@ public final class WorldStateSyncProtocol {
         int total = payload.length();
         while (offset < total) {
             int low = 1;
-            int high = total - offset;
+            int high = Math.min(budgetChars, total - offset);
             int best = 1;
             while (low <= high) {
                 int mid = low + (high - low) / 2;
@@ -232,6 +250,9 @@ public final class WorldStateSyncProtocol {
                     high = mid - 1;
                 }
             }
+            // 与下发分片一样，物品名中的补充字符不能切成两个半字。
+            if (offset + best < total && Character.isHighSurrogate(payload.charAt(offset + best - 1))) best--;
+            if (best == 0) throw new IllegalArgumentException("分片预算太小");
             slices.add(payload.substring(offset, offset + best));
             offset += best;
         }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -95,7 +96,7 @@ class WorldStateSyncProtocolTest {
 
     @Test
     void 服务端分片下发经客户端逐片解析拼回与原文逐字一致() {
-        String original = escapedSample();
+        String original = escapedSample() + "𠮷".repeat(1024);
         int pageChars = 512;
         int offset = 0;
         int pages = 0;
@@ -109,6 +110,8 @@ class WorldStateSyncProtocolTest {
             assertEquals(reassembled.length(), item.chunkOffset(), "续读偏移必须与已拼回长度衔接");
             assertEquals(original.length(), item.totalChars());
             assertFalse(item.deleted());
+            // 每片都要单独经过网络编码，不能等拼好才检查补充字符是否被截成半个。
+            assertTrue(StandardCharsets.UTF_8.newEncoder().canEncode(item.payload()));
             reassembled.append(item.payload());
             pages++;
             if (item.chunkComplete()) {
@@ -141,7 +144,7 @@ class WorldStateSyncProtocolTest {
 
     @Test
     void 客户端分片推送经服务端逐片解析暂存拼回与原文逐字一致() {
-        String original = escapedSample();
+        String original = escapedSample() + "𠮷".repeat(1024);
         WorldStateAuthority authority = new WorldStateAuthority(
                 Path.of("unused-state.sqlite"), Path.of("unused-designs.sqlite"),
                 "world", new MemoryAuthorityStorage());
@@ -158,6 +161,7 @@ class WorldStateSyncProtocolTest {
             assertEquals(i, item.chunkIndex());
             assertEquals(slices.size(), item.chunkCount());
             assertEquals(slices.get(i), item.payload());
+            assertTrue(StandardCharsets.UTF_8.newEncoder().canEncode(item.payload()));
             joined += item.payload().length();
         }
         assertEquals(original.length(), joined);

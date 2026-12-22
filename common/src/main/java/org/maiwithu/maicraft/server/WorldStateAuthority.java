@@ -186,9 +186,20 @@ public final class WorldStateAuthority implements AutoCloseable {
     public synchronized Optional<Mutation> stageChunk(UUID playerId, String uploadId, String rawScope,
                                                       String rawKey, int chunkIndex, int chunkCount,
                                                       String chunkPayload) {
+        return collect(playerId, uploadId, normalizeSingleScope(rawScope), validateKey(rawKey),
+                chunkIndex, chunkCount, chunkPayload, MAX_DOCUMENT_CHARS);
+    }
+
+    /** 角色私有分片与公共文档共享上传配额，作用域和角色均由服务端指定。 */
+    public synchronized Optional<String> stageExperience(UUID playerId, WorldStateSyncProtocol.PushItem item,
+                                                         int limit) {
+        return collect(playerId, item.uploadId(), WorldStateSyncOps.EXPERIENCE_OPERATION, playerId.toString(),
+                item.chunkIndex(), item.chunkCount(), item.payload(), limit).map(Mutation::payload);
+    }
+
+    private Optional<Mutation> collect(UUID playerId, String uploadId, String scope, String key,
+                                       int chunkIndex, int chunkCount, String chunkPayload, int limit) {
         Objects.requireNonNull(playerId, "playerId");
-        String scope = normalizeSingleScope(rawScope);
-        String key = validateKey(rawKey);
         if (uploadId == null || uploadId.isBlank() || uploadId.length() > 128) {
             throw new IllegalArgumentException("upload_id 不合法");
         }
@@ -213,7 +224,7 @@ public final class WorldStateAuthority implements AutoCloseable {
         }
         if (staged.chunks[chunkIndex] == null) {
             staged.totalChars += chunkPayload.length();
-            if (staged.totalChars > MAX_DOCUMENT_CHARS) {
+            if (staged.totalChars > limit) {
                 stagedUploads.remove(uploadKey);
                 throw new IllegalArgumentException("分片合并后超出文档字符上限");
             }

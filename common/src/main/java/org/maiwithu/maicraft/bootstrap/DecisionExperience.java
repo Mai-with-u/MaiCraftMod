@@ -4,10 +4,14 @@ package org.maiwithu.maicraft.bootstrap;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -25,22 +29,59 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DeferredFlusher;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
-/** 角色本地的决策经验存档。世界现场持有这一份，开箱与夜休只在实际拿到新读数时通知它。 */
+/** 角色的决策经验存档。世界现场持有这一份，开箱与夜休只在实际拿到新读数时通知它。 */
 public final class DecisionExperience implements AutoCloseable {
+    private static final Gson GSON = new Gson();
     private static final Logger LOG = LoggerFactory.getLogger(DecisionExperience.class);
-    private static final String SCOPE = "decision-experience";
+    static final String SCOPE = "decision-experience";
     private static final int VERSION = 1;
-    private static final int MAX_BYTES = 2 * 1024 * 1024;
+    static final int MAX_BYTES = 2 * 1024 * 1024;
 
     /** 后台只碰已经确认且不会再变的读数，估算区间和选床结果每次重算。 */
-    private record Snapshot(int version, List<Opening> openings, List<Trip> trips) {}
+    record Snapshot(int version, List<Opening> openings, List<Trip> trips) {
+        private static final Comparator<WorldPosition> POSITION = Comparator.comparing(WorldPosition::dimension)
+                .thenComparingInt(WorldPosition::x).thenComparingInt(WorldPosition::y).thenComparingInt(WorldPosition::z);
+        private static final Comparator<Opening> FIRST = Comparator.comparingLong(Opening::tick)
+                .thenComparing(Opening::at, POSITION).thenComparing(Opening::type)
+                .thenComparing(Opening::wanted).thenComparingInt(Opening::count);
+        private static final Comparator<Trip> RETURNED = Comparator.comparingLong(Trip::tick)
+                .thenComparing(Trip::from, POSITION).thenComparingInt(Trip::x).thenComparingInt(Trip::y)
+                .thenComparingInt(Trip::z).thenComparingInt(Trip::walking);
+
+        // 两端可能各自开过同一个箱子。先取同位置第一眼，再按时间保留最近的不同位置。
+        Snapshot merge(Snapshot other) {
+            Set<WorldPosition> places = new HashSet<>();
+            var boxes = new OpeningHistory();
+            boxes.restore(Stream.concat(openings.stream(), other.openings.stream()).sorted(FIRST)
+                    .filter(sample -> places.add(sample.at())).toList());
+            var walks = new BedTrips();
+            walks.restore(Stream.concat(trips.stream(), other.trips.stream()).distinct().sorted(RETURNED).toList());
+            return new Snapshot(VERSION, boxes.snapshot(), walks.snapshot());
+        }
+
+        Snapshot missingFrom(Snapshot known) {
+            var boxes = new HashSet<>(known.openings);
+            var walks = new HashSet<>(known.trips);
+            return new Snapshot(VERSION, openings.stream().filter(o -> !boxes.contains(o)).toList(),
+                    trips.stream().filter(t -> !walks.contains(t)).toList());
+        }
+
+        boolean empty() { return openings.isEmpty() && trips.isEmpty(); }
+
+        String encode() {
+            String text = GSON.toJson(this);
+            if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+                throw new IllegalArgumentException("决策经验超过读取上限");
+            }
+            return text;
+        }
+    }
 
     private final DocumentStore store;
     private final String world;
-    private final Gson gson = new Gson();
     private final OpeningHistory openings = new OpeningHistory(this::changed);
     private final BedTrips trips = new BedTrips(this::changed);
-    private UUID player;
+    private long changes;
     private DeferredFlusher<Snapshot> writer;
 
     public DecisionExperience(DocumentStore store, String world) {
@@ -51,9 +92,8 @@ public final class DecisionExperience implements AutoCloseable {
     public OpeningHistory openings() { return openings; }
     public BedTrips trips() { return trips; }
 
-    /** 同角色休眠后再醒来沿用内存中的最新读数，切角色先写完旧角色再读新角色。 */
+    /** 真人接管时也能学到新经验，服务端角色每次醒来都要重读同一份存档。 */
     public void enter(UUID id) {
-        if (writer != null && player.equals(id)) return;
         close();
         openings.restore(List.of());
         trips.restore(List.of());
@@ -67,21 +107,35 @@ public final class DecisionExperience implements AutoCloseable {
             LOG.warn("读取决策经验失败，本次只在内存中记录", unavailable);
             return;
         }
-        player = id;
         writer = new DeferredFlusher<>("maicraft-decision-experience", snapshot -> write(key, snapshot));
     }
 
+    long changes() { return changes; }
+
+    boolean available() { return writer != null; }
+
+    Snapshot snapshot() {
+        return new Snapshot(VERSION, openings.snapshot(), trips.snapshot());
+    }
+
+    /** 只在完整读回后合并，使用此刻的内存，保留传输期间新学到的读数。 */
+    void accept(Snapshot remote) {
+        Snapshot local = snapshot();
+        Snapshot combined = local.merge(remote);
+        if (local.equals(combined)) return;
+        openings.restore(combined.openings());
+        trips.restore(combined.trips());
+        changed();
+    }
+
     private void changed() {
-        if (writer != null) writer.submit(new Snapshot(VERSION, openings.snapshot(), trips.snapshot()));
+        changes++;
+        if (writer != null) writer.submit(snapshot());
     }
 
     private boolean write(String key, Snapshot snapshot) {
         try {
-            String json = gson.toJson(snapshot);
-            if (json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-                throw new IOException("决策经验超过读取上限");
-            }
-            return store.write(SCOPE, world, key, json, false);
+            return store.write(SCOPE, world, key, snapshot.encode(), false);
         } catch (IOException | RuntimeException failure) {
             LOG.warn("决策经验写入失败，下次刷盘重试", failure);
             return false;
@@ -96,28 +150,44 @@ public final class DecisionExperience implements AutoCloseable {
     @Override public void close() {
         if (writer != null) writer.close();
         writer = null;
-        player = null;
     }
 
     private boolean restore(String saved) {
-        try {
-            JsonObject root = JsonParser.parseString(saved).getAsJsonObject();
-            if (number(root, "version") != VERSION) {
-                LOG.warn("决策经验版本不认识，保留原件，本次只在内存中记录");
-                return false;
-            }
-            openings.restore(readings(root, "openings", DecisionExperience::opening));
-            trips.restore(readings(root, "trips", DecisionExperience::trip));
-        } catch (JsonParseException | IllegalStateException | IllegalArgumentException invalid) {
-            LOG.warn("决策经验存档损坏，等角色再次确认后重新积累", invalid);
+        Snapshot decoded = stored(saved);
+        if (decoded == null) {
+            LOG.warn("决策经验版本不认识，保留原件，本次只在内存中记录");
+            return false;
         }
+        openings.restore(decoded.openings());
+        trips.restore(decoded.trips());
         return true;
     }
 
+    /** 本地和服务端用同一种损坏恢复规则，能读出的记录都保留，不认识的版本原样留下。 */
+    static Snapshot stored(String saved) {
+        try {
+            return decode(saved, false);
+        } catch (JsonParseException | IllegalStateException | IllegalArgumentException invalid) {
+            LOG.warn("决策经验存档损坏，等角色再次确认后重新积累", invalid);
+            return new Snapshot(VERSION, List.of(), List.of());
+        }
+    }
+
+    // 本地库可以跳过坏读数。网络上的一份增量必须整份有效，才允许双方确认已经合入。
+    static Snapshot decode(String saved, boolean strict) {
+        if (saved == null) return new Snapshot(VERSION, List.of(), List.of());
+        if (saved.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IllegalArgumentException("经验过大");
+        JsonObject root = JsonParser.parseString(saved).getAsJsonObject();
+        if (number(root, "version") != VERSION) return null;
+        return new Snapshot(VERSION, readings(root, "openings", DecisionExperience::opening, strict),
+                readings(root, "trips", DecisionExperience::trip, strict));
+    }
+
     // 单条损坏只丢这一条。尤其不能把缺失的件数读成零，凭空学到一次扑空。
-    private static <T> List<T> readings(JsonObject root, String field, Function<JsonObject, T> decode) {
+    private static <T> List<T> readings(JsonObject root, String field, Function<JsonObject, T> decode, boolean strict) {
         JsonElement entries = root.get(field);
         if (entries == null || !entries.isJsonArray()) {
+            if (strict) throw new IllegalArgumentException("缺少有效读数");
             LOG.warn("决策经验缺少有效的 {} 记录，跳过这组读数", field);
             return List.of();
         }
@@ -127,11 +197,12 @@ public final class DecisionExperience implements AutoCloseable {
             try {
                 valid.add(decode.apply(entry.getAsJsonObject()));
             } catch (IllegalStateException | IllegalArgumentException | ArithmeticException invalid) {
+                if (strict) throw new IllegalArgumentException("无效经验读数", invalid);
                 skipped++;
             }
         }
         if (skipped > 0) LOG.warn("决策经验跳过 {} 条损坏的 {} 记录", skipped, field);
-        return valid;
+        return List.copyOf(valid);
     }
 
     private static Opening opening(JsonObject entry) {
