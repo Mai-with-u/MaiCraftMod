@@ -27,7 +27,7 @@ final class OpeningHistory {
     }
 
     /** 一次问价只过一遍样本，同一维度同一种箱子共用区间。 */
-    Map<String, SourceQuote.Probe> estimates(String dimension, ItemRequest request, double reach, long now) {
+    Map<String, SourceQuote.Probe> estimates(String dimension, ItemRequest request, long now) {
         Map<String, Counts> groups = new LinkedHashMap<>();
         seen.forEach((at, sample) -> {
             if (!Objects.equals(at.dimension(), dimension) || !sample.wanted().equals(request.wanted().specifier())
@@ -39,7 +39,7 @@ final class OpeningHistory {
             if (sample.count() >= request.count()) group.enough += weight;
         });
         Map<String, SourceQuote.Probe> result = new LinkedHashMap<>();
-        groups.forEach((type, counts) -> result.put(type, counts.bounds(reach)));
+        groups.forEach((type, counts) -> result.put(type, counts.bounds()));
         return result;
     }
 
@@ -49,8 +49,8 @@ final class OpeningHistory {
         double any;
         double enough;
 
-        SourceQuote.Probe bounds(double reach) {
-            return new SourceQuote.Probe(lower(enough), 1 - lower(total - any), reach);
+        SourceQuote.Probe bounds() {
+            return new SourceQuote.Probe(lower(enough), 1 - lower(total - any));
         }
 
         // 命中和扑空各留一份先验。旧经验淡掉后，未被观察支持的那部分权重退回完全未知。

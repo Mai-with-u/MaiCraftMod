@@ -94,6 +94,8 @@ final class QuoteRound {
         }
         List<Chosen> candidates = AcquisitionSelector.choose(
                 considered.stream().map(Chosen::offer).toList(), stillNeeded).stream().map(byOffer::get).toList();
+        // 开箱顺序改变了实际走的路。确定能凑齐时比较整段，只有试箱时才用开箱经验。
+        candidates = StockedRoute.choose(candidates, considered, stillNeeded);
         if (candidates.size() == 1 && candidates.getFirst().offer().probe() != null) {
             Chosen first = candidates.getFirst();
             int attempts = ItemAcquisition.MAX_SPOT_FAILURES - failures.applyAsInt(first.offer().source());

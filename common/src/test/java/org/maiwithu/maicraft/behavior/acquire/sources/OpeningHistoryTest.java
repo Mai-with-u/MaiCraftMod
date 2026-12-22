@@ -18,6 +18,8 @@ import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
 import org.maiwithu.maicraft.behavior.acquire.FakeTags;
 import org.maiwithu.maicraft.behavior.acquire.StubTick;
+import org.maiwithu.maicraft.behavior.acquire.ScriptedSource;
+import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
@@ -45,13 +47,17 @@ class OpeningHistoryTest implements SpotsContainers {
     private int stock;
 
     private Candidate box(int x, String type) {
-        return new Candidate(type, type, WorldPosition.here(x, 64, 0), null, true, Math.abs(x - here.x()),
+        return box(x, type, null);
+    }
+
+    private Candidate box(int x, String type, List<String> contents) {
+        return new Candidate(type, type, WorldPosition.here(x, 64, 0), contents, true, Math.abs(x - here.x()),
                 false, true, Lid.CLEAR, false);
     }
 
     @Override public List<Candidate> around(BlockPos center, int radius) {
         origins.add(center.getX());
-        return boxes.stream().map(c -> box(c.at().x(), c.blockTypeId())).toList();
+        return boxes.stream().map(c -> box(c.at().x(), c.blockTypeId(), c.knownContents())).toList();
     }
 
     @Override public boolean scanComplete() { return true; }
@@ -130,17 +136,48 @@ class OpeningHistoryTest implements SpotsContainers {
     }
 
     @Test
+    void 两箱同侧顺路拿够_换到另一侧就一次直取() {
+        for (int second : List.of(50, -50)) {
+            here = WorldPosition.here(0, 64, 0);
+            bag.stacks.clear();
+            boxes.clear();
+            visits.clear();
+            boxes.add(box(40, "木箱", List.of(iron.wanted().itemId())));
+            boxes.add(box(second, "木箱", List.of(iron.wanted().itemId())));
+            // 两次开箱各折四十格，同侧共一百三十，异侧无法直接连走。一次直取折一百五十格。
+            var direct = new ScriptedSource("一次拿够", bag).answer(new SourceQuote.Offer(
+                    "一次拿够", 2, new AcquisitionCost(0, 15), null));
+            var engine = new ItemAcquisition(List.of(source(), direct), bag, new FakeOffhand(), new FakeTags(),
+                    () -> here, Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH);
+            var estimate = engine.estimate(iron.just(2), Permissions.DEFAULT);
+            if (second == 50) {
+                assertEquals(WorldPosition.here(50, 64, 0), estimate.ending().at());
+                assertEquals(130 * AcquisitionCost.ticksPerBlock(), estimate.ending().ticks(), 1);
+            } else {
+                assertTrue(estimate.how().contains("一次拿够"), estimate.how());
+            }
+            assertTrue(visits.isEmpty());
+            stock = 1;
+            Action run = engine.need(iron.just(2), Permissions.DEFAULT);
+            ActionStatus status = ActionStatus.running();
+            for (int i = 1; i <= 50 && status instanceof ActionStatus.Running; i++) status = run.tick(new StubTick(i));
+            assertInstanceOf(ActionStatus.Done.class, status);
+            assertEquals(second == 50 ? List.of("40缺2", "50缺1") : List.of(), visits);
+        }
+    }
+
+    @Test
     void 同位置不重复计数_部分有货不会冒充够数_旧观察淡忘且不跨维度或物品() {
         var history = new OpeningHistory();
         for (int i = 1; i <= 40; i++) history.observe(box(i, "木桶"), iron, 6, 0);
-        var bounds = history.estimates(null, iron, 64, 0).get("木桶");
+        var bounds = history.estimates(null, iron, 0).get("木桶");
         assertTrue(bounds.enoughLower() < .1 && bounds.anyUpper() > .9);
         history.observe(box(1, "木桶"), iron, 15, 0);
-        assertEquals(bounds, history.estimates(null, iron, 64, 0).get("木桶"), "重复开箱不增加权重");
-        assertTrue(history.estimates(null, iron.just(4), 64, 1).get("木桶").enoughLower() > .8);
-        assertTrue(history.estimates(null, iron.just(4), 64, 240000).get("木桶").enoughLower() < .1);
-        assertTrue(history.estimates("另一个维度", iron, 64, 1).isEmpty());
+        assertEquals(bounds, history.estimates(null, iron, 0).get("木桶"), "重复开箱不增加权重");
+        assertTrue(history.estimates(null, iron.just(4), 1).get("木桶").enoughLower() > .8);
+        assertTrue(history.estimates(null, iron.just(4), 240000).get("木桶").enoughLower() < .1);
+        assertTrue(history.estimates("另一个维度", iron, 1).isEmpty());
         var coal = new ItemRequest(WantedItem.ofItem("minecraft:coal"), 10, "燃料");
-        assertTrue(history.estimates(null, coal, 64, 1).isEmpty());
+        assertTrue(history.estimates(null, coal, 1).isEmpty());
     }
 }

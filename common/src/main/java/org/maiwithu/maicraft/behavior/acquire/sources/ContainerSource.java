@@ -90,15 +90,6 @@ public final class ContainerSource implements ItemSource {
     /** 记得没有、但离这么近（格）的箱子再开一眼：几步路的事，记忆可能过时。 */
     static final double RECHECK_NEAR_BLOCKS = 8;
 
-    /**
-     * 落差比这大（格）的箱子按难走到算：脚边几格的地下室不算，深坑、深矿里的算。
-     * 走路代价的来路是直线距离（找容器的读取接口按坐标直线算，没有走过没走过的路线记忆可用），
-     * 落差大的箱子真走过去多半要下矿、绕洞，直线距离把它算得太近，报价就把落差再折一遍进代价。
-     * 只降排序不划掉：深处的箱子可能经洞穴可达，只是不优先；真没别的来路时它照旧报价，
-     * 到不了跟前由引擎按现场如实收场再换路。
-     */
-    static final double DEEP_DROP_BLOCKS = 24;
-
     @Override public String describe() {
         return "记得的箱子";
     }
@@ -195,7 +186,7 @@ public final class ContainerSource implements ItemSource {
         return boxes.stream()
                 .map(box -> new SourceQuote.Offer(describe(), Math.min(request.count(), countWanted(box, request)),
                         offerCost(box, context), depthNote(box, context, "开箱时以现场为准"), positionHint(box))
-                        .at(box.at()))
+                        .at(box.at()).withVisit(reach(context), null))
                 .sorted(Comparator.comparingDouble(offer -> offer.cost().total()))
                 .toList();
     }
@@ -203,17 +194,16 @@ public final class ContainerSource implements ItemSource {
     // 没开过的箱子各报数量未知，按代价排；药水只记了瓶子没记种类时把原因写明。
     private List<SourceQuote.Offer> maybeOffers(List<ContainerChooser.Candidate> boxes, ItemRequest request,
             SourceContext context) {
-        double reach = context.maxDistanceBlocks() == null ? searchRadius(context)
-                : Math.min(searchRadius(context), context.maxDistanceBlocks());
+        double reach = reach(context);
         String dimension = boxes.getFirst().at().dimension();
-        Map<String, SourceQuote.Probe> estimates = history.estimates(dimension, request, reach, gameTime.getAsLong());
+        Map<String, SourceQuote.Probe> estimates = history.estimates(dimension, request, gameTime.getAsLong());
         return boxes.stream()
                 .map(box -> new SourceQuote.Offer(describe(), SourceQuote.Offer.UNKNOWN_COUNT,
                         offerCost(box, context),
                         depthNote(box, context, isOpened(box) && kindNotRecorded(box, request)
                                 ? "记得这只箱子里有" + request.wanted().itemId() + "，没记下是哪种药水，打开看了再拿"
                                 : "这只箱子只是看见过，没开过，不确定里面有什么"), positionHint(box))
-                        .at(box.at()).withProbe(isOpened(box) || request.foodReport().open()
+                        .at(box.at()).withVisit(reach, isOpened(box) || request.foodReport().open()
                                 || !Objects.equals(dimension, box.at().dimension()) ? null
                                 : estimates.get(box.blockTypeId())))
                 .sorted(Comparator.comparingDouble(offer -> offer.cost().total()))
@@ -457,15 +447,14 @@ public final class ContainerSource implements ItemSource {
         return new AcquisitionCost(candidate.walkCost(), 4).withRisk(depthPenalty(candidate, context));
     }
 
-    // 深度落差：同一个维度里才比（维度没记的按同一个算）；头顶上的和脚下的同样难走。
+    // 第二站也只能在角色愿意走的范围里挑，不能把搜索半径当作额外路程。
+    private static double reach(SourceContext context) {
+        return context.maxDistanceBlocks() == null ? searchRadius(context)
+                : Math.min(searchRadius(context), context.maxDistanceBlocks());
+    }
+
     private static double depthPenalty(ContainerChooser.Candidate candidate, SourceContext context) {
-        WorldPosition at = candidate.at();
-        WorldPosition here = context.characterAt();
-        if (at.dimension() != null && here.dimension() != null && !at.dimension().equals(here.dimension())) {
-            return 0;
-        }
-        double drop = Math.abs(at.y() - here.y());
-        return drop <= DEEP_DROP_BLOCKS ? 0 : drop;
+        return SourceQuote.Visit.depthPenalty(context.characterAt(), candidate.at());
     }
 
     // 落差大的箱子在风险说明里交代一句：LLM 看得见为什么这只箱子排在了后面。

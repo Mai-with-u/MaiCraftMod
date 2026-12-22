@@ -9,7 +9,6 @@ import java.util.Objects;
 import org.maiwithu.maicraft.behavior.acquire.engine.QuoteRound.Chosen;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
-import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 
 /** 只比同一批没开过的箱子。每次算到拿够或试完为止，实际只迈第一步。 */
 final class ProbeRoute {
@@ -41,16 +40,16 @@ final class ProbeRoute {
         var offer = best.first.offer();
         String note = offer.risk() + "；按同类箱子首次开箱的经验，连着扑空的路费也算上，先试这里更省";
         return new Chosen(best.first.source(), new SourceQuote.Offer(offer.source(), offer.obtainableCount(),
-                offer.cost(), note, offer.hint(), offer.searching(), offer.at(), offer.digging(), offer.probe()));
+                offer.cost(), note, offer.hint(), offer.searching(), offer.at(), offer.digging(), offer.visit()));
     }
 
     private static List<Chosen> nearest(Chosen first, List<Chosen> choices) {
         List<Chosen> path = new ArrayList<>();
         path.add(first);
         while (path.size() < choices.size()) {
-            var at = GoalEstimate.Ending.at(path.getLast().offer().at(), 0);
+            var at = path.getLast().offer().at();
             path.add(choices.stream().filter(c -> !path.contains(c))
-                    .min(Comparator.comparingDouble(c -> at.distanceTo(c.offer().at()))).orElseThrow());
+                    .min(Comparator.comparingDouble(c -> c.offer().visit().from(at, c.offer()))).orElseThrow());
         }
         return path;
     }
@@ -91,14 +90,10 @@ final class ProbeRoute {
         for (Chosen stop : path) {
             var offer = stop.offer();
             var probe = offer.probe();
-            double distance = offer.cost().distanceBlocks();
-            if (previous != null) {
-                distance = GoalEstimate.Ending.at(previous.at(), 0).distanceTo(offer.at());
-                // 换到另一处后若已超出取货范围，或要另算深坑风险，保留原挑法。
-                if (distance > probe.reachBlocks() || previous.at().y() != offer.at().y()) return null;
-            }
-            double ticks = (distance + offer.cost().total() - offer.cost().distanceBlocks())
-                    * AcquisitionCost.ticksPerBlock();
+            // 连走时按上一站到这一站的路重新算，超出范围不把这条退路当成能走。
+            double blocks = previous == null ? offer.cost().total() : offer.visit().from(previous.at(), offer);
+            if (!Double.isFinite(blocks)) return null;
+            double ticks = blocks * AcquisitionCost.ticksPerBlock();
             lower += ticks * least;
             upper += ticks * most;
             slowest += ticks * Math.min(1, most / 0.1);

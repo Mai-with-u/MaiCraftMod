@@ -22,7 +22,7 @@ class ProbeRouteTest {
 
     private Chosen box(int x, double enough, double any) {
         var offer = new SourceQuote.Offer("箱子", -1, new AcquisitionCost(Math.abs(x), 4), "没看过", "" + x)
-                .at(WorldPosition.here(x, 64, 0)).withProbe(new SourceQuote.Probe(enough, any, 64));
+                .at(WorldPosition.here(x, 64, 0)).withVisit(64, new SourceQuote.Probe(enough, any));
         return new Chosen(boxes, offer);
     }
 
