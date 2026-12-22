@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import java.util.OptionalInt;
 
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
@@ -21,6 +23,9 @@ import org.maiwithu.maicraft.behavior.acquire.StubTick;
 import org.maiwithu.maicraft.behavior.acquire.ScriptedSource;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
+import org.maiwithu.maicraft.behavior.acquire.observe.DecisionReplay;
+import org.maiwithu.maicraft.behavior.acquire.spi.CookingLeftBehind;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
@@ -163,6 +168,37 @@ class OpeningHistoryTest implements SpotsContainers {
             for (int i = 1; i <= 50 && status instanceof ActionStatus.Running; i++) status = run.tick(new StubTick(i));
             assertInstanceOf(ActionStatus.Done.class, status);
             assertEquals(second == 50 ? List.of("40缺2", "50缺1") : List.of(), visits);
+        }
+    }
+
+    @Test
+    void 记得有货的第一箱实际已空_改拿第二箱_回放保留两次开箱证据(@TempDir Path dir) throws Exception {
+        String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
+        try {
+            boxes.add(box(2, "木箱", List.of(iron.wanted().itemId())));
+            boxes.add(box(10, "木桶", List.of(iron.wanted().itemId())));
+            var engine = new ItemAcquisition(List.of(source()), bag, new FakeOffhand(), new FakeTags(),
+                    () -> here, Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH, CookingLeftBehind.NONE,
+                    DecisionLogs.optIn("世界", () -> null));
+            stock = 0;
+            Action run = engine.need(iron.just(1), Permissions.DEFAULT);
+            ActionStatus status = ActionStatus.running();
+            for (int i = 1; i <= 50 && status instanceof ActionStatus.Running; i++) status = run.tick(new StubTick(i));
+            assertInstanceOf(ActionStatus.Done.class, status);
+            assertEquals(List.of("2缺1", "10缺1"), visits);
+            var records = DecisionReplay.read(dir);
+            var record = records.getFirst();
+            assertEquals("empty_chest", record.fallbacks().getFirst().kind());
+            assertEquals(0, record.evidence().getFirst().openedCount());
+            assertEquals(-1, record.evidence().get(1).openedCount());
+            assertEquals(10, record.evidence().getLast().openedCount());
+            var samples = DecisionReplay.evidenceSamples(records);
+            assertEquals("empty", samples.getFirst().stock());
+            assertEquals("enough", samples.getLast().stock());
+            assertEquals(2, samples.getLast().asks());
+        } finally {
+            if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);
+            else System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, previous);
         }
     }
 

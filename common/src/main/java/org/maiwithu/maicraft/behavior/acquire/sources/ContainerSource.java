@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -17,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.FailedOnlyAtSpots;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
+import org.maiwithu.maicraft.behavior.acquire.spi.ReportsOpening;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.UnreachablePlaces;
@@ -308,91 +310,31 @@ public final class ContainerSource implements ItemSource {
                 if (!extra.wanted().specifier().equals(want.wanted().specifier())) wants.add(extra);
             }
         }
-        boolean wasUnopened = container.knownContents() == null;
         KnownContainer known = new KnownContainer(container.name(), container.at(), container.blockTypeId());
-        Optional<Action> take = takes.take(known, wants, context.permissions());
-        if (wasUnopened) {
-            // 没开过的箱子（例如优先去翻的战利品箱）打开一看里面没有要的东西：记忆已更新，按单处未出货交回，引擎好接着试下一只箱子。
-            take = take.map(action -> new UnopenedProbe(action, container, request));
-        }
-        UnreachablePlaces unreachable = context.unreachable();
-        WorldPosition at = container.at();
-        String label = spotLabel(at);
-        String unsupportedKey = unsupportedKey(at, container.blockTypeId());
-        return take.map(action -> new NotesUnreachable(action, unreachable, at, label,
-                request.wanted().describe(), unsupportedKey));
+        return takes.take(known, wants, context.permissions())
+                .map(action -> new CheckedTake(action, container, request, context.unreachable()));
     }
 
-    /** 没开过的箱子开完已经写进记忆却没有要的东西时，按单点落空交回，不把其余还没试的箱子一棍子划掉。 */
-    private final class UnopenedProbe extends ForwardingAction implements FailedOnlyAtSpots {
+    /** 首次读数、取货结果与这处走不到分开核实。这里只影响这处的失败不能让其余箱子一起出局。 */
+    private final class CheckedTake extends ForwardingAction implements FailedOnlyAtSpots, ReportsOpening {
         private final Action take;
         private final ContainerChooser.Candidate probed;
         private final ItemRequest request;
-        private boolean emptySpot;
+        private final UnreachablePlaces unreachable;
+        private boolean failedSpot;
 
-        UnopenedProbe(Action take, ContainerChooser.Candidate probed, ItemRequest request) {
+        CheckedTake(Action take, ContainerChooser.Candidate probed, ItemRequest request, UnreachablePlaces unreachable) {
             this.take = take;
             this.probed = probed;
             this.request = request;
-        }
-
-        @Override protected Action wrapped() { return take; }
-
-        @Override public ActionStatus tick(TickContext context) {
-            ActionStatus status = take.tick(context);
-            if (!(status instanceof ActionStatus.Running) && take instanceof ReportsTakeSettlement report) {
-                // 搬完再看可能刚好清空，只有搬之前的第一份同步读数能证明当时有几件。
-                var first = report.firstCount();
-                if (first.isPresent()) {
-                    history.observe(probed, request, first.getAsInt(), gameTime.getAsLong());
-                    if (first.getAsInt() > 0 || !(status instanceof ActionStatus.Done)) return status;
-                    return empty();
-                }
-            }
-            if (status instanceof ActionStatus.Done) {
-                Optional<ContainerChooser.Candidate> updated = spots.at(probed.at());
-                if (updated.isPresent() && updated.get().knownContents() != null
-                        && !holdsWanted(updated.get(), request)) {
-                    return empty();
-                }
-            }
-            return status;
-        }
-
-        private ActionStatus empty() {
-            emptySpot = true;
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
-                    probed.name() + " 打开看了，里面没有" + request.wanted().describe()));
-        }
-
-        @Override public boolean onlyThoseSpotsFailed() { return emptySpot; }
-    }
-
-    /**
-     * 开箱取货的动作套一层：靠近收场为到不了时记进这一次的"走不到的地方"；
-     * 点开后界面认不出布局（UNSUPPORTED）时同时记进会话级负缓存与这一次的跳过记录，
-     * 确保不认识的模组容器在同场递归备料与后续取货中都不再重复无效点击，且不误伤同场里其他正常箱子。
-     */
-    private final class NotesUnreachable extends ForwardingAction implements FailedOnlyAtSpots {
-        private final Action take;
-        private final UnreachablePlaces unreachable;
-        private final WorldPosition at;
-        private final String label;
-        private final String asking;
-        private final String unsupportedKey;
-        private boolean failedSpot;
-
-        NotesUnreachable(Action take, UnreachablePlaces unreachable, WorldPosition at, String label,
-                String asking, String unsupportedKey) {
-            this.take = take;
             this.unreachable = unreachable;
-            this.at = at;
-            this.label = label;
-            this.asking = asking;
-            this.unsupportedKey = unsupportedKey;
         }
 
         @Override protected Action wrapped() { return take; }
+
+        @Override public OptionalInt firstCount() {
+            return take instanceof ReportsOpening report ? report.firstCount() : OptionalInt.empty();
+        }
 
         @Override public boolean onlyThoseSpotsFailed() {
             return failedSpot || (take instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed());
@@ -400,7 +342,24 @@ public final class ContainerSource implements ItemSource {
 
         @Override public ActionStatus tick(TickContext context) {
             ActionStatus status = take.tick(context);
+            if (status instanceof ActionStatus.Running) return status;
+            // 搬光以后的空箱不能否定开箱时有货。已知箱子的旧记忆也会过时，只划掉核实过的这一处。
+            var first = firstCount();
+            first.ifPresent(count -> history.observe(probed, request, count, gameTime.getAsLong()));
+            if (status instanceof ActionStatus.Done) {
+                if (first.isPresent()) return first.getAsInt() == 0 ? empty() : status;
+                if (probed.knownContents() == null && !(take instanceof ReportsOpening)) {
+                    // 只有没提供首次读数接口的取货动作才用更新的记忆判断要不要再试别处。
+                    var updated = spots.at(probed.at());
+                    if (updated.isPresent() && updated.get().knownContents() != null
+                            && !holdsWanted(updated.get(), request)) return empty();
+                }
+            }
             if (status instanceof ActionStatus.Failed failed) {
+                WorldPosition at = probed.at();
+                String label = spotLabel(at);
+                String asking = request.wanted().describe();
+                String unsupportedKey = unsupportedKey(at, probed.blockTypeId());
                 if (failed.problem().kind() == Problem.Kind.UNREACHABLE && unreachable != null) {
                     // 只证实这一只箱子到不了。让引擎重问同来源的其余箱子，仍沿用连续失败次数限制。
                     failedSpot = true;
@@ -414,6 +373,12 @@ public final class ContainerSource implements ItemSource {
                 }
             }
             return status;
+        }
+
+        private ActionStatus empty() {
+            failedSpot = true;
+            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
+                    probed.name() + " 打开看了，里面没有" + request.wanted().describe()));
         }
     }
 

@@ -233,6 +233,22 @@ class DecisionObservationTest {
     // ———— 造数据的替身 ———
 
     @Test
+    void 回放分清这次缺口和整单_同一箱缺铁不等于缺木头() throws Exception {
+        JsonlDecisionLog log = new JsonlDecisionLog(temp, "world-1", () -> "player-1");
+        for (String item : List.of("minecraft:iron_ingot", "minecraft:oak_log")) {
+            DecisionTrace trace = log.begin(request(item, 10), 0);
+            trace.plan(List.of("木箱"), List.of(new EvidenceEntry("木箱", -1, "10,64,5", "", "")));
+            trace.chosen("木箱", "container", offerAt("木箱", -1, 10, 64, 5));
+            trace.opened(item.equals("minecraft:iron_ingot") ? 1 : 4, 4);
+            trace.observe(100, ActionStatus.done(), 10, WorldPosition.here(10, 64, 5));
+        }
+        var samples = DecisionReplay.evidenceSamples(DecisionReplay.read(temp));
+        assertEquals(2, samples.size());
+        assertEquals("partial", samples.getFirst().stock());
+        assertEquals("enough", samples.getLast().stock());
+    }
+
+    @Test
     void 离线回放按来源与需求量分组算完成时间最慢一成与白跑率() {
         DecisionRecord doneFast = record("1", 2, 0, 100, 2, "done", 90);
         DecisionRecord doneSlow = record("2", 3, 10, 210, 3, "done", 190);

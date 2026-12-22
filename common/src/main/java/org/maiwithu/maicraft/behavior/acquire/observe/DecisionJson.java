@@ -34,6 +34,11 @@ final class DecisionJson {
             item.addProperty("at", entry.at());
             item.addProperty("age", entry.age());
             item.addProperty("inventory_version", entry.inventoryVersion());
+            // 一次未进货不能证明空箱，只有第一次同步有数字才写。
+            if (entry.openedCount() >= 0) {
+                item.addProperty("opened_count", entry.openedCount());
+                item.addProperty("needed", entry.needed());
+            }
             evidence.add(item);
         }
         json.add("evidence", evidence);
@@ -104,7 +109,8 @@ final class DecisionJson {
             } else if (item.isJsonObject()) {
                 JsonObject entry = item.getAsJsonObject();
                 entries.add(new EvidenceEntry(text(entry, "description"), (int) number(entry, "count", -1),
-                        text(entry, "at"), text(entry, "age"), text(entry, "inventory_version")));
+                        text(entry, "at"), text(entry, "age"), text(entry, "inventory_version"),
+                        (int) number(entry, "opened_count", -1), (int) number(entry, "needed", -1)));
             }
         }
         return entries;

@@ -14,7 +14,18 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * @param age              记忆年龄：session 是这次会话记的，older 是更早的；取不到为空串
  * @param inventoryVersion 库存版本；现在还取不到，为空串
  */
-public record EvidenceEntry(String description, int count, String at, String age, String inventoryVersion) {
+public record EvidenceEntry(String description, int count, String at, String age, String inventoryVersion,
+        int openedCount, int needed) {
+
+    /** 只问了价或没能核实开箱内容，没有实测件数。 */
+    public EvidenceEntry(String description, int count, String at, String age, String inventoryVersion) {
+        this(description, count, at, age, inventoryVersion, -1, -1);
+    }
+
+    /** 到场后拿第一次看到的数核对这一步的缺口，保留最初报价供回放对照。 */
+    public EvidenceEntry opened(int first, int missing) {
+        return new EvidenceEntry(description, count, at, age, inventoryVersion, first, missing);
+    }
 
     public EvidenceEntry {
         description = description == null ? "" : description;

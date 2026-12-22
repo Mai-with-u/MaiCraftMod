@@ -142,9 +142,8 @@ class ItemAcquisitionTest {
     }
 
     @Test
-    void 白跑一趟时_记录里留空箱回退与箱子位置_问价开销也记下() throws Exception {
-        // 开了箱子一件都没拿到：这条来源当场划掉，记录里连失败发生在哪一格一起留，
-        // 回放时才能把"开箱确认的空箱"和"箱子没了"分开；问价的墙钟开销照实记下。
+    void 白跑一趟没有首次同步读数_记录位置与问价开销但不记为空箱() throws Exception {
+        // 替身只确认背包没多出东西，没同步箱子第一眼的读数。
         Path dir = Files.createTempDirectory("decision-log");
         String previous = System.setProperty(DecisionLogs.DIRECTORY_PROPERTY, dir.toString());
         try {
@@ -163,7 +162,7 @@ class ItemAcquisitionTest {
             DecisionRecord record = DecisionReplay.read(dir).getFirst();
             assertEquals("failed", record.outcome());
             assertEquals(0, record.gained());
-            assertEquals(List.of(new Fallback("记得的箱子", "10,64,5", "empty_chest")), record.fallbacks());
+            assertEquals(List.of(new Fallback("记得的箱子", "10,64,5", "no_gain")), record.fallbacks());
             assertTrue(record.quoteNanos() > 0, "问价在游戏线程上花的时间记进了记录");
         } finally {
             if (previous == null) System.clearProperty(DecisionLogs.DIRECTORY_PROPERTY);

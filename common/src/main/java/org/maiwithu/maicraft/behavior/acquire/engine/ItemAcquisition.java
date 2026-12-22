@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.acquire.spi.ReportsOpening;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
 import org.maiwithu.maicraft.behavior.acquire.spi.CookingLeftBehind;
@@ -601,6 +602,10 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         // 推进当前来源一步；做完就回到清点，做砸了把这个来源划掉、重新问价换下一个；只坏在现场几处的不划，换别处接着拿。
         private ActionStatus runStep(TickContext tick) {
             ActionStatus status = step.tick(tick);
+            // 现场同步到的件数只属于这一站。下一站会按实际进包量重新清点缺口。
+            int first = !(status instanceof ActionStatus.Running) && step instanceof ReportsOpening opened
+                    ? opened.firstCount().orElse(-1) : -1;
+            if (first >= 0 && trace.active()) trace.opened(first, CarriedItems.missing(target, carriedAtStepStart));
             if (cookingLeft.timesLeft() > leftAtStepStart) return leftCooking();
             return switch (status) {
                 case ActionStatus.Running running -> running;
@@ -611,8 +616,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
                     if (carried <= carriedAtStepStart) {
                         excluded.add(stepSource);
-                        // 打开看了确认一件都没进包：按空箱记，与箱子没了是两种失败。
-                        if (trace.active()) trace.fellBack(stepSource, "empty_chest");
+                        // 可能背包装不下，也可能是别的来源没有产出，没进货本身不能证明空箱。
+                        if (trace.active()) trace.fellBack(stepSource, "no_gain");
                         deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request) + "）");
                     } else {
                         spotFailures.remove(stepSource);
@@ -627,15 +632,16 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     // 只坏在现场几处（坡上那棵树顶的原木够不着、那块煤挖不下来）：来源已经把那几处记下，
                     // 换别的格、别的树、别的矿还能接着拿，不把整个来源划掉；连着几次都这样才当它这次走不通。
                     boolean onlySpots = step instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed();
+                    if (onlySpots && first == 0) excluded.add(QuoteRound.offerKey(plan.getFirst().offer()));
                     if (!onlySpots || spotFailures.merge(stepSource, 1, Integer::sum) >= MAX_SPOT_FAILURES) {
                         excluded.add(stepSource);
                     }
                     // 一件要的都没拿到、却有别的进了包（按掉落线索挖了模组矿，掉的是别的）：如实写进了什么。
                     boolean gainedWanted = CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart;
                     // 败在走不到跟前：那一处连同经过已经记下，失败时在最外层合成一句说，这里不每样原料各抄一遍。
+                    if (trace.active()) trace.fellBack(stepSource, first == 0 && failed.problem().kind() == Problem.Kind.NOT_FOUND
+                            ? "empty_chest" : failed.problem().kind().name());
                     if (unreachable().size() == unreachableAtStepStart) {
-                        // 失败按问题种类记（箱子被拆走是 target_gone，与空箱分开），连位置。
-                        if (trace.active()) trace.fellBack(stepSource, failed.problem().kind().name());
                         deadEnds.add(stepSource + "（" + failed.problem().message() + (gainedWanted ? ""
                                 : CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request)) + "）");
                     }

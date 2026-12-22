@@ -33,7 +33,8 @@ public final class DecisionTrace {
     private String startedAt = "";
     /** 上一回推进到哪一刻：隔了几刻才再推进，中间就是一段被打断的空当。 */
     private long lastObservedTick = -1;
-    private List<EvidenceEntry> evidence = List.of();
+    private final List<EvidenceEntry> evidence = new ArrayList<>();
+    private int roundStart;
     private List<String> candidates = List.of();
     private String source = "";
     private String via = "";
@@ -65,7 +66,9 @@ public final class DecisionTrace {
     public void plan(List<String> candidates, List<EvidenceEntry> evidence) {
         if (!active()) return;
         this.candidates = List.copyOf(candidates);
-        this.evidence = List.copyOf(evidence);
+        // 后一站问价不能盖掉上一站实际见过的库存。
+        roundStart = this.evidence.size();
+        this.evidence.addAll(evidence);
     }
 
     /** 选中的来源、途径与报价；预计耗时按报价里的走路与等待时间折成游戏刻，落下界的点估计。 */
@@ -80,6 +83,18 @@ public final class DecisionTrace {
                 / GoalEstimate.BLOCKS_PER_SECOND * 20);
         estimatedTicks = estimateLowerTicks;
         attempts.add(source + "｜" + (offer.hint() == null ? "" : offer.hint()));
+    }
+
+    /** 只给本轮动手的那一处补读数。同一格有多种报价分不清时不借给任何一份。 */
+    public void opened(int count, int missing) {
+        if (!active() || stepAt.isEmpty() || missing <= 0) return;
+        int match = -1;
+        for (int i = roundStart; i < evidence.size(); i++) {
+            if (!evidence.get(i).at().equals(stepAt)) continue;
+            if (match >= 0) return;
+            match = i;
+        }
+        if (match >= 0) evidence.set(match, evidence.get(match).opened(count, missing));
     }
 
     /** 这一处的来源走空或被划掉了：连失败发生在哪一格与失败种类一起记，种类统一成小写。 */

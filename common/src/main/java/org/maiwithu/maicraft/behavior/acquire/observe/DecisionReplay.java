@@ -83,23 +83,25 @@ public final class DecisionReplay {
         for (DecisionRecord record : records) {
             for (EvidenceEntry entry : record.evidence()) {
                 if (entry.at().isEmpty()) continue;
-                ChestEvidence.Builder chest = byChest.computeIfAbsent(
-                        entry.at() + "\u0000" + entry.inventoryVersion(), key -> new ChestEvidence.Builder(entry.at()));
+                String key = record.request() + "\u0000" + entry.at() + "\u0000" + entry.inventoryVersion();
+                ChestEvidence.Builder chest = byChest.computeIfAbsent(key, ignored -> new ChestEvidence.Builder(entry.at()));
                 chest.asks++;
                 if (chest.age.isEmpty() && !entry.age().isEmpty()) chest.age = entry.age();
-                // 报价与要的量比：给得出要的数算够数，给一部分算部分；先到的定档保留，后面的不翻案。
-                if (chest.stock.isEmpty()) {
+                // 第一份确认压过报价，按本轮真正缺的件数定档。再次来开不能用搬空后的读数抹掉第一次命中。
+                if (entry.openedCount() >= 0 && entry.needed() > 0 && !chest.confirmed) {
+                    chest.confirmed = true;
+                    chest.stock = entry.openedCount() == 0 ? "empty"
+                            : entry.openedCount() >= entry.needed() ? "enough" : "partial";
+                } else if (chest.stock.isEmpty()) {
                     if (entry.count() >= record.requested()) chest.stock = "enough";
                     else if (entry.count() > 0) chest.stock = "partial";
                 }
             }
             for (Fallback fallback : record.fallbacks()) {
                 if (fallback.at().isEmpty()) continue;
-                ChestEvidence.Builder chest = byChest.get(fallback.at() + "\u0000");
-                if (chest == null) chest = byChest.get(fallback.at());
-                if (chest == null) continue;
-                // 空箱只认开箱确认的：走不到与箱子被拆走是别的失败，不算这只箱子空了。
-                if ("empty_chest".equals(fallback.kind())) chest.stock = "empty";
+                ChestEvidence.Builder chest = byChest.get(record.request() + "\u0000" + fallback.at() + "\u0000");
+                // 没有首次同步读数的日志仍保留当时记录的回退种类，不拿它推翻明确读数。
+                if (chest != null && !chest.confirmed && "empty_chest".equals(fallback.kind())) chest.stock = "empty";
             }
         }
         List<ChestEvidence> samples = new ArrayList<>();
@@ -176,6 +178,7 @@ public final class DecisionReplay {
             private final String at;
             private String age = "";
             private String stock = "";
+            private boolean confirmed;
             private int asks;
 
             private Builder(String at) {
