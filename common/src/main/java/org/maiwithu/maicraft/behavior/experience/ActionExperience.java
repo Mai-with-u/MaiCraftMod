@@ -57,6 +57,12 @@ public final class ActionExperience {
         return true;
     }
 
+    /** 回档后丢掉完成刻晚于当前刻的读数，防止上一次进度的经历继续影响新的决策。 */
+    public void dropAfter(long tick) {
+        if (tick < 0) return;
+        rows.values().removeIf(attempt -> attempt.completedTick() > tick);
+    }
+
     /** 已确认尝试的不可变快照，按完成刻与编号排序，可供离线回放与预测复用。 */
     public List<ActionAttempt> snapshot() {
         return rows.values().stream().sorted(ORDER).toList();
@@ -69,6 +75,11 @@ public final class ActionExperience {
     /** 用当前快照预测本次尝试；完成刻不早于 asOf 的记录不参与。 */
     public CostView predict(AttemptKey key, double rawTicks, List<AttemptAtom> baseline, long asOf) {
         return model.predict(key, asOf, rawTicks, baseline, snapshot());
+    }
+
+    /** 线上询问可使用完成刻恰在当前刻的确认尝试；离线回放仍走严格更早的 {@link #predict}。 */
+    public CostView predictIncludingNow(AttemptKey key, double rawTicks, List<AttemptAtom> baseline, long asOf) {
+        return model.predictIncludingNow(key, asOf, rawTicks, baseline, snapshot());
     }
 
     /**

@@ -128,8 +128,8 @@ public final class DecisionExperience implements AutoCloseable {
     /** 指定扩展经验档位与本地诊断出口的构造入口；关闭档不采集新尝试，预测只返回原基线。 */
     public DecisionExperience(DocumentStore store, String world, LongSupplier time,
                               ExperienceMode mode, AttemptLog log) {
-        this.costs = new ActionCosts(time, this::changed);
         this.attempts = new ActionExperience(time, this::changed, new ExperienceModel());
+        this.costs = new ActionCosts(time, this::changed, this.attempts);
         this.collector = new AttemptCollector(this.attempts, log, time, mode);
         this.store = Objects.requireNonNull(store);
         this.world = Objects.requireNonNull(world);

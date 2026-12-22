@@ -7,6 +7,9 @@ import java.util.Deque;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
@@ -39,6 +42,8 @@ public final class ActionCosts {
     private final LongSupplier time;
     private final Runnable changed;
     private final Map<Activity, Deque<Sample>> samples = new EnumMap<>(Activity.class);
+    /** 生产路径的联合经验分布：同一批已确认样本同时喂给它，预测按多项代价与尾部风险计算。 */
+    private final ActionExperience joint;
 
     /** 没有世界时钟时只用原始估算。 */
     public ActionCosts() {
@@ -46,8 +51,14 @@ public final class ActionCosts {
     }
 
     public ActionCosts(LongSupplier time, Runnable changed) {
+        this(time, changed, null);
+    }
+
+    /** 接上联合经验窗口的构造入口；未接时保留旧倍率模型，接上后同一批读数由新模型预测。 */
+    public ActionCosts(LongSupplier time, Runnable changed, ActionExperience joint) {
         this.time = time;
         this.changed = changed;
+        this.joint = joint;
     }
 
     public void record(Situation situation, int expected, int actual, boolean failed) {
@@ -60,6 +71,10 @@ public final class ActionCosts {
         if (group.contains(sample)) return;
         group.addLast(sample);
         if (group.size() > LIMIT) group.removeFirst();
+        if (joint != null) {
+            joint.dropAfter(now);
+            joint.observe(attempt(sample));
+        }
         changed.run();
     }
 
@@ -67,6 +82,7 @@ public final class ActionCosts {
         var group = samples.get(situation.activity());
         long now = time.getAsLong();
         if (expected <= 0 || now < 0 || group == null) return new Forecast(expected, 0);
+        if (joint != null && joint.size() > 0) return jointForecast(situation, expected, now);
         double success = PRIOR;
         double attempts = PRIOR;
         double logRatio = 0;
@@ -86,6 +102,43 @@ public final class ActionCosts {
             }
         }
         return new Forecast(expected * Math.exp(logRatio / success), lost / attempts);
+    }
+
+    // 联合模型把成功耗时和失败已付放在同一组原子里：成功取条件均值，失败取每次尝试的期望已付损失。
+    private Forecast jointForecast(Situation situation, int expected, long now) {
+        var prior = List.of(new AttemptAtom(1, CostAmount.time(expected), AttemptEnd.DONE));
+        CostView view = joint.predictIncludingNow(key(situation), expected, prior, now);
+        double successMass = 0;
+        double successTicks = 0;
+        double lost = 0;
+        for (AttemptAtom atom : view.atoms()) {
+            if (atom.end() == AttemptEnd.DONE) {
+                successMass += atom.probability();
+                successTicks += atom.probability() * atom.cost().ticks();
+            } else {
+                lost += atom.probability() * atom.cost().ticks();
+            }
+        }
+        double work = successMass > 0 ? successTicks / successMass : expected;
+        return new Forecast(work, lost);
+    }
+
+    private static AttemptKey key(Situation situation) {
+        return new AttemptKey(situation.dimension(), situation.activity().name() + "/" + situation.subject(),
+                situation.method(), "legacy", "");
+    }
+
+    private static ActionAttempt attempt(Sample sample) {
+        String raw = String.join("|", sample.situation().activity().name(), sample.situation().dimension(),
+                sample.situation().subject(), sample.situation().method(), String.valueOf(sample.tick()),
+                String.valueOf(sample.expected()), String.valueOf(sample.actual()),
+                String.valueOf(sample.failed()));
+        String id = UUID.nameUUIDFromBytes(raw.getBytes(StandardCharsets.UTF_8)).toString();
+        return new ActionAttempt(id, "", "", key(sample.situation()), sample.expected(), sample.tick(),
+                sample.tick(), sample.tick(), sample.actual(), sample.actual(), sample.actual(), 0,
+                CostAmount.time(sample.actual()), sample.failed() ? AttemptEnd.BLOCKED : AttemptEnd.DONE,
+                sample.failed() ? "legacy_failed" : "", true, sample.tick(), Map.of(), null, "", -1, "",
+                Set.of(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS));
     }
 
     public List<Sample> snapshot() {

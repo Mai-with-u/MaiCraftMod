@@ -48,6 +48,17 @@ public final class ExperienceModel {
      */
     public CostView predict(AttemptKey key, long now, double rawTicks,
                             List<AttemptAtom> baseline, List<ActionAttempt> history) {
+        return predict(key, now, rawTicks, baseline, history, false);
+    }
+
+    /** 同上；线上预测刚完成在同一刻的尝试也可用，离线回放仍只释放严格更早完成的结果。 */
+    public CostView predictIncludingNow(AttemptKey key, long now, double rawTicks,
+                                        List<AttemptAtom> baseline, List<ActionAttempt> history) {
+        return predict(key, now, rawTicks, baseline, history, true);
+    }
+
+    private CostView predict(AttemptKey key, long now, double rawTicks,
+                             List<AttemptAtom> baseline, List<ActionAttempt> history, boolean includeNow) {
         if (key == null) throw new IllegalArgumentException("缺少询问的匹配键");
         if (now < 0 || !Double.isFinite(rawTicks) || rawTicks <= 0) {
             throw new IllegalArgumentException("查询时间或原价无效");
@@ -68,7 +79,8 @@ public final class ExperienceModel {
         Set<String> seen = new HashSet<>();
         if (history != null) {
             for (ActionAttempt row : history) {
-                if (row == null || row.completedTick() >= now || !key.compatible(row.key())
+                if (row == null || row.completedTick() > now || (!includeNow && row.completedTick() == now)
+                        || !key.compatible(row.key())
                         || !seen.add(row.id())) {
                     continue;
                 }
