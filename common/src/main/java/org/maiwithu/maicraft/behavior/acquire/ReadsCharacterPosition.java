@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.behavior.acquire.engine;
+package org.maiwithu.maicraft.behavior.acquire;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 

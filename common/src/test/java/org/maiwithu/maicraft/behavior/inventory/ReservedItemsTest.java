@@ -13,7 +13,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.FakeTags;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.kernel.result.Change;
 
 /** 预留：留够几件按身上总数算、标签按合计、全都留着；下令的目标动了预留的从预留里扣，跟着世界存。 */

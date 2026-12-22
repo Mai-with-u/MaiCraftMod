@@ -43,7 +43,7 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.PlacesBlockBeside;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsBlockTypes;
+import org.maiwithu.maicraft.behavior.acquire.ReadsBlockTypes;
 
 /**
  * 就地摆工作站的生产实现：附近没有要用的设施时，把设施方块换到主手，对着身边

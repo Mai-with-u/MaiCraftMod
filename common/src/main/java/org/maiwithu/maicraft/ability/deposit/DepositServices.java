@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.behavior.acquire.sources.ContainerBatchTakes;
 
 import org.maiwithu.maicraft.behavior.inventory.containers.SpotsContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 
 /**
  * 存东西能力的协作服务：启动时创建并登记从构造函数递进来。

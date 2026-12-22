@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.mining;
 import java.util.Optional;
 
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
-import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.spi.ToolWear;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;

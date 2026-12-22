@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-package org.maiwithu.maicraft.behavior.acquire.engine;
+package org.maiwithu.maicraft.behavior.acquire;
 
 /**
  * 读物品注册表的只读接口：一个物品 ID 在不在这个游戏里、一个标签下有没有注册物品。

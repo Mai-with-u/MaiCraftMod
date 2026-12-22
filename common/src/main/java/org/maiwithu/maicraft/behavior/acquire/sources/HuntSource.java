@@ -20,7 +20,7 @@ import org.maiwithu.maicraft.behavior.acquire.field.VanillaEntityDrops;
 import org.maiwithu.maicraft.behavior.acquire.field.ScansCreatures;
 import org.maiwithu.maicraft.behavior.acquire.field.Hunts;
 import org.maiwithu.maicraft.behavior.acquire.field.HuntCandidates;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 
 /**

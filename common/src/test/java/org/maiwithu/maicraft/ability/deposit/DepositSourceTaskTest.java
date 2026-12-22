@@ -27,7 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsTouched;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.kernel.goal.Goal;

@@ -11,7 +11,7 @@ import java.util.function.Predicate;
 import org.maiwithu.maicraft.behavior.acquire.cook.FurnaceLeaving;
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
 import org.maiwithu.maicraft.behavior.acquire.cook.SetsUpWorkstation;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;

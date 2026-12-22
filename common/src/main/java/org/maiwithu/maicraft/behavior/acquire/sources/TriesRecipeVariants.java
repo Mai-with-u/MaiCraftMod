@@ -7,8 +7,8 @@ import java.util.function.Function;
 
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
-import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.result.Problem;

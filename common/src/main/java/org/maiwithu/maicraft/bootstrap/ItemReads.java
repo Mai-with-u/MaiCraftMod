@@ -4,8 +4,8 @@ package org.maiwithu.maicraft.bootstrap;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 
 /**

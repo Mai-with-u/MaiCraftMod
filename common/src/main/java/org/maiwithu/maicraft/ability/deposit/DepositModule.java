@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 
 import org.maiwithu.maicraft.behavior.acquire.WantedItemEntries;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.sources.MenuContainerTakes;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.inventory.containers.ClientSpotsContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;

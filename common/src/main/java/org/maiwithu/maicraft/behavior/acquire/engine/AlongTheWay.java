@@ -9,6 +9,8 @@ import java.util.function.Supplier;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
+import org.maiwithu.maicraft.behavior.inventory.ReserveShortage;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 
 /**

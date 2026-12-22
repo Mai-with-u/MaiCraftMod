@@ -9,6 +9,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.ReadsCharacterPosition;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -27,6 +30,7 @@ import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionTrace;
 import org.maiwithu.maicraft.behavior.acquire.observe.RecordingRecords;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
+import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimate;

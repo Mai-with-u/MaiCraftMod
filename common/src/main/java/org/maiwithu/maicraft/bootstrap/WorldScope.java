@@ -77,7 +77,7 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
-import org.maiwithu.maicraft.behavior.acquire.engine.LiveCarryReads;
+import org.maiwithu.maicraft.behavior.acquire.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryToolRequirements;
 import org.maiwithu.maicraft.behavior.menu.client.ClientOpenScreenReads;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;

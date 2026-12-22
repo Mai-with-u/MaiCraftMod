@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire.engine;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.player.BackpackView;
 

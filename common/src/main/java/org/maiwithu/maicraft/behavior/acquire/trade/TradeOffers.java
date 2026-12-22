@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 
 /**
  * 交易界面里的报价与挑选：报价读自游戏同步过来的列表，挑哪一条、缺多少付款是纯判断，可离线测。

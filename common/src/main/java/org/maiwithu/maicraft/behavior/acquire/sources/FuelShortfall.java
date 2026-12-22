@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsFuels;
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.player.BackpackView;

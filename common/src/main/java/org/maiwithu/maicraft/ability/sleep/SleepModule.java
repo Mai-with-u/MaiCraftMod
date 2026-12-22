@@ -26,7 +26,7 @@ import org.maiwithu.maicraft.behavior.survival.beds.LiveBedFinder;
 import org.maiwithu.maicraft.behavior.survival.beds.PlacesBed;
 import org.maiwithu.maicraft.behavior.survival.beds.SleepRules;
 import org.maiwithu.maicraft.behavior.acquire.mining.CollectsBlocks;
-import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.permission.Protection;

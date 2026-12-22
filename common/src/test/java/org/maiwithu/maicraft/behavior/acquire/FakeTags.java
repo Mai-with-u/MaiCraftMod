@@ -4,7 +4,7 @@ package org.maiwithu.maicraft.behavior.acquire;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 
 /** 测试替身：物品标签就是一张查表，摆哪个物品挂哪些标签由测试说了算。 */
 public final class FakeTags implements ReadsItemTags {

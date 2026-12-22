@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 
 /**
  * 原版"打掉哪种生物掉什么"的常识对照：问一件东西时，先在这里查哪些生物会掉它。

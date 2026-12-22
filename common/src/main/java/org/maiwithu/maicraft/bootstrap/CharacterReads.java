@@ -4,8 +4,8 @@ package org.maiwithu.maicraft.bootstrap;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsCharacterPosition;
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.ReadsCharacterPosition;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;

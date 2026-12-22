@@ -14,7 +14,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonObject;
 
 import org.junit.jupiter.api.Test;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
 
 /**
  * items 参数共用读法：形状写错、项数超限、单项写坏都是攒齐一次报全；重复项按声明合并；

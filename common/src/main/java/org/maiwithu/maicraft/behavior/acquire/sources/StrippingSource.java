@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import net.minecraft.tags.ItemTags;
 
 import org.maiwithu.maicraft.behavior.acquire.engine.CarriedItems;
-import org.maiwithu.maicraft.behavior.acquire.engine.OffhandContents;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;

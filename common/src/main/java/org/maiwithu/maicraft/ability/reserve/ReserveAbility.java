@@ -9,7 +9,7 @@ import java.util.Set;
 import com.google.gson.JsonElement;
 
 import org.maiwithu.maicraft.behavior.acquire.WantedItemEntries;
-import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemRegistry;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
