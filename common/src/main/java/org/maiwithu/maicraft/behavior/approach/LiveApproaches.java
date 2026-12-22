@@ -11,6 +11,7 @@ import org.maiwithu.maicraft.game.interaction.DigToolRule;
 import org.maiwithu.maicraft.behavior.permission.OthersThingsNotice;
 import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -38,6 +39,7 @@ public final class LiveApproaches implements BringsPlayerClose {
     private final UnreachableFromHere unreachable;
     private final OthersThingsNotice othersNotice;
     private final DoubleSupplier serverPadding;
+    private final AttemptCollector attempts;
 
     /**
      * @param tools       站位补救挖遮挡时拿哪件工具
@@ -64,6 +66,15 @@ public final class LiveApproaches implements BringsPlayerClose {
     public LiveApproaches(Supplier<PlayerContext> context, ApproachWorldView world, WalkTo walks,
                           PermissionCheck permission, DigToolRule tools, UnreachableFromHere unreachable,
                           OthersThingsNotice othersNotice, DoubleSupplier serverPadding) {
+        this(context, world, walks, permission, tools, unreachable, othersNotice, serverPadding,
+                AttemptCollector.disabled());
+    }
+
+    /** 生产路径接上站位经验收集入口：实际走到、核对失败与走不通都记入同角色现场。 */
+    public LiveApproaches(Supplier<PlayerContext> context, ApproachWorldView world, WalkTo walks,
+                          PermissionCheck permission, DigToolRule tools, UnreachableFromHere unreachable,
+                          OthersThingsNotice othersNotice, DoubleSupplier serverPadding,
+                          AttemptCollector attempts) {
         this.tools = Objects.requireNonNull(tools, "tools");
         this.unreachable = Objects.requireNonNull(unreachable, "unreachable");
         this.context = Objects.requireNonNull(context, "context");
@@ -72,6 +83,7 @@ public final class LiveApproaches implements BringsPlayerClose {
         this.permission = Objects.requireNonNull(permission, "permission");
         this.othersNotice = othersNotice == null ? OthersThingsNotice.NONE : othersNotice;
         this.serverPadding = Objects.requireNonNull(serverPadding, "serverPadding");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
     }
 
     @Override
@@ -105,7 +117,7 @@ public final class LiveApproaches implements BringsPlayerClose {
                 othersNotice);
         return new Approach(target, reach, world, LiveApproaches::straightCost,
                 avoid, walks, new LiveStraightWalks(context), permit, opener, permissions, records, unreachable,
-                walkBudgetTicks);
+                walkBudgetTicks, attempts);
     }
 
     /** 当刻的距离数值：交互距离读角色属性，眼高按当时姿态取，到达余量读握手状态。 */

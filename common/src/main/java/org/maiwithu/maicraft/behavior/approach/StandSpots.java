@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.ToDoubleFunction;
 
 /**
  * 站位判断：围着目标找能落脚的格子，按能到、够得着、看得见、站得稳四项筛，再按走过去的代价排好序。
@@ -97,6 +98,13 @@ public final class StandSpots {
      */
     public static Ranking find(ApproachTarget target, ReachRules reach,
                                ApproachWorldView world, WalkCost walking, ProtectedCells guarded) {
+        return find(target, reach, world, walking, guarded, null);
+    }
+
+    /** 同安全档内可按领域给出的历史评分重排；评分未知的候选留在档内原位置之后，不跨安全档。 */
+    public static Ranking find(ApproachTarget target, ReachRules reach,
+                               ApproachWorldView world, WalkCost walking, ProtectedCells guarded,
+                               ToDoubleFunction<StandSpot> preference) {
         List<StandSpot> spots = new ArrayList<>();
         List<RejectedSpot> rejected = new ArrayList<>();
         BlockPos anchor = target.anchorBlock();
@@ -137,10 +145,10 @@ public final class StandSpots {
             while (firstWet < spots.size() && !world.inFluid(spots.get(firstWet).feet())) {
                 firstWet++;
             }
-            orderByReachability(spots.subList(0, firstWet), current, target, world, false);
-            orderByReachability(spots.subList(firstWet, spots.size()), current, target, world, true);
+            orderByReachability(spots.subList(0, firstWet), current, target, world, false, preference);
+            orderByReachability(spots.subList(firstWet, spots.size()), current, target, world, true, preference);
         } else {
-            orderByReachability(spots, current, target, world, false);
+            orderByReachability(spots, current, target, world, false, preference);
         }
         return new Ranking(spots, rejected);
     }
@@ -151,7 +159,8 @@ public final class StandSpots {
      * 湿位组内优先浅水（脚踩实地）避开深水漂浮；投掷目标优先背离目标方向有 2–3 格可走退路的站位。
      */
     private static void orderByReachability(List<StandSpot> spots, BlockPos currentFeet, ApproachTarget target,
-                                            ApproachWorldView world, boolean wetGroup) {
+                                            ApproachWorldView world, boolean wetGroup,
+                                            ToDoubleFunction<StandSpot> preference) {
         // 崖边、浅水与投掷退路在排序前各算一次记下：比较时不再每比一对就重复查四面。
         Map<BlockPos, Integer> edge = new HashMap<>();
         Map<BlockPos, Integer> deepWater = wetGroup ? new HashMap<>() : null;
@@ -173,6 +182,12 @@ public final class StandSpots {
         order = order.thenComparingInt(spot -> edge.get(spot.feet()));
         if (retreat != null) {
             order = order.thenComparingInt(spot -> retreat.get(spot.feet()));
+        }
+        if (preference != null) {
+            order = order.thenComparingDouble(spot -> {
+                double score = preference.applyAsDouble(spot);
+                return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
+            });
         }
         spots.sort(order);
     }

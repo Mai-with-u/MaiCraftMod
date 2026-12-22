@@ -46,6 +46,12 @@ public final class LiveApproachWorld implements ApproachWorldView {
     }
 
     @Override
+    public String dimension() {
+        Level level = level();
+        return level == null ? "unknown" : level.dimension().location().toString();
+    }
+
+    @Override
     public Vec3 currentEye() {
         PlayerContext current = context.get();
         return current == null || current.player() == null ? Vec3.ZERO : current.player().getEyePosition();

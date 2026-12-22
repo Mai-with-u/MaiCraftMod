@@ -19,6 +19,8 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -75,6 +77,8 @@ public final class Approach implements Action {
     private final UnreachableFromHere unreachable;
     /** 调用方按需指定的走向站位总预算（刻）；默认 {@link #UNBOUNDED_WALK_BUDGET} 不设总时长硬上限。 */
     private final long walkBudgetTicks;
+    /** 本次靠近各站位尝试的确认观测：只在真实推进后留档，排序按同档经验重排。 */
+    private final ApproachExperience observations;
     /** 这次靠近从哪出发：记"从这里到不了"时按它算同一片起点。 */
     private BlockPos start;
     /** 正在走的是剩下几个站位合起来的那一趟；没有为 0。 */
@@ -116,7 +120,7 @@ public final class Approach implements Action {
                     TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
                     UnreachableFromHere unreachable) {
         this(target, reach, world, walking, guarded, walks, strolls, permit, opener, permissions, records,
-                unreachable, UNBOUNDED_WALK_BUDGET);
+                unreachable, UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
     }
 
     /** 带可选走步总预算的构造器：挂了外层超时（如施工）的调用方传入略短于外层的预算，让靠近提前收场落缓存。 */
@@ -124,6 +128,15 @@ public final class Approach implements Action {
                     WalkCost walking, ProtectedCells guarded, WalkTo walks, StraightWalks strolls,
                     TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
                     UnreachableFromHere unreachable, long walkBudgetTicks) {
+        this(target, reach, world, walking, guarded, walks, strolls, permit, opener, permissions, records,
+                unreachable, walkBudgetTicks, AttemptCollector.disabled());
+    }
+
+    /** 生产路径另接站立经验收集入口；默认构造保留给只测原顺序的离线替身。 */
+    public Approach(ApproachTarget target, ReachRules reach, ApproachWorldView world,
+                    WalkCost walking, ProtectedCells guarded, WalkTo walks, StraightWalks strolls,
+                    TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
+                    UnreachableFromHere unreachable, long walkBudgetTicks, AttemptCollector attempts) {
         this.target = target;
         this.reach = reach;
         this.world = world;
@@ -137,13 +150,15 @@ public final class Approach implements Action {
         this.records = records;
         this.unreachable = unreachable;
         this.walkBudgetTicks = walkBudgetTicks <= 0 ? UNBOUNDED_WALK_BUDGET : walkBudgetTicks;
+        this.observations = new ApproachExperience(attempts);
     }
 
     @Override public ActionStatus tick(TickContext context) {
+        observations.advance(context.gameTick());
         return switch (stage) {
             // 第一次推进先看脚下：目标就在身边时一步都不用走。
-            case CHECK_HERE -> checkHere();
-            case NEXT_SPOT -> takeNextSpot();
+            case CHECK_HERE -> checkHere(context.gameTick());
+            case NEXT_SPOT -> takeNextSpot(context);
             case SHORT_WALK -> strollStep(context);
             case WALKING -> walkStep(context);
             case OPENING -> openStep(context);
@@ -158,6 +173,7 @@ public final class Approach implements Action {
     // 被生存需求打断：直走整趟作废（三五格的路，回来重新挑站位更省事，也不接着用半路的状态）；
     // 走到那趟转给走到停下、记着去处，回来时接着走，不把这一趟丢了干等。
     @Override public void pause() {
+        observations.unknown("paused");
         if (stroll != null) {
             stroll.close();
             stroll = null;
@@ -183,6 +199,7 @@ public final class Approach implements Action {
     }
 
     @Override public void close() {
+        observations.cancelled();
         if (stroll != null) {
             stroll.close();
             stroll = null;
@@ -216,7 +233,7 @@ public final class Approach implements Action {
         };
     }
 
-    private ActionStatus checkHere() {
+    private ActionStatus checkHere(long gameTick) {
         // 原地还没动步：按严进核对（看得见、原触及距离内）才一步不走，隔着墙或站在外圈先挑看得见的站位走过去。
         Optional<String> failure = StandSpots.checkStandingHere(target, reach, world, guarded);
         if (failure.isEmpty()) return ActionStatus.done();
@@ -229,16 +246,19 @@ public final class Approach implements Action {
             LOG.debug("[maicraft-approach] 收场：{}", message);
             return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, message, null));
         }
-        StandSpots.Ranking ranking = StandSpots.find(target, reach, world, walking, guarded);
+        String dimension = world.dimension();
+        StandSpots.Ranking ranking = StandSpots.find(target, reach, world, walking, guarded,
+                spot -> observations.preference(target, spot, dimension, gameTick));
         pending.addAll(ranking.spots());
         rejected.addAll(ranking.rejected());
         stage = Stage.NEXT_SPOT;
         return ActionStatus.progressed();
     }
 
-    private ActionStatus takeNextSpot() {
+    private ActionStatus takeNextSpot(TickContext context) {
         current = pending.poll();
         if (current != null) {
+            observations.begin(target, current, world.dimension(), context.gameTick());
             LOG.debug("[maicraft-approach] 走向站位 {}（还剩 {} 个），靠近{}", current.feet().toShortString(),
                     pending.size(), describeTarget());
             if (strollTo(current)) {
@@ -270,7 +290,7 @@ public final class Approach implements Action {
             case ActionStatus.Running running -> running;
             case ActionStatus.Done done -> {
                 stroll = null;
-                yield verifyArrival();
+                yield verifyArrival(context.gameTick());
             }
             case ActionStatus.Failed failed -> {
                 LOG.debug("[maicraft-approach] 直走没走到 {}：退回寻路再试这一站位", current.feet().toShortString());
@@ -313,7 +333,7 @@ public final class Approach implements Action {
         }
         // 收尾途中（停已请求、还没停稳）不数预算：等着落地就行，不把收尾等落地算成走不到。
         if (walk.stoppedSafely() && walkBudgetTicks < UNBOUNDED_WALK_BUDGET && ++walkTicks > walkBudgetTicks) {
-            return walkBudgetExhausted();
+            return walkBudgetExhausted(context.gameTick());
         }
         ActionStatus status = walk.tick(context);
         // 推进这一刻里落地停稳了：报"已停下"不是到了，不进到达核对；收尾叫的停原地等，被暂停或让路的停下一刻从原地续。
@@ -322,36 +342,38 @@ public final class Approach implements Action {
             case ActionStatus.Running running -> running;
             // 到了再核对一次：路走完了不等于位置还能用，世界可能在这几刻里变了。
             case ActionStatus.Done done -> {
-                if (merged > 0) arrivedFromMerged();
-                yield verifyArrival();
+                if (merged > 0) arrivedFromMerged(context.gameTick());
+                yield verifyArrival(context.gameTick());
             }
             // 寻路程序出错：换哪个站位都一样会错，不再挨个试，照原样交上去。
             case ActionStatus.Failed failed when failed.problem().kind() == Problem.Kind.INTERNAL_ERROR -> failed;
-            case ActionStatus.Failed failed -> walkFailed(failed.problem());
+            case ActionStatus.Failed failed -> walkFailed(failed.problem(), context.gameTick());
         };
     }
 
     // 多趟走向站位累计耗满 19 秒仍走不到：抢在外层 400 刻强杀前自己收场并写入 8 格邻域不可达记忆，
     // 防止外层直接 close() 切断不可达缓存导致施工在邻格反复重试。
-    private ActionStatus walkBudgetExhausted() {
+    private ActionStatus walkBudgetExhausted(long gameTick) {
         closeWalk();
+        observations.failed("budget");
         if (merged > 0) {
             recordTried("剩下 " + merged + " 个站位合起来再算", "走近耗时过久仍未到达");
         } else if (current != null) {
             recordTried(current.feet(), "走近耗时过久仍未到达");
             dropUnclimbableRest(current.feet());
         }
-        return unreachableFromHere();
+        return unreachableFromHere(gameTick);
     }
 
     // 一趟没走通：合起来的那一趟也不行就记下从这里到不了、收场；单个高处站位走不通时先批删其余高处候选，
     // 避免再把一批爬不上去的高处站位合并白算一趟；若属于从这里到不了且还剩同层或更低候选，合起来再算一次；
     // 别的原因照常换下一个站位。
-    private ActionStatus walkFailed(Problem problem) {
+    private ActionStatus walkFailed(Problem problem, long gameTick) {
+        observations.finish(gameTick, AttemptEnd.BLOCKED, problem.kind().name());
         boolean noRouteFromHere = walk.report().noRouteFromHere();
         if (merged > 0) {
             recordTried("剩下 " + merged + " 个站位合起来再算", "也走不通：" + problem.message());
-            return unreachableFromHere();
+            return unreachableFromHere(gameTick);
         }
         recordTried(current.feet(), "这条路走不通：" + problem.message());
         dropUnclimbableRest(current.feet());
@@ -378,21 +400,23 @@ public final class Approach implements Action {
     }
 
     // 合起来的那一趟走到了：脚下是哪个候选就当作走到了它，从待试队列拿掉；核对不过时照常换剩下的。
-    private void arrivedFromMerged() {
+    private void arrivedFromMerged(long gameTick) {
         merged = 0;
         BlockPos here = world.currentFeet();
         for (StandSpot spot : pending) {
             if (spot.feet().equals(here)) {
                 current = spot;
                 pending.remove(spot);
+                observations.begin(target, spot, world.dimension(), gameTick);
                 return;
             }
         }
     }
 
     // 合起来再算也走不通：记下"从这里到不了"，按到不了收场，试过的站位各自为什么不行照常交代。
-    private ActionStatus unreachableFromHere() {
+    private ActionStatus unreachableFromHere(long gameTick) {
         merged = 0;
+        observations.finish(gameTick, AttemptEnd.BLOCKED, "unreachable");
         unreachable.remember(target, start);
         String from = start == null ? "" : "从 " + start.toShortString() + " 附近";
         String message = from + "到不了" + describeTarget() + "：" + triedSummary();
@@ -419,9 +443,13 @@ public final class Approach implements Action {
         recordTried("高出不止一跳的其余 " + dropped + " 个候选", "刚试过的高处站位没走通，不再挨个爬");
     }
 
-    private ActionStatus verifyArrival() {
+    private ActionStatus verifyArrival(long gameTick) {
         Optional<String> failure = StandSpots.checkArrival(target, reach, world, guarded);
-        if (failure.isEmpty()) return ActionStatus.done();
+        if (failure.isEmpty()) {
+            observations.finish(gameTick, AttemptEnd.DONE, "");
+            return ActionStatus.done();
+        }
+        observations.finish(gameTick, AttemptEnd.BLOCKED, failure.get());
         // 补救路径上没有"当前站位"，失败只记核对结论；走过的站位早已各自记过。
         if (current != null) recordTried(current.feet(), failure.get());
         else recordTried("补救后的位置", failure.get());
@@ -467,7 +495,11 @@ public final class Approach implements Action {
         if (!world.onGround() && ++landingTicks <= LANDING_WAIT_TICKS) return ActionStatus.running();
         // 补救做完再核对一次：补救去挖遮挡就要把视线真挖通，还不行就没有更多办法了，如实交代出去。
         Optional<String> failure = StandSpots.checkAfterRescue(target, reach, world, guarded);
-        if (failure.isEmpty()) return ActionStatus.done();
+        if (failure.isEmpty()) {
+            observations.finish(context.gameTick(), AttemptEnd.DONE, "");
+            return ActionStatus.done();
+        }
+        observations.finish(context.gameTick(), AttemptEnd.BLOCKED, failure.get());
         recordTried("补救后的位置", failure.get());
         return giveUp(null, true);
     }

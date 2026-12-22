@@ -114,6 +114,7 @@ import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.InputDriver;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.game.serverlink.DirectServerReads;
 import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
@@ -325,7 +326,9 @@ final class ServerBotAbilities {
         ClientGearChanges gearChanges = new ClientGearChanges(now, toMainhand);
         PermissionCheck permission = new PermissionCheck(parts.protection(), parts.creatures());
         LiveApproaches bringsClose = new LiveApproaches(now, new LiveApproachWorld(now), parts.walks(),
-                permission, parts.digTools(), parts.unreachable(), parts.othersNotice());
+                permission, parts.digTools(), parts.unreachable(), parts.othersNotice(),
+                () -> InteractionRange.VANILLA_SERVER_PADDING,
+                parts.experience().collector());
         DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
         ClientDropPickup drops = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
         PlayerServices playerServices = new PlayerServices(now, bringsClose, parts.interactions(), toMainhand,

@@ -13,6 +13,11 @@ public interface ApproachWorldView {
     /** 角色此刻脚底所在的格子。 */
     BlockPos currentFeet();
 
+    /** 角色此刻所在维度；方位经验按维度隔离，没接通上下文的替身回答未知。 */
+    default String dimension() {
+        return "unknown";
+    }
+
     /** 角色此刻的眼睛位置；潜行降下的眼高在这里如实反映。 */
     Vec3 currentEye();
 

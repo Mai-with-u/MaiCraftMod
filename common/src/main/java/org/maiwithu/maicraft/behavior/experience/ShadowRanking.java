@@ -78,6 +78,16 @@ public final class ShadowRanking {
                 view.weight(), view.effective(), view.matched());
     }
 
+    /** 单份预测按同一口径算均值和尾部加权评分，供领域在同一档候选内排序。 */
+    public static double scored(CostView view, Goal goal) {
+        if (view == null || goal == null) throw new IllegalArgumentException("缺少预测或评分口径");
+        double mean = 0;
+        for (AttemptAtom atom : view.atoms()) mean += atom.probability() * loss(atom, goal);
+        double tail = CostView.tail(view.atoms(), AttemptAtom::probability,
+                atom -> loss(atom, goal), goal.alpha());
+        return (1 - goal.risk()) * mean + goal.risk() * tail;
+    }
+
     private static double loss(AttemptAtom atom, Goal goal) {
         double residual = switch (atom.end()) {
             case DIED -> goal.death();
