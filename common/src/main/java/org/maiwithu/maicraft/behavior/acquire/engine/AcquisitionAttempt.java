@@ -92,7 +92,9 @@ final class AcquisitionAttempt {
                 + (offer.digging() == null ? "" : "/" + offer.digging().blockType());
         String equipment = context.digTool() instanceof DigTool.Item item ? item.itemId()
                 : context.digTool() == null ? "none" : "tool";
-        String area = at == null ? "" : Math.floorDiv(at.x(), 64) + "/" + Math.floorDiv(at.z(), 64);
+        String area = offer.at() != null
+                ? offer.at().x() + "/" + offer.at().y() + "/" + offer.at().z()
+                : at == null ? "" : Math.floorDiv(at.x(), 64) + "/" + Math.floorDiv(at.z(), 64);
         return new AttemptKey(dimension, request.wanted().specifier(), method, equipment, area);
     }
 }

@@ -528,7 +528,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                         return ActionStatus.progressed();
                     }
                 }
-                return quoteAndChoose(carried, fingerprint);
+                return quoteAndChoose(carried, fingerprint, gameTick);
             }));
         }
 
@@ -542,7 +542,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         }
 
         // 问遍所有来源：给得了的按代价排队，给不了的记下原因，超出许可的原样带问题。
-        private ActionStatus quoteAndChoose(int carried, String fingerprint) {
+        private ActionStatus quoteAndChoose(int carried, String fingerprint, long gameTick) {
             int stillNeeded = CarriedItems.missing(target, carried);
             ItemRequest askReq = request.just(stillNeeded);
             SourceContext context = SourceContext.scoped(position.currentPosition(), permissions,
@@ -559,8 +559,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 answers.add(new QuoteRound.Answered(source,
                         priceAsks.quoteRemembered(source, question, askReq, context)));
             }
-            QuoteRound.Sorted sorted = QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), failures.excluded,
-                    name -> failures.spotFailures.getOrDefault(name, 0));
+            QuoteRound.Sorted sorted = OfferExperience.reorder(attempts, request, context, gameTick, stillNeeded,
+                    QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), failures.excluded,
+                            name -> failures.spotFailures.getOrDefault(name, 0)));
             // 有来源还没看清现场（视野扫描还在补新方块）：先等它看完再排做法。冷索引时看得见的来源
             // 要几秒才报得出价，拿着只有记忆来源的报价先定路，会为眼前的树绕去远处的深箱。
             // 等着看清现场算真实进展（和找东西等视野看稳一样）：这一段有上限，不记的话停滞闸短的任务

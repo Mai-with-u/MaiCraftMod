@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -16,6 +17,7 @@ import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
 import org.maiwithu.maicraft.behavior.acquire.FakeTags;
 import org.maiwithu.maicraft.behavior.acquire.StubTick;
+import org.maiwithu.maicraft.behavior.acquire.ScriptedSource;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLog;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
@@ -31,6 +33,7 @@ import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
@@ -57,7 +60,11 @@ class AttemptObservationTest {
     }
 
     private AttemptCollector collector(ActionExperience history) {
-        return new AttemptCollector(history, attempt -> {}, () -> tick, ExperienceMode.OBSERVE);
+        return collector(history, ExperienceMode.OBSERVE);
+    }
+
+    private AttemptCollector collector(ActionExperience history, ExperienceMode mode) {
+        return new AttemptCollector(history, attempt -> {}, () -> tick, mode);
     }
 
     private ItemSource source(AcquireVia via, int duration, boolean fail, int deliver) {
@@ -165,5 +172,53 @@ class AttemptObservationTest {
         assertEquals(0, offHistory.size());
         assertEquals(1, costs.snapshot().size());
         assertEquals(List.of("mine"), visits.subList(visits.size() - 1, visits.size()));
+    }
+
+    @Test
+    void 有实测经历后同批合法来源按预计时间与风险重排_冷启动与观察档保留原序() {
+        var context = SourceContext.scoped(new WorldPosition(0, 64, 0, DIM), Permissions.DEFAULT, null, null);
+        var slowOffer = new SourceQuote.Offer("慢箱", 1, new AcquisitionCost(1, 1), null, "慢",
+                false, new WorldPosition(1, 64, 1, DIM), null);
+        var fastOffer = new SourceQuote.Offer("快箱", 1, new AcquisitionCost(1, 1), null, "快",
+                false, new WorldPosition(5, 64, 5, DIM), null);
+        var slowKey = AcquisitionAttempt.key(new ScriptedSource("慢箱", AcquireVia.CONTAINER, bag),
+                ORE, context, slowOffer);
+        var fastKey = AcquisitionAttempt.key(new ScriptedSource("快箱", AcquireVia.CONTAINER, bag),
+                ORE, context, fastOffer);
+        assertEquals(slowKey.compatible(fastKey), true);
+        double raw = slowOffer.cost().expectedTicks();
+        var history = new ActionExperience(() -> tick, () -> {}, new ExperienceModel());
+        for (int i = 0; i < 3; i++) {
+            history.observe(new ActionAttempt("slow-" + i, "", "", slowKey, raw, 500, 500,
+                    800, 300, 300, 300, 0, CostAmount.time(300), AttemptEnd.DONE, "",
+                    true, 800, Map.of(), null, "", -1, "", Set.of()));
+            history.observe(new ActionAttempt("fast-" + i, "", "", fastKey, raw, 500, 500,
+                    520, 20, 20, 20, 0, CostAmount.time(20), AttemptEnd.DONE, "",
+                    true, 520, Map.of(), null, "", -1, "", Set.of()));
+        }
+        tick = 1000;
+        var slow = new ScriptedSource("慢箱", AcquireVia.CONTAINER, bag).answer(slowOffer)
+                .onBegin(ScriptedSource.Ending.DELIVER);
+        var fast = new ScriptedSource("快箱", AcquireVia.CONTAINER, bag).answer(fastOffer)
+                .onBegin(ScriptedSource.Ending.DELIVER);
+        perform(engine(collector(history, ExperienceMode.APPLY), slow, fast).need(ORE, Permissions.DEFAULT));
+        assertEquals(1, fast.begunTimes());
+        assertEquals(0, slow.begunTimes());
+        assertEquals(1, bag.stacks.size());
+
+        tick = 1000;
+        var fresh = new ActionExperience(() -> tick, () -> {}, new ExperienceModel());
+        var coldBag = new FakeBackpack(36);
+        var coldSlow = new ScriptedSource("慢箱", AcquireVia.CONTAINER, coldBag).answer(slowOffer)
+                .onBegin(ScriptedSource.Ending.DELIVER);
+        var coldFast = new ScriptedSource("快箱", AcquireVia.CONTAINER, coldBag).answer(fastOffer)
+                .onBegin(ScriptedSource.Ending.DELIVER);
+        perform(new ItemAcquisition(List.of(coldSlow, coldFast), coldBag, new FakeOffhand(), new FakeTags(),
+                () -> new WorldPosition(0, 64, 0, DIM), Optional.empty(), 12, CookingLeftBehind.NONE,
+                DecisionLog.NONE, ReadsReserveShortages.NONE, costs,
+                collector(fresh)).need(ORE, Permissions.DEFAULT));
+        assertEquals(1, coldSlow.begunTimes());
+        assertEquals(0, coldFast.begunTimes());
+        assertEquals(1, coldBag.stacks.size());
     }
 }

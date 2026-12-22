@@ -3,7 +3,10 @@ package org.maiwithu.maicraft.behavior.experience;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 影子排名：在原选择照常执行之前，用同一份不可变经验快照算出新模型会怎样排列同一批既有候选。
@@ -90,5 +93,26 @@ public final class ShadowRanking {
             if (scored.get(index).id().equals(id)) return index;
         }
         return scored.size();
+    }
+
+    /**
+     * 把同一批既有候选按经验预测重排；冷启动、无证据或编号重复时原样返回。
+     * 调用方只在扩展开学习档位为正式参与时调用，候选的许可、范围与硬约束已由原路径筛好。
+     */
+    public static <T> List<T> reorder(ActionExperience history, long asOf, List<T> candidates,
+                                      Function<T, String> id, Function<T, Candidate> describe, Goal goal) {
+        if (history == null || candidates == null || candidates.size() < 2) return candidates == null ? List.of() : candidates;
+        Map<String, T> byId = new HashMap<>();
+        List<Candidate> described = new ArrayList<>();
+        for (T candidate : candidates) {
+            String key = id.apply(candidate);
+            if (key == null || key.isBlank() || byId.putIfAbsent(key, candidate) != null) return candidates;
+            described.add(describe.apply(candidate));
+        }
+        Ranking ranking = rank(history, asOf, described, goal);
+        if (!ranking.changed()) return candidates;
+        List<T> ordered = new ArrayList<>();
+        for (Scored scored : ranking.shadow()) ordered.add(byId.get(scored.id()));
+        return List.copyOf(ordered);
     }
 }
