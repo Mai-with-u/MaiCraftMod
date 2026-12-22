@@ -24,10 +24,17 @@ import org.maiwithu.maicraft.behavior.acquire.mining.VanillaBlockDrops;
 import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
 import org.maiwithu.maicraft.behavior.acquire.field.ReplantsCrops;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptTracker;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
+import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.interaction.HitsItemFrames;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.game.world.ItemMatch;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -38,6 +45,7 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -78,6 +86,7 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
     private final HitsItemFrames frames;
     private final Permissions permissions;
     private final ChainMiningLedger chainLedger;
+    private final AttemptCollector attempts;
     private int chainMark;
     private boolean chainSettled;
     private ChainMiningLedger.Summary settledChainMining;
@@ -102,18 +111,32 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
     private boolean dropPickupConfirmed;
     /** 拾取阶段子动作报告的失败原因；没有为 null。 */
     private Problem dropPickupProblem;
+    /** 这次采集的扩展尝试记录；只在真实推进后累计，取消与停顿不混入。 */
+    private AttemptTracker attempt;
+    private long lastTick = -1;
+    private boolean digAttempted;
+    private boolean toolUsesRead;
+    private long wearObserved;
 
     GatherTask(GatherSpot spot, ApproachesTargets approaches, DigsBlocks digs, ReadsToolRequirements tools,
             ReadsSpot world, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, Permissions permissions) {
         this(spot, approaches, digs, tools, world, replants, drops, permission, backpack, offhand, frames,
-                permissions, new ChainMiningLedger());
+                permissions, new ChainMiningLedger(), AttemptCollector.disabled());
     }
 
     GatherTask(GatherSpot spot, ApproachesTargets approaches, DigsBlocks digs, ReadsToolRequirements tools,
             ReadsSpot world, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, Permissions permissions,
             ChainMiningLedger chainLedger) {
+        this(spot, approaches, digs, tools, world, replants, drops, permission, backpack, offhand, frames,
+                permissions, chainLedger, AttemptCollector.disabled());
+    }
+
+    GatherTask(GatherSpot spot, ApproachesTargets approaches, DigsBlocks digs, ReadsToolRequirements tools,
+            ReadsSpot world, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
+            BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, Permissions permissions,
+            ChainMiningLedger chainLedger, AttemptCollector attempts) {
         super("采集", Phase.WALK, new ProgressTracker(STUCK_AFTER_TICKS, MAX_TICKS));
         this.spot = spot;
         this.approaches = approaches;
@@ -128,6 +151,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         this.frames = frames;
         this.permissions = permissions;
         this.chainLedger = chainLedger;
+        if (attempts == null) throw new IllegalArgumentException("缺少动作经验收集入口");
+        this.attempts = attempts;
     }
 
     @Override protected Action enter(Phase phase) {
@@ -146,6 +171,12 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
+        lastTick = context.gameTick();
+        if (attempt == null) {
+            attempt = attempts.begin("", "", attemptKey(), 0, context.gameTick());
+            if (attempt.active()) attempt.unknown(CostPart.HP, CostPart.HUNGER, CostPart.ITEMS);
+        }
+        attempt.advance(context.gameTick(), true);
         return switch (phase) {
             case WALK -> runActionThen(context, () -> {
                 // 展示框：到了先看框里有没有东西再打；掉落物目标：走近途中已把预期物品吸进包就直接结算，
@@ -244,6 +275,7 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         }
         dropsBefore = drops.nearby();
         digAction = dig.get();
+        digAttempted = true;
         return goWith(Phase.DIG, digAction, why);
     }
 
@@ -278,15 +310,63 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
     }
 
     // 挖开了：记下拆掉的方块，走过去捡这一下掉出来的东西。
-    private Next<Phase> digDone(TickContext context) {        return switch (runAction(context)) {
+    private Next<Phase> digDone(TickContext context) {
+        return switch (runAction(context)) {
             case ActionStatus.Running running -> Next.stay();
             case ActionStatus.Done done -> {
+                captureToolUse();
                 recordChange(Change.of(Change.Kind.BLOCK_BROKEN, liveType, 1));
                 tellToolUse();
                 yield goWith(Phase.PICK_UP, drops.pickUpNewSince(dropsBefore), "挖开了，走过去捡掉出来的东西");
             }
-            case ActionStatus.Failed failed -> Next.fail(failed.problem());
+            case ActionStatus.Failed failed -> {
+                captureToolUse();
+                yield Next.fail(failed.problem());
+            }
         };
+    }
+
+    private void captureToolUse() {
+        if (!(digAction instanceof TellsToolUse tells)) return;
+        for (var use : tells.toolUses()) wearObserved += use.wear();
+        toolUsesRead = true;
+    }
+
+    private AttemptKey attemptKey() {
+        String dimension = spot.at().dimension() == null || spot.at().dimension().isBlank()
+                ? "unknown" : spot.at().dimension();
+        String task = spot.expectedItem() != null ? spot.expectedItem()
+                : spot.drop() ? "drop" : spot.frame() ? "item_frame"
+                : spot.declaredType() != null ? spot.declaredType() : "gather";
+        String method = spot.drop() ? "pickup" : spot.frame() ? "hit" : "dig";
+        String equipment = spot.digTool() instanceof DigTool.Item item ? item.itemId()
+                : spot.digTool() == null ? "auto" : "tool";
+        String area = Math.floorDiv(spot.at().x(), 64) + "/" + Math.floorDiv(spot.at().z(), 64);
+        return new AttemptKey(dimension, task, method, equipment, area);
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        if (attempt == null) return;
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        String failure = switch (result.status()) {
+            case DONE -> "";
+            case CANCELLED -> reason.name();
+            default -> result.problem() == null ? result.status().name() : result.problem().kind().name();
+        };
+        if (digAttempted && !toolUsesRead) attempt.unknown(CostPart.WEAR);
+        if (end != AttemptEnd.DONE) {
+            String target = spot.expectedItem() != null ? spot.expectedItem()
+                    : liveType != null ? liveType : spot.declaredType();
+            if (target != null && !target.isBlank()) attempt.remaining(Map.of(target, 1.0));
+        }
+        attempt.anchor(spot.at());
+        attempt.finish(Math.max(lastTick, 0),
+                new CostAmount(activeTicks(), 0, 0, toolUsesRead ? wearObserved : 0, Map.of()),
+                end, failure);
     }
 
     // 挖完这一格：问挖的那一步用了什么工具，记成结果里的一条（空手、换了工具都照实说）。

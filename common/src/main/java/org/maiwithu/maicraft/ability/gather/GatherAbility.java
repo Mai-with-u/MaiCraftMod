@@ -13,6 +13,7 @@ import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.engine.PickedUpItems;
 import org.maiwithu.maicraft.behavior.acquire.cook.ReadsToolRequirements;
 import org.maiwithu.maicraft.behavior.acquire.field.ReplantsCrops;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.interaction.HitsItemFrames;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
@@ -57,17 +58,27 @@ public final class GatherAbility implements AbilityModule {
     private final OffhandContents offhand;
     private final HitsItemFrames frames;
     private final ChainMiningLedger chainLedger;
+    private final AttemptCollector attempts;
 
     public GatherAbility(SeesTargets seen, ReadsSpot world, ApproachesTargets approaches, DigsBlocks digs,
             ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames) {
         this(seen, world, approaches, digs, tools, replants, drops, permission, backpack, offhand, frames,
-                new ChainMiningLedger());
+                new ChainMiningLedger(), AttemptCollector.disabled());
     }
 
     public GatherAbility(SeesTargets seen, ReadsSpot world, ApproachesTargets approaches, DigsBlocks digs,
             ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, ChainMiningLedger chainLedger) {
+        this(seen, world, approaches, digs, tools, replants, drops, permission, backpack, offhand, frames,
+                chainLedger, AttemptCollector.disabled());
+    }
+
+    /** 生产路径接上扩展动作经验收集入口；默认构造保留给只测原行为的离线替身。 */
+    public GatherAbility(SeesTargets seen, ReadsSpot world, ApproachesTargets approaches, DigsBlocks digs,
+            ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
+            BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, ChainMiningLedger chainLedger,
+            AttemptCollector attempts) {
         this.seen = seen;
         this.world = world;
         this.approaches = approaches;
@@ -80,6 +91,8 @@ public final class GatherAbility implements AbilityModule {
         this.offhand = offhand;
         this.frames = frames;
         this.chainLedger = Objects.requireNonNull(chainLedger, "chainLedger");
+        if (attempts == null) throw new IllegalArgumentException("缺少动作经验收集入口");
+        this.attempts = attempts;
     }
 
     /** 观察编号对应的现场：最后看到的方位，以及它是方块、真正的地上掉落物，还是要打一下的展示框。 */
@@ -231,6 +244,7 @@ public final class GatherAbility implements AbilityModule {
 
     @Override public void registerTasks(TaskFactories factories) {
         factories.register(GatherSpot.class, input -> new GatherTask(input, approaches, digs, tools,
-                world, replants, drops, permission, backpack, offhand, frames, input.permissions(), chainLedger));
+                world, replants, drops, permission, backpack, offhand, frames, input.permissions(), chainLedger,
+                attempts));
     }
 }

@@ -113,6 +113,9 @@ public abstract class PhasedTask<P extends Enum<P>> implements Task {
     /** 换阶段之后调用，例如发一条任务进度事件；默认什么都不做。 */
     protected void onPhaseChange(P from, P to, String why) {}
 
+    /** 任务走到确定结局或被关闭后调用一次，供任务结算自己的外部观测；默认什么都不做。 */
+    protected void onSettled(TaskResult result, CloseReason reason) {}
+
     /** 当前阶段。 */
     protected final P phase() {
         return phase;
@@ -316,6 +319,7 @@ public abstract class PhasedTask<P extends Enum<P>> implements Task {
         result = TaskResult.builder(TaskResult.Status.CANCELLED, label + "：" + why)
                 .changes(changes).unconfirmed(unconfirmed).attempts(attemptsForResult())
                 .remaining(remaining()).details(details()).build();
+        onSettled(result, reason);
         return result;
     }
 
@@ -417,6 +421,7 @@ public abstract class PhasedTask<P extends Enum<P>> implements Task {
     private TickResult finish(TaskResult value) {
         closeAction();
         result = value;
+        onSettled(result, CloseReason.FINISHED);
         return TickResult.finished(value);
     }
 
