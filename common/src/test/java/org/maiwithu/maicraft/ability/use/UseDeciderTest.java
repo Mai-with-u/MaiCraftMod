@@ -151,4 +151,15 @@ class UseDeciderTest {
                 problem.message());
         assertTrue(problem.suggestion().contains("gather"), problem.suggestion());
     }
+
+    @Test
+    void blockEntityEffectBlocksRecognizeCrankAndDepotOnly() {
+        // 手摇曲柄的旋转、置物台上的存货都只落在方块实体里：确认窗要补方块实体数据这条证据，过期不再断言没生效。
+        assertTrue(UseDecider.isBlockEntityEffectBlock("create:hand_crank"));
+        assertTrue(UseDecider.isBlockEntityEffectBlock("create:depot"));
+        assertTrue(UseDecider.isBlockEntityEffectBlock("CREATE:DEPOT"), "大小写不敏感");
+        assertTrue(!UseDecider.isBlockEntityEffectBlock("create:basin"), "工作盆走自己的投料确认");
+        assertTrue(!UseDecider.isBlockEntityEffectBlock("minecraft:furnace"));
+        assertTrue(!UseDecider.isBlockEntityEffectBlock(null));
+    }
 }

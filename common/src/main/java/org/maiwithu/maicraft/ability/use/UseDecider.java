@@ -56,6 +56,18 @@ final class UseDecider {
 
     /** 机械动力工作盆的方块 ID。 */
     static final String BASIN_BLOCK = "create:basin";
+    /**
+     * 右键效果只落在方块实体里的方块（机械动力手摇曲柄、置物台）：方块本身不变、不开界面，
+     * 取物还直接进背包（空手右键置物台是把台上存货放回玩家背包，不进主手）；
+     * 曲柄连转的第二下连方块实体都未必重新同步。类别：F 游戏事实
+     * （HandCrankBlock.useItemOn 只转方块实体，SharedDepotBlockMethods 把存货放回背包）。
+     */
+    static final Set<String> BLOCK_ENTITY_EFFECT_BLOCKS = Set.of("create:hand_crank", "create:depot");
+
+    /** 是右键效果只落在方块实体里的方块：确认窗要补方块实体数据变化这条证据，过期不再断言没生效。 */
+    static boolean isBlockEntityEffectBlock(String blockTypeId) {
+        return blockTypeId != null && BLOCK_ENTITY_EFFECT_BLOCKS.contains(lower(blockTypeId));
+    }
     /** 机械动力合成器的方块 ID：右键投料、空手取料与扳手改向都必须命中正面（HORIZONTAL_FACING）。 */
     static final String MECHANICAL_CRAFTER_BLOCK = "create:mechanical_crafter";
     /** 原版三类炉子方块 ID（熔炉、烟熏炉、高炉）：右键只会打开界面，不支持直接右键投料。 */

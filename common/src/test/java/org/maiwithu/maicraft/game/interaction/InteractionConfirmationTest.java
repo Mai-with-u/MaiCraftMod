@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 
@@ -130,5 +131,23 @@ class InteractionConfirmationTest {
         assertEquals(InteractionConfirmation.Outcome.APPLIED,
                 InteractionConfirmation.menuChangedOutcome(0, 19, false),
                 "从玩家默认背包成功打开新容器界面算生效");
+    }
+
+    @Test
+    void blockEntityDataChangedPassesOnlyWhenTheServerSyncedDifferentData() {
+        // 手摇曲柄、置物台这类右键效果只落在方块实体里：服务器把变化整包同步下来才算生效。
+        var before = new CompoundTag();
+        before.putInt("Speed", 0);
+        // 方块实体读不到（还没加载出 BE，或服务器还没同步过）：继续等，不下结论。
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
+                InteractionConfirmation.blockEntitySyncChangedOutcome(before, null));
+        // 数据与出手前一致：这一下还没生效，继续等。
+        assertEquals(InteractionConfirmation.Outcome.PENDING,
+                InteractionConfirmation.blockEntitySyncChangedOutcome(before, before.copy()));
+        // 服务器同步下来的数据变了（曲柄转起来、置物台存货变了）：确认生效。
+        var after = before.copy();
+        after.putInt("Speed", 32);
+        assertEquals(InteractionConfirmation.Outcome.APPLIED,
+                InteractionConfirmation.blockEntitySyncChangedOutcome(before, after));
     }
 }

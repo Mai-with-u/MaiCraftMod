@@ -11,6 +11,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
@@ -115,6 +116,28 @@ public interface InteractionConfirmation {
     /** 刷完判断的判断表（离线可测）：变了且不是变成空气才算刷完。 */
     static Outcome brushedRevealOutcome(BlockState before, BlockState live) {
         return live.equals(before) || live.isAir() ? Outcome.PENDING : Outcome.APPLIED;
+    }
+
+    /**
+     * 右键效果只落在方块实体里的方块（机械动力手摇曲柄的旋转、置物台上的存货）：
+     * 服务器把变化整包同步下来，客户端方块实体落下来的存档与出手前不同，就是这一下已生效的客户端权威事实。
+     */
+    public static InteractionConfirmation blockEntitySyncChanged(BlockPos cell, CompoundTag before) {
+        BlockPos frozen = cell.immutable();
+        CompoundTag beforeSync = before.copy();
+        return context -> {
+            Level level = context.gameLevel();
+            if (level == null || !level.isLoaded(frozen)) return Outcome.PENDING;
+            return level.getBlockEntity(frozen) == null ? Outcome.PENDING
+                    : blockEntitySyncChangedOutcome(beforeSync,
+                            level.getBlockEntity(frozen).saveWithFullMetadata(level.registryAccess()));
+        };
+    }
+
+    /** 方块实体同步变化判断表（离线可测）：读不到方块实体或存档与出手前一致就继续等，变了才算生效。 */
+    static Outcome blockEntitySyncChangedOutcome(CompoundTag before, CompoundTag now) {
+        if (now == null) return Outcome.PENDING;
+        return now.equals(before) ? Outcome.PENDING : Outcome.APPLIED;
     }
 
     public static InteractionConfirmation menuChanged(int beforeContainerId) {

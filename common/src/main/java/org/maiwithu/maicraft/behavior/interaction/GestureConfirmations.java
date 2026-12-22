@@ -67,7 +67,38 @@ public final class GestureConfirmations {
     private static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
             InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
             Integer vehicleIdBefore, Function<PlayerContext, BlockState> blockReader) {
+        // 放置类（放船、放床这类放出去手上少一个或目标格变样的手势）：确认窗过期而证据一样都没出现，
+        // 就能断定没生效；船漂在深水上放不出去、床被两格碰撞挡住这类静默失败由此如实浮出来。
+        boolean placement = confirmation == ItemUseAim.Confirmation.OWN_USE_TAKES_EFFECT
+                || confirmation == ItemUseAim.Confirmation.TARGET_OR_HAND_CHANGES;
+        return forGesture(confirmation, effectCell, hand, handBefore, targetBefore, menuIdBefore,
+                vehicleIdBefore, blockReader, null, placement);
+    }
+
+    /**
+     * 同上，再接一条调用方补的确认证据，并可改掉「过期即没生效」的断定：
+     * 右键效果只落在方块实体里的方块（手摇曲柄的旋转、置物台空手取物）补上方块实体数据变化这条证据；
+     * 这类方块出手后没有客户端可见变化不代表没生效（曲柄连转的第二下连方块实体都未必重新同步），
+     * 传 allowExpiryAsNotApplied=false 让过期按没能确认交回，不冒充「没生效」。
+     */
+    public static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
+            InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
+            Integer vehicleIdBefore, InteractionConfirmation extraEvidence, boolean allowExpiryAsNotApplied) {
+        boolean placement = confirmation == ItemUseAim.Confirmation.OWN_USE_TAKES_EFFECT
+                || confirmation == ItemUseAim.Confirmation.TARGET_OR_HAND_CHANGES;
+        return forGesture(confirmation, effectCell, hand, handBefore, targetBefore, menuIdBefore,
+                vehicleIdBefore, null, extraEvidence, placement && allowExpiryAsNotApplied);
+    }
+
+    private static InteractionConfirmation forGesture(ItemUseAim.Confirmation confirmation, BlockPos effectCell,
+            InteractionHand hand, ItemStack handBefore, BlockState targetBefore, int menuIdBefore,
+            Integer vehicleIdBefore, Function<PlayerContext, BlockState> blockReader,
+            InteractionConfirmation extraEvidence, boolean expiryMeansNotApplied) {
         List<InteractionConfirmation> checks = new ArrayList<>();
+        // 调用方补的证据排最先核对：它认出效果即整条立即生效，不再等世界与手上的变化。
+        if (extraEvidence != null) {
+            checks.add(extraEvidence);
+        }
         switch (confirmation) {
             case HAND_BECOMES_FULL_BUCKET, HAND_EMPTIES_OR_FLUID_APPEARS ->
                 checks.add(InteractionConfirmation.heldItemChanged(hand, handBefore));
@@ -85,13 +116,9 @@ public final class GestureConfirmations {
                 checks.add(mountedNewVehicle(vehicleIdBefore));
             }
         }
-        // 放置类（放船、放床这类放出去手上少一个或目标格变样的手势）：确认窗过期而证据一样都没出现，
-        // 就能断定没生效；船漂在深水上放不出去、床被两格碰撞挡住这类静默失败由此如实浮出来。
-        boolean placement = confirmation == ItemUseAim.Confirmation.OWN_USE_TAKES_EFFECT
-                || confirmation == ItemUseAim.Confirmation.TARGET_OR_HAND_CHANGES;
         InteractionConfirmation combined = checks.size() == 1
                 ? checks.getFirst() : InteractionConfirmation.anyOf(checks.toArray(new InteractionConfirmation[0]));
-        return placement ? InteractionConfirmation.expiresAsNotApplied(combined) : combined;
+        return expiryMeansNotApplied ? InteractionConfirmation.expiresAsNotApplied(combined) : combined;
     }
 
     private static InteractionConfirmation blockChanged(BlockPos cell, BlockState before,

@@ -167,9 +167,7 @@ final class LiveUseInteractions implements UseApi.BuildsInteraction {
         }
         ItemUseAim.Aim aim = planned.get();
         Integer vehicleBefore = player.getVehicle() == null ? null : player.getVehicle().getId();
-        var confirmation = GestureConfirmations.forGesture(aim.confirmation(), aim.effectCell(),
-                InteractionHand.MAIN_HAND, handBefore, level.getBlockState(aim.clickCell()), menuBefore,
-                vehicleBefore);
+        var confirmation = gestureConfirmation(level, aim, state, cell, handBefore, menuBefore, vehicleBefore);
         // 舀源格、对普通方块/空气倒水以及放船走「朝效果格使用手里的物品」；
         // 对工作盆、炼药锅等能直接通过方块右键接收流体的方块倒水时，必须走方块右键本身，严禁往外侧邻格泼水。
         boolean useToward = usesHeldItemToward(gesture, around);
@@ -288,6 +286,28 @@ final class LiveUseInteractions implements UseApi.BuildsInteraction {
         if (state.getBlock() instanceof AbstractCauldronBlock) return true;
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         return UseDecider.BASIN_BLOCK.equals(blockId) && LiveUseWorld.isBasinInteractItem(heldItemId);
+    }
+
+    // 按手势结论组合确认条件；右键效果只落在方块实体里的方块（手摇曲柄的旋转、置物台空手取物直接进背包）
+    // 补一条方块实体同步变化证据，过期不再断言没生效——曲柄连转的第二下连方块实体都未必重新同步，
+    // 没有可见变化不等于没生效，过期按「没能确认」交回。
+    private static InteractionConfirmation gestureConfirmation(Level level, ItemUseAim.Aim aim, BlockState state,
+            BlockPos cell, ItemStack handBefore, int menuBefore, Integer vehicleBefore) {
+        InteractionConfirmation extraEvidence = null;
+        boolean allowExpiryAsNotApplied = true;
+        if (UseDecider.isBlockEntityEffectBlock(blockIdOf(state)) && level.getBlockEntity(cell) != null) {
+            extraEvidence = InteractionConfirmation.blockEntitySyncChanged(cell,
+                    level.getBlockEntity(cell).saveWithFullMetadata(level.registryAccess()));
+            allowExpiryAsNotApplied = false;
+        }
+        return GestureConfirmations.forGesture(aim.confirmation(), aim.effectCell(),
+                InteractionHand.MAIN_HAND, handBefore, level.getBlockState(aim.clickCell()), menuBefore,
+                vehicleBefore, extraEvidence, allowExpiryAsNotApplied);
+    }
+
+    // 方块的注册 ID；确认条件按方块 ID 认带方块实体效果的特殊方块。
+    private static String blockIdOf(BlockState state) {
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     }
 
     /**
