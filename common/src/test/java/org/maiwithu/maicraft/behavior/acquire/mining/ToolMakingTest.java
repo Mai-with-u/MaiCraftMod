@@ -29,6 +29,14 @@ class ToolMakingTest {
     }
 
     @Test
+    void 做镐子的实测耗时超过一格能省的时间时清障短活不做_长活仍做() {
+        assertInstanceOf(ToolMaking.Decision.NotWorth.class,
+                ToolMaking.decide(STONE, 150, 1, List.of(WOODEN_PICKAXE), planks(9, 0), item -> 180));
+        assertInstanceOf(ToolMaking.Decision.Make.class,
+                ToolMaking.decide(STONE, 150, 2, List.of(WOODEN_PICKAXE), planks(9, 0), item -> 180));
+    }
+
+    @Test
     void 石头只挖一格也先做木镐() {
         // 石头徒手 150 刻、木镐 23 刻：一格省 127 刻，比做一把的 120 刻多。
         var decision = ToolMaking.decide(STONE, 150, 1, List.of(WOODEN_PICKAXE, STONE_PICKAXE), planks(9, 0));

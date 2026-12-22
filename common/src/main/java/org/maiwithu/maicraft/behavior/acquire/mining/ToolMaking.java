@@ -2,8 +2,12 @@
 package org.maiwithu.maicraft.behavior.acquire.mining;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 import java.util.Optional;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.inventory.hands.DigToolChoice;
 
 /**
@@ -19,7 +23,7 @@ import org.maiwithu.maicraft.behavior.inventory.hands.DigToolChoice;
  */
 public final class ToolMaking {
 
-    /** 做一把工具的耗时：做合成台、放下、合成、收回，约百余刻。类别：玩家常识常数，不实测。 */
+    /** 没有经验时估做工作台、放下、合成工具和收回约百余刻。 */
     public static final int MAKE_TICKS = 120;
     private static final int STICKS = 2;
     private static final int PLANKS_PER_STICK_CRAFT = 2;
@@ -27,6 +31,15 @@ public final class ToolMaking {
     private static final int PLANKS_PER_LOG = 4;
 
     private ToolMaking() {}
+
+    /** 备一把工具从请求到入手，含做工作台、备料和走到手边。 */
+    public static Situation preparation(String dimension, String item) {
+        return new Situation(Activity.TOOL, dimension, item, "prepare");
+    }
+
+    public static int ticks(ActionCosts costs, String dimension, String item) {
+        return (int) Math.round(costs.forecast(preparation(dimension, item), MAKE_TICKS).total());
+    }
 
     /**
      * 这趟要挖 blocks 格、手上这件还能挖 remainingUses 格、新做一把能挖 maxUses 格时要现做几把：
@@ -100,6 +113,12 @@ public final class ToolMaking {
      */
     public static Decision decide(DigToolChoice.Block block, int handTicks, int expectedBlocks, List<Option> options,
             Stock stock) {
+        return decide(block, handTicks, expectedBlocks, options, stock, ignored -> MAKE_TICKS);
+    }
+
+    /** 同一种镐的备料实绩只用在这种镐上，做几把就付几次。 */
+    public static Decision decide(DigToolChoice.Block block, int handTicks, int expectedBlocks, List<Option> options,
+            Stock stock, ToIntFunction<String> preparationTicks) {
         long best = 0;
         Option firstShort = null;
         String firstWhy = null;
@@ -109,9 +128,10 @@ public final class ToolMaking {
             int blocks = Math.max(1, expectedBlocks);
             // 做一把工具能挖几格按耐久算：这一趟要换几把，就多做几次、多做几次的耗时也从省下的时间里扣。
             long tools = toolsNeeded(blocks, 0, option.maxUses());
-            long total = (long) saved * blocks - (tools - 1) * MAKE_TICKS;
+            int price = preparationTicks.applyAsInt(option.itemId());
+            long total = (long) saved * blocks - (tools - 1) * price;
             best = Math.max(best, total);
-            if (total <= MAKE_TICKS) continue;
+            if (total <= price) continue;
             Optional<String> missing = missing(option, stock);
             if (missing.isEmpty()) return new Decision.Make(option, saved, total);
             if (firstShort == null) {

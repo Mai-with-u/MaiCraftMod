@@ -35,7 +35,8 @@ public sealed interface SourceQuote {
         public double from(WorldPosition here, Offer stop) {
             double distance = GoalEstimate.Ending.at(here, 0).distanceTo(stop.at());
             if (distance > reachBlocks) return Double.POSITIVE_INFINITY;
-            return distance + depthPenalty(here, stop.at()) + stop.cost().workBlocks() - stop.cost().distanceBlocks();
+            return distance + depthPenalty(here, stop.at()) + stop.cost().workBlocks() - stop.cost().distanceBlocks()
+                    + stop.cost().fallbackTicks() / AcquisitionCost.ticksPerBlock();
         }
     }
 

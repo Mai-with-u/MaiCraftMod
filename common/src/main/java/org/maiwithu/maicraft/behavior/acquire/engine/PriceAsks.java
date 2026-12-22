@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquireVia;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds.PriceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
@@ -82,7 +83,15 @@ final class PriceAsks {
     record ScanProbe(ItemSource source, ItemRequest request, Permissions permissions, boolean includeMaking,
             ItemAcquisition.Scope scope) {}
 
+    final ActionCosts costs;
+
     PriceAsks(List<ItemSource> sources, ReadsCharacterPosition position, Supplier<List<WantedItem>> outerWanted) {
+        this(sources, position, outerWanted, new ActionCosts());
+    }
+
+    PriceAsks(List<ItemSource> sources, ReadsCharacterPosition position, Supplier<List<WantedItem>> outerWanted,
+              ActionCosts costs) {
+        this.costs = costs;
         this.sources = List.copyOf(sources);
         this.position = position;
         this.outerWanted = outerWanted;
@@ -254,7 +263,8 @@ final class PriceAsks {
         frames.push(frame);
         SourceQuote fresh;
         try {
-            fresh = quote(source, request, context);
+            // 每份新报价只修正一次，原料、估算和真实选路随后共享同一份缓存。
+            fresh = AcquisitionAttempt.price(costs, source, request, context, quote(source, request, context));
         } finally {
             frames.pop();
             // 收帧时额度已经用完：这趟报价途中发生过预算截断（来源静默跳过剩余候选引擎看不见，

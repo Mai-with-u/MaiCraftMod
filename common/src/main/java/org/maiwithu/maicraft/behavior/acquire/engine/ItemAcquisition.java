@@ -2,8 +2,6 @@
 package org.maiwithu.maicraft.behavior.acquire.engine;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +9,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.maiwithu.maicraft.behavior.acquire.mining.ToolMaking;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.ReportsOpening;
@@ -128,6 +128,15 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages reserveShortages) {
+        this(sources, backpack, offhand, tags, position, space, maxDepth, cookingLeft, decisions, reserveShortages,
+                new ActionCosts());
+    }
+
+    /** 同一角色的开箱、挖矿与备料共用一份实测代价，问价不增加读数。 */
+    public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
+            ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
+            CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages reserveShortages,
+            ActionCosts costs) {
         this.cookingLeft = cookingLeft;
         this.decisions = decisions;
         this.alongTheWay = new AlongTheWay(reserveShortages);
@@ -141,7 +150,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         this.maxDepth = maxDepth;
         // 问价记忆按做法不拿来当原料的那段外层分开记：这段外层不同，做法剔掉的就不同。
         Supplier<List<WantedItem>> outer = () -> outerWanted().stream().map(ItemRequest::wanted).toList();
-        this.priceAsks = new PriceAsks(this.sources, position, outer);
+        this.priceAsks = new PriceAsks(this.sources, position, outer, costs);
         this.estimates = new AcquisitionEstimates(this.sources, position, tags, maxDepth, this.priceAsks, outer);
     }
 
@@ -290,7 +299,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
     /** 这一次拿东西里已经问遍各来源都没拿到它：看此刻在推进的这一串最外层记下的。 */
     @Override public boolean knownUnobtainable(WantedItem wanted) {
         Run outermost = advancing.peekLast();
-        return outermost != null && outermost.unobtainable.containsKey(wanted.specifier());
+        return outermost != null && outermost.failures.unobtainable.containsKey(wanted.specifier());
     }
 
     @Override public Optional<Action> lookAround(ItemRequest request, Permissions permissions) {
@@ -344,23 +353,15 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private TaskRecords records;
         /** 第一次推进时核过防环与限深没有。 */
         private boolean started;
-        /** 这次办砸过或白跑过、不再回头的来源；报价再好也不选，免得在同一个地方撞两次。 */
-        private final Set<String> excluded = new HashSet<>();
-        /** 来源连着几次只坏在现场几处、一件没拿到；拿到过东西就清零。 */
-        private final Map<String, Integer> spotFailures = new HashMap<>();
-        private final List<String> deadEnds = new ArrayList<>();
-        /** 备料时里层没拿到的经过：里层只给一句结论，经过收在这里，到这一场讲给人听时摊平讲一次。 */
-        private final List<Shortage> causes = new ArrayList<>();
-        /** 只在最外层用：这一次拿东西里问遍各来源都没拿到的东西，按物品写法记，连同当时的经过。 */
-        private final Map<String, Shortage> unobtainable = new HashMap<>();
+        private final AcquisitionFailures failures = new AcquisitionFailures();
         /** 只在最外层用：这一次拿东西里走不到跟前的地方，备料的每一层都不再去问，失败时在最外层合成一句说。 */
         private final UnreachablePlaces unreachable = new UnreachablePlaces();
         /** 当前来源动手前记着几处走不到的地方：多了就是这一步败在走不到跟前。 */
         private int unreachableAtStepStart;
         /** 当前来源动手前一共装炉就走过几回：多了就是这一步留下了一炉。 */
         private int leftAtStepStart;
-        /** 这一场没拿到的经过，失败时定下；交给外层的就是它。 */
-        private Shortage shortage;
+        private AcquisitionAttempt attempt;
+        private boolean childActive;
         private Stage stage = Stage.CONSULT;
         private List<QuoteRound.Chosen> plan = List.of();
         private Action step;
@@ -380,6 +381,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         /** 目标里点名的挖方块工具：途中要挖方块时只用那一件；null 按每格代价自动挑。 */
         private final DigTool digTool;
         /** 这一层是为了干活备一把工具：做法不拿来当原料的那段外层看到这一层为止。 */
+        private int toolTicks;
+        private String toolDimension;
         private boolean forTool;
         /** 最外层这一场拿东西的旁路记录轨迹；备料的里层不重复记。 */
         private final DecisionTrace trace;
@@ -409,13 +412,24 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 Problem refused = refusedByChain();
                 if (refused != null) return settle(refused);
             }
+            if (forTool && toolTicks++ == 0) {
+                var site = position.currentPosition();
+                toolDimension = site == null ? null : site.dimension();
+            }
             alsoWanted.start();
             ActionStatus status;
+            // 原料在内层独立报价，外层成功不能把同一段时间算第二次。
+            if (advancing.peek() != null) advancing.peek().childActive = true;
             advancing.push(this);
             try {
                 status = advance(tick);
             } finally {
                 advancing.pop();
+            }
+            // 备工具的整趟账用于判断值不值得做。单个来源只记自身动作，两种估算不能叠加。
+            if (forTool && attempt != null && !(status instanceof ActionStatus.Running)) {
+                priceAsks.costs.record(ToolMaking.preparation(toolDimension, request.wanted().specifier()),
+                        ToolMaking.MAKE_TICKS, toolTicks, status instanceof ActionStatus.Failed);
             }
             if (trace.active()) trace.observe(tick.gameTick(), status, CarriedItems.matching(backpack, offhand, request, tags), position.currentPosition());
             return status instanceof ActionStatus.Failed failed ? settle(failed.problem()) : status;
@@ -426,9 +440,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private ActionStatus settle(Problem problem) {
             Run outer = advancing.peek();
             if (outer == null) return ActionStatus.failed(problem);
-            outer.causes.add(shortage != null ? shortage : new Shortage(request.wanted().specifier(),
+            outer.failures.causes.add(failures.shortage != null ? failures.shortage : new Shortage(request.wanted().specifier(),
                     request.wanted().describe(), Math.max(1, request.count()), request.purpose(),
-                    List.of(problem.message()), causes));
+                    List.of(problem.message()), failures.causes));
             return ActionStatus.failed(new Problem(problem.kind(), problem.headline(), problem.suggestion()));
         }
 
@@ -438,9 +452,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
         private Problem refusedByChain() {
             String key = request.wanted().specifier();
             Run outermost = advancing.peekLast();
-            Shortage known = outermost == null ? null : outermost.unobtainable.get(key);
+            Shortage known = outermost == null ? null : outermost.failures.unobtainable.get(key);
             if (known != null) {
-                shortage = known;
+                failures.shortage = known;
                 return Problem.of(Problem.Kind.NEED_ITEM, "还要" + request.count() + "个" + request.wanted().describe()
                         + "（" + request.purpose() + "），这一次前面已经问遍各来源，没拿到");
             }
@@ -512,11 +526,11 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
         private String consultFingerprint(int carried) {
             Run outermost = advancing.peekLast();
-            Set<String> knownNo = outermost == null ? Set.of() : outermost.unobtainable.keySet();
+            Set<String> knownNo = outermost == null ? Set.of() : outermost.failures.unobtainable.keySet();
             List<String> outerPrefer = new ArrayList<>();
             for (Run run : advancing.innerFirstView()) outerPrefer.addAll(run.request.prefer());
             return PriceAsks.stateFingerprint(position.currentPosition(), backpack, offhand, carried,
-                    knownNo, outerPrefer, excluded.size(), unreachable().size(), digTool);
+                    knownNo, outerPrefer, failures.excluded.size(), unreachable().size(), digTool);
         }
 
         // 问遍所有来源：给得了的按代价排队，给不了的记下原因，超出许可的原样带问题。
@@ -527,7 +541,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     scope.radiusBlocks(), scope.maxDistanceBlocks()).withDigTool(digTool).withUnreachable(unreachable());
             List<QuoteRound.Answered> answers = new ArrayList<>();
             for (ItemSource source : sources) {
-                if (excluded.contains(source.describe())) continue;
+                if (failures.excluded.contains(source.describe())) continue;
                 if (!scope.allows(source.via().name())) {
                     // via 指定了别条路：这条不参与，也不算"问过没货"，不必写进结果。
                     continue;
@@ -537,8 +551,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 answers.add(new QuoteRound.Answered(source,
                         priceAsks.quoteRemembered(source, question, askReq, context)));
             }
-            QuoteRound.Sorted sorted = QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), excluded,
-                    name -> spotFailures.getOrDefault(name, 0));
+            QuoteRound.Sorted sorted = QuoteRound.sort(answers, stillNeeded, scope.maxDistanceBlocks(), failures.excluded,
+                    name -> failures.spotFailures.getOrDefault(name, 0));
             // 有来源还没看清现场（视野扫描还在补新方块）：先等它看完再排做法。冷索引时看得见的来源
             // 要几秒才报得出价，拿着只有记忆来源的报价先定路，会为眼前的树绕去远处的深箱。
             // 等着看清现场算真实进展（和找东西等视野看稳一样）：这一段有上限，不记的话停滞闸短的任务
@@ -554,7 +568,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             if (trace.active()) trace.plan(QuoteRound.describe(plan), QuoteRound.evidenceOf(sorted.considered()));
             if (plan.isEmpty()) {
                 // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。
-                return ActionStatus.failed(noWayProblem(sorted.refusals(), carried));
+                return ActionStatus.failed(failures.noWayProblem(sorted.refusals(), request, scope,
+                        CarriedItems.missing(target, carried), advancing.last().failures, unreachable));
             }
             consultWaits = 0;
             stage = Stage.SPACE;
@@ -601,7 +616,9 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
         // 推进当前来源一步；做完就回到清点，做砸了把这个来源划掉、重新问价换下一个；只坏在现场几处的不划，换别处接着拿。
         private ActionStatus runStep(TickContext tick) {
+            childActive = false;
             ActionStatus status = step.tick(tick);
+            attempt.advanced(childActive);
             // 现场同步到的件数只属于这一站。下一站会按实际进包量重新清点缺口。
             int first = !(status instanceof ActionStatus.Running) && step instanceof ReportsOpening opened
                     ? opened.firstCount().orElse(-1) : -1;
@@ -614,13 +631,15 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     unconfirmed.forwardFrom(step, records);
                     // 白跑一趟（来源说能拿、实际一件没进背包）也划掉并记下一笔，不然会围着空箱子转圈。
                     int carried = CarriedItems.matching(backpack, offhand, request, tags);
+                    attempt.finish(priceAsks.costs, false, carried > carriedAtStepStart,
+                            first == 0 && plan.getFirst().offer().countUnknown());
                     if (carried <= carriedAtStepStart) {
-                        excluded.add(stepSource);
+                        failures.excluded.add(stepSource);
                         // 可能背包装不下，也可能是别的来源没有产出，没进货本身不能证明空箱。
                         if (trace.active()) trace.fellBack(stepSource, "no_gain");
-                        deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request) + "）");
+                        failures.deadEnds.add(stepSource + "（做完了，但一件都没拿到" + CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request) + "）");
                     } else {
-                        spotFailures.remove(stepSource);
+                        failures.spotFailures.remove(stepSource);
                         // 真有东西进了背包：这条途径记进 obtained_via。
                         if (onDelivered != null) onDelivered.accept(stepSourceVia);
                     }
@@ -632,17 +651,16 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                     // 只坏在现场几处（坡上那棵树顶的原木够不着、那块煤挖不下来）：来源已经把那几处记下，
                     // 换别的格、别的树、别的矿还能接着拿，不把整个来源划掉；连着几次都这样才当它这次走不通。
                     boolean onlySpots = step instanceof FailedOnlyAtSpots spots && spots.onlyThoseSpotsFailed();
-                    if (onlySpots && first == 0) excluded.add(QuoteRound.offerKey(plan.getFirst().offer()));
-                    if (!onlySpots || spotFailures.merge(stepSource, 1, Integer::sum) >= MAX_SPOT_FAILURES) {
-                        excluded.add(stepSource);
-                    }
+                    failures.failedAt(plan.getFirst().offer(), onlySpots, first);
                     // 一件要的都没拿到、却有别的进了包（按掉落线索挖了模组矿，掉的是别的）：如实写进了什么。
                     boolean gainedWanted = CarriedItems.matching(backpack, offhand, request, tags) > carriedAtStepStart;
+                    attempt.finish(priceAsks.costs, true, gainedWanted,
+                            first == 0 && plan.getFirst().offer().countUnknown());
                     // 败在走不到跟前：那一处连同经过已经记下，失败时在最外层合成一句说，这里不每样原料各抄一遍。
                     if (trace.active()) trace.fellBack(stepSource, first == 0 && failed.problem().kind() == Problem.Kind.NOT_FOUND
                             ? "empty_chest" : failed.problem().kind().name());
                     if (unreachable().size() == unreachableAtStepStart) {
-                        deadEnds.add(stepSource + "（" + failed.problem().message() + (gainedWanted ? ""
+                        failures.deadEnds.add(stepSource + "（" + failed.problem().message() + (gainedWanted ? ""
                                 : CarriedItems.describeOtherGains(carriedByItemAtStepStart, backpack, offhand, request)) + "）");
                     }
                     // 收尾时出了岔子，但这一步里东西确实进了背包：途径照记，不说成"身上已有的"。
@@ -693,13 +711,14 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 // 来源接不下这次执行（报价时选的做法动手时已经不在、设施没了）：划掉换下一个，下一轮重新问价。
                 // 也记一笔经过，不然全部来源都这样走完时，失败说明里一条原因都没有（实机做床失败只剩一句"问过各来源都拿不到"）。
                 // 只划掉这一份接不下的报价：同一来源下另有别的候选时还能接着试。
-                excluded.add(QuoteRound.offerKey(planned.offer()));
+                failures.excluded.add(QuoteRound.offerKey(planned.offer()));
                 if (trace.active()) trace.fellBack(planned.offer().source(), "stale_offer");
-                deadEnds.add(planned.offer().source() + "（接不下这次执行，动手时现场对不上了）");
+                failures.deadEnds.add(planned.offer().source() + "（接不下这次执行，动手时现场对不上了）");
                 stage = Stage.CONSULT;
                 // 这个来源接不下、换下一个也是换了想法再试，不算真实进展，不让停滞守卫的计时清零。
                 return ActionStatus.running();
             }
+            attempt = new AcquisitionAttempt(planned.source(), request, context, planned.offer());
             step = begun.get();
             stepSource = planned.offer().source();
             stepSourceVia = planned.source().via().name();
@@ -712,30 +731,6 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
             stage = Stage.RUN;
             // 起了一步还没有世界效果；走没走动、拿没拿到由这一步自己的推进状态如实报告。
             return ActionStatus.running();
-        }
-
-        // 路都走完了：按卡住的原因挑问题种类——全是许可挡路就交许可问题，否则如实说缺什么。
-        private Problem noWayProblem(List<SourceQuote> refusals, int carried) {
-            List<String> approvalMessages = refusals.stream()
-                    .filter(SourceQuote.NeedsApproval.class::isInstance)
-                    .map(quote -> ((SourceQuote.NeedsApproval) quote).problem().message())
-                    .toList();
-            if (!approvalMessages.isEmpty() && plan.isEmpty()) {
-                return Problem.of(Problem.Kind.NEED_APPROVAL, approvalMessages.getFirst(),
-                        "放宽对应的许可，或指一个可以用的来源");
-            }
-            // 这一次里问遍了都没拿到，记在最外层：换一种做法又要到它时不再问一遍。
-            String key = request.wanted().specifier();
-            shortage = new Shortage(key, request.wanted().describe(), CarriedItems.missing(target, carried), request.purpose(),
-                    Shortage.reasons(refusals, deadEnds), causes);
-            advancing.last().unobtainable.put(key, shortage);
-            // 走不到跟前的地方只由最外层说一次，备料的里层不重复。
-            String message = shortage.message(advancing.depth() <= 1 ? unreachable.lines() : List.of());
-            // 指定了途径（例如只从 ME 网络取）时如实说只走了这几条：没有现货不等于做不出来，
-            // 实机用 via=ae2 试探"有没有铁粒"得到"没有"，其实网络里的铁块合成下去就有。
-            String suggestion = scope.vias().isEmpty() || advancing.depth() > 1 ? null
-                    : "这次只走了 " + String.join("、", scope.vias()) + "；不指定 via 再下达一次，会试合成、烧炼等别的途径（例如用网络里的整块拆出来）";
-            return Problem.of(Problem.Kind.NEED_ITEM, message, suggestion);
         }
 
         @Override public void pause() {
@@ -781,7 +776,7 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
 
         /** 卡住收场时讲给人听的经过：这一场试过哪些来源、各为什么不成，一句一条；备料里没拿到的摊平接在后面。 */
         String explanation() {
-            return Shortage.explanation(deadEnds, causes, unreachable.lines());
+            return Shortage.explanation(failures.deadEnds, failures.causes, unreachable.lines());
         }
 
         // 这一次拿东西里走不到跟前的地方：最外层那一场的那一份，备料的每一层共用。

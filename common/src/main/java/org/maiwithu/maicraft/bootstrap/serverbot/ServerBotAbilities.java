@@ -297,7 +297,7 @@ final class ServerBotAbilities {
         Shared shared = sharedOf(parts);
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(parts, shared);
         ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, parts.experience().openings());
-        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource, parts.experience().costs()));
 
         ServerBotWorkWiring.Deps workDeps = workDeps(parts, shared, designDocuments);
         Function<Permissions, ConstructionServices> construction = ServerBotWorkWiring.constructionServices(workDeps);
@@ -336,7 +336,7 @@ final class ServerBotAbilities {
         RegistryRecipeReads recipeReads = new RegistryRecipeReads(parts.now(), itemTags, parts.furnaceFuels());
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),
                 breakAccelerators, parts.othersNotice(), chainMining), parts.digTools(),
-                innerNeeds, parts.kept(), itemTags, recipeReads::toolHeadCount);
+                innerNeeds, parts.kept(), itemTags, recipeReads::toolHeadCount, parts.experience().costs());
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         DropAvoidance dropAvoidance = new DropAvoidance();
         ClientStepsAside stepsAside = new ClientStepsAside(parts.inputDriver(), dropAvoidance);

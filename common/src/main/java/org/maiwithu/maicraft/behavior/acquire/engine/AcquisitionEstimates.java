@@ -462,6 +462,12 @@ final class AcquisitionEstimates {
             }
             String line = line(offer);
             StringBuilder how = new StringBuilder(line);
+            if (Math.abs(offer.cost().adjustmentTicks()) >= 10 || offer.cost().fallbackTicks() >= 10) {
+                how.append("；参考同类实绩");
+                if (offer.cost().fallbackTicks() >= 10) {
+                    how.append("，选路另计白跑约 ").append(Math.round(offer.cost().fallbackTicks() / 20)).append(" 秒");
+                }
+            }
             // 挖方块的这一段先算工具耐久：身上的这件（按推演账里扣过的算）撑不住这一趟就再加现做一把的时间，
             // 挖完还剩多少耐久记进推演账，后面的步骤按扣过的算。
             Map<String, Integer> toolUsesLeft = new LinkedHashMap<>();
@@ -470,7 +476,9 @@ final class AcquisitionEstimates {
                 if (wear.isPresent()) {
                     ToolWear tool = wear.get();
                     if (tool.toMake() > 0) {
-                        seconds += (double) tool.toMake() * ToolMaking.MAKE_TICKS / 20;
+                        // 工具不足时按真实备工具的经历报价，与动手前比较徒手和做工具用同一把尺。
+                        int making = ToolMaking.ticks(priceAsks.costs, context.characterAt().dimension(), tool.toolSpecifier());
+                        seconds += (double) tool.toMake() * making / 20;
                         how.append("；").append(tool.toolSpecifier()).append(" 的耐久不够挖这一趟，会再做 ")
                                 .append(tool.toMake()).append(" 把");
                     }

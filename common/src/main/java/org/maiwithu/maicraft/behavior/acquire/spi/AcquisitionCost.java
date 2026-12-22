@@ -14,7 +14,13 @@ package org.maiwithu.maicraft.behavior.acquire.spi;
  * @param riskBlocks      路线不明、深坑难下这类风险的折算，只参与排序；没算进距离，也不能拿来判断超出愿意走多远
  */
 public record AcquisitionCost(double distanceBlocks, int actionCount, double shortfallBlocks, long waitTicks,
-        double riskBlocks) implements Comparable<AcquisitionCost> {
+        double riskBlocks, double adjustmentTicks, double fallbackTicks) implements Comparable<AcquisitionCost> {
+
+    /** 来源给出未经修正的原价，汇总报价时才加入实测耗时。 */
+    public AcquisitionCost(double distanceBlocks, int actionCount, double shortfallBlocks, long waitTicks,
+            double riskBlocks) {
+        this(distanceBlocks, actionCount, shortfallBlocks, waitTicks, riskBlocks, 0, 0);
+    }
 
     /** 一个动作折算成多少格距离：点几下界面的麻烦大约等于走近十来格。 */
     private static final double DISTANCE_PER_ACTION = 10.0;
@@ -55,17 +61,32 @@ public record AcquisitionCost(double distanceBlocks, int actionCount, double sho
 
     /** 同样走这么远、做这么多动作，动手以后还得等 ticks 刻东西才到手。 */
     public AcquisitionCost withWait(long ticks) {
-        return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, ticks, riskBlocks);
+        return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, ticks, riskBlocks, adjustmentTicks, fallbackTicks);
     }
 
     /** 同样走这么远、做这么多动作，另记一笔风险折算（只参与排序，不改实际距离）。 */
     public AcquisitionCost withRisk(double risk) {
-        return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, waitTicks, risk);
+        return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, waitTicks, risk, adjustmentTicks, fallbackTicks);
     }
 
     /** 按走路速度折算的行动时间。风险和备料粗估只供挑路，备料用各样原料自己的时间。 */
     public double workBlocks() {
+        return Math.max(distanceBlocks + waitTicks * BLOCKS_PER_WAITED_TICK,
+                rawWork() + adjustmentTicks * BLOCKS_PER_WAITED_TICK);
+    }
+
+    private double rawWork() {
         return distanceBlocks + actionCount * DISTANCE_PER_ACTION + waitTicks * BLOCKS_PER_WAITED_TICK;
+    }
+
+    /** 保留未修正的预计刻数。实际距离和配方要求的等待不能因一次走得快就消失。 */
+    public int expectedTicks() {
+        return (int) Math.min(Integer.MAX_VALUE, Math.round(rawWork() * ticksPerBlock()));
+    }
+
+    public AcquisitionCost measured(double work, double fallback) {
+        return new AcquisitionCost(distanceBlocks, actionCount, shortfallBlocks, waitTicks, riskBlocks,
+                work - expectedTicks(), fallback);
     }
 
     /** 一格路程折多少刻：等待折算的倒数。顺路采集的出行折算、挖一格折多少刻都从它推，不另写数字。 */
@@ -80,7 +101,7 @@ public record AcquisitionCost(double distanceBlocks, int actionCount, double sho
 
     /** 折算成同一把尺子的总代价，来源之间比的就是它。 */
     public double total() {
-        return workBlocks() + shortfallBlocks + riskBlocks;
+        return workBlocks() + shortfallBlocks + riskBlocks + fallbackTicks * BLOCKS_PER_WAITED_TICK;
     }
 
     @Override public int compareTo(AcquisitionCost other) {

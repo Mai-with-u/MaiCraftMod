@@ -273,7 +273,7 @@ public final class AbilityCatalog {
         // 刚摆下、记忆里还没有的箱子也接得住；拿到物品的引擎与附魔的受限补齐共用同一份。
         AcquisitionWiring.Deps acquireDeps = acquisitionDeps(deps, shared);
         ContainerSource containerSource = AcquisitionWiring.containerSource(acquireDeps, deps.stores().experience().openings());
-        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource));
+        registry.register(AcquisitionWiring.obtainModule(acquireDeps, containerSource, deps.stores().experience().costs()));
 
         // 存东西、搜刮战利品容器与用现成多余废料填平地面坑。
         registry.register(SiteTidyWiring.depositModule(deps, shared));
@@ -358,7 +358,7 @@ public final class AbilityCatalog {
                 deps.items().itemTags(), deps.items().furnaceFuels());
         DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(deps.hands().digging(),
                 breakAccelerators, deps.guards().othersNotice(), chainMining), deps.hands().digTools(),
-                innerNeeds, deps.kept(), deps.items().itemTags(), recipeReads::toolHeadCount);
+                innerNeeds, deps.kept(), deps.items().itemTags(), recipeReads::toolHeadCount, deps.stores().experience().costs());
         ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
         // 丢弃落点避让与走开读取接口：丢弃能力用这一份，谁丢的都登记进同一本账，
         // 走路时一并绕开，不把刚丢出去的又吸回来。

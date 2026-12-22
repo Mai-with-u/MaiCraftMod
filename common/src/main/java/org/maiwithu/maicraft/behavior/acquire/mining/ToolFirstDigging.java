@@ -25,6 +25,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.engine.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
@@ -58,6 +59,7 @@ public final class ToolFirstDigging implements DigsBlocks {
 
     private final DigsBlocks digs;
     private final ItemNeeds needs;
+    private final ActionCosts costs;
     private final Site site;
     /** 一次任务里已经说过、试过的：按任务的记账口记，任务结束记账口没人用了就跟着丢。 */
     private final Map<TaskRecords, Set<String>> settled = new WeakHashMap<>();
@@ -85,14 +87,19 @@ public final class ToolFirstDigging implements DigsBlocks {
      * @param headCount 按当前世界配方读取每一把工具的头料件数
      */
     public ToolFirstDigging(DigsBlocks digs, LiveDigToolRule tools, ItemNeeds needs, ItemsToKeep kept,
-            ReadsItemTags tags, ToIntFunction<String> headCount) {
+            ReadsItemTags tags, ToIntFunction<String> headCount, ActionCosts costs) {
         this(digs, needs, new LiveSite(
                 Objects.requireNonNull(tools, "tools"),
                 Objects.requireNonNull(kept, "kept"),
-                Objects.requireNonNull(tags, "tags"), Objects.requireNonNull(headCount, "headCount")));
+                Objects.requireNonNull(tags, "tags"), Objects.requireNonNull(headCount, "headCount")), costs);
     }
 
     ToolFirstDigging(DigsBlocks digs, ItemNeeds needs, Site site) {
+        this(digs, needs, site, new ActionCosts());
+    }
+
+    ToolFirstDigging(DigsBlocks digs, ItemNeeds needs, Site site, ActionCosts costs) {
+        this.costs = costs;
         this.digs = Objects.requireNonNull(digs, "digs");
         this.needs = Objects.requireNonNull(needs, "needs");
         this.site = Objects.requireNonNull(site, "site");
@@ -142,6 +149,8 @@ public final class ToolFirstDigging implements DigsBlocks {
         private final Supplier<Optional<Action>> digging;
         private Action making;
         private String makingItem;
+        private String dimension;
+        private int makingTicks;
         private long deadline;
         private Action dig;
         private boolean decided;
@@ -174,9 +183,14 @@ public final class ToolFirstDigging implements DigsBlocks {
 
         // 做着：做完了、做不成或超了时限都收手接着挖；做不成的这次任务不再试。
         private ActionStatus making(TickContext context) {
+            makingTicks++;
             ActionStatus status = making.tick(context);
             boolean overdue = context.gameTick() > deadline;
             if (status instanceof ActionStatus.Running && !overdue) return status;
+            // 引擎自己结束时由它核实结果，只有这里提前收手的超时要单独记一次。
+            if (status instanceof ActionStatus.Running) {
+                costs.record(ToolMaking.preparation(dimension, makingItem), ToolMaking.MAKE_TICKS, makingTicks, true);
+            }
             making.close();
             making = null;
             if (status instanceof ActionStatus.Done) {
@@ -210,8 +224,10 @@ public final class ToolFirstDigging implements DigsBlocks {
                 return Optional.empty();
             }
             int handTicks = cell.handTicksWithoutTool().getAsInt();
+            dimension = context.player() == null || context.player().gameLevel() == null ? null
+                    : context.player().gameLevel().dimension().location().toString();
             ToolMaking.Decision decision = ToolMaking.decide(cell.block(), handTicks, prep.expectedBlocks(),
-                    cell.options(), site.stock(context));
+                    cell.options(), site.stock(context), item -> ToolMaking.ticks(costs, dimension, item));
             String blockId = cell.blockId();
             if (decision instanceof ToolMaking.Decision.NoMaterial lacking) {
                 // 这块方块的掉落要靠对的工具，现做又做不出来：不挖了，如实说缺什么。

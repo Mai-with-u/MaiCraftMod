@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.ability.obtain.ObtainAbility;
 import org.maiwithu.maicraft.ability.timer.Timers;
 import org.maiwithu.maicraft.behavior.acquire.engine.BackpackWithArmor;
@@ -218,7 +219,7 @@ public final class AcquisitionWiring {
      * 来源备料缺原料缺工具时回到引擎自己再问一遍，
      * 引擎要等来源清单建好才建得出来，所以内需入口先接住、引擎建好后接上。
      */
-    public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource) {
+    public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource, ActionCosts costs) {
         RegistryRecipeReads recipeReads = deps.recipeReads();
         FurnacesLeftCooking.SetsTimers timerHook = timersOf(deps.timers());
         FurnacesLeftCooking leftCooking = new FurnacesLeftCooking(timerHook);
@@ -273,7 +274,7 @@ public final class AcquisitionWiring {
         CookingLeftBehind combinedLeft = CookingLeftBehind.combine(leftCooking, stationLeft);
         ItemAcquisition acquisition = new ItemAcquisition(sources, carried, deps.offhand(), deps.itemTags(),
                 deps.position(), Optional.of(deps.space()), ItemAcquisition.DEFAULT_MAX_DEPTH, combinedLeft,
-                deps.decisionLog(), deps.reserved());
+                deps.decisionLog(), deps.reserved(), costs);
         attachWatches(deps, acquisition, leftCooking, stationSource, craftSource, strippingSource,
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
