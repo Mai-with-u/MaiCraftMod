@@ -97,4 +97,19 @@ class ContainerChooserTest {
         var notFound = (ContainerChooser.Pick.NotFound) pick;
         assertTrue(notFound.searched().contains("坐着猫"));
     }
+
+    @Test
+    void experienceReranksInsideSameTierAndColdStartKeepsLegacyOrder() {
+        var nearChest = candidate("近箱", 1);
+        var farChest = candidate("远箱", 5);
+        var learned = (ContainerChooser.Pick.Chosen) ContainerChooser.choose(List.of(nearChest, farChest),
+                "minecraft:cobblestone", true, candidate -> candidate.name().equals("远箱") ? 1 : 5);
+        assertEquals("远箱", learned.ordered().getFirst().candidate().name());
+        var cold = (ContainerChooser.Pick.Chosen) ContainerChooser.choose(List.of(nearChest, farChest),
+                "minecraft:cobblestone", true, candidate -> Double.NaN);
+        assertEquals("近箱", cold.ordered().getFirst().candidate().name());
+        var legacy = (ContainerChooser.Pick.Chosen) ContainerChooser.choose(List.of(nearChest, farChest),
+                "minecraft:cobblestone", true);
+        assertEquals(cold.ordered(), legacy.ordered());
+    }
 }

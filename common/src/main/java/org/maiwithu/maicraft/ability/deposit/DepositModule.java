@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.player.BackpackView;
@@ -68,6 +69,7 @@ public final class DepositModule implements AbilityModule {
     private final BackpackView backpack;
     /** 物品注册表：点名的物品 ID 与 # 标签在这里核对，写岔的下达当场报回，不进世界。 */
     private final ReadsItemRegistry registry;
+    private final AttemptCollector attempts;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":deposit",
             "把背包里的东西存进容器",
@@ -96,9 +98,15 @@ public final class DepositModule implements AbilityModule {
             Listing.LISTED);
 
     DepositModule(DepositServices services, BackpackView backpack, ReadsItemRegistry registry) {
+        this(services, backpack, registry, AttemptCollector.disabled());
+    }
+
+    DepositModule(DepositServices services, BackpackView backpack, ReadsItemRegistry registry,
+                  AttemptCollector attempts) {
         this.services = services;
         this.backpack = backpack;
         this.registry = registry;
+        this.attempts = attempts;
     }
 
     /**
@@ -111,7 +119,8 @@ public final class DepositModule implements AbilityModule {
             BackpackView backpack, BlockScanService scans, Protection protection, Supplier<Scene> scene,
             FacilityKinds facilities, Supplier<Optional<NetworkStorage>> network, ItemsToKeep kept,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
-            HoldsSneak sneaks, ReadsItemRegistry registry, BlockVisibilityTable blockSight) {
+            HoldsSneak sneaks, ReadsItemRegistry registry, BlockVisibilityTable blockSight,
+            AttemptCollector attempts) {
         return new DepositModule(new DepositServices(
                 new ClientSpotsContainers(scans, contexts, memory, protection, facilities, blockSight),
                 storing,
@@ -121,7 +130,7 @@ public final class DepositModule implements AbilityModule {
                 new LiveCreatureStorage(scene, contexts, layouts, close, interactions, toMainhand, sneaks),
                 // 来源容器取货与取物走同一份开箱搬货实现：点开、逐笔搬、刷世界记忆、通报、关上只有一份。
                 new MenuContainerTakes(close, interactions, tags, memory, contexts, layouts,
-                        storing.othersNotice(), RareLootNotice.NONE)), backpack, registry);
+                        storing.othersNotice(), RareLootNotice.NONE)), backpack, registry, attempts);
     }
 
     @Override public AbilitySpec spec() {
@@ -181,6 +190,6 @@ public final class DepositModule implements AbilityModule {
     }
 
     @Override public void registerTasks(TaskFactories factories) {
-        factories.register(DepositInput.class, input -> new DepositTask(input, services, backpack));
+        factories.register(DepositInput.class, input -> new DepositTask(input, services, backpack, attempts));
     }
 }

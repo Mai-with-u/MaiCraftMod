@@ -20,7 +20,8 @@ final class SiteTidyWiring {
                 deps.world().facilities(), () -> shared.networks().stream().findFirst(), deps.kept(),
                 deps.compat().menuLayouts(), shared.bringClose(), deps.hands().interactions(), shared.toMainhand(),
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()),
-                deps.items().itemRegistry(), deps.world().blockSight());
+                deps.items().itemRegistry(), deps.world().blockSight(),
+                deps.stores().experience().collector());
     }
 
     static LootModule lootModule(AbilityCatalog.Deps deps, AbilityCatalog.Shared shared) {

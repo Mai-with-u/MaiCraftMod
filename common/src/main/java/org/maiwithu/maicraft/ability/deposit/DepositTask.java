@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -34,10 +35,13 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 
 /**
  * 存东西的任务：未给 {@code source} 时挑好容器、清开压住盖子的方块，把角色背包里该存的东西存进容器或 ME 网络；
@@ -59,6 +63,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     private final DepositInput input;
     private final DepositServices services;
     private final BackpackView backpack;
+    private final DepositExperience experience;
     private final Deque<SourceEntry> sourceCandidates = new ArrayDeque<>();
     private final Deque<ContainerChooser.Entry> candidates = new ArrayDeque<>();
     /** 当前这一轮要存的各物品件数，按存什么的顺序。 */
@@ -99,11 +104,16 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     private final Map<String, Integer> capsLeft = new LinkedHashMap<>();
 
     DepositTask(DepositInput input, DepositServices services, BackpackView backpack) {
+        this(input, services, backpack, AttemptCollector.disabled());
+    }
+
+    DepositTask(DepositInput input, DepositServices services, BackpackView backpack, AttemptCollector attempts) {
         super("存东西", input.source() != null ? Phase.SOURCE_CHOOSE : Phase.CHOOSE,
                 new ProgressTracker(200, 20L * 60 * 10));
         this.input = input;
         this.services = services;
         this.backpack = backpack;
+        this.experience = new DepositExperience(Objects.requireNonNull(attempts, "attempts"));
         this.capsLeft.putAll(input.itemCounts());
     }
 
@@ -382,7 +392,10 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                     .filter(candidate -> !DepositSources.sameCell(candidate.at(), sourceCell.at()))
                     .toList();
         }
-        return Optional.of(ContainerChooser.choose(found, wanted.keySet().iterator().next(), mayDigLid()));
+        String itemTypeId = wantedItem();
+        long now = experience.now();
+        return Optional.of(ContainerChooser.choose(found, itemTypeId, mayDigLid(),
+                candidate -> experience.preference(candidate, itemTypeId, now)));
     }
 
     private ContainerChooser.Pick onCreature(DepositApi.CreatureStorage.Creature creature) {
@@ -544,14 +557,35 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     }
 
     private Next<Phase> store(TickContext context) {
+        if (current != null && !experience.active()) {
+            experience.begin(current.candidate(), wantedItem(), context.gameTick());
+        }
+        if (experience.active()) experience.advance(context.gameTick());
         return switch (runAction(context)) {
             case ActionStatus.Running running -> Next.stay();
-            case ActionStatus.Done done -> allStored() ? finish() : Next.go(Phase.NEXT, name() + "存完了");
+            case ActionStatus.Done done -> {
+                experience.finish(context.gameTick(), AttemptEnd.DONE, "");
+                yield allStored() ? finish() : Next.go(Phase.NEXT, name() + "存完了");
+            }
             case ActionStatus.Failed failed -> {
+                experience.finish(context.gameTick(), AttemptEnd.BLOCKED, failed.problem().kind().name());
                 storing.openFailure().ifPresent(openFailures::add);
                 yield Next.go(Phase.NEXT, "这只存不进去，换下一只");
             }
         };
+    }
+
+    private String wantedItem() {
+        return wanted.isEmpty() ? "" : wanted.keySet().iterator().next();
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        experience.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     private Next<Phase> finish() {

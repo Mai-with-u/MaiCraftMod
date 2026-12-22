@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.game.player.StackKey;
@@ -92,6 +93,12 @@ public final class ContainerChooser {
      * @param mayDigNaturalLid 许可是否允许挖开压着盖子的天然方块
      */
     public static Pick choose(List<Candidate> candidates, String itemTypeId, boolean mayDigNaturalLid) {
+        return choose(candidates, itemTypeId, mayDigNaturalLid, null);
+    }
+
+    /** 同“已存同类”“有空位”两档内可按领域历史评分重排；评分不可比时保持原走价顺序。 */
+    public static Pick choose(List<Candidate> candidates, String itemTypeId, boolean mayDigNaturalLid,
+                              ToDoubleFunction<Candidate> preference) {
         List<Entry> usable = new ArrayList<>();
         List<String> others = new ArrayList<>();
         List<String> blockedLids = new ArrayList<>();
@@ -121,7 +128,9 @@ public final class ContainerChooser {
             usable.add(new Entry(candidate, digLidFirst));
         }
         if (!usable.isEmpty()) {
-            usable.sort(sortOrder(itemTypeId));
+            boolean comparable = preference != null
+                    && usable.stream().allMatch(entry -> !Double.isNaN(preference.applyAsDouble(entry.candidate())));
+            usable.sort(sortOrder(itemTypeId, comparable ? preference : null));
             return new Pick.Chosen(usable);
         }
         // 一只能用的都没有：别人的要问，其余的把淘汰原因摊开说清。
@@ -136,7 +145,7 @@ public final class ContainerChooser {
 
     // 排序：已经放着同种东西的 > 还有空位的 > 走过去的代价小的；同代价按位置排，保证顺序稳定。
     // 记得的内容里药水带着种类，按物品 ID 比：存药水时照样先挑已经放着药水的箱子。
-    private static Comparator<Entry> sortOrder(String itemTypeId) {
+    private static Comparator<Entry> sortOrder(String itemTypeId, ToDoubleFunction<Candidate> preference) {
         Comparator<Entry> bySameItem = Comparator.comparing(entry ->
                 itemTypeId != null && entry.candidate().knownContents() != null
                         && entry.candidate().knownContents().stream()
@@ -144,7 +153,9 @@ public final class ContainerChooser {
         Comparator<Entry> byFreeSpace = Comparator.comparing(entry -> entry.candidate().hasFreeSpace() ? 0 : 1);
         Comparator<Entry> byCost = Comparator.comparingDouble((Entry entry) -> entry.candidate().walkCost())
                 .thenComparing(entry -> entry.candidate().at().toString());
-        return bySameItem.thenComparing(byFreeSpace).thenComparing(byCost);
+        Comparator<Entry> order = bySameItem.thenComparing(byFreeSpace);
+        if (preference != null) order = order.thenComparingDouble(entry -> preference.applyAsDouble(entry.candidate()));
+        return order.thenComparing(byCost);
     }
 
     private static String describe(Candidate candidate) {
