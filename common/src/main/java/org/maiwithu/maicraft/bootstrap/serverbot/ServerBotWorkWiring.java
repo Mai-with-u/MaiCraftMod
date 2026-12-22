@@ -285,7 +285,7 @@ final class ServerBotWorkWiring {
                     new LiveHolds(deps.toMainhand(), deps.now()),
                     new PermissionGuards(deps::permission, permissions, site::dimension),
                     new MemoryLedger(deps.memory(), site::dimension),
-                    new LiveTravels(deps.walks()), dismantlers, placementRules);
+                    new LiveTravels(deps.walks()), dismantlers, placementRules, deps.attempts());
         };
     }
 

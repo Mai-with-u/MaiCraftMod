@@ -7,6 +7,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 
 /**
  * 施工引擎的协作服务：启动时把玩家行为模型与接口实现从这里递进来，测试用替身。
@@ -37,7 +38,8 @@ public record ConstructionServices(
         ConstructionApi.Ledger ledger,
         ConstructionApi.Travels travel,
         List<DismantleTool> dismantlers,
-        List<PlacementRules> placementRules) {
+        List<PlacementRules> placementRules,
+        AttemptCollector attempts) {
 
     public ConstructionServices {
         dismantlers = dismantlers == null ? List.of() : List.copyOf(dismantlers);
@@ -49,6 +51,16 @@ public record ConstructionServices(
         if (hand == null) throw new IllegalArgumentException("备手不能为空");
         if (guards == null) throw new IllegalArgumentException("许可不能为空");
         if (ledger == null) throw new IllegalArgumentException("记账不能为空");
+        if (attempts == null) throw new IllegalArgumentException("尝试收集入口不能为空");
+    }
+
+    /** 不带扩展尝试收集入口的离线构造：保留旧行为，生产路径必须显式传入。 */
+    public ConstructionServices(ConstructionApi.ReadsSite site, BringsPlayerClose close, ConstructionApi.PlansPlacement placements,
+            ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
+            ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel,
+            List<DismantleTool> dismantlers, List<PlacementRules> placementRules) {
+        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, placementRules,
+                AttemptCollector.disabled());
     }
 
     /** 没有联动的放置规则：一律按原版默认放。 */
@@ -56,7 +68,8 @@ public record ConstructionServices(
             ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
             ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel,
             List<DismantleTool> dismantlers) {
-        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, List.of());
+        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, List.of(),
+                AttemptCollector.disabled());
     }
 
     /** 没有联动的拆方块办法：清障一律逐格挖。 */

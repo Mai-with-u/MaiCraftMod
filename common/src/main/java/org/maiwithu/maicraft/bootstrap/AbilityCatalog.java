@@ -552,7 +552,7 @@ public final class AbilityCatalog {
                     new LiveHolds(shared.toMainhand(), deps.character().context()),
                     new PermissionGuards(() -> shared.permission(), permissions, site::dimension),
                     new MemoryLedger(deps.world().memory(), site::dimension), new LiveTravels(deps.travel().walks()),
-                    dismantlers, placementRules);
+                    dismantlers, placementRules, deps.stores().experience().collector());
         };
     }
 

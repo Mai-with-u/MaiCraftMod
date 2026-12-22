@@ -14,7 +14,11 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.ReasonCounts;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -46,6 +50,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     private Problem stuckProblem;
     /** 交出去的结果细节：收场时让使用方记一次账，之后照它给，不重复记。 */
     private ResultDetails settledDetails;
+    private final AttemptRun run;
 
     public ConstructionTask(ConstructionInput input, ConstructionServices services) {
         super("施工", Phase.CHECK, new ProgressTracker(20L * 60, 20L * 60 * 120));
@@ -56,6 +61,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         Blueprint blueprint = input.blueprint();
         this.site = new ConstructionSite(new Blueprint(blueprint.dimension(), blueprint.anchor(),
                 placements.withItems(blueprint.cells())), placements);
+        this.run = new AttemptRun(services.attempts());
     }
 
     @Override protected Action enter(Phase phase) {
@@ -65,6 +71,10 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
+        if (action() != null || phase == Phase.VERIFY) {
+            if (!run.active()) run.begin(key(), 0, context.gameTick());
+            run.advance(context.gameTick());
+        }
         return switch (phase) {
             case CHECK -> check(context);
             case SUPPLY -> runActionThen(context, this::toClear);
@@ -74,6 +84,22 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
             case VERIFY -> action() == null ? verify() : runActionThen(context, this::verify);
             case CLEANUP -> action() == null ? finish() : runActionThen(context, this::finish);
         };
+    }
+
+    private AttemptKey key() {
+        Blueprint blueprint = input.blueprint();
+        BlockPos anchor = blueprint.anchor();
+        String area = anchor.getX() + "/" + anchor.getY() + "/" + anchor.getZ();
+        return new AttemptKey(blueprint.dimension(), "construct", "blueprint/" + blueprint.cells().size(), "hand", area);
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        run.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     // 对图核一遍：有格没加载就先走过去一次；全对就结束；挖不动的记做不了；然后去备料。
