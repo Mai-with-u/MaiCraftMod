@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.junit.jupiter.api.Test;
 
 /** 航点选择：打分偏向往外走、穿水让位、全穿水仍选出、纯水面不选、已试邻域去重。 */
@@ -17,6 +18,20 @@ class WaypointChooserTest {
             boolean crossesWater, double fromOrigin, double rayDistance, double eccentricity) {
         return new WaypointChooser.Candidate(new BlockPos(x, 0, z), waterSurface, crossesWater,
                 fromOrigin, rayDistance, eccentricity);
+    }
+
+    @Test
+    void 北面曾被崖壁挡住会优先东边_不影响另一维度或强行改走水路() {
+        var costs = new ActionCosts(() -> 1000, () -> {});
+        var north = candidate(0, -40, false, false, 40, 40, 0);
+        var east = candidate(37, 0, false, false, 37, 37, 0);
+        var water = candidate(60, 0, false, true, 60, 60, 0);
+        var choices = List.of(north, east, water);
+        assertEquals(north, WaypointChooser.choose(choices, Set.of()).orElseThrow());
+        WaypointChooser.route("地面", BlockPos.ZERO, north).finish(costs, 120, true);
+        assertEquals(east, WaypointChooser.choose(choices, Set.of(), costs, "地面", BlockPos.ZERO).orElseThrow());
+        assertEquals(north, WaypointChooser.choose(choices, Set.of(), costs, "下界", BlockPos.ZERO).orElseThrow());
+        assertEquals(north, WaypointChooser.choose(List.of(north, water), Set.of(), costs, "地面", BlockPos.ZERO).orElseThrow());
     }
 
     @Test

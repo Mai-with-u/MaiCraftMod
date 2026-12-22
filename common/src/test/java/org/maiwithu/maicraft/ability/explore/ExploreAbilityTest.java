@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.explore.ExploreObjective;
 import org.maiwithu.maicraft.behavior.explore.ExploreTask;
 import org.maiwithu.maicraft.behavior.explore.cave.CaveWalkPlan;
@@ -54,7 +55,7 @@ class ExploreAbilityTest {
         }, () -> null, new BlockScanService(),
                 new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "key"),
                 (kind, message) -> { }, List::of, () -> null,
-                new EntityVisibilityTable(), new BlockVisibilityTable(), item -> 0);
+                new EntityVisibilityTable(), new BlockVisibilityTable(), item -> 0, new ActionCosts());
     }
 
     /** 推进一刻用的决定上下文：只有目标。 */

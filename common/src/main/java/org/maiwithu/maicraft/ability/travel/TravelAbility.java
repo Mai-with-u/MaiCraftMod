@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.travel;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
@@ -89,6 +90,7 @@ public final class TravelAbility implements AbilityModule {
     private final CaveEntrances caveEntrances;
     /** 跨维度那一程前后在同一个维度里的那段怎么建：和下达同维度出行同一个取舍。 */
     private final SameDimensionTravel sameDimension = new SameDimensionTrips();
+    private final ActionCosts costs;
     /** 生物处境读取：起步扫"我牵着谁"、逐刻追拴绳连接；没接上为 null，牵行这层不启用。 */
     private final ReadsCreatureSituation leashFacts;
 
@@ -147,6 +149,17 @@ public final class TravelAbility implements AbilityModule {
             DimensionTravelServices dimensionServices, TravelWorldView world, List<TravelMode> modes,
             DigsStairsUp stairsUp, DigsStairsDown stairsDown, CaveEntrances caveEntrances,
             ReadsCreatureSituation leashFacts) {
+        this(walks, resolver, placedBlocks, progressListener, dimensionServices, world, modes, stairsUp, stairsDown,
+                caveEntrances, leashFacts, new ActionCosts());
+    }
+
+    /** 走路和换交通方式都参考本角色以前在附近走过的路。 */
+    public TravelAbility(WalkTo walks, DestinationResolver resolver,
+            ReadsPlacedBlocks placedBlocks, TravelProgressListener progressListener,
+            DimensionTravelServices dimensionServices, TravelWorldView world, List<TravelMode> modes,
+            DigsStairsUp stairsUp, DigsStairsDown stairsDown, CaveEntrances caveEntrances,
+            ReadsCreatureSituation leashFacts, ActionCosts costs) {
+        this.costs = costs;
         this.caveEntrances = caveEntrances;
         this.stairsUp = stairsUp;
         this.stairsDown = stairsDown;
@@ -368,7 +381,7 @@ public final class TravelAbility implements AbilityModule {
     public void registerTasks(TaskFactories factories) {
         // 每次运行新建出行任务；走到与垫方块记录通过闭包交给任务，不经全局单例。
         factories.register(TravelInput.class,
-                input -> travelTask(input.destination(), input.maxSeconds(), input.permit(), input.permissions()));
+                input -> travelTask(input.destination(), input.maxSeconds(), input.permit(), input.permissions(), costs));
         factories.register(JourneyInput.class, input -> journeyTask(input.journey(), input.permit()));
         factories.register(OpenSkyInput.class, input -> {
             // 回露天：旁边见天先走出去，进来的洞口近就走回去，许可动土时挖楼梯上去，再不行找路走到远处的露天落脚处。
@@ -387,16 +400,16 @@ public final class TravelAbility implements AbilityModule {
     // 只走路的一趟：挖垫、泅渡、落地救援、脱困照出行任务的那一套；许可原件带上，长爬升拆爬升段挖楼梯、
     // 长下掘拆下掘段挖台阶时用。
     private Task travelTask(TravelDestination destination, int maxSeconds, TerrainPermit permit,
-            Permissions permissions) {
+            Permissions permissions, ActionCosts walkingCosts) {
         // 手里拴绳牵着动物时出行照它的脚步走：拴绳连接读当刻的生物处境，双端同一份读法。
         return new TravelTask(destination, maxSeconds, permit, walks, placedBlocks, progressListener,
-                world, stairsUp, stairsDown, permissions, leashFacts);
+                world, stairsUp, stairsDown, permissions, leashFacts, walkingCosts);
     }
 
     // 换交通的行程：走路的几段每段新建一个出行任务，挖垫、泅渡、落地救援照只走路的那一套。
     private Task journeyTask(JourneyTask.Journey journey, TerrainPermit permit) {
         return new JourneyTask(journey, world, modes,
-                destination -> travelTask(destination, journey.maxSeconds(), permit, journey.permissions()));
+                destination -> travelTask(destination, journey.maxSeconds(), permit, journey.permissions(), null), costs);
     }
 
     /** 跨维度那一程前后在同一个维度里的那段怎么建；离线测试从这里拿来直接看它建出什么任务。 */
@@ -412,7 +425,7 @@ public final class TravelAbility implements AbilityModule {
         @Override public Task toward(TravelDestination destination, Permissions permissions, int maxSeconds) {
             TerrainPermit permit = TerrainPermit.of(permissions);
             if (walksOnly(null)) {
-                return travelTask(destination, maxSeconds, permit, permissions);
+                return travelTask(destination, maxSeconds, permit, permissions, costs);
             }
             return journeyTask(new JourneyTask.Journey(destination, null, Map.of(), permissions, maxSeconds), permit);
         }

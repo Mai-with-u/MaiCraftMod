@@ -9,6 +9,10 @@ import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelVia;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -58,6 +62,12 @@ public final class TravelPlanner {
      */
     public static Plan choose(String via, BlockPos from, BlockPos to, boolean walkFailedHere, boolean rodeAlready,
             List<TravelOffer> offers, List<Declined> declined, Set<String> tried) {
+        return choose(via, from, to, walkFailedHere, rodeAlready, offers, declined, tried, new ActionCosts(), null);
+    }
+
+    /** 经验只改可行路线间的时间比较，是否在向目标靠近仍按实际几何距离。 */
+    static Plan choose(String via, BlockPos from, BlockPos to, boolean walkFailedHere, boolean rodeAlready,
+            List<TravelOffer> offers, List<Declined> declined, Set<String> tried, ActionCosts costs, String dimension) {
         // 试过的不再试；送完离目的地反而不近的不算往前送（电梯往下、车往反方向开）。
         // 没有目的地（只坐电梯换楼层）：只看指定的方式自己挑的那份。
         List<TravelOffer> fresh = offers.stream().filter(offer -> !tried.contains(key(offer)))
@@ -67,7 +77,7 @@ public final class TravelPlanner {
             // 指定的方式送过一段，剩下的就是首尾的步行；还没送过就只看它的报价，给不出就如实结束。
             if (rodeAlready) return new Plan.Walk();
             Optional<TravelOffer> mine = fresh.stream().filter(offer -> offer.via().name().equals(via))
-                    .min(Comparator.comparingLong(offer -> total(offer, to)));
+                    .min(Comparator.comparingDouble(offer -> total(offer, from, to, costs, dimension)));
             if (mine.isPresent()) return new Plan.Ride(mine.get());
             if (offers.stream().anyMatch(offer -> offer.via().name().equals(via))) {
                 return new Plan.DeadEnd(Problem.of(Problem.Kind.UNREACHABLE, "指定的 " + via + " 这一趟能试的都试过了，没送到",
@@ -86,8 +96,8 @@ public final class TravelPlanner {
         }
         // 没指定：近处直接走；远处比"走过去"和"坐这段再走完剩下的"谁快，走路刚走不通就只比别的方式。
         if (near(from, to) && !walkFailedHere) return new Plan.Walk();
-        Optional<TravelOffer> fastest = fresh.stream().min(Comparator.comparingLong(offer -> total(offer, to)));
-        if (!walkFailedHere && (fastest.isEmpty() || walkTicks(from, to) <= total(fastest.get(), to))) {
+        Optional<TravelOffer> fastest = fresh.stream().min(Comparator.comparingDouble(offer -> total(offer, from, to, costs, dimension)));
+        if (!walkFailedHere && (fastest.isEmpty() || walk(dimension, from, to).price(costs) <= total(fastest.get(), from, to, costs, dimension))) {
             return new Plan.Walk();
         }
         if (fastest.isPresent()) return new Plan.Ride(fastest.get());
@@ -105,6 +115,27 @@ public final class TravelPlanner {
     /** 坐这一段再走完剩下的，一共要多少刻；没有目的地时只算这一段。 */
     public static long total(TravelOffer offer, BlockPos to) {
         return offer.estimatedTicks() + (to == null ? 0 : walkTicks(offer.to(), to));
+    }
+
+    /** 单独步行也从真实站位起算。只给目的柱时不把占位的高度当作要下挖的深度。 */
+    public static RouteCost walk(WorldPosition at, TravelDestination destination) {
+        if (at == null) return null;
+        BlockPos from = new BlockPos(at.x(), at.y(), at.z());
+        return walk(at.dimension(), from, destination.aimFrom(from));
+    }
+
+    public static RouteCost walk(String dimension, BlockPos from, BlockPos to) {
+        return RouteCost.of(Activity.TRAVEL, dimension, TravelVia.WALK.name(), from, to, walkTicks(from, to));
+    }
+
+    static RouteCost ride(String dimension, BlockPos from, TravelOffer offer) {
+        return RouteCost.of(Activity.TRAVEL, dimension, offer.via().name(), from, offer.to(), offer.estimatedTicks());
+    }
+
+    /** 乘坐报价含从脚下到上车点的路，下车后另问当地的步行经验。 */
+    static double total(TravelOffer offer, BlockPos from, BlockPos to, ActionCosts costs, String dimension) {
+        return ride(dimension, from, offer).price(costs)
+                + (to == null ? 0 : walk(dimension, offer.to(), to).price(costs));
     }
 
     /** 近处：水平 32 格内、高差 6 格内。 */

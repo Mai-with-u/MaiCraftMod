@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.planning;
 
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.navigation.OthersBlockBroken;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -84,6 +86,9 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         }
     }
 
+    private final ActionCosts costs;
+    private RouteCost route;
+    private int activeTicks;
     private final Journey journey;
     private final TravelWorldView world;
     private final List<TravelMode> modes;
@@ -126,8 +131,14 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
      */
     public JourneyTask(Journey journey, TravelWorldView world, List<TravelMode> modes,
             Function<TravelDestination, Task> walking) {
+        this(journey, world, modes, walking, new ActionCosts());
+    }
+
+    public JourneyTask(Journey journey, TravelWorldView world, List<TravelMode> modes,
+            Function<TravelDestination, Task> walking, ActionCosts costs) {
         super("出行", Phase.PLAN, new ProgressTracker(STUCK_AFTER_TICKS,
                 journey.maxSeconds() > 0 ? journey.maxSeconds() * 20L : Long.MAX_VALUE));
+        this.costs = costs;
         this.journey = journey;
         this.world = Objects.requireNonNull(world, "world");
         this.modes = List.copyOf(modes);
@@ -208,10 +219,12 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         }
         askedTicks = 0;
         TravelPlanner.Plan plan = claiming.isEmpty()
-                ? TravelPlanner.choose(via, feet, aim, walkProblem != null, rodeAlready, offers, declined, tried)
+                ? TravelPlanner.choose(via, feet, aim, walkProblem != null, rodeAlready, offers, declined, tried, costs, request.dimension())
                 : claimed();
+        activeTicks = 0;
         return switch (plan) {
             case TravelPlanner.Plan.Walk ignored -> {
+                route = TravelPlanner.walk(request.dimension(), feet, aim);
                 walk = new WalkingLeg(walking.apply(destination), feet, context.gameTick());
                 yield Next.go(Phase.WALK, "这一段走路");
             }
@@ -219,6 +232,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
                 TravelOffer offer = chosen.offer();
                 TravelMode mode = modes.stream().filter(candidate -> candidate.via().equals(offer.via()))
                         .findFirst().orElseThrow();
+                route = TravelPlanner.ride(request.dimension(), feet, offer);
                 ride = new RidingLeg(offer, mode.start(request, offer), feet, context.gameTick());
                 recordProgress("这一段用 " + offer.via().name() + "：" + offer.from().toShortString()
                         + " → " + offer.to().toShortString());
@@ -233,7 +247,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private TravelPlanner.Plan claimed() {
         BlockPos aim = request == null ? null : request.to();
         return offers.stream().filter(offer -> !tried.contains(TravelPlanner.key(offer)))
-                .min(Comparator.comparingLong(offer -> TravelPlanner.total(offer, aim)))
+                .min(Comparator.comparingDouble(offer -> TravelPlanner.total(offer, request.from(), aim, costs, request.dimension())))
                 .<TravelPlanner.Plan>map(TravelPlanner.Plan.Ride::new)
                 .orElseGet(() -> new TravelPlanner.Plan.DeadEnd(declined.isEmpty()
                         ? Problem.of(Problem.Kind.UNREACHABLE, claiming.getFirst().via().name() + " 这一趟能试的都试过了，没走成")
@@ -260,9 +274,14 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
 
     // 走路这一段：到了就结束；走不通（无路、要拆别人的东西、困住、缺垫料）而有别的方式可比时，从这里比报价。
     private Next<Phase> walkOn(TickContext context) {
+        activeTicks++;
         ActionStatus status = runAction(context);
         if (status instanceof ActionStatus.Running) return Next.stay();
         TaskResult result = walk.settle(context);
+        // 暂停与主动停稳都不能算一条走不通的路。收场才把这段实际推进的刻数交给下一轮。
+        if (!stopping() && result.status() != TaskResult.Status.CANCELLED) {
+            route.finish(costs, activeTicks, result.status() != TaskResult.Status.DONE);
+        }
         walk = null;
         if (result.status() == TaskResult.Status.DONE) {
             // 出行任务确认走到了：实测位置以它的结算为准，没给就读此刻站的地方。
@@ -287,11 +306,14 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
 
     // 坐别的方式这一段：结束了就记一段，从当前位置接着规划；失败也只记一段、这份报价这一趟不再试。
     private Next<Phase> rideOn(TickContext context) {
+        activeTicks++;
         ActionStatus status = runAction(context);
         if (status instanceof ActionStatus.Running) return Next.stay();
         Problem failure = status instanceof ActionStatus.Failed failed ? failed.problem() : null;
         TravelOffer offer = ride.offer;
         boolean moved = ride.settle(context, failure);
+        // 到站才算坐成，没挪地方的完成信号不降低以后的乘坐报价。
+        if (!stopping() && (failure != null || moved)) route.finish(costs, activeTicks, failure != null);
         ride = null;
         tried.add(TravelPlanner.key(offer));
         if (moved) {
@@ -308,6 +330,12 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
             lastRideFailure = offer.via().name() + " 停在 " + shortSpot(lastFeet) + "：" + failure.headline();
         }
         return Next.go(Phase.PLAN, "这一段结束，从当前位置接着规划");
+    }
+
+    /** 这段路或这趟车长期没有实际进展，按真正耗掉的推进刻数记录一次。 */
+    @Override protected Next<Phase> beforeGivingUp(Problem problem) {
+        if (phase() != Phase.PLAN && route != null && !stopping()) route.finish(costs, activeTicks, true);
+        return null;
     }
 
     // 哪都去不了：刚才是走路走不通，就以走路的问题结束，并写上别的方式为什么送不了；
@@ -341,8 +369,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private BlockPos aim(BlockPos feet) {
         TravelDestination destination = journey.destination();
         if (destination == null) return null;
-        BlockPos center = destination.center();
-        return destination.heightConfirmed() ? center : new BlockPos(center.getX(), feet.getY(), center.getZ());
+        return destination.aimFrom(feet);
     }
 
     /** 坐着的一段这一刻算不算有进展：离这一段终点比之前最近时又近了 {@link #RIDE_PROGRESS_STEP_BLOCKS} 格以上。纯函数，离线可测。 */

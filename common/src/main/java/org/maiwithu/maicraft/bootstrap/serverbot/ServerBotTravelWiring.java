@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.ability.explore.ExploreAbility;
 import org.maiwithu.maicraft.ability.fight.FightModule;
 import org.maiwithu.maicraft.ability.fight.LiveFightMoves;
@@ -126,7 +127,7 @@ final class ServerBotTravelWiring {
         // 手里拴绳牵着动物时出行照它的脚步走：拴绳连接读当刻的生物处境，与客户端模式同一份读法。
         return new TravelAbility(parts.walks(), resolver, parts.placedBlocks(), parts.travelProgress(), portals,
                 travelWorld, modes, stairsUp, stairsDown, new RememberedCaveEntrances(parts.memory()),
-                parts.creatures());
+                parts.creatures(), parts.experience().costs());
     }
 
     private static List<TravelMode> travelModes(CompatRegistry compat, PlayerServices services,
@@ -175,9 +176,9 @@ final class ServerBotTravelWiring {
             Scene scene,
             EntityVisibilityTable entitySight,
             BlockVisibilityTable blockSight,
-            ToIntFunction<String> shortBy) {
+            ToIntFunction<String> shortBy, ActionCosts costs) {
         return ExploreAbility.live(now, blockScans, walks, memory, taskEvents, scene::caveOpenings, () -> null,
-                entitySight, blockSight, shortBy);
+                entitySight, blockSight, shortBy, costs);
     }
 
     /** 构造纯服务端寻找能力：复用方块扫描、实体视线、世界记忆与末影之眼指路。 */

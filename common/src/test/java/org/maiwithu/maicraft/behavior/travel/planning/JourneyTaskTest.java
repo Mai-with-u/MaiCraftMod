@@ -14,6 +14,7 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
@@ -44,6 +45,7 @@ class JourneyTaskTest {
 
     private final TravelFakes.FakeWorld world = new TravelFakes.FakeWorld();
     private final TravelFakes.TestTick tick = new TravelFakes.TestTick();
+    private final ActionCosts costs = new ActionCosts(() -> tick.gameTick(), () -> {});
     private final List<FakeWalk> walks = new ArrayList<>();
     /** 下一个走路段怎么收场；默认走到目的地。 */
     private Function<TravelDestination, FakeWalk> nextWalk = destination -> new FakeWalk(
@@ -55,7 +57,7 @@ class JourneyTaskTest {
                     FakeWalk walk = nextWalk.apply(destination1);
                     walks.add(walk);
                     return walk;
-                });
+                }, costs);
     }
 
     private TaskResult run(Task task, int maxTicks) {
@@ -187,6 +189,29 @@ class JourneyTaskTest {
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(List.of("walk", "elevator"), details(result).legs().stream().map(JourneyDetails.Leg::via).toList());
         assertTrue(result.attempts().stream().anyMatch(attempt -> attempt.tried().equals("走路")));
+    }
+
+    @Test
+    void 电梯白等后下一趟改走路_指定电梯仍照办() {
+        var start = new WorldPosition(0, 64, 0, "minecraft:overworld");
+        var end = new WorldPosition(50, 64, 0, "minecraft:overworld");
+        world.spot = start;
+        var elevator = new FakeMode(request -> new TravelOffer(ELEVATOR, request.from(), request.to(), 220,
+                List.of(), List.of(), ""), end);
+        elevator.legTicks = 120;
+        elevator.failure = Problem.of(Problem.Kind.STUCK, "轿厢没动");
+        var first = run(journey(at(50, 64, 0), null, elevator), 300);
+        assertEquals(TaskResult.Status.DONE, first.status());
+        assertEquals(120, costs.snapshot().getFirst().actual());
+        assertTrue(costs.snapshot().getFirst().failed());
+        assertEquals(2, costs.snapshot().size(), "换路后实际走到的耗时单独保留");
+        world.spot = start;
+        elevator.failure = null;
+        assertEquals(TaskResult.Status.DONE, run(journey(at(50, 64, 0), null, elevator), 300).status());
+        assertEquals(1, elevator.started, "自动选择会参考白跑损失和实际步行耗时");
+        world.spot = start;
+        assertEquals(TaskResult.Status.DONE, run(journey(at(50, 64, 0), "elevator", elevator), 300).status());
+        assertEquals(2, elevator.started);
     }
 
     @Test

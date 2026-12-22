@@ -2,6 +2,9 @@
 package org.maiwithu.maicraft.behavior.travel.settle;
 
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.travel.planning.TravelPlanner;
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
 import org.maiwithu.maicraft.behavior.lighting.TorchesAlongTheWay;
@@ -17,7 +20,6 @@ import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
-import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
@@ -111,11 +113,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private final DetourProgress detour = new DetourProgress();
     /** 最近一刻身体所在的方块格：空转收尾与取消结算都从这里取现场。 */
     private BlockPos lastFeet;
-    /** 垫块记账的光标：跟着当前走到运行走，换段重新记。 */
-    private WalkRun placementsRecordedFor;
-    private int recordedPlacements;
-    /** 这段走到里已经记进变化的挖掉方块数。 */
-    private int recordedBreaks;
+    private final TravelBlockChanges blocks = new TravelBlockChanges();
+    private final ActionCosts costs;
+    private RouteCost route;
+    private int activeTicks;
     /** 背包记账：逐刻比较份数、记下捡到与用掉，并给牵行分出手动解绳与断绳。 */
     private final TravelBagLedger bagLedger = new TravelBagLedger();
 
@@ -165,8 +166,18 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             WalkTo walks, ReadsPlacedBlocks placedBlocks, TravelProgressListener progressListener,
             TravelWorldView world, DigsStairsUp stairsUp, DigsStairsDown stairsDown, Permissions permissions,
             ReadsCreatureSituation leashFacts) {
+        this(destination, maxSeconds, permit, walks, placedBlocks, progressListener, world, stairsUp, stairsDown,
+                permissions, leashFacts, null);
+    }
+
+    /** 单独步行时自己计时。作为换交通行程的一段时，由这趟行程统一核实成败。 */
+    public TravelTask(TravelDestination destination, int maxSeconds, TerrainPermit permit,
+            WalkTo walks, ReadsPlacedBlocks placedBlocks, TravelProgressListener progressListener,
+            TravelWorldView world, DigsStairsUp stairsUp, DigsStairsDown stairsDown, Permissions permissions,
+            ReadsCreatureSituation leashFacts, ActionCosts costs) {
         super("出行", Phase.WALK, new ProgressTracker(STUCK_AFTER_TICKS,
                 maxSeconds > 0 ? maxSeconds * 20L : Long.MAX_VALUE));
+        this.costs = costs;
         this.world = world;
         this.destination = destination;
         this.permit = permit;
@@ -231,11 +242,21 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
-        return switch (phase) {
+        if (costs != null && activeTicks++ == 0 && world != null) {
+            route = TravelPlanner.walk(world.currentSpot(), destination);
+        }
+        Next<Phase> next = switch (phase) {
             case CLIMB -> tickClimb(context);
             case DESCENT -> tickDescent(context);
             default -> tickWalk(context);
         };
+        if (next instanceof Next.Fail<Phase>) learned(false);
+        if (next instanceof Next.Done<Phase> done && done.result().status() == TaskResult.Status.DONE) learned(true);
+        return next;
+    }
+
+    private void learned(boolean arrived) {
+        if (route != null && !stopRequested && !stopping()) route.finish(costs, activeTicks, !arrived);
     }
 
     private Next<Phase> tickWalk(TickContext context) {
@@ -645,13 +666,16 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             Optional<Action> leg = stairsDown.digDown(DescentSegments.stopWhenClose(destination),
                     DescentSegments.remaining(destination, lastFeet) * 3, permissions, records());
             // 往下挖台阶没接上就照旧收场，不把"没有这一段"当成已经挖过了。
-            if (leg.isEmpty()) return null;
+            if (leg.isEmpty()) {
+                learned(false);
+                return null;
+            }
             pendingDescentLeg = leg.get();
             return Next.go(Phase.DESCENT, "长时间没有走近，先挖台阶往下走一段");
         }
         Next<Phase> arrivedNearby = settleOnWidenedTolerance();
-        if (arrivedNearby != null) return arrivedNearby;
-        return null;
+        learned(arrivedNearby instanceof Next.Done<Phase>);
+        return arrivedNearby;
     }
 
     /** 身体已经站在目的地附近能站的一圈里：把容差放宽到那一圈按到达结算，与此刻重新下达同一位置
@@ -681,7 +705,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
                 legStartFeet = report.feet();
             }
         }
-        recordPlacementsSoFar();
+        blocks.observe(walk, placedBlocks, detour, this::recordChange);
         bagLedger.observe(context.player(), LEAD_ITEM, this::recordChange);
         RemainingDistance remaining = RemainingDistance.from(destination, lastFeet);
         if (remaining != null && progressGap(remaining) < bestRemaining - PROGRESS_STEP_BLOCKS) {
@@ -706,31 +730,6 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         return destination.heightConfirmed()
                 ? remaining.horizontalBlocks() + Math.abs(remaining.verticalBlocks())
                 : remaining.horizontalBlocks();
-    }
-
-    /** 路上垫的临时方块逐刻记进变化：取消或空转收场时也已经记下，不用等到结算那一刻。 */
-    private void recordPlacementsSoFar() {
-        if (placementsRecordedFor != walk) {
-            placementsRecordedFor = walk;
-            recordedPlacements = 0;
-            recordedBreaks = 0;
-        }
-        List<BlockPos> placed = placedBlocks.placedDuringCurrentWalk();
-        for (int i = recordedPlacements; i < placed.size(); i++) {
-            BlockPos cell = placed.get(i);
-            detour.placed(cell);
-            // 垫路用的临时方块先不自动收回；要不要拆由玩家看了结果再决定。
-            recordChange(new Change(Change.Kind.BLOCK_PLACED, cell.toShortString(), 1,
-                    "垫路用的临时方块，没有自动收回"));
-        }
-        recordedPlacements = placed.size();
-        // 开路挖掉的方块也进变化：挖了哪几格要说清，none 许可下根本不该有这一路。
-        List<String> dug = placedBlocks.brokenDuringCurrentWalk();
-        for (int i = recordedBreaks; i < dug.size(); i++) {
-            detour.dug(dug.get(i));
-            recordChange(new Change(Change.Kind.BLOCK_BROKEN, dug.get(i), 1, placedBlocks.breakNote(dug.get(i))));
-        }
-        recordedBreaks = dug.size();
     }
 
     /** 结算行程：垫过的方块、落地救援与卡坑脱困的经过进细节；走到没走到分开写，不混在一起。 */

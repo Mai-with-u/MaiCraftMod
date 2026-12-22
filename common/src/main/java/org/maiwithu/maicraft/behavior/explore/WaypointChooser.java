@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.explore;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.kernel.ability.GoalEstimate;
 import net.minecraft.core.BlockPos;
 
 import java.util.List;
@@ -40,6 +44,12 @@ public final class WaypointChooser {
      * 剩下的取得分最高的；一个都不剩给空。
      */
     public static Optional<Candidate> choose(List<Candidate> candidates, Set<Long> triedColumns) {
+        return choose(candidates, triedColumns, new ActionCosts(), null, BlockPos.ZERO);
+    }
+
+    /** 同档航点再看附近同方向走过的路，估出的额外刻数折回得分用的格数。 */
+    public static Optional<Candidate> choose(List<Candidate> candidates, Set<Long> triedColumns,
+            ActionCosts costs, String dimension, BlockPos from) {
         Candidate bestDry = null;
         Candidate bestAny = null;
         double bestDryScore = Double.NEGATIVE_INFINITY;
@@ -48,7 +58,9 @@ public final class WaypointChooser {
             if (candidate.waterSurface() || tried(candidate.column(), triedColumns)) {
                 continue;
             }
-            double score = score(candidate);
+            RouteCost route = route(dimension, from, candidate);
+            double delay = route.price(costs) - route.expected();
+            double score = score(candidate) - delay * GoalEstimate.BLOCKS_PER_SECOND / 20;
             if (score > bestAnyScore) {
                 bestAny = candidate;
                 bestAnyScore = score;
@@ -60,6 +72,11 @@ public final class WaypointChooser {
             }
         }
         return Optional.ofNullable(bestDry != null ? bestDry : bestAny);
+    }
+
+    static RouteCost route(String dimension, BlockPos from, Candidate candidate) {
+        return RouteCost.of(Activity.EXPLORE, dimension, candidate.crossesWater() ? "water" : "land",
+                from, candidate.column(), Math.round(candidate.rayDistance() * 20 / GoalEstimate.BLOCKS_PER_SECOND));
     }
 
     /** 得分 = 离原点距离 + 射线距离×0.2 − 偏心×0.1：往外走、沿中线走远。 */

@@ -4,6 +4,8 @@ package org.maiwithu.maicraft.behavior.explore;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.lighting.TorchesAlongTheWay;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
@@ -48,6 +50,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private final ExploreObjective objective;
     private final ExploreObjective.Interests interests;
     private final TerrainPermit permit;
+    private final ActionCosts costs;
     private final ExplorationWorld world;
     private final WalkTo walks;
     /** 发现落账：记进发现账，新的落进世界记忆并发一条事件。 */
@@ -74,8 +77,17 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             Target.Toward direction, int angleDegrees, int minDistance, int maxDistance,
             int maxSeconds, TerrainPermit permit, ExplorationWorld world, WalkTo walks,
             WorldMemory memory, TaskEventSink events) {
+        this(objective, interests, direction, angleDegrees, minDistance, maxDistance, maxSeconds, permit, world,
+                walks, memory, events, new ActionCosts());
+    }
+
+    public ExploreTask(ExploreObjective objective, ExploreObjective.Interests interests,
+            Target.Toward direction, int angleDegrees, int minDistance, int maxDistance,
+            int maxSeconds, TerrainPermit permit, ExplorationWorld world, WalkTo walks,
+            WorldMemory memory, TaskEventSink events, ActionCosts costs) {
         super("探索", Phase.OBSERVE, new ProgressTracker(
                 maxSeconds > 0 ? maxSeconds * 20L : DEFAULT_STUCK_AFTER_TICKS, Long.MAX_VALUE));
+        this.costs = costs;
         this.objective = objective;
         this.interests = interests;
         this.permit = permit;
@@ -250,13 +262,15 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         if (ended != null) {
             return ended;
         }
+        BlockPos from = selfColumn();
         List<WaypointChooser.Candidate> candidates = sector.angleDegrees() >= 360
-                ? waypoints.spiral(sector, selfColumn())
-                : waypoints.rays(sector, selfColumn());
+                ? waypoints.spiral(sector, from)
+                : waypoints.rays(sector, from);
         Optional<WaypointChooser.Candidate> chosen =
-                WaypointChooser.choose(candidates, sampling.triedColumns);
+                WaypointChooser.choose(candidates, sampling.triedColumns, costs, startDimension, from);
         if (chosen.isPresent()) {
             planLeg(new LegState(LegKind.WAYPOINT, chosen.get().column()));
+            leg.route = WaypointChooser.route(startDimension, from, chosen.get());
             return Next.go(Phase.WALK, "朝选出的航点走一段");
         }
         // 这一圈选不出航点：已走到判断带附近就算跑到头了，不转去别的方向；不然换出发点或换方位，都不行就如实收场。
@@ -281,6 +295,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             leg.stopRequested = true;
             return Next.stay();
         }
+        leg.activeTicks++;
         ActionStatus status = runAction(context);
         // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
         // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
@@ -292,7 +307,20 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             if (!leg.walk.resume()) return settleLeg(status);
             return Next.stay();
         }
+        // 途中达成目标或被叫停都没有走完整段，只有确实到达或走不通才记。
+        if (leg.route != null && !stopping()
+                && (status instanceof ActionStatus.Failed || walkReport.state() == WalkReport.State.ARRIVED)) {
+            leg.route.finish(costs, leg.activeTicks, status instanceof ActionStatus.Failed);
+        }
         return settleLeg(status);
+    }
+
+    /** 在航点路上耗尽推进时间也算一次损失；停下等收尾时不计。 */
+    @Override protected Next<Phase> beforeGivingUp(Problem problem) {
+        if (phase() == Phase.WALK && leg.route != null && !leg.stopRequested && !stopping()) {
+            leg.route.finish(costs, leg.activeTicks, true);
+        }
+        return null;
     }
 
     /** 收段中：等走到落到安全边界，再交出已经判断的结局。 */
@@ -629,6 +657,8 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private static final class LegState {
         final LegKind kind;
         final BlockPos destination;
+        RouteCost route;
+        int activeTicks;
         WalkRun walk;
         boolean stopRequested;
         Next<Phase> pending;

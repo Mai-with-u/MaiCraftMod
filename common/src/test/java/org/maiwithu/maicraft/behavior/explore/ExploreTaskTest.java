@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.maiwithu.maicraft.behavior.explore.ExploreTaskTestDoubles.NATURAL;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
@@ -47,6 +48,7 @@ class ExploreTaskTest {
     @TempDir
     Path temp;
 
+    private final ActionCosts costs = new ActionCosts(() -> this.tick.gameTick(), () -> {});
     private final ExploreFakes.FakeWorld world = new ExploreFakes.FakeWorld();
     private final ExploreFakes.FakeWalks walks = new ExploreFakes.FakeWalks();
     private final ExploreFakes.FakeEvents events = new ExploreFakes.FakeEvents();
@@ -62,7 +64,7 @@ class ExploreTaskTest {
             ExploreObjective.Interests interests, Target.Toward direction,
             int angle, int minDistance, int maxDistance, TerrainPermit permit) {
         return new ExploreTask(objective, interests, direction, angle, minDistance, maxDistance,
-                0, permit, world, walks, memory, events);
+                0, permit, world, walks, memory, events, costs);
     }
 
     /** 推进到出结果为止（观察一圈约五十多刻，留足余量）。 */
@@ -291,6 +293,7 @@ class ExploreTaskTest {
         ExploreTask task = task(memory, ExploreObjective.survey(), ExploreObjective.Interests.NONE,
                 null, 360, 0, 64, NATURAL);
         TaskResult result = runToFinish(task);
+        assertTrue(costs.snapshot().isEmpty(), "达成探索半径主动收段，不应学成走不通");
 
         assertEquals(TaskResult.Status.DONE, result.status(), () -> "problem: " + result.problem());
         ExploreDetails details = assertInstanceOf(ExploreDetails.class, result.details());
@@ -375,6 +378,8 @@ class ExploreTaskTest {
                 new ExploreObjective(ExploreObjective.Kind.BIOME, List.of("minecraft:jungle")),
                 ExploreObjective.Interests.NONE, Target.Toward.NORTH, 90, 16, 256, NATURAL);
         runToFinish(task);
+        assertTrue(costs.snapshot().getFirst().failed());
+        assertEquals(2, costs.snapshot().getFirst().actual(), "观察和挑选航点的刻数不算在走路里");
 
         assertTrue(walks.started.size() >= 5, "失败四段之后要升级，不能原地反复试同一条路");
         BlockPos fifth = walks.started.get(4);

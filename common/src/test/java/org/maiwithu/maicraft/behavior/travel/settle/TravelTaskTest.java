@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.behavior.travel.settle;
 
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsDown;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsStairsUp;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
@@ -127,6 +128,24 @@ class TravelTaskTest {
             tick.nextTick();
         }
         throw new AssertionError("出行任务没有按脚本收场");
+    }
+
+    @Test
+    void directWalkCountsActiveTicksAndIgnoresCancellationBeforeDeparture() {
+        var costs = new ActionCosts(() -> tick.gameTick(), () -> {});
+        world.spot = new WorldPosition(0, 64, 0, "minecraft:overworld");
+        TravelDestination target = TravelDestination.confirmed(new WorldPosition(12, 64, -2, "minecraft:overworld"), 1);
+        var travel = new TravelTask(target, 0, permit, walks, placed, progress, world, null, null,
+                Permissions.DEFAULT, null, costs);
+        walks.enqueue(new ScriptedWalk(WalkReport.planning(),
+                WalkReport.onTheWay(new BlockPos(4, 64, 0), false), WalkReport.arrived(HOME, false)));
+        assertEquals(TaskResult.Status.DONE, runToFinish(travel).status());
+        assertEquals(1, costs.snapshot().size());
+        assertEquals(3, costs.snapshot().getFirst().actual());
+        var cancelled = new TravelTask(target, 0, permit, walks, placed, progress, world, null, null,
+                Permissions.DEFAULT, null, costs);
+        cancelled.close(CloseReason.CANCELLED);
+        assertEquals(1, costs.snapshot().size());
     }
 
     @Test

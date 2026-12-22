@@ -626,7 +626,7 @@ public final class AbilityCatalog {
                 new ClientStairsUp(new LiveStairsSite(deps.travel().walks(), deps.world().generatedTerrain()),
                         shared.digging(), permission),
                 stairsDown(deps, shared), new RememberedCaveEntrances(deps.world().memory()),
-                deps.guards().creatures()));
+                deps.guards().creatures(), deps.stores().experience().costs()));
 
         registerFind(registry, deps, shared);
 
@@ -635,7 +635,7 @@ public final class AbilityCatalog {
         registry.register(ExploreAbility.live(deps.character().context(), deps.world().blockScans(),
                 deps.travel().walks(), deps.world().memory(), deps.channels().events(),
                 () -> deps.world().scene().caveOpenings(), lookOnce(deps),
-                deps.world().entitySight(), deps.world().blockSight(), deps.reserved()::shortBy));
+                deps.world().entitySight(), deps.world().blockSight(), deps.reserved()::shortBy, deps.stores().experience().costs()));
 
         registerNamedTargets(registry, deps, services);
 

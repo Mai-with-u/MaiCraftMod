@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.explore.ClientExplorationWorld;
 import org.maiwithu.maicraft.behavior.explore.ExploreObjective;
 import org.maiwithu.maicraft.behavior.explore.ExploreTask;
@@ -56,6 +57,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
  */
 public final class ExploreAbility implements AbilityModule {
 
+    private final ActionCosts costs;
     private final ReadsExploreTypes worldTypes;
     private final WalkTo walks;
     private final Supplier<PlayerContext> context;
@@ -78,15 +80,16 @@ public final class ExploreAbility implements AbilityModule {
     public static ExploreAbility live(Supplier<PlayerContext> context, BlockScanService scans,
             WalkTo walks, WorldMemory memory, TaskEventSink events,
             Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
-            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy) {
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy, ActionCosts costs) {
         return new ExploreAbility(new LiveExploreTypes(context), walks, context, scans, memory, events, caveOpenings,
-                lookAround, entitySight, blockSight, shortBy);
+                lookAround, entitySight, blockSight, shortBy, costs);
     }
 
     ExploreAbility(ReadsExploreTypes worldTypes, WalkTo walks, Supplier<PlayerContext> context,
             BlockScanService scans, WorldMemory memory, TaskEventSink events,
             Supplier<List<CaveOpenings.Opening>> caveOpenings, Supplier<Action> lookAround,
-            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy) {
+            EntityVisibilityTable entitySight, BlockVisibilityTable blockSight, ToIntFunction<String> shortBy, ActionCosts costs) {
+        this.costs = costs;
         this.worldTypes = Objects.requireNonNull(worldTypes, "worldTypes");
         this.walks = Objects.requireNonNull(walks, "walks");
         this.context = Objects.requireNonNull(context, "context");
@@ -317,7 +320,7 @@ public final class ExploreAbility implements AbilityModule {
                 : new ExploreTask(input.objective(),
                         input.interests(), input.direction(), input.angleDegrees(), input.minDistance(),
                         input.maxDistance(), input.maxSeconds(), input.permit(),
-                        new ClientExplorationWorld(context, scans, entitySight, blockSight), walks, memory, events));
+                        new ClientExplorationWorld(context, scans, entitySight, blockSight), walks, memory, events, costs));
     }
 
     /** 钻洞说好的事：留意的方块、看不看岩浆，加上方向、距离与许可。 */
