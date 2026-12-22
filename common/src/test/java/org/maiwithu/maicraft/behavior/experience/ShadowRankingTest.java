@@ -60,6 +60,18 @@ class ShadowRankingTest {
     }
 
     @Test
+    void 只有部分候选有证据时未试过的按先验比较_慢尝试不会挡住未试候选() {
+        var history = new ActionExperience();
+        history.observe(sample("old", KEY_A, 60, 300, 100));
+        var partial = ShadowRanking.rank(history, 24_100,
+                List.of(done("a", KEY_A, 60), done("b", KEY_B, 60)), goal(0));
+        assertEquals(List.of("b", "a"), partial.shadow().stream().map(ShadowRanking.Scored::id).toList());
+        assertTrue(partial.changed());
+        assertTrue(partial.original().getFirst().weight() > 0);
+        assertEquals(0, partial.original().getLast().weight(), 1e-12);
+    }
+
+    @Test
     void 尾部风险权重改变排序_同值并列保持原优先级() {
         var history = new ActionExperience();
         history.observe(sample("old", KEY_A, 60, 30, 100));

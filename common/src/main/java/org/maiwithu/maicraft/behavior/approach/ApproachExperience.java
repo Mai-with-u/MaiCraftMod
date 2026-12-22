@@ -37,7 +37,7 @@ final class ApproachExperience {
         double raw = raw(spot);
         var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
         CostView view = attempts.predict(key(target, spot, dimension), raw, prior, asOf);
-        return view.weight() <= 0 ? Double.NaN : ShadowRanking.scored(view, GOAL);
+        return ShadowRanking.scored(view, GOAL);
     }
 
     void begin(ApproachTarget target, StandSpot spot, String dimension, long gameTick) {

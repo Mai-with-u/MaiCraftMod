@@ -71,10 +71,8 @@ final class MachineRecipeChoice {
                         .thenComparing(Comparator.comparingLong((ShownRecipe recipe) -> perBatchOutput(recipe, targetItem)).reversed())
                         .thenComparingInt(recipe -> recipe.inputs().size());
         if (preference != null) {
-            order = order.thenComparingDouble(recipe -> {
-                double score = preference.applyAsDouble(recipe);
-                return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
-            });
+            boolean comparable = candidates.stream().allMatch(recipe -> !Double.isNaN(preference.applyAsDouble(recipe)));
+            if (comparable) order = order.thenComparingDouble(preference);
         }
         return candidates.stream().min(order)
                 .orElse(candidates.getFirst());

@@ -184,10 +184,14 @@ public final class StandSpots {
             order = order.thenComparingInt(spot -> retreat.get(spot.feet()));
         }
         if (preference != null) {
-            order = order.thenComparingDouble(spot -> {
-                double score = preference.applyAsDouble(spot);
-                return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
-            });
+            boolean comparable = true;
+            for (StandSpot spot : spots) {
+                if (Double.isNaN(preference.applyAsDouble(spot))) {
+                    comparable = false;
+                    break;
+                }
+            }
+            if (comparable) order = order.thenComparingDouble(preference);
         }
         spots.sort(order);
     }

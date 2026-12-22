@@ -100,10 +100,8 @@ public final class LootContainerChooser {
         if (!usable.isEmpty()) {
             Comparator<Entry> order = Comparator.comparingInt((Entry e) -> tier(e.origin().whose()));
             if (preference != null) {
-                order = order.thenComparingDouble(entry -> {
-                    double score = preference.applyAsDouble(entry);
-                    return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
-                });
+                boolean comparable = usable.stream().allMatch(entry -> !Double.isNaN(preference.applyAsDouble(entry)));
+                if (comparable) order = order.thenComparingDouble(preference);
             }
             usable.sort(order.thenComparingDouble(e -> e.container().walkCost()));
             return new Pick.Chosen(usable);

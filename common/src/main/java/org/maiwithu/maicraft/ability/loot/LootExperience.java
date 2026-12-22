@@ -38,7 +38,7 @@ final class LootExperience {
         double raw = raw(entry);
         var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
         CostView view = attempts.predict(key(entry), raw, prior, asOf);
-        return view.weight() <= 0 ? Double.NaN : ShadowRanking.scored(view, GOAL);
+        return ShadowRanking.scored(view, GOAL);
     }
 
     void advance(LootContainerChooser.Entry entry, long gameTick) {

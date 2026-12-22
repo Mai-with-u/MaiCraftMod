@@ -64,13 +64,13 @@ public final class BedChooser {
                 .filter(bed -> bed.distance() <= maxDistance)
                 .toList();
         if (preference != null && usable.size() > 1) {
-            usable = new ArrayList<>(usable);
-            usable.sort(Comparator.comparingInt((BedCandidate bed) -> bed.unverified() ? 1 : 0)
-                    .thenComparingDouble(bed -> {
-                        double score = preference.applyAsDouble(bed);
-                        return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
-                    })
-                    .thenComparingDouble(BedCandidate::distance));
+            boolean comparable = usable.stream().allMatch(bed -> !Double.isNaN(preference.applyAsDouble(bed)));
+            if (comparable) {
+                usable = new ArrayList<>(usable);
+                usable.sort(Comparator.comparingInt((BedCandidate bed) -> bed.unverified() ? 1 : 0)
+                        .thenComparingDouble(preference)
+                        .thenComparingDouble(BedCandidate::distance));
+            }
         }
         return usable.isEmpty() ? Optional.empty() : Optional.of(usable.getFirst());
     }

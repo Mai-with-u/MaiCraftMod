@@ -34,7 +34,7 @@ final class RestExperience {
         double raw = raw(bed);
         var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
         CostView view = attempts.predict(key(bed, dimension), raw, prior, asOf);
-        return view.weight() <= 0 ? Double.NaN : ShadowRanking.scored(view, GOAL);
+        return ShadowRanking.scored(view, GOAL);
     }
 
     void begin(BedCandidate bed, String dimension, long gameTick) {
