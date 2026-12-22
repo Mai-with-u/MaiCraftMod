@@ -362,7 +362,7 @@ final class ServerBotWorkWiring {
         registry.register(LootModule.live(deps.now(), deps::scene, deps.memory(), deps.blockScans(),
                 deps.protection(), deps.facilities(), deps.collects(), deps.compat().menuLayouts(),
                 deps.bringsClose(), deps.interactions(), deps.toMainhand(), deps.sneaks(), deps.kept(),
-                deps.rareLootNotice(), deps.blockSight()));
+                deps.rareLootNotice(), deps.blockSight(), deps.attempts()));
         // 填坑的目的就是消耗废料，"上一个目标刚拿到的"保护不该把它挡成身上没料：只过主人写下的预留。
         registry.register(FillPitModule.live(deps::scene, deps.memory(), deps.protection(), deps.campPitSight(),
                 deps.walks(), deps.interactions(), deps.toMainhand(), deps.reserved()));

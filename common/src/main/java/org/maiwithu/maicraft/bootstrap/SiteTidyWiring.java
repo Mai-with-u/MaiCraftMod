@@ -28,7 +28,8 @@ final class SiteTidyWiring {
                 deps.world().blockScans(), deps.guards().protection(), deps.world().facilities(), shared.collects(),
                 deps.compat().menuLayouts(), shared.bringClose(), deps.hands().interactions(), shared.toMainhand(),
                 new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), deps.kept(),
-                deps.guards().rareLootNotice(), deps.world().blockSight());
+                deps.guards().rareLootNotice(), deps.world().blockSight(),
+                deps.stores().experience().collector());
     }
 
     static FillPitModule fillPitModule(AbilityCatalog.Deps deps, AbilityCatalog.Shared shared) {

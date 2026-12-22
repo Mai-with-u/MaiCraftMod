@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 
 import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
 import org.maiwithu.maicraft.behavior.permission.StorageUse;
@@ -58,6 +59,12 @@ public final class LootContainerChooser {
      * @param radius           搜索半径（格），用于未找到时写清范围
      */
     public static Pick chooseUnopened(List<Candidate> candidates, boolean mayDigNaturalLid, int radius) {
+        return chooseUnopened(candidates, mayDigNaturalLid, radius, null);
+    }
+
+    /** 同价值档内可再按领域给出的历史评分重排；评分未知的容器留在档内原距离顺序之后。 */
+    public static Pick chooseUnopened(List<Candidate> candidates, boolean mayDigNaturalLid, int radius,
+                                      ToDoubleFunction<Entry> preference) {
         List<Entry> usable = new ArrayList<>();
         int alreadyOpened = 0;
         int playerPlaced = 0;
@@ -91,8 +98,14 @@ public final class LootContainerChooser {
             usable.add(new Entry(c, item.origin(), c.lid() == ContainerChooser.Lid.BLOCKED_BY_NATURAL));
         }
         if (!usable.isEmpty()) {
-            usable.sort(Comparator.comparingInt((Entry e) -> tier(e.origin().whose()))
-                    .thenComparingDouble(e -> e.container().walkCost()));
+            Comparator<Entry> order = Comparator.comparingInt((Entry e) -> tier(e.origin().whose()));
+            if (preference != null) {
+                order = order.thenComparingDouble(entry -> {
+                    double score = preference.applyAsDouble(entry);
+                    return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
+                });
+            }
+            usable.sort(order.thenComparingDouble(e -> e.container().walkCost()));
             return new Pick.Chosen(usable);
         }
         return new Pick.NotFound(describeEmpty(radius, alreadyOpened, playerPlaced, ownershipPending, guarded, blocked));

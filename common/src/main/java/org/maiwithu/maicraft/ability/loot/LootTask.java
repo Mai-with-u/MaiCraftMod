@@ -14,6 +14,8 @@ import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser;
 import org.maiwithu.maicraft.behavior.inventory.containers.LootContainerChooser;
 import org.maiwithu.maicraft.behavior.inventory.containers.LootsContainer;
 import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.travel.planning.LandmarkResolver;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.Target;
@@ -25,6 +27,7 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
@@ -46,11 +49,17 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
     private LootsContainer looting;
     private LootsContainer.Report settledReport;
     private Action prepared;
+    private final LootExperience experience;
 
     LootTask(LootInput input, LootApi.World world) {
+        this(input, world, AttemptCollector.disabled());
+    }
+
+    LootTask(LootInput input, LootApi.World world, AttemptCollector attempts) {
         super("搜刮战利品容器", Phase.CHOOSE, new ProgressTracker(200, 20L * 60 * 5));
         this.input = Objects.requireNonNull(input, "input");
         this.world = Objects.requireNonNull(world, "world");
+        this.experience = new LootExperience(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override
@@ -155,7 +164,9 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
         }
         List<LootContainerChooser.Candidate> around = world.around(center, input.radius(),
                 input.permissions().protectedLandmarks());
-        LootContainerChooser.Pick pick = LootContainerChooser.chooseUnopened(around, mayDigLid(), input.radius());
+        long now = experience.now();
+        LootContainerChooser.Pick pick = LootContainerChooser.chooseUnopened(around, mayDigLid(), input.radius(),
+                entry -> experience.preference(entry, now));
         if (pick instanceof LootContainerChooser.Pick.NotFound notFound) {
             if (!world.scanComplete()) {
                 recordProgress("正在扫附近 " + input.radius() + " 格内的战利品容器");
@@ -207,10 +218,15 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
     }
 
     private Next<Phase> loot(TickContext context) {
+        if (current != null) experience.advance(current, context.gameTick());
         return switch (runAction(context)) {
             case ActionStatus.Running ignored -> Next.stay();
-            case ActionStatus.Done ignored -> finishFromReport();
+            case ActionStatus.Done ignored -> {
+                experience.finishRound(context.gameTick(), true, "");
+                yield finishFromReport();
+            }
             case ActionStatus.Failed failed -> {
+                experience.finishRound(context.gameTick(), false, failed.problem().kind().name());
                 looting.report().ifPresent(r -> settledReport = r);
                 openFailures.add(failed.problem());
                 recordAttempt("搜刮 " + (current == null ? "实体容器" : current.container().name()),
@@ -218,6 +234,16 @@ final class LootTask extends PhasedTask<LootTask.Phase> {
                 yield namedTarget ? Next.fail(failed.problem()) : startNextCandidate();
             }
         };
+    }
+
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        long now = experience.now();
+        experience.finish(now < 0 ? 0 : now, end, reason.name());
     }
 
     private Next<Phase> finishFromReport() {

@@ -65,4 +65,23 @@ class LootContainerChooserTest {
         assertTrue(notFound.searched().contains("玩家放的 1 只"));
         assertTrue(notFound.searched().contains("受圈地或保护地标挡住 1 只"));
     }
+
+    @Test
+    void 同价值档内有经历时按领域评分重排_没有评分保持原距离顺序() {
+        List<LootContainerChooser.Candidate> all = List.of(
+                candidate(2, 2.0, new ContainerWhose(ContainerWhose.Kind.NATURAL_LOOT, null, false), null,
+                        StorageUse.USABLE),
+                candidate(18, 18.0, new ContainerWhose(ContainerWhose.Kind.NATURAL_LOOT, null, false), null,
+                        StorageUse.USABLE));
+        var learned = assertInstanceOf(LootContainerChooser.Pick.Chosen.class,
+                LootContainerChooser.chooseUnopened(all, true, 24,
+                        entry -> entry.container().at().x() == 18 ? 1 : 50));
+        assertEquals(18, learned.ordered().getFirst().container().at().x());
+        var cold = assertInstanceOf(LootContainerChooser.Pick.Chosen.class,
+                LootContainerChooser.chooseUnopened(all, true, 24, entry -> Double.NaN));
+        assertEquals(2, cold.ordered().getFirst().container().at().x());
+        var legacy = assertInstanceOf(LootContainerChooser.Pick.Chosen.class,
+                LootContainerChooser.chooseUnopened(all, true, 24));
+        assertEquals(cold.ordered(), legacy.ordered());
+    }
 }

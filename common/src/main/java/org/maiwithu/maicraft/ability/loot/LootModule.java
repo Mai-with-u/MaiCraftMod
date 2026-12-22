@@ -18,6 +18,7 @@ import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.perception.Scene;
 import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.ModIdentity;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -45,6 +46,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
 public final class LootModule implements AbilityModule {
 
     private final LootApi.World world;
+    private final AttemptCollector attempts;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":loot",
             "打开战利品容器，按价值把稀罕物、装备、有用材料和食物拿进背包",
@@ -59,7 +61,12 @@ public final class LootModule implements AbilityModule {
             Listing.LISTED);
 
     LootModule(LootApi.World world) {
+        this(world, AttemptCollector.disabled());
+    }
+
+    LootModule(LootApi.World world, AttemptCollector attempts) {
         this.world = Objects.requireNonNull(world, "world");
+        this.attempts = Objects.requireNonNull(attempts, "attempts");
     }
 
     /** 生产入口：组装现场扫描、归属判断、容器界面与稀罕战利品通报器。 */
@@ -67,11 +74,21 @@ public final class LootModule implements AbilityModule {
             BlockScanService scans, Protection protection, FacilityKinds facilities, CollectsBlocks collects,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
             HoldsSneak sneaks, ItemsToKeep kept, RareLootNotice rareLootNotice, BlockVisibilityTable blockSight) {
+        return live(contexts, scene, memory, scans, protection, facilities, collects, layouts, close, interactions,
+                toMainhand, sneaks, kept, rareLootNotice, blockSight, AttemptCollector.disabled());
+    }
+
+    /** 生产路径接上容器搜刮经验的收集入口。 */
+    public static LootModule live(Supplier<PlayerContext> contexts, Supplier<Scene> scene, WorldMemory memory,
+            BlockScanService scans, Protection protection, FacilityKinds facilities, CollectsBlocks collects,
+            MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
+            HoldsSneak sneaks, ItemsToKeep kept, RareLootNotice rareLootNotice, BlockVisibilityTable blockSight,
+            AttemptCollector attempts) {
         return new LootModule(new LiveLootWorld(
                 contexts, scene, memory,
                 new ClientSpotsContainers(scans, contexts, memory, protection, facilities, blockSight),
                 protection, facilities, collects, layouts, close, interactions, toMainhand, sneaks, kept,
-                rareLootNotice));
+                rareLootNotice), attempts);
     }
 
     @Override
@@ -88,6 +105,6 @@ public final class LootModule implements AbilityModule {
 
     @Override
     public void registerTasks(TaskFactories factories) {
-        factories.register(LootInput.class, input -> new LootTask(input, world));
+        factories.register(LootInput.class, input -> new LootTask(input, world, attempts));
     }
 }
