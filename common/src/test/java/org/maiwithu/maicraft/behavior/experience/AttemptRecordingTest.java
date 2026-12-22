@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -128,7 +129,8 @@ class AttemptRecordingTest {
         assertThrows(IllegalArgumentException.class, () -> new ActionAttempt("x", KEY, 100, 0, 10, 9, 1,
                 CostAmount.time(1), AttemptEnd.DONE, ""));
         assertThrows(IllegalArgumentException.class, () -> new ActionAttempt("x", "", "", KEY, 100, 0, 10, 20,
-                5, 1, 10, 0, CostAmount.time(1), AttemptEnd.DONE, "", true, 20, Map.of(), null, "", -1, ""));
+                5, 1, 10, 0, CostAmount.time(1), AttemptEnd.DONE, "", true, 20, Map.of(), null, "", -1, "",
+                Set.of()));
         assertThrows(IllegalArgumentException.class, () -> new CostAmount(-1, 0, 0, 0, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new CostAmount(0, 0, 0, 0,
                 Map.of("minecraft:stone", -1.0)));

@@ -3,6 +3,8 @@ package org.maiwithu.maicraft.behavior.experience;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -37,6 +39,7 @@ public final class AttemptTracker {
     private boolean settled;
     private Map<String, Double> remaining = Map.of();
     private WorldPosition anchor;
+    private final EnumSet<CostPart> unobserved = EnumSet.noneOf(CostPart.class);
 
     AttemptTracker(AttemptCollector collector, String parentId, String chainId, AttemptKey key,
                    double rawTicks, long decisionTick) {
@@ -137,6 +140,14 @@ public final class AttemptTracker {
         attributable = value;
     }
 
+    /** 标出这次尝试没有观察到的代价项，缺测保留未知，不按零损耗训练。 */
+    public void unknown(CostPart... parts) {
+        if (collector == null || settled || parts == null) return;
+        for (CostPart part : parts) {
+            if (part != null) unobserved.add(part);
+        }
+    }
+
     /** 以默认实际耗时结算；世界刻回退时钳到已开始的时刻，保证记录时间顺序合法。 */
     public Optional<ActionAttempt> finish(long worldTick, CostAmount paid, AttemptEnd outcome, String why) {
         return finish(worldTick, paid, outcome, why, -1);
@@ -163,7 +174,7 @@ public final class AttemptTracker {
         ActionAttempt attempt = new ActionAttempt(id, parentId, chainId, key, rawTicks, decisionTick,
                 startedTick, completedTick, activeTicks, includedTicks, elapsedTicks, parallelTicks,
                 cost, end, failure, attributable, observedUntil, remaining, anchor, resumeBand,
-                resumedAt, successor);
+                resumedAt, successor, Set.copyOf(unobserved));
         collector.accept(attempt);
         return Optional.of(attempt);
     }

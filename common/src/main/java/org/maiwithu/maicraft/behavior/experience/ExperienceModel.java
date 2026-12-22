@@ -72,17 +72,18 @@ public final class ExperienceModel {
                         || !seen.add(row.id())) {
                     continue;
                 }
-                double scale = rawTicks / row.rawTicks();
-                if (scale < minScale || scale > maxScale) continue;
+                boolean scaled = row.rawTicks() > 0;
+                double scale = scaled ? rawTicks / row.rawTicks() : 1;
+                if (scaled && (scale < minScale || scale > maxScale)) continue;
                 double weight = ageWeight(now - row.completedTick()) * Math.min(scale, 1 / scale)
                         * areaWeight(key, row.key());
                 if (weight == 0) continue;
-                if (!row.resolved()) {
+                if (!row.resolved() || !row.attributable()) {
                     excluded += weight;
                     continue;
                 }
                 CostAmount cost = row.cost();
-                if (row.end() == AttemptEnd.DONE) cost = cost.withTicks(cost.ticks() * scale);
+                if (row.end() == AttemptEnd.DONE && scaled) cost = cost.withTicks(cost.ticks() * scale);
                 atoms.add(new AttemptAtom(weight, cost, row.end()));
                 sum += weight;
                 squares += weight * weight;

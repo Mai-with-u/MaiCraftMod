@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.experience;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
@@ -33,14 +34,17 @@ public record ActionAttempt(
         WorldPosition anchor,
         String resumeBand,
         long resumedAt,
-        String successor) {
+        String successor,
+        Set<CostPart> unobserved) {
 
     public ActionAttempt {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("缺少尝试编号");
         parentId = parentId == null ? "" : parentId.strip();
         chainId = chainId == null ? "" : chainId.strip();
         if (key == null) throw new IllegalArgumentException("缺少经验匹配键");
-        if (!Double.isFinite(rawTicks) || rawTicks <= 0) throw new IllegalArgumentException("原价必须有限且为正");
+        if (!Double.isFinite(rawTicks) || rawTicks < 0) {
+            throw new IllegalArgumentException("原价必须有限且非负；没有报价时记为零");
+        }
         if (decisionTick < 0 || startedTick < decisionTick || completedTick < startedTick
                 || observedUntil < startedTick) {
             throw new IllegalArgumentException("尝试时间顺序不合法");
@@ -66,6 +70,7 @@ public record ActionAttempt(
         remaining = Collections.unmodifiableMap(shortage);
         resumeBand = resumeBand == null ? "" : resumeBand.strip();
         successor = successor == null ? "" : successor.strip();
+        unobserved = unobserved == null ? Set.of() : Set.copyOf(unobserved);
     }
 
     /** 只有基本字段的尝试，其余恢复与分段时间留空，供离线样例与小图测试构造。 */
@@ -73,7 +78,7 @@ public record ActionAttempt(
                          long completedTick, long activeTicks, CostAmount cost, AttemptEnd end, String failure) {
         this(id, "", "", key, rawTicks, decisionTick, startedTick, completedTick, activeTicks, activeTicks,
                 completedTick - startedTick, 0, cost, end, failure, true, completedTick, Map.of(),
-                null, "", -1, "");
+                null, "", -1, "", Set.of());
     }
 
     /** 是否形成可学习的确定结局；取消与未知仍留档但不进训练分布。 */

@@ -43,7 +43,7 @@ public final class AttemptCollector {
     public AttemptTracker begin(String parentId, String chainId, AttemptKey key, double rawTicks,
                                 long decisionTick) {
         long decided = decisionTick >= 0 ? decisionTick : clock.getAsLong();
-        if (!enabled() || key == null || !Double.isFinite(rawTicks) || rawTicks <= 0 || decided < 0) {
+        if (!enabled() || key == null || !Double.isFinite(rawTicks) || rawTicks < 0 || decided < 0) {
             return AttemptTracker.inactive();
         }
         return new AttemptTracker(this, parentId, chainId, key, rawTicks, decided);

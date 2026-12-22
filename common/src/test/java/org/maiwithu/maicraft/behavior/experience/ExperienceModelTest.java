@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +98,13 @@ class ExperienceModelTest {
         assertEquals(0, view.matched());
         assertEquals(100, model.predict(KEY, 24_100, 100, prior,
                 List.of(attempt("3", 24_100, KEY, 100, 400, AttemptEnd.BLOCKED))).meanTicks(), 1e-12);
+        var unattributed = new ActionAttempt("4", "", "", KEY, 100, 0, 90, 100, 1, 1, 10, 0,
+                CostAmount.time(400), AttemptEnd.DONE, "", true, 100, Map.of(), null, "", -1, "",
+                Set.of(CostPart.ITEMS));
+        var unrecorded = new ActionAttempt("5", "", "", KEY, 100, 0, 90, 100, 1, 1, 10, 0,
+                CostAmount.time(400), AttemptEnd.DONE, "", false, 100, Map.of(), null, "", -1, "",
+                Set.of(CostPart.ITEMS));
+        assertEquals(0, model.predict(KEY, 200, 100, prior, List.of(unattributed, unrecorded)).weight(), 1e-12);
     }
 
     @Test
