@@ -70,4 +70,33 @@ public final class ExploreFindings {
     public boolean hasAny(ExploreFinding.Kind kind) {
         return recorded.values().stream().anyMatch(finding -> finding.kind() == kind);
     }
+
+    /**
+     * 终态回执附的途中路过清单：按发现的种类分组（枚举顺序即排列顺序），每条带坐标，按记下的先后排。
+     * 一条发现都没有给空串，回执不加空段。
+     */
+    public String passedBySection() {
+        if (recorded.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder("；途中路过：");
+        String separator = "";
+        for (ExploreFinding.Kind kind : ExploreFinding.Kind.values()) {
+            List<ExploreFinding> ofKind = recorded.values().stream()
+                    .filter(finding -> finding.kind() == kind).toList();
+            if (ofKind.isEmpty()) {
+                continue;
+            }
+            text.append(separator).append(ofKind.get(0).kindWord()).append(" ");
+            String entrySeparator = "";
+            for (ExploreFinding finding : ofKind) {
+                text.append(entrySeparator).append(finding.targetId())
+                        .append("（").append(finding.position().x()).append(", ")
+                        .append(finding.position().y()).append(", ").append(finding.position().z()).append("）");
+                entrySeparator = "、";
+            }
+            separator = "；";
+        }
+        return text.toString();
+    }
 }

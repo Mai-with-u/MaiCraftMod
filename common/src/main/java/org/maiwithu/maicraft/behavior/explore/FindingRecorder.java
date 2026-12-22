@@ -84,14 +84,7 @@ public final class FindingRecorder {
     /** 发现的一句话：是什么、在身体哪个方向多远。 */
     private String describe(ExploreFinding finding) {
         WorldPosition spot = whereNow.get();
-        String word = switch (finding.kind()) {
-            case BIOME -> "群系";
-            case TERRAIN -> "地形要素";
-            case STRUCTURE_CLUE -> "结构线索";
-            case BLOCK -> "留意方块";
-            case ENTITY -> "留意实体";
-            case ORE_VEIN -> "矿脉";
-        };
+        String word = finding.kindWord();
         if (spot == null) {
             return "发现" + word + " " + finding.targetId();
         }

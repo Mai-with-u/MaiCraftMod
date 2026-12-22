@@ -72,4 +72,20 @@ class ExploreFindingsTest {
         assertTrue(findings.hasAny(ExploreFinding.Kind.TERRAIN));
         assertFalse(findings.hasAny(ExploreFinding.Kind.BIOME));
     }
+
+    @Test
+    void 路过清单按种类分组每条带坐标() {
+        ExploreFindings findings = new ExploreFindings();
+        findings.record(new ExploreFinding(ExploreFinding.Kind.TERRAIN, "lava_pool", SPOT, MemoryOrigin.SEEN));
+        findings.record(new ExploreFinding(ExploreFinding.Kind.BIOME, "minecraft:plains", SPOT, MemoryOrigin.VISITED));
+        findings.record(new ExploreFinding(ExploreFinding.Kind.BLOCK, "minecraft:chest",
+                new WorldPosition(24, 63, 0, "minecraft:overworld"), MemoryOrigin.SEEN));
+        assertEquals("；途中路过：群系 minecraft:plains（10, 64, -5）；地形要素 lava_pool（10, 64, -5）；"
+                + "留意方块 minecraft:chest（24, 63, 0）", findings.passedBySection());
+    }
+
+    @Test
+    void 一条发现都没有时清单给空串回执不加空段() {
+        assertEquals("", new ExploreFindings().passedBySection());
+    }
 }

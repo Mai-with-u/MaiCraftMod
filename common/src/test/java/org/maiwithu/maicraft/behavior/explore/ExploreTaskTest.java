@@ -621,6 +621,47 @@ class ExploreTaskTest {
         TaskResult finished = assertInstanceOf(TickResult.Finished.class, result).result();
         assertEquals(TaskResult.Status.CANCELLED, finished.status());
         assertTrue(finished.summary().contains("维度"));
+        // 一步都还没观察就作废：没有路过什么，回执不附空清单。
+        assertFalse(finished.summary().contains("途中路过"));
+    }
+
+    @Test
+    void 收工回执附途中路过清单_按类分组每条带坐标() {
+        WorldMemory memory = memory();
+        // 东南 24 格有个箱子在留意清单上：一路跑图路过它，收工回执要列出来。
+        world.putColumn(24, 0, new ColumnSample(true, "minecraft:plains", 63, false, true,
+                "minecraft:chest"));
+        ExploreObjective.Interests interests = new ExploreObjective.Interests(
+                List.of("minecraft:chest"), List.of(), List.of(), List.of());
+        walks.enqueue(new ExploreFakes.ScriptedWalk(
+                WalkReport.planning(),
+                WalkReport.onTheWay(new BlockPos(0, 64, 250), false)));
+        ExploreTask task = task(memory, ExploreObjective.survey(), interests,
+                null, 360, 0, 256, NATURAL);
+        TaskResult result = runToFinish(task);
+
+        assertEquals(TaskResult.Status.DONE, result.status(), () -> "problem: " + result.problem());
+        assertTrue(result.summary().contains("途中路过"), () -> "回执：" + result.summary());
+        assertTrue(result.summary().contains("群系 minecraft:plains（0, 64, 0）"), () -> "回执：" + result.summary());
+        assertTrue(result.summary().contains("留意方块 minecraft:chest（24, 63, 0）"),
+                () -> "回执：" + result.summary());
+    }
+
+    @Test
+    void 中途取消的回执也附上已记下的路过清单() {
+        WorldMemory memory = memory();
+        ExploreTask task = task(memory, ExploreObjective.survey(), ExploreObjective.Interests.NONE,
+                null, 360, 0, 256, NATURAL);
+        // 先观察一段时间（脚下的平原群系落账），再换维度取消：取消回执带上已记下的路过清单。
+        runTicks(task, 60);
+        world.dimension = "minecraft:the_nether";
+        TickResult result = task.tick(tick);
+
+        TaskResult finished = assertInstanceOf(TickResult.Finished.class, result).result();
+        assertEquals(TaskResult.Status.CANCELLED, finished.status());
+        assertTrue(finished.summary().contains("维度"), () -> "回执：" + finished.summary());
+        assertTrue(finished.summary().contains("群系 minecraft:plains（0, 64, 0）"),
+                () -> "回执：" + finished.summary());
     }
 
 }

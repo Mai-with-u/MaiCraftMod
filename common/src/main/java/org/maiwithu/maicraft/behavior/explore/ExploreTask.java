@@ -398,7 +398,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         if (objective.target() == ExploreObjective.Kind.SURVEY) {
             if (history.reachedAnyWaypoint) {
                 history.stopReason = ExploreDetails.StopReason.FRONTIERS_EXHAUSTED;
-                return Next.done(done("探索：能走到的外围都走过了，收工"));
+                return Next.done(done("探索：能走到的外围都走过了，收工" + findings.passedBySection()));
             }
             return Next.fail(Problem.of(Problem.Kind.STUCK,
                     blockedSummary() + "；没到过任何航点，从出发点就走不出去",
@@ -429,7 +429,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         }
         if (!spot.dimension().equals(startDimension)) {
             return Next.done(TaskResult.cancelled("探索：中途换到别的维度（" + spot.dimension()
-                    + "），这次探索作废，旧范围不跨维度"));
+                    + "），这次探索作废，旧范围不跨维度" + findings.passedBySection()));
         }
         return null;
     }
@@ -447,7 +447,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
                         history.reached, MemoryOrigin.VISITED));
             }
             return Next.done(TaskResult.done("探索：核实通过，站实了（" + history.reached.x()
-                    + ", " + history.reached.y() + ", " + history.reached.z() + "）"));
+                    + ", " + history.reached.y() + ", " + history.reached.z() + "）" + findings.passedBySection()));
         }
         if (conclusion == SelfConclusion.LEFT_BOUND) {
             history.stopReason = ExploreDetails.StopReason.LEFT_BOUND;
@@ -458,7 +458,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         // 到达半径：自由跑图收工；定向探索等于说好的范围查完了，没核实就如实说。
         history.stopReason = ExploreDetails.StopReason.RADIUS_REACHED;
         if (objective.target() == ExploreObjective.Kind.SURVEY) {
-            return Next.done(done("探索：到达探索半径的判断带，收工"));
+            return Next.done(done("探索：到达探索半径的判断带，收工" + findings.passedBySection()));
         }
         return Next.fail(Problem.of(Problem.Kind.NOT_FOUND,
                 "到达了探索半径的边界（" + (int) radius.maxDistance() + " 格），没有核实到"

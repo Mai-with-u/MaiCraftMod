@@ -150,7 +150,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         }
         if (!spot.dimension().equals(startDimension)) {
             return Next.done(TaskResult.cancelled("钻洞：中途换到别的维度（" + spot.dimension()
-                    + "），这次钻洞作废，旧的洞不跨维度"));
+                    + "），这次钻洞作废，旧的洞不跨维度" + findings.passedBySection()));
         }
         // 每刻记脚下：走过的地方再钻一次不重走，这一趟走了多远按它算。
         walked.note(spot);
@@ -309,12 +309,13 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         if (trip.walkedBlocks() >= WALK_LIMIT) {
             stopReason = ExploreDetails.StopReason.WALK_LIMIT;
             return Next.done(TaskResult.done("钻洞：这一趟走满了 " + WALK_LIMIT + " 格路，还有 " + trip.branchCount()
-                    + " 条没走的岔路；再钻一次接着走，走过的不重走。" + backToSurface()));
+                    + " 条没走的岔路；再钻一次接着走，走过的不重走。" + backToSurface()
+                    + findings.passedBySection()));
         }
         if (horizontal(entrance, feet) >= plan.maxDistance() - CaveLegChoice.FRESH) {
             stopReason = ExploreDetails.StopReason.RADIUS_REACHED;
             return Next.done(TaskResult.done("钻洞：离洞口走到了说好的 " + plan.maxDistance() + " 格，收场。"
-                    + backToSurface()));
+                    + backToSurface() + findings.passedBySection()));
         }
         return chooseLeg(feet);
     }
@@ -377,7 +378,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
                     "许可动土（change_blocks 给 natural 或以上）放宽走路的挖垫，或换个洞口"));
         }
         stopReason = ExploreDetails.StopReason.FRONTIERS_EXHAUSTED;
-        return Next.done(TaskResult.done("钻洞：这片洞能走到的地方都走过了，收场。" + backToSurface()));
+        return Next.done(TaskResult.done("钻洞：这片洞能走到的地方都走过了，收场。" + backToSurface()
+                + findings.passedBySection()));
     }
 
     /** 一段走到了：走到留意的东西跟前就收场，不然到了新地方再看一眼。 */
@@ -387,7 +389,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         if (leg.kind == LegKind.INTEREST || leg.kind == LegKind.LAVA) {
             stopReason = ExploreDetails.StopReason.INTEREST_SEEN;
             return Next.done(TaskResult.done("钻洞：看见了留意的东西，停在它跟前" + where(leg.destination)
-                    + "；要挖就接着 obtain。" + backToSurface()));
+                    + "；要挖就接着 obtain。" + backToSurface() + findings.passedBySection()));
         }
         area = null;
         turnHead = true;

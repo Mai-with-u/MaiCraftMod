@@ -30,6 +30,18 @@ public record ExploreFinding(Kind kind, String targetId, WorldPosition position,
         ORE_VEIN
     }
 
+    /** 这种发现对玩家的一句话叫法：事件、回执与清单用同一个词。 */
+    public String kindWord() {
+        return switch (kind) {
+            case BIOME -> "群系";
+            case TERRAIN -> "地形要素";
+            case STRUCTURE_CLUE -> "结构线索";
+            case BLOCK -> "留意方块";
+            case ENTITY -> "留意实体";
+            case ORE_VEIN -> "矿脉";
+        };
+    }
+
     /** 同一条发现的合并键：群系按 ID 合并（群系是一片，望见几处也是同一片）；
      * 其余按"什么 + 在哪"合并，两处岩浆湖、两只箱子是两条发现。 */
     public String mergeKey() {
