@@ -55,6 +55,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.PlacesBlockBeside;
 import org.maiwithu.maicraft.behavior.acquire.engine.AlongTheWayMining;
 import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.acquire.spi.StepwiseActions;
 import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
@@ -131,18 +132,27 @@ public final class MiningSource implements ItemSource {
             ReadsToolRequirements tools, PermissionCheck permission, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ItemNeeds needs, PlacesBlockBeside placer) {
         this(minables, collects, stairs, tools, permission, backpack, offhand, tags, needs, placer,
-                System::currentTimeMillis);
+                System::currentTimeMillis, AttemptCollector.disabled());
     }
 
     /** @param clock 记"刚试过做不成"用的时刻（毫秒）；测试给可拨的钟 */
     public MiningSource(ScansMinables minables, CollectsBlocks collects, DigsStairsDown stairs,
             ReadsToolRequirements tools, PermissionCheck permission, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ItemNeeds needs, PlacesBlockBeside placer, LongSupplier clock) {
+        this(minables, collects, stairs, tools, permission, backpack, offhand, tags, needs, placer, clock,
+                AttemptCollector.disabled());
+    }
+
+    /** 同上，再接上扩展动作经验收集入口。 */
+    public MiningSource(ScansMinables minables, CollectsBlocks collects, DigsStairsDown stairs,
+            ReadsToolRequirements tools, PermissionCheck permission, BackpackView backpack, OffhandContents offhand,
+            ReadsItemTags tags, ItemNeeds needs, PlacesBlockBeside placer, LongSupplier clock,
+            AttemptCollector attempts) {
         this.failedSpots = new FailedSpots(clock);
         this.failedRoutes = new FailedRoutes(clock);
         this.workToolStock = new WorkToolStock(workTools, minables, needs, backpack, offhand, tags);
         this.alongTheWay = new AlongTheWayVeins(minables, tools, permission, backpack, offhand, tags,
-                needs, this::siteScreen, MiningSource::searchRadius);
+                needs, this::siteScreen, MiningSource::searchRadius, attempts);
         this.minables = minables;
         this.collects = collects;
         this.stairs = stairs;
@@ -685,36 +695,6 @@ public final class MiningSource implements ItemSource {
             if (outer.wanted().matches(toolId, Set.of())) return true;
         }
         return false;
-    }
-
-    /** 备工具这一步只是建议：弄不来就算了，接着徒手干。 */
-    private static final class TriesFirst implements Action {
-        private final Action inner;
-
-        TriesFirst(Action inner) {
-            this.inner = inner;
-        }
-
-        @Override public ActionStatus tick(TickContext context) {
-            ActionStatus status = inner.tick(context);
-            return status instanceof ActionStatus.Failed ? ActionStatus.done() : status;
-        }
-
-        @Override public void pause() {
-            inner.pause();
-        }
-
-        @Override public void close() {
-            inner.close();
-        }
-
-        @Override public Interruptibility interruptibility() {
-            return inner.interruptibility();
-        }
-
-        @Override public String describe() {
-            return inner.describe() + "（备不来就徒手干）";
-        }
     }
 
     // 第一个需要工具的矿：身上没有合用的就先去弄一件；弄不来时这一步以问题失败，整串停在那里。

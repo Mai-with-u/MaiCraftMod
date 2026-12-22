@@ -36,6 +36,12 @@ import org.maiwithu.maicraft.behavior.acquire.spi.AlongTheWaySpending;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptTracker;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
+import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
@@ -80,12 +86,13 @@ final class AlongTheWayVeins {
     /** 与主需求共用的现场筛：去建筑档案与在役机器保护区、刚失败的格、营地平地，再按露头与远近排。 */
     private final BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen;
     private final ToIntFunction<SourceContext> searchRadius;
+    private final AttemptCollector attempts;
 
     AlongTheWayVeins(ScansMinables minables, ReadsToolRequirements tools,
             PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ItemNeeds needs,
             BiFunction<List<MinableSpot>, SourceContext, List<MinableSpot>> siteScreen,
-            ToIntFunction<SourceContext> searchRadius) {
+            ToIntFunction<SourceContext> searchRadius, AttemptCollector attempts) {
         this.minables = minables;
         this.tools = tools;
         this.permission = permission;
@@ -95,6 +102,7 @@ final class AlongTheWayVeins {
         this.needs = needs;
         this.siteScreen = siteScreen;
         this.searchRadius = searchRadius;
+        this.attempts = attempts;
     }
 
     /** 一趟顺手采下来的账：并进主批次的格子、换过的连锁判断，与收场时要记的那一笔（没采为 null）。 */
@@ -111,7 +119,7 @@ final class AlongTheWayVeins {
 
     /** 收场时要记的一笔：预算账、取舍结论、选中的各片（收场时核对净新增）与记账口。 */
     record Settlement(AlongTheWaySpending spending, AlongTheWayMining.Choice choice, List<Candidate> taken,
-            Set<BlockPos> skipped, TaskRecords records) {}
+            Set<BlockPos> skipped, TaskRecords records, String dimension, WorldPosition here, String mainItem) {}
 
     /**
      * 把这一趟顺手采的矿并进主批次：现场看得见的候选经取舍判断，划算才加格子、放宽连锁判断；
@@ -135,7 +143,10 @@ final class AlongTheWayVeins {
             chain = chain.or(chainableOf.apply(extra));
         }
         return new Merged(cells, chain, new Settlement(take.spending(), take.choice(), take.taken(),
-                new HashSet<>(), context.records()));
+                new HashSet<>(), context.records(),
+                context.characterAt() == null || context.characterAt().dimension() == null
+                        ? "unknown" : context.characterAt().dimension(),
+                context.characterAt(), request.wanted().specifier()));
     }
 
     /**
@@ -148,15 +159,31 @@ final class AlongTheWayVeins {
             private Map<String, Integer> before;
             private ActionStatus end;
             private boolean interrupted;
+            private AttemptTracker attempt;
+            private long ticks;
+            private long lastTick = -1;
 
             @Override public ActionStatus tick(TickContext tick) {
                 if (end != null) return end;
+                lastTick = tick.gameTick();
+                if (attempt == null) {
+                    attempt = beginAttempt(settlement, tick.gameTick());
+                }
+                ticks++;
+                if (attempt != null) attempt.advance(tick.gameTick(), true);
                 // 备工具结束后再清点。暂停前后的背包可能还受别的动作影响，只报这段时间的变化。
                 if (before == null && settlement.records() != null) before = CarriedItems.byItem(backpack, offhand);
                 ActionStatus status = inner.tick(tick);
                 if (status instanceof ActionStatus.Done || status instanceof ActionStatus.Failed) {
                     end = status;
                     boolean done = status instanceof ActionStatus.Done;
+                    if (attempt != null) {
+                        AttemptEnd outcome = done ? AttemptEnd.DONE : AttemptEnd.BLOCKED;
+                        String failure = done ? "" : status instanceof ActionStatus.Failed failed
+                                ? failed.problem().kind().name() : "failed";
+                        attempt.finish(Math.max(lastTick, 0), CostAmount.time(ticks), outcome, failure);
+                        attempt = null;
+                    }
                     if (done) settlement.spending().spend(settlement.choice().addedTicks());
                     if (before != null) {
                         recordHarvest(settlement, CarriedItems.gainedSince(before, backpack, offhand), done && !interrupted);
@@ -173,6 +200,21 @@ final class AlongTheWayVeins {
             @Override public Interruptibility interruptibility() { return inner.interruptibility(); }
             @Override public String describe() { return inner.describe(); }
         };
+    }
+
+    private AttemptTracker beginAttempt(Settlement settlement, long gameTick) {
+        WorldPosition here = settlement.here();
+        String area = here == null ? "" : Math.floorDiv(here.x(), 64) + "/" + Math.floorDiv(here.z(), 64);
+        var key = new AttemptKey(settlement.dimension(), "along_way", "merge/" + settlement.mainItem(),
+                "auto", area);
+        AttemptTracker tracker = attempts.begin("", "", key, settlement.choice().addedTicks(), gameTick);
+        if (tracker.active()) {
+            tracker.attributable(false);
+            tracker.successor("missing_return_anchor");
+            tracker.unknown(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+            tracker.anchor(here);
+        }
+        return tracker;
     }
 
     // 一格可能掉多件，方块消失也可能一件没捡到。同一掉落物能匹配多种需要时只报一遍。

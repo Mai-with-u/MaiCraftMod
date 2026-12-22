@@ -36,6 +36,12 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.permission.ReadsOwnHome;
 import org.maiwithu.maicraft.behavior.permission.SeesVillagers;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
+import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -240,6 +246,10 @@ class MiningAlongTheWayTest {
     }
 
     private MiningSource source(ScansMinables minables, CollectsBlocks collects) {
+        return source(minables, collects, null);
+    }
+
+    private MiningSource source(ScansMinables minables, CollectsBlocks collects, AttemptCollector collector) {
         PermissionCheck check = new PermissionCheck(
                 new Protection((dimension, x, y, z) -> Optional.empty(), () -> List.of(),
                         name -> Optional.empty(), "self"),
@@ -248,8 +258,12 @@ class MiningAlongTheWayTest {
                         return Optional.empty();
                     }
                 });
-        return new MiningSource(minables, collects, new MiningSourceTestDoubles.FakeStairs(),
-                new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null);
+        return collector == null
+                ? new MiningSource(minables, collects, new MiningSourceTestDoubles.FakeStairs(),
+                        new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null)
+                : new MiningSource(minables, collects, new MiningSourceTestDoubles.FakeStairs(),
+                        new MiningSourceTestDoubles.FakeTools(), check, backpack, offhand, tags, needs, null,
+                        System::currentTimeMillis, collector);
     }
 
     /** 带一栋建筑档案的保护：x 在 0 到 4 之间、y 是 64 的格都在「小屋」图上（与 MiningSourceTest 同一栋）。 */
@@ -352,6 +366,34 @@ class MiningAlongTheWayTest {
         assertTrue(batches.getFirst().stream().anyMatch(pos -> pos.getX() >= 4 && pos.getX() <= 6),
                 "铁的格子并进来了：" + batches.getFirst());
         assertEquals("顺路采了" + IRON + " ×3", attempts.getFirst(), String.join("；", attempts));
+    }
+
+    @Test
+    void 顺路合批缺回接点时只留不可归因的整批观测_不改变原结果() {
+        ByDrop minables = new ByDrop(List.of(
+                new MinableSpot(new BlockPos(2, 64, 0), "minecraft:coal_ore", COAL),
+                new MinableSpot(new BlockPos(4, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(5, 64, 0), "minecraft:iron_ore", IRON),
+                new MinableSpot(new BlockPos(6, 64, 0), "minecraft:iron_ore", IRON)), tags);
+        holdPickaxe();
+        var history = new ActionExperience(() -> 0L, () -> {}, new ExperienceModel());
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> 0L, ExperienceMode.OBSERVE);
+        MiningSource source = source(minables, new Digs(), collector);
+        ItemRequest coal = order(COAL, 1, "火把");
+        Optional<Action> begun = source.begin(coal, coalOffer(),
+                miningContext(List.of(order(IRON, 3, "火把")), new AlongTheWaySpending(10000L)));
+        assertTrue(begun.isPresent());
+        runAll(begun.get());
+        assertEquals(1, batches.size());
+        assertEquals(4, batches.getFirst().size());
+        assertEquals("顺路采了" + IRON + " ×3", attempts.getFirst());
+        assertEquals(1, history.size());
+        var observed = history.snapshot().getFirst();
+        assertEquals(AttemptEnd.DONE, observed.end());
+        assertFalse(observed.attributable());
+        assertEquals("along_way", observed.key().task());
+        assertEquals("missing_return_anchor", observed.successor());
+        assertTrue(observed.activeTicks() > 0);
     }
 
     @Test
