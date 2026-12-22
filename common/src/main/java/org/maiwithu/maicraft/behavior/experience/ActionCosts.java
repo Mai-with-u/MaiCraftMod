@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.behavior.experience;
+
+import java.util.ArrayDeque;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.stream.Stream;
+
+/** 只学实际做过的尝试。原始估价保留不变，防止把自己的上一次修正当成新的测量依据。 */
+public final class ActionCosts {
+    private static final int LIMIT = 256;
+    private static final int PRIOR = 3;
+    private static final double HALF_LIFE = 24_000;
+    private static final double MAX_FACTOR = 4;
+
+    /** 分开保留各活动的读数，连续挖矿不会挤掉很少发生的做工具经历。 */
+    public enum Activity { ACQUIRE, TOOL, EXPLORE, TRAVEL }
+
+    /** 同一目标在不同维度、不同做法下，耗时不能互借。 */
+    public record Situation(Activity activity, String dimension, String subject, String method) {}
+
+    /** 完成刻只用来算年龄，实际付出的刻数另记，避免把离线、睡觉跳夜和暂停也算进来。 */
+    public record Sample(Situation situation, long tick, int expected, int actual, boolean failed) {}
+
+    /** 成功时间与失败白花的时间分开，选路比较两者之和。 */
+    public record Forecast(double work, double fallback) {
+        public double total() { return work + fallback; }
+    }
+
+    private static final Comparator<Sample> ORDER = Comparator.comparingLong(Sample::tick)
+            .thenComparing(s -> s.situation().dimension()).thenComparing(s -> s.situation().subject())
+            .thenComparing(s -> s.situation().method()).thenComparingInt(Sample::expected)
+            .thenComparingInt(Sample::actual).thenComparing(Sample::failed);
+
+    private final LongSupplier time;
+    private final Runnable changed;
+    private final Map<Activity, Deque<Sample>> samples = new EnumMap<>(Activity.class);
+
+    /** 没有世界时钟时只用原始估算。 */
+    public ActionCosts() {
+        this(() -> -1, () -> {});
+    }
+
+    public ActionCosts(LongSupplier time, Runnable changed) {
+        this.time = time;
+        this.changed = changed;
+    }
+
+    public void record(Situation situation, int expected, int actual, boolean failed) {
+        long now = time.getAsLong();
+        if (now < 0 || expected <= 0 || actual <= 0 || situation.dimension() == null) return;
+        Sample sample = new Sample(situation, now, expected, actual, failed);
+        Deque<Sample> group = samples.computeIfAbsent(situation.activity(), ignored -> new ArrayDeque<>());
+        // 回档后用真实的新尝试替换不属于当前进度的记录，问价不会改动它们。
+        group.removeIf(previous -> previous.tick() > now);
+        if (group.contains(sample)) return;
+        group.addLast(sample);
+        if (group.size() > LIMIT) group.removeFirst();
+        changed.run();
+    }
+
+    public Forecast forecast(Situation situation, int expected) {
+        var group = samples.get(situation.activity());
+        long now = time.getAsLong();
+        if (expected <= 0 || now < 0 || group == null) return new Forecast(expected, 0);
+        double success = PRIOR;
+        double attempts = PRIOR;
+        double logRatio = 0;
+        double lost = 0;
+        for (Sample sample : group) {
+            if (!sample.situation().equals(situation) || sample.tick() > now) continue;
+            // 十格的活比千格的活更能说明二十格要多久。两边相差一倍，参考分量就减半。
+            double size = (double) sample.expected() / expected;
+            double weight = Math.pow(.5, (now - sample.tick()) / HALF_LIFE) * Math.min(size, 1 / size);
+            attempts += weight;
+            if (sample.failed()) {
+                lost += weight * Math.min(sample.actual(), MAX_FACTOR * sample.expected());
+            } else {
+                double ratio = (double) sample.actual() / sample.expected();
+                logRatio += weight * Math.log(Math.clamp(ratio, 1 / MAX_FACTOR, MAX_FACTOR));
+                success += weight;
+            }
+        }
+        return new Forecast(expected * Math.exp(logRatio / success), lost / attempts);
+    }
+
+    public List<Sample> snapshot() {
+        return samples.values().stream().flatMap(Deque::stream).toList();
+    }
+
+    public void restore(List<Sample> saved) {
+        samples.clear();
+        for (Sample sample : merge(saved, List.of())) {
+            samples.computeIfAbsent(sample.situation().activity(), ignored -> new ArrayDeque<>()).addLast(sample);
+        }
+    }
+
+    /** 先去掉同一次尝试的副本，再按活动分别取最近的读数；平刻时两端依同一顺序淘汰。 */
+    public static List<Sample> merge(List<Sample> left, List<Sample> right) {
+        var all = Stream.concat(left.stream(), right.stream()).distinct().toList();
+        return Stream.of(Activity.values()).flatMap(activity -> all.stream()
+                .filter(s -> s.situation().activity() == activity)
+                .sorted(ORDER.reversed()).limit(LIMIT).sorted(ORDER)).toList();
+    }
+}

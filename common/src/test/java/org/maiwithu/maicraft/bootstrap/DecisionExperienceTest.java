@@ -147,7 +147,7 @@ class DecisionExperienceTest {
                 assertEquals(2, next.openings().snapshot().getFirst().at().x());
                 assertTrue(next.trips().estimate(SITE, BED, 30).observed());
             }
-            saved.addProperty("version", 2);
+            saved.addProperty("version", 3);
             store.write(SCOPE, WORLD, PLAYER.toString(), saved.toString(), false);
             try (var next = new DecisionExperience(store, WORLD)) {
                 next.enter(PLAYER);
@@ -174,6 +174,22 @@ class DecisionExperienceTest {
             session.enter(PLAYER);
             assertEquals(2, session.openings().snapshot().size());
             assertTrue(session.trips().estimate(SITE, BED, 40).observed());
+        }
+    }
+
+    @Test
+    void 只有开箱和往返的存档可继续学习() throws IOException {
+        learn(30);
+        try (var store = open(); var next = new DecisionExperience(store, WORLD)) {
+            var saved = JsonParser.parseString(store.read(SCOPE, WORLD, PLAYER.toString(), 8192)).getAsJsonObject();
+            saved.remove("costs");
+            saved.addProperty("version", 1);
+            store.write(SCOPE, WORLD, PLAYER.toString(), saved.toString(), false);
+            next.enter(PLAYER);
+            assertTrue(next.available());
+            assertEquals(2, next.openings().snapshot().size());
+            assertEquals(1, next.trips().snapshot().size());
+            assertTrue(next.costs().snapshot().isEmpty());
         }
     }
 

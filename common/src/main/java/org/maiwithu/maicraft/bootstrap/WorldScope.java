@@ -291,7 +291,8 @@ public final class WorldScope {
         this.selfIdentity = new SelfView.Identity(minecraft.player.getGameProfile().getName(),
                 minecraft.player.getUUID(), save, worldKey);
         // 按当前登录角色读本地经验，世界状态同步不会拿别人的开箱读数覆盖它。
-        this.experience = new DecisionExperience(documents, identity.key());
+        this.experience = new DecisionExperience(documents, identity.key(),
+                () -> minecraft.level == null ? -1 : minecraft.level.getGameTime());
         experience.enter(minecraft.player.getUUID());
         this.memory = WorldMemory.withAsyncPeriodicFlush(documents, identity.key()); // 客户端周期写盘交由后台合并去重守护线程，避免阻塞渲染主线程。
         // 吃过亏的方块：碰着就掉血的那几种记在所有世界共用的一份里，进世界读出来交给寻路绕开。

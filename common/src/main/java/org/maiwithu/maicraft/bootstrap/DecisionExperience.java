@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
 import com.google.gson.Gson;
@@ -21,6 +22,10 @@ import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Sample;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.acquire.sources.OpeningHistory;
 import org.maiwithu.maicraft.behavior.acquire.sources.OpeningHistory.Opening;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
@@ -34,11 +39,11 @@ public final class DecisionExperience implements AutoCloseable {
     private static final Gson GSON = new Gson();
     private static final Logger LOG = LoggerFactory.getLogger(DecisionExperience.class);
     static final String SCOPE = "decision-experience";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     static final int MAX_BYTES = 2 * 1024 * 1024;
 
     /** 后台只碰已经确认且不会再变的读数，估算区间和选床结果每次重算。 */
-    record Snapshot(int version, List<Opening> openings, List<Trip> trips) {
+    record Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs) {
         private static final Comparator<WorldPosition> POSITION = Comparator.comparing(WorldPosition::dimension)
                 .thenComparingInt(WorldPosition::x).thenComparingInt(WorldPosition::y).thenComparingInt(WorldPosition::z);
         private static final Comparator<Opening> FIRST = Comparator.comparingLong(Opening::tick)
@@ -56,17 +61,19 @@ public final class DecisionExperience implements AutoCloseable {
                     .filter(sample -> places.add(sample.at())).toList());
             var walks = new BedTrips();
             walks.restore(Stream.concat(trips.stream(), other.trips.stream()).distinct().sorted(RETURNED).toList());
-            return new Snapshot(VERSION, boxes.snapshot(), walks.snapshot());
+            return new Snapshot(VERSION, boxes.snapshot(), walks.snapshot(), ActionCosts.merge(costs, other.costs));
         }
 
         Snapshot missingFrom(Snapshot known) {
             var boxes = new HashSet<>(known.openings);
             var walks = new HashSet<>(known.trips);
+            var paid = new HashSet<>(known.costs);
             return new Snapshot(VERSION, openings.stream().filter(o -> !boxes.contains(o)).toList(),
-                    trips.stream().filter(t -> !walks.contains(t)).toList());
+                    trips.stream().filter(t -> !walks.contains(t)).toList(),
+                    costs.stream().filter(c -> !paid.contains(c)).toList());
         }
 
-        boolean empty() { return openings.isEmpty() && trips.isEmpty(); }
+        boolean empty() { return openings.isEmpty() && trips.isEmpty() && costs.isEmpty(); }
 
         String encode() {
             String text = GSON.toJson(this);
@@ -81,14 +88,22 @@ public final class DecisionExperience implements AutoCloseable {
     private final String world;
     private final OpeningHistory openings = new OpeningHistory(this::changed);
     private final BedTrips trips = new BedTrips(this::changed);
+    private final ActionCosts costs;
     private long changes;
     private DeferredFlusher<Snapshot> writer;
 
     public DecisionExperience(DocumentStore store, String world) {
+        this(store, world, () -> -1);
+    }
+
+    /** 角色按存档运行时间给实际付出的代价定年，跨端时不借用开服刻号。 */
+    public DecisionExperience(DocumentStore store, String world, LongSupplier time) {
+        this.costs = new ActionCosts(time, this::changed);
         this.store = Objects.requireNonNull(store);
         this.world = Objects.requireNonNull(world);
     }
 
+    public ActionCosts costs() { return costs; }
     public OpeningHistory openings() { return openings; }
     public BedTrips trips() { return trips; }
 
@@ -97,6 +112,7 @@ public final class DecisionExperience implements AutoCloseable {
         close();
         openings.restore(List.of());
         trips.restore(List.of());
+        costs.restore(List.of());
         if (id == null) return;
         String key = id.toString();
         try {
@@ -115,7 +131,7 @@ public final class DecisionExperience implements AutoCloseable {
     boolean available() { return writer != null; }
 
     Snapshot snapshot() {
-        return new Snapshot(VERSION, openings.snapshot(), trips.snapshot());
+        return new Snapshot(VERSION, openings.snapshot(), trips.snapshot(), costs.snapshot());
     }
 
     /** 只在完整读回后合并，使用此刻的内存，保留传输期间新学到的读数。 */
@@ -125,6 +141,7 @@ public final class DecisionExperience implements AutoCloseable {
         if (local.equals(combined)) return;
         openings.restore(combined.openings());
         trips.restore(combined.trips());
+        costs.restore(combined.costs());
         changed();
     }
 
@@ -160,6 +177,7 @@ public final class DecisionExperience implements AutoCloseable {
         }
         openings.restore(decoded.openings());
         trips.restore(decoded.trips());
+        costs.restore(decoded.costs());
         return true;
     }
 
@@ -169,18 +187,21 @@ public final class DecisionExperience implements AutoCloseable {
             return decode(saved, false);
         } catch (JsonParseException | IllegalStateException | IllegalArgumentException invalid) {
             LOG.warn("决策经验存档损坏，等角色再次确认后重新积累", invalid);
-            return new Snapshot(VERSION, List.of(), List.of());
+            return new Snapshot(VERSION, List.of(), List.of(), List.of());
         }
     }
 
     // 本地库可以跳过坏读数。网络上的一份增量必须整份有效，才允许双方确认已经合入。
     static Snapshot decode(String saved, boolean strict) {
-        if (saved == null) return new Snapshot(VERSION, List.of(), List.of());
+        if (saved == null) return new Snapshot(VERSION, List.of(), List.of(), List.of());
         if (saved.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IllegalArgumentException("经验过大");
         JsonObject root = JsonParser.parseString(saved).getAsJsonObject();
-        if (number(root, "version") != VERSION) return null;
+        long version = number(root, "version");
+        // 只有开箱和往返的存档仍可读，传输要双方都认识实测代价，避免漏掉整组读数。
+        if (version != VERSION && (strict || version != 1)) return null;
         return new Snapshot(VERSION, readings(root, "openings", DecisionExperience::opening, strict),
-                readings(root, "trips", DecisionExperience::trip, strict));
+                readings(root, "trips", DecisionExperience::trip, strict),
+                version == 1 ? List.of() : readings(root, "costs", DecisionExperience::sample, strict));
     }
 
     // 单条损坏只丢这一条。尤其不能把缺失的件数读成零，凭空学到一次扑空。
@@ -203,6 +224,18 @@ public final class DecisionExperience implements AutoCloseable {
         }
         if (skipped > 0) LOG.warn("决策经验跳过 {} 条损坏的 {} 记录", skipped, field);
         return List.copyOf(valid);
+    }
+
+    private static Sample sample(JsonObject entry) {
+        if (!entry.has("situation") || !entry.has("failed") || !entry.get("failed").isJsonPrimitive()
+                || !entry.getAsJsonPrimitive("failed").isBoolean()) throw new IllegalArgumentException("缺少尝试结果");
+        JsonObject key = entry.get("situation").getAsJsonObject();
+        var situation = new Situation(Activity.valueOf(text(key, "activity")), text(key, "dimension"),
+                text(key, "subject"), text(key, "method"));
+        int expected = Math.toIntExact(number(entry, "expected"));
+        int actual = Math.toIntExact(number(entry, "actual"));
+        if (expected <= 0 || actual <= 0) throw new IllegalArgumentException("尝试刻数无效");
+        return new Sample(situation, tick(entry), expected, actual, entry.get("failed").getAsBoolean());
     }
 
     private static Opening opening(JsonObject entry) {

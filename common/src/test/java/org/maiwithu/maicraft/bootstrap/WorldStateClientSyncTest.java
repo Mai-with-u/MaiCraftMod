@@ -84,7 +84,7 @@ class WorldStateClientSyncTest {
             this.router.register(new ClientOperation(
                     ServerLinkSession.WORLD_STATE_PUSH_OPERATION, ServerLinkSession.WORLD_STATE_SYNC_VERSION, true));
             this.router.register(new ClientOperation(ServerLinkSession.EXPERIENCE_OPERATION,
-                    ServerLinkSession.WORLD_STATE_SYNC_VERSION, true));
+                    ServerLinkSession.EXPERIENCE_VERSION, true));
             this.router.bind(1L, 1L, "minecraft:overworld", 0L, true, tick);
         }
 
@@ -141,7 +141,7 @@ class WorldStateClientSyncTest {
                     features.add(new ServerFeature(WorldStateSyncOps.PUSH_OPERATION,
                             WorldStateSyncOps.VERSION, true, true, new JsonObject()));
                     if (supportsExperience) features.add(new ServerFeature(WorldStateSyncOps.EXPERIENCE_OPERATION,
-                            WorldStateSyncOps.VERSION, true, true, new JsonObject()));
+                            WorldStateSyncOps.EXPERIENCE_VERSION, true, true, new JsonObject()));
                     return features;
                 }
                 @Override public JsonObject execute(String operationId, JsonObject body) {

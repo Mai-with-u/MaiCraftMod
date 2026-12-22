@@ -264,7 +264,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.input = new ServerBotPlayerInput(this::onlineBot, () -> server.getTickCount());
         this.chat = new ServerBotChat(server, this::onlineBot, chatEvents);
         this.refusals = new ClientGameRefusals(chat.actionBarSupplier(), List::of, server::getTickCount, chatEvents);
-        this.experience = new DecisionExperience(store, worldKey);
+        this.experience = new DecisionExperience(store, worldKey, () -> server.overworld().getGameTime());
         this.memory = WorldMemory.withAsyncPeriodicFlush(store, worldKey);
         this.memory.setChangeListener(this::onWorldMemoryChanged);
         this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store);

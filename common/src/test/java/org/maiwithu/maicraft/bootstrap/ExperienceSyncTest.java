@@ -17,6 +17,8 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Situation;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts.Activity;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.inventory.containers.ContainerChooser.Candidate;
@@ -54,13 +56,16 @@ class ExperienceSyncTest {
         try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
              var server = new DocumentStore(authority.stateFile());
              var client = DocumentStore.persistent(temp.resolve("client.sqlite"));
-             var bot = new DecisionExperience(server, WORLD_ID);
-             var local = new DecisionExperience(client, WORLD_ID)) {
+             var bot = new DecisionExperience(server, WORLD_ID, () -> 1000L);
+             var local = new DecisionExperience(client, WORLD_ID, () -> 1000L)) {
+            var mine = new Situation(Activity.ACQUIRE, DIM, "minecraft:iron_ingot", "mine");
             bot.enter(PLAYER_ID);
             open(bot, 1, 8, 10);
+            bot.costs().record(mine, 90, 180, false);
             bot.trips().completed(SITE, BED.cell(), 15, 650);
             bot.flush();
             local.enter(PLAYER_ID);
+            local.costs().record(mine, 90, 60, true);
             open(local, 1, 0, 20);
             open(local, 2, 6, 25);
             local.trips().completed(SITE, BED.cell(), 15, 650);
@@ -75,6 +80,9 @@ class ExperienceSyncTest {
             assertTrue(link.syncRequests > 0);
             assertEquals(1, link.experiencePulls);
             assertEquals(1, link.experiencePushes);
+            assertEquals(2, local.costs().snapshot().size());
+            assertTrue(local.costs().forecast(mine, 90).work() > 90);
+            assertTrue(local.costs().forecast(mine, 90).fallback() > 0);
             assertEquals(8, local.openings().snapshot().getFirst().count());
             assertEquals(1, local.trips().snapshot().size());
             assertTrue(local.trips().estimate(SITE, BED, 30).carriedFaster());
@@ -107,8 +115,8 @@ class ExperienceSyncTest {
         try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
              var server = new DocumentStore(authority.stateFile());
              var client = DocumentStore.persistent(temp.resolve("client.sqlite"));
-             var bot = new DecisionExperience(server, WORLD_ID);
-             var local = new DecisionExperience(client, WORLD_ID)) {
+             var bot = new DecisionExperience(server, WORLD_ID, () -> 1000L);
+             var local = new DecisionExperience(client, WORLD_ID, () -> 1000L)) {
             bot.enter(PLAYER_ID);
             local.enter(PLAYER_ID);
             for (int i = 0; i < 320; i++) open(bot, i, 3, i);
@@ -147,8 +155,8 @@ class ExperienceSyncTest {
         try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
              var server = new DocumentStore(authority.stateFile());
              var client = new DocumentStore(temp.resolve("client.sqlite"));
-             var bot = new DecisionExperience(server, WORLD_ID);
-             var local = new DecisionExperience(client, WORLD_ID)) {
+             var bot = new DecisionExperience(server, WORLD_ID, () -> 1000L);
+             var local = new DecisionExperience(client, WORLD_ID, () -> 1000L)) {
             bot.enter(PLAYER_ID);
             for (int i = 0; i < 512; i++) open(bot, i, 2, 20 + i);
             bot.flush();
@@ -170,7 +178,7 @@ class ExperienceSyncTest {
     void 旧服务端与单机不发经验_拒绝跨世界和点名其他角色_坏数据不盖原件() throws IOException {
         try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
              var client = new DocumentStore(temp.resolve("client.sqlite"));
-             var local = new DecisionExperience(client, WORLD_ID)) {
+             var local = new DecisionExperience(client, WORLD_ID, () -> 1000L)) {
             local.enter(PLAYER_ID);
             open(local, 1, 7, 5);
             var legacy = new LinkHarness(authority, true);

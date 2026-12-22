@@ -108,7 +108,7 @@ public final class ServerStartup {
         operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
                 WorldStateSyncOps.pushOperation());
         // 只按已准入的登录角色找经验存档，客户端不能指定其他玩家的 UUID。
-        operations.register(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.VERSION, true,
+        operations.register(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.EXPERIENCE_VERSION, true,
                 (player, body) -> exchangeExperience(WorldStateSyncOps.requireAuthorizedAuthority(player),
                         player.getUUID(), body));
         // 服务端一侧的联动清单逐行检查并写日志：通过的联动入口把客户端读不到的模组读数登记成只读操作，握手时协商。
