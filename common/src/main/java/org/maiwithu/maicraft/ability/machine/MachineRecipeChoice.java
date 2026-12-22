@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.ToIntFunction;
+import java.util.function.ToDoubleFunction;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
@@ -47,11 +48,16 @@ final class MachineRecipeChoice {
      */
     static ShownRecipe choose(List<ShownRecipe> candidates, String targetItem, int targetCount,
             ToIntFunction<WantedItem> availableStock) {
+        return choose(candidates, targetItem, targetCount, availableStock, null);
+    }
+
+    /** 同档候选的最后一级比较可用机器运行经历评分；评分未知时保持原顺序。 */
+    static ShownRecipe choose(List<ShownRecipe> candidates, String targetItem, int targetCount,
+            ToIntFunction<WantedItem> availableStock, ToDoubleFunction<ShownRecipe> preference) {
         if (candidates.size() <= 1) {
             return candidates.getFirst();
         }
-        return candidates.stream()
-                .min(Comparator
+        Comparator<ShownRecipe> order = Comparator
                         // 先看随身/已知存量满足度：全部批次满足(0) < 至少够做 1 批(1) < 1 批都凑不齐(2)。
                         .comparingInt((ShownRecipe recipe) -> stockTier(recipe, targetItem, targetCount, availableStock))
                         // 再看主产物还是副产物：首位必出主产物(0) < 非首位必出(1) < 概率副产物(2)。
@@ -63,7 +69,14 @@ final class MachineRecipeChoice {
                         // 同档下缺料件数越少越好、单批产出越多越好、原料格数越少越好。
                         .thenComparingInt(recipe -> missingCount(recipe, targetItem, targetCount, availableStock))
                         .thenComparing(Comparator.comparingLong((ShownRecipe recipe) -> perBatchOutput(recipe, targetItem)).reversed())
-                        .thenComparingInt(recipe -> recipe.inputs().size()))
+                        .thenComparingInt(recipe -> recipe.inputs().size());
+        if (preference != null) {
+            order = order.thenComparingDouble(recipe -> {
+                double score = preference.applyAsDouble(recipe);
+                return Double.isNaN(score) ? Double.POSITIVE_INFINITY : score;
+            });
+        }
+        return candidates.stream().min(order)
                 .orElse(candidates.getFirst());
     }
 

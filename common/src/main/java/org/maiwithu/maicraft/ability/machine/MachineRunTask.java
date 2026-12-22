@@ -33,9 +33,13 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
 import org.maiwithu.maicraft.kernel.task.TickContext;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.ability.machine.MachineRunFacts.Switching;
+import org.maiwithu.maicraft.ability.machine.MachineRunFacts.Watch;
 
 /**
  * 用机器做东西的任务：认机器、按配方备料、投料、开机、等出口出东西、收产物。
@@ -65,6 +69,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     private final MachineRunInput input;
     private final MachineServices services;
     private final MachineTargets targets;
+    private final MachineRunExperience experience;
     private MachineType type;
     /** 认出的机器收料出货的本事；这种机器不收料不出货时为 null（管道、线缆格这类不收料的东西）。 */
     private MachineFeeding feeding;
@@ -109,8 +114,8 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         this.input = input;
         this.services = services;
         this.targets = new MachineTargets(services);
+        this.experience = new MachineRunExperience(services);
     }
-
     @Override protected Action enter(Phase phase) {
         Action next = prepared;
         prepared = null;
@@ -118,6 +123,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
+        experience.advance(context.gameTick());
         return switch (phase) {
             case RESOLVE -> resolve(context);
             case RECIPE -> pickRecipe(context);
@@ -207,7 +213,9 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                     "查到的配方里没有在" + describeMachine() + "上做 " + input.item() + " 的" + withoutViewer,
                     "先 lookup 查这台机器能做什么"));
         }
-        recipe = MachineRecipeChoice.choose(atMachine, input.item(), input.count(), services.world()::carriedCount);
+        recipe = MachineRecipeChoice.choose(atMachine, input.item(), input.count(), services.world()::carriedCount,
+                candidate -> experience.recipePreference(candidate, type.id(), input.item(), cell, context.gameTick()));
+        experience.begin(recipe, type.id(), input.item(), cell, context.gameTick());
         if (atMachine.size() > 1) {
             notes.add("查到 " + atMachine.size() + " 条都能在这台机器上做，优先选了 "
                     + MachineRecipeChoice.describeChoice(recipe));
@@ -779,18 +787,14 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         };
     }
 
-    /** 等产物的账：出口基线与时间点。 */
-    private static final class Watch {
-        int baseline;
-        int produced;
-        int collected;
-        long startTick = -1;
-        long lastTick;
-        long lastGrowthTick;
-        long nextPollTick;
-    }
-
-    /** 开关那两步的进度：before 为 null 是走近那一步装好了，不为 null 是右键装好了（出手前冻结的方块状态）。 */
-    private record Switching(BlockState before) {
+    @Override protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> input.waitForOutput() ? AttemptEnd.DONE : AttemptEnd.UNKNOWN;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        String why = end == AttemptEnd.UNKNOWN ? "left_running"
+                : result.problem() == null ? reason.name() : result.problem().kind().name();
+        experience.finish(end, why);
     }
 }

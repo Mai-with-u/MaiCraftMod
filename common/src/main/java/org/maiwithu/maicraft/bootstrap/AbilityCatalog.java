@@ -465,7 +465,8 @@ public final class AbilityCatalog {
                         id -> deps.world().scene().seen().gameEntityOf(id),
                         deps.compat().flightStabilizers(shared.playerServices()),
                         deps.compat().structureWorksites(shared.playerServices())),
-                deps.compat().menuLayouts(), shared.drops(), deps.world().blockSight())) {
+                deps.compat().menuLayouts(), shared.drops(), deps.world().blockSight(),
+                deps.stores().experience().collector())) {
             registry.register(module);
         }
     }

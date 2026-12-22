@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.AnchorResolver;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
@@ -69,7 +70,8 @@ public final class MachineAbilities {
             AnchorResolver anchors, Optional<DesignStore> designs,
             Function<Permissions, ConstructionServices> construction, Map<String, Integer> blockLimits,
             List<PlacementRules> placementRules, List<ItemSettings> itemSettings, MachineVehicles vehicles,
-            MenuLayouts menuLayouts, ClientDropPickup drops, BlockVisibilityTable blockSight) {
+            MenuLayouts menuLayouts, ClientDropPickup drops, BlockVisibilityTable blockSight,
+            AttemptCollector attempts) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(recipes, "recipes");
         Objects.requireNonNull(needs, "needs");
@@ -87,7 +89,7 @@ public final class MachineAbilities {
                 machineTypes,
                 networkReaders, new LiveMachineArea(context), recipes, needs, close,
                 new LiveMachineInteractions(interactions, close, menuLayouts, drops, context), seenTargets, places,
-                blockLimits, placementRules, itemSettings);
+                blockLimits, placementRules, itemSettings, attempts);
         MachineArchives archives = new MachineArchives(worldDocuments, worldKey);
         return List.of(new MachineInspectModule(services, archives, memory, vehicles), new MachineReviewModule(services, designs),
                 new MachineConfigureModule(services, vehicles, archives), new MachineRunModule(services),

@@ -327,7 +327,7 @@ final class ServerBotWorkWiring {
                 deps.worldDocuments(), deps.worldKey(), anchors, Optional.of(designs),
                 construction, deps.instanceConfig().machineBlockLimits(),
                 deps.compat().placementRules(), deps.compat().itemSettings(deps.playerServices()),
-                vehicles, deps.compat().menuLayouts(), deps.drops(), deps.blockSight())) {
+                vehicles, deps.compat().menuLayouts(), deps.drops(), deps.blockSight(), deps.attempts())) {
             registry.register(module);
         }
     }

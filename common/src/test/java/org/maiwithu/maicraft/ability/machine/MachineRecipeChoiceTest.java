@@ -112,4 +112,23 @@ class MachineRecipeChoiceTest {
 
         assertEquals("test:one_granite", chosen.recipeId());
     }
+
+    @Test
+    void 同档配方有经历时按领域评分重排_无评分保持原顺序且不越硬档() {
+        ShownRecipe cobble = millRecipe("test:mill_cobble", COBBLESTONE,
+                List.of(ShownStack.item(GRAVEL, "砾石", 1)));
+        ShownRecipe granite = millRecipe("test:mill_granite", "minecraft:granite",
+                List.of(ShownStack.item(GRAVEL, "砾石", 1)));
+        ShownRecipe learned = MachineRecipeChoice.choose(List.of(cobble, granite), GRAVEL, 1, wanted -> 0,
+                recipe -> recipe.recipeId().equals("test:mill_granite") ? 1 : 5);
+        assertEquals("test:mill_granite", learned.recipeId());
+        ShownRecipe cold = MachineRecipeChoice.choose(List.of(cobble, granite), GRAVEL, 1, wanted -> 0,
+                recipe -> Double.NaN);
+        assertEquals("test:mill_cobble", cold.recipeId());
+        ShownRecipe infested = millRecipe("test:mill_infested", INFESTED_COBBLESTONE,
+                List.of(ShownStack.item(GRAVEL, "砾石", 1)));
+        ShownRecipe respectRarity = MachineRecipeChoice.choose(List.of(infested, cobble), GRAVEL, 1, wanted -> 0,
+                recipe -> recipe.recipeId().equals("test:mill_infested") ? 1 : 5);
+        assertEquals("test:mill_cobble", respectRarity.recipeId());
+    }
 }

@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.ability.machine.spi.PartCell;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.travel.planning.ReadsSeenTargets;
@@ -44,12 +45,14 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * @param blockLimits    每台机器里某种方块最多几个（实例配置，方块 ID → 上限），例如链条输送机默认 1 个
  * @param placementRules 联动的放置规则：审蓝图算材料时带漏斗算漏斗、横着的齿轮箱算竖直齿轮箱，和施工拿的一样
  * @param itemSettings   联动的物品设置：machine_configure / machine_inspect 给 item 时用（过滤器写规则）
+ * @param attempts       角色动作经验收集入口：机器启动后真实推进的尝试按它留档
  */
 record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, List<MachineType> machineTypes,
                        List<NetworkReader> networkReaders, ReadsMachineArea area, RecipeLookup recipes,
                        ItemNeeds needs, BringsPlayerClose close, MachineInteractions interactions,
                        ReadsSeenTargets seenTargets, ReadsRememberedPlaces places, Map<String, Integer> blockLimits,
-                       List<PlacementRules> placementRules, List<ItemSettings> itemSettings) {
+                       List<PlacementRules> placementRules, List<ItemSettings> itemSettings,
+                       AttemptCollector attempts) {
 
     MachineServices {
         Objects.requireNonNull(context, "context");
@@ -63,6 +66,17 @@ record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, 
         blockLimits = Map.copyOf(blockLimits);
         placementRules = placementRules == null ? List.of() : List.copyOf(placementRules);
         itemSettings = itemSettings == null ? List.of() : List.copyOf(itemSettings);
+        Objects.requireNonNull(attempts, "attempts");
+    }
+
+    /** 离线测试没有扩展尝试收集入口时的构造：保留原机器行为。 */
+    MachineServices(Supplier<PlayerContext> context, MachineWorldView world, List<MachineType> machineTypes,
+                    List<NetworkReader> networkReaders, ReadsMachineArea area, RecipeLookup recipes, ItemNeeds needs,
+                    BringsPlayerClose close, MachineInteractions interactions, ReadsSeenTargets seenTargets,
+                    ReadsRememberedPlaces places, Map<String, Integer> blockLimits,
+                    List<PlacementRules> placementRules, List<ItemSettings> itemSettings) {
+        this(context, world, machineTypes, networkReaders, area, recipes, needs, close, interactions, seenTargets,
+                places, blockLimits, placementRules, itemSettings, AttemptCollector.disabled());
     }
 
     /** 不限任何方块个数的一份：离线测试与没有实例配置时用。 */
@@ -71,7 +85,7 @@ record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, 
             BringsPlayerClose close, MachineInteractions interactions, ReadsSeenTargets seenTargets,
             ReadsRememberedPlaces places) {
         this(context, world, machineTypes, networkReaders, area, recipes, needs, close, interactions, seenTargets,
-                places, Map.of(), List.of(), List.of());
+                places, Map.of(), List.of(), List.of(), AttemptCollector.disabled());
     }
 
     /** 认领一格的机器类型：按登记顺序问，最先认领的算数；都没有为 null。 */
