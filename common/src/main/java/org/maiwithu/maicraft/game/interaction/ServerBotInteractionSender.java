@@ -108,19 +108,16 @@ public final class ServerBotInteractionSender implements InteractionSender {
         if (slot < 0 || slot >= selectionLimit) {
             throw new IllegalArgumentException("快捷栏格号要在 0 到 " + (selectionLimit - 1) + " 之间");
         }
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.SELECT_HOTBAR, context,
-                InteractionConfirmation.hotbarSelected(slot), timeoutTicks, null, null);
-        try {
-            player.getInventory().selected = slot;
-            player.inventoryMenu.broadcastChanges();
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色切换快捷栏失败（slot={}）", slot, failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "切快捷栏时服务端出错，没能确认切没切过去");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.SELECT_HOTBAR, c,
+                        InteractionConfirmation.hotbarSelected(slot), timeoutTicks),
+                pending -> {
+                    ServerPlayer player = requireServerPlayer(context);
+                    player.getInventory().selected = slot;
+                    player.inventoryMenu.broadcastChanges();
+                },
+                failure -> LOG.warn("服务端角色切换快捷栏失败（slot={}）", slot, failure),
+                "切快捷栏时服务端出错，没能确认切没切过去", this);
     }
 
     @Override
@@ -128,13 +125,15 @@ public final class ServerBotInteractionSender implements InteractionSender {
                                       InteractionConfirmation confirmation, int timeoutTicks) {
         Objects.requireNonNull(hand, "hand");
         Objects.requireNonNull(confirmation, "confirmation");
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        ServerLevel level = requireServerLevel(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.USE_ITEM, context, confirmation, timeoutTicks, null, null);
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            requireServerLevel(c);
+            return createPending(
+                    PendingInteraction.Kind.USE_ITEM, c, confirmation, timeoutTicks, null, null);
+        }, pending -> {
             // 调原版服务端 useItem 启动进食/饮用/穿甲/拉弓/举盾/甩竿收竿，后续每刻由 ServerBotPlayer.doTick 自然推进。
+            ServerPlayer player = requireServerPlayer(context);
+            ServerLevel level = requireServerLevel(context);
             player.resetLastActionTime();
             ItemStack stack = player.getItemInHand(hand);
             InteractionResult result = player.gameMode.useItem(player, level, stack, hand);
@@ -143,37 +142,36 @@ public final class ServerBotInteractionSender implements InteractionSender {
                 player.swing(hand, true);
             }
             broadcastMenus(player);
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色使用手持物品失败（hand={}）", hand, failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "使用手上的东西时服务端出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        }, failure -> LOG.warn("服务端角色使用手持物品失败（hand={}）", hand, failure),
+                "使用手上的东西时服务端出错，没能确认这一下生效没有", this);
     }
 
     @Override
     public PendingInteraction releaseUsingItem(PlayerContext context, PendingInteraction pending) {
-        if (!claimSubmission(context)) return null;
-        if (pending == null || (pending != active && pending != auxiliary)
-                || (pending.kind() != PendingInteraction.Kind.USE_ITEM
-                && pending.kind() != PendingInteraction.Kind.USE_BLOCK)) {
-            throw new IllegalArgumentException("这条等待记录不是正在等确认的那一下");
-        }
-        ServerPlayer player = requireServerPlayer(context);
-        PendingInteraction release = createPending(
-                PendingInteraction.Kind.RELEASE_ITEM, context,
-                InteractionConfirmation.itemUseStopped(), 10, null, null);
-        activeItemUseWasHeld = false;
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            // 持续动作的收尾只占用本刻交互机会，不查旧动作是否结清：松手本来就是对在途动作的结清。
+            if (!claimSubmission(c)) return null;
+            if (pending == null || (pending != active && pending != auxiliary)
+                    || (pending.kind() != PendingInteraction.Kind.USE_ITEM
+                    && pending.kind() != PendingInteraction.Kind.USE_BLOCK)) {
+                throw new IllegalArgumentException("这条等待记录不是正在等确认的那一下");
+            }
+            // 松手闸门只占机会，不查旧动作，现场核对留在建记录前。
+            requireServerPlayer(c);
+            PendingInteraction release = createPending(
+                    PendingInteraction.Kind.RELEASE_ITEM, c,
+                    InteractionConfirmation.itemUseStopped(), 10, null, null);
+            activeItemUseWasHeld = false;
+            return release;
+        }, release -> {
+            ServerPlayer player = requireServerPlayer(context);
             player.resetLastActionTime();
             if (player.isUsingItem()) {
                 player.releaseUsingItem();
             }
             player.inventoryMenu.broadcastChanges();
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色松开使用物品失败", failure);
-            release.finish(PendingInteraction.Status.UNCERTAIN, "松开使用键时服务端出错，没能确认松没松开");
-        }
-        return poll(context, release);
+        }, failure -> LOG.warn("服务端角色松开使用物品失败", failure),
+                "松开使用键时服务端出错，没能确认松没松开", this);
     }
 
     @Override
@@ -218,22 +216,24 @@ public final class ServerBotInteractionSender implements InteractionSender {
     @Override
     public PendingInteraction dropSelected(PlayerContext context, ItemStack expectedSelected, boolean fullStack,
                                            InteractionConfirmation confirmation, int timeoutTicks) {
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        if (player.containerMenu != player.inventoryMenu
-                || !player.containerMenu.getCarried().isEmpty()
-                || player.isUsingItem()) {
-            throw new IllegalStateException("丢手上的东西要先回到常规背包状态、光标不挂东西且未在持续使用");
-        }
-        if (player.getInventory().selected < 0 || player.getInventory().selected > 8
-                || expectedSelected == null || expectedSelected.isEmpty()
-                || !ItemStack.matches(player.getMainHandItem(), expectedSelected)) {
-            throw new IllegalStateException("出手丢之前手上的东西已经变了");
-        }
-        Objects.requireNonNull(confirmation, "丢东西要给出手上扣数与东西落地的确认条件");
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.DROP_SELECTED, context, confirmation, timeoutTicks, null, null);
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            ServerPlayer player = requireServerPlayer(c);
+            if (player.containerMenu != player.inventoryMenu
+                    || !player.containerMenu.getCarried().isEmpty()
+                    || player.isUsingItem()) {
+                throw new IllegalStateException("丢手上的东西要先回到常规背包状态、光标不挂东西且未在持续使用");
+            }
+            if (player.getInventory().selected < 0 || player.getInventory().selected > 8
+                    || expectedSelected == null || expectedSelected.isEmpty()
+                    || !ItemStack.matches(player.getMainHandItem(), expectedSelected)) {
+                throw new IllegalStateException("出手丢之前手上的东西已经变了");
+            }
+            Objects.requireNonNull(confirmation, "丢东西要给出手上扣数与东西落地的确认条件");
+            return createPending(
+                    PendingInteraction.Kind.DROP_SELECTED, c, confirmation, timeoutTicks, null, null);
+        }, pending -> {
+            ServerPlayer player = requireServerPlayer(context);
             boolean dropped = player.drop(fullStack);
             if (dropped) {
                 player.swing(InteractionHand.MAIN_HAND, true);
@@ -242,11 +242,8 @@ public final class ServerBotInteractionSender implements InteractionSender {
                 pending.finish(PendingInteraction.Status.CONFIRMED_NOT_APPLIED,
                         "原版没把手上这一组丢出去，东西还在原处");
             }
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色投掷主手物品失败", failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "丢东西时服务端出错，没能确认丢没丢出去");
-        }
-        return poll(context, pending);
+        }, failure -> LOG.warn("服务端角色投掷主手物品失败", failure),
+                "丢东西时服务端出错，没能确认丢没丢出去", this);
     }
 
     @Override
@@ -261,22 +258,20 @@ public final class ServerBotInteractionSender implements InteractionSender {
         if (sameTargetAttackAwaiting(active, context, target.getId())) {
             return active;
         }
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.ATTACK_ENTITY, context, confirmation, timeoutTicks, null, null);
-        pending.attachAttackTarget(target.getId());
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            PendingInteraction pending =
+                    installOnce(PendingInteraction.Kind.ATTACK_ENTITY, c, confirmation, timeoutTicks);
+            if (pending != null) pending.attachAttackTarget(target.getId());
+            return pending;
+        }, pending -> {
+            ServerPlayer player = requireServerPlayer(context);
             // 原版 ServerPlayer.attack 内部结算攻击冷却倍率、附魔、击退与武器耐久，并重置攻击冷却计数。
             player.resetLastActionTime();
             player.attack(target);
             player.swing(InteractionHand.MAIN_HAND, true);
             player.inventoryMenu.broadcastChanges();
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色攻击实体失败（target={}）", target.getId(), failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "攻击实体时服务端出错，没能确认打没打中");
-        }
-        return poll(context, pending);
+        }, failure -> LOG.warn("服务端角色攻击实体失败（target={}）", target.getId(), failure),
+                "攻击实体时服务端出错，没能确认打没打中", this);
     }
 
     @Override
@@ -285,29 +280,26 @@ public final class ServerBotInteractionSender implements InteractionSender {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(hand, "hand");
         Objects.requireNonNull(confirmation, "confirmation");
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.INTERACT_ENTITY, context, confirmation, timeoutTicks, null, null);
-        try {
-            // 记录右键实体的双端手势现场（潜行、距离、乘客、泡水时长），交互未生效时提供完整诊断。
-            pending.noteEntityUseScene(EntityUseScene.of(player, target));
-            // 参照原版右键实体顺序：先试带局部命中点的 interactAt，不消费再走标准 interactOn。
-            Vec3 localHit = target.getBoundingBox().getCenter().subtract(target.position());
-            InteractionResult result = target.interactAt(player, localHit, hand);
-            if (!result.consumesAction()) {
-                result = player.interactOn(target, hand);
-            }
-            pending.noteNativeAnswer(result.consumesAction());
-            if (shouldSwingOnServer(result, player.isUsingItem())) {
-                player.swing(hand, true);
-            }
-            broadcastMenus(player);
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色右键实体失败（target={}）", target.getId(), failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "右键实体时服务端出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.INTERACT_ENTITY, c, confirmation, timeoutTicks),
+                pending -> {
+                    ServerPlayer player = requireServerPlayer(context);
+                    // 记录右键实体的双端手势现场（潜行、距离、乘客、泡水时长），交互未生效时提供完整诊断。
+                    pending.noteEntityUseScene(EntityUseScene.of(player, target));
+                    // 参照原版右键实体顺序：先试带局部命中点的 interactAt，不消费再走标准 interactOn。
+                    Vec3 localHit = target.getBoundingBox().getCenter().subtract(target.position());
+                    InteractionResult result = target.interactAt(player, localHit, hand);
+                    if (!result.consumesAction()) {
+                        result = player.interactOn(target, hand);
+                    }
+                    pending.noteNativeAnswer(result.consumesAction());
+                    if (shouldSwingOnServer(result, player.isUsingItem())) {
+                        player.swing(hand, true);
+                    }
+                    broadcastMenus(player);
+                },
+                failure -> LOG.warn("服务端角色右键实体失败（target={}）", target.getId(), failure),
+                "右键实体时服务端出错，没能确认这一下生效没有", this);
     }
 
     @Override
@@ -316,12 +308,14 @@ public final class ServerBotInteractionSender implements InteractionSender {
         Objects.requireNonNull(hand, "hand");
         Objects.requireNonNull(hit, "hit");
         Objects.requireNonNull(confirmation, "confirmation");
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        ServerLevel level = requireServerLevel(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.USE_BLOCK, context, confirmation, timeoutTicks, null, null);
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            requireServerLevel(c);
+            return createPending(
+                    PendingInteraction.Kind.USE_BLOCK, c, confirmation, timeoutTicks, null, null);
+        }, pending -> {
+            ServerPlayer player = requireServerPlayer(context);
+            ServerLevel level = requireServerLevel(context);
             player.resetLastActionTime();
             ItemStack stack = player.getItemInHand(hand);
             InteractionResult result = player.gameMode.useItemOn(player, level, stack, hand, hit);
@@ -331,30 +325,24 @@ public final class ServerBotInteractionSender implements InteractionSender {
                 player.swing(hand, true);
             }
             broadcastMenus(player);
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色右键方块失败（pos={}）", hit.getBlockPos(), failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "右键方块时服务端出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        }, failure -> LOG.warn("服务端角色右键方块失败（pos={}）", hit.getBlockPos(), failure),
+                "右键方块时服务端出错，没能确认这一下生效没有", this);
     }
 
     @Override
     public PendingInteraction wakeFromBed(PlayerContext context, InteractionConfirmation confirmation,
                                           int timeoutTicks) {
         Objects.requireNonNull(confirmation, "confirmation");
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.WAKE_FROM_BED, context, confirmation, timeoutTicks, null, null);
-        try {
-            if (player.isSleeping()) {
-                player.stopSleepInBed(true, true);
-            }
-        } catch (RuntimeException failure) {
-            LOG.warn("服务端角色起床失败", failure);
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "起床时服务端出错，没能确认起没起来");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.WAKE_FROM_BED, c, confirmation, timeoutTicks),
+                pending -> {
+                    ServerPlayer player = requireServerPlayer(context);
+                    if (player.isSleeping()) {
+                        player.stopSleepInBed(true, true);
+                    }
+                },
+                failure -> LOG.warn("服务端角色起床失败", failure),
+                "起床时服务端出错，没能确认起没起来", this);
     }
 
     @Override
@@ -524,22 +512,24 @@ public final class ServerBotInteractionSender implements InteractionSender {
     @Override
     public PendingInteraction creativeSetSlot(PlayerContext context, int inventorySlot,
                                               ItemStack expected, int timeoutTicks) {
-        if (!acceptSubmission(context)) return null;
-        ServerPlayer player = requireServerPlayer(context);
-        if (!player.getAbilities().instabuild) {
-            throw new IllegalStateException("不在创造模式，不能凭空往背包里放东西");
-        }
-        ItemStack frozen = expected.copy();
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.CREATIVE_SET_SLOT, context,
-                InteractionConfirmation.inventorySlot(inventorySlot, frozen), timeoutTicks, null, null);
-        try {
-            player.getInventory().setItem(inventorySlot, frozen.copy());
+        // 冻结的物品快照在闸门之后创建，容器把它带进通道回调：写进背包的是它的另一份副本。
+        ItemStack[] frozenHolder = new ItemStack[1];
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            ServerPlayer player = requireServerPlayer(c);
+            if (!player.getAbilities().instabuild) {
+                throw new IllegalStateException("不在创造模式，不能凭空往背包里放东西");
+            }
+            ItemStack frozen = expected.copy();
+            frozenHolder[0] = frozen;
+            return createPending(
+                    PendingInteraction.Kind.CREATIVE_SET_SLOT, c,
+                    InteractionConfirmation.inventorySlot(inventorySlot, frozen), timeoutTicks, null, null);
+        }, pending -> {
+            ServerPlayer player = requireServerPlayer(context);
+            player.getInventory().setItem(inventorySlot, frozenHolder[0].copy());
             player.inventoryMenu.broadcastChanges();
-        } catch (RuntimeException failure) {
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "创造模式设置物品格时服务端出错");
-        }
-        return poll(context, pending);
+        }, "创造模式设置物品格时服务端出错", this);
     }
 
     @Override
@@ -558,16 +548,12 @@ public final class ServerBotInteractionSender implements InteractionSender {
                                             InteractionConfirmation confirmation, int timeoutTicks) {
         Objects.requireNonNull(submission, "submission");
         Objects.requireNonNull(confirmation, "confirmation");
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = createPending(
-                PendingInteraction.Kind.MOD_PROTOCOL, context, confirmation, timeoutTicks, null, null);
-        try {
-            submission.run();
-        } catch (RuntimeException failure) {
-            String label = operation == null || operation.isBlank() ? "执行自定义操作" : operation;
-            pending.finish(PendingInteraction.Status.UNCERTAIN, label + "时服务端出错，没能确认生效没有");
-        }
-        return poll(context, pending);
+        // 出错时的说明以调用方给的这一下叫什么开头，没给就按模组协议的一下说。
+        String label = operation == null || operation.isBlank() ? "执行自定义操作" : operation;
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.MOD_PROTOCOL, c, confirmation, timeoutTicks),
+                pending -> submission.run(),
+                label + "时服务端出错，没能确认生效没有", this);
     }
 
     @Override
@@ -735,7 +721,11 @@ public final class ServerBotInteractionSender implements InteractionSender {
         }
         if (active != null && !active.terminal()) return false;
         if (menuActions.hasPendingTransaction()) return false;
-        return context.tryClaimInteraction();
+        if (!context.tryClaimInteraction()) return false;
+        // 机会占用后再核对是服务端角色的现场：过闸即通过，通道回调里只管取值；
+        // 顺序与各提交方法先闸门后核对的写法一致——本刻不收时不做这项核对。
+        requireServerPlayer(context);
+        return true;
     }
 
     private boolean claimSubmission(PlayerContext context) {
@@ -756,6 +746,13 @@ public final class ServerBotInteractionSender implements InteractionSender {
             activeItemUseWasHeld = false;
         }
         return pending;
+    }
+
+    /** 一次性提交的闸门与建记录：本刻不收时交回 null，由调用方下一刻原样重交。 */
+    private PendingInteraction installOnce(PendingInteraction.Kind kind, PlayerContext context,
+                                           InteractionConfirmation confirmation, int timeoutTicks) {
+        return acceptSubmission(context)
+                ? createPending(kind, context, confirmation, timeoutTicks, null, null) : null;
     }
 
     private void clearIfActive(PendingInteraction pending) {

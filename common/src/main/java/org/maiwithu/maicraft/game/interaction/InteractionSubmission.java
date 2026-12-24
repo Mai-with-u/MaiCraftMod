@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.game.interaction;
 
+import java.util.function.Consumer;
+
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
@@ -10,6 +12,9 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  * 按动作种类交边界路由收场（挖掘发停手、物品使用按玩家变更结算、其余按不确定交还）。
  * 调用方只说两件事：提交什么（{@link Attempt} 里调交互提交入口的哪个方法）与怎样算生效
  * （确认条件和期限随提交方法一起给）；每刻调 {@link #submit} 或 {@link #poll} 推进一刻。
+ *
+ * <p>同一组约定在提交入口实现侧的单刻形状（闸门、通道出错收场、提交当刻先结算一次）
+ * 也收在这里（{@link #submitOnce}）：交互提交入口的每个提交方法不再各写一遍。
  */
 public final class InteractionSubmission {
 
@@ -63,5 +68,45 @@ public final class InteractionSubmission {
             context.interactionSender().settleForTaskBoundary(context, pending, boundaryReason);
         }
         pending = null;
+    }
+
+    /**
+     * 一次性提交在提交入口实现侧共用的单刻排布，提交方法的第 1、3、4 步：
+     * 闸门与建记录（{@code attempt}）交回 null 表示本刻不收，原样交回 null 不算失败、下一刻原样重交；
+     * 通道动作（{@code nativeCall}，带着刚建好的等待记录）抛错按没能确认收场——这一下可能已经
+     * 发出去了，生效没有不知道，不自动再做一次；收下当刻先结算一次（经传入的提交入口分派到它
+     * 自己的 {@link InteractionSender#poll}），同步到达终态的记录立即可读。
+     * 提交方法自己的前置校验（抛异常的那些）留在方法体或回调内，顺序不动。
+     */
+    public static PendingInteraction submitOnce(
+            PlayerContext context,
+            Attempt attempt,
+            Consumer<PendingInteraction> nativeCall,
+            String failureDetail,
+            InteractionSender sender) {
+        return submitOnce(context, attempt, nativeCall, null, failureDetail, sender);
+    }
+
+    /**
+     * 同上，另接一个出错时的日志动作（{@code failureLog}）：通道出错的异常先交给它（通常记一条
+     * 带异常堆栈的告警，堆栈不进等待记录），再做没能确认收场。出错路径要不要打日志、打什么格式，
+     * 是各提交入口自己的惯例，不走共通排布，没有就传 null。
+     */
+    public static PendingInteraction submitOnce(
+            PlayerContext context,
+            Attempt attempt,
+            Consumer<PendingInteraction> nativeCall,
+            Consumer<RuntimeException> failureLog,
+            String failureDetail,
+            InteractionSender sender) {
+        PendingInteraction pending = attempt.submit(context);
+        if (pending == null) return null;
+        try {
+            nativeCall.accept(pending);
+        } catch (RuntimeException failure) {
+            if (failureLog != null) failureLog.accept(failure);
+            pending.finish(PendingInteraction.Status.UNCERTAIN, failureDetail);
+        }
+        return sender.poll(context, pending);
     }
 }

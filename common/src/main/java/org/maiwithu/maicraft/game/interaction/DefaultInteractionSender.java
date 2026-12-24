@@ -90,27 +90,25 @@ public final class DefaultInteractionSender implements InteractionSender {
                                                      InteractionConfirmation confirmation, int timeoutTicks) {
         // 原生 Q 使用服务端朝向，先同步已经实际转到的视角，再调用玩家原生投掷；不创建实体或设置其速度。
         // 本刻不收时交回 null，东西留在手上，由调用方下一刻再丢。
-        if (!acceptSubmission(context)) return null;
-        var player = context.localPlayer();
-        if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()
-                || !MenuVisibility.worldInputAllowed(Minecraft.getInstance().screen) || player.isUsingItem())
-            throw new IllegalStateException("丢手上的东西要先回到世界画面、光标上不挂东西");
-        if (player.getInventory().selected < 0 || player.getInventory().selected > 8 || expectedSelected.isEmpty()
-                || !ItemStack.matches(player.getMainHandItem(), expectedSelected))
-            throw new IllegalStateException("出手丢之前手上的东西已经变了");
-        Objects.requireNonNull(confirmation, "丢东西要给出手上扣数与东西落地的确认条件");
-        PendingInteraction pending = oneShot(PendingInteraction.Kind.DROP_SELECTED, context, confirmation, timeoutTicks);
-        try {
-            context.localPlayer().connection.send(new ServerboundMovePlayerPacket.Rot(
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            var player = c.localPlayer();
+            if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()
+                    || !MenuVisibility.worldInputAllowed(Minecraft.getInstance().screen) || player.isUsingItem())
+                throw new IllegalStateException("丢手上的东西要先回到世界画面、光标上不挂东西");
+            if (player.getInventory().selected < 0 || player.getInventory().selected > 8 || expectedSelected.isEmpty()
+                    || !ItemStack.matches(player.getMainHandItem(), expectedSelected))
+                throw new IllegalStateException("出手丢之前手上的东西已经变了");
+            Objects.requireNonNull(confirmation, "丢东西要给出手上扣数与东西落地的确认条件");
+            return oneShot(PendingInteraction.Kind.DROP_SELECTED, c, confirmation, timeoutTicks);
+        }, pending -> {
+            var player = context.localPlayer();
+            player.connection.send(new ServerboundMovePlayerPacket.Rot(
                     player.getYRot(), player.getXRot(), player.onGround()));
             // 原版丢东西当场就没丢出去（手上这一格已经空了）：如实记没生效，东西还在原处。
             if (!player.drop(fullStack)) pending.finish(
                     PendingInteraction.Status.CONFIRMED_NOT_APPLIED, "原版没把手上这一组丢出去，东西还在原处");
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "丢东西时游戏出错，没能确认丢没丢出去");
-        }
-        return poll(context, pending);
+        }, "丢东西时游戏出错，没能确认丢没丢出去", this);
     }
 
     /** 菜单按钮的模组协议也须先取得原生确认，再允许世界任务退出该界面。 */
@@ -153,17 +151,20 @@ public final class DefaultInteractionSender implements InteractionSender {
                                        InteractionConfirmation confirmation, int timeoutTicks) {
         // 发一次普通方块右键，再用调用者给的条件查结果；游戏本身可能先在客户端预测放置效果。
         // 本刻不收时交回 null，由调用方下一刻重试，不算点击失败。
-        if (!acceptSubmission(context)) return null;
-        BlockUseConfirmation acknowledged = null;
-        if (confirmation.requiresBlockAcknowledgement()) {
-            if (!(context.level() instanceof BlockUseAcknowledgement sequences))
-                throw new IllegalStateException("读不到方块操作编号，等不了服务端对这一下右键的回应");
-            acknowledged = new BlockUseConfirmation(confirmation, sequences);
-        }
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.USE_BLOCK, context,
-                acknowledged == null ? confirmation : acknowledged, timeoutTicks);
-        try {
+        // 等服务端回应的确认包装在闸门之后构建，容器把它带进通道回调：提交完成后要记操作序号。
+        BlockUseConfirmation[] acknowledgedHolder = new BlockUseConfirmation[1];
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            BlockUseConfirmation acknowledged = null;
+            if (confirmation.requiresBlockAcknowledgement()) {
+                if (!(c.level() instanceof BlockUseAcknowledgement sequences))
+                    throw new IllegalStateException("读不到方块操作编号，等不了服务端对这一下右键的回应");
+                acknowledged = new BlockUseConfirmation(confirmation, sequences);
+            }
+            acknowledgedHolder[0] = acknowledged;
+            return oneShot(PendingInteraction.Kind.USE_BLOCK, c,
+                    acknowledged == null ? confirmation : acknowledged, timeoutTicks);
+        }, pending -> {
             var player = context.localPlayer();
             // 任务在玩家移动包之后执行，渲染更新的镜头可能比服务端已知朝向更新。
             // 方块交互包不含朝向和潜行状态，因此点击前先同步实际身体姿态。
@@ -177,35 +178,27 @@ public final class DefaultInteractionSender implements InteractionSender {
             int sequenceBefore = context.level() instanceof BlockUseAcknowledgement acknowledgement
                     ? acknowledgement.maicraft$currentBlockSequence() : Integer.MIN_VALUE;
             var result = gameMode(context).useItemOn(player, hand, hit);
-            if (acknowledged != null) acknowledged.submitted();
+            if (acknowledgedHolder[0] != null) acknowledgedHolder[0].submitted();
             pending.attachUseOnTrace(UseOnTrace.describe(context, hand, hit, result, sequenceBefore));
             // 点击现场已随确认记录交给调用方（提交失败记录带 use_on_trace）；日志降为 debug，
             // 建造时每放一块都打 INFO 会刷屏，排查时再打开 debug 对照服务端现场。
             LOG.debug("[maicraft-interaction] {}", pending.useOnTrace());
             if (result.shouldSwing()) player.swing(hand);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "右键方块时游戏出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        }, "右键方块时游戏出错，没能确认这一下生效没有", this);
     }
 
     @Override
     public PendingInteraction useItem(PlayerContext context, InteractionHand hand,
                                       InteractionConfirmation confirmation, int timeoutTicks) {
         // 本刻不收时交回 null，由调用方下一刻重试，不算使用失败。
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.USE_ITEM, context, confirmation, timeoutTicks);
-        try {
-            var result = gameMode(context).useItem(context.localPlayer(), hand);
-            activeItemUseWasHeld = context.localPlayer().isUsingItem();
-            if (result.shouldSwing()) context.localPlayer().swing(hand);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "使用手上的东西时游戏出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.USE_ITEM, c, confirmation, timeoutTicks),
+                pending -> {
+                    var result = gameMode(context).useItem(context.localPlayer(), hand);
+                    activeItemUseWasHeld = context.localPlayer().isUsingItem();
+                    if (result.shouldSwing()) context.localPlayer().swing(hand);
+                },
+                "使用手上的东西时游戏出错，没能确认这一下生效没有", this);
     }
 
     @Override
@@ -213,41 +206,32 @@ public final class DefaultInteractionSender implements InteractionSender {
         // 持续吃东西、拉弓等需要实际松开使用；新的“已停止使用”确认接替原来的使用确认。
         // 松开认两种起点：直接按住手中物品，或右键方块开始的按住（刷子刷可疑的沙子、沙砾）。
         // 本刻没有交互机会时交回 null：按住使用键的投影两刻内自然过期，原版就看到松键。
-        if (!claimSubmission(context)) return null;
-        if (pending == null || pending != active && pending != auxiliary
-                || pending.kind() != PendingInteraction.Kind.USE_ITEM
-                        && pending.kind() != PendingInteraction.Kind.USE_BLOCK) {
-            throw new IllegalArgumentException("这条等待记录不是正在等确认的那一下");
-        }
-        PendingInteraction release = oneShot(
-                PendingInteraction.Kind.RELEASE_ITEM,
-                context,
-                InteractionConfirmation.itemUseStopped(),
-                10);
-        try {
-            gameMode(context).releaseUsingItem(context.localPlayer());
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            release.finish(PendingInteraction.Status.UNCERTAIN, "松开使用键时游戏出错，没能确认松没松开");
-        }
-        return poll(context, release);
+        return InteractionSubmission.submitOnce(context, c -> {
+            // 持续动作的收尾只占用本刻交互机会，不查旧动作是否结清：松手本来就是对在途动作的结清。
+            if (!claimSubmission(c)) return null;
+            if (pending == null || pending != active && pending != auxiliary
+                    || pending.kind() != PendingInteraction.Kind.USE_ITEM
+                            && pending.kind() != PendingInteraction.Kind.USE_BLOCK) {
+                throw new IllegalArgumentException("这条等待记录不是正在等确认的那一下");
+            }
+            return oneShot(
+                    PendingInteraction.Kind.RELEASE_ITEM,
+                    c,
+                    InteractionConfirmation.itemUseStopped(),
+                    10);
+        }, release -> gameMode(context).releaseUsingItem(context.localPlayer()),
+                "松开使用键时游戏出错，没能确认松没松开", this);
     }
 
     @Override
     public PendingInteraction wakeFromBed(PlayerContext context, InteractionConfirmation confirmation, int timeoutTicks) {
         // 原版"离开床"按钮的做法：给服务器发 STOP_SLEEPING，人被传回床边站着；这里照发同一个包并等不在睡了。
         // 本刻不收时交回 null，由调用方下一刻再起身。
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.WAKE_FROM_BED, context, confirmation, timeoutTicks);
-        try {
-            connection(context).send(new ServerboundPlayerCommandPacket(
-                    context.localPlayer(), ServerboundPlayerCommandPacket.Action.STOP_SLEEPING));
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "起床时游戏出错，没能确认起没起来");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.WAKE_FROM_BED, c, confirmation, timeoutTicks),
+                pending -> connection(context).send(new ServerboundPlayerCommandPacket(
+                        context.localPlayer(), ServerboundPlayerCommandPacket.Action.STOP_SLEEPING)),
+                "起床时游戏出错，没能确认起没起来", this);
     }
 
     @Override
@@ -261,22 +245,16 @@ public final class DefaultInteractionSender implements InteractionSender {
                     "快捷栏格号要在 0 到 " + (selectionLimit - 1) + " 之间");
         }
         // 本刻不收时交回 null，槽位保持原样，由调用方下一刻再选。
-        if (!acceptSubmission(context)) return null;
-        LOG.info("[换手] 选快捷栏 {} 格（{}），原来 {} 格（{}）", slot, context.localPlayer().getInventory().getItem(slot),
-                context.localPlayer().getInventory().selected, context.localPlayer().getMainHandItem());
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.SELECT_HOTBAR,
-                context,
-                InteractionConfirmation.hotbarSelected(slot),
-                timeoutTicks);
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            LOG.info("[换手] 选快捷栏 {} 格（{}），原来 {} 格（{}）", slot, c.localPlayer().getInventory().getItem(slot),
+                    c.localPlayer().getInventory().selected, c.localPlayer().getMainHandItem());
+            return oneShot(PendingInteraction.Kind.SELECT_HOTBAR, c,
+                    InteractionConfirmation.hotbarSelected(slot), timeoutTicks);
+        }, pending -> {
             context.localPlayer().getInventory().selected = slot;
             connection(context).send(new ServerboundSetCarriedItemPacket(slot));
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "切快捷栏时游戏出错，没能确认切没切过去");
-        }
-        return poll(context, pending);
+        }, "切快捷栏时游戏出错，没能确认切没切过去", this);
     }
 
     @Override
@@ -294,23 +272,23 @@ public final class DefaultInteractionSender implements InteractionSender {
             throw new IllegalStateException("创造模式往背包放东西要先把背包界面画出来");
         }
         // 本刻不收时交回 null，背包保持原样，由调用方下一刻再放。
-        if (!acceptSubmission(context)) return null;
-        ItemStack frozen = expected.copy();
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.CREATIVE_SET_SLOT,
-                context,
-                InteractionConfirmation.inventorySlot(inventorySlot, frozen),
-                timeoutTicks);
-        try {
+        // 冻结的物品快照在闸门之后创建，容器把它带进通道回调：发出去的包要再带一份它的副本。
+        ItemStack[] frozenHolder = new ItemStack[1];
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!acceptSubmission(c)) return null;
+            ItemStack frozen = expected.copy();
+            frozenHolder[0] = frozen;
+            return oneShot(
+                    PendingInteraction.Kind.CREATIVE_SET_SLOT,
+                    c,
+                    InteractionConfirmation.inventorySlot(inventorySlot, frozen),
+                    timeoutTicks);
+        }, pending -> {
             int protocolSlot = inventorySlot < 9 ? 36 + inventorySlot : inventorySlot;
             connection(context).send(
-                    new ServerboundSetCreativeModeSlotPacket(protocolSlot, frozen.copy()));
+                    new ServerboundSetCreativeModeSlotPacket(protocolSlot, frozenHolder[0].copy()));
             menuActions.interactionSubmitted(context);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "创造模式往背包放东西时游戏出错，没能确认放没放进去");
-        }
-        return poll(context, pending);
+        }, "创造模式往背包放东西时游戏出错，没能确认放没放进去", this);
     }
 
     @Override
@@ -353,18 +331,14 @@ public final class DefaultInteractionSender implements InteractionSender {
             throw new IllegalStateException("模组控制协议要在世界画面里发，眼前不能开着界面");
         }
         // 本刻不收时交回 null，协议下一刻再发，不算发送失败。
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.MOD_PROTOCOL, context, confirmation, timeoutTicks);
-        activeProtocolUsesMenu = usesMenu;
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            PendingInteraction pending = installOnce(PendingInteraction.Kind.MOD_PROTOCOL, c, confirmation, timeoutTicks);
+            if (pending != null) activeProtocolUsesMenu = usesMenu;
+            return pending;
+        }, pending -> {
             submission.run();
             if (usesMenu) menuActions.interactionSubmitted(context);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, name + "时游戏出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        }, name + "时游戏出错，没能确认这一下生效没有", this);
     }
 
     @Override
@@ -431,56 +405,52 @@ public final class DefaultInteractionSender implements InteractionSender {
         }
         // 本刻不收（交互机会被占用、或上一动作如举盾还没结清）时交回 null，由出手动作下一刻再挥，
         // 不再把这一刻没轮到当成出错——撤离途中被追上还手时，整场自卫不能因此掀翻。
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.ATTACK_ENTITY, context, confirmation, timeoutTicks);
-        pending.attachAttackTarget(target.getId());
-        try {
-            gameMode(context).attack(context.localPlayer(), target);
-            context.localPlayer().swing(InteractionHand.MAIN_HAND);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "攻击时游戏出错，没能确认打没打中");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> {
+                    PendingInteraction pending =
+                            installOnce(PendingInteraction.Kind.ATTACK_ENTITY, c, confirmation, timeoutTicks);
+                    if (pending != null) pending.attachAttackTarget(target.getId());
+                    return pending;
+                },
+                pending -> {
+                    gameMode(context).attack(context.localPlayer(), target);
+                    context.localPlayer().swing(InteractionHand.MAIN_HAND);
+                },
+                "攻击时游戏出错，没能确认打没打中", this);
     }
 
     @Override
     public PendingInteraction interact(PlayerContext context, Entity target, InteractionHand hand,
                                        InteractionConfirmation confirmation, int timeoutTicks) {
         // 本刻不收时交回 null，由调用方下一刻再点，不算交互失败。
-        if (!acceptSubmission(context)) return null;
-        PendingInteraction pending = oneShot(
-                PendingInteraction.Kind.INTERACT_ENTITY, context, confirmation, timeoutTicks);
-        try {
-            // 照原版准星右键的顺序：先带着点中的位置右键它（盔甲架穿脱装备只认这一下），
-            // 它不接再按普通右键实体（骑船、剪毛、挤奶、交易）。出手前同步朝向包，确保服务端看到的朝向一致。
-            LocalPlayer player = context.localPlayer();
-            if (player.connection != null) {
-                player.connection.send(new ServerboundMovePlayerPacket.Rot(
-                        player.getYRot(), player.getXRot(), player.onGround()));
-            }
-            Vec3 clicked = FirstPersonInteractionTargeting.entityClickPoint(player.getEyePosition(),
-                    player.getViewVector(1.0f), target.getBoundingBox().inflate(target.getPickRadius()));
-            var result = gameMode(context).interactAt(player, target, new EntityHitResult(target, clicked), hand);
-            if (!result.consumesAction()) {
-                result = gameMode(context).interact(player, target, hand);
-            }
-            // 原版自己的结算是这一下右键唯一在出手当时就有的权威事实：骑船这类不开界面、不改世界的用法，
-            // 确认窗只能等乘客关系同步，等不到时全靠它分清是原版规则当场拒了（船泡在水下、刚下过车），
-            // 还是点击被接受了、效果丢在了客户端到服务端之间。
-            pending.noteNativeAnswer(result.consumesAction());
-            // 原版当场拒收时不解释是哪条拒的：把提交瞬间的按键、距离与乘客现场记进等待记录，
-            // 确认窗过期时随收场报文带出，下一轮实机直接读出拒收原因。
-            if (!result.consumesAction()) {
-                pending.noteEntityUseScene(EntityUseScene.of(player, target));
-            }
-            if (result.shouldSwing()) player.swing(hand);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "右键实体时游戏出错，没能确认这一下生效没有");
-        }
-        return poll(context, pending);
+        return InteractionSubmission.submitOnce(context,
+                c -> installOnce(PendingInteraction.Kind.INTERACT_ENTITY, c, confirmation, timeoutTicks),
+                pending -> {
+                    // 照原版准星右键的顺序：先带着点中的位置右键它（盔甲架穿脱装备只认这一下），
+                    // 它不接再按普通右键实体（骑船、剪毛、挤奶、交易）。出手前同步朝向包，确保服务端看到的朝向一致。
+                    LocalPlayer player = context.localPlayer();
+                    if (player.connection != null) {
+                        player.connection.send(new ServerboundMovePlayerPacket.Rot(
+                                player.getYRot(), player.getXRot(), player.onGround()));
+                    }
+                    Vec3 clicked = FirstPersonInteractionTargeting.entityClickPoint(player.getEyePosition(),
+                            player.getViewVector(1.0f), target.getBoundingBox().inflate(target.getPickRadius()));
+                    var result = gameMode(context).interactAt(player, target, new EntityHitResult(target, clicked), hand);
+                    if (!result.consumesAction()) {
+                        result = gameMode(context).interact(player, target, hand);
+                    }
+                    // 原版自己的结算是这一下右键唯一在出手当时就有的权威事实：骑船这类不开界面、不改世界的用法，
+                    // 确认窗只能等乘客关系同步，等不到时全靠它分清是原版规则当场拒了（船泡在水下、刚下过车），
+                    // 还是点击被接受了、效果丢在了客户端到服务端之间。
+                    pending.noteNativeAnswer(result.consumesAction());
+                    // 原版当场拒收时不解释是哪条拒的：把提交瞬间的按键、距离与乘客现场记进等待记录，
+                    // 确认窗过期时随收场报文带出，下一轮实机直接读出拒收原因。
+                    if (!result.consumesAction()) {
+                        pending.noteEntityUseScene(EntityUseScene.of(player, target));
+                    }
+                    if (result.shouldSwing()) player.swing(hand);
+                },
+                "右键实体时游戏出错，没能确认这一下生效没有", this);
     }
 
     @Override
@@ -622,6 +592,12 @@ public final class DefaultInteractionSender implements InteractionSender {
                 kind, context, timeoutTicks, confirmation.stableTicksRequired(), confirmation, null, null);
         install(pending);
         return pending;
+    }
+
+    /** 一次性提交的闸门与建记录：本刻不收时交回 null，由调用方下一刻原样重交。 */
+    private PendingInteraction installOnce(PendingInteraction.Kind kind, PlayerContext context,
+                                           InteractionConfirmation confirmation, int timeoutTicks) {
+        return acceptSubmission(context) ? oneShot(kind, context, confirmation, timeoutTicks) : null;
     }
 
     void install(PendingInteraction pending) {

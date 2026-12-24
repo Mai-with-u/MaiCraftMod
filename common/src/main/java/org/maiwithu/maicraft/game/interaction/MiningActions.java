@@ -31,18 +31,20 @@ final class MiningActions {
     PendingInteraction start(PlayerContext context, BlockHitResult hit, int timeoutTicks) {
         // 先检查当前控制权和有无旧动作，再占用本刻交互机会，记录目标原状态后开始挖；
         // 本刻不收（机会被占用或上一动作没结清）时交回 null，由调用方下一刻再开挖。
-        if (!owner.acceptSubmission(context)) return null;
-        PendingInteraction pending = new PendingInteraction(
-                PendingInteraction.Kind.BREAK_BLOCK,
-                context,
-                timeoutTicks,
-                2,
-                InteractionConfirmation.blockBecomesAir(
-                        hit.getBlockPos(), context.level().getBlockState(hit.getBlockPos())),
-                hit.getBlockPos(),
-                hit.getDirection());
-        owner.install(pending);
-        try {
+        return InteractionSubmission.submitOnce(context, c -> {
+            if (!owner.acceptSubmission(c)) return null;
+            PendingInteraction pending = new PendingInteraction(
+                    PendingInteraction.Kind.BREAK_BLOCK,
+                    c,
+                    timeoutTicks,
+                    2,
+                    InteractionConfirmation.blockBecomesAir(
+                            hit.getBlockPos(), c.level().getBlockState(hit.getBlockPos())),
+                    hit.getBlockPos(),
+                    hit.getDirection());
+            owner.install(pending);
+            return pending;
+        }, pending -> {
             var player = context.localPlayer();
             if (player != null && player.connection != null) {
                 player.connection.send(new ServerboundMovePlayerPacket.Rot(
@@ -50,11 +52,7 @@ final class MiningActions {
             }
             DefaultInteractionSender.gameMode(context).startDestroyBlock(hit.getBlockPos(), hit.getDirection());
             context.localPlayer().swing(InteractionHand.MAIN_HAND);
-        } catch (RuntimeException failure) {
-            // 调用原版途中出错：这一下可能已经发出去了，生效没有不知道，如实按没能确认收场，不自动再做一次。
-            pending.finish(PendingInteraction.Status.UNCERTAIN, "开挖时游戏出错，没能确认挖没挖动");
-        }
-        return owner.poll(context, pending);
+        }, "开挖时游戏出错，没能确认挖没挖动", owner);
     }
 
     /** 逐刻推进：先读取当前结果，已经完成或这一刻已经挥过手就不再继续挥手。 */
