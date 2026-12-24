@@ -115,6 +115,12 @@ public record TaskEvent(long cursor, Kind kind, long goalRunId, String message, 
          */
         PLAYER_BODY_LANGUAGE,
         /**
+         * 别的玩家用了一下机器与机关（拉了拉杆、按了按钮、开了机器或箱子的界面）：服务端推来的事实，
+         * 按人与方块合并成一条；谁、对哪台机器、连着几下、在哪在消息里，明细在附带的 player_block_use 里。
+         * 开门、踩压力板这类环境动作不报；只推感知范围内的事，与目标无关不带 goal_id。
+         */
+        PLAYER_BLOCK_USE,
+        /**
          * 从别人放的容器里取放东西、拆掉或改动别人放的方块：确认发生后发一条，归属不拦动作，宿主按它知情；
          * 做了什么、谁放的、在哪、几件或几格在附带的 others_things 里。
          */

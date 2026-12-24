@@ -57,6 +57,7 @@ import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
 import org.maiwithu.maicraft.behavior.perception.DimensionChanges;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
 import org.maiwithu.maicraft.behavior.perception.HurtEpisodes;
+import org.maiwithu.maicraft.behavior.perception.OthersBlockUseWatch;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.LookBackNeed;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalExchange;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.NonverbalWatch;
@@ -221,6 +222,8 @@ public final class Bootstrap {
         private HurtEpisodes hurtEpisodes;
         /** 别的玩家冲角色做的肢体动作：每刻采样，按人归段发事件。 */
         private NonverbalWatch nonverbal;
+        /** 别的玩家对机器与机关的操作：每刻读服务端推来的通知，按人与方块合并发事件。 */
+        private OthersBlockUseWatch othersBlockUse;
         private LookBackNeed lookBack;
         /** 正在和谁切磋：fight 开打时登记，拍一下的账、挨打片段与自卫都看它。 */
         private final SparPartner sparPartner = new SparPartner();
@@ -383,6 +386,10 @@ public final class Bootstrap {
                                 beating.tick());
                         memory.beaten(beating.who(), beating.tick(), beating.damageType());
                     }, () -> worldScope[0] == null ? null : worldScope[0].entityVisibility());
+            // 别的玩家对机器与机关的操作：服务端推来的通知，进世界接上链路才有，构造时只给供给者。
+            othersBlockUse = new OthersBlockUseWatch(taskEvents, entityId -> worldScope[0] == null ? Optional.empty()
+                    : worldScope[0].scene().seen().idOfEntity(entityId),
+                    () -> session == null ? null : session.receivedInteractions());
             NonverbalWatch others = nonverbal;
             ClientHooks.registerOthersSeen(nonverbal, nonverbal, nonverbal);
             ClientHooks.registerDamageObserver((player, source, tick) -> {
@@ -627,6 +634,7 @@ public final class Bootstrap {
             // 换世界、断线：没发出的挨打片段丢掉，维度与天色基准重来。
             if (hurtEpisodes != null) hurtEpisodes.forget();
             if (nonverbal != null) nonverbal.forget();
+            if (othersBlockUse != null) othersBlockUse.forget();
             dimensionChanges.forget();
             skyChanges.forget();
             // 没到点的计时属于刚离开的那个世界，不跟到下一个；预留与正要用的东西一并清掉，不跨世界残留。
@@ -682,6 +690,7 @@ public final class Bootstrap {
             // 挨打的片段到点发、维度变了发、天黑天亮下雨雨停发：人自己玩的时候也照样发。
             if (hurtEpisodes != null) tickGuard.run("挨打片段", () -> hurtEpisodes.tick(current));
             if (nonverbal != null) tickGuard.run("别人的肢体动作", () -> nonverbal.tick(current));
+            if (othersBlockUse != null) tickGuard.run("别人操作机器", () -> othersBlockUse.tick(current));
             tickGuard.run("换维度", () -> dimensionChanges.tick(current));
             tickGuard.run("天色变化", () -> skyChanges.tick(current));
             tickGuard.run("自动睡觉期限", () -> survivalWiring.tick(gameTick, taskEvents));

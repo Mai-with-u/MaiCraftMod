@@ -13,9 +13,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.network.ProtocolJson;
 import org.maiwithu.maicraft.server.BlockOwnershipRecord;
@@ -87,6 +92,110 @@ public final class ServerLinkGameChecks {
             ServerLinkServices.detach(server);
             ServerLinkServices.attachIfAbsent(server, () -> ownership, () -> originalConfirmations,
                     () -> worldId, () -> generatedTerrain, () -> accounts, () -> authority);
+        }
+    }
+
+    /**
+     * 别的玩家用了机器与机关的推送：熔炉（有方块实体）与拉杆（发红石信号）推一条 interaction 信封给
+     * 附近有会话的角色，门（进出口类）与对着熔炉放方块（放置不是操作）不推；行为人自己一个包都不多收。
+     * 点击走原版 ServerPlayerGameMode.useItemOn 的真实入口，钩子就挂在这条路上。
+     */
+    public static void blockUseNoticesReachNearbySessionsOnly(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer actor = GameTestPlayers.at(helper, 1, 1, 1);
+        ServerPlayer listener = GameTestPlayers.at(helper, 7, 1, 7);
+        // 与 confirmationsReachOnlyActiveSessions 同样的做法：临时替换确认通道观察推送，测试结束即恢复。
+        BlockOwnershipRecord ownership = ServerLinkServices.ownership(server);
+        ServerConfirmations originalConfirmations = ServerLinkServices.confirmations(server);
+        String worldId = ServerLinkServices.worldId(server);
+        List<String> generatedTerrain = ServerLinkServices.generatedTerrain(server);
+        CharacterAccounts accounts = ServerLinkServices.characterAccounts(server);
+        WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
+        List<ServerPlayer> targets = new ArrayList<>();
+        List<JsonObject> pushed = new ArrayList<>();
+        ServerLinkServices.detach(server);
+        ServerLinkServices.attachIfAbsent(server, () -> ownership,
+                () -> new ServerConfirmations((player, envelope) -> {
+                    targets.add(player);
+                    pushed.add(envelope);
+                }, player -> player == listener),
+                () -> worldId, () -> generatedTerrain, () -> accounts, () -> authority);
+        try {
+            helper.setBlock(4, 2, 4, Blocks.FURNACE);
+            BlockPos furnace = helper.absolutePos(new BlockPos(4, 2, 4));
+            // 旁观玩家右键熔炉：方块接下了点击（开界面），推一条通知给有会话的角色。
+            if (!useBlock(helper, actor, furnace, ItemStack.EMPTY)) {
+                helper.fail("原版右键熔炉没有被接下，链路没走到识别那一步");
+            }
+            if (pushed.size() != 1) {
+                helper.fail("别人用熔炉应推一条通知，实际 " + pushed.size() + " 条");
+            }
+            assertInteractionIs(helper, pushed.get(0), actor, furnace, "minecraft:furnace");
+            if (targets.get(0) != listener) {
+                helper.fail("通知应推给有会话的角色，实际推给了 " + targets.get(0).getGameProfile().getName());
+            }
+            // 拉杆是发红石信号的机关：推；门是进出口类：不推。
+            helper.setBlock(5, 2, 5, Blocks.LEVER);
+            BlockPos lever = helper.absolutePos(new BlockPos(5, 2, 5));
+            if (!useBlock(helper, actor, lever, ItemStack.EMPTY)) {
+                helper.fail("原版右键拉杆没有被接下，链路没走到识别那一步");
+            }
+            if (pushed.size() != 2) {
+                helper.fail("别人用拉杆应再推一条通知，实际 " + pushed.size() + " 条");
+            }
+            assertInteractionIs(helper, pushed.get(1), actor, lever, "minecraft:lever");
+            BlockPos door = helper.absolutePos(new BlockPos(6, 2, 6));
+            helper.setBlock(6, 2, 6, Blocks.OAK_DOOR);
+            useBlock(helper, actor, door, ItemStack.EMPTY);
+            if (pushed.size() != 2) {
+                helper.fail("门是环境动作不该推通知，实际推了 " + (pushed.size() - 2) + " 条");
+            }
+            // 潜行对着熔炉放方块：放的是方块不是操作机器，不推。
+            // 原版判断"潜行跳过方块使用"读的是玩家实际手上拿着的东西，先把石头装进主手再点。
+            BlockPos above = furnace.above();
+            ItemStack stones = new ItemStack(Items.STONE, 8);
+            actor.setItemInHand(InteractionHand.MAIN_HAND, stones);
+            actor.setShiftKeyDown(true);
+            useBlock(helper, actor, furnace, stones);
+            actor.setShiftKeyDown(false);
+            actor.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            if (!helper.getLevel().getBlockState(above).is(Blocks.STONE)) {
+                helper.fail("潜行放置应成功，放置判断没走到");
+            }
+            if (pushed.size() != 2) {
+                helper.fail("对着熔炉放方块不该推通知，实际推了 " + (pushed.size() - 2) + " 条");
+            }
+            helper.succeed();
+        } finally {
+            ServerLinkServices.detach(server);
+            ServerLinkServices.attachIfAbsent(server, () -> ownership, () -> originalConfirmations,
+                    () -> worldId, () -> generatedTerrain, () -> accounts, () -> authority);
+        }
+    }
+
+    /** 让玩家像真人一样右键一格方块，走 useItemOn 的真实入口；返回这次点击有没有被方块接下。 */
+    private static boolean useBlock(GameTestHelper helper, ServerPlayer player, BlockPos target, ItemStack held) {
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(target), Direction.UP, target, false);
+        InteractionResult result = player.gameMode.useItemOn(player, helper.getLevel(), held,
+                InteractionHand.MAIN_HAND, hit);
+        return result != null && result.consumesAction();
+    }
+
+    /** interaction 信封该有的样子：谁、对哪一格什么方块。 */
+    private static void assertInteractionIs(GameTestHelper helper, JsonObject envelope, ServerPlayer actor,
+                                            BlockPos position, String blockId) {
+        if (!"interaction".equals(textOf(envelope, "kind")) || !"use".equals(textOf(envelope, "action"))) {
+            helper.fail("应是一条 use 的 interaction 信封，实际：" + envelope);
+        }
+        if (!actor.getGameProfile().getName().equals(textOf(envelope, "player"))
+                || !actor.getUUID().toString().equals(textOf(envelope, "playerUuid"))) {
+            helper.fail("信封应写清是谁用的，实际：" + envelope);
+        }
+        if (envelope.getAsJsonObject("position").get("x").getAsInt() != position.getX()
+                || envelope.getAsJsonObject("position").get("y").getAsInt() != position.getY()
+                || envelope.getAsJsonObject("position").get("z").getAsInt() != position.getZ()
+                || !blockId.equals(textOf(envelope, "block"))) {
+            helper.fail("信封应写清用了哪一格什么方块，实际：" + envelope);
         }
     }
 

@@ -33,6 +33,7 @@ public final class ServerLinkSession {
 
     private final RequestRouter router;
     private final ReceivedConfirmations confirmations = new ReceivedConfirmations();
+    private final ReceivedInteractions interactions = new ReceivedInteractions();
     private final ConcurrentLinkedQueue<Runnable> callbacks = new ConcurrentLinkedQueue<>();
     private long tick;
     private long connectionRevision = -1;
@@ -74,6 +75,9 @@ public final class ServerLinkSession {
 
     /** 收到的服务端确认，供许可与保护、交互确认读取。 */
     public ReceivedConfirmations confirmations() { return confirmations; }
+
+    /** 收到的别人操作方块的通知，供感知观察者读成"别人动了手"的事件。 */
+    public ReceivedInteractions receivedInteractions() { return interactions; }
 
     /** 当前连接完成服务端握手后才算数；旧连接的确认不能带到另一台服务器。 */
     public boolean serverConfirmed() { return router.serverConfirmed(); }
@@ -165,8 +169,13 @@ public final class ServerLinkSession {
         try { envelope = ProtocolJson.decode(json); }
         catch (RuntimeException malformed) { return; }
         enqueue(() -> {
-            if (ServerCapabilityState.text(envelope, "kind").equals("confirmation")) {
+            String kind = ServerCapabilityState.text(envelope, "kind");
+            if (kind.equals("confirmation")) {
                 confirmations.receive(envelope);
+                return;
+            }
+            if (kind.equals("interaction")) {
+                interactions.receive(envelope);
                 return;
             }
             router.receive(envelope, connectionRevision);

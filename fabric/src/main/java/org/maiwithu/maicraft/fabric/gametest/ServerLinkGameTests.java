@@ -26,4 +26,9 @@ public final class ServerLinkGameTests {
     public static void characterAccountsGateHandshakeAndOperations(GameTestHelper helper) {
         ServerLinkGameChecks.characterAccountsGateHandshakeAndOperations(helper);
     }
+
+    @GameTest(template = EMPTY_TEMPLATE, timeoutTicks = 100)
+    public static void blockUseNoticesReachNearbySessionsOnly(GameTestHelper helper) {
+        ServerLinkGameChecks.blockUseNoticesReachNearbySessionsOnly(helper);
+    }
 }
