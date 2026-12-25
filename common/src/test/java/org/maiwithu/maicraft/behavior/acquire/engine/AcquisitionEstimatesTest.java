@@ -730,37 +730,66 @@ class AcquisitionEstimatesTest {
     }
 
     @Test
-    void 手上的镐撑不住这一趟时_估算加上再做一把_挖完剩的耐久记进推演账() {
+    void 手上的镐撑不住这一趟时_估算加上再做一把_磨掉的耐久记进推演账() {
         String PICK = "minecraft:iron_pickaxe";
         mine.offer(ORE, (request, context) -> new SourceQuote.Offer("采掘", request.count(),
                 new AcquisitionCost(0, request.count()), null)
                 .digging(new SourceQuote.Digging(request.count(), "minecraft:stone")), List.of());
-        // 替身的耐久账：身上那件剩 20 点，新做一把 45 点；推演账里记过就按记过的算。
+        // 替身的耐久账：身上那件剩 20 点（真身），新做一把 45 点；推演账里磨掉的与现做的换算出剩余再算。
         mine.digWear((request, context) -> {
             int blocks = request.count();
-            int usesLeft = context.projection().toolUsesLeft(PICK).orElse(20);
+            int worn = context.projection().toolWear(PICK);
+            int made = context.projection().toolsMade(PICK);
+            int usesLeft = Math.max(0, 20 - worn + made * 45);
             int toMake = (int) ToolMaking.toolsNeeded(blocks, usesLeft, 45);
-            int after = toMake > 0 ? 45 * toMake - (blocks - usesLeft) : usesLeft - blocks;
-            return Optional.of(new ToolWear(PICK, blocks, toMake, Math.max(0, after)));
+            return Optional.of(new ToolWear(PICK, blocks, toMake));
         });
         ItemAcquisition engine = engine();
 
-        // 第一步挖 40 格、手上只剩 20 点：加上再做一把（120 刻 ≈ 6 秒），挖完剩 25 点。
+        // 第一步挖 40 格、手上只剩 20 点：加上再做一把（120 刻 ≈ 6 秒），磨掉 40 记进推演账。
         GoalEstimate first = engine.estimate(want(ORE, 40), PERMISSIONS);
         assertTrue(first.how().contains(PICK + " 的耐久不够挖这一趟，会再做 1 把"), first.how());
         EstimationState afterFirst = EstimationState.empty()
                 .applyChanges(first, (a, b) -> a.equals(b)).advance(first.ending());
-        assertEquals(25, afterFirst.toolUsesLeft(PICK).orElse(-1), "新做的一把挖完补挖的 20 格还剩 25 点");
+        assertEquals(40, afterFirst.toolWear(PICK), "这一段磨掉 40 点记进推演账");
+        assertEquals(1, afterFirst.toolsMade(PICK), "现做的一把也记进推演账");
+        // 换算剩余与改前的剩余记账同一个数：真身 20 − 磨损 40 + 现做一把 45 = 25。
+        assertEquals(25, Math.max(0, 20 - afterFirst.toolWear(PICK) + afterFirst.toolsMade(PICK) * 45),
+                "新做的一把挖完补挖的 20 格还剩 25 点");
 
-        // 第二步还要挖 30 格，25 点撑不住：这一步的估算也加上再做一把。
+        // 第二步还要挖 30 格，换算出的 25 点撑不住：这一步的估算也加上再做一把（接力链读数与改前一致）。
         GoalEstimate second = engine.estimate(List.of(want(ORE, 30)), PERMISSIONS, ItemAcquisition.Scope.ALL,
                 afterFirst);
         assertTrue(second.how().contains("会再做 1 把"), second.how());
 
-        // 耐久够时不加：带着 100 点推演耐久再挖 10 格。
-        EstimationState spare = EstimationState.empty().withToolUsesLeft(PICK, 100);
-        GoalEstimate enough = engine.estimate(List.of(want(ORE, 10)), PERMISSIONS, ItemAcquisition.Scope.ALL, spare);
+        // 整单逐样接力两样：合并后的磨损与现做把数是两份之和，换算出的最终剩余与逐段递推同一个数。
+        GoalEstimate whole = engine.estimate(List.of(want(ORE, 40), want(ORE, 30)), PERMISSIONS,
+                ItemAcquisition.Scope.ALL);
+        assertEquals(70, whole.toolWear().get(PICK), "磨损是各份相加");
+        assertEquals(2, whole.toolsMade().get(PICK));
+
+        // 耐久够时不加：真身 20 点挖 10 格，空推演账下够用。
+        GoalEstimate enough = engine.estimate(List.of(want(ORE, 10)), PERMISSIONS, ItemAcquisition.Scope.ALL,
+                EstimationState.empty());
         assertFalse(enough.how().contains("再做"), enough.how());
+    }
+
+    @Test
+    void 几处凑够件数时磨损是几段之和_不漏前面几段磨掉的() {
+        String PICK = "minecraft:iron_pickaxe";
+        // 一处只给 3 件、要 5 件，两处各挖各的（段间不接力）：每段磨掉的耐久就是分到这一段的格数。
+        chest.offer(ORE, (request, context) -> new SourceQuote.Offers(List.of(
+                new SourceQuote.Offer("记得的箱子", 3, new AcquisitionCost(10, 2), null, "box-1")
+                        .digging(new SourceQuote.Digging(request.count(), "minecraft:stone")),
+                new SourceQuote.Offer("记得的箱子", 3, new AcquisitionCost(12, 2), null, "box-2")
+                        .digging(new SourceQuote.Digging(request.count(), "minecraft:stone")))), List.of());
+        chest.digWear((request, context) ->
+                Optional.of(new ToolWear(PICK, request.count(), 0)));
+
+        GoalEstimate estimate = engine().estimate(want(ORE, 5), PERMISSIONS);
+
+        assertTrue(estimate.how().contains("另外"), "两处各算一段凑够要的件数：" + estimate.how());
+        assertEquals(5, estimate.toolWear().get(PICK), "两段磨损相加（第一处 3 加第二处 2），不是只算最后一段");
     }
 
     @Test

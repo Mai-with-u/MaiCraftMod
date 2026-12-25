@@ -43,4 +43,15 @@ class EstimationStateTest {
         assertEquals(1, state.stations().size());
         assertEquals(WorldPosition.here(5, 64, 5), state.station("minecraft:furnace").orElseThrow().at());
     }
+
+    @Test
+    void 工具磨损账接着累加_现做把数一起记_没记过的工具按零读() {
+        EstimationState state = EstimationState.empty()
+                .addToolWear("minecraft:iron_pickaxe", 40, 1)
+                .addToolWear("minecraft:iron_pickaxe", 30, 1);
+
+        assertEquals(70, state.toolWear("minecraft:iron_pickaxe"), "同一件工具的磨损接着累加");
+        assertEquals(2, state.toolsMade("minecraft:iron_pickaxe"), "现做把数也接着累加");
+        assertEquals(0, state.toolWear("minecraft:iron_axe"), "没记过的工具按零读，不当成已经磨光");
+    }
 }

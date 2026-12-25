@@ -7,13 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.BiPredicate;
 
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 估算推演中的变化：前面几步按估算做成以后，背包里大致会多出什么、人会在哪、已经花了多少刻。
+ * 估算推演中的变化：前面几步按估算做成以后，背包里大致会多出什么、人会在哪、已经花了多少刻、
+ * 身上的工具被磨掉多少耐久与现做过几把。
  * 只给估算往下推演用，不改真实背包、世界记忆、任务或任何游戏现场；不可变，每加一笔返回新的一份。
  *
  * <p>位置为空表示还没有推演过（仍按此刻角色所在的位置起算）；有位置时带着可能偏出的范围，
@@ -55,7 +55,8 @@ public final class EstimationState {
         }
     }
 
-    private static final EstimationState EMPTY = new EstimationState(Map.of(), null, 0, 0, List.of(), Map.of());
+    private static final EstimationState EMPTY =
+            new EstimationState(Map.of(), null, 0, 0, List.of(), Map.of(), Map.of());
 
     /** 物品写法（具体物品 ID，或标签写法）到净变化件数的对应；只记非零的。 */
     private final Map<String, Long> itemChanges;
@@ -67,17 +68,20 @@ public final class EstimationState {
     private final long elapsedTicks;
     /** 推演里留在世界的设施；同一方块类型只留最新的位置。 */
     private final List<Station> stations;
-    /** 推演里做完各步后身上各件工具（按物品写法）还剩多少耐久；没记的不在其中，调用方按真身算。 */
-    private final Map<String, Integer> toolUsesLeft;
+    /** 推演里各件工具（按物品写法）已经被磨掉的耐久点数；没记的不在其中，按 0 读。 */
+    private final Map<String, Integer> toolWear;
+    /** 推演里各件工具（按物品写法）耐久不够时现做的把数；挖完手上已是新做那把，读剩余时按满耐久补回。 */
+    private final Map<String, Integer> toolsMade;
 
     private EstimationState(Map<String, Long> itemChanges, WorldPosition position, double positionSpreadBlocks,
-            long elapsedTicks, List<Station> stations, Map<String, Integer> toolUsesLeft) {
+            long elapsedTicks, List<Station> stations, Map<String, Integer> toolWear, Map<String, Integer> toolsMade) {
         this.itemChanges = Map.copyOf(itemChanges);
         this.position = position;
         this.positionSpreadBlocks = positionSpreadBlocks;
         this.elapsedTicks = elapsedTicks;
         this.stations = List.copyOf(stations);
-        this.toolUsesLeft = Map.copyOf(toolUsesLeft);
+        this.toolWear = Map.copyOf(toolWear);
+        this.toolsMade = Map.copyOf(toolsMade);
     }
 
     public static EstimationState empty() {
@@ -90,7 +94,7 @@ public final class EstimationState {
         Map<String, Long> next = new LinkedHashMap<>(itemChanges);
         // 多个步骤的总件数可能比一张要货单多，合并时不能翻成负数。
         next.merge(itemSpecifier, (long) count, Long::sum);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolWear, toolsMade);
     }
 
     /**
@@ -121,7 +125,7 @@ public final class EstimationState {
             if (merged == 0) next.remove(itemSpecifier); else next.put(itemSpecifier, merged);
         }
         next.values().removeIf(value -> value == 0);
-        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
+        return new EstimationState(next, position, positionSpreadBlocks, elapsedTicks, stations, toolWear, toolsMade);
     }
 
     /** 取货单里相邻两样与两步之间按同一规则结算。未知库存不能当材料，已摆的设施留给后面复用。 */
@@ -132,9 +136,9 @@ public final class EstimationState {
             after = after.change(entry.getKey(), entry.getValue(), sameKind);
         }
         for (Station station : estimate.stations()) after = after.withStation(station);
-        // 这一步挖方块磨掉的耐久也记进推演账：后面步骤再用这件工具时按扣过的算。
-        for (var entry : estimate.toolUsesLeft().entrySet()) {
-            after = after.withToolUsesLeft(entry.getKey(), entry.getValue());
+        // 这一步挖方块磨掉的耐久与现做的把数也记进推演账：后面步骤再用这件工具时按累计磨损换算剩余。
+        for (var entry : estimate.toolWear().entrySet()) {
+            after = after.addToolWear(entry.getKey(), entry.getValue(), estimate.toolsMade().getOrDefault(entry.getKey(), 0));
         }
         return after;
     }
@@ -144,21 +148,28 @@ public final class EstimationState {
         return itemChanges;
     }
 
-    /**
-     * 推演里做完前面步骤后这件工具（按物品写法）还剩多少耐久；推演账没记过（前面步骤没用过它）时为空，
-     * 调用方按此刻真身算，不把没推演过的工具当成已经磨光。
-     */
-    public OptionalInt toolUsesLeft(String toolSpecifier) {
-        Integer left = toolUsesLeft.get(toolSpecifier);
-        return left == null ? OptionalInt.empty() : OptionalInt.of(left);
+    /** 推演里这件工具（按物品写法）已经被磨掉的耐久点数；账里没记过（前面步骤没用过它）为 0。 */
+    public int toolWear(String toolSpecifier) {
+        return toolWear.getOrDefault(toolSpecifier, 0);
     }
 
-    /** 记下一笔：这一步做完，这件工具还剩这么多耐久；同一件工具按最新的一步算。 */
-    public EstimationState withToolUsesLeft(String toolSpecifier, int usesLeft) {
-        if (toolUsesLeft.get(toolSpecifier) != null && toolUsesLeft.get(toolSpecifier) == usesLeft) return this;
-        Map<String, Integer> next = new LinkedHashMap<>(toolUsesLeft);
-        next.put(toolSpecifier, usesLeft);
-        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations, next);
+    /** 推演里这件工具（按物品写法）耐久不够时现做的把数；账里没记过为 0。 */
+    public int toolsMade(String toolSpecifier) {
+        return toolsMade.getOrDefault(toolSpecifier, 0);
+    }
+
+    /**
+     * 记一笔工具耐久账：这一步把这件工具磨掉这么多耐久、耐久不够时现做了几把；同一件工具的账接着累加。
+     * 记磨损不记剩余，几段账相加才不会漏掉前面几段磨掉的；「还剩多少」由读的一方拿真身与这两笔换算。
+     */
+    public EstimationState addToolWear(String toolSpecifier, int wornUses, int made) {
+        if (wornUses == 0 && made == 0) return this;
+        Map<String, Integer> nextWear = new LinkedHashMap<>(toolWear);
+        Map<String, Integer> nextMade = new LinkedHashMap<>(toolsMade);
+        if (wornUses != 0) nextWear.merge(toolSpecifier, wornUses, Integer::sum);
+        if (made != 0) nextMade.merge(toolSpecifier, made, Integer::sum);
+        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations,
+                nextWear, nextMade);
     }
 
     public long extra(String itemSpecifier) {
@@ -185,9 +196,14 @@ public final class EstimationState {
         return stations;
     }
 
-    /** 推演里做完各步后身上各件工具还剩多少耐久；给后面步骤备工具的判断读，不对外写出。 */
-    public Map<String, Integer> toolUsesLeft() {
-        return toolUsesLeft;
+    /** 推演里各件工具已经被磨掉的耐久点数（按物品写法）；给后面步骤备工具的判断读，不对外写出。 */
+    public Map<String, Integer> toolWear() {
+        return toolWear;
+    }
+
+    /** 推演里各件工具耐久不够时现做的把数（按物品写法）；不对外写出。 */
+    public Map<String, Integer> toolsMade() {
+        return toolsMade;
     }
 
     /** 推演里这种方块类型的设施在哪；没有时为空。 */
@@ -201,7 +217,7 @@ public final class EstimationState {
         List<Station> next = new ArrayList<>(stations);
         next.removeIf(existing -> existing.blockType().equals(station.blockType()));
         next.add(station);
-        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, next, toolUsesLeft);
+        return new EstimationState(itemChanges, position, positionSpreadBlocks, elapsedTicks, next, toolWear, toolsMade);
     }
 
     /**
@@ -215,7 +231,7 @@ public final class EstimationState {
                 : (nextPosition == null ? 0 : positionSpreadBlocks);
         long nextElapsed = Math.addExact(elapsedTicks, ending.ticks());
         if (nextPosition == position && nextSpread == positionSpreadBlocks && nextElapsed == elapsedTicks) return this;
-        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed, stations, toolUsesLeft);
+        return new EstimationState(itemChanges, nextPosition, nextSpread, nextElapsed, stations, toolWear, toolsMade);
     }
 
     @Override public boolean equals(Object other) {
@@ -226,10 +242,11 @@ public final class EstimationState {
                 && itemChanges.equals(state.itemChanges)
                 && Objects.equals(position, state.position)
                 && stations.equals(state.stations)
-                && toolUsesLeft.equals(state.toolUsesLeft);
+                && toolWear.equals(state.toolWear)
+                && toolsMade.equals(state.toolsMade);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations, toolUsesLeft);
+        return Objects.hash(itemChanges, position, positionSpreadBlocks, elapsedTicks, stations, toolWear, toolsMade);
     }
 }

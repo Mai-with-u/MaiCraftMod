@@ -426,7 +426,7 @@ class ObtainAbilityTest {
         var station = new EstimationState.Station("minecraft:furnace", WorldPosition.here(3, 64, 1));
         var estimate = new GoalEstimate(GoalEstimate.Effort.NEARBY, bed, "自己做", 10.0, 15,
                 List.of(), new EstimateProjection(false, false, GoalEstimate.Ending.NONE, Map.of(),
-                        List.of(station), Map.of(), null));
+                        List.of(station), Map.of(), Map.of(), null));
 
         EstimationState after = module.project(goal, estimate, EstimationState.empty());
 

@@ -78,9 +78,9 @@ public interface ItemSource {
 
     /**
      * 估算时问：照这份报价动手要挖 {@code offer.digging()} 里的几格方块，用哪件工具、磨掉多少耐久——
-     * 身上的这件还剩多少耐久按推演账里记的算（前面步骤挖过就按扣过的算），推演账里没有就读此刻真身；
-     * 撑不住时按现做一把的算法算要再做几把。挖方块的来源回答；没有够格的工具（要现做第一把）
-     * 或不挖方块返回空。只在估算里问，不放进报价。
+     * 身上的这件还剩多少耐久按推演账里磨掉的与现做的把数换算（前面步骤挖过就按扣过的算），
+     * 推演账里没有就读此刻真身；撑不住时按现做一把的算法算要再做几把。挖方块的来源回答；
+     * 没有够格的工具（要现做第一把）或不挖方块返回空。只在估算里问，不放进报价。
      */
     default Optional<ToolWear> estimatedDigging(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         return Optional.empty();

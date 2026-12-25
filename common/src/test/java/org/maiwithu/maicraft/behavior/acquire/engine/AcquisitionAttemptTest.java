@@ -171,7 +171,7 @@ class AcquisitionAttemptTest {
             }
             @Override public Optional<ToolWear> estimatedDigging(ItemRequest request, SourceQuote.Offer offer,
                                                                   SourceContext context) {
-                return Optional.of(new ToolWear(pick, 1, 1, 249));
+                return Optional.of(new ToolWear(pick, 1, 1));
             }
             @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
                 return Optional.empty();

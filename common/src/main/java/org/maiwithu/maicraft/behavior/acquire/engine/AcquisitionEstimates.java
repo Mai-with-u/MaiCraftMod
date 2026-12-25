@@ -494,23 +494,11 @@ final class AcquisitionEstimates {
                     how.append("，选路另计白跑约 ").append(Math.round(offer.cost().fallbackTicks() / 20)).append(" 秒");
                 }
             }
-            // 挖方块的这一段先算工具耐久：身上的这件（按推演账里扣过的算）撑不住这一趟就再加现做一把的时间，
-            // 挖完还剩多少耐久记进推演账，后面的步骤按扣过的算。
-            Map<String, Integer> toolUsesLeft = new LinkedHashMap<>();
-            if (offer.digging() != null) {
-                Optional<ToolWear> wear = planned.source().estimatedDigging(portion, offer, context);
-                if (wear.isPresent()) {
-                    ToolWear tool = wear.get();
-                    if (tool.toMake() > 0) {
-                        // 补做一把只加成功所需的时间，比较徒手和做工具时才另计失败损失。
-                        var making = ToolMaking.forecast(priceAsks.costs, context.characterAt().dimension(), tool.toolSpecifier());
-                        seconds += tool.toMake() * making.work() / 20;
-                        how.append("；").append(tool.toolSpecifier()).append(" 的耐久不够挖这一趟，会再做 ")
-                                .append(tool.toMake()).append(" 把");
-                    }
-                    toolUsesLeft.put(tool.toolSpecifier(), tool.usesLeftAfter());
-                }
-            }
+            // 挖方块的这一段先算工具耐久：身上的这件（按推演账里磨损换算的剩余算）撑不住这一趟就再加现做一把的时间，
+            // 磨掉的耐久与现做把数记进推演账，后面的步骤按累计磨损换算剩余。
+            DiggingCost digging = diggingCost(planned.source(), portion, offer, context);
+            seconds += digging.seconds();
+            if (digging.howNote() != null) how.append(digging.howNote());
             if (!missing.isEmpty()) {
                 how.append("；缺 ").append(String.join("、", missing.stream().map(AcquisitionEstimates::describe).toList()));
             }
@@ -538,8 +526,40 @@ final class AcquisitionEstimates {
             for (Part part : parts) stations.addAll(part.stations());
             EstimateProjection projection = new EstimateProjection(stillLooking,
                     parts.stream().anyMatch(Part::uncertainQuantity), ending(offer, effort, seconds), changes,
-                    stations, toolUsesLeft, null);
+                    stations, digging.toolWear(), digging.toolsMade(), null);
             return new Part(effort, what, line, how.toString(), seconds, farthest, projection);
+        }
+
+        /**
+         * 这一段挖掘的工具耐久账：身上的这件（按推演账里磨损换算的剩余算）撑不住这一趟时，
+         * 现做几把的耗时折成秒、说法里写明会再做几把；磨掉的耐久与现做把数留给推演账。
+         * 不挖方块的报价账目为空、耗时为零。
+         */
+        private record DiggingCost(double seconds, String howNote, Map<String, Integer> toolWear,
+                Map<String, Integer> toolsMade) {
+
+            static final DiggingCost NONE = new DiggingCost(0, null, Map.of(), Map.of());
+        }
+
+        private DiggingCost diggingCost(ItemSource source, ItemRequest portion, SourceQuote.Offer offer,
+                SourceContext context) {
+            if (offer.digging() == null) return DiggingCost.NONE;
+            Optional<ToolWear> wear = source.estimatedDigging(portion, offer, context);
+            if (wear.isEmpty()) return DiggingCost.NONE;
+            ToolWear tool = wear.get();
+            double seconds = 0;
+            String note = null;
+            Map<String, Integer> toolsMade = Map.of();
+            if (tool.toMake() > 0) {
+                // 补做一把只加成功所需的时间，比较徒手和做工具时才另计失败损失。
+                var making = ToolMaking.forecast(priceAsks.costs, context.characterAt().dimension(), tool.toolSpecifier());
+                seconds = tool.toMake() * making.work() / 20;
+                note = "；" + tool.toolSpecifier() + " 的耐久不够挖这一趟，会再做 " + tool.toMake() + " 把";
+                toolsMade = Map.of(tool.toolSpecifier(), tool.toMake());
+            }
+            // 原版挖一格磨一格：这一段磨掉的耐久就是报价里要挖的格数。
+            Map<String, Integer> toolWear = Map.of(tool.toolSpecifier(), tool.blocks());
+            return new DiggingCost(seconds, note, toolWear, toolsMade);
         }
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
@@ -563,7 +583,8 @@ final class AcquisitionEstimates {
             if (coverage.known() < wanted) {
                 how += "；明确能拿到的只够 " + coverage.known() + " 件，还差 " + (wanted - coverage.known()) + " 件";
             }
-            // 几段的内部账并法全仓只此一份（EstimateProjection.merged）：耐久按几处的先后接着算。
+            // 几段的内部账并法全仓只此一份（EstimateProjection.merged）：磨损与现做把数相加，
+            // 几处各自从当前现实估的磨损不会漏掉前几段。
             EstimateProjection projection = EstimateProjection.merged(
                     legs.stream().map(Part::projection).toList());
             // 几处里有一处估不了或都弄不到时，终点不能当作已经发生，只按各段自己有没有推演出终点说。

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
@@ -18,7 +17,7 @@ import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.kernel.ability.EstimationState;
 
-/** 一段挖掘的工具耐久账：用哪件够格的工具、推演账里的耐久优先于真身、要现做几把、挖完剩多少、不出负数。 */
+/** 一段挖掘的工具耐久账：用哪件够格的工具、推演账里的磨损换算出的剩余优先于真身、要现做几把。 */
 class DiggingDurabilityTest {
 
     private static final String PICK = "minecraft:iron_pickaxe";
@@ -55,20 +54,20 @@ class DiggingDurabilityTest {
     }
 
     @Test
-    void 耐久够时不现做_挖完剩多少记多少() {
+    void 耐久够时不现做_磨掉的耐久就是要挖的格数() {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 131, 131);
         ToolWear wear = wear(backpack(pick), offhand(null), 40, EstimationState.empty());
         assertEquals(PICK, wear.toolSpecifier());
         assertEquals(0, wear.toMake(), "131 点撑得住 40 格，不现做");
-        assertEquals(91, wear.usesLeftAfter());
+        assertEquals(40, wear.blocks(), "这一段磨掉的耐久就是报价里要挖的格数");
     }
 
     @Test
-    void 耐久不够时现做一把_新做的补完差数还剩多少() {
+    void 耐久不够时现做一把_磨损照挖的格数记() {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 20, 131);
         ToolWear wear = wear(backpack(pick), offhand(null), 40, EstimationState.empty());
         assertEquals(1, wear.toMake(), "身上 20 点撑不住 40 格");
-        assertEquals(111, wear.usesLeftAfter(), "新做的一把补挖 20 格后还剩 111 点");
+        assertEquals(40, wear.blocks(), "新做的补上差数，这一段总磨损仍是 40 格");
     }
 
     @Test
@@ -76,23 +75,32 @@ class DiggingDurabilityTest {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 20, 131);
         ToolWear wear = wear(backpack(pick), offhand(null), 110, EstimationState.empty());
         assertEquals(1, wear.toMake(), "差 90 格，131 点耐久的一把就够");
-        assertEquals(41, wear.usesLeftAfter());
         ToolWear two = wear(backpack(pick), offhand(null), 170, EstimationState.empty());
         assertEquals(2, two.toMake(), "差 150 格要两把");
-        assertEquals(112, two.usesLeftAfter(), "第二把挖完剩 112 点");
     }
 
     @Test
-    void 推演账里扣过的耐久优先于真身_前面步骤挖过的按扣过的算() {
+    void 推演账里磨掉的耐久换算出的剩余优先于真身_前面步骤挖过的按扣过的算() {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 131, 131);
-        EstimationState worn = EstimationState.empty().withToolUsesLeft(PICK, 20);
+        // 推演账里磨掉 111 点：换算出的剩余是 20 点，不按真身的 131 点算。
+        EstimationState worn = EstimationState.empty().addToolWear(PICK, 111, 0);
         ToolWear wear = wear(backpack(pick), offhand(null), 30, worn);
-        assertEquals(1, wear.toMake(), "推演账里只剩 20 点，按它算，不按真身的 131 点");
-        assertEquals(121, wear.usesLeftAfter());
+        assertEquals(1, wear.toMake(), "换算出只剩 20 点，撑不住 30 格");
         // 推演账里没记过的工具照旧读真身。
         assertFalse(judge(backpack(pick), offhand(null), 30, EstimationState.empty()).isEmpty());
-        ToolWear fresh = wear(backpack(pick), offhand(null), 30, EstimationState.empty().withToolUsesLeft(SHOVEL, 5));
+        ToolWear fresh = wear(backpack(pick), offhand(null), 30, EstimationState.empty().addToolWear(SHOVEL, 5, 0));
         assertEquals(0, fresh.toMake(), "记的是别的工具，这件镐仍按真身算");
+    }
+
+    @Test
+    void 推演账里现做过新刀时按满耐久补回_旧刀磨掉的账不压新刀() {
+        // 真身 20 点、推演里磨掉 20 点又现做一把 131 点：挖完手上已是新做那把，剩余按新刀算，不出现负数。
+        BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 20, 131);
+        EstimationState renewed = EstimationState.empty().addToolWear(PICK, 20, 1);
+        ToolWear wear = wear(backpack(pick), offhand(null), 30, renewed);
+        assertEquals(0, wear.toMake(), "新刀 131 点撑得住 30 格，不再现做");
+        assertEquals(Optional.of(131), DiggingDurability.heldToolUsesLeft(
+                backpack(pick), offhand(null), TOOLS, STONE, renewed), "换算出的剩余是新刀的满耐久");
     }
 
     @Test
@@ -100,7 +108,6 @@ class DiggingDurabilityTest {
         BackpackStack offPick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 50, 131);
         ToolWear wear = wear(backpack(), offhand(offPick), 30, EstimationState.empty());
         assertEquals(0, wear.toMake(), "副手上的镐撑得住 30 格");
-        assertEquals(20, wear.usesLeftAfter());
         // 主背包里只有不够格的东西、副手也空着：返回空，不算做工具的时间。
         BackpackStack sword = new BackpackStack("minecraft:wooden_sword", 1, 1, true, false, false, false);
         assertTrue(judge(backpack(sword), offhand(null), 30, EstimationState.empty()).isEmpty());
@@ -109,14 +116,14 @@ class DiggingDurabilityTest {
     @Test
     void 这类方块身上那件够格的工具剩多少次_只认第一件够格的() {
         // 「一件工具还能挖几格」全仓从这一处读：两把镐在身上时只认第一把（动手磨的就是它），
-        // 不把第二把的耐久也合进来；推演账里扣过的优先于真身；没有够格的工具为空。
-        BackpackStack first = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 2, 131);
+        // 不把第二把的耐久也合进来；推演账里磨掉的按换算算；没有够格的工具为空。
+        BackpackStack first = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 50, 131);
         BackpackStack second = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 131, 131);
-        assertEquals(Optional.of(2), DiggingDurability.heldToolUsesLeft(
+        assertEquals(Optional.of(50), DiggingDurability.heldToolUsesLeft(
                 backpack(first, second), offhand(null), TOOLS, STONE, EstimationState.empty()));
-        EstimationState worn = EstimationState.empty().withToolUsesLeft(PICK, 20);
+        EstimationState worn = EstimationState.empty().addToolWear(PICK, 30, 0);
         assertEquals(Optional.of(20), DiggingDurability.heldToolUsesLeft(
-                backpack(first, second), offhand(null), TOOLS, STONE, worn));
+                backpack(first, second), offhand(null), TOOLS, STONE, worn), "第一件真身 50 磨掉 30，剩 20");
         // 主背包没有够格的、副手上有：按副手那把算；都没有为空。
         BackpackStack offPick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 50, 131);
         assertEquals(Optional.of(50), DiggingDurability.heldToolUsesLeft(
@@ -126,13 +133,15 @@ class DiggingDurabilityTest {
     }
 
     @Test
-    void 正好挖完时剩零_不出负数() {
+    void 正好挖完时换算出的剩余是零_不出负数() {
         BackpackStack pick = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 40, 131);
         ToolWear wear = wear(backpack(pick), offhand(null), 40, EstimationState.empty());
         assertEquals(0, wear.toMake());
-        assertEquals(0, wear.usesLeftAfter(), "40 点挖 40 格正好用完");
+        assertEquals(Optional.of(0), DiggingDurability.heldToolUsesLeft(
+                backpack(pick), offhand(null), TOOLS, STONE,
+                EstimationState.empty().addToolWear(PICK, 40, 0)), "40 点磨掉 40 点正好用完");
         BackpackStack low = new BackpackStack(PICK, 1, 1, true, false, false, false, null, 10, 131);
         ToolWear edge = wear(backpack(low), offhand(null), 200, EstimationState.empty());
-        assertTrue(edge.usesLeftAfter() >= 0, "差得多时现做几把，也不出负数");
+        assertEquals(2, edge.toMake(), "差得多时现做几把");
     }
 }

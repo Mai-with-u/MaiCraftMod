@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * <p>只给 LLM 看，用来自己排先后：不拦任何操作，不当期限，不当判卡依据，也不改动手时走的路。
  * 动手时以现场为准。估算不进目标结果，不存盘。
  *
- * <p>只活在估算内部的推演账（会多出用掉哪些物品、留在世界的设施、工具耐久、终点与耗时、
+ * <p>只活在估算内部的推演账（会多出用掉哪些物品、留在世界的设施、工具磨损与现做把数、终点与耗时、
  * 预测区间、还没看完与数量没把握）收在 {@link EstimateProjection} 一份载体里，这里不散装持有；
  * 几份账并成一份的并法也只在它上面定义。
  *
@@ -114,7 +114,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
             Map<String, Long> stockChanges) {
         this(effort, what, how, farthestBlocks, roughSeconds, items,
                 new EstimateProjection(stillLooking, uncertainQuantity, ending, stockChanges, List.of(), Map.of(),
-                        null));
+                        Map.of(), null));
     }
 
     /**
@@ -207,9 +207,14 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         return projection.stations();
     }
 
-    /** 做成这一步后身上各件工具（按物品写法）还剩多少耐久；只给推演账往下记账用，不对外写出。 */
-    public Map<String, Integer> toolUsesLeft() {
-        return projection.toolUsesLeft();
+    /** 做成这一步把身上各件工具（按物品写法）磨掉多少耐久；只给推演账往下记账用，不对外写出。 */
+    public Map<String, Integer> toolWear() {
+        return projection.toolWear();
+    }
+
+    /** 做成这一步耐久不够时各件工具现做了几把（按物品写法）；不对外写出。 */
+    public Map<String, Integer> toolsMade() {
+        return projection.toolsMade();
     }
 
     /** 选中这条路的预测区间；没算过扑空恢复时为 null。只活在估算内部，不对外写出。 */
@@ -239,9 +244,9 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
 
     /**
      * 一次要几样：每样各估一份，合起来取最重的档位、秒数相加、最远取最大；
-     * 只要一样时直接就是那一样。内部推演账（物品净变化、设施、耐久、终点、预测区间）
+     * 只要一样时直接就是那一样。内部推演账（物品净变化、设施、工具磨损、终点、预测区间）
      * 的并法走 {@link EstimateProjection#merged} 一处：各样按清单顺序接力估出，
-     * 耐久取最后一样做完后的读数（等于把各份的磨损相加），预测区间下界相加、上界取各份最坏。
+     * 磨损与现做把数相加（接力链下等于最后一样做完后的剩余读数），预测区间下界相加、上界取各份最坏。
      */
     public static GoalEstimate several(String what, List<GoalEstimate> parts) {
         if (parts.size() == 1) return parts.getFirst();
