@@ -14,8 +14,8 @@ import java.util.Map;
  * <p>几份这样的账并成一份（一次要几样的逐样合并、一处凑够件数的几段合并）全仓只有 {@link #merged}
  * 一个定义：工具磨损与现做把数相加（整单按清单顺序接力估出时，各份磨损相加与取后一份的剩余读数是同一个数；
  * 几处各自从当前现实估、段间不接力时，相加才不漏掉前面几段磨掉的）、物品净变化同写法相加、设施照单累加、
- * 终点耗时相加且落点取最后一份、预测区间下界相加且上界也相加（各样都要做，总最坏是各份最坏之和；
- * 有一份说不出上界，整份就说不准）。
+ * 终点耗时相加且落点取最后一份（最后一份推不出落点时落点作废、耗时保留）、预测区间下界相加且上界也相加
+ * （各样都要做，总最坏是各份最坏之和；有一份说不出上界，整份就说不准）。
  *
  * @param stillLooking      估不了是因为附近还没扫完：等一会儿再估可能就有了
  * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西
@@ -80,10 +80,11 @@ public record EstimateProjection(boolean stillLooking, boolean uncertainQuantity
                 }
             }
         }
+        // 落点取最后一份；最后一份推不出落点时落点作废，但各份耗时照常相加保留（与 withoutEnding 一致）。
         GoalEstimate.Ending last = parts.getLast().ending();
         GoalEstimate.Ending ending = last.at() != null
                 ? new GoalEstimate.Ending(last.at(), last.withinBlocks(), ticks)
-                : GoalEstimate.Ending.NONE;
+                : new GoalEstimate.Ending(null, 0, ticks);
         return new EstimateProjection(looking, uncertain, ending, changes, placed, wear, made,
                 forecasted ? new GoalEstimate.Forecast(lowerTicks, upperTicks) : null);
     }

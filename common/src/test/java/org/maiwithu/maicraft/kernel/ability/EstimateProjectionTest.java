@@ -76,7 +76,7 @@ class EstimateProjectionTest {
     }
 
     @Test
-    void 终点耗时相加且落点取最后一份_最后一份没落点时整份没有终点() {
+    void 终点耗时相加且落点取最后一份_最后一份没落点时落点作废耗时保留() {
         WorldPosition midway = WorldPosition.here(10, 64, 0);
         WorldPosition last = WorldPosition.here(30, 64, 0);
         EstimateProjection merged = EstimateProjection.merged(List.of(
@@ -86,10 +86,13 @@ class EstimateProjectionTest {
         assertEquals(4, merged.ending().withinBlocks());
         assertEquals(100, merged.ending().ticks(), "耗时是各份相加");
 
+        // 最后一份没推演出落点：落点作废，但已经算出的各份耗时保留（与 withoutEnding 的语义一致），
+        // 不再把可用耗时整份丢掉。
         EstimateProjection cutShort = EstimateProjection.merged(List.of(
                 projection(GoalEstimate.Ending.at(midway, 60), Map.of(), null),
                 projection(GoalEstimate.Ending.NONE, Map.of(), null)));
-        assertEquals(GoalEstimate.Ending.NONE, cutShort.ending(), "最后一份没推演出终点，整份不给终点");
+        assertNull(cutShort.ending().at(), "最后一份没推演出落点，整份不给落点");
+        assertEquals(60, cutShort.ending().ticks(), "耗时保留");
     }
 
     @Test
