@@ -238,11 +238,12 @@ final class FurnaceRun implements Action {
         }
         SlotSnapshot input = open.containerSnapshots().get(INPUT);
         SlotSnapshot output = open.containerSnapshots().get(OUTPUT);
-        // 炉子里是别人的东西：不动它。这台里还没放过这次的东西就关上换下一台，放过的照旧如实说正忙。
-        if (!output.isEmpty() && !isResult(output.stack())) {
+        // 炉子里是别人的东西：不动它。产出格里放着别的成品、投入口在烧别的原料，都认得出不是这次放的。
+        // 这台里还没放过这次的东西就关上换下一台，放过的照旧如实说正忙。
+        if (OthersThings.judge(output, s -> isResult(s.stack())) == OthersThings.Whose.OTHERS) {
             return busy("产出格里放着" + output.stack().getHoverName().getString());
         }
-        if (!input.isEmpty() && !isIngredient(input.stack())) {
+        if (OthersThings.judge(input, s -> isIngredient(s.stack())) == OthersThings.Whose.OTHERS) {
             return busy("投入口里在烧" + input.stack().getHoverName().getString());
         }
         if (!output.isEmpty()) {
@@ -287,8 +288,9 @@ final class FurnaceRun implements Action {
         leftCooking.collected(station);
         SlotSnapshot input = open.containerSnapshots().get(INPUT);
         SlotSnapshot output = open.containerSnapshots().get(OUTPUT);
-        int oursIn = !input.isEmpty() && isIngredient(input.stack()) ? input.count() : 0;
-        int oursOut = !output.isEmpty() && isResult(output.stack()) ? output.count() : 0;
+        // 投入口里配方认的原料、产出格里这次配方的成品，才算这次留下的东西；别的（别人的原料或成品）不算数。
+        int oursIn = OthersThings.oursCount(input, s -> isIngredient(s.stack()));
+        int oursOut = OthersThings.oursCount(output, s -> isResult(s.stack()));
         FurnaceLeaving.Return seen = FurnaceLeaving.onReturn(left.get(), oursIn, oursOut,
                 "投入口" + slotText(input) + "，产出格" + slotText(output), tick.gameTick());
         if (seen.finding() != null && records != null) {

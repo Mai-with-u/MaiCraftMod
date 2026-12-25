@@ -195,9 +195,12 @@ final class BrewingRun implements Action {
         if (slots.size() <= FUEL || !(tick.player().player().containerMenu instanceof BrewingStandMenu stand)) {
             return fail(Problem.Kind.UNSUPPORTED, "打开的界面不是酿造台的，酿不了" + target());
         }
-        // 头一回点开这台：瓶位、材料格里放着别人的东西就不动它，关上换一台；燃料格里的烈焰粉不算。
+        // 头一回点开这台：这次还没放过任何东西，瓶位、材料格里放着的东西都认不出是这次自己放的，
+        // 就是别人的东西，不动它，关上换一台；燃料格里的烈焰粉不算。
         if (!ours) {
-            if (!bottlesIn(slots).isEmpty() || !slots.get(INGREDIENT).isEmpty()) return occupiedHere();
+            if (OthersThings.judgeGroup(slots.subList(0, INGREDIENT + 1), stacks -> false) == OthersThings.Whose.OTHERS) {
+                return occupiedHere();
+            }
             ours = true;
         }
         fuelLeft = stand.getFuel();
@@ -222,7 +225,11 @@ final class BrewingRun implements Action {
             return needNow(plan.start().written(), groupSize - bottles.size(), "酿药水起步的瓶子");
         }
         StackKey now = bottles.getFirst();
-        if (!bottles.stream().allMatch(now::equals)) {
+        // 瓶位里的药水不是同一种了：认不出哪几瓶是这次放的一组，接不下去。
+        if (OthersThings.judgeUnsure(slots.subList(0, BOTTLE_SLOTS), inSlots -> {
+            List<StackKey> inBottles = bottlesIn(inSlots);
+            return inBottles.stream().allMatch(inBottles.getFirst()::equals);
+        }) == OthersThings.Whose.UNSURE) {
             return fail(Problem.Kind.STUCK, "酿造台瓶位里的药水不是同一种了（" + bottles + "），接不下去");
         }
         if (now.equals(plan.target())) {
@@ -230,14 +237,33 @@ final class BrewingRun implements Action {
             return takeOut(open);
         }
         int at = stepFrom(now);
-        if (at < 0) {
+        // 瓶位里的药水不在酿的这一整条里：也认不出是不是这次放的，接不下去。
+        if (OthersThings.judgeUnsure(slots.subList(0, BOTTLE_SLOTS),
+                inSlots -> stepFrom(bottlesIn(inSlots).getFirst()) >= 0) == OthersThings.Whose.UNSURE) {
             return fail(Problem.Kind.STUCK, "酿造台瓶位里是 " + now.written() + "，不在酿" + target() + "的这一整条里");
         }
         step = at;
         BrewStep current = plan.steps().get(at);
+        ActionStatus putting = putIngredient(open, stand, current);
+        if (putting != null) return putting;
+        // 材料放好了还没冒泡（燃料格的烈焰粉要下一刻才烧进燃料条）：等一会儿；五秒不动就是游戏不认这一组。
+        if (++startWaited > START_WAIT_TICKS) {
+            refused = Problem.of(Problem.Kind.REFUSED_BY_GAME, "酿造台瓶位里放了 " + bottles.size() + " 瓶 "
+                    + now.written() + "、材料格放了 " + current.ingredient() + "，五秒都没开始冒泡，游戏不认这一组", null);
+            return ActionStatus.progressed();
+        }
+        return ActionStatus.running();
+    }
+
+    // 把这一步的材料放进材料格：材料格里还有上回没酿成剩下的先收回背包腾位，燃料条见底先放烈焰粉，
+    // 然后放一件这一步的材料。要收回来、要去弄、放不进（腾位、放燃料、放材料各有自己的收场）时返回
+    // 那个结论；材料在格子里放好了（等着冒泡）返回 null。
+    private ActionStatus putIngredient(MenuContent.Reading open, BrewingStandMenu stand, BrewStep current) {
+        List<SlotSnapshot> slots = open.containerSnapshots();
         SlotSnapshot ingredient = slots.get(INGREDIENT);
-        // 材料格里放着别的（上回没酿成剩下的）：先收回背包，再放这一步的。
-        if (!ingredient.isEmpty() && !StackKey.parse(ingredient.key()).itemId().equals(current.ingredient())) {
+        // 材料格里放着别的（上回没酿成剩下的）：不是这一步要的材料，先收回背包腾位，再放这一步的。
+        if (OthersThings.judge(ingredient,
+                s -> StackKey.parse(s.key()).itemId().equals(current.ingredient())) == OthersThings.Whose.OTHERS) {
             return takeBack(open, INGREDIENT);
         }
         // 燃料条见底、燃料格也空着：放一个烈焰粉；燃料格里还有的游戏会自己烧进燃料条。
@@ -252,13 +278,7 @@ final class BrewingRun implements Action {
             if (from.isEmpty()) return needNow(current.ingredient(), 1, "酿 " + current.to().written() + " 的材料");
             return putIn(open, from.get(), INGREDIENT, "一件 " + current.ingredient() + " 放进材料格");
         }
-        // 材料放好了还没冒泡（燃料格的烈焰粉要下一刻才烧进燃料条）：等一会儿；五秒不动就是游戏不认这一组。
-        if (++startWaited > START_WAIT_TICKS) {
-            refused = Problem.of(Problem.Kind.REFUSED_BY_GAME, "酿造台瓶位里放了 " + bottles.size() + " 瓶 "
-                    + now.written() + "、材料格放了 " + current.ingredient() + "，五秒都没开始冒泡，游戏不认这一组", null);
-            return ActionStatus.progressed();
-        }
-        return ActionStatus.running();
+        return null;
     }
 
     // 往格子里放恰好一件：瓶子一格一瓶，燃料、材料也只放一件，不整堆塞进去；核对"背包那格少一件、这一格多一件"。
