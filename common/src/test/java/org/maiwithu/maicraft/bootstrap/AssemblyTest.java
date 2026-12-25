@@ -155,7 +155,7 @@ class AssemblyTest {
 
     /** 从组装层取一份说话能力，照真实路径开出一条发话任务：能力登记任务工厂，决定阶段产出输入，工厂造任务。 */
     private static Task assembledChatTask(AbilityCatalog.Deps deps) {
-        ChatAbility chat = AbilityCatalog.chatModule(deps);
+        ChatAbility chat = StandaloneWiring.chatModule(deps);
         TaskFactories factories = new TaskFactories();
         chat.registerTasks(factories);
         ParseResult parsed = chat.spec().paramSpecs()
