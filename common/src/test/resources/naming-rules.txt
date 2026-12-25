@@ -90,7 +90,6 @@ allow behavior.navigation.baritone.PathPlannerPool$Generation.executor 真的是
 allow mcp.transport.EmbeddedMcpService.handle 动词：处理一个 HTTP 请求
 allow mcp.transport.EmbeddedMcpService.handlePost 动词：处理 POST 请求
 allow mcp.transport.EmbeddedMcpService.handleDelete 动词：处理 DELETE 请求
-allow mcp.transport.EmbeddedMcpService.handleInitialize 动词：处理 MCP 的 initialize 请求
 allow behavior.navigation.baritone.BaritoneWalkRun.handleStall 动词：处理卡住
 allow kernel.event.TaskEvent$Kind.PLAYER_BODY_LANGUAGE 事件 player_body_language：body language 是固定说法，Body 不指角色；用户 2026-11-05 同意
 

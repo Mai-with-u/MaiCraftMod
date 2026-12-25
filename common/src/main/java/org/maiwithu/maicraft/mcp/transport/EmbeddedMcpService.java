@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.mcp.transport;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -26,7 +25,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -35,8 +33,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.maiwithu.maicraft.mcp.tool.ToolCatalog;
-import org.maiwithu.maicraft.mcp.tool.ToolReply;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,17 +40,14 @@ import org.slf4j.LoggerFactory;
 /**
  * 游戏进程里的内嵌 MCP 服务：接收请求、检查连接和格式，再把工具调用交给工具层。
  *
- * <p>这里只关心传输：端口与会话、协议版本协商、鉴权、请求大小与超时配置。
+ * <p>这里只关心传输：端口与会话、请求头的协议版本检查、鉴权、请求大小与超时配置；
+ * MCP 方法的应答在 {@link McpMethodHandlers}。
  * 一个网络连接不是一个游戏任务；断开连接或停止等回复，不等于取消已经开始的游戏任务。
  */
 public final class EmbeddedMcpService implements AutoCloseable {
     private static final String ENDPOINT = "/mcp";
     private static final String SESSION_HEADER = "MCP-Session-Id";
     private static final String VERSION_HEADER = "MCP-Protocol-Version";
-    private static final String LATEST_VERSION = "2025-11-25";
-    private static final Set<String> SUPPORTED_VERSIONS = Set.of(
-            LATEST_VERSION, "2025-06-18", "2025-03-26"
-    );
     // 客户端没写版本请求头时按最早的兼容版本处理；只有仍受支持的头才允许带着会话继续。
     private static final String OLDEST_SUPPORTED_VERSION = "2025-03-26";
     private static final int MAX_SESSIONS = 64;
@@ -68,6 +61,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
     private final ToolDispatcher tools;
     /** 资源层：随包的玩法技能这类只读资源；没有资源时不声明 resources。 */
     private final McpResources resources;
+    /** MCP 方法应答：握手协商与工具、资源的 JSON-RPC 分流；会话的建立经它回调本类。 */
+    private final McpMethodHandlers methodHandlers;
     private final ConcurrentMap<String, McpSession> sessions = new ConcurrentHashMap<>();
     /** 同端口附加的受保护 HTTP 路由前缀（例如 /control），与 /mcp 共用停服、来源与 Bearer 鉴权。 */
     private final ConcurrentMap<String, ProtectedRoute> extraRoutes = new ConcurrentHashMap<>();
@@ -101,6 +96,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
         this.sessionTtlNanos = sessionTtlNanos;
         this.tools = Objects.requireNonNull(tools, "tools");
         this.resources = resources;
+        // 会话的建立回调本类：握手建会话时仍在这里做过期清理与总数限制。
+        this.methodHandlers = new McpMethodHandlers(config.versionIdentifier(), tools, resources, this::createSession);
     }
 
     /** 启动本地端口和网络线程；已经启动时不重复开一个服务。 */
@@ -372,7 +369,8 @@ public final class EmbeddedMcpService implements AutoCloseable {
         }
 
         if ("initialize".equals(method)) {
-            handleInitialize(exchange, id, request.get("params"));
+            McpMethodHandlers.InitializeAnswer initialized = methodHandlers.initialize(id, request.get("params"));
+            sendJson(exchange, 200, initialized.response(), initialized.session());
             return;
         }
 
@@ -382,7 +380,7 @@ public final class EmbeddedMcpService implements AutoCloseable {
 
         JsonObject response;
         try {
-            response = JsonRpc.success(id, dispatch(method, JsonRpc.optionalObject(request.get("params"))));
+            response = JsonRpc.success(id, methodHandlers.dispatch(method, JsonRpc.optionalObject(request.get("params"))));
         } catch (JsonRpc.RpcException exception) {
             LOG.warn("MCP 请求 {} 没被受理（{}）：{}", method, exception.code(), exception.getMessage());
             response = JsonRpc.error(id, exception.code(), exception.getMessage());
@@ -394,109 +392,6 @@ public final class EmbeddedMcpService implements AutoCloseable {
             response = JsonRpc.error(id, -32603, "Internal error");
         }
         sendJson(exchange, 200, response, session);
-    }
-
-    private void handleInitialize(HttpExchange exchange, JsonElement id, JsonElement rawParams) throws IOException {
-        // 协商协议版本并分配连接编号；能力声明报告工具，有随包资源时再报告 resources。
-        JsonObject params = JsonRpc.optionalObject(rawParams);
-        String requested = params.has("protocolVersion") && params.get("protocolVersion").isJsonPrimitive()
-                ? params.get("protocolVersion").getAsString()
-                : LATEST_VERSION;
-        String negotiated = SUPPORTED_VERSIONS.contains(requested) ? requested : LATEST_VERSION;
-
-        McpSession session = createSession(negotiated);
-
-        boolean hasResources = resources != null && !resources.isEmpty();
-        JsonObject capabilities = new JsonObject();
-        JsonObject tools = new JsonObject();
-        tools.addProperty("listChanged", false);
-        capabilities.add("tools", tools);
-        if (hasResources) {
-            capabilities.add("resources", new JsonObject());
-        }
-
-        JsonObject serverInfo = new JsonObject();
-        serverInfo.addProperty("name", "maicraft");
-        // 自报构建版本标识（发布版本 + 构建提交短哈希）：宿主拿它定位问题反馈记录发生时跑的是哪一份代码。
-        serverInfo.addProperty("version", config.versionIdentifier());
-
-        JsonObject result = new JsonObject();
-        result.addProperty("protocolVersion", negotiated);
-        result.add("capabilities", capabilities);
-        result.add("serverInfo", serverInfo);
-        result.addProperty("instructions", ToolCatalog.instructions(hasResources));
-        sendJson(exchange, 200, JsonRpc.success(id, result), session);
-    }
-
-    private JsonElement dispatch(String method, JsonObject params) {
-        // 工具列出与调用、资源列出与读取在这里分流；不知道的方法明确返回“不支持”。
-        return switch (method) {
-            case "ping" -> new JsonObject();
-            case "tools/list" -> {
-                JsonObject result = new JsonObject();
-                result.add("tools", ToolCatalog.definitions());
-                yield result;
-            }
-            case "tools/call" -> callTool(params);
-            case "resources/list" -> listResources(params);
-            case "resources/templates/list" -> templates();
-            case "resources/read" -> readResource(params);
-            default -> {
-                LOG.warn("MCP 请求了不认识的接口方法：{}", method);
-                throw new JsonRpc.RpcException(-32601, "Method not found");
-            }
-        };
-    }
-
-    private JsonObject listResources(JsonObject params) {
-        // 随包技能的目录一次全给；没有分页，所以不接受旧游标，免得客户端拿着过期的页号反复问。
-        JsonRpc.only(params, "cursor", "_meta");
-        JsonRpc.optionalMeta(params);
-        String cursor = JsonRpc.nullableString(params, "cursor");
-        if (cursor != null && !cursor.isBlank()) {
-            throw new IllegalArgumentException("Invalid cursor");
-        }
-        return requireResources().list();
-    }
-
-    private JsonObject readResource(JsonObject params) {
-        JsonRpc.only(params, "uri", "_meta");
-        JsonRpc.optionalMeta(params);
-        String uri = JsonRpc.requiredString(params, "uri");
-        if (uri.isBlank()) {
-            throw new IllegalArgumentException("uri is required");
-        }
-        return requireResources().read(uri);
-    }
-
-    private static JsonObject templates() {
-        JsonObject result = new JsonObject();
-        result.add("resourceTemplates", new JsonArray());
-        return result;
-    }
-
-    private McpResources requireResources() {
-        if (resources == null || resources.isEmpty()) {
-            throw new JsonRpc.RpcException(-32601, "Method not found");
-        }
-        return resources;
-    }
-
-    private JsonObject callTool(JsonObject params) {
-        // 接上行为的工具在这里转交；工具自己的结果（含参数错误）放进一段文字内容，失败时标 isError。
-        // 还没接上的工具明确说明尚未接入。
-        JsonRpc.only(params, "name", "arguments", "_meta");
-        JsonRpc.optionalMeta(params);
-        String name = JsonRpc.requiredString(params, "name");
-        if (!ToolCatalog.contains(name)) throw new JsonRpc.RpcException(-32602, "Unknown tool");
-        if (!tools.has(name)) return ToolCatalog.notReadyResult(name);
-        JsonElement arguments = params.get("arguments");
-        if (arguments != null && !arguments.isJsonNull() && !arguments.isJsonObject()) {
-            throw new JsonRpc.RpcException(-32602, "arguments must be an object");
-        }
-        ToolReply.WithImages answer = tools.answer(name, arguments == null || arguments.isJsonNull()
-                ? new JsonObject() : arguments.getAsJsonObject());
-        return ToolCatalog.wrap(answer.reply(), answer.images());
     }
 
     private void handleDelete(HttpExchange exchange) throws IOException {
@@ -585,7 +480,7 @@ public final class EmbeddedMcpService implements AutoCloseable {
         // 已写明版本时必须与初始化协商的一致；未写时按最早的兼容版本处理。
         String supplied = exchange.getRequestHeaders().getFirst(VERSION_HEADER);
         String effective = supplied == null ? OLDEST_SUPPORTED_VERSION : supplied;
-        if (!SUPPORTED_VERSIONS.contains(effective)) {
+        if (!McpMethodHandlers.SUPPORTED_VERSIONS.contains(effective)) {
             LOG.warn("MCP 请求写的协议版本 {} 不受支持", effective);
             sendStatus(exchange, 400, "Unsupported MCP protocol version");
             return false;
