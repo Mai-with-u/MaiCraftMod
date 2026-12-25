@@ -14,7 +14,8 @@ import java.util.Map;
  * <p>几份这样的账并成一份（一次要几样的逐样合并、一处凑够件数的几段合并）全仓只有 {@link #merged}
  * 一个定义：工具磨损与现做把数相加（整单按清单顺序接力估出时，各份磨损相加与取后一份的剩余读数是同一个数；
  * 几处各自从当前现实估、段间不接力时，相加才不漏掉前面几段磨掉的）、物品净变化同写法相加、设施照单累加、
- * 终点耗时相加且落点取最后一份、预测区间下界相加且上界取各份最坏（有一份说不出上界，整份就说不准）。
+ * 终点耗时相加且落点取最后一份、预测区间下界相加且上界也相加（各样都要做，总最坏是各份最坏之和；
+ * 有一份说不出上界，整份就说不准）。
  *
  * @param stillLooking      估不了是因为附近还没扫完：等一会儿再估可能就有了
  * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西
@@ -71,10 +72,11 @@ public record EstimateProjection(boolean stillLooking, boolean uncertainQuantity
                 forecasted = false;
             } else {
                 lowerTicks += part.forecast().lowerTicks();
-                // 上界取各份里最坏的；有一份的恢复要出门找（说不出上界），整份就说不准。
+                // 上界是各份最坏恢复花费之和：几样逐样都要做，总最坏只能是相加，取最大会低估；
+                // 有一份的恢复要出门找（说不出上界），整份就说不准。
                 if (upperTicks != null) {
                     upperTicks = part.forecast().upperTicks() == null
-                            ? null : Math.max(upperTicks, part.forecast().upperTicks());
+                            ? null : upperTicks + part.forecast().upperTicks();
                 }
             }
         }

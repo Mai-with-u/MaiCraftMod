@@ -246,7 +246,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
      * 一次要几样：每样各估一份，合起来取最重的档位、秒数相加、最远取最大；
      * 只要一样时直接就是那一样。内部推演账（物品净变化、设施、工具磨损、终点、预测区间）
      * 的并法走 {@link EstimateProjection#merged} 一处：各样按清单顺序接力估出，
-     * 磨损与现做把数相加（接力链下等于最后一样做完后的剩余读数），预测区间下界相加、上界取各份最坏。
+     * 磨损与现做把数相加（接力链下等于最后一样做完后的剩余读数），预测区间下界与上界都相加。
      */
     public static GoalEstimate several(String what, List<GoalEstimate> parts) {
         if (parts.size() == 1) return parts.getFirst();

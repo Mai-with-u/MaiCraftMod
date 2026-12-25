@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 /**
  * 几份估算的内部推演账并成一份的并法（全仓只有 EstimateProjection.merged 一处）：
  * 磨损与现做把数相加（接力链下等于取后一份的剩余读数，凑件数链下相加才不漏前几段）、
- * 预测区间下界相加上界取各份最坏、终点耗时相加且落点取最后一份。
+ * 预测区间下界与上界都相加、终点耗时相加且落点取最后一份。
  */
 class EstimateProjectionTest {
 
@@ -93,12 +93,13 @@ class EstimateProjectionTest {
     }
 
     @Test
-    void 预测区间下界相加上界取各份最坏_有一份说不准整份就说不准() {
+    void 预测区间下界与上界都相加_有一份说不准整份就说不准() {
+        // 几样逐样都要做，总最坏是各份最坏恢复花费之和，取最大会低估。
         EstimateProjection merged = EstimateProjection.merged(List.of(
                 projection(GoalEstimate.Ending.NONE, Map.of(), new GoalEstimate.Forecast(200, 800L)),
                 projection(GoalEstimate.Ending.NONE, Map.of(), new GoalEstimate.Forecast(100, 500L))));
         assertEquals(300, merged.forecast().lowerTicks(), "下界是各份先试命中的花费相加");
-        assertEquals(800L, merged.forecast().upperTicks(), "上界取各份里最坏的恢复花费");
+        assertEquals(1300L, merged.forecast().upperTicks(), "上界是各份最坏恢复花费相加");
 
         // 一份的恢复要出门找（上界说不出）：整份的下界仍相加，上界说不准。
         GoalEstimate.Forecast openEnded = EstimateProjection.merged(List.of(
@@ -132,14 +133,14 @@ class EstimateProjectionTest {
         assertEquals(40, all.toolWear().get(PICK), "整单带上各样接力后的磨损账");
         assertEquals(1, all.toolsMade().get(PICK));
         assertEquals(25, all.toolWear().get("minecraft:iron_axe"));
-        // 第二份没算过预测区间，整份不编，留空；换成两份都算过时下界相加、上界取最坏。
+        // 第二份没算过预测区间，整份不编，留空；换成两份都算过时下界与上界都相加。
         assertNull(all.forecast());
         GoalEstimate bothForecasted = GoalEstimate.several("一次要两样", List.of(first,
                 new GoalEstimate(second.effort(), second.what(), second.how(), second.farthestBlocks(),
                         second.roughSeconds(), second.items(),
                         second.projection().withForecast(new GoalEstimate.Forecast(300, 500L)))));
         assertEquals(700, bothForecasted.forecast().lowerTicks());
-        assertEquals(800L, bothForecasted.forecast().upperTicks(), "上界取各份最坏");
+        assertEquals(1300L, bothForecasted.forecast().upperTicks(), "上界是各份最坏相加");
         assertEquals(50, all.roughSeconds(), "对外读数照旧：秒数相加");
         assertEquals(10L, all.stockChanges().get("maicraft_test:ore"));
         assertEquals(5L, all.stockChanges().get("minecraft:oak_log"));
