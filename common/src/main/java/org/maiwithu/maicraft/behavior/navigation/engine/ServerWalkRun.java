@@ -9,6 +9,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
+import org.maiwithu.maicraft.behavior.navigation.StopCauseTracker;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkArrival;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
@@ -66,9 +67,8 @@ final class ServerWalkRun implements WalkRun {
     private WalkReport report = WalkReport.planning();
     private boolean crossedWater;
     private boolean sprintAllowed = true;
-    private boolean stopRequested;
-    /** 这次停是谁要的停：请求停下时记下来源，停稳结算时报给调用方。 */
-    private WalkReport.StopCause stopCause = WalkReport.StopCause.REQUESTED;
+    /** 这次停是谁要的停：请求停下时记下来路，停稳结算时报给调用方。 */
+    private final StopCauseTracker stops = new StopCauseTracker();
     private boolean abandoned;
     private boolean suspendedByHuman;
     private boolean safeToPause = true;
@@ -118,13 +118,12 @@ final class ServerWalkRun implements WalkRun {
         if (isTerminal()) {
             // 已停稳的运行又被叫停：这次停的归属改记自己叫的停，调用方据此按取消结算。
             if (report.state() == WalkReport.State.STOPPED) {
-                stopCause = WalkReport.StopCause.REQUESTED;
-                report = report.withStopCause(WalkReport.StopCause.REQUESTED);
+                report = stops.reassign(report, WalkReport.StopCause.REQUESTED);
                 return true;
             }
             return false;
         }
-        requestStop(WalkReport.StopCause.REQUESTED);
+        stops.request(WalkReport.StopCause.REQUESTED);
         // 正在空中跨越或柱跳半空时返回 false，留待后续刻落回安全边界后再真正停稳。
         return trySettleAtSafeBoundary();
     }
@@ -134,13 +133,13 @@ final class ServerWalkRun implements WalkRun {
         if (interruptibility() != Interruptibility.UNSAFE_TO_STOP) {
             return false;
         }
-        requestStop(WalkReport.StopCause.REQUESTED);
+        stops.request(WalkReport.StopCause.REQUESTED);
         return true;
     }
 
     @Override
     public boolean stoppedSafely() {
-        return !stopRequested || isTerminal();
+        return !stops.requested() || isTerminal();
     }
 
     @Override
@@ -149,8 +148,7 @@ final class ServerWalkRun implements WalkRun {
         if (abandoned || report.state() != WalkReport.State.STOPPED) {
             return false;
         }
-        stopRequested = false;
-        stopCause = WalkReport.StopCause.REQUESTED;
+        stops.resume();
         activePlan = null;
         stepIndex = 0;
         cancelPendingPlan();
@@ -178,7 +176,7 @@ final class ServerWalkRun implements WalkRun {
         resetUnsettledRetry();
         breathAscentTicks = 0;
 
-        if (report.state() == WalkReport.State.STOPPED || stopRequested) {
+        if (report.state() == WalkReport.State.STOPPED || stops.requested()) {
             cancelPendingPlan();
             coordinators.resetForReplan();
             stepDriver.resetCourse();
@@ -219,14 +217,13 @@ final class ServerWalkRun implements WalkRun {
         // 目标被暂停的停与调用方自己叫的停分开记：恢复后调用方看到被暂停的停才知道要从原地接着走。
         if (report.state() == WalkReport.State.STOPPED) {
             // 已停稳的运行又被暂停（收尾途中目标让位）：这次停改记被暂停的停，恢复后从原地接着走。
-            stopCause = WalkReport.StopCause.PAUSED;
-            report = report.withStopCause(WalkReport.StopCause.PAUSED);
+            report = stops.reassign(report, WalkReport.StopCause.PAUSED);
             return;
         }
         if (isTerminal()) {
             return;
         }
-        requestStop(WalkReport.StopCause.PAUSED);
+        stops.request(WalkReport.StopCause.PAUSED);
         // 与 stop() 同一套安全边界：站得稳现在就停稳，还在空中或还没算完路就交给逐刻推进落到边界再停。
         trySettleAtSafeBoundary();
     }
@@ -239,7 +236,7 @@ final class ServerWalkRun implements WalkRun {
         if (isTerminal()) {
             return;
         }
-        requestStop(WalkReport.StopCause.YIELDED);
+        stops.request(WalkReport.StopCause.YIELDED);
         trySettleAtSafeBoundary();
     }
 
@@ -254,12 +251,6 @@ final class ServerWalkRun implements WalkRun {
             return true;
         }
         return false;
-    }
-
-    /** 记下停下请求与这次停是谁要的停；真停稳要等身体回到安全边界。 */
-    private void requestStop(WalkReport.StopCause cause) {
-        stopRequested = true;
-        stopCause = cause;
     }
 
     @Override
@@ -394,8 +385,8 @@ final class ServerWalkRun implements WalkRun {
     /** 旧运行被新运行抢占或长时间无人推进时，原地结算为已停下并交出控制权。 */
     void yieldControl(PlayerContext now) {
         PlayerContext effective = now != null ? now : lastContext;
-        // 让路不是谁对这一趟叫的停：报被让路的停，调用方恢复推进时据此从原地接着走。
-        stopCause = WalkReport.StopCause.YIELDED;
+        // 排班收场直接结算：有脚位就按已停下收场，停下原因用收场默认的自己叫的停，
+        // 与排班让路 stopForHandover 报的被让路的停不同路——调用方会把这次停按取消结算。
         cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
@@ -436,13 +427,13 @@ final class ServerWalkRun implements WalkRun {
         safeToPause = isSafeToStop(context);
 
         // 先按全仓唯一口径检查是否已经到达目标；已到立即刹车收场。
-        if (!stopRequested && !coordinators.landingInProgress()
+        if (!stops.requested() && !coordinators.landingInProgress()
                 && WalkArrival.reached(target.goal(), feet, onGround, inWater)) {
             settleArrived(context, feet);
             return;
         }
         // 中途请求停下：落到安全边界立即刹车停稳，仍在空中时继续由步进器把角色带回支撑。
-        if (stopRequested && safeToPause) {
+        if (stops.requested() && safeToPause) {
             settleStopped(context, feet);
             return;
         }
@@ -509,7 +500,7 @@ final class ServerWalkRun implements WalkRun {
                 return;
             }
             int remaining = activePlan.moves().size() - stepIndex;
-            if (!stopRequested && remaining <= PARTIAL_PREFETCH_REMAINING_STEPS
+            if (!stops.requested() && remaining <= PARTIAL_PREFETCH_REMAINING_STEPS
                     && pendingPlan == null && (onGround || inWater)) {
                 submitPlan(context, feet, gameTick);
             }
@@ -599,11 +590,11 @@ final class ServerWalkRun implements WalkRun {
         activePlan = null;
         stepIndex = 0;
         stepDriver.stopSubActions();
-        if (!stopRequested && WalkArrival.reached(target.goal(), feet, onGround, inWater)) {
+        if (!stops.requested() && WalkArrival.reached(target.goal(), feet, onGround, inWater)) {
             settleArrived(context, feet);
             return;
         }
-        if (stopRequested && isSafeToStop(context)) {
+        if (stops.requested() && isSafeToStop(context)) {
             settleStopped(context, feet);
             return;
         }
@@ -753,7 +744,7 @@ final class ServerWalkRun implements WalkRun {
 
     private void settleStopped(PlayerContext context, BlockPos feet) {
         finishRunResources(context, "走到安全停下");
-        report = WalkReport.stopped(feet, crossedWater, stopCause);
+        report = stops.stoppedReport(feet, crossedWater);
         owner.releaseOrDrop(this);
     }
 

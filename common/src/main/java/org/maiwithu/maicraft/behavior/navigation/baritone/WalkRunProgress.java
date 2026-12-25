@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.navigation.StopCauseTracker;
 import org.maiwithu.maicraft.behavior.navigation.WalkArrival;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
@@ -41,9 +42,8 @@ final class WalkRunProgress {
     private NavGoal goal;
     private WalkReport report = WalkReport.planning();
     private boolean crossedWater;
-    private boolean stopRequested;
-    /** 这次停是谁要的停：请求停下时记下来源，停稳结算时报给调用方。 */
-    private WalkReport.StopCause stopCause = WalkReport.StopCause.REQUESTED;
+    /** 这次停是谁要的停：请求停下时记下来路，停稳结算时报给调用方。 */
+    private final StopCauseTracker stops = new StopCauseTracker();
     /** 走不通的问题补过现场没有。 */
     private boolean failureExplained;
     /** 这一段走路为换气停下了几次、离目标最近到过哪：停够次数都没靠近就判走不通。 */
@@ -79,12 +79,10 @@ final class WalkRunProgress {
     void requestStop() {
         if (report.state() == WalkReport.State.STOPPED) {
             // 已停稳的运行又被叫停：这次停的归属改记自己叫的停，调用方据此按取消结算。
-            stopCause = WalkReport.StopCause.REQUESTED;
-            report = report.withStopCause(WalkReport.StopCause.REQUESTED);
+            report = stops.reassign(report, WalkReport.StopCause.REQUESTED);
             return;
         }
-        stopRequested = true;
-        stopCause = WalkReport.StopCause.REQUESTED;
+        stops.request(WalkReport.StopCause.REQUESTED);
     }
 
     /**
@@ -105,7 +103,7 @@ final class WalkRunProgress {
     }
 
     boolean stopRequested() {
-        return stopRequested;
+        return stops.requested();
     }
 
     /**
@@ -115,21 +113,18 @@ final class WalkRunProgress {
     void pause(boolean outOfBreath) {
         if (report.state() == WalkReport.State.STOPPED) {
             // 已停稳的运行又被暂停（收尾途中目标让位）：这次停改记被暂停的停，恢复后从原地接着走。
-            stopCause = WalkReport.StopCause.PAUSED;
-            report = report.withStopCause(WalkReport.StopCause.PAUSED);
+            report = stops.reassign(report, WalkReport.StopCause.PAUSED);
             return;
         }
         if (!done()) breaths.stopped(outOfBreath);
         // 目标被暂停的停与调用方自己叫的停分开记：恢复后调用方看到被暂停的停才知道要从原地接着走。
-        stopRequested = true;
-        stopCause = WalkReport.StopCause.PAUSED;
+        stops.request(WalkReport.StopCause.PAUSED);
     }
 
     /** 已停稳的运行从原地接着走：收回停下请求、回到正在算路；泅渡是这段路的累计事实，照旧带着。不是已停下的不改。 */
     void resume() {
         if (report.state() != WalkReport.State.STOPPED) return;
-        stopRequested = false;
-        stopCause = WalkReport.StopCause.REQUESTED;
+        stops.resume();
         failureExplained = false;
         breaths.resumed();
         report = WalkReport.planning();
@@ -198,8 +193,8 @@ final class WalkRunProgress {
         }
 
         // 中途停下分两步：请求先记下，身体仍在空中时继续沿路线走到安全边界再交出。
-        if (stopRequested && o.onGround) {
-            report = WalkReport.stopped(o.feet, crossedWater, stopCause);
+        if (stops.requested() && o.onGround) {
+            report = stops.stoppedReport(o.feet, crossedWater);
             Action action = o.routePresent ? Action.CANCEL_ROUTE : Action.NONE;
             return new Conclusion(report, action, true, true);
         }
