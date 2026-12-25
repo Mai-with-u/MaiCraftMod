@@ -8,7 +8,6 @@ import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpPrincipal;
 import java.io.ByteArrayInputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,7 +17,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.channels.ClosedChannelException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
@@ -84,21 +82,6 @@ class McpClientDisconnectTest {
         @Override public void setAttribute(String name, Object value) {}
         @Override public void setStreams(InputStream i, OutputStream o) {}
         @Override public HttpPrincipal getPrincipal() { return null; }
-    }
-
-    @Test
-    void classifiesClientDisconnectChainsWithoutSwallowingServerBugs() {
-        // 常见套接字重置、断管、流已关、提前结束及嵌套包装都归为客户端断流；权限与业务异常保持原级别报错。
-        assertTrue(EmbeddedMcpService.isClientDisconnect(new ClosedChannelException()));
-        assertTrue(EmbeddedMcpService.isClientDisconnect(new EOFException("premature EOF")));
-        assertTrue(EmbeddedMcpService.isClientDisconnect(new IOException("Connection reset by peer")));
-        assertTrue(EmbeddedMcpService.isClientDisconnect(new IOException("Broken pipe")));
-        assertTrue(EmbeddedMcpService.isClientDisconnect(new IOException("stream is closed")));
-        assertTrue(EmbeddedMcpService.isClientDisconnect(
-                new RuntimeException(new IOException("An established connection was aborted by the software in your host machine"))));
-
-        assertFalse(EmbeddedMcpService.isClientDisconnect(new IOException("Permission denied")));
-        assertFalse(EmbeddedMcpService.isClientDisconnect(new IllegalStateException("unexpected state")));
     }
 
     @Test

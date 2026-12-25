@@ -9,13 +9,11 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.nio.channels.ClosedChannelException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -254,10 +252,11 @@ public final class EmbeddedMcpService implements AutoCloseable {
             LOG.warn("MCP 请求体超过上限：{}", exception.getMessage());
             sendStatusSafely(exchange, 413, exception.getMessage());
         } catch (Exception exception) {
-            if (isClientDisconnect(exception)) {
+            if (ClientDisconnects.isClientDisconnect(exception)) {
                 // 客户端主动断开连接、取消等待或提前关闭流属传输常态：降为调试日志并交代请求与断流原因，不再往已关闭通道补写 500。
                 LOG.debug("MCP 客户端已断开连接（{} {}）：{}",
-                        exchange.getRequestMethod(), exchange.getRequestURI(), describeDisconnect(exception), exception);
+                        exchange.getRequestMethod(), exchange.getRequestURI(),
+                        ClientDisconnects.describeDisconnect(exception), exception);
                 closeExchangeQuietly(exchange);
             } else {
                 LOG.error("MCP 请求处理中出了没接住的错", exception);
@@ -284,9 +283,10 @@ public final class EmbeddedMcpService implements AutoCloseable {
             LOG.warn("受保护路由请求体超过上限：{}", exception.getMessage());
             sendStatusSafely(exchange, 413, exception.getMessage());
         } catch (Exception exception) {
-            if (isClientDisconnect(exception)) {
+            if (ClientDisconnects.isClientDisconnect(exception)) {
                 LOG.debug("受保护路由客户端已断开连接（{} {}）：{}",
-                        exchange.getRequestMethod(), exchange.getRequestURI(), describeDisconnect(exception), exception);
+                        exchange.getRequestMethod(), exchange.getRequestURI(),
+                        ClientDisconnects.describeDisconnect(exception), exception);
                 closeExchangeQuietly(exchange);
             } else {
                 LOG.error("受保护路由请求处理中出了没接住的错", exception);
@@ -613,53 +613,14 @@ public final class EmbeddedMcpService implements AutoCloseable {
         try {
             sendStatus(exchange, status, message);
         } catch (IOException failure) {
-            if (isClientDisconnect(failure)) {
-                LOG.debug("回 MCP 状态码 {} 时客户端连接已断开：{}", status, describeDisconnect(failure), failure);
+            if (ClientDisconnects.isClientDisconnect(failure)) {
+                LOG.debug("回 MCP 状态码 {} 时客户端连接已断开：{}", status,
+                        ClientDisconnects.describeDisconnect(failure), failure);
             } else {
                 LOG.warn("回 MCP 状态码 {} 时连接已经断了，这条请求对方收不到", status, failure);
             }
             closeExchangeQuietly(exchange);
         }
-    }
-
-    /** 识别由对端断开 HTTP 或流式连接触发的传输异常（含嵌套异常链）。 */
-    static boolean isClientDisconnect(Throwable throwable) {
-        for (Throwable current = throwable; current != null; current = current.getCause()) {
-            if (current instanceof PayloadTooLargeException) {
-                return false;
-            }
-            if (current instanceof ClosedChannelException || current instanceof EOFException) {
-                return true;
-            }
-            if (current instanceof IOException && matchesDisconnectMessage(current.getMessage())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean matchesDisconnectMessage(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return false;
-        }
-        String text = raw.toLowerCase(Locale.ROOT);
-        return text.contains("connection reset")
-                || text.contains("broken pipe")
-                || text.contains("stream is closed")
-                || text.contains("socket closed")
-                || text.contains("channel is closed")
-                || text.contains("closed channel")
-                || text.contains("connection was aborted")
-                || text.contains("forcibly closed")
-                || text.contains("insufficient bytes written")
-                || text.contains("premature eof")
-                || raw.contains("主机中的软件中止")
-                || raw.contains("远程主机强迫关闭");
-    }
-
-    private static String describeDisconnect(Throwable throwable) {
-        String message = throwable.getMessage();
-        return message == null || message.isBlank() ? throwable.getClass().getSimpleName() : message;
     }
 
     private static void closeExchangeQuietly(HttpExchange exchange) {
@@ -685,8 +646,9 @@ public final class EmbeddedMcpService implements AutoCloseable {
     }
 
     /** 请求体超过配置上限；在读取过程中就拒绝，不把超限内容读进内存。 */
-    private static final class PayloadTooLargeException extends IOException {
-        private PayloadTooLargeException(String message) {
+    // 包内可见、构造不设私：断连识别要把"请求过大"从断流里排除，离线测试也要构造它。
+    static final class PayloadTooLargeException extends IOException {
+        PayloadTooLargeException(String message) {
             super(message);
         }
     }
