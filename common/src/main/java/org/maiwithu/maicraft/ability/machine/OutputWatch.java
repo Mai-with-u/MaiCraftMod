@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import java.util.Optional;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
-
-import java.util.Optional;
 
 import org.maiwithu.maicraft.ability.machine.MachineRunFacts.Watch;
 import org.maiwithu.maicraft.ability.machine.MachineRunTask.Phase;
