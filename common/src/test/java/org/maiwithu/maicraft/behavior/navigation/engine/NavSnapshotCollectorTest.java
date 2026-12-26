@@ -38,6 +38,8 @@ import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.flag.FeatureFlagSet;
@@ -303,6 +305,43 @@ class NavSnapshotCollectorTest {
         assertTrue(gridCellsOf(cabin).stream().anyMatch(cell ->
                         stillBlocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ()))),
                 "没登记乘坐时轿厢照常算障碍");
+    }
+
+    @Test
+    void passiveAnimalCellsGoToSqueezableSetWhileObstacleGridStaysClear() {
+        // 羊这类被动动物挡不住身体：不可入网格里不能有它的格（可挤过的障碍不算墙），
+        // 另收进可挤过集合供算路加绕行偏好。
+        OfflineLevel level = new OfflineLevel(new ArrayList<>());
+        OfflineRider viewer = new OfflineRider(level, null);
+        Sheep sheep = new Sheep(EntityType.SHEEP, level);
+        sheep.setPos(3.5, 64.0, 0.5);
+        level.entities.add(viewer);
+        level.entities.add(sheep);
+
+        NavSnapshotCollector.CaptureRequest request = new NavSnapshotCollector.CaptureRequest(
+                level, new BlockPos(0, 64, 0), 4, 4, 4,
+                null, null, null, null,
+                List.of(NavSolidEntityObstacles.INSTANCE),
+                Set.of(),
+                viewer, null, null, null);
+        LongSet blocked = NavSnapshotCollector.collectDynamicObstacles(request, -4, 60, -4, 4, 68, 4);
+        LongSet squeezable = NavSnapshotCollector.collectSqueezableCells(request, -4, 60, -4, 4, 68, 4);
+
+        for (BlockPos cell : gridCellsOf(sheep.getBoundingBox())) {
+            assertFalse(blocked.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ())),
+                    "羊占据的格 " + cell + " 不能糊成不可入格");
+            assertTrue(squeezable.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ())),
+                    "羊占据的格 " + cell + " 应进可挤过集合供算路绕行偏好");
+        }
+        // 敌对生物两份集合都不进：它归战斗域，不归寻路障碍。
+        Zombie zombie = new Zombie(EntityType.ZOMBIE, level);
+        zombie.setPos(1.5, 64.0, 2.5);
+        level.entities.add(zombie);
+        LongSet afterZombie = NavSnapshotCollector.collectSqueezableCells(request, -4, 60, -4, 4, 68, 4);
+        for (BlockPos cell : gridCellsOf(zombie.getBoundingBox())) {
+            assertFalse(afterZombie.contains(BlockPos.asLong(cell.getX(), cell.getY(), cell.getZ())),
+                    "僵尸不属于可挤过的障碍");
+        }
     }
 
     @Test

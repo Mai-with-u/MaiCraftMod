@@ -4,6 +4,9 @@ package org.maiwithu.maicraft.behavior.navigation.engine;
 import java.util.Arrays;
 import java.util.Objects;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
 
@@ -15,6 +18,9 @@ import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
  */
 final class NavWorldSnapshot {
 
+    /** 挤过动物占据格的额外代价比照开一扇门：绕开一小段就值得绕，绕不开照样允许穿过。 */
+    static final double SQUEEZABLE_CROWD_COST = 3.0;
+
     private final int minX;
     private final int minY;
     private final int minZ;
@@ -23,9 +29,11 @@ final class NavWorldSnapshot {
     private final int sizeZ;
     private final int[] cells;
     private final HazardEscapePolicy hazardEscape;
+    /** 被动动物占据的格（可挤过的障碍）：照常可走，进这些格在算路时多付一份挤羊群的代价。 */
+    private final LongSet squeezableCells;
 
     NavWorldSnapshot(int minX, int minY, int minZ, int sizeX, int sizeY, int sizeZ,
-                     int[] cells, HazardEscapePolicy hazardEscape) {
+                     int[] cells, HazardEscapePolicy hazardEscape, LongSet squeezableCells) {
         this.minX = minX;
         this.minY = minY;
         this.minZ = minZ;
@@ -34,6 +42,8 @@ final class NavWorldSnapshot {
         this.sizeZ = sizeZ;
         this.cells = cells;
         this.hazardEscape = Objects.requireNonNull(hazardEscape, "hazardEscape");
+        this.squeezableCells = squeezableCells == null || squeezableCells.isEmpty()
+                ? LongSets.emptySet() : LongSets.unmodifiable(new LongOpenHashSet(squeezableCells));
     }
 
     /** 创建离线网格快照构造器，区间两端均包含，默认所有格为未加载状态（调用 {@link Builder#fillAir} 可快速清为空）。 */
@@ -54,6 +64,14 @@ final class NavWorldSnapshot {
     /** 起点邻域存在岩浆时的脱困放行策略；常规地形下为 {@link HazardEscapePolicy#INACTIVE}。 */
     public HazardEscapePolicy hazardEscape() {
         return hazardEscape;
+    }
+
+    /**
+     * 走进这一格要不要多付一份代价：被动动物占着的格照常可走（可挤过的障碍不算墙），
+     * 但算路绕开密集的羊群优先；不在这类格上时为零。
+     */
+    double squeezablePenalty(BlockPos pos) {
+        return squeezableCells.contains(pos.asLong()) ? SQUEEZABLE_CROWD_COST : 0.0;
     }
 
     public boolean inBounds(int x, int y, int z) {
@@ -124,6 +142,7 @@ final class NavWorldSnapshot {
         private final int sizeY;
         private final int sizeZ;
         private final int[] cells;
+        private final LongOpenHashSet squeezableCells = new LongOpenHashSet();
         private HazardEscapePolicy hazardEscape = HazardEscapePolicy.INACTIVE;
 
         private Builder(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
@@ -322,13 +341,21 @@ final class NavWorldSnapshot {
             return addFlags(x, y, z, NavCell.FLAG_DYNAMIC_OBSTACLE);
         }
 
+        /** 标记一格被被动动物占着（可挤过的障碍）：照常可走，算路进这一格多付一份挤羊群的代价。 */
+        public Builder addSqueezableCell(int x, int y, int z) {
+            int idx = indexOf(x, y, z);
+            if (idx >= 0) squeezableCells.add(BlockPos.asLong(x, y, z));
+            return this;
+        }
+
         public Builder hazardEscape(HazardEscapePolicy policy) {
             this.hazardEscape = Objects.requireNonNull(policy, "policy");
             return this;
         }
 
         public NavWorldSnapshot build() {
-            return new NavWorldSnapshot(minX, minY, minZ, sizeX, sizeY, sizeZ, cells.clone(), hazardEscape);
+            return new NavWorldSnapshot(minX, minY, minZ, sizeX, sizeY, sizeZ,
+                    cells.clone(), hazardEscape, squeezableCells);
         }
 
         private int indexOf(int x, int y, int z) {

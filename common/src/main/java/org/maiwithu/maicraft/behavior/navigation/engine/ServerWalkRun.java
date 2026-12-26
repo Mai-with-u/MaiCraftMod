@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.navigation.StopCauseTracker;
@@ -16,6 +18,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.debug.NavigationPathSnapshot;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSqueezableObstacles;
 import org.maiwithu.maicraft.behavior.navigation.util.SwimAirBudget;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
@@ -610,7 +613,7 @@ final class ServerWalkRun implements WalkRun {
         NavStallTracker.Decision decision = stallTracker.recordStall(blocked, reason, position, gameTick);
         if (decision == NavStallTracker.Decision.EXHAUSTED) {
             settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
-                    "多处通道反复受阻且临时障碍上限已满，从这里绕不开", null));
+                    noRouteBlockedMessage(context, "多处通道反复受阻且临时障碍上限已满，从这里绕不开"), null));
             return;
         }
         LOG.debug("[maicraft-nav] 步进受阻（{}，处置={}），准备重算", reason, decision);
@@ -622,6 +625,12 @@ final class ServerWalkRun implements WalkRun {
         stepIndex = 0;
         submitPlan(context, feet, gameTick);
         report = WalkReport.planning();
+    }
+
+    // 走不通的收场说明：停滞链记下的挡路格上站着被动动物时改口"被动物挡住"，其余维持原文。
+    private String noRouteBlockedMessage(PlayerContext context, String fallback) {
+        List<BlockPos> cells = stallTracker.obstacleNotes().stream().map(NavStallTracker.ObstacleNote::cell).toList();
+        return NavSqueezableObstacles.blockedMessage(cells, context.player(), context.gameLevel(), fallback);
     }
 
     private void submitPlan(PlayerContext context, BlockPos startFeet, long gameTick) {
@@ -700,7 +709,8 @@ final class ServerWalkRun implements WalkRun {
                 String detail = plan.failureReason() == NavPlan.FailureReason.ENCLOSED
                         ? "周围被不可通行或受保护方块封死，没有能走到目标的路线"
                         : "从当前位置算不出通往目标的可行路线";
-                settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE, detail, null));
+                settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
+                        noRouteBlockedMessage(context, detail), null));
             }
         }
     }

@@ -41,6 +41,11 @@ public final class NavSolidEntityObstacles implements ObstacleSource {
         if (entity == null || entity == viewer || entity.isRemoved() || entity.isSpectator()) {
             return false;
         }
+        // 被动动物是可挤过的障碍：原版允许玩家用身体顶开动物，不把羊群当墙，
+        // 动物即使被联动模组做成硬碰撞实体也按可挤过处理。
+        if (NavSqueezableObstacles.isSqueezable(entity, viewer)) {
+            return false;
+        }
         if (!entity.canBeCollidedWith()) {
             return false;
         }

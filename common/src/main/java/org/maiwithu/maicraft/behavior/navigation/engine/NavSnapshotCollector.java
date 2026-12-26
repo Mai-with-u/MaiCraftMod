@@ -18,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractSkullBlock;
@@ -55,6 +56,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.maiwithu.maicraft.behavior.navigation.HazardEscapePolicy;
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
+import org.maiwithu.maicraft.behavior.navigation.spi.NavSqueezableObstacles;
 import org.maiwithu.maicraft.behavior.navigation.ObstacleShapes;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
@@ -172,6 +174,7 @@ final class NavSnapshotCollector {
         boolean checkStructureProtection = request.protection() != null
                 && request.protection().hasStructureProtectionIn(dimension);
         LongSet dynamicBlocked = collectDynamicObstacles(request, minX, minY, minZ, maxX, maxY, maxZ);
+        LongSet squeezableCells = collectSqueezableCells(request, minX, minY, minZ, maxX, maxY, maxZ);
         long obstacleDoneNanos = System.nanoTime();
 
         // 按区块与区段直读方块并按 BlockState 缓存静态编码，神圣格与动态障碍推迟至全图填完后稀疏叠加。
@@ -208,7 +211,7 @@ final class NavSnapshotCollector {
                     (endNanos - overlayDoneNanos) / 1_000_000L,
                     sizeX, sizeY, sizeZ, scratch.staticCellCache.size(), dynamicBlocked.size());
         }
-        return new NavWorldSnapshot(minX, minY, minZ, sizeX, sizeY, sizeZ, cells, escape);
+        return new NavWorldSnapshot(minX, minY, minZ, sizeX, sizeY, sizeZ, cells, escape, squeezableCells);
     }
 
     private static void fillChunk(CaptureRequest request, CaptureScratch scratch, LevelChunk chunk, String dimension,
@@ -721,6 +724,22 @@ final class NavSnapshotCollector {
             }
         }
         return blocked;
+    }
+
+    // 收集被动动物占据的格（可挤过的障碍）：不进不可入集合——动物挡不住身体，照常可走；
+    // 另收一份给算路当绕行偏好，绕开密集羊群优先，绕不开照样允许穿过。
+    static LongSet collectSqueezableCells(CaptureRequest request,
+                                          int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        LongOpenHashSet cells = new LongOpenHashSet();
+        if (request.viewer() == null) {
+            return cells;
+        }
+        AABB region = new AABB(minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
+        for (Entity animal : request.level().getEntities(request.viewer(), region,
+                candidate -> NavSqueezableObstacles.isSqueezable(candidate, request.viewer()))) {
+            rasterizeBox(animal.getBoundingBox(), minX, minY, minZ, maxX, maxY, maxZ, cells);
+        }
+        return cells;
     }
 
     private static void rasterizeStructure(MovingStructure structure, Set<String> riding,

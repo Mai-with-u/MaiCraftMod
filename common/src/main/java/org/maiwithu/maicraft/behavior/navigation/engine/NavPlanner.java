@@ -153,7 +153,8 @@ final class NavPlanner {
             long fromKey = move.from().asLong();
             long toKey = move.to().asLong();
             if (closed.contains(toKey)) return;
-            double tentativeG = bestG.get(fromKey) + move.cost();
+            // 动物占据的格照常可走，只加挤过动物群的额外代价：绕开一小段就值得绕，绕不开照样穿过。
+            double tentativeG = bestG.get(fromKey) + move.cost() + snapshot.squeezablePenalty(move.to());
             if (tentativeG >= bestG.get(toKey)) return;
             bestG.put(toKey, tentativeG);
             incoming.put(toKey, move);

@@ -57,6 +57,8 @@ final class NavRunCoordinators {
     private final NavGearCoordinator gear;
     private final NavLandingCoordinator landing;
     private final NavMovingObstacleWait movingObstacle;
+    /** 可挤过的障碍（被动动物）占住路点格时的先等后顶开协调件。 */
+    private final NavSqueezableObstacleWait squeezableObstacle;
     private final Supplier<NavigationObstacles> obstacles;
     private final Supplier<SuicideWayOut> suicideWayOut;
     private final Supplier<TaskEventSink> eventSink;
@@ -72,6 +74,7 @@ final class NavRunCoordinators {
         this.gear = Objects.requireNonNull(gear, "gear");
         this.landing = Objects.requireNonNull(landing, "landing");
         this.movingObstacle = Objects.requireNonNull(movingObstacle, "movingObstacle");
+        this.squeezableObstacle = new NavSqueezableObstacleWait();
         this.obstacles = obstacles == null ? () -> new NavigationObstacles() : obstacles;
         this.suicideWayOut = suicideWayOut == null ? () -> SuicideWayOut.NONE : suicideWayOut;
         this.eventSink = eventSink == null ? () -> TaskEventSink.NONE : eventSink;
@@ -205,6 +208,10 @@ final class NavRunCoordinators {
                 movingObstacle.reset();
                 return PreStepDecision.replan("前方动态障碍等待超时，改算绕行路线");
             }
+            // 路点格被静止的被动动物占住：先原地等它自己走开，等满上限放行用身体顶开继续走。
+            if (squeezableObstacle.holdsRoute(context, current.to())) {
+                return PreStepDecision.HOLD;
+            }
         }
         return PreStepDecision.PROCEED;
     }
@@ -240,6 +247,7 @@ final class NavRunCoordinators {
     /** 触发重算时复位动态障碍等待计时，防止沿用旧路线的等待状态。 */
     void resetForReplan() {
         movingObstacle.reset();
+        squeezableObstacle.reset();
     }
 
     /** 运行收尾或人工接管时停止装备动作与落地救援，并同步已残留的救援方块账本。 */
@@ -247,6 +255,7 @@ final class NavRunCoordinators {
         gear.drop();
         landing.stop(context, reason);
         movingObstacle.reset();
+        squeezableObstacle.reset();
         syncLandingPlacements(placedSink);
     }
 
