@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +66,7 @@ class PlacementRecoveryTest {
         final Map<String, Integer> carried = new HashMap<>();
         final List<Change> changes = new ArrayList<>();
         final List<PlacementAttempt.Candidate> predicted = new ArrayList<>();
+        final Set<PlacementAttempt.Candidate> failing = new HashSet<>();
         final ConstructionSite site;
         final PlannedCell cell;
         final ConstructionServices services;
@@ -131,9 +133,15 @@ class PlacementRecoveryTest {
                 @Override public Click place(PlannedCell planned, PlacementPrediction.Placement placement, boolean sneak,
                                              PlacementConfirmation confirmation) {
                     InteractionResult[] out = {null};
+                    boolean blocked = failing.stream().anyMatch(c -> c.clicked().equals(placement.clicked())
+                            && c.face().equals(placement.face()));
                     Action action = new Action() {
                         @Override public ActionStatus tick(TickContext context) {
                             placeClicks++;
+                            if (blocked) {
+                                out[0] = InteractionResult.notApplied("这一面被挡");
+                                return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "这一面被挡"));
+                            }
                             world.put(target, STONE);
                             carried.merge(ITEM, -1, Integer::sum);
                             out[0] = InteractionResult.applied("放好");
@@ -185,62 +193,44 @@ class PlacementRecoveryTest {
         }
     }
 
-    private static ActionAttempt row(String id, AttemptKey key, double raw, int ticks, AttemptEnd end) {
-        return new ActionAttempt(id, "", "", key, raw, 100, 100, 1000, ticks, ticks, ticks, 0,
-                CostAmount.time(ticks), end, end == AttemptEnd.DONE ? "" : "face_failed", true, 1000,
-                Map.of(), null, "", -1, "", Set.of());
-    }
-
-    private static void seed(ActionExperience history, Rig rig, List<PlacementAttempt.Candidate> candidates) {
-        for (int i = 0; i < candidates.size(); i++) {
-            var candidate = candidates.get(i);
-            double raw = PlacementRecovery.raw(candidate, rig.services);
-            AttemptKey key = PlacementRecovery.key(rig.cell, candidate, ITEM, DIM);
-            for (int n = 0; n < 5; n++) {
-                if (i == 0) {
-                    history.observe(row("f0-" + n, key, raw, 1, AttemptEnd.BLOCKED));
-                } else {
-                    int ticks = i == 1 ? 5 : 40;
-                    history.observe(row("f" + i + "-" + n, key, raw, ticks, AttemptEnd.DONE));
-                }
-            }
-        }
-    }
-
     @Test
-    void 真实放砖遇到坏面时按经历换到更快更可靠的面并留档_冷启动观察档与预算耗尽保持原序() {
+    void 真实放砖先试坏两面再成_保存恢复后再次施工把成过的面换到坏面前_冷启动观察档与预算耗尽保持原序() {
         var history = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
-        Rig rig = new Rig(history, ExperienceMode.APPLY, null);
-        List<PlacementAttempt.Candidate> candidates = rig.candidates();
+        Rig first = new Rig(history, ExperienceMode.APPLY, null);
+        List<PlacementAttempt.Candidate> candidates = first.candidates();
         assertTrue(candidates.size() >= 3, "这一格至少有三个能点的面：" + candidates);
-        seed(history, rig, candidates);
-        int before = history.size();
-        ActionStatus status = rig.build(history, null);
-        assertTrue(status instanceof ActionStatus.Done, "放砖应完成：" + status);
-        assertEquals(1, rig.placeClicks);
-        assertEquals(candidates.get(1), rig.predicted.getFirst(), "换面恢复应按经历先试更快更可靠的那一面");
-        assertEquals(before + 1, history.size(), "真实任务里成功的这一面也要留档");
-        var recorded = history.snapshot().stream().filter(attempt -> attempt.key().equals(
-                PlacementRecovery.key(rig.cell, candidates.get(1), ITEM, DIM))).toList();
-        assertTrue(recorded.stream().anyMatch(attempt -> attempt.end() == AttemptEnd.DONE),
-                "新记下的成功应落在实际试的那一面键下");
+        first.failing.add(candidates.get(0));
+        first.failing.add(candidates.get(1));
+        assertTrue(first.build(history, null) instanceof ActionStatus.Done, "第三次试面应放成");
+        assertEquals(List.of(candidates.get(0), candidates.get(1), candidates.get(2)), first.predicted,
+                "第一次施工没有正式经历，按原顺序试前两面，第三面放成");
+        assertEquals(3, history.size(), "真实任务里坏面与成面各留一笔确认记录");
+        // 模拟保存并重进：把确认读数装进新的经验窗口，再在新的现场里做决策。
+        var reloaded = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
+        reloaded.restore(history.snapshot());
+        Rig second = new Rig(reloaded, ExperienceMode.APPLY, null);
+        second.failing.add(candidates.get(0));
+        assertTrue(second.build(reloaded, null) instanceof ActionStatus.Done);
+        assertEquals(List.of(candidates.get(2)), second.predicted,
+                "重进后按经历直接选择成过的第三面，不再试前两个坏面");
+        assertEquals(1, second.placeClicks);
         // 预算耗尽保留原顺序。
-        var tight = new PlacementRecovery(rig.services.attempts(), 1);
-        assertNull(tight.choose(rig.services, rig.cell, candidates, ITEM));
-        assertEquals(candidates.get(1), new PlacementRecovery(rig.services.attempts())
-                .choose(rig.services, rig.cell, candidates, ITEM));
-        // 冷启动（无经历）保留原顺序。
+        var tight = new PlacementRecovery(second.services.attempts(), 1);
+        assertNull(tight.choose(second.services, second.cell, List.of(candidates.get(1), candidates.get(2)), ITEM));
+        // 冷启动（无经历）与关闭/观察档保留原顺序。
         var coldHistory = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
         Rig cold = new Rig(coldHistory, ExperienceMode.APPLY, null);
+        cold.failing.add(candidates.get(0));
         assertTrue(cold.build(coldHistory, null) instanceof ActionStatus.Done);
-        assertEquals(candidates.getFirst(), cold.predicted.getFirst());
-        // 关闭与观察档保留原顺序。
+        assertEquals(List.of(candidates.get(0), candidates.get(1)), cold.predicted);
         for (ExperienceMode mode : List.of(ExperienceMode.OFF, ExperienceMode.OBSERVE)) {
             var copy = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
             copy.restore(history.snapshot());
             Rig frozen = new Rig(copy, mode, null);
+            frozen.failing.add(candidates.get(0));
             assertTrue(frozen.build(copy, null) instanceof ActionStatus.Done);
-            assertEquals(candidates.getFirst(), frozen.predicted.getFirst(), mode + " 仍按原候选顺序");
+            assertEquals(List.of(candidates.get(0), candidates.get(1)), frozen.predicted,
+                    mode + " 仍按原候选顺序");
         }
     }
 }

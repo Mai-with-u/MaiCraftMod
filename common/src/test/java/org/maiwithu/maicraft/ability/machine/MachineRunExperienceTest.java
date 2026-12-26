@@ -276,56 +276,49 @@ class MachineRunExperienceTest {
         assertTrue(row.cost().ticks() < 300, "身体只付了投料与开机，没有把无人值守加工混进已等时间");
     }
 
-    private static ShownRecipe pressing(String id) {
+    private static ShownRecipe pressing(String id, int cycleTicks) {
+        JsonObject definition = new JsonObject();
+        definition.addProperty("processing_time", cycleTicks);
         return new ShownRecipe(id, "test:pressing", "压制",
                 List.of(ShownStack.item("test:press", "测试压机", 1)),
                 List.of(ShownIngredient.of(ShownStack.item(INGOT, "铁锭", 1))),
-                List.of(), List.of(ShownStack.item(PLATE, "铁板", 1)), null);
+                List.of(), List.of(ShownStack.item(PLATE, "铁板", 1)), definition);
     }
 
-    private static void seedRecipe(ActionExperience history, Rig rig, ShownRecipe recipe, int ticks) {
-        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> 0L, ExperienceMode.APPLY);
-        var experience = new MachineRunExperience(withAttempts(rig, collector));
-        long tick = 1;
-        experience.begin(recipe, "test:press", PLATE, 1, CELL, tick++);
-        for (int i = 0; i < ticks; i++) experience.advance(tick++);
-        experience.finish(AttemptEnd.DONE, "");
+    private static String runFor(ActionExperience history, List<ShownRecipe> order, long base,
+                                 ExperienceMode mode) {
+        Rig rig = new Rig();
+        rig.machineRunsAtFullSpeed();
+        rig.viewer.putMaking(PLATE, order);
+        rig.viewer.putAtWorkstation("test:press", order);
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> base + rig.ticks, mode);
+        TaskResult result = run(rig, new MachineRunTask(
+                new MachineRunInput(positionOf(CELL), PLATE, 1, true, true, 60, Permissions.DEFAULT),
+                withAttempts(rig, collector)));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        return ((MachineRunDetails) result.details()).recipe().recipeId();
     }
 
     @Test
-    void 同档双配方在真实机器任务里按经历换选择_冷启动与观察档保持排头() {
-        var slow = pressing("test:pressing/slow");
-        var fast = pressing("test:pressing/fast");
+    void 真实机器任务链先跑出两条同档配方读数后才翻转_无读数与观察档保持排头() {
+        var slow = pressing("test:pressing/slow", 200);
+        var fast = pressing("test:pressing/fast", 10);
         var history = new ActionExperience(() -> 0L, () -> {}, new ExperienceModel());
-        Rig seedRig = new Rig();
-        seedRecipe(history, seedRig, slow, 200);
-        seedRecipe(history, seedRig, fast, 10);
-        Rig rig = new Rig();
-        rig.viewer.putMaking(PLATE, List.of(slow, fast));
-        rig.viewer.putAtWorkstation("test:press", List.of(slow, fast));
-        rig.machineRunsAtFullSpeed();
-        rig.viewer.putMaking(PLATE, List.of(slow, fast));
-        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> rig.ticks, ExperienceMode.APPLY);
-        TaskResult result = run(rig, new MachineRunTask(
-                new MachineRunInput(positionOf(CELL), PLATE, 1, true, true, 5, Permissions.DEFAULT),
-                withAttempts(rig, collector)));
-        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
-        assertEquals("test:pressing/fast", ((MachineRunDetails) result.details()).recipe().recipeId(),
-                "真实任务选工序按实测把更快的同档配方换到前面");
-        // 冷启动与观察档保留原列表顺序。
-        for (ExperienceMode mode : List.of(ExperienceMode.APPLY, ExperienceMode.OBSERVE)) {
-            var modeHistory = new ActionExperience(() -> 0L, () -> {}, new ExperienceModel());
-            if (mode == ExperienceMode.OBSERVE) modeHistory.restore(history.snapshot());
-            Rig fresh = new Rig();
-            fresh.viewer.putMaking(PLATE, List.of(slow, fast));
-            fresh.machineRunsAtFullSpeed();
-            fresh.viewer.putMaking(PLATE, List.of(slow, fast));
-            var modeCollector = new AttemptCollector(modeHistory, AttemptLog.NONE, () -> fresh.ticks, mode);
-            TaskResult cold = run(fresh, new MachineRunTask(
-                    new MachineRunInput(positionOf(CELL), PLATE, 1, true, true, 5, Permissions.DEFAULT),
-                    withAttempts(fresh, modeCollector)));
-            assertEquals(TaskResult.Status.DONE, cold.status(), cold.summary());
-            assertEquals("test:pressing/slow", ((MachineRunDetails) cold.details()).recipe().recipeId(),
+        assertEquals("test:pressing/slow", runFor(history, List.of(slow, fast), 0, ExperienceMode.APPLY),
+                "冷启动没有读数保持列表排头");
+        assertEquals(1, history.size());
+        // 下一次把另一条排到前面：它还没有读数，顺序不变，但真实跑完后也留下自己的确认读数。
+        assertEquals("test:pressing/fast", runFor(history, List.of(fast, slow), 1000, ExperienceMode.APPLY));
+        assertEquals(2, history.size());
+        assertEquals(2, history.snapshot().stream().map(ActionAttempt::key).distinct().count());
+        // 两条都有真实任务读数后，候选恢复原顺序也会按实测把更快的配方换到前面。
+        assertEquals("test:pressing/fast", runFor(history, List.of(slow, fast), 2000, ExperienceMode.APPLY),
+                "真实任务链积累两条读数后经验翻转同档选择");
+        // 关闭与观察档保留原排头；观察档仍可记录这一次真实运行。
+        for (ExperienceMode mode : List.of(ExperienceMode.OFF, ExperienceMode.OBSERVE)) {
+            var copy = new ActionExperience(() -> 0L, () -> {}, new ExperienceModel());
+            copy.restore(history.snapshot());
+            assertEquals("test:pressing/slow", runFor(copy, List.of(slow, fast), 3000, mode),
                     mode + " 应保持原排头配方");
         }
     }

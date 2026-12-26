@@ -6,12 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
 import org.maiwithu.maicraft.behavior.acquire.FakeTags;
@@ -38,6 +41,8 @@ import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
+import org.maiwithu.maicraft.bootstrap.DecisionExperience;
+import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -392,5 +397,37 @@ class OfferPlanTest {
         assertEquals(1, second.begun, "正式档先走恢复图选出的乙");
         assertEquals(0, first.begun);
         assertEquals(1, appliedBag.stacks.size());
+    }
+
+    @Test
+    void 真实取货失败结算保存恢复后再次决策换来源(@TempDir Path temp) {
+        long[] now = {500};
+        String world = "b".repeat(64);
+        UUID player = new UUID(7, 8);
+        try (var store = DocumentStore.persistent(temp.resolve("offer-exp.sqlite"));
+             var exp = new DecisionExperience(store, world, () -> now[0], ExperienceMode.APPLY, AttemptLog.NONE)) {
+            exp.enter(player);
+            var bag = new FakeBackpack(36);
+            var mine = new TimedSource("矿点", "minecraft:raw_iron", 1, 150, 20, bag, 150, 0);
+            assertInstanceOf(ActionStatus.Failed.class,
+                    finish(action(engine(List.of(mine), bag, exp.costs(), exp.collector()), ONE)));
+            assertEquals(1, exp.attempts().snapshot().stream()
+                    .filter(row -> "20/64/0".equals(row.key().area())).count(), "真实失败先记一笔确认尝试");
+            exp.flush();
+        }
+        now[0] = 10_000;
+        try (var store = DocumentStore.persistent(temp.resolve("offer-exp.sqlite"));
+             var exp = new DecisionExperience(store, world, () -> now[0], ExperienceMode.APPLY, AttemptLog.NONE)) {
+            exp.enter(player);
+            assertEquals(1, exp.attempts().snapshot().stream()
+                    .filter(row -> "20/64/0".equals(row.key().area())).count(), "保存重读后失败读数仍在");
+            var bag = new FakeBackpack(36);
+            var mine = new TimedSource("矿点", "minecraft:raw_iron", 1, 150, 20, bag, 150, 0);
+            var chest = new TimedSource("箱子", "minecraft:raw_iron", 1, 55, 5, bag, 55, 1);
+            perform(action(engine(List.of(mine, chest), bag, exp.costs(), exp.collector()), ONE));
+            assertEquals(1, chest.begun, "重读旧档后按失败经历先走开箱");
+            assertEquals(0, mine.begun);
+            assertEquals(1, bag.stacks.size());
+        }
     }
 }

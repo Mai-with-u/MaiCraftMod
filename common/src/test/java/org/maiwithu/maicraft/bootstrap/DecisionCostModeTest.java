@@ -125,4 +125,28 @@ class DecisionCostModeTest {
         assertEquals(1, costs.snapshot().size(), "旧倍率样本照常积累");
         assertEquals(LEGACY, costs.forecast(TRIP, 100).total(), 1e-9);
     }
+
+    @Test
+    void 关闭档接收同步不把对端扩展尝试落盘_本地读数照常保存() {
+        var row = new ActionAttempt("remote", "", "",
+                new AttemptKey(DIM, "TRAVEL/road", "walk", "legacy", ""), 100, 1, 1, 500,
+                10, 10, 10, 0, CostAmount.time(10), AttemptEnd.DONE, "", true, 500, Map.of(), null,
+                "", -1, "", Set.of());
+        try (var store = open("sync-off.sqlite");
+             var local = new DecisionExperience(store, WORLD, () -> NOW, ExperienceMode.OFF, AttemptLog.NONE)) {
+            local.enter(PLAYER);
+            local.accept(new DecisionExperience.Snapshot(3, List.of(), List.of(), List.of(), List.of(row)));
+            assertEquals(0, local.attempts().size(), "关闭档不能通过同步入口落扩展尝试");
+            assertEquals(0, local.changes(), "只有被拒的扩展尝试时不触发保存");
+            local.costs().record(TRIP, 100, 400, false);
+            assertEquals(1, local.costs().snapshot().size());
+            local.flush();
+        }
+        try (var store = open("sync-off.sqlite");
+             var again = new DecisionExperience(store, WORLD, () -> NOW, ExperienceMode.OFF, AttemptLog.NONE)) {
+            again.enter(PLAYER);
+            assertEquals(0, again.attempts().size());
+            assertEquals(1, again.costs().snapshot().size());
+        }
+    }
 }

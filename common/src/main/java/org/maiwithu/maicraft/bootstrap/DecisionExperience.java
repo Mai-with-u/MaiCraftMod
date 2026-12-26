@@ -174,6 +174,11 @@ public final class DecisionExperience implements AutoCloseable {
     void accept(Snapshot remote) {
         Snapshot local = snapshot();
         Snapshot combined = local.merge(remote);
+        // 关闭档接收同步也不把对端的扩展尝试写回本地：旧倍率与其他读数照常合并，扩展样本保持本地原样。
+        if (collector.mode() == ExperienceMode.OFF) {
+            combined = new Snapshot(VERSION, combined.openings(), combined.trips(), combined.costs(),
+                    local.attempts());
+        }
         if (local.equals(combined)) return;
         openings.restore(combined.openings());
         trips.restore(combined.trips());

@@ -74,35 +74,13 @@ final class SourceRecovery {
         String visible = context.characterAt().dimension() + "|item:" + request.wanted().specifier()
                 + "|need:" + stillNeeded + "|tool:" + tool(context);
         int full = (1 << moves.size()) - 1;
-        Map<String, List<RecoveryPlanner.Move>> graph = new HashMap<>();
-        for (int mask = 1; mask <= full; mask++) {
-            List<RecoveryPlanner.Move> at = new ArrayList<>();
-            for (int i = 0; i < moves.size(); i++) {
-                if ((mask & (1 << i)) == 0) continue;
-                Move move = moves.get(i);
-                int rest = mask & ~(1 << i);
-                Map<String, String> next = new HashMap<>();
-                if (rest != 0 && move.failMass() > 0) next.put(AttemptEnd.BLOCKED.name(), node(rest, visible));
-                List<RecoveryPlanner.Outcome> outcomes = new ArrayList<>();
-                if (move.doneMass() > 0) {
-                    outcomes.add(new RecoveryPlanner.Outcome(move.doneMass(),
-                            CostAmount.time(move.doneTicks() / move.doneMass()), AttemptEnd.DONE));
-                }
-                if (move.failMass() > 0) {
-                    outcomes.add(new RecoveryPlanner.Outcome(move.failMass(),
-                            CostAmount.time(move.failTicks() / move.failMass()), AttemptEnd.BLOCKED));
-                }
-                at.add(new RecoveryPlanner.Move("s" + i, outcomes, next));
-            }
-            graph.put(node(mask, visible), at);
-        }
+        Map<String, List<RecoveryPlanner.Move>> graph = graph(moves, visible, full);
         double unfinished = offers.stream().mapToDouble(offer -> Math.max(1, offer.cost().expectedTicks()))
                 .min().orElse(1);
         var goal = new RecoveryPlanner.Goal(ResourcePrices.timeOnly(), Math.max(1, unfinished), 0, 0, 0, .9, .3);
         String start = node(full, visible);
         try {
             var plans = RecoveryPlanner.exact(graph, start, goal, budget);
-            if (plans.isEmpty()) return original;
             double best = Double.POSITIVE_INFINITY;
             int chosen = -1;
             for (var plan : plans) {
@@ -114,7 +92,9 @@ final class SourceRecovery {
                     chosen = index;
                 }
             }
-            return chosen <= 0 ? original : List.of(legal.get(chosen));
+            if (chosen < 0) return original;
+            if (!original.isEmpty() && legal.get(chosen).equals(original.getFirst())) return original;
+            return List.of(legal.get(chosen));
         } catch (RecoveryPlanner.BudgetExhausted | IllegalArgumentException exhausted) {
             return original;
         }
@@ -122,6 +102,29 @@ final class SourceRecovery {
 
     private static String node(int mask, String visible) {
         return "acquire|" + visible + "|rem:" + mask;
+    }
+
+    // 每种剩余来源集合都枚举先走哪一个：成功就结束，失手则带着这次已付转入剩余来源集合继续。
+    private static Map<String, List<RecoveryPlanner.Move>> graph(List<Move> moves, String visible, int full) {
+        Map<String, List<RecoveryPlanner.Move>> graph = new HashMap<>();
+        for (int mask = 1; mask <= full; mask++) {
+            List<RecoveryPlanner.Move> at = new ArrayList<>();
+            for (int i = 0; i < moves.size(); i++) {
+                if ((mask & (1 << i)) == 0) continue;
+                Move move = moves.get(i);
+                int rest = mask & ~(1 << i);
+                Map<String, String> next = new HashMap<>();
+                if (rest != 0 && move.failMass() > 0) next.put(AttemptEnd.BLOCKED.name(), node(rest, visible));
+                List<RecoveryPlanner.Outcome> outcomes = new ArrayList<>();
+                if (move.doneMass() > 0) outcomes.add(new RecoveryPlanner.Outcome(move.doneMass(),
+                        CostAmount.time(move.doneTicks() / move.doneMass()), AttemptEnd.DONE));
+                if (move.failMass() > 0) outcomes.add(new RecoveryPlanner.Outcome(move.failMass(),
+                        CostAmount.time(move.failTicks() / move.failMass()), AttemptEnd.BLOCKED));
+                at.add(new RecoveryPlanner.Move("s" + i, outcomes, next));
+            }
+            graph.put(node(mask, visible), at);
+        }
+        return graph;
     }
 
     private static String tool(SourceContext context) {

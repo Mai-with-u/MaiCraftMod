@@ -24,8 +24,8 @@ import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 
 /**
  * 放置受阻后的换面恢复：每一次试面按真实推进留档；换面前把还合法的候选面、目标格、
- * 随身材料与所站位置做成可观察小图，只在已有匹配读数时用完整枚举比较整套换面顺序。
- * 冷启动、关闭与观察档、任一面缺少读数或预算耗尽都保留原候选顺序。
+ * 随身材料与所站位置做成可观察小图，只要还剩的面里已有匹配读数，就用完整枚举比较整套换面顺序；
+ * 没有读数的面保留按几何与工具算出的先验。冷启动、关闭与观察档或预算耗尽都保留原候选顺序。
  */
 final class PlacementRecovery {
     private static final int DEFAULT_BUDGET = 4000;
@@ -79,17 +79,19 @@ final class PlacementRecovery {
                 + "|item:" + itemId + "|stock:" + services.site().carried(itemId)
                 + "|feet:" + feet(services.site().feet());
         List<Face> faces = new ArrayList<>();
+        boolean anyEvidence = false;
         for (int i = 0; i < remaining.size(); i++) {
             PlacementAttempt.Candidate candidate = remaining.get(i);
             double raw = raw(candidate, services);
             AttemptKey key = key(cell, candidate, itemId, dimension);
             var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
             CostView view = attempts.predict(key, raw, prior, asOf);
-            if (view.matched() == 0) return null;
+            anyEvidence |= view.matched() > 0;
             Face face = readFace(i, candidate, raw, view);
             if (face == null) return null;
             faces.add(face);
         }
+        if (!anyEvidence) return null;
         int full = (1 << faces.size()) - 1;
         Map<String, List<RecoveryPlanner.Move>> graph = new HashMap<>();
         for (int mask = 1; mask <= full; mask++) {
