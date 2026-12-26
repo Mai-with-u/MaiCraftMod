@@ -254,7 +254,8 @@ public final class AlongTheWayMining {
         return slots <= freeSlots && durability <= spareDurability;
     }
 
-    // 顺路带回的有限库存逐项抵扣未来缺口：同一箱几样共走一趟，整趟路费只在同箱缺口全部补齐时免掉。
+    // 顺路带回的有限库存逐项抵扣未来缺口：补齐的件数按每件操作代价省下，整趟同箱路费只在
+    // 同箱缺口全部补齐时免一次；只补一部分仍要为剩下的跑这趟，不走整趟路费。
     private static long detourSaving(List<Gap> gaps, Map<String, Integer> taken) {
         double saved = 0;
         Map<WorldPosition, Long> sharedWalk = new LinkedHashMap<>();
@@ -263,8 +264,9 @@ public final class AlongTheWayMining {
             if (gap.laterCostTicks() == null) continue;
             int have = taken.getOrDefault(gap.item(), 0);
             long walk = gap.container() == null ? 0 : Math.min(gap.walkTicks(), gap.laterCostTicks());
+            double perItem = (double) (gap.laterCostTicks() - walk) / Math.max(1, gap.missing());
             saved += LongTermValue.detour(List.of(new LongTermValue.Demand(1, new int[] {gap.missing()})),
-                    have, gap.laterCostTicks() - walk, 0, 0, 0, 1);
+                    have, 0, perItem, 0, 0, 1);
             if (gap.container() != null) {
                 sharedWalk.putIfAbsent(gap.container(), walk);
                 allCovered.merge(gap.container(), have >= gap.missing(), Boolean::logicalAnd);

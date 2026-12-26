@@ -311,4 +311,19 @@ class AlongTheWayMiningTest {
         assertEquals(2, together.taken().size(), together.reason());
         assertEquals(80, together.addedTicks());
     }
+
+    @Test
+    void 补满一样并只补另一样一部分_按件数折另一部分但不免整趟() {
+        // 铁缺三件以后专程 300 刻（每件 100），煤缺一件以后专程 100 刻；这批带回铁 2、煤 1。
+        // 煤补满省整份 100；铁只补两件按每件折 200；整单仍值 300，值得付这批挖 100 刻。
+        Gap iron = gap("minecraft:raw_iron", 3, 300);
+        Gap coal = gap("minecraft:coal", 1, 100);
+        Batch mixed = new Batch("混合矿", HERE, 100, 0,
+                Map.of("minecraft:raw_iron", 2, "minecraft:coal", 1), 2, 2);
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, coal), List.of(mixed),
+                9, 100, ROOMY);
+
+        assertEquals(1, choice.taken().size(), choice.reason());
+        assertEquals(100, choice.addedTicks(), choice.reason());
+    }
 }
