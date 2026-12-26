@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import net.minecraft.core.BlockPos;
+
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.StepwiseActions;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
@@ -17,6 +19,7 @@ import org.maiwithu.maicraft.behavior.menu.take.MenuTakeRun;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -87,8 +90,20 @@ public final class MenuTerminalTakes implements TerminalTakes {
     /** 从终端取货的动作：点开并等同步 → 一轮取货（逐笔取、下单插页、放好光标、关上都在里面），跨刻推进。 */
     private final class TakeAction extends MenuTakeRun {
 
-        /** 一次取货的总期限（刻）：走过去加上最多六十几下单件取，一分钟足够；到点如实收场，不在一台终端上耗死。 */
-        private static final long GIVE_UP_TICKS = 20L * 60;
+        /**
+         * 一次取货的总期限（刻）：走到点开加上逐笔取，到点如实收场，不在一台终端上耗死。
+         * 要比拿东西任务层「多久没新进展算卡住」的闸短：到点这里先交回带定位的超时结论，引擎好划掉这条路换别家；
+         * 要是长过任务层的闸，内层永远输给判卡，失败只落得一句没有定位的「推进了 N 刻都没有新进展」。
+         */
+        private static final long GIVE_UP_TICKS = 20L * 40;
+
+        /**
+         * 走路段的位置停滞判断（刻）：界面还没开成、脚下格子连着这么多刻没挪过，就当这一段走到不了终端，
+         * 提前按「到不了」收场，不把总期限整段耗在路上。取值与长途出行的半截路止损同档（30 秒容忍），
+         * 跨区块、涉水、绕宽障碍都留足推进时间（实机泅渡过河，走路段耗满 78 秒才被任务层按没有新进展收掉）。
+         * 类别：玩家常识（卡在原地半分钟一步没挪，人自己也会当这条路走不通，换路或回头）。
+         */
+        private static final long WALK_STALL_TICKS = 20L * 30;
 
         /** 三段共用的会话上下文：此刻开着的界面、搬运执行、搬运结算与「要什么」。 */
         private final TakeSession session;
@@ -106,6 +121,9 @@ public final class MenuTerminalTakes implements TerminalTakes {
         private boolean restarted;
         /** 重开前正在逐刻关闭的旧界面动作：没关完前绝不提前启动新一轮打开，防止新旧界面的关闭回落与点击互相撞车。 */
         private Action closingForReopen;
+        /** 走路段停滞观察：上一次报到的脚下格子与同一格上已连着的刻数。 */
+        private BlockPos lastFeetCell;
+        private long stationaryTicks;
 
         /**
          * @param lookOnly 只看一眼，什么都不拿
@@ -125,6 +143,7 @@ public final class MenuTerminalTakes implements TerminalTakes {
 
         // 打开与核对：若有重开前挂着的旧窗关闭动作，先逐刻把它关完再走到、点开、等同步，绝不抢在新开前面撞车。
         // 核对里发现开错了、没连上、存货一直没同步：照常收场（记存货、放光标、关界面）。
+        // 界面还没开成而脚下格子连着多刻没挪（多半是走去终端的路停滞了）：当走到不了，提前带原因收场。
         @Override protected Opening openSegment(TickContext tick) {
             if (closingForReopen != null) {
                 ActionStatus closeStatus = closingForReopen.tick(tick);
@@ -138,6 +157,12 @@ public final class MenuTerminalTakes implements TerminalTakes {
                     return new Opening.Finish(result());
                 }
                 return new Opening.Proceed(ActionStatus.progressed());
+            }
+            if (stalledOnTheWay(tick)) {
+                moves.stashReason(Problem.of(Problem.Kind.UNREACHABLE,
+                        "到不了 " + session.access().describe() + "（位置停滞：在 " + lastFeetCell.toShortString()
+                                + " 连着 " + WALK_STALL_TICKS + " 刻没挪步）", null));
+                return new Opening.Finish(result());
             }
             TerminalTurn turn = sync.proceed(tick);
             if (turn instanceof TerminalTurn.Stay(ActionStatus status)) return new Opening.Proceed(status);
@@ -154,6 +179,19 @@ public final class MenuTerminalTakes implements TerminalTakes {
             }
             // 打开与核对不会走到下单与重开；照常推进。
             return new Opening.Proceed(ActionStatus.progressed());
+        }
+
+        // 界面还没开成时的位置停滞观察：脚下的格子挪了就重数；同一格连着满停滞线了报真。
+        // 角色不在世界里读不到脚下的格子时从头看。界面开进一轮后这里不再被走到，站在终端前干活不会误判。
+        private boolean stalledOnTheWay(TickContext tick) {
+            PlayerContext player = tick.player();
+            BlockPos feet = player == null ? null : player.feetCell();
+            if (feet == null || !feet.equals(lastFeetCell)) {
+                lastFeetCell = feet;
+                stationaryTicks = 0;
+                return false;
+            }
+            return ++stationaryTicks >= WALK_STALL_TICKS;
         }
 
         @Override protected MenuTakeRound newRound(OpenedMenu opened) {
@@ -184,7 +222,12 @@ public final class MenuTerminalTakes implements TerminalTakes {
                 round = newRound(session.menu());
                 return ActionStatus.progressed();
             }
-            if (round == null) return result();
+            if (round == null) {
+                // 界面还没点开就到期限（多半整段路都没走到）：超时原因记下再收场，
+                // 引擎才能带着「这台为什么没取成」换路，而不是把这一趟当白跑一笔带过。
+                moves.stashReason(timeout);
+                return result();
+            }
             return roundReturned(round.tick(tick, session.reading()));
         }
 
@@ -208,6 +251,9 @@ public final class MenuTerminalTakes implements TerminalTakes {
             closingForReopen = session.startReopenClosing().orElse(null);
             sync.resetCounters();
             moves.resetCounters();
+            // 重开是新一轮走到与点开：停滞观察从头看。
+            lastFeetCell = null;
+            stationaryTicks = 0;
         }
 
         // 等成品时被打断过（饿了去吃、天黑去睡）：界面已经关了，作业留在网络里接着做。回来重新走到终端前打开，

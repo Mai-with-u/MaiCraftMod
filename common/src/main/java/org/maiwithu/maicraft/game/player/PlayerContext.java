@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.game.player;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
@@ -22,6 +23,15 @@ public interface PlayerContext {
     /** 本刻的本地玩家，也就是客户端模式 Mod 控制的角色；纯服务端模式默认返回 null。 */
     default LocalPlayer localPlayer() {
         return null;
+    }
+
+    /**
+     * 角色脚下此刻占的是哪一格：位置停滞这类判断拿它对比前后刻，看人挪没挪步。
+     * 经双端角色入口读脚下的方块坐标。测试替身没接、或角色不在世界里时为 null，判断就跳过。
+     */
+    default BlockPos feetCell() {
+        Player current = player();
+        return current == null ? null : current.blockPosition();
     }
 
     /**
