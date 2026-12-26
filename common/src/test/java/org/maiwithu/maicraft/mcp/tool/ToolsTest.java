@@ -58,6 +58,8 @@ class ToolsTest {
     private final List<String> remembered = new ArrayList<>();
     private long tick = 100;
     private boolean inWorld = true;
+    /** 模拟游戏线程交回下达结果后、网络线程拿到它之前又跑了几刻。 */
+    private boolean advanceBeforeReply;
     /** 角色眼下在哪个世界：读事件每一页都带它；null 是不在世界里或还没认出世界。 */
     private volatile SaveIdentity world;
     private final ToolDispatcher tools;
@@ -82,7 +84,9 @@ class ToolsTest {
         GameThread direct = new GameThread() {
             @Override public <T> T call(Function<TickContext, T> work) {
                 if (!inWorld) throw new NotInWorld();
-                return work.apply(new Tick(tick));
+                T value = work.apply(new Tick(tick));
+                if (advanceBeforeReply) runTicks(2);
+                return value;
             }
         };
         tools = new ToolDispatcher(List.of(new LookupTool(registry, KnowledgeLibrary.offline()), new ExecuteTool(registry, table, direct),
@@ -187,6 +191,22 @@ class ToolsTest {
         assertEquals(started.get("goal_id"), again.get("goal_id"));
         assertTrue(again.get("repeated").getAsBoolean());
         assertEquals("events", reply.getAsJsonObject("next").get("tool").getAsString());
+    }
+
+    @Test
+    void launchAndReplayKeepStateAndResultFromTheSameTick() {
+        // 一刻内就做完的事，首次回包保留下达时的处境；同一请求重发时拿到的是已结束的原目标及其结果。
+        use.decision = new StepDecision.Finish(TaskResult.done("已经用过"));
+        String request = "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"fast-use\"}";
+        advanceBeforeReply = true;
+        JsonObject first = data(call("execute", request));
+        assertEquals("running", first.get("state").getAsString());
+        assertFalse(first.has("result"));
+        JsonObject again = data(call("execute", request));
+        assertEquals(first.get("goal_id"), again.get("goal_id"));
+        assertTrue(again.get("repeated").getAsBoolean());
+        assertEquals("finished", again.get("state").getAsString());
+        assertEquals("done", again.getAsJsonObject("result").get("status").getAsString());
     }
 
     @Test

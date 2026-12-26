@@ -181,23 +181,32 @@ public final class ExecuteTool implements McpTool {
             return ToolReply.error(ErrorCode.NOT_WHITELISTED, ErrorCode.NOT_WHITELISTED.defaultMessage());
         }
         String key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-        GoalRunTable.Launch launch = gameThread.call(context -> table.launch(goal, key));
-        GoalRun run = launch.runner().run();
-        JsonObject data = new JsonObject();
-        data.addProperty("goal_id", run.id());
-        data.addProperty("ability", goal.ability());
-        data.addProperty("state", ResultJson.lower(run.state()));
-        if (launch.repeated()) {
-            data.addProperty("repeated", true);
-        }
+        // 快动作可能下一刻就做完。下达时就在游戏线程记下处境，回包不再跨线程读仍在推进的目标。
+        JsonObject data = gameThread.call(context -> launchReply(table.launch(goal, key)));
         // 下达 sequence 也附一份逐步估算：小模型不一定先 dry_run，看到后面某步便宜得多可以取消重排。不等扫描。
         if (!goal.steps().isEmpty()) {
             data.add("estimate", estimate(goal, false));
         }
         JsonObject wait = new JsonObject();
-        wait.addProperty("goal_id", run.id());
+        wait.add("goal_id", data.get("goal_id"));
         wait.addProperty("wait_ms", EventsTool.DEFAULT_WAIT_MS);
         return ToolReply.ok(data, notes, ToolReply.next(ToolCatalog.EVENTS, wait));
+    }
+
+    // 重发请求可能命中早已做完的目标，插入的动作也可能当场被拒。报结束时要同时给出当次结果。
+    private static JsonObject launchReply(GoalRunTable.Launch launch) {
+        GoalRun run = launch.runner().run();
+        JsonObject data;
+        if (run.unfinished()) {
+            data = new JsonObject();
+            data.addProperty("goal_id", run.id());
+            data.addProperty("ability", run.goal().ability());
+            data.addProperty("state", ResultJson.lower(run.state()));
+        } else {
+            data = ResultJson.goalRunFolded(run, null, null);
+        }
+        if (launch.repeated()) data.addProperty("repeated", true);
+        return data;
     }
 
     // 启动旁路只读目标并在需要跨真实游戏刻等网回包时于 MCP 工作线程轮询至落定：
