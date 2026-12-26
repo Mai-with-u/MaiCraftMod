@@ -60,6 +60,10 @@ final class VehicleLeg implements TravelLeg {
             return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "开到半路停下了，离目的地还有 "
                     + report.drove().distanceLeft() + " 格" + (report.note().isBlank() ? "" : "：" + report.note())));
         }
+        if (report != null && report.drove() != null && !report.drove().parked()) {
+            return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "开到了但还没停稳（停稳确认只连着满足了 "
+                    + report.drove().parkedSamples() + " 个样本），这一段不算做完"));
+        }
         return ActionStatus.done();
     }
 

@@ -58,12 +58,17 @@ class VehicleTravelModeTest {
 
     /** 一个替身驾驶办法：够得着驾驶位，开一次按给定的到没到。 */
     private static VehicleDriver driver(boolean arrives) {
+        return driver(arrives, arrives);
+    }
+
+    /** 到达与停稳分开摆：到了没停稳也不能算这一段做完。 */
+    private static VehicleDriver driver(boolean arrives, boolean parked) {
         return new VehicleDriver() {
             @Override public Optional<WorldPosition> boardAt(String structureId) { return Optional.empty(); }
             @Override public Optional<Run> test(TestRequest request) { return Optional.empty(); }
             @Override public Optional<Run> drive(DriveRequest request) {
                 Report report = new Report(request.structureId(), "坐在驾驶座上", List.of(), true, true, "",
-                        new Drove(List.of(), "", 200, 3, arrives, arrives ? 2 : 80, arrives, 20));
+                        new Drove(List.of(), "", 200, 3, arrives, arrives ? 2 : 80, parked, 20));
                 return Optional.of(new Run() {
                     @Override public Report report() { return report; }
                     @Override public ActionStatus tick(TickContext context) {
@@ -129,6 +134,23 @@ class VehicleTravelModeTest {
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
         assertEquals(Problem.Kind.STUCK, failed.problem().kind());
         assertTrue(failed.problem().message().contains("80"), failed.problem().message());
+    }
+
+    @Test
+    void 开到了但没停稳不算这一段做完() {
+        VehicleControls controls = controls();
+        controls.assign("ship-uuid", Map.of("打字机:A", "yaw_left"), "+z");
+        VehicleTravelMode mode = new VehicleTravelMode(List.of(driver(true, false)), List.of(ABOARD), controls,
+                id -> Optional.empty(), List.of());
+        Answers answers = new Answers();
+        TravelRequest request = request("vehicle", Map.of());
+        mode.offer(request, answers);
+        TravelLeg leg = mode.start(request, answers.offers.getFirst());
+        ActionStatus status = leg.tick(null);
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status,
+                "到达但未停稳不能提前宣告这一段完成");
+        assertEquals(Problem.Kind.STUCK, failed.problem().kind());
+        assertTrue(failed.problem().message().contains("停稳"), failed.problem().message());
     }
 
     @Test
