@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.behavior.interaction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -79,12 +80,13 @@ public final class AimCheck {
         return entityHit.getEntity() == target || entityHit.getEntity().isPassengerOfSameVehicle(target);
     }
 
-    /** 射线命中者的简短描述，给换位重试的现场说明用；现场还没打出射线时按没指到东西说。 */
+    /** 射线命中者的简短描述，给换位重试的现场说明用；实体带注册 ID，让人知道挡路的是猪还是蜜蜂；没打出射线时按没指到东西说。 */
     public static String describeHit(HitResult hit) {
         if (hit == null) return "空气";
         return switch (hit) {
             case BlockHitResult blockHit -> "方块 " + blockHit.getBlockPos().toShortString();
-            case EntityHitResult entityHit -> "实体（编号 " + entityHit.getEntity().getId() + "）";
+            case EntityHitResult entityHit -> "实体 " + BuiltInRegistries.ENTITY_TYPE.getKey(entityHit.getEntity().getType())
+                    + "（编号 " + entityHit.getEntity().getId() + "）";
             default -> "空气";
         };
     }

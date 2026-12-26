@@ -307,6 +307,36 @@ class AimAndInteractTest {
     }
 
     @Test
+    void anEntityOccupyingTheCrosshairOnALiquidTargetFailsNamingTheEntity() {
+        // 准星先打中旁边的生物再提交 use，实机把实体命中硬转成方块命中崩了进程：液体格的命中核对
+        // 只让实心方块挡视线、不认生物，到位那一刻准星却在生物身上——按到不了收场并点名是谁挡着，
+        // 没有可发的方块命中就绝不提交。
+        ScriptedInteractionSender sender = new ScriptedInteractionSender();
+        InteractionTestFakes.FakeContext context = new InteractionTestFakes.FakeContext().withSender(sender);
+        InteractionTestFakes.FakeScene scene = new InteractionTestFakes.FakeScene(context);
+        Entity blocker = fakeBoat();
+        scene.blocks.put(TARGET, Blocks.WATER.defaultBlockState());
+        scene.liquidPointsAt.add(TARGET);
+        scene.ray = new EntityHitResult(blocker, blocker.getBoundingBox().getCenter());
+        AimAndInteract action = blockAction(scene, c -> InteractionConfirmation.Outcome.PENDING);
+        ActionStatus status = runUntilSubmitted(action, context);
+        assertTrue(status instanceof ActionStatus.Failed, "准星被生物占住时按到不了收场，不崩也不硬发");
+        assertEquals("UNREACHABLE", failedKind(status));
+        assertTrue(failedMessage(status).contains("实体 minecraft:boat"), failedMessage(status));
+        assertTrue(failedMessage(status).contains(TARGET.toShortString()), failedMessage(status));
+        assertTrue(sender.submissions.isEmpty(), "实体命中不能当成方块命中提交");
+        RawTextLeaks.assertNone(failedMessage(status));
+    }
+
+    @Test
+    void anEntityHitDescriptionNamesTheEntityType() {
+        // 命中者的简短描述带上实体种类：换站位与被挡的现场说明里，操作方要知道挡路的是猪还是蜜蜂。
+        Entity blocker = fakeBoat();
+        assertEquals("实体 minecraft:boat（编号 " + blocker.getId() + "）",
+                AimCheck.describeHit(new EntityHitResult(blocker, blocker.position())));
+    }
+
+    @Test
     void aHeldBoatOnWaterSubmitsAsUseItemWithoutABlockHit() {
         // 手持船对水 use（实机：点击提交了、船没放出去）：原版放船不点水那一格，
         // 是"使用手里物品"，船自己沿视线按流体的规则找落点。提交的因此是不带方块命中的那一下，
@@ -515,7 +545,7 @@ class AimAndInteractTest {
         ActionStatus status = action.tick(context.asTickContext());
         assertTrue(status instanceof ActionStatus.Failed);
         assertEquals(InteractionOutcome.UNCONFIRMED, action.result().outcome());
-        assertTrue(action.result().scene().contains("实体（编号"), "现场要说明目标是哪只实体");
+        assertTrue(action.result().scene().contains("实体 minecraft:boat（编号"), "现场要说明目标是哪只实体");
     }
 
     @Test

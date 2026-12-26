@@ -220,6 +220,15 @@ public final class AimAndInteract implements Action {
             boolean onTarget = gesture == Gesture.USE_HELD_ITEM
                     ? scene.heldItemPointsAt(((InteractionTarget.BlockTarget) target).pos(), hand)
                     : hitsTarget(scene, hit);
+            // 液体格的命中核对按流体射线，只让实心方块挡视线、不认生物：准星此刻被一只生物占住时，
+            // 右键方块没有可发的命中，按到不了收场并点名挡路的是谁；绝不把实体命中硬转成方块命中。
+            if (onTarget && gesture != Gesture.USE_HELD_ITEM && target instanceof InteractionTarget.BlockTarget
+                    && !(hit instanceof BlockHitResult)) {
+                return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE,
+                        "准星打中了" + AimCheck.describeHit(hit) + "，没有对准" + target.describe()
+                                + "，这一下点不出去",
+                        "挪一下视角或换站位，等挡路的实体让开；要对它用东西就先用观察编号点名"));
+            }
             return onTarget ? submit(player, scene, hit) : reaimOrGiveUp(hit);
         }
         // 非液体方块与实体的右键走直发包：准星没被挡就用真实准星命中，被草叶、线缆或路过实体挡住就直接交规划好的精确命中。
