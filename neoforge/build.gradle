@@ -71,6 +71,8 @@ neoForge {
             gameDirectory = file('run-gametest')
             programArguments.add '--nogui'
             systemProperty('neoforge.gameTestServer', 'true')
+            // 测试世界会加速跑刻。回环 HTTP 的短响应立即发出，避免等待上一小段的 TCP 确认时跑完大量游戏刻。
+            systemProperty('sun.net.httpserver.nodelay', 'true')
         }
     }
     mods {
