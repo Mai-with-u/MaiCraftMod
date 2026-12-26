@@ -373,6 +373,11 @@ class RequestRouterTest {
         assertTrue(session.capabilities.whitelistDenied());
         assertFalse(router.serverConfirmed());
         assertNull(session.pollLocalNotice(), "被拒时不发提示，提示留给超时判断那一侧");
+        // 白名单拒绝态下请求不分发也不结算：留在队列里等准入，加入白名单重新握手成功后自动继续；
+        // 对外的"找服主"错误由 execute 工具层在下达时给（见 ExecuteWhitelistTest）。
+        var deniedRead = router.submit("ownership.query", new JsonObject(), false);
+        router.dispatch(true);
+        assertEquals(ClientRequest.Status.QUEUED, router.poll(deniedRead.id()).orElseThrow().status());
         String firstNonce = session.nonce;
         int sentBefore = transport.sent.size();
 
@@ -396,6 +401,10 @@ class RequestRouterTest {
         assertEquals(ServerCapabilityState.NOT_CHARACTER_ACCOUNT, session.capabilities.reason());
         assertEquals(ServerLinkNotice.REMOVED, session.pollLocalNotice());
         assertEquals("该账号已移出 MaiCraft 白名单，MaiCraft 功能已停用。", ServerLinkNotice.REMOVED.message());
+        // 在线被移出白名单后请求同样留队列等准入。
+        var removedRead = router.submit("ownership.query", new JsonObject(), false);
+        router.dispatch(true);
+        assertEquals(ClientRequest.Status.QUEUED, router.poll(removedRead.id()).orElseThrow().status());
     }
 
     @Test

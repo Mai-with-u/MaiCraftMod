@@ -156,7 +156,11 @@ public final class RequestRouter {
                 ledger.receive(envelope, receivedConnection);
             observeReadExpiry(envelope, receivedConnection);
             if (session.capabilities.state == ServerCapabilityState.State.DENIED)
-                ledger.retire(request -> request.operation.mutating(), "server authorization unavailable");
+                ledger.retire(request -> request.operation.mutating(),
+                        // 作废原因按真实处境说：白名单拒绝要找服主加名单，其余拒绝另有原因，不让宿主把两者混为一谈。
+                        session.capabilities.whitelistDenied()
+                                ? "account is not on the server whitelist"
+                                : "server authorization unavailable");
             if (session.capabilities.state != ServerCapabilityState.State.NEGOTIATING) clearRenewal();
             var scope = session.capabilities.scope;
             if (scope != null && receivedConnection == scope.connection()

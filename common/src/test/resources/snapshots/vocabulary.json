@@ -219,6 +219,7 @@
     "not_in_world",
     "busy",
     "unavailable",
+    "not_whitelisted",
     "too_large",
     "internal_error"
   ],

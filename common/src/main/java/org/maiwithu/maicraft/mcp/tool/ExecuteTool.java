@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -59,6 +60,8 @@ public final class ExecuteTool implements McpTool {
     private final LooksAfterReading looks;
     private final long asideWaitMillis;
     private final long asidePollMillis;
+    /** 该账号此刻被服务端 MaiCraft 白名单拒绝时为真：控制角色的目标当场回 not_whitelisted。 */
+    private final BooleanSupplier whitelistDenied;
     private final Map<String, Goal> plans = new LinkedHashMap<>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Goal> eldest) {
             return size() > KEPT_PLANS;
@@ -80,6 +83,15 @@ public final class ExecuteTool implements McpTool {
         this(registry, table, gameThread, looks, localizedNames, ASIDE_WAIT_MILLIS, ASIDE_POLL_MILLIS);
     }
 
+    /**
+     * @param whitelistDenied 该账号此刻是否被服务端 MaiCraft 白名单拒绝：拒绝时控制角色的目标当场回 not_whitelisted，
+     *                        不下达注定失败的目标；纯服务端模式给 false
+     */
+    public ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread,
+                       LooksAfterReading looks, ReadsLocalizedNames localizedNames, BooleanSupplier whitelistDenied) {
+        this(registry, table, gameThread, looks, localizedNames, ASIDE_WAIT_MILLIS, ASIDE_POLL_MILLIS, whitelistDenied);
+    }
+
     ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks,
             long asideWaitMillis, long asidePollMillis) {
         this(registry, table, gameThread, looks, ReadsLocalizedNames.NONE, asideWaitMillis, asidePollMillis);
@@ -87,6 +99,12 @@ public final class ExecuteTool implements McpTool {
 
     ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks,
             ReadsLocalizedNames localizedNames, long asideWaitMillis, long asidePollMillis) {
+        this(registry, table, gameThread, looks, localizedNames, asideWaitMillis, asidePollMillis, () -> false);
+    }
+
+    private ExecuteTool(AbilityRegistry registry, GoalRunTable table, GameThread gameThread, LooksAfterReading looks,
+            ReadsLocalizedNames localizedNames, long asideWaitMillis, long asidePollMillis,
+            BooleanSupplier whitelistDenied) {
         this.looks = Objects.requireNonNull(looks, "looks");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.reader = new GoalReader(registry, Objects.requireNonNull(localizedNames, "localizedNames"));
@@ -95,6 +113,7 @@ public final class ExecuteTool implements McpTool {
         this.estimates = new GoalEstimates(registry);
         this.asideWaitMillis = Math.max(1L, asideWaitMillis);
         this.asidePollMillis = Math.max(1L, asidePollMillis);
+        this.whitelistDenied = Objects.requireNonNull(whitelistDenied, "whitelistDenied");
     }
 
     @Override public String name() {
@@ -155,6 +174,11 @@ public final class ExecuteTool implements McpTool {
             // 只读分析、只改记忆：先当场起跑；立即可结的直接返回，需跨刻等网回包的在工作线程等真实游戏刻跑完再返回，
             // 全程只在客户端线程读取和序列化 GoalRun，避免跨线程数据竞争。
             return ToolReply.ok(runAsideUntilSettled(goal), notes, null);
+        }
+        // 白名单拒绝态下服务端交互不可用：当场如实回 not_whitelisted，不再下达注定失败的目标。
+        // 握手中是暂时状态，不加这个拦截，照常下达让请求排队等握手完成。
+        if (whitelistDenied.getAsBoolean()) {
+            return ToolReply.error(ErrorCode.NOT_WHITELISTED, ErrorCode.NOT_WHITELISTED.defaultMessage());
         }
         String key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
         GoalRunTable.Launch launch = gameThread.call(context -> table.launch(goal, key));

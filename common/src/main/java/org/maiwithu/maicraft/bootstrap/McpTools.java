@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -33,12 +34,16 @@ import org.maiwithu.maicraft.mcp.view.SelfView;
 final class McpTools {
     private McpTools() {}
 
-    /** 五个工具装进一个调用分发；观察读当前世界的现场，不在世界里时各视图如实说不在。 */
+    /**
+     * 五个工具装进一个调用分发；观察读当前世界的现场，不在世界里时各视图如实说不在。
+     *
+     * @param whitelistDenied 该账号此刻被服务端 MaiCraft 白名单拒绝时为真：execute 下达控制角色的目标当场回 not_whitelisted
+     */
     static ToolDispatcher dispatcher(AbilityRegistry abilities, GoalRunTable goals, GameThread gameThread,
                                      TaskEventLog taskEvents, ChatEventLog chatEvents, Supplier<WorldScope> worldScope,
                                      RecentToolCalls recentCalls, LookupTool lookup,
                                      Supplier<List<Reminder>> reminders, ReservedItems reserved,
-                                     CameraPictures cameraPictures) {
+                                     CameraPictures cameraPictures, BooleanSupplier whitelistDenied) {
         LooksAfterReading looks = looksInWorld(worldScope);
         // 拍画面：取画面的观察口全程一份；转头交给当前世界的闲时看，建筑档案读当前世界的那一份。
         ObserveTool.Pictures pictures = new ObserveTool.Pictures(cameraPictures,
@@ -70,7 +75,7 @@ final class McpTools {
                         localizedNames),
                 // 查资料接随包的机制常识、物品资料页、联动模组登记的资料来源与配方；联网的资料来源还没登记。
                 lookup,
-                new ExecuteTool(abilities, goals, gameThread, looks, localizedNames),
+                new ExecuteTool(abilities, goals, gameThread, looks, localizedNames, whitelistDenied),
                 new GoalTool(goals, gameThread),
                 // 读事件每一页都带角色眼下在哪个世界：读的是这一趟进世界认出的那个，不在世界里为 null。
                 new EventsTool(taskEvents, chatEvents, goals, gameThread,

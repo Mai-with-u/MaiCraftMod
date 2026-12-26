@@ -518,7 +518,9 @@ public final class Bootstrap {
             walks.offerSuicideWith(wayOutInWorld);
             ToolDispatcher tools = McpTools.dispatcher(abilities, goals, clientWork, taskEvents, chatEvents,
                     () -> worldScope[0], recentCalls,
-                    lookupTool(), () -> reminders == null ? List.of() : reminders.snapshot(), reserved, cameraPictures);
+                    lookupTool(), () -> reminders == null ? List.of() : reminders.snapshot(), reserved, cameraPictures,
+                    // 服务端 MaiCraft 把这个号挡在白名单外时，execute 下达控制目标当场如实回 not_whitelisted。
+                    () -> session.capabilities().whitelistDenied());
             // 随包的玩法技能按联动登记表筛：需要的模组都真的接上了才发布，没接上的不进目录。
             // 每次问登记表此刻的样子：运行中某个联动因版本对不上停用时，靠它的技能也跟着消失。
             mcp.start(tools, new SkillLibrary(modId -> compat.installedModIds().contains(modId)));
