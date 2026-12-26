@@ -22,10 +22,13 @@ import org.maiwithu.maicraft.behavior.combat.ArrowsSpent;
 import org.maiwithu.maicraft.behavior.combat.Battle;
 import org.maiwithu.maicraft.behavior.combat.Battlefield;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
+import org.maiwithu.maicraft.behavior.combat.CombatObservation;
 import org.maiwithu.maicraft.behavior.combat.DragonArena;
 import org.maiwithu.maicraft.behavior.combat.DragonCombat;
 import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.kernel.interrupt.ThreatResponder;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -34,6 +37,7 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.KeepsTempTaskFacts;
 import org.maiwithu.maicraft.kernel.task.Next;
@@ -133,6 +137,8 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
     /** 开打那一刻的掉落物确认序号：这之后冒出来的掉落才是这一仗带出来的。 */
     private long fightCursor;
     private final SuicideWayOut wayOut;
+    /** 战斗只旁路记已观察损耗与终态，不改变武器、撤退、目标与安全规则。 */
+    private final CombatObservation observation;
 
     FightTask(FightInput input, CombatSenses senses, SeenTargets seenTargets, FightMoves moves,
             NamedTargetConsent consent) {
@@ -142,6 +148,11 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
     /** @param wayOut 撤离后回不了血时提的那句寻死出路 */
     FightTask(FightInput input, CombatSenses senses, SeenTargets seenTargets, FightMoves moves,
             NamedTargetConsent consent, SuicideWayOut wayOut) {
+        this(input, senses, seenTargets, moves, consent, wayOut, AttemptCollector.disabled());
+    }
+
+    FightTask(FightInput input, CombatSenses senses, SeenTargets seenTargets, FightMoves moves,
+            NamedTargetConsent consent, SuicideWayOut wayOut, AttemptCollector attempts) {
         super("战斗", Phase.CHECK, new ProgressTracker(STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.input = Objects.requireNonNull(input, "input");
         this.senses = Objects.requireNonNull(senses, "senses");
@@ -150,6 +161,7 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
         this.consent = Objects.requireNonNull(consent, "consent");
         this.wayOut = Objects.requireNonNull(wayOut, "wayOut");
         this.aftermath = new AfterFight(moves, this::recordProgress, this::stopping);
+        this.observation = new CombatObservation(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override protected Action enter(Phase phase) { return null; }
@@ -170,6 +182,15 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
         currentContext = context;
+        if (observation.observing()) {
+            CombatSenses.CombatProfile body = senses.profile(context);
+            int arrowsCarried = moves.arrowsCarried(context).orElse(-1);
+            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
+                    : context.player().gameLevel().dimension().location().toString();
+            observation.tick(context.gameTick(), dimension,
+                    input.seenTargets().isEmpty() ? "area_clear" : "named_fight", "battle", moves.mainHand(context),
+                    Math.max(40, 40L * (named.size() + batch.size())), body.health(), arrowsCarried);
+        }
         return switch (phase) {
             case CHECK -> check();
             case ASSESS -> assess(context);
@@ -693,6 +714,16 @@ final class FightTask extends PhasedTask<FightTask.Phase> implements ThreatRespo
         return new FightDetails(List.copyOf(defeated), List.copyOf(diedOtherwise), lostTrack, fled, decisionName(),
                 weaponUsed, hits, shots, arrows.spentOrNull(), arrows.pickedUp(), unreached,
                 retreatWhy, lootGained, dragonDetails());
+    }
+
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        observation.finish(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     // 打龙这一节：射掉几颗、没打掉的在哪为什么、龙的血、死的证据、出口门、经验、回血与躲闪次数。不打龙为 null。

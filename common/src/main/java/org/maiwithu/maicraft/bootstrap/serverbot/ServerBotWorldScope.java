@@ -407,7 +407,8 @@ final class ServerBotWorldScope implements AutoCloseable {
                 taskEvents, interactions, diggings, toMainhand, navigation.walks(), combatSenses,
                 rangedWeapons, dropPickup, memory, uuid -> trusted.includes(uuid.toString()), foods,
                 PlayerViews.backpack(now), kept, new LiveSuicideWayOut(now, keepInventory),
-                survivalWiring, lightLevels, protection, followLighting, this::activeBlockChanges, senses.lookBack()));
+                survivalWiring, lightLevels, protection, followLighting, this::activeBlockChanges, senses.lookBack(),
+                experience.collector()));
     }
 
     private ClientCampPitSight buildCampPitSight(ClientCreatureSituations creatures) {

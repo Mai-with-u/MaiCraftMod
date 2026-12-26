@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.combat.LiveBattleMoves;
 import org.maiwithu.maicraft.behavior.combat.ModRangedWeapons;
 import org.maiwithu.maicraft.behavior.interaction.BlockBreaking;
@@ -81,7 +82,34 @@ final class ServerBotSurvival {
             Protection protection,
             FollowLighting followLighting,
             Supplier<Permissions.BlockChanges> mainBlockChanges,
-            @Nullable LookBackNeed lookBackNeed) {
+            @Nullable LookBackNeed lookBackNeed,
+            AttemptCollector attempts) {
+
+        Parts(
+                TaskEventSink taskEvents,
+                Interactions interactions,
+                Supplier<BlockBreaking> diggings,
+                ClientMovesToMainhand toMainhand,
+                WalkTo walks,
+                CombatSenses combatSenses,
+                ModRangedWeapons rangedWeapons,
+                PicksUpDrops dropPickup,
+                WorldMemory memory,
+                Predicate<UUID> trusted,
+                ReadsFoodValues foods,
+                BackpackView backpack,
+                ItemsToKeep kept,
+                SuicideWayOut suicideWayOut,
+                SurvivalWiring survivalWiring,
+                ReadsLightLevels lightLevels,
+                Protection protection,
+                FollowLighting followLighting,
+                Supplier<Permissions.BlockChanges> mainBlockChanges,
+                @Nullable LookBackNeed lookBackNeed) {
+            this(taskEvents, interactions, diggings, toMainhand, walks, combatSenses, rangedWeapons, dropPickup,
+                    memory, trusted, foods, backpack, kept, suicideWayOut, survivalWiring, lightLevels,
+                    protection, followLighting, mainBlockChanges, lookBackNeed, AttemptCollector.disabled());
+        }
 
         Parts(
                 TaskEventSink taskEvents,
@@ -105,7 +133,7 @@ final class ServerBotSurvival {
                 Supplier<Permissions.BlockChanges> mainBlockChanges) {
             this(taskEvents, interactions, diggings, toMainhand, walks, combatSenses, rangedWeapons, dropPickup,
                     memory, trusted, foods, backpack, kept, suicideWayOut, survivalWiring, lightLevels,
-                    protection, followLighting, mainBlockChanges, null);
+                    protection, followLighting, mainBlockChanges, null, AttemptCollector.disabled());
         }
 
         Parts {
@@ -128,6 +156,7 @@ final class ServerBotSurvival {
             Objects.requireNonNull(protection, "protection");
             Objects.requireNonNull(followLighting, "followLighting");
             Objects.requireNonNull(mainBlockChanges, "mainBlockChanges");
+            Objects.requireNonNull(attempts, "attempts");
         }
     }
 
@@ -153,9 +182,11 @@ final class ServerBotSurvival {
                 // 遇敌自卫反击、举盾与撤离，打完顺手捡回掉落物，撤离优先朝记过的"家"跑。
                 new SelfDefenseNeed(parts.combatSenses(), defenseMoves, parts.taskEvents(), parts.trusted())
                         .pickingUp(parts.dropPickup())
-                        .knowingHome(parts::memory),
+                        .knowingHome(parts::memory)
+                        .observing(parts::attempts),
                 // 饿了在干活间隙吃随身食物或自动寻粮，血量见底或饿到不能疾跑时更快介入。
-                new HungerNeed(new LiveHungerView(parts.foods(), parts.kept()), foodMoves, parts.taskEvents()),
+                new HungerNeed(new LiveHungerView(parts.foods(), parts.kept()), foodMoves, parts.taskEvents())
+                        .observing(parts::attempts),
                 // 地下或屋内走到暗处且身上带火把时顺手插一支补光，受 light 能力的随行补光开关控制。
                 new DarknessNeed(new LiveDarkView(parts.lightLevels(), parts.kept()),
                         new LiveTorchMoves(parts.interactions(), parts.toMainhand(), parts::protection, Set.of()),
@@ -168,7 +199,7 @@ final class ServerBotSurvival {
                 new EdgeProximityNeed(new LiveEdgeView(), LiveNightAndEdgeMoves.retreat(parts.walks())),
                 // 死亡后五分钟内尝试跑回死亡点捡回掉落物。
                 new LostItemsNeed(LiveNightAndEdgeMoves.players(),
-                        LiveNightAndEdgeMoves.lostItems(parts.walks(), parts.dropPickup())));
+                        LiveNightAndEdgeMoves.lostItems(parts.walks(), parts.dropPickup(), parts::attempts)));
         List<SurvivalNeed> allNeeds = new ArrayList<>(needs);
         // 有其他玩家拍了角色时插入低打扰回头看需要，既回应互动也不抢走生存脱险或正在动手的活。
         if (parts.lookBackNeed() != null) {

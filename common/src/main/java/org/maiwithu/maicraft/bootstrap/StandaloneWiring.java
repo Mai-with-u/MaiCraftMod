@@ -170,7 +170,8 @@ final class StandaloneWiring {
                         deps.kept()),
                 permission, deps.character().suicideWayOut(),
                 // 切磋：点名的玩家按名字或观察编号认，他的血与手上拿什么读同步数据；"正在和谁切磋"与挨打那边共用一份。
-                new LiveSparView(deps.world().scene().seen()), deps.sparPartner());
+                new LiveSparView(deps.world().scene().seen()), deps.sparPartner(),
+                deps.stores().experience().collector());
     }
 
     /**

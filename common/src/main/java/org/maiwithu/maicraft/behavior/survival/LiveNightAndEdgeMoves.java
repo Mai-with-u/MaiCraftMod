@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.survival;
 
+import java.util.function.Supplier;
+
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
@@ -9,6 +11,7 @@ import org.maiwithu.maicraft.behavior.survival.fall.EdgeProximityNeed;
 import org.maiwithu.maicraft.behavior.survival.fall.StepBackTask;
 import org.maiwithu.maicraft.behavior.survival.recover.LostItemsNeed;
 import org.maiwithu.maicraft.behavior.survival.recover.RecoverDropsTask;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
@@ -38,6 +41,12 @@ public final class LiveNightAndEdgeMoves {
      * 捡用共用的捡掉落物。
      */
     public static LostItemsNeed.RecoversDrops lostItems(WalkTo walks, PicksUpDrops drops) {
+        return lostItems(walks, drops, () -> AttemptCollector.disabled());
+    }
+
+    /** 同上，接上当前世界的尝试收集入口：回去捡东西只旁路留档。 */
+    public static LostItemsNeed.RecoversDrops lostItems(WalkTo walks, PicksUpDrops drops,
+                                                        Supplier<AttemptCollector> attempts) {
         RecoverDropsTask.Moves moves = new RecoverDropsTask.Moves() {
             @Override public Action runTo(double x, double y, double z) {
                 return new WalkMove(walks, new double[] {x, y, z}, TerrainPermit.NATURAL, 2.0, "跑回死的地方");
@@ -63,7 +72,7 @@ public final class LiveNightAndEdgeMoves {
                 return stacks;
             }
         };
-        return (death, expiresAtTick) -> new RecoverDropsTask(death, expiresAtTick, moves);
+        return (death, expiresAtTick) -> new RecoverDropsTask(death, expiresAtTick, moves, attempts.get());
     }
 
     /** 读身体：本地玩家此刻在哪、哪个维度、身上（主背包、副手、盔甲）有几格东西。 */

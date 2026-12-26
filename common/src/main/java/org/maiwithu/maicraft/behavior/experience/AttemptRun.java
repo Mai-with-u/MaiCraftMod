@@ -43,8 +43,13 @@ public final class AttemptRun {
     }
 
     public void finish(long gameTick, AttemptEnd end, String why) {
+        finish(gameTick, CostAmount.time(Math.max(0, ticks)), end, why);
+    }
+
+    /** 按调用方确认的联合代价收尾：战斗等没有替代选择的动作只记录已观察损耗，不拿针数冒充整笔代价。 */
+    public void finish(long gameTick, CostAmount cost, AttemptEnd end, String why) {
         if (tracker == null) return;
-        tracker.finish(Math.max(gameTick, lastTick), CostAmount.time(Math.max(0, ticks)), end,
+        tracker.finish(Math.max(gameTick, lastTick), cost == null ? CostAmount.zero() : cost, end,
                 why == null ? "" : why);
         tracker = null;
     }

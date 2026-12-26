@@ -44,6 +44,8 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.interrupt.DeathDecisionHost;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import java.util.function.Supplier;
 
 /**
  * 生存需求清单：控制循环按急迫程度登记的生存需求，每项需求的读取接口与动手部件在这里拼好。
@@ -68,7 +70,7 @@ final class SurvivalNeedCatalog {
             Function<PlayerContext, CatchesFall> fallRescues,
             Supplier<List<LandingMaterials>> landingMaterials,
             ItemsToKeep keeps, SurvivalWiring survivalWiring, FollowLighting followLighting,
-            LookBackNeed lookBack, BooleanSupplier walkHandlesFall) {
+            LookBackNeed lookBack, BooleanSupplier walkHandlesFall, Supplier<AttemptCollector> attempts) {
         Objects.requireNonNull(walkHandlesFall, "walkHandlesFall");
         // 角色死亡这类循环自身的处境变化也从同一条事件流出去；死亡决策从挂载口交给目标运行表。
         ControlLoop loop = new ControlLoop(List.of(
@@ -89,8 +91,9 @@ final class SurvivalNeedCatalog {
                 // 打完把这一仗掉出来的东西和射出去的箭捡回来（用回去捡尸体的同一套）；撤离往记过的"家"那一侧跑。
                 new SelfDefenseNeed(battle.senses(),
                         new LiveBattleMoves(battle.walks(), hands.interactions().heldProjection(), battle.ranged(), keeps),
-                        events, battle.trusted()).pickingUp(battle.lostDrops()).knowingHome(battle.places()),
-                new HungerNeed(new LiveHungerView(reads.foods(), keeps), foodMoves, events),
+                        events, battle.trusted()).pickingUp(battle.lostDrops()).knowingHome(battle.places())
+                        .observing(attempts),
+                new HungerNeed(new LiveHungerView(reads.foods(), keeps), foodMoves, events).observing(attempts),
                 new DarknessNeed(new LiveDarkView(reads.lightLevels(), keeps),
                         new LiveTorchMoves(hands.interactions(), hands.hands(), reads.protection(), Set.of()), followLighting),
                 new NightfallNeed(new LiveNightView(battle.senses()),
@@ -99,7 +102,7 @@ final class SurvivalNeedCatalog {
                         LiveNightAndEdgeMoves.retreat(battle.walks())),
                 // 刚重生、身上的东西撒在死的地方：五分钟内跑回去捡。
                 new LostItemsNeed(LiveNightAndEdgeMoves.players(),
-                        LiveNightAndEdgeMoves.lostItems(battle.walks(), battle.lostDrops())),
+                        LiveNightAndEdgeMoves.lostItems(battle.walks(), battle.lostDrops(), attempts)),
                 // 被活体挤住挪不动窝：把处境报出去，不起手做动作；排在此处，被拍回头（lookBack）让位给它。
                 new CrowdedNeed(new SurvivalSituation.FromPlayer(), events),
                 // 被别的玩家拍了一下回头看他几秒：登记在最后，同样尽快的生存需求在跑时不插。

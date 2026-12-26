@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import org.maiwithu.maicraft.behavior.acquire.mining.Campground;
 import org.maiwithu.maicraft.behavior.approach.UnreachableFromHere;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.combat.ModRangedWeapons;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
@@ -247,6 +248,7 @@ public final class OfflineCatalog {
                 FallRescues.withBrakes(List::of), List::of,
                 kept, new SurvivalWiring(), new FollowLighting(),
                 // 被拍了回头看：离线没有人拍，读取接口按没人拍过回答；离线没有正在进行的寻路落地救援。
-                new LookBackNeed(PokesFelt.later(() -> null)), () -> false);
+                new LookBackNeed(PokesFelt.later(() -> null)), () -> false,
+                () -> AttemptCollector.disabled());
     }
 }

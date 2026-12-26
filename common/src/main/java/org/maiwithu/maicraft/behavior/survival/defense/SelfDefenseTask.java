@@ -15,6 +15,9 @@ import org.maiwithu.maicraft.behavior.combat.Battle;
 import org.maiwithu.maicraft.behavior.combat.BattleMoves;
 import org.maiwithu.maicraft.behavior.combat.Battlefield;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
+import org.maiwithu.maicraft.behavior.combat.CombatObservation;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
@@ -27,6 +30,7 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.Next;
 import org.maiwithu.maicraft.kernel.task.PhasedTask;
@@ -77,6 +81,8 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     private final TaskEventSink events;
     private final SelfDefenseNeed need;
     private final Battle battle;
+    /** 自卫只旁路记掉血、箭耗与确认终态；威胁判断、撤退和走回打点规则不变。 */
+    private final CombatObservation observation;
 
     private final double[] anchor = new double[3];
     private double healthAtStart = -1;
@@ -106,11 +112,17 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     private Set<Integer> dropsBefore;
 
     SelfDefenseTask(CombatSenses senses, BattleMoves moves, TaskEventSink events, SelfDefenseNeed need) {
+        this(senses, moves, events, need, AttemptCollector.disabled());
+    }
+
+    SelfDefenseTask(CombatSenses senses, BattleMoves moves, TaskEventSink events, SelfDefenseNeed need,
+                    AttemptCollector attempts) {
         super("自卫", Phase.ENGAGE, new ProgressTracker(STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.senses = Objects.requireNonNull(senses, "senses");
         this.moves = Objects.requireNonNull(moves, "moves");
         this.events = Objects.requireNonNull(events, "events");
         this.need = Objects.requireNonNull(need, "need");
+        this.observation = new CombatObservation(Objects.requireNonNull(attempts, "attempts"));
         this.aftermath = new AfterFight(moves, this::recordProgress, this::stopping);
         this.battle = new Battle(senses, moves, new Battlefield.Roster() {
             @Override public boolean wanted(CombatSenses.Threat threat, boolean attacker, boolean chasing) {
@@ -146,6 +158,13 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
         lastTick = context.gameTick();
+        if (observation.observing()) {
+            CombatSenses.CombatProfile body = senses.profile(context);
+            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
+                    : context.player().gameLevel().dimension().location().toString();
+            observation.tick(context.gameTick(), dimension, "self_defense", "battle", moves.mainHand(context),
+                    80, body.health(), moves.arrowsCarried(context).orElse(-1));
+        }
         return switch (phase) {
             case ENGAGE -> engage(context);
             case WATCH -> watch(context);
@@ -403,6 +422,16 @@ final class SelfDefenseTask extends PhasedTask<SelfDefenseTask.Phase>
     private void recordTally() {
         for (String type : tally.takeNewDefeats()) recordChange(Change.of(Change.Kind.ENTITY_AFFECTED, type, 1));
         arrowChanges.record(tally.arrowsTaken(), tally.arrowsPickedUp(), this::recordChange);
+    }
+
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        observation.finish(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 
     private DefenseDetails details(double drift, double heartsLost) {

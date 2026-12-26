@@ -9,6 +9,7 @@ import org.maiwithu.maicraft.ability.machine.api.ArchivedMachines;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
 import org.maiwithu.maicraft.behavior.permission.FarmlandIrrigation;
 import org.maiwithu.maicraft.behavior.permission.FunctionalBlocks;
@@ -159,6 +160,10 @@ public final class WorldScope {
     /** 这个世界的权威状态文档库与实例设计图纸文档库：全程复用常驻长连接，离世界时统一释放。 */
     private final DocumentStore documents;
     private final DecisionExperience experience;
+    /** 当前世界的尝试收集入口：生存与战斗旁路记录在世界建好后再取，不缓存旧世界。 */
+    AttemptCollector experienceCollector() {
+        return experience.collector();
+    }
     private final DocumentStore designDocuments;
     /** 这个世界的目标运行存盘：退出游戏、换世界之后，没做完的目标从这里读回来；生产运行走后台合并异步落盘。 */
     private final DocumentGoalRunStore goalRuns;

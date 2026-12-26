@@ -56,6 +56,7 @@ import org.maiwithu.maicraft.behavior.lighting.LiveLightingWorld;
 import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
 import org.maiwithu.maicraft.behavior.perception.DimensionChanges;
 import org.maiwithu.maicraft.behavior.combat.SparPartner;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.perception.HurtEpisodes;
 import org.maiwithu.maicraft.behavior.perception.OthersBlockUseWatch;
 import org.maiwithu.maicraft.behavior.perception.bodylanguage.LookBackNeed;
@@ -453,7 +454,9 @@ public final class Bootstrap {
                                     : goals.mainGoal().orElseThrow().goal().permissions().changeBlocks()),
                     foodMoves,
                     // 意外往下掉：先问联动的刹车（穿着有气的喷气背包开悬停）刹不住再就地接住；身上没带货时从随身无线终端现取一件（AE2）。
-                    FallRescues.withBrakes(() -> compat.fallBrakes()), () -> compat.landingMaterials(), kept, survivalWiring, followLighting, lookBack, walks::handlesFall);
+                    FallRescues.withBrakes(() -> compat.fallBrakes()), () -> compat.landingMaterials(), kept, survivalWiring, followLighting, lookBack, walks::handlesFall,
+                    () -> worldScope[0] == null ? AttemptCollector.disabled()
+                            : worldScope[0].experienceCollector());
         }
 
         /**

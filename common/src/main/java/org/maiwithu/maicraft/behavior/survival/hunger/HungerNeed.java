@@ -6,6 +6,8 @@ import org.maiwithu.maicraft.kernel.interrupt.SurvivalNeed;
 import org.maiwithu.maicraft.kernel.task.Task;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.Urgency;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import java.util.function.Supplier;
 
 /**
  * 饥饿这项生存需求：饿了趁干活的空当掏点吃的；饿到不能疾跑要尽快吃；饿到掉血必须立刻吃。
@@ -107,6 +109,8 @@ public final class HungerNeed implements SurvivalNeed {
     private final ReadsFacts reader;
     private final EatSoonTask.FoodMoves moves;
     private final TaskEventSink events;
+    /** 吃饭尝试的旁路收集口；世界重进后再取当前收集入口，不把旧世界的窗口带过来。 */
+    private Supplier<AttemptCollector> attempts = () -> AttemptCollector.disabled();
     /** 眼下这一回饿：说没说过、歇不歇着；不饿了就清掉。 */
     private final HungerBout bout = new HungerBout();
 
@@ -116,6 +120,12 @@ public final class HungerNeed implements SurvivalNeed {
         this.reader = reader;
         this.moves = moves;
         this.events = events;
+    }
+
+    /** 接上尝试收集入口：吃饭只旁路记录，不改变饥饿阈值、挑食与主任务让位规则。 */
+    public HungerNeed observing(Supplier<AttemptCollector> value) {
+        this.attempts = value == null ? () -> AttemptCollector.disabled() : value;
+        return this;
     }
 
     @Override public String name() { return "饥饿"; }
@@ -139,6 +149,7 @@ public final class HungerNeed implements SurvivalNeed {
     @Override
     public Task createTask(TickContext context) {
         // 插进来的这一刻读一次处境，吃饭任务一开始就按它挑吃什么；这一回饿的记账跟着交过去。
-        return new EatSoonTask(moves, reader, events, reader.read(context), bout);
+        return new EatSoonTask(moves, reader, events, reader.read(context), bout,
+                EatSoonTask.DEFAULT_FETCH_BUDGET_TICKS, attempts.get());
     }
 }

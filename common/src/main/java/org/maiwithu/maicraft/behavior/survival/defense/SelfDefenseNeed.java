@@ -6,6 +6,7 @@ import org.maiwithu.maicraft.behavior.combat.CombatGeometry;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 
 import java.util.ArrayList;
@@ -61,6 +62,8 @@ public final class SelfDefenseNeed implements SurvivalNeed {
     private PicksUpDrops drops;
     /** 记过的地点（当前世界的世界记忆）：撤离往"家"那一侧跑；没接上、不在世界里时为 null。 */
     private Supplier<ReadsRememberedPlaces> places = () -> null;
+    /** 自卫旁路尝试的收集口：每场自卫一条确认尝试，不改变威胁判断、撤退与安全规则。 */
+    private Supplier<AttemptCollector> attempts = () -> AttemptCollector.disabled();
 
     /** @param moves 出手与走位怎么落地；生产用原生攻击与走到，测试换替身。 */
     public SelfDefenseNeed(CombatSenses senses, BattleMoves moves, TaskEventSink events) {
@@ -78,6 +81,11 @@ public final class SelfDefenseNeed implements SurvivalNeed {
     /** 打完顺手捡掉落物和自己的箭：接上捡掉落物的那一套。 */
     public SelfDefenseNeed pickingUp(PicksUpDrops pickup) {
         this.drops = pickup;
+        return this;
+    }
+
+    public SelfDefenseNeed observing(Supplier<AttemptCollector> value) {
+        this.attempts = value == null ? () -> AttemptCollector.disabled() : value;
         return this;
     }
 
@@ -171,7 +179,7 @@ public final class SelfDefenseNeed implements SurvivalNeed {
 
     @Override
     public Task createTask(TickContext context) {
-        return new SelfDefenseTask(senses, moves, events, this);
+        return new SelfDefenseTask(senses, moves, events, this, attempts.get());
     }
 
     /** 这只是不是上一次自卫记下的走不到、又没打我的（还在记着的时间里）。 */

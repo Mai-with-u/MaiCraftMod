@@ -4,6 +4,12 @@ package org.maiwithu.maicraft.behavior.survival.hunger;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
+import org.maiwithu.maicraft.behavior.experience.CostPart;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -93,6 +99,8 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
     private boolean fetchedSomething;
     /** 这一次从别人的箱子拿了什么（"从 Alex 家的箱子（…）拿了 2 个面包"）；没拿为 null。结束时那句带上它。 */
     private String tookFromOthers;
+    private final AttemptRun run;
+    private boolean started;
 
     EatSoonTask(FoodMoves moves, HungerNeed.ReadsFacts reader, TaskEventSink events, HungerNeed.Facts initial) {
         this(moves, reader, events, initial, new HungerBout());
@@ -105,6 +113,11 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
 
     EatSoonTask(FoodMoves moves, HungerNeed.ReadsFacts reader, TaskEventSink events,
                 HungerNeed.Facts initial, HungerBout bout, long fetchBudgetTicks) {
+        this(moves, reader, events, initial, bout, fetchBudgetTicks, AttemptCollector.disabled());
+    }
+
+    EatSoonTask(FoodMoves moves, HungerNeed.ReadsFacts reader, TaskEventSink events,
+                HungerNeed.Facts initial, HungerBout bout, long fetchBudgetTicks, AttemptCollector attempts) {
         super("吃饭", Phase.EAT, new ProgressTracker(STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.moves = Objects.requireNonNull(moves, "moves");
         this.reader = Objects.requireNonNull(reader, "reader");
@@ -112,6 +125,7 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
         this.bout = Objects.requireNonNull(bout, "bout");
         this.latest = initial;
         this.fetchBudgetTicks = fetchBudgetTicks;
+        this.run = new AttemptRun(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override
@@ -128,6 +142,14 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
         // 身上还有能吃的、只是饱食度还没掉到线以下时不在这里收工——那正是这次被插进来的
         // 原因（找空当垫一口），真咽下一口才算数。
         latest = reader.read(context);
+        if (!started && latest != null && HungerNeed.assess(latest) != null) {
+            started = true;
+            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
+                    : context.player().gameLevel().dimension().location().toString();
+            run.begin(new AttemptKey(dimension, "eat", "bite", "hand", ""), 40, context.gameTick());
+            run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+        }
+        run.advance(context.gameTick());
         // 饱食度没掉到线以下但身上还有能吃的，assess 给 LATER，不会走到这里——
         // 那正是这次被插进来的原因（找空当垫一口），真咽下一口才算数。
         if (latest == null || HungerNeed.assess(latest) == null) {
@@ -262,5 +284,15 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
     /** 真饿着：饱食度掉到疾跑线及以下，或身体已经在扣血。只是没吃饱不算。 */
     private static boolean hungry(HungerNeed.Facts facts) {
         return facts.food() <= HungerNeed.SPRINT_FLOOR || facts.losingHealth();
+    }
+
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        run.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 }

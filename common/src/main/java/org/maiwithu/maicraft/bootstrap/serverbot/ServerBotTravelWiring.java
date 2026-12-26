@@ -228,7 +228,8 @@ final class ServerBotTravelWiring {
         return new FightModule(
                 parts.combatSenses(), new LiveSeenTargets(parts.scene().seen(), parts.entitySight()),
                 moves, permission, suicideWayOut,
-                new LiveSparView(parts.scene().seen()), parts.sparPartner());
+                new LiveSparView(parts.scene().seen()), parts.sparPartner(),
+                parts.experience().collector());
     }
 
     /** 服务端侧暂不消费出行进展：给一个空收件口，出行任务照常上报，这里收下即丢。 */

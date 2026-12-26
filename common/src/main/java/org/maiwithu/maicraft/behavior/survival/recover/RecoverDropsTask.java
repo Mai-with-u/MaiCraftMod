@@ -5,6 +5,12 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
+import org.maiwithu.maicraft.behavior.experience.CostPart;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.result.ResultDetails;
@@ -50,14 +56,22 @@ public final class RecoverDropsTask extends PhasedTask<RecoverDropsTask.Phase> {
     private final LostItemsNeed.Death death;
     private final long expiresAtTick;
     private final Moves moves;
+    private final AttemptRun run;
+    private boolean started;
     private int runs;
     private int carriedBefore = -1;
 
     public RecoverDropsTask(LostItemsNeed.Death death, long expiresAtTick, Moves moves) {
+        this(death, expiresAtTick, moves, AttemptCollector.disabled());
+    }
+
+    /** 带尝试收集的构造：只旁路记跑回与找回的经过，不改路线、拾取与收场规则。 */
+    public RecoverDropsTask(LostItemsNeed.Death death, long expiresAtTick, Moves moves, AttemptCollector attempts) {
         super("回去捡东西", Phase.RUN_BACK, new ProgressTracker(STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.death = Objects.requireNonNull(death, "death");
         this.expiresAtTick = expiresAtTick;
         this.moves = Objects.requireNonNull(moves, "moves");
+        this.run = new AttemptRun(Objects.requireNonNull(attempts, "attempts"));
     }
 
     @Override
@@ -71,6 +85,18 @@ public final class RecoverDropsTask extends PhasedTask<RecoverDropsTask.Phase> {
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
+        if (!started) {
+            started = true;
+            double[] here = moves.selfPosition(context);
+            double distance = here == null ? 20 : Math.hypot(here[0] - death.x(), here[2] - death.z());
+            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
+                    : context.player().gameLevel().dimension().location().toString();
+            String area = Math.round(death.x()) + "/" + Math.round(death.y()) + "/" + Math.round(death.z());
+            run.begin(new AttemptKey(dimension, "recover_drops", "run_back_pickup", "hand", area),
+                    Math.max(20, 2 * distance * 4.651 + 20), context.gameTick());
+            run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+        }
+        run.advance(context.gameTick());
         if (context.gameTick() >= expiresAtTick) {
             return finish("东西快消失了，不再耗着", TaskResult.Status.PARTIAL);
         }
@@ -123,5 +149,15 @@ public final class RecoverDropsTask extends PhasedTask<RecoverDropsTask.Phase> {
     @Override
     protected ResultDetails details() {
         return ResultDetails.NONE;
+    }
+
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        AttemptEnd end = switch (result.status()) {
+            case DONE -> AttemptEnd.DONE;
+            case CANCELLED -> AttemptEnd.CANCELLED;
+            case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
+        };
+        run.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
     }
 }
