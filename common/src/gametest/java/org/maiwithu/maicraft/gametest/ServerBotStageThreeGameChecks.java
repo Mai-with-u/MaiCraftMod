@@ -362,7 +362,11 @@ public final class ServerBotStageThreeGameChecks {
                     + "\"objects\":[{\"name\":\"Cube\",\"type\":\"MESH\",\"primitive\":\"cube\","
                     + "\"location\":[0.5,0.5,0.5],\"dimensions\":[1,1,1],\"material\":\"Stone\"}]}";
 
-            session.executeAndAwait("sync.remember",
+            // 重跑时测试世界可能仍留着上轮的火把和钻石镐。相同的预留不会产生增量，先撤掉再分别由两端写入。
+            session.executeAndAwait("sync.resetReserve",
+                    json("{\"goal\":{\"ability\":\"maicraft:reserve\",\"purpose\":\"清理本轮要验证的预留\","
+                            + "\"parameters\":{\"operation\":\"cancel\",\"items\":[\"minecraft:torch\",\"minecraft:diamond_pickaxe\"]}}}"),
+                    Set.of("done"), cleared -> session.executeAndAwait("sync.remember",
                     json("{\"goal\":{\"ability\":\"maicraft:remember\",\"purpose\":\"写入服务端地标\","
                             + "\"target\":" + positionTarget(botLandmarkPos) + ","
                             + "\"parameters\":{\"operation\":\"remember\",\"name\":\"" + botLandmark + "\"}}}"),
@@ -385,7 +389,7 @@ public final class ServerBotStageThreeGameChecks {
                                                                 helper, session, authority, operations,
                                                                 sharedUuid, botName, worldId, clientLandmarkPos,
                                                                 botLandmark, clientLandmark, designId, revBefore);
-                                                    })));
+                                                    }))));
         });
     }
 
