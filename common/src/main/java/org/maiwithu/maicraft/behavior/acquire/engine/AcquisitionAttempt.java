@@ -68,7 +68,9 @@ final class AcquisitionAttempt {
     private static Offer adjusted(ActionCosts costs, ItemSource source, ItemRequest request,
                                   SourceContext context, Offer offer) {
         int raw = offer.cost().expectedTicks();
-        var estimate = costs.forecast(situation(source, request, context, offer), raw);
+        // 联合窗口用这份报价自己的匹配键（工具、地点、来源做法）查，旧倍率仍按情境查。
+        var estimate = costs.forecast(situation(source, request, context, offer), raw,
+                key(source, request, context, offer));
         if (estimate.work() == raw && estimate.fallback() == 0) return offer;
         return new Offer(offer.source(), offer.obtainableCount(),
                 offer.cost().measured(estimate.work(), estimate.fallback()), offer.risk(),

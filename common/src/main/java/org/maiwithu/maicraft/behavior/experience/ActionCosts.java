@@ -94,14 +94,26 @@ public final class ActionCosts {
     }
 
     public Forecast forecast(Situation situation, int expected) {
-        var group = samples.get(situation.activity());
+        // 维度缺失的旧调用方不查联合窗口，避免为一条没有维度的旧读数硬造匹配键。
+        return forecast(situation, expected, null);
+    }
+
+    /**
+     * 报价方持有比情境更具体的匹配键（工具、地点等）时，用它查联合窗口；
+     * 旧倍率仍按情境查，这样两套学习各自只匹配自己的读数。
+     */
+    public Forecast forecast(Situation situation, int expected, AttemptKey jointKey) {
         long now = time.getAsLong();
-        if (expected <= 0 || now < 0 || group == null) return new Forecast(expected, 0);
+        if (expected <= 0 || now < 0) return new Forecast(expected, 0);
         if (joint != null && mode.applies() && joint.size() > 0) {
-            Forecast learned = jointForecast(situation, expected, now);
+            AttemptKey lookup = jointKey != null ? jointKey
+                    : situation.dimension() == null ? null : key(situation);
+            Forecast learned = lookup == null ? null : jointForecast(lookup, expected, now);
             // 联合窗口没有这一类动作的匹配读数时保留旧倍率已有学习，不让一条无关新样本把旧预测冲回原价。
             if (learned != null) return learned;
         }
+        var group = samples.get(situation.activity());
+        if (group == null) return new Forecast(expected, 0);
         double success = PRIOR;
         double attempts = PRIOR;
         double logRatio = 0;
@@ -123,24 +135,27 @@ public final class ActionCosts {
         return new Forecast(expected * Math.exp(logRatio / success), lost / attempts);
     }
 
-    // 联合模型把成功耗时和失败已付放在同一组原子里：成功取条件均值，失败取每次尝试的期望已付损失。
-    private Forecast jointForecast(Situation situation, int expected, long now) {
+    // 联合模型把成功耗时和失败已付放在同一组原子里：成功取条件均值，失败除已付外还要再付一次成功耗时。
+    private Forecast jointForecast(AttemptKey key, int expected, long now) {
         var prior = List.of(new AttemptAtom(1, CostAmount.time(expected), AttemptEnd.DONE));
-        CostView view = joint.predictIncludingNow(key(situation), expected, prior, now);
+        CostView view = joint.predictIncludingNow(key, expected, prior, now);
         if (view.matched() == 0) return null;
         double successMass = 0;
         double successTicks = 0;
-        double lost = 0;
+        double failedMass = 0;
+        double failedPaid = 0;
         for (AttemptAtom atom : view.atoms()) {
             if (atom.end() == AttemptEnd.DONE) {
                 successMass += atom.probability();
                 successTicks += atom.probability() * atom.cost().ticks();
             } else {
-                lost += atom.probability() * atom.cost().ticks();
+                failedMass += atom.probability();
+                failedPaid += atom.probability() * atom.cost().ticks();
             }
         }
         double work = successMass > 0 ? successTicks / successMass : expected;
-        return new Forecast(work, lost);
+        // 失手后同一目标还要再做成一次，回退代价除已经白付的刻，还要补一份完整成功耗时。
+        return new Forecast(work, failedPaid + failedMass * work);
     }
 
     private static AttemptKey key(Situation situation) {

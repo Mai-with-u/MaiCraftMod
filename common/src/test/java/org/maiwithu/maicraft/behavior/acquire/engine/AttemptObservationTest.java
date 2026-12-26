@@ -201,7 +201,11 @@ class AttemptObservationTest {
                 .onBegin(ScriptedSource.Ending.DELIVER);
         var fast = new ScriptedSource("快箱", AcquireVia.CONTAINER, bag).answer(fastOffer)
                 .onBegin(ScriptedSource.Ending.DELIVER);
-        perform(engine(collector(history, ExperienceMode.APPLY), slow, fast).need(ORE, Permissions.DEFAULT));
+        var learnedCosts = new ActionCosts(() -> tick, () -> {}, history, ExperienceMode.APPLY);
+        perform(new ItemAcquisition(List.of(slow, fast), bag, new FakeOffhand(), new FakeTags(),
+                () -> new WorldPosition(0, 64, 0, DIM), Optional.empty(), 12, CookingLeftBehind.NONE,
+                DecisionLog.NONE, ReadsReserveShortages.NONE, learnedCosts,
+                collector(history, ExperienceMode.APPLY)).need(ORE, Permissions.DEFAULT));
         assertEquals(1, fast.begunTimes());
         assertEquals(0, slow.begunTimes());
         assertEquals(1, bag.stacks.size());
