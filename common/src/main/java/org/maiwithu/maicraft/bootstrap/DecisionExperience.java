@@ -129,8 +129,9 @@ public final class DecisionExperience implements AutoCloseable {
     public DecisionExperience(DocumentStore store, String world, LongSupplier time,
                               ExperienceMode mode, AttemptLog log) {
         this.attempts = new ActionExperience(time, this::changed, new ExperienceModel());
-        this.costs = new ActionCosts(time, this::changed, this.attempts);
         this.collector = new AttemptCollector(this.attempts, log, time, mode);
+        // 报价与领域尝试共用同一份历史与档位，避免关闭或观察档从报价入口绕过档位写扩展样本。
+        this.costs = new ActionCosts(time, this::changed, this.collector);
         this.store = Objects.requireNonNull(store);
         this.world = Objects.requireNonNull(world);
     }

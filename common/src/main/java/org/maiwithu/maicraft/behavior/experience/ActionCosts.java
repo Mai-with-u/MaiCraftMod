@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +45,8 @@ public final class ActionCosts {
     private final Map<Activity, Deque<Sample>> samples = new EnumMap<>(Activity.class);
     /** 生产路径的联合经验分布：同一批已确认样本同时喂给它，预测按多项代价与尾部风险计算。 */
     private final ActionExperience joint;
+    /** 运行档位：关闭档不写也不读联合窗口，观察档只写样本不改旧倍率报价，正式档才用联合预测。 */
+    private final ExperienceMode mode;
 
     /** 没有世界时钟时只用原始估算。 */
     public ActionCosts() {
@@ -51,14 +54,25 @@ public final class ActionCosts {
     }
 
     public ActionCosts(LongSupplier time, Runnable changed) {
-        this(time, changed, null);
+        this(time, changed, (ActionExperience) null);
     }
 
     /** 接上联合经验窗口的构造入口；未接时保留旧倍率模型，接上后同一批读数由新模型预测。 */
     public ActionCosts(LongSupplier time, Runnable changed, ActionExperience joint) {
+        this(time, changed, joint, ExperienceMode.APPLY);
+    }
+
+    /** 指定档位的联合经验入口；关闭与观察档的报价始终走旧倍率，旧学习照常积累。 */
+    public ActionCosts(LongSupplier time, Runnable changed, ActionExperience joint, ExperienceMode mode) {
         this.time = time;
         this.changed = changed;
         this.joint = joint;
+        this.mode = Objects.requireNonNull(mode, "mode");
+    }
+
+    /** 与同一份尝试收集入口共用历史与档位，保证记录、报价和领域排序的档位口径一致。 */
+    public ActionCosts(LongSupplier time, Runnable changed, AttemptCollector collector) {
+        this(time, changed, collector.history(), collector.mode());
     }
 
     public void record(Situation situation, int expected, int actual, boolean failed) {
@@ -71,7 +85,8 @@ public final class ActionCosts {
         if (group.contains(sample)) return;
         group.addLast(sample);
         if (group.size() > LIMIT) group.removeFirst();
-        if (joint != null) {
+        // 关闭档不清除也不写入扩展窗口；观察档和正式档记录同一批读数，观察档报价仍只看旧倍率。
+        if (joint != null && mode.observes()) {
             joint.dropAfter(now);
             joint.observe(attempt(sample));
         }
@@ -82,7 +97,11 @@ public final class ActionCosts {
         var group = samples.get(situation.activity());
         long now = time.getAsLong();
         if (expected <= 0 || now < 0 || group == null) return new Forecast(expected, 0);
-        if (joint != null && joint.size() > 0) return jointForecast(situation, expected, now);
+        if (joint != null && mode.applies() && joint.size() > 0) {
+            Forecast learned = jointForecast(situation, expected, now);
+            // 联合窗口没有这一类动作的匹配读数时保留旧倍率已有学习，不让一条无关新样本把旧预测冲回原价。
+            if (learned != null) return learned;
+        }
         double success = PRIOR;
         double attempts = PRIOR;
         double logRatio = 0;
@@ -108,6 +127,7 @@ public final class ActionCosts {
     private Forecast jointForecast(Situation situation, int expected, long now) {
         var prior = List.of(new AttemptAtom(1, CostAmount.time(expected), AttemptEnd.DONE));
         CostView view = joint.predictIncludingNow(key(situation), expected, prior, now);
+        if (view.matched() == 0) return null;
         double successMass = 0;
         double successTicks = 0;
         double lost = 0;
