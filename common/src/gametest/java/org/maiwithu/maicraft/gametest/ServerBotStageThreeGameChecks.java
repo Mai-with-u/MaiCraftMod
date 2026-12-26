@@ -49,6 +49,7 @@ import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.server.CharacterAccounts;
 import org.maiwithu.maicraft.server.ServerLinkServices;
 import org.maiwithu.maicraft.server.ServerOperationRegistry;
+import org.maiwithu.maicraft.bootstrap.ServerStartup;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.WorldStateSyncOps;
 import org.maiwithu.maicraft.server.bot.ServerBotConnection;
@@ -328,6 +329,7 @@ public final class ServerBotStageThreeGameChecks {
 
         // 构造与 ServerStartup 一致的操作注册表，登记 world_state.sync 与 world_state.push。
         ServerOperationRegistry operations = new ServerOperationRegistry();
+        ServerStartup.registerGoalHandover(operations);
         operations.register(WorldStateSyncOps.SYNC_OPERATION, WorldStateSyncOps.VERSION, false,
                 WorldStateSyncOps.syncOperation());
         operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
@@ -413,6 +415,10 @@ public final class ServerBotStageThreeGameChecks {
             return;
         }
         String firstText = firstSync.entries.toString();
+        if (firstText.contains("goal-runs")) {
+            session.fail("公共世界状态泄露了角色的目标进度");
+            return;
+        }
         if (!firstText.contains(botLandmark) || !firstText.contains("minecraft:torch") || !firstText.contains(designId)) {
             session.fail("world_state.sync 增量拉取缺少预期文档：" + firstText);
             return;
@@ -441,6 +447,15 @@ public final class ServerBotStageThreeGameChecks {
                 return;
             }
 
+            // 真人接手时必须读到刚才服务端角色领过的编号，验证离场刷盘和连接身份一致。
+            JsonObject request = new JsonObject();
+            request.addProperty("world_id", worldId);
+            request.addProperty("chunk_offset", 0);
+            var page = operations.execute(realPlayer, WorldStateSyncOps.GOALS_OPERATION, request);
+            if (json(page.getAsJsonObject("entry").get("payload").getAsString()).get("next_id").getAsLong() < 4) {
+                session.fail("真人接手时没有读到服务端角色的目标编号");
+                return;
+            }
             // 模拟直播客户端基于当前权威文档追加新地标与新预留，并经 world_state.push 写回服务端权威库。
             JsonObject pushBody = buildClientPushPayload(authority, worldId, clientLandmark, clientLandmarkPos);
             JsonObject pushReply = operations.execute(realPlayer, WorldStateSyncOps.PUSH_OPERATION, pushBody);

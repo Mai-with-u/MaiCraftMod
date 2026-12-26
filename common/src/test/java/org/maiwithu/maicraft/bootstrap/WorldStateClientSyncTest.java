@@ -59,6 +59,10 @@ class WorldStateClientSyncTest {
         long tick = 1L;
         int syncRequests;
         int pushRequests;
+        // 两条连接各自携带真实登录身份，验证同一世界中的角色不会借用彼此的进度。
+        UUID player = PLAYER_ID;
+        boolean supportsGoals;
+        JsonObject lastGoalUpload;
         boolean supportsExperience;
         int experiencePulls;
         int experiencePushes;
@@ -85,6 +89,8 @@ class WorldStateClientSyncTest {
                     ServerLinkSession.WORLD_STATE_PUSH_OPERATION, ServerLinkSession.WORLD_STATE_SYNC_VERSION, true));
             this.router.register(new ClientOperation(ServerLinkSession.EXPERIENCE_OPERATION,
                     ServerLinkSession.EXPERIENCE_VERSION, true));
+            this.router.register(new ClientOperation(ServerLinkSession.GOALS_OPERATION,
+                    ServerLinkSession.GOALS_VERSION, true));
             this.router.bind(1L, 1L, "minecraft:overworld", 0L, true, tick);
         }
 
@@ -140,6 +146,8 @@ class WorldStateClientSyncTest {
                             WorldStateSyncOps.VERSION, false, true, new JsonObject()));
                     features.add(new ServerFeature(WorldStateSyncOps.PUSH_OPERATION,
                             WorldStateSyncOps.VERSION, true, true, new JsonObject()));
+                    if (supportsGoals) features.add(new ServerFeature(WorldStateSyncOps.GOALS_OPERATION,
+                            WorldStateSyncOps.GOALS_VERSION, true, true, new JsonObject()));
                     if (supportsExperience) features.add(new ServerFeature(WorldStateSyncOps.EXPERIENCE_OPERATION,
                             WorldStateSyncOps.EXPERIENCE_VERSION, true, true, new JsonObject()));
                     return features;
@@ -151,7 +159,11 @@ class WorldStateClientSyncTest {
                     }
                     if (WorldStateSyncOps.PUSH_OPERATION.equals(operationId)) {
                         pushRequests++;
-                        return WorldStateSyncOps.applyPushRequest(authority, PLAYER_ID, body);
+                        return WorldStateSyncOps.applyPushRequest(authority, player, body);
+                    }
+                    if (WorldStateSyncOps.GOALS_OPERATION.equals(operationId)) {
+                        if (body.has("entry")) lastGoalUpload = body.deepCopy();
+                        return ServerStartup.exchangeGoals(authority, player, body);
                     }
                     if (WorldStateSyncOps.EXPERIENCE_OPERATION.equals(operationId)) {
                         if (body.has("entry")) {
@@ -160,7 +172,7 @@ class WorldStateClientSyncTest {
                         } else {
                             experiencePulls++;
                         }
-                        return ServerStartup.exchangeExperience(authority, PLAYER_ID, body);
+                        return ServerStartup.exchangeExperience(authority, player, body);
                     }
                     throw new IllegalStateException("未预期的操作：" + operationId);
                 }
