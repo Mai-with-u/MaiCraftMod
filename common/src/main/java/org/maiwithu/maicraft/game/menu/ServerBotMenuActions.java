@@ -70,7 +70,7 @@ public final class ServerBotMenuActions implements MenuActions {
     public PendingMenuAction click(PlayerContext context, int slot, int button, ClickType clickType,
                                    MenuConfirmation confirmation, int timeoutTicks) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         Objects.requireNonNull(clickType, "clickType");
         Objects.requireNonNull(confirmation, "confirmation");
         ServerPlayer player = requireServerPlayer(context);
@@ -107,7 +107,7 @@ public final class ServerBotMenuActions implements MenuActions {
         if (player.containerMenu != player.inventoryMenu) {
             throw new IllegalStateException("换到快捷栏要在常规背包状态下做");
         }
-        requireIdle();
+        settleResidual();
         Inventory inventory = player.getInventory();
         ItemStack sourceBefore = inventory.getItem(sourceInventorySlot).copy();
         ItemStack hotbarBefore = inventory.getItem(hotbarSlot).copy();
@@ -139,7 +139,7 @@ public final class ServerBotMenuActions implements MenuActions {
                 || player.isUsingItem()) {
             throw new IllegalStateException("换到副手需要常规背包状态、光标不挂东西且未在持续使用");
         }
-        requireIdle();
+        settleResidual();
         Inventory inventory = player.getInventory();
         ItemStack sourceBefore = inventory.getItem(inventorySlot).copy();
         ItemStack offhandBefore = inventory.getItem(40).copy();
@@ -165,7 +165,7 @@ public final class ServerBotMenuActions implements MenuActions {
     public PendingMenuAction pressButton(PlayerContext context, int button,
                                          MenuConfirmation confirmation, int timeoutTicks) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         Objects.requireNonNull(confirmation, "confirmation");
         ServerPlayer player = requireServerPlayer(context);
         AbstractContainerMenu menu = player.containerMenu;
@@ -189,7 +189,7 @@ public final class ServerBotMenuActions implements MenuActions {
     public PendingMenuAction selectTradeOffer(PlayerContext context, int offerIndex,
                                               MenuConfirmation confirmation, int timeoutTicks) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         Objects.requireNonNull(confirmation, "confirmation");
         ServerPlayer player = requireServerPlayer(context);
         AbstractContainerMenu menu = player.containerMenu;
@@ -225,7 +225,7 @@ public final class ServerBotMenuActions implements MenuActions {
                                              MenuConfirmation confirmation, int timeoutTicks,
                                              boolean allowContainerChange) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         Objects.requireNonNull(send, "send");
         Objects.requireNonNull(confirmation, "confirmation");
         if (!context.tryClaimInteraction()) {
@@ -250,7 +250,7 @@ public final class ServerBotMenuActions implements MenuActions {
     public PendingMenuAction placeRecipe(PlayerContext context, RecipeHolder<?> recipe, boolean shift,
                                          MenuConfirmation confirmation, int timeoutTicks) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         Objects.requireNonNull(confirmation, "confirmation");
         ServerPlayer player = requireServerPlayer(context);
         AbstractContainerMenu menu = player.containerMenu;
@@ -311,7 +311,7 @@ public final class ServerBotMenuActions implements MenuActions {
     @Override
     public PendingMenuAction close(PlayerContext context, int timeoutTicks) {
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         ServerPlayer player = requireServerPlayer(context);
         AbstractContainerMenu menu = player.containerMenu;
         PendingMenuAction pending = create(PendingMenuAction.Kind.CLOSE, context, menu, -1, timeoutTicks,
@@ -468,10 +468,11 @@ public final class ServerBotMenuActions implements MenuActions {
         }
     }
 
-    private void requireIdle() {
-        if (hasPendingTransaction()) {
-            throw new IllegalStateException("上一项菜单操作还没结清，不能提交下一次");
-        }
+    // 上一项还没确认时本来不能再提交：两次没确认的操作分不清哪次生效。
+    // 残留的等待按没能确认收场给新路，新操作照常提交、可以直接重试，不再以内部错误撞墙；
+    // 生效没有不知道，由调用方按两侧内容的前后核对兜底。正常序列在提交前都已等旧操作结清，走不到这里。
+    private void settleResidual() {
+        if (active != null) active.settleResidual();
     }
 
     private static ServerPlayer requireServerPlayer(PlayerContext context) {

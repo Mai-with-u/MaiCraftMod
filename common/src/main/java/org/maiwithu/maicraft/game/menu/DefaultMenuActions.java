@@ -23,7 +23,8 @@ import org.maiwithu.maicraft.game.interaction.PendingInteraction;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 
-/** 实际操作玩家的容器界面：一次点一个槽位、报价按钮或配方，等结果明确后再接受下一次。 */
+/** 实际操作玩家的容器界面：一次点一个槽位、报价按钮或配方，等结果明确后再接受下一次；
+ * 上一下还没等到确认时来了新操作，把上一下按没能确认收场给新路，不挡后续提交与重试。 */
 public final class DefaultMenuActions implements MenuActions {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultMenuActions.class);
 
@@ -123,7 +124,7 @@ public final class DefaultMenuActions implements MenuActions {
                                    MenuConfirmation confirmation, int timeoutTicks) {
         // 检查旧点击已结束、当前菜单可见、槽位合法，再发这一次点击并记住之前的菜单版本。
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         AbstractContainerMenu menu = context.localPlayer().containerMenu;
         // 满背包分出余量后允许原生界面外左键整份投掷；其他负槽号和操作仍是无效菜单请求。
@@ -158,7 +159,7 @@ public final class DefaultMenuActions implements MenuActions {
         if (context.localPlayer().containerMenu != context.localPlayer().inventoryMenu) {
             throw new IllegalStateException("换到快捷栏要在背包界面里做");
         }
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         ItemStack sourceBefore = context.localPlayer().getInventory().getItem(sourceInventorySlot).copy();
         ItemStack hotbarBefore = context.localPlayer().getInventory().getItem(hotbarSlot).copy();
@@ -188,7 +189,7 @@ public final class DefaultMenuActions implements MenuActions {
                 || player.containerMenu != player.inventoryMenu
                 || !player.inventoryMenu.getCarried().isEmpty() || player.isUsingItem())
             throw new IllegalStateException("换到副手要先回到世界画面、光标上不挂东西、手上没在用东西");
-        requireIdle();
+        settleResidual();
         var inventory = player.getInventory();
         var confirmation = MenuConfirmation.inventorySwap(inventorySlot, 40,
                 inventory.getItem(inventorySlot).copy(), inventory.getItem(40).copy());
@@ -210,7 +211,7 @@ public final class DefaultMenuActions implements MenuActions {
                                          MenuConfirmation confirmation, int timeoutTicks) {
         // 通过游戏的配方簿功能摆配方，不自己往合成格填假物品；是否摆成功由调用者的结果条件判断。
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         AbstractContainerMenu menu = context.localPlayer().containerMenu;
         PendingMenuAction pending = create(
@@ -233,7 +234,7 @@ public final class DefaultMenuActions implements MenuActions {
         AbstractContainerMenu menu = player.containerMenu;
         // 换手遇到分歧时收尾已在关背包。下一格挖掘接着等同一笔确认，保留原期限和光标收纳进度。
         if (active != null && active.closing(context, menu)) return active;
-        requireIdle();
+        settleResidual();
         if (menu == player.inventoryMenu && Minecraft.getInstance().screen == null
                 && menu.getCarried().isEmpty() && !GuiPreparation.inventoryGridOccupied(player)) {
             PendingMenuAction pending = create(PendingMenuAction.Kind.CLOSE, context, menu, -1, timeoutTicks, true,
@@ -254,7 +255,7 @@ public final class DefaultMenuActions implements MenuActions {
                                          MenuConfirmation confirmation, int timeoutTicks) {
         // 附魔前先确认旧事务和已绘制菜单；本刻只占用一次原生交互机会，不能轮询时重复花费材料。
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         if (button < 0) throw new IllegalArgumentException("界面按钮编号不能是负数");
         if (timeoutTicks < 1) throw new IllegalArgumentException("等确认的期限至少要 1 刻");
@@ -282,7 +283,7 @@ public final class DefaultMenuActions implements MenuActions {
                                               MenuConfirmation confirmation, int timeoutTicks) {
         // 与点按钮同一套排队规矩：旧事务结清、界面画过，再发选择报价的包；确认条件由调用方给。
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         if (offerIndex < 0) throw new IllegalArgumentException("交易报价编号不能是负数");
         if (timeoutTicks < 1) throw new IllegalArgumentException("等确认的期限至少要 1 刻");
@@ -321,7 +322,7 @@ public final class DefaultMenuActions implements MenuActions {
         // 本刻没有交互机会时返回 null：调用方下一刻重发，不算发送失败，也不抛异常。
         // 预期服务端会切窗的动作（如 AE2 点合成切入填数量页）由调用方显式放行换窗，普通操作仍默认拦截意外切窗。
         requireSubmission(context);
-        requireIdle();
+        settleResidual();
         requireVisible(context);
         Objects.requireNonNull(send, "send");
         Objects.requireNonNull(confirmation, "模组界面操作要给出做成了是什么样的确认条件");
@@ -539,11 +540,11 @@ public final class DefaultMenuActions implements MenuActions {
         }
     }
 
-    private void requireIdle() {
-        // 还有上一项菜单操作没确认时不能再点，避免后续结果无法对应到哪次点击。
-        if (active != null && !active.terminal()) {
-            throw new IllegalStateException("上一下界面操作还在等确认");
-        }
+    // 上一项还没确认时本来不能再提交：两次没确认的操作分不清哪次生效。
+    // 残留的等待按没能确认收场给新路，新操作照常提交、主播可以直接重试，不再以内部错误撞墙；
+    // 生效没有不知道，由调用方按两侧内容的前后核对兜底。正常序列在提交前都已等旧操作结清，走不到这里。
+    private void settleResidual() {
+        if (active != null) active.settleResidual();
     }
 
     private void requireActive(PendingMenuAction pending) {

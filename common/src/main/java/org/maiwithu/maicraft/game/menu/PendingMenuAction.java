@@ -101,6 +101,14 @@ public final class PendingMenuAction {
     void clearUnacknowledgedApplied() {
         unacknowledgedAppliedSince = Long.MIN_VALUE;
     }
+
+    /** 上一项操作还没等到确认、新的界面操作已经要提交时：按没能确认收场给新路；已经终态的不再动。 */
+    boolean settleResidual() {
+        if (terminal()) return false;
+        finish(Status.UNCERTAIN, "上一下界面操作还没等到确认，新的界面操作已经提交，上一下按没能确认收场");
+        return true;
+    }
+
     void finish(Status status, String detail) {
         // 已结束的结果不会在这里被后来的槽位回滚改写，因此不能过早给出确定结论。
         if (terminal()) return;
