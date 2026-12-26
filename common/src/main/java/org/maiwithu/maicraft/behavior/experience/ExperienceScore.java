@@ -9,8 +9,8 @@ import java.util.List;
  */
 public final class ExperienceScore {
     /** 最差一成按尾部风险加权：撞上慢路或失手的代价不能只靠均值摊平。 */
-    private static final double TAIL_ALPHA = .9;
-    private static final double TAIL_RISK = .3;
+    static final double TAIL_ALPHA = .9;
+    static final double TAIL_RISK = .3;
 
     private ExperienceScore() {}
 

@@ -142,20 +142,18 @@ public final class ActionCosts {
         if (view.matched() == 0) return null;
         double successMass = 0;
         double successTicks = 0;
-        double failedMass = 0;
         double failedPaid = 0;
         for (AttemptAtom atom : view.atoms()) {
             if (atom.end() == AttemptEnd.DONE) {
                 successMass += atom.probability();
                 successTicks += atom.probability() * atom.cost().ticks();
             } else {
-                failedMass += atom.probability();
                 failedPaid += atom.probability() * atom.cost().ticks();
             }
         }
         double work = successMass > 0 ? successTicks / successMass : expected;
-        // 失手后同一目标还要再做成一次，回退代价除已经白付的刻，还要补一份完整成功耗时。
-        return new Forecast(work, failedPaid + failedMass * work);
+        // 成功分支付一次 work，失败后补做也付一次 work。两个分支互斥，合起来只付一次，另加失败白花的时间。
+        return new Forecast(work, failedPaid);
     }
 
     private static AttemptKey key(Situation situation) {

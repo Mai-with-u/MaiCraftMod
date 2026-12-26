@@ -31,6 +31,22 @@ class ActionCostsJointModelTest {
     }
 
     @Test
+    void 一半失败时只给失败分支补重做时间() {
+        // 三份成功先验与三次各耗十刻的失败等重。成功要一百刻，失败后重新做成要一百一十刻。
+        var history = new ActionExperience();
+        var costs = new ActionCosts(() -> 1000, () -> {}, history);
+        var key = new AttemptKey("地面", "铁", "挖矿", "镐", "");
+        for (int i = 0; i < 3; i++) {
+            history.observe(new ActionAttempt("失败" + i, key, 100, 990, 990, 1000, 10,
+                    CostAmount.time(10), AttemptEnd.BLOCKED, "受阻"));
+        }
+        var quote = costs.forecast(SIT, 100, key);
+        assertEquals(100, quote.work(), 1e-9);
+        assertEquals(5, quote.fallback(), 1e-9);
+        assertEquals(105, quote.total(), 1e-9);
+    }
+
+    @Test
     void 回档后晚于当前刻的联合读数不再影响预测() {
         long[] now = {1000};
         var history = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());

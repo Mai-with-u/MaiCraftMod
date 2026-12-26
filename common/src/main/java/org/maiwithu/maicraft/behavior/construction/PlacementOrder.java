@@ -178,13 +178,15 @@ final class PlacementOrder {
     /** 这一格现在有没有站着就够得着的面：可点面中心到眼睛不超过 4.0 格。 */
     static boolean reachableFromHere(ReadsBlocks world, PlannedCell cell, BlockPos placeAt, BlockPos feet) {
         for (PlacementAttempt.Candidate candidate : PlacementAttempt.candidates(world, cell, placeAt)) {
-            var face = PlacementSpots.faceBox(candidate.clicked(), candidate.face()).getCenter();
-            double dx = face.x - (feet.getX() + 0.5);
-            double dy = face.y - (feet.getY() + EYE_HEIGHT);
-            double dz = face.z - (feet.getZ() + 0.5);
-            if (dx * dx + dy * dy + dz * dz <= REACH_FROM_HERE * REACH_FROM_HERE) return true;
+            if (faceDistanceSquared(candidate, feet) <= REACH_FROM_HERE * REACH_FROM_HERE) return true;
         }
         return false;
+    }
+
+    /** 站在脚下格中央时眼睛到点击面中心的距离平方，站位筛选与换面报价共用同一眼高。 */
+    static double faceDistanceSquared(PlacementAttempt.Candidate candidate, BlockPos feet) {
+        var face = PlacementSpots.faceBox(candidate.clicked(), candidate.face()).getCenter();
+        return face.distanceToSqr(feet.getX() + 0.5, feet.getY() + EYE_HEIGHT, feet.getZ() + 0.5);
     }
 
     /**

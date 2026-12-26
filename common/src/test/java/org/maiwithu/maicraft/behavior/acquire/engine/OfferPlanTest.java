@@ -345,6 +345,27 @@ class OfferPlanTest {
     }
 
     @Test
+    void 全部成功也要分清偶尔极慢和每次稳定的来源() {
+        var bag = new FakeBackpack(36);
+        var ctx = SourceContext.scoped(HERE, Permissions.DEFAULT, null, null);
+        var mine = new TimedSource("矿", "铁", 1, 70, 5, bag, 1, 1).via(AcquireVia.MINE);
+        var box = new TimedSource("箱", "铁", 1, 70, -5, bag, 1, 1);
+        var history = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
+        // 九次三十刻、一次六百三十刻，均值比每次一百一十刻小，但最慢一成足以改变选择。
+        for (int i = 0; i < 10; i++) {
+            history.observe(row("矿" + i, AcquisitionAttempt.key(mine, ONE, ctx, mine.offer),
+                    70, i == 9 ? 630 : 30, AttemptEnd.DONE, ""));
+            history.observe(row("箱" + i, AcquisitionAttempt.key(box, ONE, ctx, box.offer),
+                    70, 110, AttemptEnd.DONE, ""));
+        }
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> 5000, ExperienceMode.APPLY);
+        var costs = new ActionCosts(() -> 5000, () -> {}, collector);
+        perform(action(engine(List.of(mine, box), bag, costs, collector), ONE));
+        assertEquals(1, box.begun);
+        assertEquals(0, mine.begun);
+    }
+
+    @Test
     void 失败恢复图按整条路径风险选来源_关闭观察与预算耗尽保持原报价顺序() {
         long[] now = {5000};
         var bag = new FakeBackpack(36);

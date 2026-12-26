@@ -2,27 +2,17 @@
 package org.maiwithu.maicraft.behavior.construction;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.Vec3;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
-import org.maiwithu.maicraft.behavior.approach.PlacementSpots;
-import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptRun;
-import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
-import org.maiwithu.maicraft.behavior.experience.CostView;
-import org.maiwithu.maicraft.behavior.experience.RecoveryPlanner;
-import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
+import org.maiwithu.maicraft.behavior.experience.RecoveryChoices;
 
 /**
  * 放置受阻后的换面恢复：每一次试面按真实推进留档；换面前把还合法的候选面、目标格、
@@ -30,16 +20,12 @@ import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
  * 没有读数的面保留按几何与工具算出的先验。冷启动、关闭与观察档或预算耗尽都保留原候选顺序。
  */
 final class PlacementRecovery {
-    private static final int DEFAULT_BUDGET = 4000;
-    private static final int MAX_FACES = 3;
-    private static final Logger LOG = LoggerFactory.getLogger(PlacementRecovery.class);
-
     private final AttemptCollector attempts;
     private final AttemptRun run;
     private final int budget;
 
     PlacementRecovery(AttemptCollector attempts) {
-        this(attempts, DEFAULT_BUDGET);
+        this(attempts, RecoveryChoices.BUDGET);
     }
 
     PlacementRecovery(AttemptCollector attempts, int budget) {
@@ -73,108 +59,16 @@ final class PlacementRecovery {
      */
     PlacementAttempt.Candidate choose(ConstructionServices services, PlannedCell cell,
                                       List<PlacementAttempt.Candidate> remaining, String itemId) {
-        if (!attempts.mode().applies() || remaining.size() < 2 || remaining.size() > MAX_FACES) return null;
+        if (!attempts.mode().applies() || remaining.size() < 2 || remaining.size() > RecoveryChoices.LIMIT) return null;
         if (services.site().creative() || services.site().carried(itemId) <= 0) return null;
-        long asOf = attempts.now();
-        if (asOf < 0) return null;
-        String dimension = services.site().dimension();
-        String visible = cell.pos().getX() + "/" + cell.pos().getY() + "/" + cell.pos().getZ()
-                + "|item:" + itemId + "|stock:" + services.site().carried(itemId)
-                + "|feet:" + feet(services.site().feet());
-        List<Face> faces = new ArrayList<>();
-        boolean anyEvidence = false;
-        for (int i = 0; i < remaining.size(); i++) {
-            PlacementAttempt.Candidate candidate = remaining.get(i);
-            double raw = raw(candidate, services);
-            AttemptKey key = key(cell, candidate, itemId, dimension);
-            var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
-            CostView view = attempts.predict(key, raw, prior, asOf);
-            anyEvidence |= view.matched() > 0;
-            Face face = readFace(i, candidate, raw, view);
-            if (face == null) return null;
-            faces.add(face);
+        // 只把当前仍能点的面交给恢复规划，失败后由施工现场重新核对库存、脚下位置与剩余面。
+        var choices = new ArrayList<RecoveryChoices.Choice>();
+        for (var candidate : remaining) {
+            var key = key(cell, candidate, itemId, services.site().dimension());
+            choices.add(new RecoveryChoices.Choice(key, raw(candidate, services), 0));
         }
-        if (!anyEvidence) return null;
-        int full = (1 << faces.size()) - 1;
-        Map<String, List<RecoveryPlanner.Move>> graph = new HashMap<>();
-        for (int mask = 1; mask <= full; mask++) {
-            List<RecoveryPlanner.Move> moves = new ArrayList<>();
-            for (int i = 0; i < faces.size(); i++) {
-                if ((mask & (1 << i)) == 0) continue;
-                Face face = faces.get(i);
-                int rest = mask & ~(1 << i);
-                Map<String, String> next = new HashMap<>();
-                if (rest != 0 && face.failMass() > 0) {
-                    next.put(AttemptEnd.BLOCKED.name(), node(rest, visible));
-                }
-                List<RecoveryPlanner.Outcome> outcomes = new ArrayList<>();
-                if (face.doneMass() > 0) {
-                    outcomes.add(new RecoveryPlanner.Outcome(face.doneMass(),
-                            CostAmount.time(face.doneTicks() / face.doneMass()), AttemptEnd.DONE));
-                }
-                if (face.failMass() > 0) {
-                    outcomes.add(new RecoveryPlanner.Outcome(face.failMass(),
-                            CostAmount.time(face.failTicks() / face.failMass()), AttemptEnd.BLOCKED));
-                }
-                moves.add(new RecoveryPlanner.Move("f" + i, outcomes, next));
-            }
-            graph.put(node(mask, visible), moves);
-        }
-        double unfinished = faces.stream().mapToDouble(Face::raw).min().orElse(1);
-        var goal = new RecoveryPlanner.Goal(ResourcePrices.timeOnly(), Math.max(1, unfinished), 0, 0, 0, .9, .3);
-        String start = node(full, visible);
-        try {
-            var plans = RecoveryPlanner.exact(graph, start, goal, budget);
-            if (plans.isEmpty()) return null;
-            double best = Double.POSITIVE_INFINITY;
-            int chosen = -1;
-            for (var plan : plans) {
-                String move = plan.policy().get(start);
-                if (move == null || !move.startsWith("f")) continue;
-                int index = Integer.parseInt(move.substring(1));
-                if (plan.score() < best - 1e-9 || index < chosen && Math.abs(plan.score() - best) <= 1e-9) {
-                    best = plan.score();
-                    chosen = index;
-                } else if (plan.score() < best) {
-                    best = plan.score();
-                    chosen = index;
-                }
-            }
-            return chosen <= 0 ? null : remaining.get(chosen);
-        } catch (RecoveryPlanner.BudgetExhausted | IllegalArgumentException exhausted) {
-            LOG.warn("放置换面恢复图退回原候选顺序：{}", exhausted.getMessage());
-            return null;
-        }
-    }
-
-    private static String node(int mask, String visible) {
-        return "place|" + visible + "|rem:" + mask;
-    }
-
-    private static String feet(BlockPos feet) {
-        return feet == null ? "none" : feet.getX() + "/" + feet.getY() + "/" + feet.getZ();
-    }
-
-    private record Face(int index, PlacementAttempt.Candidate candidate, double raw,
-                        double doneMass, double doneTicks, double failMass, double failTicks) {}
-
-    private static Face readFace(int index, PlacementAttempt.Candidate candidate, double raw, CostView view) {
-        double doneMass = 0;
-        double doneTicks = 0;
-        double failMass = 0;
-        double failTicks = 0;
-        for (AttemptAtom atom : view.atoms()) {
-            if (atom.end() == AttemptEnd.DIED) return null;
-            if (atom.end() == AttemptEnd.DONE) {
-                doneMass += atom.probability();
-                doneTicks += atom.probability() * atom.cost().ticks();
-            } else {
-                failMass += atom.probability();
-                failTicks += atom.probability() * atom.cost().ticks();
-            }
-        }
-        if (doneMass + failMass <= 0) return null;
-        return new Face(index, candidate, raw, doneMass, doneTicks, failMass, failTicks);
+        int first = RecoveryChoices.first(attempts, choices, budget);
+        return first == 0 ? null : remaining.get(first);
     }
 
     static AttemptKey key(PlannedCell cell, PlacementAttempt.Candidate candidate, String itemId, String dimension) {
@@ -189,14 +83,7 @@ final class PlacementRecovery {
     /** 试这一面的可见原价：从站的位置到那一面中心的直走按现有每格刻数折算，再按一次点击动作算。 */
     static double raw(PlacementAttempt.Candidate candidate, ConstructionServices services) {
         BlockPos feet = services.site().feet();
-        double distance = 0;
-        if (feet != null) {
-            Vec3 face = PlacementSpots.faceBox(candidate.clicked(), candidate.face()).getCenter();
-            double dx = face.x - (feet.getX() + 0.5);
-            double dy = face.y - (feet.getY() + 1.62);
-            double dz = face.z - (feet.getZ() + 0.5);
-            distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        }
+        double distance = feet == null ? 0 : Math.sqrt(PlacementOrder.faceDistanceSquared(candidate, feet));
         return Math.max(1, distance * AcquisitionCost.ticksPerBlock() + AcquisitionCost.ticksPerAction());
     }
 }
