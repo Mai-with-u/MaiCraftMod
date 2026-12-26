@@ -155,6 +155,29 @@ class CharacterAccountCommandTest {
     }
 
     @Test
+    void 加撤看的反馈用白名单说法并说清当场效果() {
+        // 离线 execute 走不到真实服务器，反馈句提成纯函数后直接核文案；在线与不在线、管理员与普通玩家各说各话。
+        assertEquals("Character01 已经在 MaiCraft 白名单里了",
+                CharacterAccountCommand.alreadyListed("Character01"));
+        assertEquals("已把 Character01 加进 MaiCraft 白名单，他在线，装着 MaiCraft 的客户端会当场重新握手",
+                CharacterAccountCommand.added("Character01", true));
+        assertEquals("已把 Character01 加进 MaiCraft 白名单，他下次进服就能用 MaiCraft 服务端链路",
+                CharacterAccountCommand.added("Character01", false));
+        assertEquals("MaiCraft 白名单里没有 Character01",
+                CharacterAccountCommand.notListed("Character01"));
+        assertEquals("已把 Character01 移出 MaiCraft 白名单，他的 MaiCraft 服务端链路当场断开",
+                CharacterAccountCommand.removed("Character01", true, false));
+        assertEquals("已把 Character01 移出 MaiCraft 白名单；不过他是服务器管理员（或主机），不在白名单也能用",
+                CharacterAccountCommand.removed("Character01", true, true));
+        assertEquals("已把 Character01 移出 MaiCraft 白名单",
+                CharacterAccountCommand.removed("Character01", false, false));
+        assertEquals("MaiCraft 白名单（2 个）：Character01、Character02；服务器管理员和单人、局域网的主机不用写也能用",
+                CharacterAccountCommand.listing(List.of("Character01", "Character02")));
+        assertEquals("MaiCraft 白名单是空的；服务器管理员和单人、局域网的主机不用写也能用",
+                CharacterAccountCommand.listing(List.of()));
+    }
+
+    @Test
     void 端口搬移命令把现场如实报回并按需写回() throws Exception {
         record SwitchCall(int socketNumber, boolean persist) {}
         List<SwitchCall> calls = new ArrayList<>();

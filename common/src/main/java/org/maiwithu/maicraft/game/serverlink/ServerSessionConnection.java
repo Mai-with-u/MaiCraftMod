@@ -28,8 +28,12 @@ final class ServerSessionConnection {
     // 新连接最多等待十秒确认服主已安装 MaiCraft；换维度和会话续期沿用同一连接的确认。
     private long serverConfirmationDeadline;
     private boolean serverConfirmed;
-    /** 服主刚把这个号加进角色账号名单：下一刻重新握手。 */
+    /** 服主刚把这个号加进 MaiCraft 白名单：下一刻重新握手。 */
     private boolean rehello;
+    /** 这次握手是加名单后的重新握手：欢迎包握手成功时提示一句接入，正常入服的握手不提示。 */
+    private boolean rehelloHandshake;
+    /** 白名单变动后待发给玩家本人的提示；取走即清。 */
+    private ServerLinkNotice localNotice;
 
     ServerSessionConnection(BooleanSupplier available, Predicate<JsonObject> sender) {
         this.available = available;
@@ -43,6 +47,9 @@ final class ServerSessionConnection {
         else {
             serverConfirmed = false;
             serverConfirmationDeadline = tick + 200;
+            // 换了连接不带上一台服务器的名单变动提示；同一连接换维度与续订不重置。
+            localNotice = null;
+            rehelloHandshake = false;
         }
         this.connection = connection;
         this.binding = binding;
@@ -83,9 +90,10 @@ final class ServerSessionConnection {
         }
         if (capabilities.state == ServerCapabilityState.State.UNCONFIRMED
                 && capabilities.reason.equals("channel_unavailable")) hello(tick, operations);
-        // 服主刚用 /mai 把这个号加进角色账号名单：换一个握手随机数，当场重新握手，不用重进服。
+        // 服主刚用 /mai 把这个号加进 MaiCraft 白名单：换一个握手随机数，当场重新握手，不用重进服。
         if (rehello) {
             rehello = false;
+            rehelloHandshake = true;
             nonce = UUID.randomUUID().toString();
             serverConfirmationDeadline = tick + 200;
             hello(tick, operations);
@@ -129,6 +137,11 @@ final class ServerSessionConnection {
                 capabilities.welcome(envelope, connection, dimension);
                 // 只有当前随机握手与维度均匹配的有效欢迎包，才能开放客户端感知和玩家自动化。
                 serverConfirmed = true;
+                // 加进白名单后的重新握手成功了：提示一句接入；正常入服一次握手成功不发提示。
+                if (rehelloHandshake) {
+                    rehelloHandshake = false;
+                    localNotice = ServerLinkNotice.ADMITTED;
+                }
                 sendControl();
             } catch (RuntimeException malformed) {
                 capabilities.reset(ServerCapabilityState.State.DENIED, "invalid_welcome");
@@ -173,18 +186,19 @@ final class ServerSessionConnection {
         try { send(envelope); } catch (RuntimeException ignored) { /* 同一代控制许可可安全重试，不会新增游戏操作 */ }
     }
 
-    // 服主改了角色账号名单：加进来的、之前握手被拒的，下一刻重新握手；撤掉的，服务端已经关掉会话，
-    // 这边当场按"不是角色账号"收场，不再开放游戏能力，调试面板说清要找服主。
+    // 服主改了 MaiCraft 白名单：加进来的、之前握手被拒的，下一刻重新握手，握手成功后提示一句接入；
+    // 撤掉的，服务端已经关掉会话，这边当场按"不在白名单"收场，不再开放游戏能力，并提示一句停用，
+    // 调试面板也说清要找服主加名单。
     private void admission(JsonObject envelope) {
         boolean admitted = envelope.has("admitted") && envelope.get("admitted").getAsBoolean();
         if (admitted) {
-            rehello = capabilities.state == ServerCapabilityState.State.DENIED
-                    && ServerCapabilityState.NOT_CHARACTER_ACCOUNT.equals(capabilities.reason);
+            rehello = capabilities.whitelistDenied();
             return;
         }
         serverConfirmed = false;
         acknowledged = false;
         capabilities.reset(ServerCapabilityState.State.DENIED, ServerCapabilityState.NOT_CHARACTER_ACCOUNT);
+        localNotice = ServerLinkNotice.REMOVED;
     }
 
     boolean mutationPermitted() {
@@ -225,7 +239,15 @@ final class ServerSessionConnection {
         allowed = false;
         acknowledged = false;
         nonce = "";
+        localNotice = null;
         capabilities.reset(ServerCapabilityState.State.DISCONNECTED, reason);
+    }
+
+    /** 白名单变动后待发给玩家本人的提示；取走即清，没有时为 null。 */
+    ServerLinkNotice pollLocalNotice() {
+        ServerLinkNotice notice = localNotice;
+        localNotice = null;
+        return notice;
     }
 
     void close() {

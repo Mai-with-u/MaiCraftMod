@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
 /**
  * 服务端链路：把收到的客户端信封交给按连接隔离的协议引擎，应答通过加载器发回。
  * 绝不使用客户端自己报的身份，只认当前连接上的玩家对象；普通玩家没有会话，照常游玩。
- * 只有角色账号能建会话：别的玩家发来信封，只回一句握手被拒，不留协议引擎，确认通道也不给他推东西。
+ * 只有 MaiCraft 白名单里的账号能建会话：别的玩家发来信封，只回一句握手被拒，不留协议引擎，确认通道也不给他推东西。
  */
 public final class ServerLinkNetwork {
     private static final Logger LOG = LoggerFactory.getLogger(ServerLinkNetwork.class);
@@ -34,8 +34,8 @@ public final class ServerLinkNetwork {
     private final Map<ServerGamePacketListenerImpl, ServerProtocolDispatcher> connections =
             Collections.synchronizedMap(new IdentityHashMap<>());
     /**
-     * 来握过手、因为不是角色账号被拒的连接：日志同一条连接只记一次；这些玩家装着 MaiCraft，
-     * 服主用 /mai 把他加进名单时就给他推一条"准入了"，客户端当场重新握手。
+     * 来握过手、因为不在 MaiCraft 白名单被拒的连接：日志同一条连接只记一次；这些玩家装着 MaiCraft，
+     * 服主用 /mai 把他加进白名单时就给他推一条"准入了"，客户端当场重新握手。
      */
     private final Set<ServerGamePacketListenerImpl> refused =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -44,7 +44,7 @@ public final class ServerLinkNetwork {
 
     /**
      * @param operations 服务端操作注册表
-     * @param admits     这个玩家是不是角色账号；不是的不给会话
+     * @param admits     这个玩家在不在 MaiCraft 白名单里；不在的不给会话
      */
     public ServerLinkNetwork(ServerOperationRegistry operations, Predicate<ServerPlayer> admits) {
         this.operations = operations;
@@ -70,12 +70,12 @@ public final class ServerLinkNetwork {
         if (!server.isSameThread()) throw new IllegalStateException("Network dispatch requires the server game thread");
         if (player.hasDisconnected() || player.connection.player != player) return;
         boolean admitted = admits.test(player);
-        // 不是角色账号：拿掉这条连接上已有的协议引擎（服主刚把他从名单里拿掉时旧会话作废），
+        // 不在 MaiCraft 白名单里：拿掉这条连接上已有的协议引擎（服主刚把他移出白名单时旧会话作废），
         // 用一个用完就扔的引擎回一句握手被拒；连接表里不留他，确认通道也就不会给他推放置、破坏的确认。
         if (!admitted) {
             connections.remove(player.connection);
             if (refused.add(player.connection)) {
-                LOG.info("玩家 {} 想用 MaiCraft 服务端链路，但不是角色账号；要让这个号当角色，用 /mai {} 把它加进名单",
+                LOG.info("玩家 {} 装着 MaiCraft，但该账号不在 MaiCraft 白名单里；执行 /mai {} 可把它加入白名单",
                         player.getGameProfile().getName(), player.getGameProfile().getName());
             }
         }
@@ -108,9 +108,9 @@ public final class ServerLinkNetwork {
     }
 
     /**
-     * 服主改了角色账号名单（/mai）之后，按这个玩家此刻准不准入处理他的连接：
-     * 刚准入、之前来握过手被拒的，推一条"准入了"，他的客户端当场重新握手；
-     * 刚撤掉、正有会话的，当场关掉他的会话并推一条"不准入了"。没装 MaiCraft 的玩家什么都不推。
+     * 服主改了 MaiCraft 白名单（/mai）之后，按这个玩家此刻准不准入处理他的连接：
+     * 刚加进白名单、之前来握过手被拒的，推一条"准入了"，他的客户端当场重新握手；
+     * 刚移出白名单、正有会话的，当场关掉他的会话并推一条"不准入了"。没装 MaiCraft 的玩家什么都不推。
      *
      * @param push 给这个玩家发信封的加载器通道
      */
@@ -119,7 +119,7 @@ public final class ServerLinkNetwork {
         if (admits.test(player)) {
             if (refused.remove(player.connection)) push.send(player, ServerProtocolDispatcher.admissionNotice(true));
         } else if (connections.remove(player.connection) != null) {
-            // 撤掉的也记进被拒的连接：服主回头再把他加回来时，照样推一条"准入了"让他当场重新握手。
+            // 移出的也记进被拒的连接：服主回头再把他加进白名单时，照样推一条"准入了"让他当场重新握手。
             refused.add(player.connection);
             push.send(player, ServerProtocolDispatcher.admissionNotice(false));
         }

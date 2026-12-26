@@ -33,12 +33,13 @@ import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeResult;
 import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeStatus;
 
 /**
- * 角色账号与服务端角色运维命令：服主在游戏里或服务器控制台用 /mai 管角色账号名单与服务端角色，不用改配置文件、不用重启服务器。
+ * MaiCraft 白名单与服务端角色运维命令：服主在游戏里或服务器控制台用 /mai 管 MaiCraft 白名单与服务端角色，
+ * 不用改配置文件、不用重启服务器。
  *
  * <pre>
- * /mai &lt;玩家&gt;              把这个号加进名单
- * /mai remove &lt;玩家&gt;       撤掉
- * /mai list                看名单
+ * /mai &lt;玩家&gt;              把这个号加进 MaiCraft 白名单
+ * /mai remove &lt;玩家&gt;       移出白名单
+ * /mai list                看白名单
  * /mai bot status          查看服务端角色在线态与状态
  * /mai bot wake [原因]     唤醒服务端角色上线
  * /mai bot sleep [force]   让服务端角色休眠下线
@@ -46,7 +47,7 @@ import org.maiwithu.maicraft.server.control.ServerBotControlHost.WakeStatus;
  * </pre>
  *
  * <p>要 3 级权限，和原版 /whitelist 一样。改完当场写回服务端配置；这个玩家在线就当场生效：
- * 加进来的客户端自动重新握手，撤掉的服务端链路当场断开。认得出这个号的 UUID（在线或服务器见过）就记 UUID，改名也认；
+ * 加进白名单的客户端自动重新握手，移出白名单的服务端链路当场断开。认得出这个号的 UUID（在线或服务器见过）就记 UUID，改名也认；
  * 认不出按名字记。
  * 角色自己发不了 /mai：聊天能力把它和 /maicraft 一起留给人。叫 remove、list、bot 的玩家要按 UUID 加。
  */
@@ -62,8 +63,8 @@ public final class CharacterAccountCommand {
     /**
      * 登记 /mai（不挂服务端角色控制宿主时，/mai bot 子命令会如实提示服务端角色未启用）。
      *
-     * @param accounts         角色账号名单
-     * @param admissionChanged 名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
+     * @param accounts         MaiCraft 白名单
+     * @param admissionChanged 白名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
      */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CharacterAccounts accounts,
                                 Consumer<ServerPlayer> admissionChanged) {
@@ -73,13 +74,13 @@ public final class CharacterAccountCommand {
     /**
      * 登记 /mai 与 /mai bot status|wake|sleep（全部需要 3 级权限）。
      *
-     * @param accounts         角色账号名单
-     * @param admissionChanged 名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
+     * @param accounts         MaiCraft 白名单
+     * @param admissionChanged 白名单改了以后，按这个在线玩家此刻准不准入处理他的连接（通知重新握手或断开）
      * @param botControl       服务端角色控制宿主；为空或未启用时，/mai bot 子命令如实提示未启用
      */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CharacterAccounts accounts,
                                 Consumer<ServerPlayer> admissionChanged, ServerBotControlHost botControl) {
-        // /mai 下的名单管理与 /mai bot 运维子命令共用 3 级管理员权限门槛。
+        // /mai 下的白名单管理与 /mai bot 运维子命令共用 3 级管理员权限门槛。
         dispatcher.register(Commands.literal(ROOT)
                 .requires(source -> source.hasPermission(PERMISSION_LEVEL))
                 .then(Commands.literal("list").executes(context -> list(context.getSource(), accounts)))
@@ -114,7 +115,7 @@ public final class CharacterAccountCommand {
                         .executes(context -> add(context, accounts, admissionChanged))));
     }
 
-    // 加：认得出 UUID 就记 UUID，认不出按名字记；已经在名单里就说一声，不重复加。写回配置后，在线的当场重新握手。
+    // 加：认得出 UUID 就记 UUID，认不出按名字记；已经在白名单里就说一声，不重复加。写回配置后，在线的当场重新握手。
     private static int add(CommandContext<CommandSourceStack> context, CharacterAccounts accounts,
                            Consumer<ServerPlayer> admissionChanged) {
         CommandSourceStack source = context.getSource();
@@ -125,19 +126,18 @@ public final class CharacterAccountCommand {
                 : CharacterAccounts.uuid(name).or(() -> knownId(server, name)).orElse(null);
         String shown = online != null ? online.getGameProfile().getName() : name;
         if (accounts.listed(shown, id)) {
-            source.sendSuccess(() -> Component.literal(shown + " 已经在角色账号名单里了"), false);
+            source.sendSuccess(() -> Component.literal(alreadyListed(shown)), false);
             return 0;
         }
         accounts.add(id != null ? id.toString() : name);
         boolean saved = accounts.save();
         if (online != null) admissionChanged.accept(online);
-        String effect = online != null ? "，他在线，装着 MaiCraft 的客户端会当场重新握手" : "，他下次进服就能用 MaiCraft 服务端链路";
-        source.sendSuccess(() -> Component.literal("已把 " + shown + " 加进角色账号名单" + effect), true);
-        if (!saved) source.sendFailure(Component.literal("名单改了，但写不回 config/maicraft-server.json，重启服务器后会丢；看服务器日志"));
+        source.sendSuccess(() -> Component.literal(added(shown, online != null)), true);
+        if (!saved) source.sendFailure(Component.literal("白名单改了，但写不回 config/maicraft-server.json，重启服务器后会丢；看服务器日志"));
         return 1;
     }
 
-    // 撤：名单里按名字或 UUID 对上的都撤掉；写回配置后，在线的当场断开服务端链路（他是管理员或主机的照样能用，说一声）。
+    // 移出：白名单里按名字或 UUID 对上的都移掉；写回配置后，在线的当场断开服务端链路（他是管理员或主机的照样能用，说一声）。
     private static int remove(CommandContext<CommandSourceStack> context, CharacterAccounts accounts,
                               Consumer<ServerPlayer> admissionChanged) {
         CommandSourceStack source = context.getSource();
@@ -146,33 +146,51 @@ public final class CharacterAccountCommand {
         ServerPlayer online = server.getPlayerList().getPlayerByName(name);
         UUID id = online != null ? online.getUUID()
                 : CharacterAccounts.uuid(name).or(() -> knownId(server, name)).orElse(null);
-        List<String> removed = accounts.remove(name, id);
-        if (removed.isEmpty()) {
-            source.sendFailure(Component.literal("角色账号名单里没有 " + name));
+        List<String> removedEntries = accounts.remove(name, id);
+        if (removedEntries.isEmpty()) {
+            source.sendFailure(Component.literal(notListed(name)));
             return 0;
         }
         boolean saved = accounts.save();
-        String effect = "";
-        if (online != null) {
-            admissionChanged.accept(online);
-            effect = CharacterAccounts.host(online) || CharacterAccounts.operator(online)
-                    ? "；不过他是服务器管理员（或主机），名单外也能用" : "，他的 MaiCraft 服务端链路当场断开";
-        }
-        String told = effect;
-        source.sendSuccess(() -> Component.literal("已把 " + name + " 撤出角色账号名单" + told), true);
-        if (!saved) source.sendFailure(Component.literal("名单改了，但写不回 config/maicraft-server.json，重启服务器后会丢；看服务器日志"));
-        return removed.size();
+        boolean onlineHere = online != null;
+        // 管理员与主机不在名单也能用：先算成普通值，反馈句在发送时才组织。
+        boolean allowedOutside = onlineHere && (CharacterAccounts.host(online) || CharacterAccounts.operator(online));
+        if (online != null) admissionChanged.accept(online);
+        source.sendSuccess(() -> Component.literal(removed(name, onlineHere, allowedOutside)), true);
+        if (!saved) source.sendFailure(Component.literal("白名单改了，但写不回 config/maicraft-server.json，重启服务器后会丢；看服务器日志"));
+        return removedEntries.size();
     }
 
-    // 看名单：按 UUID 记的认得出名字就写名字；服务器管理员与主机不用写也能用，顺带说一句。
+    // 看白名单：按 UUID 记的认得出名字就写名字；服务器管理员与主机不用写也能用，顺带说一句。
     private static int list(CommandSourceStack source, CharacterAccounts accounts) {
         List<String> shown = listedNames(source.getServer(), accounts);
-        String body = shown.isEmpty() ? "角色账号名单是空的" : "角色账号名单（" + shown.size() + " 个）：" + String.join("、", shown);
-        source.sendSuccess(() -> Component.literal(body + "；服务器管理员和单人、局域网的主机不用写也能用"), false);
+        source.sendSuccess(() -> Component.literal(listing(shown)), false);
         return shown.size();
     }
 
-    // 名单里每一项给人看的写法：按 UUID 记的，在线或服务器见过就写名字，认不出就写 UUID。
+    // 反馈句在这里组织成文字，输入都是普通值，离线测试直接核文案；命令执行只负责查现场、写配置、发送。
+    /** 已经在白名单里：说一声，不重复加。 */
+    static String alreadyListed(String name) { return name + " 已经在 MaiCraft 白名单里了"; }
+    /** 加进白名单的反馈：在线的客户端当场重新握手，不在线的下次进服生效。 */
+    static String added(String name, boolean online) {
+        return "已把 " + name + " 加进 MaiCraft 白名单"
+                + (online ? "，他在线，装着 MaiCraft 的客户端会当场重新握手" : "，他下次进服就能用 MaiCraft 服务端链路");
+    }
+    /** 白名单里没有这个名字：撤不成。 */
+    static String notListed(String name) { return "MaiCraft 白名单里没有 " + name; }
+    /** 移出白名单的反馈：在线的链路当场断开，管理员与主机不在名单也能用，说一声。 */
+    static String removed(String name, boolean online, boolean worksWithoutListing) {
+        if (!online) return "已把 " + name + " 移出 MaiCraft 白名单";
+        return "已把 " + name + " 移出 MaiCraft 白名单"
+                + (worksWithoutListing ? "；不过他是服务器管理员（或主机），不在白名单也能用" : "，他的 MaiCraft 服务端链路当场断开");
+    }
+    /** 看白名单的整句反馈：名单内容加一句管理员与主机的说明。 */
+    static String listing(List<String> names) {
+        String body = names.isEmpty() ? "MaiCraft 白名单是空的" : "MaiCraft 白名单（" + names.size() + " 个）：" + String.join("、", names);
+        return body + "；服务器管理员和单人、局域网的主机不用写也能用";
+    }
+
+    // 白名单里每一项给人看的写法：按 UUID 记的，在线或服务器见过就写名字，认不出就写 UUID。
     private static List<String> listedNames(MinecraftServer server, CharacterAccounts accounts) {
         List<String> names = new ArrayList<>();
         for (String entry : accounts.entries()) {

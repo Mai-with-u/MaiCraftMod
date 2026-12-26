@@ -42,6 +42,10 @@ public final class ServerCapabilityState {
 
     public State state() { return state; }
     public String reason() { return reason; }
+    /** 握手被服务端拒绝，原因是这个号还没进 MaiCraft 白名单：服主用 /mai 加进白名单后就开放。 */
+    public boolean whitelistDenied() {
+        return state == State.DENIED && NOT_CHARACTER_ACCOUNT.equals(reason);
+    }
     /** 当前绑定收到的有效欢迎包对应的作用域；还没收到（握手中、被拒、换维度重新握手）时为 null。 */
     public Scope scope() { return scope; }
     /** 握手时服务器报的存档世界编号；欢迎包里没有或不像样时为 null。只在 {@link #scope()} 不为 null 时有意义。 */

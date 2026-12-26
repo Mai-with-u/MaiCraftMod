@@ -40,6 +40,8 @@ public final class ServerLinkSession {
     private long bindingRevision = -1;
     private ClientPacketListener connection;
     private String boundDimension;
+    /** 名单拒绝提示这个连接只发一次；重进服或换服务器时重置。 */
+    private boolean stayNoticeShown;
 
     public ServerLinkSession(LinkTransport transport) {
         this(transport, () -> requireClientThread(Minecraft.getInstance()));
@@ -82,7 +84,7 @@ public final class ServerLinkSession {
     /** 当前连接完成服务端握手后才算数；旧连接的确认不能带到另一台服务器。 */
     public boolean serverConfirmed() { return router.serverConfirmed(); }
 
-    /** 服务端迟迟没有完成握手；为真时客户端应当断开并提示服主安装 MaiCraft。 */
+    /** 服务端迟迟没有完成握手；为真时按握手处境处置：名单拒绝留在服务器等准入，其余断开并提示安装。 */
     public boolean confirmationExpired() { return router.serverConfirmationExpired(); }
 
     /** 和服务端 MaiCraft 握手到哪一步、没握手好的原因；只读，给调试面板说清"服务端那边怎么了"。 */
@@ -140,6 +142,7 @@ public final class ServerLinkSession {
                 if (connection != current) {
                     connection = current;
                     connectionRevision++;
+                    stayNoticeShown = false;
                 }
                 boundDimension = dimension;
                 bindingRevision++;
@@ -152,10 +155,22 @@ public final class ServerLinkSession {
             callback.run();
         }
         router.observe(tick);
-        // 通道声明可能晚于入服事件，因此等待真实欢迎包；迟迟未确认就断开，普通玩家客户端不受影响。
-        if (connection != null && router.serverConfirmationExpired()) {
-            connection.getConnection().disconnect(Component.literal(
-                    "未能确认服务器的 MaiCraft 支持，已断开连接。\n请让服主安装兼容的 MaiCraft；普通玩家客户端无需安装。"));
+        if (connection != null) {
+            // 白名单变动的本地提示：加进白名单重新握手成功、移出白名单停用，各说一句，只发到自己的聊天栏。
+            ServerLinkNotice notice = router.session().pollLocalNotice();
+            if (notice != null) minecraft.player.displayClientMessage(Component.literal(notice.message()), false);
+            // 通道声明可能晚于入服事件，因此等待真实欢迎包；迟迟未确认时按判断处置：
+            // 名单拒绝留在服务器提示一句等准入，其余断开并让服主安装 MaiCraft，普通玩家客户端不受影响。
+            if (router.serverConfirmationExpired()) {
+                var decision = ConfirmationTimeoutDecision.of(router.session().capabilities.whitelistDenied());
+                if (decision == ConfirmationTimeoutDecision.DISCONNECT_TO_ASK_INSTALL) {
+                    connection.getConnection().disconnect(Component.literal(decision.message()));
+                } else if (!stayNoticeShown) {
+                    // 名单拒绝只提示一次；服主加名单后会重新握手接入，另有接入提示，不刷屏。
+                    stayNoticeShown = true;
+                    minecraft.player.displayClientMessage(Component.literal(decision.message()), false);
+                }
+            }
         }
         router.dispatch(true);
     }

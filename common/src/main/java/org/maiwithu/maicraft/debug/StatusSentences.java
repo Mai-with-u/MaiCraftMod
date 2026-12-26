@@ -80,11 +80,12 @@ final class StatusSentences {
             return Optional.of(new PanelLine.Piece("离线回放中，MaiCraft 未接入", PanelColor.MINOR));
         }
         String why = link.reason().isBlank() ? "" : "（" + link.reason() + "）";
-        // 服务器装了 MaiCraft，只是没把这个号当角色：说清该找服主写名单，不能等握手超时后说成"多半没装 MaiCraft"。
+        // 服务器装了 MaiCraft，只是没把这个号加进白名单：说清该找服主加白名单，不能等握手超时后说成"多半没装 MaiCraft"。
+        // 句子只说停用与指路：简要档这一行折三行就到头，配置键与文件路径会占用折行把指路那句挤进省略号里。
         if (link.state() == ServerCapabilityState.State.DENIED
                 && ServerCapabilityState.NOT_CHARACTER_ACCOUNT.equals(link.reason())) {
-            return Optional.of(new PanelLine.Piece("这台服务器没把这个号列为 MaiCraft 角色，请服主把它写进服务端配置"
-                    + " config/maicraft-server.json 的 characterAccounts", PanelColor.PROBLEM));
+            return Optional.of(new PanelLine.Piece("服务器没有将该账号加入 MaiCraft 白名单，MaiCraft 功能已停用；"
+                    + "请服主执行 /mai <玩家名> 加入", PanelColor.PROBLEM));
         }
         if (link.expired()) {
             return Optional.of(new PanelLine.Piece("服务端迟迟没握手，服务器多半没装 MaiCraft" + why, PanelColor.PROBLEM));

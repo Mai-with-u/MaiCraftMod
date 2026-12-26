@@ -212,14 +212,17 @@ class PanelLayoutTest {
 
     @Test
     void serverLinkRefusedForNonCharacterAccountTellsTheOwnerToListIt() {
-        // 握手被拒之后过了十秒也算"迟迟没确认"：仍要说是名单的事，不能说成服务器没装 MaiCraft。
+        // 握手被拒之后过了十秒也算"迟迟没确认"：仍要说是白名单的事，不能说成服务器没装 MaiCraft。
         PanelScene refused = new PanelScene();
         refused.serverLink = new StatusSnapshot.ServerLink(ServerCapabilityState.State.DENIED,
                 ServerCapabilityState.NOT_CHARACTER_ACCOUNT, false, true);
 
-        String shown = flat(lay(refused, PanelLevel.BRIEF)).replace(" ", "");
-        assertTrue(shown.contains("这台服务器没把这个号列为MaiCraft角色"), shown);
-        assertFalse(shown.contains("多半没装"), shown);
+        String brief = flat(lay(refused, PanelLevel.BRIEF)).replace(" ", "");
+        assertTrue(brief.contains("服务器没有将该账号加入MaiCraft白名单"), brief);
+        assertTrue(brief.contains("请服主执行/mai<玩家名>"), brief);
+        assertFalse(brief.contains("多半没装"), brief);
+        String full = flat(lay(refused, PanelLevel.FULL)).replace(" ", "");
+        assertTrue(full.contains("服务器没有将该账号加入MaiCraft白名单，MaiCraft功能已停用；请服主执行/mai<玩家名>加入"), full);
     }
 
     @Test

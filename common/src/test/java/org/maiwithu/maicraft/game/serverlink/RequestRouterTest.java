@@ -109,6 +109,8 @@ class RequestRouterTest {
         assertEquals(ClientRequest.Status.SUCCEEDED, snapshot.status());
         assertEquals(ClientRequest.Effect.NOT_APPLIED, snapshot.effect());
         assertFalse(snapshot.unresolvedMutation());
+        // 正常入服一次握手成功：不弹任何名单提示，保持静默。
+        assertNull(router.session().pollLocalNotice());
     }
 
     @Test
@@ -365,14 +367,16 @@ class RequestRouterTest {
         router.register(new ClientOperation("ownership.query", 1, false));
         router.bind(1, 1, "minecraft:overworld", 0, true, 0);
         router.observe(0);
-        // 先是不在名单里：握手被拒。
+        // 先是不在白名单里：握手被拒。
         router.receive(refused(session.nonce), 1);
         assertEquals(ServerCapabilityState.State.DENIED, session.capabilities.state());
+        assertTrue(session.capabilities.whitelistDenied());
         assertFalse(router.serverConfirmed());
+        assertNull(session.pollLocalNotice(), "被拒时不发提示，提示留给超时判断那一侧");
         String firstNonce = session.nonce;
         int sentBefore = transport.sent.size();
 
-        // 服主 /mai 加进名单：服务端推一条"准入了"，下一刻换随机数重新握手，欢迎包到了就开放。
+        // 服主 /mai 加进白名单：服务端推一条"准入了"，下一刻换随机数重新握手，欢迎包到了就开放。
         router.receive(admission(true), 1);
         router.observe(5);
         assertEquals(sentBefore + 1, transport.sent.size());
@@ -380,12 +384,18 @@ class RequestRouterTest {
         assertFalse(firstNonce.equals(session.nonce), "重新握手换一个随机数");
         router.receive(welcome(session.nonce, "session-2"), 1);
         assertTrue(router.serverConfirmed());
+        // 加进白名单后的重新握手成功了：接入提示一句，取走即清。
+        assertEquals(ServerLinkNotice.ADMITTED, session.pollLocalNotice());
+        assertNull(session.pollLocalNotice(), "提示只发一次");
+        assertEquals("已加入 MaiCraft 白名单，MaiCraft 已接入。", ServerLinkNotice.ADMITTED.message());
 
-        // 服主 /mai remove：服务端关掉会话并推一条"不准入了"，这边当场收场，调试面板说是名单的事。
+        // 服主 /mai remove：服务端关掉会话并推一条"不准入了"，这边当场收场并提示停用一句。
         router.receive(admission(false), 1);
         assertFalse(router.serverConfirmed());
         assertEquals(ServerCapabilityState.State.DENIED, session.capabilities.state());
         assertEquals(ServerCapabilityState.NOT_CHARACTER_ACCOUNT, session.capabilities.reason());
+        assertEquals(ServerLinkNotice.REMOVED, session.pollLocalNotice());
+        assertEquals("该账号已移出 MaiCraft 白名单，MaiCraft 功能已停用。", ServerLinkNotice.REMOVED.message());
     }
 
     @Test
