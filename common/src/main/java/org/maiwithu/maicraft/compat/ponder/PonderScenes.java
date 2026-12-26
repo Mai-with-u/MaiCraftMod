@@ -3,10 +3,12 @@ package org.maiwithu.maicraft.compat.ponder;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 import com.google.gson.GsonBuilder;
@@ -15,6 +17,7 @@ import com.google.gson.JsonObject;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
@@ -24,6 +27,7 @@ import org.maiwithu.maicraft.compat.ponder.PonderReads.ShownInScene;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeDocument;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeNotReady;
 import org.maiwithu.maicraft.kernel.knowledge.KnowledgeSource;
+import org.maiwithu.maicraft.kernel.knowledge.ShortVanillaIds;
 
 /**
  * 思索当作资料来源：资料目录里一行索引；搜索与物品资料页的"相关资料"里每个场景一条；读一个场景给一篇。
@@ -203,8 +207,14 @@ final class PonderScenes implements KnowledgeSource {
                     text.append("    ").append(number).append(". ").append(words(lines.get(number - 1).shown())).append('\n');
                 }
             }
-            text.append("\n结构（offset 相对演示世界的最小角；某一段结束时的方块 = blocks 加上到这一段为止的改动）：\n```json\n")
-                    .append(new GsonBuilder().disableHtmlEscaping().create().toJson(structure(uri, recorder))).append("\n```\n");
+            // 歧义集按这一篇要交出去的全文一起算：旁白与操作提示里的模组物品 ID（如手持 create:wrench）
+            // 与结构里出现的全部方块 ID 同处一篇，任何一处撞了名，原版那条就保留全名。
+            Set<String> ambiguous = ShortVanillaIds.ambiguousInText(text + sceneBlocksText(recorder));
+            text.append("\n结构（offset 相对演示世界的最小角；defaults 列每种方块的完整默认属性，")
+                    .append("properties 只写与默认不同的属性，没写 properties 的格子整格用默认状态；")
+                    .append("某一段结束时的方块 = blocks 加上到这一段为止的改动）：\n```json\n")
+                    .append(new GsonBuilder().disableHtmlEscaping().create().toJson(structure(uri, recorder, ambiguous)))
+                    .append("\n```\n");
             return text.toString();
         }
 
@@ -228,12 +238,13 @@ final class PonderScenes implements KnowledgeSource {
             return "〔操作提示〕" + modifier + input + held;
         }
 
-        private static JsonObject structure(String uri, SceneRecorder recorder) {
+        private static JsonObject structure(String uri, SceneRecorder recorder, Set<String> ambiguous) {
             JsonObject json = new JsonObject();
             json.addProperty("scene", uri);
             json.add("size", position(recorder.size()));
+            json.add("defaults", defaults(recorder, ambiguous));
             JsonArray blocks = new JsonArray();
-            recorder.opening().forEach((position, state) -> blocks.add(block(position, state)));
+            recorder.opening().forEach((position, state) -> blocks.add(block(position, state, ambiguous)));
             json.add("blocks", blocks);
             JsonArray keyframes = new JsonArray();
             for (SceneRecorder.Segment segment : recorder.segments()) {
@@ -243,7 +254,7 @@ final class PonderScenes implements KnowledgeSource {
                 segment.lines().forEach(narration::add);
                 row.add("narration", narration);
                 JsonArray changed = new JsonArray();
-                segment.changed().forEach((position, state) -> changed.add(block(position, state)));
+                segment.changed().forEach((position, state) -> changed.add(block(position, state, ambiguous)));
                 row.add("changed", changed);
                 JsonArray removed = new JsonArray();
                 segment.removed().forEach(position -> removed.add(position(position)));
@@ -254,16 +265,59 @@ final class PonderScenes implements KnowledgeSource {
             return json;
         }
 
-        private static JsonObject block(BlockPos position, BlockState state) {
+        /**
+         * 默认模板表：这一场景出现过的每种方块一份完整默认属性（注册表默认状态），
+         * 逐格条目里缺的属性都按这份表补成默认值；没有属性的方块给空对象。
+         */
+        private static JsonObject defaults(SceneRecorder recorder, Set<String> ambiguous) {
+            JsonObject defaults = new JsonObject();
+            for (Block kind : sceneBlocks(recorder)) {
+                BlockState template = kind.defaultBlockState();
+                JsonObject properties = new JsonObject();
+                for (Property<?> property : template.getProperties()) {
+                    properties.addProperty(property.getName(), value(template, property));
+                }
+                defaults.add(ShortVanillaIds.shorten(BuiltInRegistries.BLOCK.getKey(kind).toString(), ambiguous),
+                        properties);
+            }
+            return defaults;
+        }
+
+        // 逐格条目：block 用原版 ID 短名写法；properties 只写与注册表默认状态不同的属性，全默认时整格不写。
+        private static JsonObject block(BlockPos position, BlockState state, Set<String> ambiguous) {
             JsonObject block = new JsonObject();
             block.add("offset", position(position));
-            block.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+            block.addProperty("block",
+                    ShortVanillaIds.shorten(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), ambiguous));
+            BlockState template = state.getBlock().defaultBlockState();
             JsonObject properties = new JsonObject();
             for (Property<?> property : state.getProperties()) {
-                properties.addProperty(property.getName(), value(state, property));
+                if (!state.getValue(property).equals(template.getValue(property))) {
+                    properties.addProperty(property.getName(), value(state, property));
+                }
             }
-            block.add("properties", properties);
+            if (properties.size() > 0) block.add("properties", properties);
             return block;
+        }
+
+        // 这一场景出现过的每种方块：开场结构加每一段改成的方块，同一种只算一次，按首次出现顺序排。
+        private static Set<Block> sceneBlocks(SceneRecorder recorder) {
+            Set<Block> blocks = new LinkedHashSet<>();
+            recorder.opening().values().forEach(state -> blocks.add(state.getBlock()));
+            for (SceneRecorder.Segment segment : recorder.segments()) {
+                segment.changed().values().forEach(state -> blocks.add(state.getBlock()));
+            }
+            return blocks;
+        }
+
+        // 结构里全部方块 ID 排成一段文本，和正文一起算歧义集用。
+        private static String sceneBlocksText(SceneRecorder recorder) {
+            StringBuilder ids = new StringBuilder();
+            for (Block kind : sceneBlocks(recorder)) {
+                if (ids.length() > 0) ids.append(' ');
+                ids.append(BuiltInRegistries.BLOCK.getKey(kind));
+            }
+            return ids.toString();
         }
 
         private static <T extends Comparable<T>> String value(BlockState state, Property<T> property) {

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.compat.ponder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,10 +12,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -74,7 +81,7 @@ class PonderScenesTest {
         String text = scene.text();
         assertTrue(text.startsWith("# 搅拌（动力搅拌器的第 1 个思索场景）"), text);
         assertTrue(text.contains("  第 2 段\n    2. 下方要放工作盆\n    3. 〔操作提示〕潜行 + 右键，手持 create:wrench ×1"), text);
-        assertTrue(text.contains("\"block\":\"minecraft:andesite\""), text);
+        assertTrue(text.contains("\"block\":\"andesite\""), text);
         assertTrue(text.contains("\"removed\":[[1,0,1]]"), text);
         assertEquals(1, reads.played, "放完的场景留着，不重放");
         scenes.read(PonderScenes.uri(MIXER_1));
@@ -130,6 +137,60 @@ class PonderScenesTest {
 
         assertTrue(text.contains("有 1 段读不到内容"), text);
         assertTrue(text.contains("〔操作提示〕读不到内容"), text);
+    }
+
+    @Test
+    void 结构带默认模板表_逐格只写与默认不同的属性() {
+        SceneRecorder recorder = new SceneRecorder(new PropertyPlayback(), () -> 0);
+        assertTrue(recorder.advance(Long.MAX_VALUE));
+
+        String text = PonderScenes.SceneText.of(PonderScenes.uri(MIXER_1), MIXER_1, "搅拌的第 1 个思索场景", recorder);
+        JsonObject structure = extractStructure(text);
+
+        // 默认模板表：场景里出现过的每种方块一份完整默认属性（注册表默认状态）；没有属性的方块给空对象。
+        JsonObject defaults = structure.getAsJsonObject("defaults");
+        JsonObject stairsDefaults = defaults.getAsJsonObject("oak_stairs");
+        assertEquals("north", stairsDefaults.get("facing").getAsString());
+        assertEquals("bottom", stairsDefaults.get("half").getAsString());
+        assertEquals("straight", stairsDefaults.get("shape").getAsString());
+        assertEquals("false", stairsDefaults.get("waterlogged").getAsString());
+        assertEquals(0, defaults.getAsJsonObject("stone").entrySet().size(), "没有属性的方块默认就是空对象");
+
+        // 逐格：全默认的格子不写 properties；只差朝向的只写朝向这一项。
+        JsonArray blocks = structure.getAsJsonArray("blocks");
+        JsonObject stairsDefaultCell = cellAt(blocks, 0, 0, 0);
+        assertEquals("oak_stairs", stairsDefaultCell.get("block").getAsString(), "原版方块裸写不带前缀");
+        assertFalse(stairsDefaultCell.has("properties"), "整格默认状态时不写 properties");
+        JsonObject stairsEastCell = cellAt(blocks, 1, 0, 0);
+        JsonObject eastProperties = stairsEastCell.getAsJsonObject("properties");
+        assertEquals(1, eastProperties.entrySet().size(), "只写与默认不同的属性");
+        assertEquals("east", eastProperties.get("facing").getAsString());
+        assertFalse(cellAt(blocks, 2, 0, 0).has("properties"));
+
+        // 关键帧改动走同一套：只写换上去的状态与默认的差别，结构与改前同一张模板表。
+        JsonObject changed = structure.getAsJsonArray("keyframes").get(0).getAsJsonObject()
+                .getAsJsonArray("changed").get(0).getAsJsonObject();
+        assertEquals("oak_stairs", changed.get("block").getAsString());
+        assertEquals("south", changed.getAsJsonObject("properties").get("facing").getAsString());
+    }
+
+    // 从正文里取出内嵌的结构 JSON（```json 与 ``` 之间那一段）。
+    private static JsonObject extractStructure(String text) {
+        int start = text.indexOf("```json\n");
+        int end = text.indexOf("\n```", start);
+        return JsonParser.parseString(text.substring(start + "```json\n".length(), end)).getAsJsonObject();
+    }
+
+    // 在逐格条目里按 offset 找那一格。
+    private static JsonObject cellAt(JsonArray blocks, int x, int y, int z) {
+        for (JsonElement element : blocks) {
+            JsonObject cell = element.getAsJsonObject();
+            JsonArray offset = cell.getAsJsonArray("offset");
+            if (offset.get(0).getAsInt() == x && offset.get(1).getAsInt() == y && offset.get(2).getAsInt() == z) {
+                return cell;
+            }
+        }
+        throw new AssertionError("结构里没有这一格：" + x + "," + y + "," + z);
     }
 
     private static KnowledgeDocument readUntilDone(PonderScenes scenes, String uri) {
@@ -230,6 +291,43 @@ class PonderScenesTest {
             pending.clear();
             return shown;
         }
+    }
+
+    /**
+     * 带属性的演示：开场放两面朝向不同的楼梯和一块石头，第 2 刻过关键帧把默认朝向的楼梯改成朝南。
+     * 用来核默认模板表、逐格只写非默认属性与关键帧改动同一套写法。
+     */
+    private static final class PropertyPlayback implements PonderReads.ScenePlayback {
+        private static final BlockPos MIN = new BlockPos(0, 64, 0);
+        private int tick;
+        private int keyframes;
+
+        @Override public String sceneId() { return "create:mixer"; }
+        @Override public String title() { return "搅拌"; }
+        @Override public BlockPos minCorner() { return MIN; }
+        @Override public BlockPos maxCorner() { return MIN.offset(2, 0, 0); }
+        @Override public BlockState blockAt(BlockPos position) {
+            BlockPos relative = position.subtract(MIN);
+            if (relative.getY() != 0 || relative.getZ() != 0) return Blocks.AIR.defaultBlockState();
+            return switch (relative.getX()) {
+                case 0 -> tick >= 2
+                        ? Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH)
+                        : Blocks.OAK_STAIRS.defaultBlockState();
+                case 1 -> Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST);
+                default -> Blocks.STONE.defaultBlockState();
+            };
+        }
+        @Override public int tick() { return tick; }
+        @Override public int totalTicks() { return 2; }
+        @Override public boolean finished() { return tick >= 2; }
+        @Override public int keyframesPassed() { return keyframes; }
+
+        @Override public void advance() {
+            tick++;
+            if (tick == 2) keyframes++;
+        }
+
+        @Override public List<PonderReads.ShownInScene> newlyShown() { return List.of(); }
     }
 
 }

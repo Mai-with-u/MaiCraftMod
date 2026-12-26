@@ -6,16 +6,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
+import org.maiwithu.maicraft.kernel.knowledge.ShortVanillaIds;
 
 /**
  * lookup(topic=recipe) 的正文：配方页（怎么做出它）与用途页（能拿它做什么、它当工作站能做什么）。
@@ -51,6 +55,7 @@ public final class RecipePages {
         Packed packed = pack(recipes, true, "/categories", budget(page));
         page.add("categories", packed.categories());
         writeFolded(page, packed, terms, "");
+        shortenStackIds(page, ShortVanillaIds.ambiguousIn(page));
         return page;
     }
 
@@ -68,7 +73,45 @@ public final class RecipePages {
         Room room = budget(page);
         page.add("as_ingredient", section(asIngredient, terms, "/as_ingredient/categories", room));
         page.add("as_workstation", section(asWorkstation, terms, "/as_workstation/categories", room));
+        shortenStackIds(page, ShortVanillaIds.ambiguousIn(page));
         return page;
+    }
+
+    /**
+     * 物品/流体 ID 用原版短名写法输出（配方页里原料产出逐条都带全名，是大头）：页头的 item 是调用方
+     * 点名要回查的那件，保留全名；原始定义照查看器给的原样转抄，不改写。
+     */
+    private static void shortenStackIds(JsonObject page, Set<String> ambiguous) {
+        for (Map.Entry<String, JsonElement> entry : page.entrySet()) {
+            if (entry.getKey().equals("item")) continue;
+            shortenWithin(entry.getValue(), ambiguous);
+        }
+    }
+
+    // 往下走：标着 item / fluid / other 的字符串值按短名改写，definition 里的原始定义整段跳过。
+    private static void shortenWithin(JsonElement node, Set<String> ambiguous) {
+        if (node.isJsonArray()) {
+            for (JsonElement element : node.getAsJsonArray()) {
+                shortenWithin(element, ambiguous);
+            }
+            return;
+        }
+        if (!node.isJsonObject()) return;
+        for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
+            if (entry.getKey().equals("definition")) continue;
+            if (isStackIdField(entry.getKey()) && entry.getValue().isJsonPrimitive()
+                    && entry.getValue().getAsJsonPrimitive().isString()) {
+                entry.setValue(new JsonPrimitive(
+                        ShortVanillaIds.shorten(entry.getValue().getAsString(), ambiguous)));
+            } else {
+                shortenWithin(entry.getValue(), ambiguous);
+            }
+        }
+    }
+
+    // stack 条目里装注册 ID 的三种键：物品、流体，与查看器认得但两样都不是的东西。
+    private static boolean isStackIdField(String key) {
+        return key.equals("item") || key.equals("fluid") || key.equals("other");
     }
 
     // 一页的装填余量：页头写成 JSON 的字数加信封余量，从这里扣。

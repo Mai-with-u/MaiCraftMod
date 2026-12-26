@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.mcp.view;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
@@ -17,6 +18,7 @@ import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.kernel.knowledge.ShortVanillaIds;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -251,8 +253,25 @@ public final class WorldMemoryView {
         if (networkStock != null) {
             json.add("network_stock", networkStock);
         }
+        shortenContents(list, ShortVanillaIds.ambiguousIn(json));
         ModLabels.appendTo(json, localizedNames);
         return json;
+    }
+
+    /**
+     * 记录的 contents 用原版 ID 短名写法输出（容器里逐件物品 ID 是观察回包的大头）：歧义集按整份响应算，
+     * 同一份里模组还出现了同名裸 ID 的那条保留全名，混着读不会指错东西。
+     */
+    private static void shortenContents(JsonArray records, Set<String> ambiguous) {
+        for (JsonElement entry : records) {
+            JsonArray contents = entry.getAsJsonObject().getAsJsonArray("contents");
+            if (contents == null) continue;
+            JsonArray shortened = new JsonArray();
+            for (JsonElement id : contents) {
+                shortened.add(ShortVanillaIds.shorten(id.getAsString(), ambiguous));
+            }
+            entry.getAsJsonObject().add("contents", shortened);
+        }
     }
 
     // 同时输出 records 与 network_stock 时，为近处的容器与产地记录最多预留一半预算，避免超长网络存货挤空全部 records。
