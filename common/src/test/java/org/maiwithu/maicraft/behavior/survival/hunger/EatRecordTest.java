@@ -27,6 +27,42 @@ class EatRecordTest {
     }
 
     @Test
+    void 找面包两百刻后吃四十刻只把四十刻归给进食() {
+        Ticks ticks = new Ticks();
+        var history = new ActionExperience(() -> ticks.tick, () -> {}, new ExperienceModel());
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> ticks.tick, ExperienceMode.APPLY);
+        var empty = new HungerNeed.Facts(3, false, 0);
+        var carrying = new HungerNeed.Facts(3, true, 0);
+        var full = new HungerNeed.Facts(18, false, 5);
+        // 在最后一刻才取到面包，再过四十刻才确认吃完。
+        int[] elapsed = {0};
+        HungerNeed.ReadsFacts reader = ctx -> elapsed[0] < 200 ? empty : elapsed[0] < 240 ? carrying : full;
+        var moves = new EatSoonTask.FoodMoves() {
+            @Override public Action eating(HungerNeed.Facts facts) {
+                return elapsed[0] < 200 ? null : until(240);
+            }
+            @Override public Action fetching(long budgetTicks) { return until(200); }
+            private Action until(int end) {
+                return new Action() {
+                    @Override public ActionStatus tick(TickContext ctx) {
+                        return ++elapsed[0] == end ? ActionStatus.done() : ActionStatus.running();
+                    }
+                    @Override public String describe() { return "找吃的再吃"; }
+                };
+            }
+        };
+        var task = new EatSoonTask(moves, reader, (kind, message) -> {}, empty, new HungerBout(),
+                EatSoonTask.DEFAULT_FETCH_BUDGET_TICKS, collector);
+        task.start(ticks);
+        for (ticks.tick = 1; ticks.tick <= 260; ticks.tick++) {
+            if (task.tick(ticks) instanceof TickResult.Finished) break;
+        }
+        assertEquals(240, elapsed[0]);
+        assertEquals(1, history.size());
+        assertEquals(40, history.snapshot().getFirst().cost().ticks());
+    }
+
+    @Test
     void 吃上一口按真实推进记一份达成_回血不抹去之前战斗掉血_两者分开记() {
         var history = new ActionExperience(() -> 10L, () -> {}, new ExperienceModel());
         var collector = new AttemptCollector(history, AttemptLog.NONE, () -> 10L, ExperienceMode.APPLY);

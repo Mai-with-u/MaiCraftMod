@@ -54,6 +54,13 @@ public final class WorkClock {
         if (ticks > 0) parallel.merge(attemptId, ticks, Long::sum);
     }
 
+    /** 尝试已经结清，持久化读数由经验窗口留存，计时表不再持有这一趟的编号。 */
+    void release(String attemptId) {
+        exclusive.remove(attemptId);
+        included.remove(attemptId);
+        parallel.remove(attemptId);
+    }
+
     public long exclusive(String attemptId) {
         return exclusive.getOrDefault(attemptId, 0L);
     }

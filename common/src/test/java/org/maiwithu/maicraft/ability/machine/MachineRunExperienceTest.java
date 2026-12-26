@@ -231,7 +231,7 @@ class MachineRunExperienceTest {
     }
 
     @Test
-    void 等够产物才算完工_不等出货记未知并把机器独自加工时段单列() {
+    void 等够产物才算完工_不等出货保留预计周期且不编造加工实绩() {
         Rig full = new Rig();
         full.machineRunsAtFullSpeed();
         var doneHistory = new ActionExperience(() -> full.ticks, () -> {}, new ExperienceModel());
@@ -271,7 +271,7 @@ class MachineRunExperienceTest {
                 .findFirst().orElseThrow();
         assertEquals(AttemptEnd.UNKNOWN, row.end(), "没等出货不能当成完工");
         assertEquals("left_running", row.failure());
-        assertEquals(300, row.parallelTicks(), "三批各 100 刻的无人值守加工单列");
+        assertEquals(0, row.parallelTicks(), "没看到出货，不能凭三批各一百刻的预计周期填实测");
         assertEquals(300.0, row.rawTicks(), 1e-9);
         assertTrue(row.cost().ticks() < 300, "身体只付了投料与开机，没有把无人值守加工混进已等时间");
     }

@@ -180,13 +180,11 @@ final class ServerBotSurvival {
                                 parts.kept(), parts.mainBlockChanges()),
                         parts.taskEvents()),
                 // 遇敌自卫反击、举盾与撤离，打完顺手捡回掉落物，撤离优先朝记过的"家"跑。
-                new SelfDefenseNeed(parts.combatSenses(), defenseMoves, parts.taskEvents(), parts.trusted())
+                new SelfDefenseNeed(parts.combatSenses(), defenseMoves, parts.taskEvents(), parts.trusted(), parts::attempts)
                         .pickingUp(parts.dropPickup())
-                        .knowingHome(parts::memory)
-                        .observing(parts::attempts),
+                        .knowingHome(parts::memory),
                 // 饿了在干活间隙吃随身食物或自动寻粮，血量见底或饿到不能疾跑时更快介入。
-                new HungerNeed(new LiveHungerView(parts.foods(), parts.kept()), foodMoves, parts.taskEvents())
-                        .observing(parts::attempts),
+                new HungerNeed(new LiveHungerView(parts.foods(), parts.kept()), foodMoves, parts.taskEvents(), parts::attempts),
                 // 地下或屋内走到暗处且身上带火把时顺手插一支补光，受 light 能力的随行补光开关控制。
                 new DarknessNeed(new LiveDarkView(parts.lightLevels(), parts.kept()),
                         new LiveTorchMoves(parts.interactions(), parts.toMainhand(), parts::protection, Set.of()),

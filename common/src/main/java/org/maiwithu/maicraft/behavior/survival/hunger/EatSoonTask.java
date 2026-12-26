@@ -100,6 +100,7 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
     /** 这一次从别人的箱子拿了什么（"从 Alex 家的箱子（…）拿了 2 个面包"）；没拿为 null。结束时那句带上它。 */
     private String tookFromOthers;
     private final AttemptRun run;
+    // 一口的实测从真正开始吃算起，找食物走自己的取货记录。
     private boolean started;
 
     EatSoonTask(FoodMoves moves, HungerNeed.ReadsFacts reader, TaskEventSink events, HungerNeed.Facts initial) {
@@ -142,14 +143,6 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
         // 身上还有能吃的、只是饱食度还没掉到线以下时不在这里收工——那正是这次被插进来的
         // 原因（找空当垫一口），真咽下一口才算数。
         latest = reader.read(context);
-        if (!started && latest != null && HungerNeed.assess(latest) != null) {
-            started = true;
-            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
-                    : context.player().gameLevel().dimension().location().toString();
-            run.begin(new AttemptKey(dimension, "eat", "bite", "hand", ""), 40, context.gameTick());
-            run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
-        }
-        run.advance(context.gameTick());
         // 饱食度没掉到线以下但身上还有能吃的，assess 给 LATER，不会走到这里——
         // 那正是这次被插进来的原因（找空当垫一口），真咽下一口才算数。
         if (latest == null || HungerNeed.assess(latest) == null) {
@@ -179,6 +172,14 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
             }
             return Next.go(Phase.FETCH, "身上没有这会儿该吃的东西，去弄");
         }
+        if (!started) {
+            started = true;
+            String dimension = context.player() == null || context.player().gameLevel() == null ? "unknown"
+                    : context.player().gameLevel().dimension().location().toString();
+            run.begin(new AttemptKey(dimension, "eat", "bite", "hand", ""), 40, context.gameTick());
+            run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+        }
+        run.advance(context.gameTick());
         return switch (runAction(context)) {
             case ActionStatus.Running running -> Next.stay();
             case ActionStatus.Done done -> {
@@ -192,6 +193,9 @@ public final class EatSoonTask extends PhasedTask<EatSoonTask.Phase> {
                 yield Next.done(TaskResult.done("吃了一口；还饿的话下一次报急再接着吃" + tookNote()));
             }
             case ActionStatus.Failed failed -> {
+                // 下一口重新挑食物并重新计时，不能把前一次失败记成下一口的成功耗时。
+                run.finishNow(AttemptEnd.BLOCKED, failed.problem().kind().name());
+                started = false;
                 failedBites++;
                 if (failedBites >= MAX_FAILED_BITES) {
                     yield giveUp(failed.problem(), context);

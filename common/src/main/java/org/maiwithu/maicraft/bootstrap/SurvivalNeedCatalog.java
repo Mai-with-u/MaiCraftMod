@@ -91,9 +91,8 @@ final class SurvivalNeedCatalog {
                 // 打完把这一仗掉出来的东西和射出去的箭捡回来（用回去捡尸体的同一套）；撤离往记过的"家"那一侧跑。
                 new SelfDefenseNeed(battle.senses(),
                         new LiveBattleMoves(battle.walks(), hands.interactions().heldProjection(), battle.ranged(), keeps),
-                        events, battle.trusted()).pickingUp(battle.lostDrops()).knowingHome(battle.places())
-                        .observing(attempts),
-                new HungerNeed(new LiveHungerView(reads.foods(), keeps), foodMoves, events).observing(attempts),
+                        events, battle.trusted(), attempts).pickingUp(battle.lostDrops()).knowingHome(battle.places()),
+                new HungerNeed(new LiveHungerView(reads.foods(), keeps), foodMoves, events, attempts),
                 new DarknessNeed(new LiveDarkView(reads.lightLevels(), keeps),
                         new LiveTorchMoves(hands.interactions(), hands.hands(), reads.protection(), Set.of()), followLighting),
                 new NightfallNeed(new LiveNightView(battle.senses()),

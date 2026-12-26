@@ -45,6 +45,11 @@ final class PlacementRecovery {
         run.advance(gameTick);
     }
 
+    /** 外层取消施工时，已经走过的路仍有记录，但没有证据说这一面一定放不了。 */
+    void cancel() {
+        run.finishNow(AttemptEnd.CANCELLED, "closed");
+    }
+
     void placed(long gameTick) {
         if (run.active()) run.finish(gameTick, AttemptEnd.DONE, "");
     }

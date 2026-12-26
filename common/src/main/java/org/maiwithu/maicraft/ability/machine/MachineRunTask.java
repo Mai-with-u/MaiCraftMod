@@ -409,10 +409,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         };
         String why = end == AttemptEnd.UNKNOWN ? "left_running"
                 : result.problem() == null ? reason.name() : result.problem().kind().name();
-        // 不等出货就收场时机器还会独自把这一批做完：按配方周期乘批次单列并行窗口，不当成角色已等完。
-        if (end == AttemptEnd.UNKNOWN && recipe != null && batches > 0) {
-            experience.parallel((long) LookBackSchedule.cycleTicks(recipe.definition()) * batches);
-        }
+        // 不等出货便离开时，是否断电、堵口、何时完成都未知。配方周期只留在原价，不填入实测窗口。
         experience.finish(end, why);
     }
 }

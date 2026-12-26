@@ -104,7 +104,7 @@ public final class AttemptTracker {
 
     /** 并行的无人值守加工窗口，单列而不混入角色独占刻。 */
     public void parallel(long ticks) {
-        if (collector == null || settled || ticks < 0) return;
+        if (collector == null || settled || startedTick < 0 || ticks < 0) return;
         collector.recordParallel(id, ticks);
     }
 
@@ -177,6 +177,7 @@ public final class AttemptTracker {
                 collector.parallel(id),
                 cost, end, failure, attributable, observedUntil, remaining, anchor, resumeBand,
                 resumedAt, successor, Set.copyOf(unobserved));
+        collector.release(id);
         collector.accept(attempt);
         return Optional.of(attempt);
     }

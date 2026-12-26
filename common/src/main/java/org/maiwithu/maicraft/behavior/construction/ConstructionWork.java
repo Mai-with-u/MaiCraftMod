@@ -60,6 +60,9 @@ abstract class ConstructionWork implements Action {
     /** 当前小动作失败了：决定怎么办（换一个办法继续，或整阶段失败）。 */
     protected abstract ActionStatus failed(TickContext context, ActionStatus.Failed failure);
 
+    /** 子动作真正执行前先让外层认领这一刻，子动作若也有记录则拿走独占刻。 */
+    protected void beforeAction(TickContext context) {}
+
     @Override public final ActionStatus tick(TickContext context) {
         // 正在收尾、手上那一下已经落地做完：站着等外层停下，接着做时再开始下一下。
         if (current == null) return stopping ? ActionStatus.running() : advance(context);
@@ -73,6 +76,7 @@ abstract class ConstructionWork implements Action {
             return failed(context, new ActionStatus.Failed(Problem.of(Problem.Kind.STUCK,
                     stalled + "做了 " + limit + " 刻还没做成")));
         }
+        beforeAction(context);
         ActionStatus status = current.tick(context);
         return switch (status) {
             case ActionStatus.Running running -> running;

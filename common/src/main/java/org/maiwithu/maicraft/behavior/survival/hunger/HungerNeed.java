@@ -110,22 +110,23 @@ public final class HungerNeed implements SurvivalNeed {
     private final EatSoonTask.FoodMoves moves;
     private final TaskEventSink events;
     /** 吃饭尝试的旁路收集口；世界重进后再取当前收集入口，不把旧世界的窗口带过来。 */
-    private Supplier<AttemptCollector> attempts = () -> AttemptCollector.disabled();
+    private final Supplier<AttemptCollector> attempts;
     /** 眼下这一回饿：说没说过、歇不歇着；不饿了就清掉。 */
     private final HungerBout bout = new HungerBout();
 
     /** @param moves 吃与弄吃的怎么落地；生产组合进食与采集的行为模型，测试换替身。 */
     public HungerNeed(ReadsFacts reader, EatSoonTask.FoodMoves moves,
                       TaskEventSink events) {
+        this(reader, moves, events, AttemptCollector::disabled);
+    }
+
+    /** 每次插入生存任务时取当前世界的收集入口，角色换世界后不能写到上一份经历里。 */
+    public HungerNeed(ReadsFacts reader, EatSoonTask.FoodMoves moves, TaskEventSink events,
+                           Supplier<AttemptCollector> attempts) {
+        this.attempts = attempts;
         this.reader = reader;
         this.moves = moves;
         this.events = events;
-    }
-
-    /** 接上尝试收集入口：吃饭只旁路记录，不改变饥饿阈值、挑食与主任务让位规则。 */
-    public HungerNeed observing(Supplier<AttemptCollector> value) {
-        this.attempts = value == null ? () -> AttemptCollector.disabled() : value;
-        return this;
     }
 
     @Override public String name() { return "饥饿"; }

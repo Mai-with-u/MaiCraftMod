@@ -58,11 +58,6 @@ final class MachineRunExperience {
         run.finishNow(end, why);
     }
 
-    /** 机器在角色离开后仍继续加工的时段单列，不算角色独占刻。 */
-    void parallel(long ticks) {
-        run.parallel(ticks);
-    }
-
     private AttemptKey key(ShownRecipe recipe, String typeId, String targetItem, int batches, BlockPos cell) {
         String dimension = services.world().playerSpot().map(MachineWorldView.Spot::dimension).orElse("unknown");
         String method = "machine_run/" + identity(recipe) + "/b" + batches;

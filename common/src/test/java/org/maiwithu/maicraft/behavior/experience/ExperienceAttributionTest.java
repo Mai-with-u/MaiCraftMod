@@ -29,6 +29,11 @@ class ExperienceAttributionTest {
         parent.finishNow(AttemptEnd.DONE, "");
         child.finishNow(AttemptEnd.DONE, "");
         var rows = history.snapshot();
+        // 出表后只在历史里保留快照，长时间在线也不为每个已结束的编号永久留一份计时。
+        for (var row : rows) {
+            assertEquals(0, collector.included(row.id()));
+            assertEquals(0, collector.exclusive(row.id()));
+        }
         assertEquals(2, rows.size());
         var outer = rows.stream().filter(row -> row.key().equals(DIG)).findFirst().orElseThrow();
         var inner = rows.stream().filter(row -> row.key().equals(WALK)).findFirst().orElseThrow();

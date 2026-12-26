@@ -103,7 +103,7 @@ class SelfDefenseTaskTest {
         long[] now = {100};
         var history = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());
         var collector = new AttemptCollector(history, AttemptLog.NONE, () -> now[0], ExperienceMode.APPLY);
-        SelfDefenseNeed need = new SelfDefenseNeed(senses, moves, new Events()).observing(() -> collector);
+        SelfDefenseNeed need = new SelfDefenseNeed(senses, moves, new Events(), uuid -> false, () -> collector);
         SelfDefenseTask task = (SelfDefenseTask) need.createTask(new Tick(0));
         task.start(new Tick(0));
         run(task, 0, 3);

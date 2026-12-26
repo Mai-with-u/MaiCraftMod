@@ -63,7 +63,7 @@ public final class SelfDefenseNeed implements SurvivalNeed {
     /** 记过的地点（当前世界的世界记忆）：撤离往"家"那一侧跑；没接上、不在世界里时为 null。 */
     private Supplier<ReadsRememberedPlaces> places = () -> null;
     /** 自卫旁路尝试的收集口：每场自卫一条确认尝试，不改变威胁判断、撤退与安全规则。 */
-    private Supplier<AttemptCollector> attempts = () -> AttemptCollector.disabled();
+    private final Supplier<AttemptCollector> attempts;
 
     /** @param moves 出手与走位怎么落地；生产用原生攻击与走到，测试换替身。 */
     public SelfDefenseNeed(CombatSenses senses, BattleMoves moves, TaskEventSink events) {
@@ -72,6 +72,14 @@ public final class SelfDefenseNeed implements SurvivalNeed {
 
     /** @param trusted 这位玩家是不是自家人（打角色多半是玩笑，只发事件不停工） */
     public SelfDefenseNeed(CombatSenses senses, BattleMoves moves, TaskEventSink events, Predicate<UUID> trusted) {
+        this(senses, moves, events, trusted, AttemptCollector::disabled);
+    }
+
+    /** 每次插入生存任务时取当前世界的收集入口，角色换世界后不能写到上一份经历里。 */
+    public SelfDefenseNeed(CombatSenses senses, BattleMoves moves, TaskEventSink events,
+                           Predicate<UUID> trusted,
+                           Supplier<AttemptCollector> attempts) {
+        this.attempts = attempts;
         this.senses = senses;
         this.moves = moves;
         this.events = events;
@@ -81,11 +89,6 @@ public final class SelfDefenseNeed implements SurvivalNeed {
     /** 打完顺手捡掉落物和自己的箭：接上捡掉落物的那一套。 */
     public SelfDefenseNeed pickingUp(PicksUpDrops pickup) {
         this.drops = pickup;
-        return this;
-    }
-
-    public SelfDefenseNeed observing(Supplier<AttemptCollector> value) {
-        this.attempts = value == null ? () -> AttemptCollector.disabled() : value;
         return this;
     }
 

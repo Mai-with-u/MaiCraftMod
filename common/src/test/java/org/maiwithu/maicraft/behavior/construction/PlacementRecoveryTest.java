@@ -71,6 +71,7 @@ class PlacementRecoveryTest {
         final PlannedCell cell;
         final ConstructionServices services;
         int placeClicks;
+        int blockedWalkTicks;
 
         Rig(ActionExperience history, ExperienceMode mode, AttemptCollector collectorOverride) {
             world.put(target.below(), STONE);
@@ -109,7 +110,12 @@ class PlacementRecoveryTest {
 
         private BringsPlayerClose close() {
             return (target, permissions) -> new Action() {
-                @Override public ActionStatus tick(TickContext context) { return ActionStatus.done(); }
+                @Override public ActionStatus tick(TickContext context) {
+                    // 首面走了几刻仍够不到，下一面能到达并点击成功。
+                    if (blockedWalkTicks == 0) return ActionStatus.done();
+                    if (--blockedWalkTicks > 0) return ActionStatus.running();
+                    return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "首面走不到"));
+                }
                 @Override public String describe() { return "走到站位"; }
             };
         }
@@ -191,6 +197,20 @@ class PlacementRecoveryTest {
             }
             return status;
         }
+    }
+
+    @Test
+    void 首面靠近失败也要留下走过的刻数() {
+        var history = new ActionExperience(() -> 5000, () -> {}, new ExperienceModel());
+        var rig = new Rig(history, ExperienceMode.APPLY, null);
+        rig.blockedWalkTicks = 35;
+        assertTrue(rig.build(history, null) instanceof ActionStatus.Done);
+        var failed = history.snapshot().stream().filter(row -> row.end() == AttemptEnd.BLOCKED)
+                .findFirst().orElseThrow();
+        assertEquals(35, failed.includedTicks());
+        assertEquals(35, failed.cost().ticks());
+        assertEquals(1, rig.placeClicks);
+        assertEquals(2, history.size());
     }
 
     @Test

@@ -107,9 +107,19 @@ final class PlacingWork extends ConstructionWork {
     /** 补一轮队列的结果：补上了、这一阶段做完了、或者只剩按时回头的格要等一会儿。 */
     private enum Refill { REFILLED, DONE, WAIT }
 
-    @Override protected ActionStatus advance(TickContext context) {
+    @Override protected void beforeAction(TickContext context) {
+        // 靠近多刻后失败不会再进到达分支，走向这一面的每一刻都要在实际走动前认领。
         now = context.gameTick();
         recovery.advance(now);
+    }
+
+    @Override public void close() {
+        super.close();
+        recovery.cancel();
+    }
+
+    @Override protected ActionStatus advance(TickContext context) {
+        now = context.gameTick();
         if (reclearing != null) return afterReclear();
         if (attempt != null) {
             return switch (step) {
@@ -220,20 +230,6 @@ final class PlacingWork extends ConstructionWork {
         return PlacementOrder.pickNearestReachable(tier, hasReachableFace, null, Vec3.ZERO);
     }
 
-    /** 带当前脚位与视线的挑格预筛（委托纯函数 {@link PlacementOrder}）。 */
-    static PlannedCell pickNearestReachable(List<PlannedCell> tier, Predicate<PlannedCell> hasReachableFace,
-            BlockPos feet, Vec3 look) {
-        return PlacementOrder.pickNearestReachable(tier, hasReachableFace, feet, look);
-    }
-
-    static double pickScore(PlannedCell cell, BlockPos feet, Vec3 look, double turnWeight) {
-        return PlacementOrder.pickScore(cell, feet, look, turnWeight);
-    }
-
-    static boolean reachableFromHere(ReadsBlocks world, PlannedCell cell, BlockPos placeAt, BlockPos feet) {
-        return PlacementOrder.reachableFromHere(world, cell, placeAt, feet);
-    }
-
     // 施工顺序里同一档：同一层、同样要不要靠着别的东西、同一阶段。跨档仍按施工顺序，地基先、贴附件后。
     private static boolean sameTier(PlannedCell cell, PlannedCell head) {
         return cell.pos().getY() == head.pos().getY()
@@ -248,11 +244,7 @@ final class PlacingWork extends ConstructionWork {
         List<PlacementAttempt.Candidate> near = new ArrayList<>();
         List<PlacementAttempt.Candidate> far = new ArrayList<>();
         for (PlacementAttempt.Candidate candidate : candidates) {
-            var face = PlacementSpots.faceBox(candidate.clicked(), candidate.face()).getCenter();
-            double dx = face.x - (feet.getX() + 0.5);
-            double dy = face.y - (feet.getY() + PlacementOrder.EYE_HEIGHT);
-            double dz = face.z - (feet.getZ() + 0.5);
-            (dx * dx + dy * dy + dz * dz <= PlacementOrder.REACH_FROM_HERE * PlacementOrder.REACH_FROM_HERE
+            (PlacementOrder.faceDistanceSquared(candidate, feet) <= PlacementOrder.REACH_FROM_HERE * PlacementOrder.REACH_FROM_HERE
                     ? near : far).add(candidate);
         }
         near.addAll(far);
@@ -481,7 +473,9 @@ final class PlacingWork extends ConstructionWork {
             attempt = null;
             return nextCell();
         }
-        List<PlacementAttempt.Candidate> remaining = attempt.remaining();
+        // 已经从原地试过却走不到的面即便排在队尾也不参与优选，仍由原有逐面逻辑负责跳过。
+        List<PlacementAttempt.Candidate> remaining = attempt.remaining().stream()
+                .filter(face -> !failedApproaches.contains(approachKey(face))).toList();
         PlacementAttempt.Candidate preferred = recovery.choose(services, attempt.cell, remaining, itemId(attempt.cell));
         PlacementAttempt.Candidate candidate = preferred == null ? attempt.next() : attempt.nextChosen(preferred);
         recovery.begin(attempt.cell, candidate, itemId(attempt.cell), services, now);

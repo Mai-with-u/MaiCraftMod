@@ -111,7 +111,7 @@ class PlacingWorkTest {
     void 脚边有支撑面的格算够得着() {
         WorldStub world = new WorldStub();
         world.cells.put(new BlockPos(3, 63, 0), STONE);
-        assertTrue(PlacingWork.reachableFromHere(world, cellAt(new BlockPos(3, 64, 0)),
+        assertTrue(PlacementOrder.reachableFromHere(world, cellAt(new BlockPos(3, 64, 0)),
                 new BlockPos(3, 64, 0), new BlockPos(0, 64, 0)), "点它下面支撑块的上面那一面，面中心在三格多");
     }
 
@@ -119,14 +119,14 @@ class PlacingWorkTest {
     void 面中心超出交互距离算不够得着() {
         WorldStub world = new WorldStub();
         world.cells.put(new BlockPos(5, 63, 0), STONE);
-        assertFalse(PlacingWork.reachableFromHere(world, cellAt(new BlockPos(5, 64, 0)),
+        assertFalse(PlacementOrder.reachableFromHere(world, cellAt(new BlockPos(5, 64, 0)),
                 new BlockPos(5, 64, 0), new BlockPos(0, 64, 0)), "面中心在五格开外");
     }
 
     @Test
     void 旁边没有能贴的面算不够得着() {
         WorldStub world = new WorldStub();
-        assertFalse(PlacingWork.reachableFromHere(world, cellAt(new BlockPos(3, 64, 0)),
+        assertFalse(PlacementOrder.reachableFromHere(world, cellAt(new BlockPos(3, 64, 0)),
                 new BlockPos(3, 64, 0), new BlockPos(0, 64, 0)), "下面和四周都是空气，没有能点的面");
     }
 
@@ -152,11 +152,11 @@ class PlacingWorkTest {
         PlannedCell ahead = cellAt(new BlockPos(0, 64, -3));
         List<PlannedCell> remaining = new ArrayList<>(List.of(behind, side, ahead));
 
-        PlannedCell first = PlacingWork.pickNearestReachable(remaining, cell -> true, feet, new Vec3(0, 0, -1));
+        PlannedCell first = PlacementOrder.pickNearestReachable(remaining, cell -> true, feet, new Vec3(0, 0, -1));
         assertEquals(ahead.pos(), first.pos(), "面朝北时优先放眼前的够得着格，不为差一格距离猛转 180 度");
         remaining.remove(first);
 
-        PlannedCell second = PlacingWork.pickNearestReachable(remaining, cell -> true, feet, new Vec3(0, 0, -1));
+        PlannedCell second = PlacementOrder.pickNearestReachable(remaining, cell -> true, feet, new Vec3(0, 0, -1));
         assertEquals(side.pos(), second.pos(), "放完正前方后顺着侧面扫，仍排在正后方之前");
     }
 

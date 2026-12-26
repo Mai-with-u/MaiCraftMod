@@ -128,6 +128,10 @@ public final class AttemptCollector {
         work.parallel(attemptId, ticks);
     }
 
+    void release(String id) {
+        work.release(id);
+    }
+
     void accept(ActionAttempt attempt) {
         if (!enabled()) return;
         if (history.observe(attempt)) log.write(attempt);
