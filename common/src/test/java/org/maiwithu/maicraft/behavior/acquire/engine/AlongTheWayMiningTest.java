@@ -326,4 +326,20 @@ class AlongTheWayMiningTest {
         assertEquals(1, choice.taken().size(), choice.reason());
         assertEquals(100, choice.addedTicks(), choice.reason());
     }
+
+    @Test
+    void 同箱只补满一样并部分补另一样_不免同箱整趟路费() {
+        // 铁和煤以后都从下一站同一只箱子取：路程 70 刻，铁操作 300、煤操作 10。
+        // 这批得铁 2（缺 3）和煤 1（缺 1）：铁按件折 200，煤补满折 10，但同箱路费 70 仍不免。
+        Gap iron = new Gap("minecraft:raw_iron", "minecraft:raw_iron", 3, 370L, NEXT_STOP, 70);
+        Gap coal = new Gap("minecraft:coal", "minecraft:coal", 1, 80L, NEXT_STOP, 70);
+        Batch mixed = new Batch("同箱混合矿", HERE, 150, 0,
+                Map.of("minecraft:raw_iron", 2, "minecraft:coal", 1), 2, 2);
+        Choice choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, coal), List.of(mixed),
+                2, 2, ROOMY);
+
+        assertEquals(1, choice.taken().size(), choice.reason());
+        assertEquals(150, choice.addedTicks(), choice.reason());
+        assertTrue(choice.reason().contains("省下以后专门补齐的约 3 秒"), choice.reason());
+    }
 }

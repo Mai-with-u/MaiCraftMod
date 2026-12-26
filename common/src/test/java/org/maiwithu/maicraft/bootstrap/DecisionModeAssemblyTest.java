@@ -39,7 +39,11 @@ import org.maiwithu.maicraft.mcp.tool.GameThread;
 import org.maiwithu.maicraft.mcp.tool.GoalTool;
 import org.maiwithu.maicraft.mcp.tool.ToolDispatcher;
 
-/** 实际创建三档：从真实 Stores 建能力清单、加载早期版本旧档、重进与禁用，并断言同动作的 MCP 输出在关闭与观察档一致。 */
+/**
+ * 实际创建三档：从真实 Stores 建能力清单、加载早期版本旧档、重进与禁用。
+ * 这里的 MCP 动作选不消费经验的计时查询，只核对接口可调用与关闭/观察档输出一致；
+ * 经验改变候选由各领域真实任务链测试证明，不把这条计时查询当作经验驱动证据。
+ */
 class DecisionModeAssemblyTest {
     private static final UUID PLAYER = new UUID(11, 12);
     private static final String DIM = "minecraft:overworld";
@@ -94,7 +98,7 @@ class DecisionModeAssemblyTest {
     }
 
     @Test
-    void 实际创建按配置档位加载早期旧档重进并禁用_关闭与观察的MCP输出一致() throws IOException {
+    void 实际创建按配置档位加载早期旧档重进禁用_同动作计时查询的MCP输出在关闭与观察档一致() throws IOException {
         Map<ExperienceMode, String> outputs = new EnumMap<>(ExperienceMode.class);
         for (ExperienceMode mode : ExperienceMode.values()) {
             Path dir = temp.resolve(mode.name());
@@ -132,11 +136,15 @@ class DecisionModeAssemblyTest {
         assertEquals(outputs.get(ExperienceMode.OFF), outputs.get(ExperienceMode.OBSERVE),
                 "同一动作关闭与观察档的 MCP 输出必须完全相同");
         assertTrue(outputs.get(ExperienceMode.APPLY) != null, "正式档实际创建照常能调用 MCP");
-        // 禁用：把配置改成 off 后新建实际创建经验，收集口回到关闭。
+        // 禁用：在已跑过的旧档目录上把配置改成 off，新建经验仍读旧档旧倍率，收集口回到关闭。
         System.setProperty(MODE_KEY, "off");
-        try (var disabled = new DecisionExperience(new DocumentStore(temp.resolve("disabled.sqlite")),
+        try (var disabled = new DecisionExperience(new DocumentStore(
+                temp.resolve(ExperienceMode.APPLY.name()).resolve("state.sqlite")),
                 OfflineCatalog.WORLD_KEY, () -> 1000L)) {
+            disabled.enter(PLAYER);
             assertEquals(ExperienceMode.OFF, disabled.collector().mode());
+            assertEquals(1, disabled.costs().snapshot().size(), "禁用后旧档的旧倍率读数仍在");
+            assertEquals(0, disabled.attempts().size());
         } finally {
             System.clearProperty(MODE_KEY);
         }
