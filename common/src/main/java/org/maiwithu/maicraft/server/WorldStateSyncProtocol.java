@@ -42,7 +42,6 @@ public final class WorldStateSyncProtocol {
     public static final String SCOPE_MACHINE_ARCHIVE_META = "machine-archive-meta";
     public static final String SCOPE_RESERVED_ITEMS = "reserved-items";
     public static final String SCOPE_PAINFUL_BLOCKS = "painful-blocks";
-    public static final String SCOPE_GOAL_RUNS = "goal-runs";
     public static final String SCOPE_DESIGN = "design";
 
     /** 允许在双端同步的全部底层文档作用域（顺序稳定，便于确定性分页）。 */
@@ -54,7 +53,6 @@ public final class WorldStateSyncProtocol {
             SCOPE_MACHINE_ARCHIVE_META,
             SCOPE_RESERVED_ITEMS,
             SCOPE_PAINFUL_BLOCKS,
-            SCOPE_GOAL_RUNS,
             SCOPE_DESIGN)));
 
     /** 预留作用域的协议简称别名：客户端请求传 reservations 时自动映射到底层 reserved-items。 */

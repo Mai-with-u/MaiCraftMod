@@ -176,6 +176,10 @@ final class WorldStateClientSync {
 
     private void startPull(long sinceRevision, int cursor, int chunkOffset) {
         JsonObject request = new JsonObject();
+        // 主动列出公共范围，连到仍会默认下发目标的服务端时也不去取别人的记录。
+        JsonArray scopes = new JsonArray();
+        WorldStateAuthority.ALL_SCOPES.forEach(scopes::add);
+        request.add("scopes", scopes);
         request.addProperty("since_revision", sinceRevision);
         if (cursor > 0) request.addProperty("cursor", cursor);
         if (chunkOffset > 0) request.addProperty("chunk_offset", chunkOffset);
@@ -219,6 +223,8 @@ final class WorldStateClientSync {
         for (JsonElement element : reply.getAsJsonArray("entries")) {
             if (!element.isJsonObject()) return false;
             WorldStateSyncProtocol.SyncItem item = WorldStateSyncProtocol.decodeSyncItem(element.getAsJsonObject());
+            // 对端即使多送了私有文档，也不能写进本机库或在下一轮回传。
+            if (!WorldStateAuthority.ALL_SCOPES.contains(item.scope())) continue;
             if (!item.chunked()) {
                 activeChunk = null;
                 String payload = item.deleted() || item.payload() == null ? null : item.payload();

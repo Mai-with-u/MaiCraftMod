@@ -122,6 +122,7 @@ import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.event.WorldMemoryChangedFacts;
 import org.maiwithu.maicraft.kernel.goal.DocumentGoalRunStore;
+import org.maiwithu.maicraft.kernel.goal.GoalRunDocument;
 import org.maiwithu.maicraft.kernel.goal.GoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.InMemoryGoalRunStore;
@@ -212,8 +213,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final AbilityRegistry abilities;
     private final ModFeatures.WorldAbilities worldAbilities;
     private final ControlLoop controlLoop;
-    private final DocumentGoalRunStore goalRunStore;
-    private final EventPublishingGoalRunStore publishingGoalRuns;
+    private final GoalRunLifecycle goalRuns;
+    private EventPublishingGoalRunStore publishingGoalRuns;
     private final GoalRunTable goals;
     private final GameTickWork tickWork = new GameTickWork("服务端");
     private final GameThread gameThread;
@@ -307,8 +308,7 @@ final class ServerBotWorldScope implements AutoCloseable {
                 furnaceFuels, lightLevels, new LiveLightingWorld(now), interactions, toMainhand,
                 diggings, digTools, creatures, combatSenses, rangedWeapons);
         this.controlLoop = buildControlLoop(now, interactions, diggings, toMainhand, combatSenses, rangedWeapons, foods, kept, lightLevels);
-        this.goalRunStore = DocumentGoalRunStore.withAsyncFlush(store, worldKey, abilities);
-        this.publishingGoalRuns = buildGoalRunStore(goalRunStore, now);
+        this.goalRuns = new GoalRunLifecycle(now);
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
         this.gameThread = new ServerBotGameThread();
         this.selfJournal = selfJournal;
@@ -334,7 +334,7 @@ final class ServerBotWorldScope implements AutoCloseable {
     // 落盘、刷入与释放的顺序只在这里登记一次；新增可落盘的存储时给序列类的方法按位置加一步。
     private ServerBotWorldStoreSequence buildStoreSequence() {
         return new ServerBotWorldStoreSequence(
-                new MemoryLifecycle(memory), new GoalRunLifecycle(goalRunStore), new ExperienceLifecycle(),
+                new MemoryLifecycle(memory), goalRuns, new ExperienceLifecycle(),
                 reserved::reload,
                 () -> this.painfulBlocks = ServerBotNavigation.readPainfulBlocks(store), regions::refresh,
                 ownHome::refresh, structureProtection::refresh, this::reconcileAuthoritySafely,
@@ -360,7 +360,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         return new ServerBotWorldTickEnd(server, this::isClosed, this::onlineBot, this::notOnlineException,
                 session, storeSequence, chat, tickWork, tickWatch, blockScans, ownHome, structureProtection,
                 regions, sceneRefresh, goals, survivalWiring, senses, controlLoop, othersNotice, timers,
-                taskEvents, publishingGoalRuns, interactionSender, menuActions);
+                taskEvents, () -> publishingGoalRuns.tick(), interactionSender, menuActions);
     }
 
     private static CompatRegistry loadBotCompat(
@@ -666,11 +666,29 @@ final class ServerBotWorldScope implements AutoCloseable {
         @Override public void close() { experience.close(); }
     }
 
-    /** 把目标运行存储的刷入、落盘、释放转成落盘顺序要的三种批量动作。 */
-    private record GoalRunLifecycle(DocumentGoalRunStore store) implements ServerBotWorldStoreSequence.StoreLifecycle {
-        @Override public void reload() { store.reload(); }
-        @Override public void flush() { store.flush(); }
-        @Override public void close() { store.close(); }
+    /** 唤醒时才知道本次角色。交接前关掉写盘线程，下一次连停滞提醒也按本次目标重建。 */
+    private final class GoalRunLifecycle implements ServerBotWorldStoreSequence.StoreLifecycle {
+        private final Supplier<PlayerContext> now;
+        private DocumentGoalRunStore current;
+
+        GoalRunLifecycle(Supplier<PlayerContext> now) {
+            this.now = now;
+        }
+
+        @Override public void reload() {
+            close();
+            UUID player = host.configuredUuid().orElseThrow();
+            current = DocumentGoalRunStore.withAsyncFlush(new GoalRunDocument(store, host.worldKey(), player), abilities);
+            publishingGoalRuns = buildGoalRunStore(current, now);
+        }
+
+        @Override public void flush() { close(); }
+
+        @Override public void close() {
+            if (current != null) current.close();
+            current = null;
+            publishingGoalRuns = null;
+        }
     }
 
     /** 把一份持久化事件日志的落盘、叫醒读者、关闭转成落盘顺序要的三种收尾动作。 */

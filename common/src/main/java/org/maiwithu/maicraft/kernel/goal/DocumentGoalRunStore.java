@@ -3,10 +3,8 @@ package org.maiwithu.maicraft.kernel.goal;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.storage.DeferredFlusher;
-import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,13 +18,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.UnaryOperator;
+import java.util.UUID;
 
 /**
- * 存在 SQLite 文档库里的目标运行存储：按世界身份分开，退出游戏、换世界、崩溃之后都读得回来。
+ * 存在 SQLite 文档库里的目标运行存储：按世界和角色分开，退出游戏、换世界、崩溃之后都读得回来。
  *
  * <p>只存还没结束的记录（进行中、等回答、暂停）和编号计数：重启后要恢复的只有它们，结束了的记录一结束就从存盘里拿掉，
- * 结果已经经任务事件交给了宿主。一个世界的记录放在同一个文档里，每次修改在一个事务里读改写，编号只增不减。
+ * 结果已经经任务事件交给了宿主。同一角色在这个世界的记录放在同一个文档里，每次修改在一个事务里读改写，编号只增不减。
  *
  * <p>读回时能力已经不在、参数规格对不上的记录不拿去推进：记一条警告说明是哪个目标、为什么读不回，
  * 并从存盘里拿掉，免得每次进世界都卡在同一条坏记录上。
@@ -34,21 +32,17 @@ import java.util.function.UnaryOperator;
 public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(DocumentGoalRunStore.class);
 
-    /** 文档库里的范围名：目标运行都存这个范围下，与世界记忆等别的用途互不覆盖。 */
-    public static final String SCOPE = "goal-runs";
-
-    private static final String DOCUMENT_KEY = "unfinished";
-    // 还没结束的目标同时只有寥寥几条（主任务、暂停的、sequence 正在跑的那一步），超出按坏了处理，不做截断。
-    private static final int DOCUMENT_LIMIT = 262144;
-
+    private static final int DOCUMENT_LIMIT = GoalRunDocument.LIMIT;
     /**
      * 每个控制角色的目标存盘最多占多少字节。目标要存盘才能暂停、提问、重启后恢复；几条没结束的目标共用一份
      * {@link #DOCUMENT_LIMIT}，sequence 的每一步还要各存一份，单个目标占到四分之一就不收，免得一个大图纸把后面的下达顶掉。
      */
     public static final int GOAL_LIMIT = DOCUMENT_LIMIT / 4;
 
-    private final DocumentStore documents;
-    private final String worldKey;
+    private final GoalRunDocument document;
+    private String latest;
+    private String confirmed;
+    private String sending;
     private final GoalRunCodec codec;
     /** 异步合并落盘开关下的内存权威缓存：主线程仅更新内存并投递快照，后台单线程合并写盘避免卡刻。 */
     private final Object stateLock = new Object();
@@ -58,8 +52,8 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
     private final Map<String, JsonObject> cachedRuns = new LinkedHashMap<>();
 
     /** @param registry 读回时按能力的参数规格重新整理参数；进世界时能力清单已经登记好 */
-    public DocumentGoalRunStore(DocumentStore documents, String worldKey, AbilityRegistry registry) {
-        this(documents, worldKey, registry, false);
+    public DocumentGoalRunStore(GoalRunDocument document, AbilityRegistry registry) {
+        this(document, registry, false);
     }
 
     /**
@@ -68,14 +62,13 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
      * 休眠、交接、离开世界或停服前须调用 {@link #flush()} 或 {@link #close()} 确保落盘。
      */
     public static DocumentGoalRunStore withAsyncFlush(
-            DocumentStore documents, String worldKey, AbilityRegistry registry) {
-        return new DocumentGoalRunStore(documents, worldKey, registry, true);
+            GoalRunDocument document, AbilityRegistry registry) {
+        return new DocumentGoalRunStore(document, registry, true);
     }
 
-    private DocumentGoalRunStore(DocumentStore documents, String worldKey, AbilityRegistry registry,
+    private DocumentGoalRunStore(GoalRunDocument document, AbilityRegistry registry,
                                  boolean asyncFlush) {
-        this.documents = Objects.requireNonNull(documents, "documents");
-        this.worldKey = Objects.requireNonNull(worldKey, "worldKey");
+        this.document = Objects.requireNonNull(document);
         this.codec = new GoalRunCodec(Objects.requireNonNull(registry, "registry"));
         // 写盘回调：快照已是编码好的整份 JSON，直接写库；没写成让延迟刷盘器放回待写槽等下次重试。
         this.flusher = asyncFlush
@@ -103,12 +96,12 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
             synchronized (stateLock) {
                 ensureCacheLoadedLocked();
                 cachedNextId++;
-                flusher.submit(encodeCacheLocked());
+                submit(encodeCacheLocked());
                 return cachedNextId;
             }
         }
         long[] next = new long[1];
-        modify(book -> {
+        document.modify(book -> {
             next[0] = book.has("next_id") ? book.get("next_id").getAsLong() + 1 : 1;
             book.addProperty("next_id", next[0]);
             return book;
@@ -123,6 +116,8 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
             synchronized (stateLock) {
                 ensureCacheLoadedLocked();
                 JsonObject previous = encoded != null ? cachedRuns.put(key, encoded) : cachedRuns.remove(key);
+                // 重进世界重建已暂停的目标不算推进，不让一次原样读回冲掉另一端未确认的进度。
+                if (Objects.equals(previous, encoded)) return;
                 String snapshot = encodeCacheLocked();
                 if (snapshot.getBytes(StandardCharsets.UTF_8).length > DOCUMENT_LIMIT) {
                     // 超出整份文档预算时恢复内存缓存，保持与同步事务回滚一致。
@@ -130,11 +125,11 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
                     else cachedRuns.remove(key);
                     throw new UncheckedIOException("goal_runs_write_failed", new IOException("document_exceeds_budget"));
                 }
-                flusher.submit(snapshot);
+                submit(snapshot);
             }
             return;
         }
-        modify(book -> {
+        document.modify(book -> {
             JsonObject runs = runs(book);
             String key = Long.toString(run.id());
             // 结束了就从存盘里拿掉：重启后不再有它的事；没结束的整条覆盖成此刻的样子。
@@ -160,7 +155,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
                 }
                 if (!unreadable.isEmpty()) {
                     unreadable.forEach(cachedRuns::remove);
-                    flusher.submit(encodeCacheLocked());
+                    submit(encodeCacheLocked());
                 }
                 found.sort(Comparator.comparingLong(GoalRun::id));
                 return List.copyOf(found);
@@ -178,7 +173,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
             }
         }
         if (!unreadable.isEmpty()) {
-            modify(current -> {
+            document.modify(current -> {
                 unreadable.forEach(runs(current)::remove);
                 return current;
             });
@@ -201,6 +196,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
         flusher.clearPendingAndRun(() -> {
             synchronized (stateLock) {
                 cacheLoaded = false;
+                latest = null;
                 cachedNextId = 0L;
                 cachedRuns.clear();
             }
@@ -216,7 +212,8 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
 
     private void ensureCacheLoadedLocked() {
         if (cacheLoaded) return;
-        JsonObject book = readBook();
+        latest = document.read();
+        JsonObject book = GoalRunDocument.parse(latest);
         cachedNextId = book.has("next_id") ? book.get("next_id").getAsLong() : 0L;
         cachedRuns.clear();
         for (Map.Entry<String, JsonElement> entry : runs(book).entrySet()) {
@@ -229,6 +226,11 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
 
     private String encodeCacheLocked() {
         JsonObject book = new JsonObject();
+        // 内容相同的两次暂停之间也可能发生过恢复，写入版本要能区分这两次存盘。
+        book.addProperty("version", UUID.randomUUID().toString());
+        // 断线时服务端可能还没收到上一份，也可能只丢了确认。两种情况下都能核对本机的后续进度。
+        if (confirmed != null) book.addProperty("confirmed", confirmed);
+        if (sending != null) book.addProperty("sending", sending);
         book.addProperty("next_id", cachedNextId);
         JsonObject runs = new JsonObject();
         cachedRuns.forEach((key, value) -> runs.add(key, value.deepCopy()));
@@ -239,7 +241,7 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
     // 写盘回调：整份 JSON 直接写库；没写成记日志并让延迟刷盘器放回待写槽，等下一次写入或同步刷重试。
     private boolean writeEncodedSnapshot(String encoded) {
         try {
-            documents.write(SCOPE, worldKey, DOCUMENT_KEY, encoded, false);
+            document.write(encoded);
             return true;
         } catch (IOException | RuntimeException failure) {
             LOG.warn("异步落盘目标运行状态失败，将在下次写入或 flush 重试", failure);
@@ -252,25 +254,27 @@ public final class DocumentGoalRunStore implements GoalRunStore, AutoCloseable {
         return book.getAsJsonObject("runs");
     }
 
-    // 每次修改都整份读出、改好、在文档库的一个事务里写回。
-    private void modify(UnaryOperator<JsonObject> change) {
-        try {
-            documents.update(SCOPE, worldKey, DOCUMENT_KEY, DOCUMENT_LIMIT,
-                    text -> change.apply(parse(text)).toString());
-        } catch (IOException failure) {
-            throw new UncheckedIOException("goal_runs_write_failed", failure);
-        }
-    }
-
     private JsonObject readBook() {
-        try {
-            return parse(documents.read(SCOPE, worldKey, DOCUMENT_KEY, DOCUMENT_LIMIT));
-        } catch (IOException failure) {
-            throw new UncheckedIOException("goal_runs_read_failed", failure);
-        }
+        return GoalRunDocument.parse(document.read());
     }
 
-    private static JsonObject parse(String text) {
-        return text == null || text.isBlank() ? new JsonObject() : JsonParser.parseString(text).getAsJsonObject();
+    // 本刻末尾交接直接取已编码的最新进度，不会读到领号后、保存目标前的中间状态。
+    private void submit(String snapshot) {
+        latest = snapshot;
+        flusher.submit(snapshot);
+    }
+
+    /** 写下一份目标时记住它接在哪次交接之后，重连时只补交能接得上的记录。 */
+    public void basedOn(String confirmed, String sending) {
+        this.confirmed = confirmed;
+        this.sending = sending;
+    }
+
+    public String snapshot() {
+        if (flusher == null) return document.read();
+        synchronized (stateLock) {
+            ensureCacheLoadedLocked();
+            return latest;
+        }
     }
 }

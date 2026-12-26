@@ -34,6 +34,9 @@ public final class WorldStateSyncOps {
     public static final String EXPERIENCE_OPERATION = "world_state.experience";
     /** 补传开箱、夜休与扩展动作尝试时，也必须能保留每次尝试实际花费的时间、损耗与结局。 */
     public static final int EXPERIENCE_VERSION = 3;
+    /** 登录角色的未完成目标仅在本人交接时传送。 */
+    public static final String GOALS_OPERATION = "world_state.goals";
+    public static final int GOALS_VERSION = 1;
     /** 双端同步协议版本号。 */
     public static final int VERSION = 1;
 

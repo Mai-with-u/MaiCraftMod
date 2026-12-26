@@ -104,7 +104,6 @@ import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
 import org.maiwithu.maicraft.kernel.event.ReadsSelfBrief;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
-import org.maiwithu.maicraft.kernel.goal.GoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.InMemoryGoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.RemembersPlaces;
@@ -342,12 +341,6 @@ public final class Bootstrap {
             // 取画面：渲染的 Mixin 每一帧在取图点叫它，observe(picture) 经它要一幅画面。
             ClientHooks.registerCameraPictures(cameraPictures);
             wireDamageObservers();
-            // 目标执行与 MCP 工具：LLM 用 execute 下达的目标经目标运行表成为控制循环的主任务；
-            // 目标处境与生存需求的事件都进同一条任务事件流，宿主用 events 读。
-            // 没进世界时的占位存储：进世界时换成那个世界的存盘（见 enterWorld），不在世界里也下达不了目标。
-            GoalRunStore goalRuns = new EventPublishingGoalRunStore(
-                    new SettlesReservations(new NotesGoalGains(new InMemoryGoalRunStore(), itemsInUse), reserved),
-                    taskEvents, selfBriefs, readySteps);
             // 记地点交给当前世界的世界记忆；不在世界里时如实以程序错误收场，不悄悄丢掉。
             RemembersPlaces places = (name, position) -> {
                 WorldScope scope = worldScope[0];
@@ -356,10 +349,9 @@ public final class Bootstrap {
                 }
                 scope.memory().remember(name, position);
             };
-            // 赋给字段：进世界时现场要经它把当期的世界记忆与目标存盘接上（enterWorld）。
-            // 控制权交接接在玩家控制权边界上：目标成为主任务时向输入层请求控制权（下一刻生效），
-            // 查询端读此刻自动化是否真的拥有控制权。启动与查询都发生在客户端刻里，线程要求满足。
-            goals = buildGoalRunTable(goalRuns, places);
+            // 确认当前角色前只留内存占位，目标交接完成后才把本人的存档和事件接上。
+            goals = GoalRunTableWiring.build(abilities, new InMemoryGoalRunStore(), places, controlLoop, playerControl,
+                    this::sendNativeRespawn, taskEvents);
         }
 
         /**
@@ -399,12 +391,6 @@ public final class Bootstrap {
                 hurts.hurt(player, source, tick);
                 others.hurt(player, source, tick);
             });
-        }
-
-        /** 目标运行表：控制权交接与死亡恢复的接线收在总装类里，这里递本实例的依赖；表在控制循环之后建。 */
-        private GoalRunTable buildGoalRunTable(GoalRunStore goalRuns, RemembersPlaces places) {
-            return GoalRunTableWiring.build(abilities, goalRuns, places, controlLoop, playerControl,
-                    this::sendNativeRespawn, taskEvents);
         }
 
         /** 死亡决策的挂载口转发到目标运行表：表在控制循环之后建，转发到那时才有着落。 */
@@ -571,11 +557,10 @@ public final class Bootstrap {
             // 离线回放期间不扫描回放世界，避免旧回放方块残留到客户端扫描索引里。
             if (minecraft.level != null && !offlineReplay) tickGuard.run("方块扫描", () -> blockScans.tick(minecraft.level));
             tickGuard.run("进出世界", () -> keepWorldScopeFresh(minecraft, context));
-            // 进了世界、握手还没认出是哪个世界时现场还没建：MCP 请求按不在世界里答，角色这几刻不动，
-            // 只收尾这一刻的控制边界；认出世界、现场建好的下一刻起照常推进。
-            if (context.isEmpty() || worldScope[0] == null) clientWork.drain(null);
+            // 握手和本人目标交接都完成后才开放操作，避免新角色看到本机留存的旧目标。
+            if (context.isEmpty() || publishingGoalRuns == null) clientWork.drain(null);
             context.ifPresent(current -> {
-                if (worldScope[0] != null) tickInWorld(minecraft, current);
+                if (publishingGoalRuns != null) tickInWorld(minecraft, current);
                 else playerControl.endTick(current);
             });
             // 与服务端的会话跟着每个客户端刻推进。
@@ -616,20 +601,33 @@ public final class Bootstrap {
                 followLighting.reset();
                 // 夜里自动去睡回默认（开）：上个世界里有人说"晚上别睡"，不带到这个世界。
                 survivalWiring.autoSleep().reset();
-                // 换了世界，任务事件流换一条新的，宿主手里的旧游标如实作废；再把这个世界上次没做完的目标读回来，
-                // 全部恢复为暂停，等 LLM 决定接不接着做。读回时的暂停事件进的是新的这条流。
+                // 换世界立即作废旧游标。确认属于本人的目标后再发暂停事件。
                 taskEvents.restart();
-                publishingGoalRuns = new EventPublishingGoalRunStore(
-                        new SettlesReservations(new NotesGoalGains(ActionScopedEventSink.flushing(scope, scope.goalRuns()), itemsInUse), reserved),
-                        taskEvents, selfBriefs, readySteps);
-                goals.enterWorld(scope.memory(), publishingGoalRuns);
-                // 认出了世界：挂着读聊天的也当场返回，带上这个世界（任务事件流上面换了新流，已经叫醒）。
-                chatEvents.wakeReaders();
                 // 开关开启时，这次进世界要逐刻请求控制权直到拿到；还没有目标时也守得住角色。
                 startupAutomationPending = automationOnJoin;
             } else if (minecraft.level == null || ServerLinkSession.isOfflineReplay(minecraft)) {
                 leaveWorld();
             }
+            if (worldScope[0] != null) updateGoalHandover(worldScope[0]);
+        }
+
+        private void updateGoalHandover(WorldScope scope) {
+            if (!scope.goalsReady()) {
+                // 交接期间不能把上一端已经做完的事拿出来继续做。
+                if (publishingGoalRuns != null) {
+                    goals.leaveWorld();
+                    publishingGoalRuns = null;
+                    taskEvents.restart();
+                }
+                return;
+            }
+            if (publishingGoalRuns != null) return;
+            var publishing = new EventPublishingGoalRunStore(
+                    new SettlesReservations(new NotesGoalGains(ActionScopedEventSink.flushing(scope, scope.goalRuns()),
+                            itemsInUse), reserved), taskEvents, selfBriefs, readySteps);
+            goals.enterWorld(scope.memory(), publishing);
+            publishingGoalRuns = publishing;
+            chatEvents.wakeReaders();
         }
 
         // 离开世界：没做完的目标停手存成暂停（下次进这个世界时恢复），再把世界记忆里还没存盘的改动写下去，最后丢掉现场；
@@ -767,7 +765,14 @@ public final class Bootstrap {
 
         @Override public void serverLinkReceived(Minecraft minecraft, String json) { session.received(minecraft, json); }
 
-        @Override public void serverLinkDisconnected(Minecraft minecraft) { session.disconnected(minecraft); }
+        @Override public void serverLinkDisconnected(Minecraft minecraft) {
+            // 直接重连可能在两次客户端刻之间完成，不能等下一刻看到空世界才撤下前一角色。
+            try {
+                if (worldScope[0] != null) leaveWorld();
+            } finally {
+                session.disconnected(minecraft);
+            }
+        }
 
         // 聊天栏收到玩家说的话：认出发言人、私聊与自己的回显后记进聊天流；不在世界里时没有角色，不记。
         @Override public void playerChatReceived(Minecraft minecraft, Component line, Component content, UUID senderId,

@@ -17,7 +17,6 @@ import org.maiwithu.maicraft.game.menu.ServerBotMenuActions;
 import org.maiwithu.maicraft.game.player.ServerBotPlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.ability.timer.Timers;
-import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
@@ -53,7 +52,7 @@ final class ServerBotWorldTickEnd {
     private final OthersThingsNotice othersNotice;
     private final Timers timers;
     private final TaskEventLog taskEvents;
-    private final EventPublishingGoalRunStore publishingGoalRuns;
+    private final Runnable publishingGoalRuns;
     private final ServerBotInteractionSender interactionSender;
     private final ServerBotMenuActions menuActions;
 
@@ -65,7 +64,7 @@ final class ServerBotWorldTickEnd {
             StructureProtectionSnapshot structureProtection, RegionsSnapshot regions,
             SceneRefresher sceneRefresh, GoalRunTable goals, SurvivalWiring survivalWiring,
             ServerBotSenses senses, ControlLoop controlLoop, OthersThingsNotice othersNotice,
-            Timers timers, TaskEventLog taskEvents, EventPublishingGoalRunStore publishingGoalRuns,
+            Timers timers, TaskEventLog taskEvents, Runnable publishingGoalRuns,
             ServerBotInteractionSender interactionSender, ServerBotMenuActions menuActions) {
         this.server = server;
         this.closed = closed;
@@ -131,7 +130,7 @@ final class ServerBotWorldTickEnd {
                         senses.pointAtFinished(controlLoop.tick(tickContext));
                         othersNotice.flushDue(tick);
                         timers.tick(ctx);
-                        publishingGoalRuns.tick();
+                        publishingGoalRuns.run();
                     },
                     storeSequence::syncJournals);
         } finally {

@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.kernel.task.TaskFactories;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** 存在文档库里的目标运行：整条记录原样读回、编号跨重启只增不减、结束的拿掉、读不回的如实丢弃。 */
 class DocumentGoalRunStoreTest {
 
+    private static final UUID PLAYER = UUID.randomUUID();
     private static final String KEY = "c".repeat(64);
 
     @TempDir
@@ -66,7 +68,7 @@ class DocumentGoalRunStoreTest {
     }
 
     private DocumentGoalRunStore store(AbilityRegistry registry) {
-        return new DocumentGoalRunStore(new DocumentStore(temp.resolve("state.sqlite")), KEY, registry);
+        return new DocumentGoalRunStore(new GoalRunDocument(new DocumentStore(temp.resolve("state.sqlite")), KEY, PLAYER), registry);
     }
 
     private static ParamValues params(AbilityRegistry registry, String json) {
@@ -178,7 +180,7 @@ class DocumentGoalRunStoreTest {
     void asyncFlushPersistsIdsAndRunsOnCloseAndReloadAdoptsRemoteState() {
         AbilityRegistry registry = registry("maicraft:dig");
         try (DocumentStore persistent = DocumentStore.persistent(temp.resolve("async-goal-runs.sqlite"));
-             DocumentGoalRunStore asyncStore = DocumentGoalRunStore.withAsyncFlush(persistent, KEY, registry)) {
+             DocumentGoalRunStore asyncStore = DocumentGoalRunStore.withAsyncFlush(new GoalRunDocument(persistent, KEY, PLAYER), registry)) {
             GoalRun first = new GoalRun(asyncStore.nextId(), Goal.of("maicraft:dig", new Target.Here(), ParamValues.EMPTY));
             GoalRun second = new GoalRun(asyncStore.nextId(), Goal.of("maicraft:dig", null, ParamValues.EMPTY));
             asyncStore.save(first);
@@ -188,7 +190,7 @@ class DocumentGoalRunStoreTest {
             asyncStore.flush();
 
             // 模拟对端（如真人客户端权威同步）在文档库推进了编号并新增未完成目标。
-            DocumentGoalRunStore remote = new DocumentGoalRunStore(persistent, KEY, registry);
+            DocumentGoalRunStore remote = new DocumentGoalRunStore(new GoalRunDocument(persistent, KEY, PLAYER), registry);
             GoalRun remoteRun = new GoalRun(remote.nextId(), Goal.of("maicraft:dig", new Target.Here(), ParamValues.EMPTY));
             remote.save(remoteRun);
 
@@ -200,7 +202,7 @@ class DocumentGoalRunStoreTest {
 
         // 关闭后重新打开核对最终落盘完整一致。
         try (DocumentStore verify = DocumentStore.persistent(temp.resolve("async-goal-runs.sqlite"))) {
-            DocumentGoalRunStore reopened = new DocumentGoalRunStore(verify, KEY, registry);
+            DocumentGoalRunStore reopened = new DocumentGoalRunStore(new GoalRunDocument(verify, KEY, PLAYER), registry);
             assertEquals(5L, reopened.nextId());
             assertEquals(List.of(2L, 3L), reopened.unfinished().stream().map(GoalRun::id).toList());
         }

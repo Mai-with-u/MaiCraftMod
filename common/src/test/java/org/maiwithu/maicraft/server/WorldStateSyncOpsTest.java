@@ -192,8 +192,10 @@ class WorldStateSyncOpsTest {
 
         // 断线清理未完成分片后，同一 upload_id 可重新发起干净上传。
         String unfinishedId = UUID.randomUUID().toString();
+        assertThrows(ServerOperationException.class, () -> WorldStateSyncOps.applyPushRequest(authority, PLAYER_ID,
+                pushChunkRequest(unfinishedId, "goal-runs", "unfinished", 0, 2, "{")));
         WorldStateSyncOps.applyPushRequest(authority, PLAYER_ID,
-                pushChunkRequest(unfinishedId, WorldStateAuthority.SCOPE_GOAL_RUNS, "unfinished", 0, 2, "{"));
+                pushChunkRequest(unfinishedId, WorldStateAuthority.SCOPE_WORLD_MEMORY, "memory", 0, 2, "{"));
         authority.clearStagedFor(PLAYER_ID);
         JsonObject restart = WorldStateSyncOps.applyPushRequest(authority, PLAYER_ID,
                 pushChunkRequest(unfinishedId, WorldStateAuthority.SCOPE_PAINFUL_BLOCKS, "blocks", 0, 2, "{\"blocks\":"));

@@ -111,6 +111,7 @@ public final class ServerStartup {
         operations.register(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.EXPERIENCE_VERSION, true,
                 (player, body) -> exchangeExperience(WorldStateSyncOps.requireAuthorizedAuthority(player),
                         player.getUUID(), body));
+        registerGoalHandover(operations);
         // 服务端一侧的联动清单逐行检查并写日志：通过的联动入口把客户端读不到的模组读数登记成只读操作，握手时协商。
         ServerCompatLoading.load(compatCatalog, loader, new ServerCompatRegistry(operations));
         // 方块归属存盘：主线程只拍快照，压缩写盘在后台，存盘时不卡服。
@@ -178,6 +179,20 @@ public final class ServerStartup {
     public static @Nullable Path authorityDesignsFile(MinecraftServer server) {
         WorldStateAuthority authority = ServerLinkServices.worldStateAuthority(server);
         return authority == null ? null : authority.designsFile();
+    }
+
+    /** 只有登录连接能指定角色，交接包里不接收账号参数。 */
+    public static void registerGoalHandover(ServerOperationRegistry operations) {
+        operations.register(WorldStateSyncOps.GOALS_OPERATION, WorldStateSyncOps.GOALS_VERSION, true,
+                (player, body) -> exchangeGoals(WorldStateSyncOps.requireAuthorizedAuthority(player),
+                        player.getUUID(), body));
+    }
+
+    static JsonObject exchangeGoals(WorldStateAuthority authority, UUID player, JsonObject body) {
+        if (!(authority.storage() instanceof AuthorityStorage storage)) {
+            throw ServerOperationException.notApplied("authority_unavailable", "服务端尚未挂接目标存档");
+        }
+        return GoalExchange.reply(authority, storage.stateStore(), player, body);
     }
 
     /** 经验交给服务端角色同一份库，回到纯服务端时能直接沿用客户端最后一次开箱的读数。 */

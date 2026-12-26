@@ -18,7 +18,7 @@ import java.util.UUID;
  * 以及客户端大文档分片上传的临时暂存区。
  *
  * <p>本类位于服务端层，通过 {@link Storage} 接口与底层文档库解耦，保持分层单向；
- * 服务端角色与直播客户端均经由同一份权威存储读写世界记忆、建筑/机器档案、预留、吃亏方块、目标运行与设计图纸。</p>
+ * 服务端角色与直播客户端均经由同一份权威存储读写世界记忆、建筑/机器档案、预留、吃亏方块与设计图纸。目标运行只在同一角色交接时传送。</p>
  */
 public final class WorldStateAuthority implements AutoCloseable {
 
@@ -35,7 +35,6 @@ public final class WorldStateAuthority implements AutoCloseable {
     public static final String SCOPE_MACHINE_ARCHIVE_META = WorldStateSyncProtocol.SCOPE_MACHINE_ARCHIVE_META;
     public static final String SCOPE_RESERVED_ITEMS = WorldStateSyncProtocol.SCOPE_RESERVED_ITEMS;
     public static final String SCOPE_PAINFUL_BLOCKS = WorldStateSyncProtocol.SCOPE_PAINFUL_BLOCKS;
-    public static final String SCOPE_GOAL_RUNS = WorldStateSyncProtocol.SCOPE_GOAL_RUNS;
     public static final String SCOPE_DESIGN = WorldStateSyncProtocol.SCOPE_DESIGN;
 
     /** 预留作用域的协议简称别名：客户端请求传 reservations 时自动映射到底层 reserved-items。 */
@@ -194,6 +193,13 @@ public final class WorldStateAuthority implements AutoCloseable {
     public synchronized Optional<String> stageExperience(UUID playerId, WorldStateSyncProtocol.PushItem item,
                                                          int limit) {
         return collect(playerId, item.uploadId(), WorldStateSyncOps.EXPERIENCE_OPERATION, playerId.toString(),
+                item.chunkIndex(), item.chunkCount(), item.payload(), limit).map(Mutation::payload);
+    }
+
+    /** 同一人的每组目标分片必须基于同一次交接，换版本或换人均不能接着拼。 */
+    public synchronized Optional<String> stageGoals(UUID player, String base, WorldStateSyncProtocol.PushItem item,
+                                                   int limit) {
+        return collect(player, item.uploadId(), WorldStateSyncOps.GOALS_OPERATION, base,
                 item.chunkIndex(), item.chunkCount(), item.payload(), limit).map(Mutation::payload);
     }
 

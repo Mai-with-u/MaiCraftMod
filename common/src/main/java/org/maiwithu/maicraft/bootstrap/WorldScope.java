@@ -98,6 +98,7 @@ import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.event.ChatEventLog;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.DocumentGoalRunStore;
+import org.maiwithu.maicraft.kernel.goal.GoalRunDocument;
 import org.maiwithu.maicraft.kernel.goal.GoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -161,6 +162,7 @@ public final class WorldScope {
     private final DocumentStore designDocuments;
     /** 这个世界的目标运行存盘：退出游戏、换世界之后，没做完的目标从这里读回来；生产运行走后台合并异步落盘。 */
     private final DocumentGoalRunStore goalRuns;
+    private final GoalHandover goalHandover;
     /** 设施分类：容器与工作设施按这个世界同步过来的方块标签认。 */
     private final FacilityKinds kinds;
     private final Scene scene;
@@ -290,14 +292,13 @@ public final class WorldScope {
         // 角色是谁、在哪个世界：账号名、UUID 与世界在这一趟进世界里不会变，observe(self) 每次照抄。
         this.selfIdentity = new SelfView.Identity(minecraft.player.getGameProfile().getName(),
                 minecraft.player.getUUID(), save, worldKey);
-        // 按当前登录角色读本地经验，世界状态同步不会拿别人的开箱读数覆盖它。
-        this.experience = new DecisionExperience(documents, identity.key(),
-                () -> minecraft.level == null ? -1 : minecraft.level.getGameTime());
-        experience.enter(minecraft.player.getUUID());
+        this.experience = openExperience(minecraft);
         this.memory = WorldMemory.withAsyncPeriodicFlush(documents, identity.key()); // 客户端周期写盘交由后台合并去重守护线程，避免阻塞渲染主线程。
         // 吃过亏的方块：碰着就掉血的那几种记在所有世界共用的一份里，进世界读出来交给寻路绕开。
         this.pains = new PainfulBlocks(documents);
-        this.goalRuns = DocumentGoalRunStore.withAsyncFlush(documents, identity.key(), abilities);
+        // 同机切换账号时也只打开登录角色的目标。
+        var goals = new GoalRunDocument(documents, identity.key(), minecraft.player.getUUID());
+        this.goalRuns = DocumentGoalRunStore.withAsyncFlush(goals, abilities);
         // 预留跟着世界存：进这个世界读出上次写下的，之后每改一次写回同一个文档库。
         reserved.attach(new StoredReservations(documents, identity.key()));
         this.kinds = new FacilityKinds(new RegistryBlockTags());
@@ -340,6 +341,7 @@ public final class WorldScope {
                 obstacles, now, creatures, generatedTerrain, rareLootNotice, diggings, identity.key());
         // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；与设计能力共用同一份设计库长连接。
         boolean multiplayer = minecraft.getSingleplayerServer() == null;
+        this.goalHandover = new GoalHandover(multiplayer, session.router(), goals, goalRuns);
         this.worldStateSync = new WorldStateClientSync(multiplayer, session.router(),
                 documents, designDocuments, identity.key(), () -> refreshModelsAfterSync(reserved));
         this.experienceSync = new ExperienceSync(multiplayer, session.router(), identity.key(), experience);
@@ -373,10 +375,17 @@ public final class WorldScope {
                 instanceConfig, sparPartner, obstacles), abilities);
     }
 
-    // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案、目标与吃亏方块当刻生效。
+    // 按当前登录角色读本地经验，世界状态同步不会拿别人的开箱读数覆盖它。
+    private DecisionExperience openExperience(Minecraft minecraft) {
+        var local = new DecisionExperience(documents, world.key(),
+                () -> minecraft.level == null ? -1 : minecraft.level.getGameTime());
+        local.enter(minecraft.player.getUUID());
+        return local;
+    }
+
+    // 远端权威同步合入本地文档库后立刻刷新全部内存缓存与保护快照，使最新地标、档案与吃亏方块当刻生效。
     private void refreshModelsAfterSync(ReservedItems reserved) {
         memory.reload();
-        goalRuns.reload();
         reserved.reload();
         pains.reload();
         regions.refresh();
@@ -535,6 +544,8 @@ public final class WorldScope {
 
     /** 离开这个世界：先落盘并停掉世界记忆与目标运行写盘线程、尽力推送权威同步，再卸下保护并释放文档库长连接。 */
     public void leave() {
+        // 离场时一刻只能发一个写入，先交回目标，经验仍能在下次登录合并。
+        goalHandover.flushBeforeLeave();
         experienceSync.flushBeforeLeave();
         experience.close();
         memory.close();
@@ -575,6 +586,11 @@ public final class WorldScope {
     /** 这个世界的保护判断。 */
     public Protection protection() {
         return protection;
+    }
+
+    /** 握手后先核对当前角色的进度，运行期间继续交回新进度。 */
+    boolean goalsReady() {
+        return goalHandover.tick(System.currentTimeMillis());
     }
 
     /** 这个世界的目标运行存盘：进世界时交给目标运行表，读回上次没做完的目标。 */
