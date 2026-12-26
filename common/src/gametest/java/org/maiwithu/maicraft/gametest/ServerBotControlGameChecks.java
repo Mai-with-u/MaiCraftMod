@@ -184,8 +184,9 @@ public final class ServerBotControlGameChecks {
                 .whenComplete((response, failure) -> server.execute(() -> {
                     if (failure != null || response.statusCode() != 200) {
                         cleanup(runtime, tempConfigDir, null, null, null);
-                        helper.fail("新端口 /control/status 不可达（"
-                                + (failure == null ? response.statusCode() : failure.getMessage()) + "）");
+                        // 异步回包由服务器任务执行，交给测试刻报告错误，避免服务器只记异常而测试等到超时。
+                        helper.runAfterDelay(1, () -> helper.fail("新端口 /control/status 不可达（"
+                                + (failure == null ? response.statusCode() : failure.getMessage()) + "）"));
                         return;
                     }
                     cleanup(runtime, tempConfigDir, null, null, null);
@@ -403,9 +404,20 @@ public final class ServerBotControlGameChecks {
                 fail("持久化事件日志未打开");
                 return;
             }
-            CursorLog.Page<StoredEventJournal.Entry> page = journal.read(null, 0, 20);
-            if (page.events().size() != 4) {
-                fail("事件日志条数应为 4（两轮启动与两轮交接），实际：" + page.events().size());
+            // 同服其他玩家的进退也会入库。先按事件种类筛选，再逐条核对两次上线与两次交接，重复也要报错。
+            CursorLog.Page<StoredEventJournal.Entry> page = journal.read(null, 0, entry -> {
+                String kind = entry.payload().get("kind").getAsString();
+                return kind.equals("session_started") || kind.equals("session_handover");
+            }, StoredEventJournal.DEFAULT_CAPACITY);
+            List<String> kinds = page.events().stream().map(entry -> entry.payload().get("kind").getAsString()).toList();
+            if (!kinds.equals(List.of("session_started", "session_handover", "session_started", "session_handover"))) {
+                fail("两轮启动和交接事件顺序或数量不对：" + kinds);
+                return;
+            }
+            String firstReason = page.events().get(1).payload()
+                    .getAsJsonObject("session_handover").get("handover_reason").getAsString();
+            if (!firstReason.equals("gametest休眠")) {
+                fail("首轮休眠事件的原因不对：" + firstReason);
                 return;
             }
             String fourthReason = page.events().get(3).payload()
@@ -488,7 +500,8 @@ public final class ServerBotControlGameChecks {
 
         private void fail(String message) {
             cleanup(runtime, tempConfigDir, server, realPlayer, realConnection);
-            helper.fail(message);
+            // HTTP 回调在服务器任务中执行，只有测试刻抛出的断言才能被 GameTest 记为本场失败。
+            helper.runAfterDelay(1, () -> helper.fail(message));
         }
     }
 
