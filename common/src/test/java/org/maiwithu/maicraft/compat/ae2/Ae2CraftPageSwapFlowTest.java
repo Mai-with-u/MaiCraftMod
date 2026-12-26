@@ -61,10 +61,11 @@ class Ae2CraftPageSwapFlowTest {
     }
 
     @Test
-    void 终端布局证明覆盖全部五种终端与两页无玩家槽下单菜单_未证明界面仍被拒() {
+    void 终端布局证明覆盖全部终端与两页无玩家槽下单菜单_未证明界面仍被拒() {
         MenuLayouts layouts = wrappedAe2Layouts();
+        // ae2wtlib 的无线合成终端是它自己注册的界面 ID，与 AE2 原生无线合成终端同布局（36 格背包、存货不在格子）。
         for (String id : List.of("ae2:item_terminal", "ae2:craftingterm", "ae2:patternterm",
-                "ae2:wirelessterm", "ae2:wirelesscraftingterm")) {
+                "ae2:wirelessterm", "ae2:wirelesscraftingterm", "ae2wtlib:wireless_crafting_terminal")) {
             MenuLayout.Layout classified = layouts.classify(terminalSlotsOf(id));
             MenuLayout.Supported supported = assertInstanceOf(MenuLayout.Supported.class, classified,
                     id + " 必须被布局证明识别");

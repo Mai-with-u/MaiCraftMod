@@ -90,8 +90,8 @@ class Ae2FullWiringTest {
         assertTrue(registry.whyNotWorking(Ae2Compat.MOD_ID).isEmpty());
 
         PlayerServices services = offlineServices(ServerReads.NONE);
-        // 25 是 AE2 目录里的设备数；注册表还始终登记原版炉子两条（熔炉、烟熏炉），不进模组账。
-        assertEquals(25 + 2, registry.machineTypes(services).size());
+        // 25 是 AE2 目录里的设备数；注册表还始终登记原版炉子两条与带界面存取容器四条，不进模组账。
+        assertEquals(25 + 2 + 4, registry.machineTypes(services).size());
         assertEquals(1, registry.networkReaders(services).size());
         assertEquals(6, registry.itemSources(services).size());
         assertEquals(1, registry.carriedBackpacks(services).size());
@@ -144,8 +144,8 @@ class Ae2FullWiringTest {
         Map<String, MachineType> byId = registry.machineTypes(offlineServices(ServerReads.NONE)).stream()
                 .collect(Collectors.toMap(MachineType::id, type -> type, (a, b) -> a, LinkedHashMap::new));
 
-        // AE2 目录 25 种设备，加上始终登记的原版炉子两条，注册表共交出 27 种机器类型。
-        assertEquals(27, byId.size());
+        // AE2 目录 25 种设备，加上始终登记的原版炉子两条与带界面存取容器四条，注册表共交出 31 种机器类型。
+        assertEquals(31, byId.size());
         assertEquals("ME IO 传输站", byId.get("ae2:io_port").name());
         assertTrue(byId.containsKey("ae2:crank"));
         assertTrue(byId.containsKey("ae2:sky_stone_tank"));
@@ -247,8 +247,8 @@ class Ae2FullWiringTest {
         // 保留旧 3 参构造重载，不破坏任何既有测试调用方。
         CompatRegistry legacy = loadRegistry(new Ae2Compat(NO_TERMINALS, NO_MENU, new NoGrid()));
         assertEquals(List.of(Ae2Compat.MOD_ID), legacy.installedModIds());
-        // AE2 目录 25 种，加始终登记的原版炉子两条。
-        assertEquals(25 + 2, legacy.machineTypes(offlineServices(ServerReads.NONE)).size());
+        // AE2 目录 25 种，加始终登记的原版炉子两条与带界面存取容器四条。
+        assertEquals(25 + 2 + 4, legacy.machineTypes(offlineServices(ServerReads.NONE)).size());
     }
 
     private static Ae2MenuSlots fakeMenuSlots() {

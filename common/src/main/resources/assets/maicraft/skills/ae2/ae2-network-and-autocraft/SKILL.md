@@ -25,6 +25,7 @@ metadata: {"requires-mods": "ae2"}
 2. **样板编码终端（`ae2:pattern_encoding_terminal`）**：
    - 作为线缆部件按面配置：`<side>.encode_mode` 支持 `crafting`、`processing`、`smithing`、`stonecutting` 四种模式，另有 `<side>.substitute`、`<side>.substitute_fluids`、`<side>.stonecutting_recipe` 与 `<side>.encode_pattern`（一次传入完整编码 JSON）。
    - `processing` 处理样板支持流体与超过 64 件的输入输出（0 号主产物必填）；切离 `processing` 会清空流体并把数量压回 1。
+   - **编码产物去向**：`encode_pattern` 编码成功后，新样板会自动放进你的背包，不在终端输出槽（输出槽永远是空的，别当作没生成）、不在 ME 网络里；样板要生效还需放进样板供应器（对供应器所在面写 `pattern.<产出>=in`，或经样板管理终端写 `put_pattern`）。
    - **防洗样板纪律**：编码前先把输出槽里已有的编码样板取走，并且确认当前模式的配方有效后再发编码动作；配方无效时触发编码会把输出槽里原有样板洗回空白样板。
 3. **样板管理终端与样板供应器**：
    - **样板供应器职责边界**：样板供应器（`ae2:pattern_provider` / `ae2:cable_pattern_provider`）只在执行已编码样板的自动合成任务时，向相邻机器推料并回收对应配方产物；**不能当作独立刷物机或加工产线的被动收料口**（持续回收独立产线产物或箱子存货须用 `ae2:import_bus`、`ae2:interface` 或 `ae2:storage_bus`）。接网络线缆或总线前先核对周围机器归属与物流方向，不要直接往同伴已搭好的自动农场/刷物机管道上随意贴装部件以免破坏原有物流回路。

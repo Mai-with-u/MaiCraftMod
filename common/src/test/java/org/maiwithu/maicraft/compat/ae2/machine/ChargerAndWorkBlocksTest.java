@@ -16,24 +16,46 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
+import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
+import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.behavior.interaction.Interactions;
+import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
+import org.maiwithu.maicraft.behavior.menu.layout.MenuLayouts;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
 import org.maiwithu.maicraft.compat.ae2.Ae2MenuSlots;
+import org.maiwithu.maicraft.game.interaction.DigToolRule;
+import org.maiwithu.maicraft.game.interaction.InteractionSender;
+import org.maiwithu.maicraft.game.menu.MenuActions;
+import org.maiwithu.maicraft.game.player.BackpackStack;
+import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.player.GearSlotName;
+import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.player.PlayerInput;
+import org.maiwithu.maicraft.game.serverlink.ServerReads;
+import org.maiwithu.maicraft.game.world.BlockScanService;
+import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 阶段 1 工作方块离线测试：覆盖充能器与木质曲柄防毁纪律、曲柄放置面校验、
- * 振动室燃料与空桶阻塞提示、物质聚合器阈值提示与低值杂物筛选、
+ * 阶段 1 工作方块离线测试：覆盖充能器与木质曲柄防毁纪律、充能器槽直取的点名过滤与收出复核、
+ * 曲柄放置面校验、振动室燃料与空桶阻塞提示、物质聚合器阈值提示与低值杂物筛选、
  * ME 箱子相对顶面分流、陨石储罐 16,000 mB 读数、水晶催生器前后两面连网口。
  */
 class ChargerAndWorkBlocksTest {
@@ -219,6 +241,122 @@ class ChargerAndWorkBlocksTest {
         assertEquals(1, run.produced(), "仅在输出槽真实清空后累加产出");
         assertTrue(run.complete());
         assertTrue(menu.closed);
+    }
+
+    @Test
+    void 充能器槽直取_点名对上才取_收出后核对槽空与背包增量() {
+        String crystal = "ae2:charged_certus_quartz_crystal";
+
+        // 委托接线：充能器的取物交服务端直取动作；放料仍不给（手持放入由整段充能运行管）。
+        MachineFeeding wiring = new ChargerDeviceOps(new Ae2MachineReads() {})
+                .feeding(AT, MachineTestFakes.offlineServices()).orElseThrow();
+        assertTrue(wiring.feed(AT, new FeedPlan.Entry(crystal, 1, false),
+                Permissions.DEFAULT).isEmpty(), "充能器放料不接投料通道");
+        assertInstanceOf(ChargerSlotTake.class,
+                wiring.take(AT, crystal, 1, Permissions.DEFAULT).orElseThrow());
+
+        // 点名对上：服务端写路径收出 → 槽空读数 + 背包从 0 变 1 → 完成。
+        AtomicInteger carried = new AtomicInteger(0);
+        ScriptedCharger charged = new ScriptedCharger(crystal, Optional.of(new ItemStack(Items.SUNFLOWER)), carried);
+        assertInstanceOf(ActionStatus.Done.class, drive(charged, carried, crystal), "点名对上且进了背包应完成");
+        assertEquals(1, charged.takeCalls, "只收出一次");
+
+        // 槽里是充能前的石英（不是点名的充能石英）：按机器里没有结束，写路径一次都不碰。
+        ScriptedCharger wrongItem = new ScriptedCharger("ae2:certus_quartz_crystal", Optional.empty(), null);
+        Problem wrongProblem = assertInstanceOf(ActionStatus.Failed.class, drive(wrongItem, carried, crystal)).problem();
+        assertEquals(Problem.Kind.NOT_FOUND, wrongProblem.kind());
+        assertTrue(wrongProblem.message().contains("ae2:certus_quartz_crystal"), "失败要写明槽里实际是什么");
+        assertEquals(0, wrongItem.takeCalls, "点名对不上绝不动槽");
+
+        // 槽空：同样按机器里没有结束。
+        ScriptedCharger empty = new ScriptedCharger("", Optional.empty(), null);
+        ActionStatus emptyStatus = drive(empty, carried, crystal);
+        assertEquals(Problem.Kind.NOT_FOUND, assertInstanceOf(ActionStatus.Failed.class, emptyStatus).problem().kind());
+        assertEquals(0, empty.takeCalls);
+
+        // 服务端写路径收不出（客户端世界、槽刚被别人动过）：如实报"这一侧收不出"，不冒充拿到。
+        ScriptedCharger unwritable = new ScriptedCharger(crystal, Optional.empty(), null);
+        Problem stuckProblem = assertInstanceOf(ActionStatus.Failed.class, drive(unwritable, carried, crystal)).problem();
+        assertTrue(stuckProblem.message().contains("服务端世界"), "收不出的原因要指向服务端直取的前提");
+        assertEquals(1, unwritable.takeCalls, "写路径试过一次才复核出收不出");
+
+        // 收出回了执但背包没变（读实现假成功）：复核阶段拦下，按没能确认收场。
+        ScriptedCharger phantom = new ScriptedCharger(crystal, Optional.of(new ItemStack(Items.SUNFLOWER)), null);
+        Problem phantomProblem = assertInstanceOf(ActionStatus.Failed.class, drive(phantom, carried, crystal)).problem();
+        assertEquals(Problem.Kind.NOT_POSSIBLE_HERE, phantomProblem.kind());
+        assertTrue(phantomProblem.message().contains("没能确认进背包"), "背包没增量绝不报完成");
+    }
+
+    /** 把直取动作整段推完：靠近替身一步完成，读槽、收出走脚本替身，"进背包"按外面那份计数的前后差复核。 */
+    private static ActionStatus drive(ScriptedCharger reads, AtomicInteger carried, String itemId) {
+        MachineFeeding feeding = new ChargerDeviceOps(reads)
+                .feeding(AT, servicesWithCarried(carried, itemId)).orElseThrow();
+        Action take = feeding.take(AT, itemId, 1, Permissions.DEFAULT).orElseThrow();
+        PlayerContext player = new PlayerContext() {
+            @Override public PlayerInput input() { return null; }
+            @Override public InteractionSender interactionSender() { return null; }
+            @Override public MenuActions menuActions() { return null; }
+            @Override public boolean isCurrent() { return true; }
+            @Override public boolean canInteractThisTick() { return true; }
+            @Override public boolean tryClaimInteraction() { return true; }
+        };
+        ActionStatus status = take.tick(TickContext.of(1L, player));
+        for (int i = 0; i < 10 && status instanceof ActionStatus.Running; i++) {
+            status = take.tick(TickContext.of(2L, player));
+        }
+        return status;
+    }
+
+    /** 背包计数可变的玩家行为替身：靠近一步完成，收出复核按这份计数的前后差算"进没进背包"。 */
+    private static PlayerServices servicesWithCarried(AtomicInteger carried, String itemId) {
+        Protection open = new Protection((dimension, x, y, z) -> Optional.empty(), List::of,
+                name -> Optional.empty(), "self");
+        return new PlayerServices(() -> null, (target, permissions) -> MachineTestFakes.doneAction("walk"),
+                new Interactions(null), id -> Optional.empty(), new GearChanges() {
+                    @Override public Optional<Action> wear(String id, GearSlotName slot) { return Optional.empty(); }
+                    @Override public Optional<Action> takeOff(GearSlotName slot) { return Optional.empty(); }
+                }, inner -> inner, (request, permissions) -> MachineTestFakes.doneAction("obtain"), open,
+                id -> Set.of(), MenuLayouts.VANILLA, new BlockScanService(), ServerReads.NONE,
+                new BackpackView() {
+                    @Override public List<BackpackStack> stacks() {
+                        return carried.get() > 0
+                                ? List.of(new BackpackStack(itemId, carried.get(), 64, false, false, false, false))
+                                : List.of();
+                    }
+                    @Override public int usedSlots() { return carried.get() > 0 ? 1 : 0; }
+                    @Override public int totalSlots() { return 36; }
+                }, DigToolRule.HELD);
+    }
+
+    /**
+     * 可编排的充能器槽替身：槽 0 内容与写路径的返回按测试给定；收出成功后槽读数跟着清空（模拟服务端移除后的同步），
+     * 背包计数给了就照着加（模拟物品真的进了背包），不给就是"写路径说成功、背包没变"的假成功。
+     */
+    private static final class ScriptedCharger implements Ae2MachineReads {
+        private String slotItemId;
+        private final Optional<ItemStack> takeResult;
+        private final AtomicInteger backpack;
+        int takeCalls;
+
+        ScriptedCharger(String slotItemId, Optional<ItemStack> takeResult, AtomicInteger backpack) {
+            this.slotItemId = slotItemId;
+            this.takeResult = takeResult;
+            this.backpack = backpack;
+        }
+
+        @Override public Optional<ChargerView> chargerAt(Level level, BlockPos at) {
+            return Optional.of(new ChargerView(Direction.SOUTH, false, slotItemId,
+                    slotItemId.isEmpty() ? 0 : 1, false, 0, 0));
+        }
+
+        @Override public Optional<ItemStack> takeChargerItem(Level level, BlockPos at, String itemId, Player player) {
+            takeCalls++;
+            if (takeResult.isPresent()) {
+                slotItemId = "";
+                if (backpack != null) backpack.incrementAndGet();
+            }
+            return takeResult;
+        }
     }
 
     @Test

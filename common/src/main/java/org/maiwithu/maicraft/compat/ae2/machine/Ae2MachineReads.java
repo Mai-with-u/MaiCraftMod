@@ -109,6 +109,16 @@ public interface Ae2MachineReads {
     record CraftingTerminalSpot(BlockPos host, Direction side, AABB panelBox, String partId) {}
 
     default Optional<ChargerView> chargerAt(Level level, BlockPos at) { return Optional.empty(); }
+
+    /**
+     * 从充能器槽里权威收出点名的物品并放进角色背包，服务端一次完成"核对点名 → 移出槽 → 放进背包"：
+     * 跟随原版空手右键弹出的语义，槽里是什么就取什么，不分充能与已充能；背包放不下时把没塞进去的部分原样放回槽里并给空。
+     * 只有服务端世界动得了方块实体；客户端世界、角色不在、不是充能器、槽空或槽里不是点名的物品都给空。
+     * 收成时交出放进背包的那件（物品 ID 与件数给上层的结果说明用）。
+     */
+    default Optional<ItemStack> takeChargerItem(Level level, BlockPos at, String itemId, Player player) {
+        return Optional.empty();
+    }
     default Optional<CrankView> crankAt(Level level, BlockPos at) { return Optional.empty(); }
     default Optional<ChargerRecipeView> chargerRecipeForOutput(Level level, String outputItemId) { return Optional.empty(); }
     default Optional<ItemPowerView> itemPower(ItemStack stack) { return Optional.empty(); }

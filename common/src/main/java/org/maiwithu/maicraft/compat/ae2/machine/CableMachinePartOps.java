@@ -46,6 +46,9 @@ final class CableMachinePartOps implements Ae2DeviceOps {
     static final String ACCESS_TERMINAL = "ae2:pattern_access_terminal";
     static final String CABLE_PATTERN_PROVIDER = "ae2:cable_pattern_provider";
 
+    /** 样板编码请求对应的设置键：带面的完整键形如 up.encode_pattern。 */
+    private static final String ENCODE_PATTERN_KEY = "encode_pattern";
+
     static final List<String> SHOW_PROVIDERS_VALUES = List.of("visible", "not_full", "all");
     private static final List<String> BOOL_VALUES = List.of("true", "false");
 
@@ -127,6 +130,10 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             @Override public List<MachineSetting> partSettings(BlockPos host, Direction side) {
                 return CableMachinePartOps.this.partSettings(host, side, services);
             }
+
+            @Override public Optional<String> describeChange(String key, String before, String after) {
+                return CableMachinePartOps.describeChange(key, before, after);
+            }
         });
     }
 
@@ -165,6 +172,44 @@ final class CableMachinePartOps implements Ae2DeviceOps {
                                 + "processing 模式支持物品/流体/化学品与超 64 数量且 outputs[0] 必填；"
                                 + "smithing 需依次填 3 项 inputs；stonecutting 需填 stonecutting_recipe；"
                                 + "可选 substitute / substitute_fluids"));
+    }
+
+    /**
+     * 确认 encode_pattern 编码成功后的实情说明：产物样板已自动取回角色背包、终端输出槽不保留（看输出槽永远是空的，
+     * 容易误判成"样板没生成"），要让样板生效还差"放进样板供应器"这一步。产出 ID 从编码请求 JSON 的 outputs 里读
+     * （处理样板必填产出，其余模式可以不写，没写就在说明里不点名产出）；其他设置键给空，沿用通用设置完成文案。
+     */
+    static Optional<String> describeChange(String key, String before, String after) {
+        if (key == null || after == null
+                || !(key.equals(ENCODE_PATTERN_KEY) || key.endsWith("." + ENCODE_PATTERN_KEY))) {
+            return Optional.empty();
+        }
+        String productSentence;
+        String nextStep;
+        Optional<PatternEncodingRequest.ParseResult> parsed = parseRequest(after);
+        if (parsed.isPresent()) {
+            Optional<String> output = parsed.get().request().outputs().stream()
+                    .filter(entry -> !entry.isEmpty()).findFirst().map(PatternEncodingRequest.SlotEntry::id);
+            productSentence = output.map(id -> "已编出产出 " + id + " 的样板并自动放进角色背包")
+                    .orElse("已编出新样板并自动放进角色背包（产出以背包里这张样板为准）");
+            nextStep = output.map(id -> "pattern." + id + "=in")
+                    .orElse("pattern.<产出>=in");
+        } else {
+            productSentence = "已编出新样板并自动放进角色背包";
+            nextStep = "pattern.<产出>=in";
+        }
+        return Optional.of(productSentence + "（终端输出槽不保留）；样板要生效还需放进样板供应器（对供应器面写 "
+                + nextStep + "，或经样板管理终端写 put_pattern）");
+    }
+
+    /** 编码请求 JSON 解析；解析失败给空（编码动作入口已校验过，走到这里的读回值不该坏，坏了解析不出就不点名产出）。 */
+    private static Optional<PatternEncodingRequest.ParseResult> parseRequest(String after) {
+        try {
+            PatternEncodingRequest.ParseResult parsed = PatternEncodingRequest.parse(after);
+            return parsed.ok() ? Optional.of(parsed) : Optional.empty();
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
     }
 
     static List<MachineSetting> accessSettings(Optional<Ae2MachineCache.AccessCache> cached) {

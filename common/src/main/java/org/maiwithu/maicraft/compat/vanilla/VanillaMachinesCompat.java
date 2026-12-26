@@ -24,5 +24,9 @@ public final class VanillaMachinesCompat extends CompatModule {
         for (var kind : VanillaMachineCatalog.kinds()) {
             registry.machineType(this, services -> new VanillaMachineType(kind, services));
         }
+        // 漏斗、木桶、投掷器、发射器都是点开界面放取的存取容器，各按自己的目录条目登记成一台。
+        for (var kind : VanillaMachineCatalog.containerKinds()) {
+            registry.machineType(this, services -> new VanillaContainerType(kind, services));
+        }
     }
 }

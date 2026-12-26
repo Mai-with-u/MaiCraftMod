@@ -150,7 +150,8 @@ public final class CompatRegistry {
     }
 
     /**
-     * 登记原版机器（熔炉、烟熏炉）：原版不是模组，不进联动清单、也没有装没装的检查，这里始终登记；
+     * 登记原版机器（熔炉、烟熏炉，漏斗、木桶、投掷器、发射器四类带界面存取容器）：原版不是模组，
+     * 不进联动清单、也没有装没装的检查，这里始终登记；
      * 不进 modules 与 decisions（那些是"装了哪些模组"的账），只写一行日志。
      * 纯原版代码没有版本对不上的问题，出错按交接的规矩撤回，不让启动炸掉。
      */
@@ -158,7 +159,7 @@ public final class CompatRegistry {
         int[] before = allSlots.stream().mapToInt(Slot::size).toArray();
         try {
             VanillaMachinesCompat.create().contribute(this);
-            LOG.info("联动 原版（minecraft）：已登记，熔炉与烟熏炉随游戏自带");
+            LOG.info("联动 原版（minecraft）：已登记，熔炉、烟熏炉与四类带界面存取容器随游戏自带");
         } catch (RuntimeException | LinkageError failure) {
             for (int i = 0; i < allSlots.size(); i++) {
                 allSlots.get(i).truncate(before[i]);

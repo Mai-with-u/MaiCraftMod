@@ -245,4 +245,23 @@ class Ae2DeviceOpsTest {
         Ae2MachineType networked = machineWith("ae2:drive", Map.of("ae2:drive", emptyOps));
         assertEquals(6, networked.exchangePoints(dummy, AT).size());
     }
+
+    @Test
+    void 线缆格的encodePattern设置结果给实情文案_其他设备与键沿用通用完成句() {
+        // 线缆格：encode_pattern 改好的结果说明点名产出并交代"样板已进背包、生效还需放进供应器"。
+        Ae2MachineType cable = machineWith(Ae2MachineCatalog.CABLE_BUS, Map.of(Ae2MachineCatalog.CABLE_BUS,
+                new Ae2DeviceOps() {}));
+        Optional<String> receipt = cable.describeChange("up.encode_pattern", "ready",
+                "{\"mode\":\"processing\",\"inputs\":[{\"id\":\"minecraft:iron_ingot\",\"amount\":9}],"
+                        + "\"outputs\":[{\"id\":\"minecraft:iron_block\",\"amount\":1}]}");
+        assertTrue(receipt.isPresent(), "encode_pattern 改好要有专项实情文案");
+        assertTrue(receipt.get().contains("minecraft:iron_block"), receipt.get());
+        assertTrue(receipt.get().contains("样板供应器"), receipt.get());
+
+        // 非线缆格设备（充能器）不接 encode_pattern 专项文案；线缆格的其他设置键也不抢台词。
+        Ae2MachineType charger = machineWith("ae2:charger", Map.of("ae2:charger", new Ae2DeviceOps() {}));
+        assertTrue(charger.describeChange("up.encode_pattern", "ready",
+                "{\"mode\":\"crafting\",\"inputs\":[\"minecraft:oak_planks\"]}").isEmpty());
+        assertTrue(cable.describeChange("up.encode_mode", "crafting", "processing").isEmpty());
+    }
 }

@@ -287,6 +287,13 @@ public final class Ae2MachineType implements MachineType, MachineFeeding, Machin
                 permissions, patternsSeen));
     }
 
+    // 线缆部件的 encode_pattern 编码确认成功后，给"样板已自动放进背包、生效还需放进供应器"的实情文案，
+    // 不再只说"N 项设置都改好了"；其余设置项与设备沿用通用完成句。
+    @Override public Optional<String> describeChange(String key, String before, String after) {
+        if (isCableBus()) return CableMachinePartOps.describeChange(key, before, after);
+        return MachineSettings.super.describeChange(key, before, after);
+    }
+
     // 线缆格等宿主格某一面部件的设置项：优先读设备委托直接给出的按面配置，没有再转问委托的 MachineSettings。
     @Override public List<MachineSetting> partSettings(BlockPos host, Direction side) {
         if (ops == null) return List.of();

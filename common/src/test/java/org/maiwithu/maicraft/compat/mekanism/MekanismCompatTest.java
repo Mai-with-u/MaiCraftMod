@@ -139,8 +139,8 @@ class MekanismCompatTest {
                 new VerifiedVersions("10.7.19", "10.8"), () -> new MekanismCompat(new StubReads()));
         CompatRegistry registry = CompatRegistry.load(List.of(supported), loader("10.7.19"));
         List<MachineType> types = registry.machineTypes(offline());
-        // 注册表交出的是：通用机械目录每一种 + "其他 Mekanism 机器"兜底一条 + 原版炉子两条（熔炉、烟熏炉，不进模组账、始终登记）。
-        assertEquals(MekanismMachineCatalog.kinds().size() + 1 + 2, types.size());
+        // 注册表交出的是：通用机械目录每一种 + "其他 Mekanism 机器"兜底一条 + 原版炉子两条与容器四条（不进模组账、始终登记）。
+        assertEquals(MekanismMachineCatalog.kinds().size() + 1 + 2 + 4, types.size());
         List<NetworkReader> readers = registry.networkReaders(offline());
         assertEquals(List.of("energy", "fluid", "item", "chemical"),
                 readers.stream().map(reader -> reader.kind().id()).toList());

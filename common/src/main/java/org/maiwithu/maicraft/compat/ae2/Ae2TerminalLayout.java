@@ -24,11 +24,13 @@ public final class Ae2TerminalLayout implements MenuLayoutProof {
 
     /**
      * 证明的菜单类型：ME 终端、合成终端、样板编码终端、无线终端、无线合成终端，
+     * ae2wtlib 模组给无线合成终端注册的同功能界面（角色侧同样是 36 格背包、网络存货不在格子里），
      * 以及下单自动合成时由服务端切换出来的填数量页与合成确认页。
-     * 这里是菜单类型的注册 ID，不是方块或物品 ID。类别：游戏事实（AE2 菜单类型注册）。
+     * 这里是菜单类型的注册 ID，不是方块或物品 ID。类别：游戏事实（AE2 与 ae2wtlib 菜单类型注册）。
      */
     private static final Set<String> TERMINAL_MENUS = Set.of("ae2:item_terminal", "ae2:craftingterm", "ae2:patternterm",
-            "ae2:wirelessterm", "ae2:wirelesscraftingterm", "ae2:craftamount", "ae2:craftconfirm");
+            "ae2:wirelessterm", "ae2:wirelesscraftingterm", "ae2wtlib:wireless_crafting_terminal",
+            "ae2:craftamount", "ae2:craftconfirm");
 
     @Override public Set<String> menuTypes() {
         return TERMINAL_MENUS;

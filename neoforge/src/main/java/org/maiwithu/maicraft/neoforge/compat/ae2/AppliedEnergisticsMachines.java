@@ -96,6 +96,30 @@ public final class AppliedEnergisticsMachines implements Ae2MachineReads {
                 chargeable, energy, maxEnergy));
     }
 
+    // 充能器槽直取的服务端权威实现：与原版空手右键弹出同一写法（把槽 0 直接置空，不走槽的提取过滤），
+    // 槽内是什么就取什么，不分充能与已充能；收出后当场放进角色背包，背包放不下时照 AE2 界面取样板的做法
+    // 把没塞进去的部分原样放回槽里并按没收成算。内部库存的变更回调会把变化同步回客户端；
+    // 客户端世界的方块实体只是本地同步副本，写了也进不了服务端存档，所以客户端一侧给空不写。
+    @Override public Optional<ItemStack> takeChargerItem(Level level, BlockPos at, String itemId, Player player) {
+        if (level == null || level.isClientSide() || !level.isLoaded(at) || itemId == null || itemId.isBlank()
+                || player == null) {
+            return Optional.empty();
+        }
+        if (!(level.getBlockEntity(at) instanceof ChargerBlockEntity charger)) return Optional.empty();
+        ItemStack slot = charger.getInternalInventory().getStackInSlot(0);
+        if (slot.isEmpty() || !BuiltInRegistries.ITEM.getKey(slot.getItem()).toString().equals(itemId)) {
+            return Optional.empty();
+        }
+        ItemStack receipt = slot.copy();
+        ItemStack working = slot.copy();
+        if (!player.getInventory().add(working) && !working.isEmpty()) {
+            charger.getInternalInventory().setItemDirect(0, working);
+            return Optional.empty();
+        }
+        charger.getInternalInventory().setItemDirect(0, ItemStack.EMPTY);
+        return Optional.of(receipt);
+    }
+
     // 读取木质曲柄客户端同步视角：除 ICrankable.canTurn() 外，若附着充能器内工具已满电也立刻报告不可摇，防止空摇销毁。
     @Override public Optional<CrankView> crankAt(Level level, BlockPos at) {
         if (level == null || !level.isLoaded(at)) return Optional.empty();

@@ -544,4 +544,35 @@ class PatternEncodingAndAccessTest {
                 .findFirst().orElseThrow().description();
         assertTrue(desc.contains("必填 mode") && desc.contains("3×3"), desc);
     }
+
+    @Test
+    void encodePattern确认成功的结果说明自陈产物去向与生效条件_其他键沿用通用文案() {
+        // 处理样板：JSON 写明产出 → 结果说明点名产出，讲清"样板已自动进背包、输出槽不保留、生效还需放进供应器"。
+        Optional<String> processing = CableMachinePartOps.describeChange("up.encode_pattern", "ready",
+                "{\"mode\":\"processing\",\"inputs\":[{\"id\":\"minecraft:iron_ingot\",\"amount\":9}],"
+                        + "\"outputs\":[{\"id\":\"minecraft:iron_block\",\"amount\":1}]}");
+        assertTrue(processing.isPresent(), "encode_pattern 改好要有专项实情文案");
+        String text = processing.get();
+        assertTrue(text.contains("minecraft:iron_block"), "要点名编码的产出：" + text);
+        assertTrue(text.contains("角色背包"), "要说清产物在背包：" + text);
+        assertTrue(text.contains("输出槽不保留"), "要解释为什么输出槽看不到样板：" + text);
+        assertTrue(text.contains("样板供应器"), "要交代生效还差放进供应器：" + text);
+        assertTrue(text.contains("pattern.minecraft:iron_block=in"), "下一步的设置键直接给出：" + text);
+
+        // 合成样板：JSON 没写产出 → 不编造产出键，但背包与供应器两件事照样说清。
+        Optional<String> crafting = CableMachinePartOps.describeChange("north.encode_pattern", "ready",
+                "{\"mode\":\"crafting\",\"inputs\":[\"minecraft:oak_planks\",null,null,null,null,null,null,null,null]}");
+        assertTrue(crafting.isPresent());
+        assertTrue(crafting.get().contains("角色背包"), crafting.get());
+        assertFalse(crafting.get().contains("pattern.minecraft:"), "没写产出就不点名产出键：" + crafting.get());
+        assertTrue(crafting.get().contains("样板供应器"), crafting.get());
+
+        // 不带面缀的键名同样认得。
+        assertTrue(CableMachinePartOps.describeChange("encode_pattern", "ready", "ready").isPresent());
+
+        // 其他设置键给空：沿用通用"N 项设置都改好了"文案，不抢台词。
+        assertTrue(CableMachinePartOps.describeChange("up.encode_mode", "crafting", "processing").isEmpty());
+        assertTrue(CableMachinePartOps.describeChange("up.substitute", "false", "true").isEmpty());
+        assertTrue(CableMachinePartOps.describeChange("up.put_pattern", "ready", "Group:x").isEmpty());
+    }
 }

@@ -210,6 +210,11 @@ final class Ae2DeviceOpsRouter {
             Optional<Action> first = primary.change(at, key, value, permissions);
             return first.isPresent() ? first : secondary.change(at, key, value, permissions);
         }
+
+        @Override public Optional<String> describeChange(String key, String before, String after) {
+            Optional<String> first = primary.describeChange(key, before, after);
+            return first.isPresent() ? first : secondary.describeChange(key, before, after);
+        }
     }
 
     /** 手持工具组合设置实现：按 covers 归属转发查询与校验，按槽位物品转发改设置动作。 */
