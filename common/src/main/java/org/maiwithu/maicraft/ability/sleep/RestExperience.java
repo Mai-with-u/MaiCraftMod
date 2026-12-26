@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.sleep;
 
-import java.util.List;
-
-import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptRun;
-import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
-import org.maiwithu.maicraft.behavior.experience.CostView;
 import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
-import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
-import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import net.minecraft.core.BlockPos;
 
 /** 夜休往返经历：走向已知床、睡成并回到原位计为一次确认往返；同核对档内按预测耗时选床。 */
 final class RestExperience {
     private final AttemptCollector attempts;
     private final AttemptRun run;
+    private boolean carried;
 
     RestExperience(AttemptCollector attempts) {
         this.attempts = attempts;
@@ -65,6 +60,36 @@ final class RestExperience {
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
+    /** 放床与收床用睡前工地匹配，不把走向世界里现成的床的经历借给它。 */
+    void beginCarried(WorldPosition site, long tick) {
+        if (site == null) return;
+        run.begin(carriedKey(site), RestCosts.CARRIED_TICKS, tick);
+        carried = true;
+        run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+    }
+
+    boolean carried() {
+        return carried && active();
+    }
+
+    static RestCosts compare(AttemptCollector attempts, WorldPosition site, long tick, RestCosts trip) {
+        if (site == null || tick < 0) return trip;
+        double measured = ExperienceScore.knownTimePreference(attempts, carriedKey(site),
+                RestCosts.CARRIED_TICKS, tick);
+        return Double.isFinite(measured) ? new RestCosts(trip.roundTripTicks(), trip.observed(), measured) : trip;
+    }
+
+    RestCosts compare(WorldPosition site, RestCosts trip) {
+        return compare(attempts, site, now(), trip);
+    }
+
+    private static AttemptKey carriedKey(WorldPosition site) {
+        String dimension = site.dimension();
+        String method = "carried/" + site.x() + "/" + site.y() + "/" + site.z();
+        return new AttemptKey(dimension == null || dimension.isBlank() ? "unknown" : dimension,
+                "rest", method, "hand", "");
+    }
+
     boolean active() {
         return run.active();
     }
@@ -75,6 +100,7 @@ final class RestExperience {
 
     void finishNow(AttemptEnd end, String why) {
         run.finishNow(end, why);
+        carried = false;
     }
 
     private static AttemptKey key(BedCandidate bed, String dimension) {

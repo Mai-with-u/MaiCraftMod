@@ -21,7 +21,6 @@ import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
-import org.maiwithu.maicraft.behavior.experience.LongTermValue;
 import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.ClientBedPlacer;
 import org.maiwithu.maicraft.behavior.survival.beds.LiveBedFinder;
@@ -456,7 +455,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),
                 () -> obtain.estimate(PrepareBedTask.TONIGHTS_BED, goal.permissions(), before),
                 before.position().orElse(here), home, before.positionSpreadBlocks(), respawnReadings.get(),
-                trips, arrivalTick(WorldTime.runningTicks(current, -1), tick.gameTick(), before.elapsedTicks()));
+                trips, arrivalTick(WorldTime.runningTicks(current, -1), tick.gameTick(), before.elapsedTicks()), attempts);
     }
 
     // 现场的世界运行刻还没加推演耗时，离线传入的步骤刻则已走到这一步。
@@ -504,20 +503,28 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
     static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
             WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
             double spread, RespawnPoint.Reading respawn, BedTrips trips, long tick) {
+        return estimateSleep(goal, scan, carried, bedArea, missingBed, here, home, spread, respawn, trips, tick,
+                AttemptCollector.disabled());
+    }
+
+    // 推演里只有工地位置明确时才借用同一地点的放收实绩，公开睡觉的终点仍由已知床决定。
+    private static GoalEstimate estimateSleep(Goal goal, BedScanner.BedScan scan, Optional<String> carried,
+            WorldPosition bedArea, Supplier<GoalEstimate> missingBed, WorldPosition here, WorldPosition home,
+            double spread, RespawnPoint.Reading respawn, BedTrips trips, long tick, AttemptCollector attempts) {
         String what = goal.ability();
         Optional<BedCandidate> bed = BedChooser.choose(scan.candidates(), Set.of(), bedArea);
         if (bed.isPresent()) {
             double distance = bed.get().distance();
             // 身上带着床时算一算另一条已有合法路径的代价，只在 how 里说，不改走过去的结论。
             // 就地放床的格是此刻站位；放床处在家附近时这张床醒后留着不收，重生点绑定不丢，不算冲突。
-            RestCosts trip = spread > 0 ? RestCosts.direct(bed.get()) : trips.estimate(here, bed.get(), tick);
+            RestCosts trip = spread > 0 ? RestCosts.direct(bed.get())
+                    : RestExperience.compare(attempts, here, tick, trips.estimate(here, bed.get(), tick));
             Optional<String> alternative = Optional.empty();
             if (carried.isPresent()) {
                 boolean atRisk = BedChooser.respawnAtRisk(respawn, here, home);
                 BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), trip, atRisk);
                 alternative = Optional.of(carriedAlternative(pick, carried.get(), respawn));
-            } else if (bedArea == null && scan.complete() && LongTermValue.nights(0, trip.roundTripTicks(),
-                    RestCosts.CARRIED_TICKS, new double[0], 1) > 0 && !BedChooser.atHome(here, home)) {
+            } else if (bedArea == null && scan.complete() && trip.carriedFaster() && !BedChooser.atHome(here, home)) {
                 // 每晚放收已比往返慢时再便宜的材料也追不上。能省时才沿同一份许可与推演账问备床的价。
                 String note = trip.preparation(missingBed.get(), here, spread);
                 if (BedChooser.respawnAtRisk(respawn, here, home)) {

@@ -214,19 +214,7 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         }
         // 只数动作真正推进的刻，睡眠、暂停和等时间包不算走路。中途换床不把几趟路记在最后一张床上。
         if (phase == Phase.APPROACH || phase == Phase.WALK_BACK) walkingTicks++;
-        // 换床或重选：上一张床的走到尝试到此为止，先按受阻结清，再给新床另开一笔。
-        if (rest.active() && attemptedBed != null && !attemptedBed.equals(chosenBed)) {
-            rest.finishNow(AttemptEnd.BLOCKED, "switched_bed");
-            attemptedBed = null;
-        }
-        if (phase == Phase.APPROACH && !rest.active() && chosenBed != null) {
-            rest.begin(chosenBed, dimension(context), context.gameTick(),
-                    tripForBed(chosenBed, WorldTime.runningTicks(context.player(), context.gameTick())));
-            attemptedBed = chosenBed;
-        }
-        if (rest.active() && (phase == Phase.APPROACH || phase == Phase.WALK_BACK)) {
-            rest.advance(context.gameTick());
-        }
+        observeRest(phase, context);
         if (phase == Phase.CHOOSE_BED && walkingTicks > 0) interruptedTrip = true;
         Next<Phase> next = super.tick(phase, context);
         if (phase == Phase.PLACE_BED && tryingCarried && next instanceof Next.Fail<Phase> failed
@@ -234,12 +222,36 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
                 && (failed.problem().kind() == Problem.Kind.UNREACHABLE
                     || failed.problem().kind() == Problem.Kind.NEED_ITEM)) {
             // 没有可放的地方或床已经不在身上，重看已知床。点过但没确认的结果仍然交回。
+            rest.finishNow(AttemptEnd.BLOCKED, "placement_failed");
             placementFailed = failed.problem();
             interruptedTrip = true;
             recordAttempt("就地放床", failed.problem().message());
             return Next.go(Phase.CHOOSE_BED, "就地放不了，重新找能走过去的床");
         }
         return next;
+    }
+
+    // 走去现成床和放随身床分开记。放床前还不知道床头坐标，等放成后再跟踪是否改用了别的床。
+    private void observeRest(Phase phase, TickContext context) {
+        if (rest.active() && attemptedBed != null && (!attemptedBed.equals(chosenBed)
+                || phase == Phase.PLACE_BED)) {
+            rest.finishNow(AttemptEnd.BLOCKED, "switched_bed");
+            attemptedBed = null;
+        }
+        if (phase == Phase.PLACE_BED && !rest.active() && action() != null) {
+            rest.beginCarried(homeSpot, context.gameTick());
+        }
+        if (phase == Phase.APPROACH && chosenBed != null) {
+            if (!rest.active() && !chosenBed.equals(placedBed())) {
+                rest.begin(chosenBed, dimension(context), context.gameTick(),
+                        tripForBed(chosenBed, WorldTime.runningTicks(context.player(), context.gameTick())));
+            }
+            attemptedBed = chosenBed;
+        }
+        if (rest.active() && action() != null && (phase == Phase.APPROACH || phase == Phase.WALK_BACK
+                || phase == Phase.PLACE_BED || phase == Phase.COLLECT_BED)) {
+            rest.advance(context.gameTick());
+        }
     }
 
     /** 只在脚下能站稳时记下要回去的地方，维度不同的同坐标不能共用走路经验。 */
@@ -312,14 +324,20 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         WorldPosition placedAt = feet == null ? null : new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), dimension(context));
         boolean atRisk = BedChooser.respawnAtRisk(respawnReadings.get(), placedAt,
                 rememberedPlaces.place("家").orElse(null));
-        RestCosts trip = tripFor(known.get(), tripNow);
+        RestCosts trip = rest.compare(homeSpot, tripFor(known.get(), tripNow));
         var pick = BedChooser.chooseByRoundTrip(known.get(), trip, atRisk);
         tryingCarried = pick.placeCarriedInstead();
         return pick;
     }
 
     @Override protected void onSettled(TaskResult result, CloseReason reason) {
-        rest.finishNow(settledEnd(result, reason), settledWhy(result, reason));
+        AttemptEnd end = settledEnd(result, reason);
+        // 留在家里的床和无法确认收回的床不能提供下一晚可复用的成功样本。
+        if (rest.carried() && end == AttemptEnd.DONE && !bedCollected) {
+            rest.finishNow(AttemptEnd.UNKNOWN, "bed_not_collected");
+        } else {
+            rest.finishNow(end, settledWhy(result, reason));
+        }
     }
 
     /**
@@ -353,9 +371,8 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         return homeSpot == null ? RestCosts.direct(bed) : trips.estimate(homeSpot, bed, worldNow);
     }
 
-    /** 本次走到尝试的整趟原价：自己就地放下的床按放收一步算，已知床按当前起点到床头的完整往返算。 */
+    /** 现成床按睡前站位到床头的完整往返估算。 */
     private RestCosts tripForBed(BlockPos bed, long tripNow) {
-        if (bed.equals(placedBed())) return new RestCosts(RestCosts.CARRIED_TICKS, false);
         double distance = homeSpot == null ? Math.max(0, chosenBedDistance) : distanceTo(homeSpot, bed);
         return tripFor(new BedCandidate(bed, false, false, false, distance), tripNow);
     }

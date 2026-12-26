@@ -265,13 +265,15 @@ public final class BedChooser {
     /** 带着床再回到同一工地时，把过去真正绕过的路也算进去。 */
     public static RoundTripChoice chooseByRoundTrip(BedCandidate knownBed, RestCosts trip, boolean respawnAtRisk) {
         double knownSeconds = trip.roundTripTicks() / 20;
-        double carriedSeconds = RestCosts.CARRIED_TICKS / 20.0;
-        String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒（按失手重放一次放床加收床算），"
+        double carriedSeconds = trip.carriedTicks() / 20.0;
+        String basis = trip.carriedTicks() == RestCosts.CARRIED_TICKS
+                ? "（按失手重放一次放床加收床算）" : "（含过去实际放收的经验）";
+        String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒" + basis + "，"
                 + "走去 " + Math.round(knownBed.distance()) + " 格外的床再走回原地约 "
                 + Math.round(knownSeconds) + " 秒" + (trip.observed() ? "（含过去实际往返的经验）" : "");
         // 跨夜复用只按眼前这一晚算：手里已有床不用再备料，放收一次省下的就是今晚少走的路。
         // 没有后续仍在此干活的证据，不把将来多晚的省时提前折进今晚的决定。
-        boolean savesTonight = LongTermValue.nights(0, trip.roundTripTicks(), RestCosts.CARRIED_TICKS,
+        boolean savesTonight = LongTermValue.nights(0, trip.roundTripTicks(), trip.carriedTicks(),
                 new double[0], 1) > 0;
         if (savesTonight) {
             if (respawnAtRisk) {

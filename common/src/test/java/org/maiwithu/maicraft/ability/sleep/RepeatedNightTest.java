@@ -19,6 +19,11 @@ import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.Scripted;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubApproaches;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubObtain;
 import org.maiwithu.maicraft.ability.sleep.SleepTaskTestDoubles.StubUsesBeds;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner.BedScan;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
@@ -42,6 +47,8 @@ class RepeatedNightTest {
     private static final BlockPos LOCAL = new BlockPos(1, 64, 0);
     private static final BedCandidate BED = new BedCandidate(new BlockPos(30, 64, 0), false, false, false, 30);
     private static final BedScan SCAN = new BedScan(List.of(BED), true);
+    private AttemptCollector observations = AttemptCollector.disabled();
+    private boolean recover;
     private BedTrips trips = new BedTrips();
     private final List<BlockPos> slept = new ArrayList<>();
 
@@ -64,9 +71,13 @@ class RepeatedNightTest {
         var uses = new StubUsesBeds();
         var task = new NightRestTask(new SleepInput(null, Permissions.DEFAULT), scanner, placer,
                 new StubObtain(), approaches, uses, () -> null, () -> Optional.of("minecraft:white_bed"),
-                (cell, permission) -> Optional.empty(), name -> Optional.empty(), tick -> false,
+                (cell, permission) -> recover ? Optional.of(new Scripted(ActionStatus.done())) : Optional.empty(),
+                name -> Optional.empty(), tick -> false,
                 tick -> uses.clicked.isEmpty(), new HashSet<>(), new NightRestReports(() -> 1),
-                () -> spawn(spawn), null, trips) {
+                () -> spawn(spawn), null, trips, observations) {
+            @Override protected List<BlockPos> readPlacedBedCells(BlockPos bed, TickContext context) {
+                return List.of(bed);
+            }
             @Override protected WorldPosition drySpot(TickContext context) { return SITE; }
         };
         long start = slept.size() * 12000L;
@@ -106,6 +117,43 @@ class RepeatedNightTest {
     }
 
     @Test
+    void 上晚确实放收了随身床_下晚回同工地才用这份代价_重生点仍优先() {
+        var history = new ActionExperience();
+        observations = new AttemptCollector(history, AttemptLog.NONE, () -> 100, ExperienceMode.APPLY);
+        var place = (PlacesBed) ignored -> Optional.of(new Placed(LOCAL));
+        // 第一晚走已知路线要绕远，放下、走近、收起、回工地各一刻，等天亮不算。
+        trips.completed(SITE, BED.cell(), 0, 800);
+        recover = true;
+        rest(1, false, RespawnPoint.Source.WORLD_SPAWN, place);
+        var row = history.snapshot().getFirst();
+        assertTrue(row.key().method().startsWith("carried/"));
+        assertEquals(AttemptEnd.DONE, row.end());
+        assertEquals(4, row.cost().ticks());
+        // 清掉走远路的经历，三十格直线原本比放收先验便宜，同工地这次靠实测改选。
+        trips = new BedTrips();
+        var cold = RestCosts.direct(BED);
+        assertFalse(cold.carriedFaster());
+        assertTrue(RestExperience.compare(observations, SITE, 101, cold).carriedFaster());
+        assertFalse(RestExperience.compare(observations, WorldPosition.here(5, 64, 0), 101, cold).carriedFaster());
+        rest(1, false, RespawnPoint.Source.WORLD_SPAWN, place);
+        rest(1, false, RespawnPoint.Source.BED, place);
+        observations = new AttemptCollector(history, AttemptLog.NONE, () -> 100, ExperienceMode.OBSERVE);
+        rest(1, false, RespawnPoint.Source.WORLD_SPAWN, place);
+        assertEquals(List.of(LOCAL, LOCAL, BED.cell(), BED.cell()), slept);
+    }
+
+    @Test
+    void 没看到收回的床不能当成成功放收() {
+        var history = new ActionExperience();
+        observations = new AttemptCollector(history, AttemptLog.NONE, () -> 100, ExperienceMode.APPLY);
+        trips.completed(SITE, BED.cell(), 0, 800);
+        rest(1, false, RespawnPoint.Source.WORLD_SPAWN, ignored -> Optional.of(new Placed(LOCAL)));
+        assertEquals(AttemptEnd.UNKNOWN, history.snapshot().getFirst().end());
+        assertEquals(RestCosts.CARRIED_TICKS,
+                RestExperience.compare(observations, SITE, 101, RestCosts.direct(BED)).carriedTicks());
+    }
+
+    @Test
     void 回不来不学习成功往返() {
         rest(450, true, RespawnPoint.Source.WORLD_SPAWN, ignored -> Optional.of(new Placed(LOCAL)));
         assertFalse(trips.estimate(SITE, BED, 12000).observed());
@@ -140,6 +188,7 @@ class RepeatedNightTest {
         // 每晚省五秒，五秒制作加十秒带回来，第三晚打平。
         var estimate = SleepModule.estimateSleep(goal, scan, Optional.empty(), null, () -> made,
                 SITE, null, 0, spawn(RespawnPoint.Source.BED));
+        assertTrue(estimate.how().contains("两晚合计仍未省时"), estimate.how());
         assertTrue(estimate.how().contains("至少 4 晚"), estimate.how());
         assertTrue(estimate.how().contains("首晚共约 30 秒"), estimate.how());
         assertTrue(estimate.how().contains("需要明确意图"));
