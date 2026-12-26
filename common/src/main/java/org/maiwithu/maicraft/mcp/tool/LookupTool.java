@@ -3,6 +3,8 @@ package org.maiwithu.maicraft.mcp.tool;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.acquire.sources.RecipeCandidates;
 import org.maiwithu.maicraft.behavior.perception.looking.LooksAfterReading;
 import org.maiwithu.maicraft.behavior.perception.looking.WhatWasRead;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
@@ -75,6 +77,8 @@ public final class LookupTool implements McpTool {
     private final LooksAfterReading looks;
     /** 当前游戏语言的名称读取接口：topic=recipe / knowledge 的 id 写了中文名时反查标准英文 ID。 */
     private final ReadsLocalizedNames localizedNames;
+    /** 能做出一样东西的候选做法清单（照身上现货对照缺料）：topic=recipe 时附在配方页后面；没接上时不附。 */
+    private final RecipeCandidates craftable;
 
     /**
      * @param knowledge    知识库：随包常识、物品资料页与联动模组的资料来源
@@ -104,6 +108,18 @@ public final class LookupTool implements McpTool {
                       ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
                       Supplier<List<String>> installedMods, WebKnowledgeService web, LooksAfterReading looks,
                       ReadsLocalizedNames localizedNames) {
+        this(registry, knowledge, recipes, items, registered, gameThread, installedMods, web, looks,
+                localizedNames, null);
+    }
+
+    /**
+     * @param craftable 候选做法清单：角色自己动手做每条配方照身上现货缺什么；启动时没接上（角色还没进世界）给 null，
+     *                  topic=recipe 就不附这一节
+     */
+    public LookupTool(AbilityRegistry registry, KnowledgeLibrary knowledge, RecipeLookup recipes,
+                      ReadsItemDescriptions items, ReadsRegisteredIds registered, GameThread gameThread,
+                      Supplier<List<String>> installedMods, WebKnowledgeService web, LooksAfterReading looks,
+                      ReadsLocalizedNames localizedNames, RecipeCandidates craftable) {
         this.looks = Objects.requireNonNull(looks, "looks");
         this.localizedNames = Objects.requireNonNull(localizedNames, "localizedNames");
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -113,6 +129,7 @@ public final class LookupTool implements McpTool {
         this.registered = Objects.requireNonNull(registered, "registered");
         this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
         this.installedMods = Objects.requireNonNull(installedMods, "installedMods");
+        this.craftable = craftable;
         this.wiki = new WikiTopic(web);
     }
 
@@ -377,6 +394,12 @@ public final class LookupTool implements McpTool {
                 notes.add("在 " + making.readFrom() + " 里没有做出它的配方；这不代表拿不到，可能要挖、打、交易或在世界里找");
             } else if (!terms.isEmpty() && !RecipePages.hasMatch(making, terms)) {
                 notes.add("做出它的配方里没有沾「" + query.strip() + "」的；换个更具体的词，或不带 query 重查");
+            }
+            // 角色自己动手做的候选做法附在页后：每条带配方注册 ID（obtain 的 recipe 参数点名就用它）与身上现货对照的缺料。
+            // 要读游戏配方表与背包，已经在游戏主线程的这一问里；没接上（还没进世界建好）就不附这一节。
+            if (craftable != null) {
+                data.add("craftable", RecipePages.craftable(
+                        craftable.of(new WantedItem(itemId), 1)));
             }
         }
         // 查了这一样的配方：角色闲着时翻开查看器的那一页（没装查看器就对着背包盘算一会儿）。

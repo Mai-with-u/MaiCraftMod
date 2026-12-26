@@ -217,6 +217,8 @@ final class ServerBotWorldScope implements AutoCloseable {
     private final GoalRunTable goals;
     private final GameTickWork tickWork = new GameTickWork("服务端");
     private final GameThread gameThread;
+    /** 一件东西能烧多久，由加载器回答（含模组燃料）：能力登记与查配方时候选做法清单共读这一份。 */
+    private final FurnaceFuels furnaceFuels;
     private final ToolDispatcher dispatcher;
     private final ServerBotJournalSync journalSync;
     /** 世界状态库的刷入、落盘与释放顺序：四个触发点（交接、重进、关闭、停服经关闭）都调它。 */
@@ -300,8 +302,9 @@ final class ServerBotWorldScope implements AutoCloseable {
                 combatMemory, sparPartner, instanceConfig.idleLooking(), () -> entityVisibility);
         this.abilities = AbilityRegistry.forServer(new TaskFactories(), loader::isModLoaded);
         ReadsLightLevels lightLevels = new ClientLightLevels(now);
+        this.furnaceFuels = loader.furnaceFuels();
         this.worldAbilities = registerAbilities(now, configDirectory, worldKey, kept, instanceConfig,
-                loader.furnaceFuels(), lightLevels, new LiveLightingWorld(now), interactions, toMainhand,
+                furnaceFuels, lightLevels, new LiveLightingWorld(now), interactions, toMainhand,
                 diggings, digTools, creatures, combatSenses, rangedWeapons);
         this.controlLoop = buildControlLoop(now, interactions, diggings, toMainhand, combatSenses, rangedWeapons, foods, kept, lightLevels);
         this.goalRunStore = DocumentGoalRunStore.withAsyncFlush(store, worldKey, abilities);
@@ -325,7 +328,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         return ServerBotWorkWiring.buildDispatcher(now, abilities, compat, scene, memory, buildingArchives,
                 kinds, protection, reserved, worldAbilities, goals, gameThread, taskEvents, chatEvents,
                 selfJournal, chatJournal, saveIdentity, server.getServerVersion(), this::selfIdentity,
-                this::afterDeath, senses.idleLooking(), senses.idleLooking());
+                this::afterDeath, senses.idleLooking(), senses.idleLooking(), furnaceFuels);
     }
 
     // 落盘、刷入与释放的顺序只在这里登记一次；新增可落盘的存储时给序列类的方法按位置加一步。

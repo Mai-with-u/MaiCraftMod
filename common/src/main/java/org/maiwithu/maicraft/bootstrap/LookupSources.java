@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
+import org.maiwithu.maicraft.behavior.acquire.LiveCarryReads;
+import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
+import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
+import org.maiwithu.maicraft.behavior.acquire.sources.RecipeCandidates;
 import org.maiwithu.maicraft.behavior.perception.looking.LooksAfterReading;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipes;
@@ -14,6 +18,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ClientItemDescriptions;
 import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
+import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.ReadsItemDescriptions;
 import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
@@ -43,9 +48,12 @@ public final class LookupSources {
      * @param wikiOnline 启动开关：联网查 Wiki 开不开
      * @param minecraftVersion 本实例的 Minecraft 版本：联网查到的网页随回答带上它，版本对不上时一眼看得出
      * @param looks      查完配方告诉闲时看：角色闲着时翻开那一页给观众看
+     * @param craftable  能做出一样东西的候选做法清单（照身上现货对照缺料）：还没进世界建不出来时给 null，
+     *                   topic=recipe 就不附这一节
      */
     public static LookupTool lookupTool(AbilityRegistry abilities, CompatRegistry compat, Supplier<PlayerContext> now,
-            GameThread gameThread, boolean wikiOnline, String minecraftVersion, LooksAfterReading looks) {
+            GameThread gameThread, boolean wikiOnline, String minecraftVersion, LooksAfterReading looks,
+            RecipeCandidates craftable) {
         RecipeLookup recipes = new RecipeLookup(compat.recipeViewers(), new GameRecipeTable(GameRecipes.fromPlayer(now)));
         ReadsItemDescriptions items = new ClientItemDescriptions(now);
         // 群系与结构目录、配方里物品 ID 写错时挑相近的名字，都读这一份：群系从角色当刻所在世界的注册表读。
@@ -61,6 +69,16 @@ public final class LookupSources {
                 : WebKnowledgeService.off();
         // 列能力时顶上那一行装了哪些联动模组，照登记表此刻的样子给：进没进世界都一样。
         return new LookupTool(abilities, new KnowledgeLibrary(sources), recipes, items, registered, gameThread,
-                compat::installedModIds, wiki, looks, ClientLocalizedNames.builtIn());
+                compat::installedModIds, wiki, looks, ClientLocalizedNames.builtIn(), craftable);
+    }
+
+    /**
+     * 能做出一样东西的候选做法清单：配方从游戏的配方表读，逐条照背包与副手的现货对照缺几样。
+     * topic=recipe 的回包用它附一节，obtain 的 recipe 参数点名就点这里给出的配方 ID。
+     */
+    public static RecipeCandidates craftableCandidates(Supplier<PlayerContext> now, FurnaceFuels fuels) {
+        ReadsItemTags tags = LiveCarryReads.itemTags();
+        return new RecipeCandidates(new RegistryRecipeReads(now, tags, fuels),
+                PlayerViews.backpack(now), LiveCarryReads.offhand(now), tags);
     }
 }

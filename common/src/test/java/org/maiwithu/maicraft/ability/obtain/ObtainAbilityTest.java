@@ -223,6 +223,40 @@ class ObtainAbilityTest {
     }
 
     @Test
+    void 点名的配方带进任务输入() {
+        JsonObject params = new JsonObject();
+        params.addProperty("item", "minecraft:torch");
+        params.addProperty("recipe", "minecraft:torch");
+        StepDecision.Run run = assertInstanceOf(StepDecision.Run.class, decide(params));
+        ObtainItems input = assertInstanceOf(ObtainItems.class, run.input());
+        assertEquals("minecraft:torch", input.requests().getFirst().recipe());
+        assertTrue(input.requests().getFirst().designatesRecipe());
+    }
+
+    @Test
+    void items与recipe互斥_一次报全() {
+        JsonObject params = new JsonObject();
+        JsonArray items = new JsonArray();
+        JsonObject one = new JsonObject();
+        one.addProperty("item", "minecraft:torch");
+        items.add(one);
+        params.add("items", items);
+        params.addProperty("recipe", "minecraft:torch");
+        StepDecision.Finish finish = assertInstanceOf(StepDecision.Finish.class, decide(params));
+        assertEquals(Problem.Kind.INVALID_PARAMETER, finish.result().problem().kind());
+        assertTrue(finish.result().problem().message().contains("recipe"), finish.result().problem().message());
+    }
+
+    @Test
+    void 没点名配方_任务输入里不指定() {
+        JsonObject params = new JsonObject();
+        params.addProperty("item", "minecraft:torch");
+        ObtainItems input = assertInstanceOf(ObtainItems.class,
+                assertInstanceOf(StepDecision.Run.class, decide(params)).input());
+        assertEquals("", input.requests().getFirst().recipe());
+    }
+
+    @Test
     void 掉落线索分成方块与生物_带进任务输入() {
         JsonObject params = new JsonObject();
         params.addProperty("item", "minecraft:coal");

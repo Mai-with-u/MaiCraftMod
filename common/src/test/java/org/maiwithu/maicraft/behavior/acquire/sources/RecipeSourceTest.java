@@ -922,6 +922,12 @@ class RecipeSourceTest {
                 return Optional.of(request.wanted().specifier().equals("minecraft:bamboo") ? 11d : 1d);
             }
 
+            @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
+                    boolean includeMaking) {
+                // 价照远近折成同一把尺子：近的丛林原木便宜，排法把它的做法排到头里。
+                return Optional.of(request.wanted().specifier().equals("minecraft:bamboo") ? 11d : 1d);
+            }
+
             @Override public Action actionFor(ItemRequest request, Permissions permissions) {
                 asked.add(request.wanted().specifier());
                 boolean bambooRun = request.wanted().specifier().equals("minecraft:bamboo");
@@ -968,6 +974,12 @@ class RecipeSourceTest {
         List<String> asked = new ArrayList<>();
         ItemNeeds needs = new ItemNeeds() {
             @Override public Optional<Double> nearestDistanceBlocks(ItemRequest request, Permissions permissions) {
+                return request.wanted().specifier().equals("minecraft:spruce_log") ? Optional.of(3d) : Optional.empty();
+            }
+
+            @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
+                    boolean includeMaking) {
+                // 近处就有的云杉问得出价，别种木头问不出：可得性排序把云杉排到头里，动手先试它。
                 return request.wanted().specifier().equals("minecraft:spruce_log") ? Optional.of(3d) : Optional.empty();
             }
 

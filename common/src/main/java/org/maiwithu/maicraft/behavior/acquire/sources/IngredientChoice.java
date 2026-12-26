@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -92,6 +93,40 @@ public final class IngredientChoice {
             }
         }
         return false;
+    }
+
+    /** 这条配方的原料里有没有一样本身就满足要的东西：染色、换颜色这类拿同类换同类的做法，原料格收的就是要的那类。 */
+    boolean consumesWhatIsWanted(WorkstationRecipe recipe, WantedItem wanted) {
+        return recipe.ingredients().stream().anyMatch(ingredient -> satisfies(ingredient, wanted));
+    }
+
+    /**
+     * 做这条配方会不会让要的东西不增反平：原料里满足要的东西的件数不少于一次的产出（换颜色、染色一件换一件）才算吃掉；
+     * 一个锻造模板复制成两个这种净多出来的不算。
+     */
+    boolean eatsWhatIsWanted(WorkstationRecipe recipe, WantedItem wanted) {
+        int eaten = recipe.ingredients().stream()
+                .filter(ingredient -> satisfies(ingredient, wanted))
+                .mapToInt(WorkstationRecipe.IngredientStack::count)
+                .sum();
+        return eaten > 0 && eaten >= recipe.resultCount();
+    }
+
+    /**
+     * 外层正要的东西当这条做法的原料：为了做安山合金去弄合金块，又拿身上刚做好的合金压成块——白白压掉。
+     * 这次请求自己也在推进的那一串里（同一样东西排在最里面那条）：它吃不吃要的东西由 eatsWhatIsWanted 管，
+     * 这里只看真正的外层——外层也在要同一样东西时（复制模板时缺的那个模板）照旧算，不绕回自己头上。
+     * 外层只看到最近一次备工具为止：为了砍原木去做斧头，用身上的原木做木板是花在工具上，不是把要的东西压回去。
+     */
+    boolean consumesOuterWanted(WorkstationRecipe recipe, ItemRequest request, List<ItemRequest> outerWanted) {
+        List<ItemRequest> outer = new ArrayList<>(outerWanted);
+        for (int i = outer.size() - 1; i >= 0; i--) {
+            if (outer.get(i).wanted().equals(request.wanted())) {
+                outer.remove(i);
+                break;
+            }
+        }
+        return outer.stream().anyMatch(wanted -> consumesWhatIsWanted(recipe, wanted.wanted()));
     }
 
     /** 这一格缺 needed 件时去弄哪一样；只收一样的原料就是它自己。 */

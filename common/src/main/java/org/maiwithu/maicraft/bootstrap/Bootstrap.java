@@ -488,9 +488,11 @@ public final class Bootstrap {
         }
 
         // 查资料与查配方：来源与配方查看器按联动登记表拼，读游戏现场都按当刻的角色。
+        // 候选做法清单也读同一份配方表与背包：topic=recipe 时附在配方页后，obtain 点名配方从这里挑 ID。
         private LookupTool lookupTool() {
             return LookupSources.lookupTool(abilities, compat, () -> playerControl.activeContext().orElse(null), clientWork,
-                    wikiOnline, loader.modVersion("minecraft").orElse("unknown"), McpTools.looksInWorld(() -> worldScope[0]));
+                    wikiOnline, loader.modVersion("minecraft").orElse("unknown"), McpTools.looksInWorld(() -> worldScope[0]),
+                    LookupSources.craftableCandidates(() -> playerControl.activeContext().orElse(null), furnaceFuels));
         }
 
         /** 建与服务端的会话，并在入服前登记客户端知道的操作清单。 */

@@ -47,7 +47,7 @@
       {
         "ability": "maicraft:obtain",
         "summary": "让背包里某样东西再多几件，或一次要几样；可用 via 指定途径",
-        "parameters": "item?: string, potion?: string, count?: integer (1..2147483647), items?: array, via?: string (pickup / container / craft / smelt / smith / brew / mine / harvest / trade / hunt / fill / reclaim), radius?: integer (1..64), max_distance?: integer (1..2147483647), prefer?: array, drops_from?: array",
+        "parameters": "item?: string, potion?: string, count?: integer (1..2147483647), items?: array, via?: string (pickup / container / craft / smelt / smith / brew / mine / harvest / trade / hunt / fill / reclaim), radius?: integer (1..64), max_distance?: integer (1..2147483647), prefer?: array, recipe?: string, drops_from?: array",
         "targets": [],
         "mode": "controls_player"
       },
@@ -714,7 +714,13 @@
           "name": "prefer",
           "type": "array",
           "required": false,
-          "doc": "倾向用的材料（物品 ID 或 # 标签的列表）：几种做法都行时用到它们的排前面，备料时沿配方链往下传；只影响先后，不禁用别的做法"
+          "doc": "倾向用的材料（物品 ID 或 # 标签的列表）：几种做法都行时用到它们、且它们还拿得到的排前面，备料时沿配方链往下传；只影响先后，不禁用别的做法"
+        },
+        {
+          "name": "recipe",
+          "type": "string",
+          "required": false,
+          "doc": "点名按哪条配方做（配方注册 ID，以 lookup 查配方时候选清单里给的为准）：给了就只按这条做，缺料时明确说这条配方缺什么，不换别的做法；只配 item 用，填了 items 时不填"
         },
         {
           "name": "drops_from",

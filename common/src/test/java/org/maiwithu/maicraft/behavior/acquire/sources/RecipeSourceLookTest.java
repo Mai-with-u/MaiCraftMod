@@ -76,11 +76,13 @@ class RecipeSourceLookTest {
 
     @Test
     void 原料一样近时先看一眼AE_再拿AE里有的那种木头() {
-        // 实机：AE 这五分钟没开过，橡木、云杉都报"看一眼"距离 0；按配方表顺序先试橡木，附近有橡树就去砍，
-        // AE 里堆着的云杉原木不用。现在先打开看一眼：看完橡木在 AE 里没有（只剩 30 格外的橡树），云杉就在 AE 里。
+        // 实机：AE 这五分钟没开过，橡木、云杉的价一样（都报"看一眼"距离 0）；按配方表顺序先试橡木，附近有橡树就去砍，
+        // AE 里堆着的云杉原木不用。现在先打开看一眼：看完的存货进问价（橡木要去 30 格外砍、云杉就在 AE 里），
+        // 排序照新问价把云杉排到头里。
         tags.put("minecraft:oak_planks", "minecraft:planks");
         tags.put("minecraft:spruce_planks", "minecraft:planks");
         Map<String, Double> distances = new HashMap<>(Map.of("minecraft:oak_log", 0d, "minecraft:spruce_log", 0d));
+        Map<String, Double> prices = new HashMap<>(Map.of("minecraft:oak_log", 0d, "minecraft:spruce_log", 0d));
         List<String> asked = new ArrayList<>();
         List<String> looked = new ArrayList<>();
         ItemNeeds needs = new ItemNeeds() {
@@ -88,13 +90,19 @@ class RecipeSourceLookTest {
                 return Optional.ofNullable(distances.get(request.wanted().specifier()));
             }
 
+            @Override public Optional<Double> cheapestCost(ItemRequest request, Permissions permissions,
+                    boolean includeMaking) {
+                return Optional.ofNullable(prices.get(request.wanted().specifier()));
+            }
+
             @Override public Optional<Action> lookAround(ItemRequest request, Permissions permissions) {
                 if (!looked.isEmpty()) return Optional.empty();
                 return Optional.of(new Action() {
                     @Override public ActionStatus tick(TickContext context) {
-                        // 看完：AE 里只有云杉，橡木要去 30 格外砍。
+                        // 看完：AE 里只有云杉，橡木要去 30 格外砍。存货与远近一起进问价。
                         looked.add(request.wanted().specifier());
                         distances.put("minecraft:oak_log", 30d);
+                        prices.put("minecraft:oak_log", 30d);
                         return ActionStatus.done();
                     }
 

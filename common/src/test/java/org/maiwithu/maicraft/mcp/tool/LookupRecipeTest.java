@@ -8,16 +8,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
+import org.maiwithu.maicraft.behavior.acquire.FakeOffhand;
+import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
+import org.maiwithu.maicraft.behavior.acquire.sources.RecipeCandidates;
+import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
+import org.maiwithu.maicraft.behavior.perception.looking.LooksAfterReading;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.recipe.RecipeViewer;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.IdKind;
 import org.maiwithu.maicraft.game.world.ReadsItemDescriptions;
 import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
@@ -78,6 +86,37 @@ class LookupRecipeTest {
         JsonObject data = ok(reply);
         assertEquals(ALLOY, data.getAsJsonArray("items").get(0).getAsJsonObject().get("id").getAsString());
         assertEquals(ALLOY, reply.getAsJsonObject("next").getAsJsonObject("arguments").get("id").getAsString());
+    }
+
+    @Test
+    void 配方页附角色能动手做的候选清单_逐条带缺料对照() {
+        FakeBackpack backpack = new FakeBackpack(36);
+        backpack.add("minecraft:andesite", 1);
+        RecipeCandidates candidates = new RecipeCandidates(
+                wanted -> List.of(new WorkstationRecipe("create:mixing/andesite_alloy",
+                                WorkstationRecipe.Kind.CRAFTING, WantedItem.ofItem(ALLOY), 1,
+                                List.of(new WorkstationRecipe.IngredientStack(WantedItem.ofItem("minecraft:andesite"), 1),
+                                        new WorkstationRecipe.IngredientStack(WantedItem.ofItem("minecraft:iron_nugget"), 1)),
+                                true)),
+                backpack, new FakeOffhand(), itemId -> Set.of());
+        LookupTool lookup = new LookupTool(new AbilityRegistry(new TaskFactories(), modId -> false),
+                new KnowledgeLibrary(List.of()), new RecipeLookup(List.of(), new MixingViewer()), new Items(),
+                new Ids(), inWorldThread(), List::of, WebKnowledgeService.off(), LooksAfterReading.NONE,
+                ClientLocalizedNames.builtIn(), candidates);
+
+        JsonObject craftable = ok(lookup.call(args("recipe", ALLOY, null, null))).getAsJsonObject("craftable");
+        assertEquals(1, craftable.get("count").getAsInt());
+        JsonObject row = craftable.getAsJsonArray("recipes").get(0).getAsJsonObject();
+        assertEquals("create:mixing/andesite_alloy", row.get("recipe").getAsString());
+        assertEquals("工作台", row.get("station").getAsString());
+        assertEquals(1, row.get("missing").getAsInt());
+        assertEquals(0, row.getAsJsonArray("ingredients").get(0).getAsJsonObject().get("missing").getAsInt());
+        assertEquals(1, row.getAsJsonArray("ingredients").get(1).getAsJsonObject().get("missing").getAsInt());
+    }
+
+    @Test
+    void 不带候选清单的实例_配方页没有craftable一节() {
+        assertFalse(ok(lookup(true).call(args("recipe", ALLOY, null, null))).has("craftable"));
     }
 
     @Test
@@ -263,6 +302,15 @@ class LookupRecipeTest {
 
     private static LookupTool lookup(boolean inWorld) {
         return lookup(inWorld, new MixingViewer());
+    }
+
+    /** 在世界里的游戏线程替身：查配方的正文就在这一问里读。 */
+    private static GameThread inWorldThread() {
+        return new GameThread() {
+            @Override public <T> T call(Function<TickContext, T> work) {
+                return work.apply(null);
+            }
+        };
     }
 
     private static LookupTool lookup(boolean inWorld, RecipeViewer viewer) {

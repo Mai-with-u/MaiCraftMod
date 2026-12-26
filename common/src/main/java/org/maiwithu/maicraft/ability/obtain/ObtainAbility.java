@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.behavior.acquire.mining.DugPits;
 import org.maiwithu.maicraft.behavior.acquire.field.DropsFrom;
 import org.maiwithu.maicraft.behavior.acquire.engine.ItemAcquisition;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
+import org.maiwithu.maicraft.behavior.acquire.spi.StarvingFoodReport;
 import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.ReadsItemRegistry;
 import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
@@ -157,8 +158,12 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
                         ParamSpec.of("max_distance", ParamType.INTEGER).range(1, Integer.MAX_VALUE)
                                 .doc("愿意为此走多远（格）").build(),
                         ParamSpec.of("prefer", ParamType.ITEM_LIST)
-                                .doc("倾向用的材料（物品 ID 或 # 标签的列表）：几种做法都行时用到它们的排前面，"
+                                .doc("倾向用的材料（物品 ID 或 # 标签的列表）：几种做法都行时用到它们、且它们还拿得到的排前面，"
                                         + "备料时沿配方链往下传；只影响先后，不禁用别的做法").build(),
+                        ParamSpec.of("recipe", ParamType.TEXT)
+                                .doc("点名按哪条配方做（配方注册 ID，以 lookup 查配方时候选清单里给的为准）："
+                                        + "给了就只按这条做，缺料时明确说这条配方缺什么，不换别的做法；"
+                                        + "只配 item 用，填了 items 时不填").build(),
                         ParamSpec.of("drops_from", ParamType.BLOCK_LIST)
                                 .doc("要的东西从哪些方块挖得到、哪些生物打得到（方块 ID、# 方块标签或实体类型 ID 的列表），"
                                         + "模组矿、模组生物掉什么认不出时用，例如要 create:raw_zinc 写 [\"create:zinc_ore\"]；"
@@ -236,10 +241,16 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
         if (several && params.has("drops_from")) {
             invalid.add("给了 items 就不要给 drops_from：掉落线索只认一样东西，要线索就一样一样下达");
         }
+        if (several && params.has("recipe")) {
+            invalid.add("给了 items 就不要给 recipe：配方指定只认一样东西，要点名配方就一样一样下达");
+        }
         int count = count(params);
         String purpose = purposeLabel(goal);
         List<String> prefer = params.has("prefer")
                 ? params.list("prefer").stream().map(id -> id.toLowerCase(Locale.ROOT)).toList() : List.of();
+        // 点名的配方：接受的参数必须有消费的地方——它跟着要货单走进合成来源的硬选择；
+        // ID 在不在游戏里由配方来源答（能力层读不到配方表），答不出就明确说点名走不成，不静默忽略。
+        String recipe = params.has("recipe") ? params.text("recipe") : "";
         // 掉落线索里写错的方块、实体也不进世界：一项一句"…不存在；你是不是要 …"，和物品写错同一种说法。
         DropsFrom dropsFrom = DropsFrom.NONE;
         if (single && params.has("drops_from")) {
@@ -252,7 +263,10 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
             WantedItem wanted = params.has("potion")
                     ? potion(params.has("item") ? params.text("item") : null, params.text("potion"), "", invalid)
                     : wanted(params.text("item"), invalid);
-            if (wanted != null) requests.add(new ItemRequest(wanted, count, purpose, prefer, dropsFrom));
+            if (wanted != null) {
+                requests.add(new ItemRequest(wanted, count, purpose, prefer, recipe, dropsFrom,
+                        StarvingFoodReport.NONE));
+            }
         } else if (several) {
             requests.addAll(readItems(params.json("items"), purpose, prefer, invalid));
         }

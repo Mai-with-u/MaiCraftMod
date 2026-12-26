@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
@@ -98,5 +99,52 @@ class RecipeSourcePreferTest {
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source().quote(
                 new ItemRequest(WantedItem.ofTag("minecraft:planks"), 4, "做箱子"), CONTEXT));
         assertEquals("minecraft:oak_planks", offer.hint());
+    }
+
+    @Test
+    void 倾向的材料确认弄不来_不拔高用它缺料的做法() {
+        // 身上有橡木原木；点了倾向云杉，但引擎确认云杉哪里都弄不来：不再让缺云杉的云杉木板压过橡木木板。
+        backpack.add("minecraft:oak_log", 2);
+        RecipeSource source = source(needs -> true);
+        ItemRequest request = new ItemRequest(WantedItem.ofTag("minecraft:planks"), 4, "做箱子",
+                List.of("minecraft:spruce_log"));
+        SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, source.quote(request, CONTEXT));
+        assertEquals("minecraft:oak_planks", offer.hint());
+    }
+
+    /** needs 替身：knownUnobtainable 按给定的判断答，别的走默认。 */
+    private RecipeSource source(Predicate<String> unobtainable) {
+        ItemNeeds needs = new ItemNeeds() {
+            @Override public Action actionFor(ItemRequest request, Permissions permissions) {
+                return new Action() {
+                    @Override public ActionStatus tick(TickContext context) {
+                        return ActionStatus.done();
+                    }
+
+                    @Override public String describe() {
+                        return "替身";
+                    }
+                };
+            }
+
+            @Override public boolean knownUnobtainable(WantedItem wanted) {
+                return unobtainable.test(wanted.specifier());
+            }
+        };
+        RecipeRuns runs = new RecipeRuns() {
+            @Override public Optional<Action> run(WorkstationRecipe recipe, WorldPosition station, int times,
+                    Permissions permissions, TaskRecords records) {
+                return Optional.empty();
+            }
+
+            @Override public boolean craftsInInventory() {
+                return true;
+            }
+        };
+        tags.put("minecraft:oak_planks", "minecraft:planks");
+        tags.put("minecraft:spruce_planks", "minecraft:planks");
+        return new RecipeSource(wanted -> List.of(planks("oak"), planks("spruce")),
+                new WorldMemory(new DocumentStore(temp.resolve("state.sqlite")), "world-1"),
+                itemId -> 0, runs, backpack, offhand, tags, needs);
     }
 }

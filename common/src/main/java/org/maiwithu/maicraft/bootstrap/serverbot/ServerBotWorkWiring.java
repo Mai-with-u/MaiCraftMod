@@ -123,6 +123,7 @@ import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.ClientCommandTree;
 import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.game.world.KeepInventoryRule;
 import org.maiwithu.maicraft.game.world.ReadsLightLevels;
@@ -434,12 +435,13 @@ final class ServerBotWorkWiring {
             @Nullable StoredEventJournal selfJournal, @Nullable StoredEventJournal chatJournal,
             SaveIdentity saveIdentity, String serverVersion,
             Supplier<SelfView.Identity> selfIdentity, Supplier<SelfView.AfterDeath> afterDeath,
-            LooksAfterReading looks, LooksForPicture pictureLook) {
+            LooksAfterReading looks, LooksForPicture pictureLook, FurnaceFuels furnaceFuels) {
         ReadsLocalizedNames localizedNames = ClientLocalizedNames.builtIn();
         LooksAfterReading resolvedLooks = looks == null ? LooksAfterReading.NONE : looks;
         LooksForPicture resolvedPictureLook = pictureLook == null ? LooksForPicture.NONE : pictureLook;
         LookupTool lookup = LookupSources.lookupTool(abilities, compat, now,
-                gameThread, false, serverVersion, resolvedLooks);
+                gameThread, false, serverVersion, resolvedLooks,
+                LookupSources.craftableCandidates(now, furnaceFuels));
         MenuView.Reads menuReads = new MenuView.Reads(
                 new ServerBotOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now));
         ObserveTool.Pictures pictures = new ObserveTool.Pictures(

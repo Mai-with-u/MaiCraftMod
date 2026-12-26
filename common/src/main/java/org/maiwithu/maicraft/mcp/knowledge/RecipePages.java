@@ -15,6 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import org.maiwithu.maicraft.behavior.acquire.sources.RecipeCandidates;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
@@ -209,6 +210,69 @@ public final class RecipePages {
     /** 过滤后一条都不剩时为假；调用方用它写一句没沾边的指路。词为空不算过滤。 */
     public static boolean hasMatch(RecipeLookup.Answer answer, List<String> terms) {
         return terms.isEmpty() || answer.recipes().stream().anyMatch(recipe -> matches(recipe, terms));
+    }
+
+    /**
+     * 角色自己动手做的候选做法：照身上现货逐条对照缺料（obtain 的 recipe 参数点名就用这里的配方 ID）。
+     * 每条带配方 ID、设施、做一次出几件、要 1 件时要按配方做几次、逐样原料要几件身上有几件还差几件；
+     * 一条页的预算装不下时按条折起，没列出的条数记在 recipes_not_listed。
+     */
+    public static JsonObject craftable(List<RecipeCandidates.Candidate> candidates) {
+        JsonObject section = new JsonObject();
+        section.addProperty("count", candidates.size());
+        if (candidates.isEmpty()) {
+            section.addProperty("note", "角色的配方表里没有能自己动手做出它的做法（可能要挖、打、交易，或由 ME 网络的样板出）");
+            return section;
+        }
+        JsonArray rows = new JsonArray();
+        int used = COMPACT.toJson(section).length() + ENVELOPE_CHARS;
+        int folded = 0;
+        for (RecipeCandidates.Candidate candidate : candidates) {
+            JsonObject row = candidate(candidate);
+            int chars = COMPACT.toJson(row).length() + 1;
+            if (used + chars <= MAX_PAGE_CHARS) {
+                rows.add(row);
+                used += chars;
+            } else {
+                folded++;
+            }
+        }
+        section.add("recipes", rows);
+        if (folded > 0) {
+            section.addProperty("recipes_not_listed", folded);
+            section.addProperty("note", "候选共 " + (rows.size() + folded) + " 条，一次列不下，这次列出前 "
+                    + rows.size() + " 条；要看没列出的那条，给 query 用它的配方 ID 或原料名收窄重查");
+        }
+        return section;
+    }
+
+    // 候选清单的一条：配方 ID（recipe 参数点名用它）、设施、产出、按几次做、逐样原料的对照（要几件身上有几件还差几件）。
+    private static JsonObject candidate(RecipeCandidates.Candidate candidate) {
+        JsonObject row = new JsonObject();
+        row.addProperty("recipe", candidate.recipeId());
+        row.addProperty("station", candidate.station());
+        row.addProperty("makes", candidate.resultCount());
+        row.addProperty("times", candidate.times());
+        row.addProperty("missing", candidate.missingTotal());
+        JsonArray ingredients = new JsonArray();
+        for (RecipeCandidates.Ingredient ingredient
+                : candidate.ingredients()) {
+            JsonObject one = new JsonObject();
+            one.addProperty("item", ingredient.specifier());
+            if (!ingredient.choices().isEmpty()) one.add("one_of", strings(ingredient.choices()));
+            one.addProperty("needed", ingredient.needed());
+            one.addProperty("carried", ingredient.carried());
+            one.addProperty("missing", ingredient.missing());
+            ingredients.add(one);
+        }
+        row.add("ingredients", ingredients);
+        return row;
+    }
+
+    private static JsonArray strings(List<String> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(array::add);
+        return array;
     }
 
     private static boolean matches(ShownRecipe recipe, List<String> terms) {

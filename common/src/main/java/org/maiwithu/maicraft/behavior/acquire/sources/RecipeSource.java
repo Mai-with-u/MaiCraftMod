@@ -77,7 +77,7 @@ public final class RecipeSource implements ItemSource {
      */
     public static final int HANDY_CRAFTING_TABLE_BLOCKS = 16;
 
-    /** 缺得一样多的做法最多挨个试几种：木板十来种木头，再多也不一直试下去。 */
+    /** 失败降级时最多挨个试几种做法：木板十来种木头，再多也不一直试下去。 */
     private static final int MAX_VARIANTS = 12;
     /** 一趟最多做几份：分批做，料不够时中间件和最后一步交替用料，不把共用的料先全做成中间件。 */
     static final int MAX_CRAFTS_PER_RUN = 16;
@@ -85,8 +85,6 @@ public final class RecipeSource implements ItemSource {
     static final int COOKS_PER_RUN = 64;
     /** 现做时身上每缺一件原料报价加几格（和"说不准有没有"同一把尺子）：野外现成的床先拆回来，不先打三只羊做一张。 */
     public static final double SHORTFALL_BLOCKS_PER_ITEM = 32;
-    /** 排远近前最多看几种做法：装了加木头的模组时木板有几十种，先全拿来按远近排，再取最近的几种试。 */
-    private static final int VARIANT_POOL = 64;
     /** 候选配方很多（如含数十种木头的抽屉标签）时，先按本地缺料与偏好初筛，最多对前这么多种逐条远端问价，防单刻卡顿。 */
     private static final int MAX_PRICED_CANDIDATES = 24;
 
@@ -109,6 +107,8 @@ public final class RecipeSource implements ItemSource {
     private final IngredientChoice choice;
     /** 记得的工作站：挑哪台、烧炉子正忙时换哪几台。 */
     private final RememberedStations stations;
+    /** 点名的配方（obtain 的 recipe 参数）：硬选择找那一条，走不成说清卡在哪层。 */
+    private final NamedRecipe named;
     /** 装炉就走留下的那几台：回来再要同一样东西时先回那台；没接上时从来没留下过。 */
     private FurnacesLeftCooking leftCooking = new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE);
     /** 拿东西的引擎此刻在推进的那一串请求（外层在前）；没接上为空串。 */
@@ -141,6 +141,7 @@ public final class RecipeSource implements ItemSource {
         this.permission = permission;
         this.worn = worn;
         this.stations = new RememberedStations(memory, placer, SEARCH_RADIUS_BLOCKS);
+        this.named = new NamedRecipe(recipes, this.kinds, this.stations);
     }
 
     /** 不碰身上穿的：合成、烧炼两条路用不上脱盔甲。 */
@@ -247,10 +248,11 @@ public final class RecipeSource implements ItemSource {
     // 一条能走的做法都没有时的说明：配方本来有（也不反噬要的东西）、但缺的原料都被确认拿不到的，
     // 直说配方原料无从取得，不再含糊成"没有配方"；其余照旧说没有做法的原因（游戏里没有配方、或没记得设施）。
     private String emptyReason(ItemRequest request, SourceContext context) {
+        if (request.designatesRecipe()) return named.unavailableReason(request.wanted(), request.recipe());
         List<WorkstationRecipe> withoutRecipe = recipes.recipesProducing(request.wanted()).stream()
                 .filter(recipe -> kinds.contains(recipe.kind()))
                 .filter(recipe -> recipe.kind().placeable() || findStation(recipe.kind(), context).isPresent())
-                .filter(recipe -> !eatsWhatIsWanted(recipe, request.wanted()))
+                .filter(recipe -> !choice.eatsWhatIsWanted(recipe, request.wanted()))
                 .filter(recipe -> !consumesOuterWanted(recipe, request))
                 .toList();
         if (!withoutRecipe.isEmpty()
@@ -331,12 +333,18 @@ public final class RecipeSource implements ItemSource {
                 List<WorkstationRecipe> now = ranked(request, context).candidates();
                 WorkstationRecipe same = now.stream().filter(candidate -> candidate.id().equals(recipe.id()))
                         .findFirst().orElse(recipe);
-                return run(variantsFor(same, now, request, context), same, request, context);
+                return run(variantsFor(same, now), request, context);
             }));
         }
-        // 回留着烧的那台取：就按那条配方，不换别的做法。
-        if (leftFor(recipe, context).isPresent()) return Optional.of(attempt(recipe, request, context));
-        List<WorkstationRecipe> variants = variantsFor(recipe, candidates, request, context);
+        // 回留着烧的那台取、或报价许过的"正等着烧完回那台取"：就按那条配方，不换别的做法。
+        if (leftFor(recipe, context).isPresent() || RecipeEstimateChanges.projectedCook(recipe, context).isPresent()) {
+            return Optional.of(attempt(recipe, request, context));
+        }
+        // 点名的配方：只做这一条，缺料时按这条配方报缺什么，不换别的做法（硬选择）。
+        if (request.designatesRecipe()) {
+            return Optional.of(new HonorsNamedRecipe(recipe, attempt(recipe, request, context)));
+        }
+        List<WorkstationRecipe> variants = variantsFor(recipe, candidates);
         // 排头两种原料一样近（多半是身上的 AE 终端这五分钟没开过，每种木头都报"看一眼"）：先打开看一眼再挑，
         // 不按配方表的顺序先试橡木、去砍附近的橡树。原先 AE 里堆着云杉原木，照样跑去砍橡树。
         if (variants.size() > 1 && missingIngredientDistance(variants.get(0), request, context)
@@ -345,10 +353,11 @@ public final class RecipeSource implements ItemSource {
                     .flatMap(ingredient -> needs.lookAround(ingredient, context.permissions()));
             if (look.isPresent()) {
                 return Optional.of(new LooksBeforeChoosing(look.get(),
-                        () -> run(variantsFor(recipe, ranked(request, context).candidates(), request, context), recipe, request, context)));
+                        () -> run(variantsFor(recipe, ranked(request, context).candidates()),
+                                request, context)));
             }
         }
-        return Optional.of(run(variants, recipe, request, context));
+        return Optional.of(run(variants, request, context));
     }
 
     // 这条配方做 times 次时，背包里缺、要从身上脱下来的盔甲格：只有锻造台、接上了脱盔甲的接口才看，别的配方一律不碰身上穿的。
@@ -357,11 +366,12 @@ public final class RecipeSource implements ItemSource {
         return worn.wornToTakeOff(recipe, times, choice::carried);
     }
 
-    private Action run(List<WorkstationRecipe> variants, WorkstationRecipe recipe, ItemRequest request,
-            SourceContext context) {
-        return variants.size() <= 1 ? attempt(recipe, request, context)
+    private Action run(List<WorkstationRecipe> variants, ItemRequest request, SourceContext context) {
+        Action inner = variants.size() <= 1 ? attempt(variants.getFirst(), request, context)
                 : new TriesRecipeVariants(request, variants, variant -> attempt(variant, request, context),
                         backpack, offhand, tags);
+        // 点名的配方失败时结论句点名是它没做成：结果里一眼看出是硬选择的选择对象缺料，不是引擎自己挑错了路。
+        return request.designatesRecipe() ? new HonorsNamedRecipe(variants.getFirst(), inner) : inner;
     }
 
     // 这种做法缺的第一样原料，按还缺几件发请求；什么都不缺给空。
@@ -383,26 +393,15 @@ public final class RecipeSource implements ItemSource {
                 .mapToInt(recipe -> missingFor(recipe, asked.count())).min().orElse(Integer.MAX_VALUE));
     }
 
-    // 缺得一样多的几种做法排在后面备着：要"任意木板"、身上一根原木都没有时，十来种木板缺的都是一根原木，
-    // 头一种一件都做不出来（附近没有樱桃原木）就换下一种，不在第一种上就把"自己做"整条划掉。
-    private List<WorkstationRecipe> variantsFor(WorkstationRecipe recipe, List<WorkstationRecipe> candidates,
-            ItemRequest request, SourceContext context) {
-        int missing = missingFor(recipe, request.count());
-        List<WorkstationRecipe> variants = new ArrayList<>(List.of(recipe));
-        for (WorkstationRecipe other : candidates) {
-            if (variants.size() >= VARIANT_POOL) break;
-            if (other != recipe && missingFor(other, request.count()) == missing) variants.add(other);
-        }
-        // 缺得一样多的做法，缺的原料近的先试：补一块木板，手边有树就够了，不为它跑去十格外挖竹子；
-        // 问不出远近的做法排在问得出的后面，彼此先后不变（List.sort 稳定）。先排远近再取前几种：
-        // 原先先截前十二种再排，装了加木头的模组时附近的云杉、白桦排不进前十二，木板说"哪儿都拿不到"。
-        if (variants.size() > 1) {
-            Map<WorkstationRecipe, Double> distances = new HashMap<>();
-            for (WorkstationRecipe variant : variants) distances.put(variant, missingIngredientDistance(variant, request, context));
-            variants.sort(MaterialPreference.first(preferred(request), tags).thenComparingDouble(distances::get));
-            if (variants.size() > MAX_VARIANTS) variants = new ArrayList<>(variants.subList(0, MAX_VARIANTS));
-        }
-        return variants;
+    // 排好的候选都作数：按报价排好的先后挨个试，排头缺料弄不来就换下一条，不再只并"缺得一样多"的那一档——
+    // 深链（块拆锭）缺 1 件确认弄不来，失败后原料就在网里的直配方也要轮得到，不把"自己做"整条划掉（场107 下界合金锭）。
+    // 先后就用此刻排好的那份：材料可得性里已经把"缺的近的先试"算进问价，报价之后看过的现场（AE 开过一眼）
+    // 也跟着新问价重排，不钉死报价那一刻的头名。报价特别许过的那条（回留炉取货）begin 里已单独接住，不进这个序列。
+    private List<WorkstationRecipe> variantsFor(WorkstationRecipe recipe, List<WorkstationRecipe> candidates) {
+        List<WorkstationRecipe> variants = new ArrayList<>(candidates);
+        // 排头是报价许过的那条、重算后掉出了候选（就在这一刻被防环或拿不到过滤掉）：把它放回头位，不冒出没许过的。
+        if (!variants.contains(recipe)) variants.addFirst(recipe);
+        return variants.size() > MAX_VARIANTS ? new ArrayList<>(variants.subList(0, MAX_VARIANTS)) : variants;
     }
 
     // 这种做法缺的原料最近要走多远：逐样问引擎（只问价不拿），缺几样时最远的那样算远近；
@@ -431,10 +430,16 @@ public final class RecipeSource implements ItemSource {
     // 能用的做法按先后排：高炉、烟熏炉这类只用现成的，附近没记得一台就不算做法（不会为了快一倍去凑一台）；
     // 缺料一样、原料一样时烧得快的在前——记得高炉就把矿石拿去高炉烧，没有照旧用熔炉。
     private Ranked ranked(ItemRequest request, SourceContext context) {
+        // 点名了按哪条配方做：硬选择只有这一条，不排序、不给备选、也不套防环的过滤（点名本身就是要这条）；
+        // 点名的配方不存在、不产出该物品、不属于这个来源的设施种类或没有可用设施时给空，原因由 emptyReason 说明。
+        if (request.designatesRecipe()) {
+            return new Ranked(named.usable(request.wanted(), request.recipe(), context)
+                    .map(List::of).orElse(List.of()), false);
+        }
         List<WorkstationRecipe> candidates = recipes.recipesProducing(request.wanted()).stream()
                 .filter(recipe -> kinds.contains(recipe.kind()))
                 .filter(recipe -> recipe.kind().placeable() || findStation(recipe.kind(), context).isPresent())
-                .filter(recipe -> !eatsWhatIsWanted(recipe, request.wanted()))
+                .filter(recipe -> !choice.eatsWhatIsWanted(recipe, request.wanted()))
                 .filter(recipe -> !consumesOuterWanted(recipe, request))
                 .filter(recipe -> !ingredientsAllUnobtainable(recipe, request))
                 .toList();
@@ -451,7 +456,7 @@ public final class RecipeSource implements ItemSource {
                         .sorted(Comparator.<WorkstationRecipe>comparingInt(candidate -> choice.remakeNeedingMaterials(
                                         candidate, request.wanted(),
                                         () -> missingFor(candidate, request.count())) ? 1 : 0)
-                                .thenComparing(MaterialPreference.first(preferred(request), tags))
+                                .thenComparing(MaterialPreference.first(preferred(request), tags, this::preferReachable))
                                 .thenComparingInt(candidate -> missingFor(candidate, request.count()))
                                 .thenComparingInt(candidate -> inInventory(candidate) ? 0 : 1)
                                 .thenComparingInt(candidate -> candidate.ingredients().size()))
@@ -478,7 +483,10 @@ public final class RecipeSource implements ItemSource {
                 .sorted(Comparator.<WorkstationRecipe>comparingInt(candidate -> choice.remakeNeedingMaterials(
                                 candidate, request.wanted(),
                                 () -> missingFor(candidate, request.count())) ? 1 : 0)
-                        .thenComparing(MaterialPreference.first(preferred(request), tags))
+                        .thenComparing(MaterialPreference.first(preferred(request), tags, this::preferReachable))
+                        // 原料可得性档位在问价之前：全在手的最好，缺的都还有来路的其次，缺的弄不来（含问不出价兜底）垫底。
+                        // 缺几件不再直接压过可得性：深链缺 1 件但确认弄不来，排不到缺 8 件、原料就在网里的直配方前面。
+                        .thenComparingInt(candidate -> availabilityTier(candidate, request, prices))
                         // 材料可得性在缺几件之前：缺一样近处的料，好过缺一样要出门深挖的。
                         .thenComparingDouble(candidate -> prices.getOrDefault(candidate, Double.MAX_VALUE))
                         .thenComparingInt((WorkstationRecipe candidate) -> missingFor(candidate, request.count()))
@@ -487,6 +495,20 @@ public final class RecipeSource implements ItemSource {
                         .thenComparingInt(candidate -> candidate.kind().plannedCookTicks()))
                 .toList();
         return new Ranked(sorted, stillLooking);
+    }
+
+    // 原料可得性的三档：全在手 > 缺的都还有来路 > 缺的弄不来。第二档看问价：每样缺的都问得出把这点弄进背包的价
+    // （箱子、ME 网络、挖得到的矿都算），第三档是问不出价的——确认拿不到，或预算耗尽来不及问（按最贵兜底的老规矩垫底）。
+    private int availabilityTier(WorkstationRecipe candidate, ItemRequest request,
+            Map<WorkstationRecipe, Double> prices) {
+        if (missingFor(candidate, request.count()) == 0) return 0;
+        return prices.getOrDefault(candidate, Double.MAX_VALUE) < Double.MAX_VALUE ? 1 : 2;
+    }
+
+    // 倾向的材料还在主播拿得到的地方吗：身上有，或还没被引擎确认拿不到（问得出价、ME 网络里有的都算数）。
+    // 确认弄不来的点名材料不再拔高用它缺料的做法，压过原料现成的做法。
+    private boolean preferReachable(WantedItem option) {
+        return CarriedItems.matching(backpack, offhand, option, tags) > 0 || !needs.knownUnobtainable(option);
     }
 
     /** 排好先后的做法，加上"先后排没排得出来"：有原料还没看清现场时，排出来的先后不作数。 */
@@ -565,43 +587,14 @@ public final class RecipeSource implements ItemSource {
         return assemble(recipe, station.orElse(null), times, context);
     }
 
-    // 外层正要的东西当这一步的原料：为了做安山合金去弄合金块，又拿身上刚做好的合金压成块——白白压掉。
-    // 实机要 38 个安山合金，引擎选了"合金块拆成合金"，把做好的合金压成一个块，拆的配方没解锁，76 块安山岩做的合金进了块里。
-    // 这次请求自己也在推进的那一串里（同一样东西排在最里面那条）：它做一次净不净多出来由 eatsWhatIsWanted 管，
-    // 这里只看真正的外层——外层也在要同一样东西时（复制模板时缺的那个模板）照旧不拿它当原料，不绕回自己头上。
-    // 外层只看到最近一次备工具为止：为了砍原木去做斧头，用身上的原木做木板是花在工具上，不是把要的东西压回去。
+    // 外层正要的东西不拿来当这一步的原料（判断在 IngredientChoice）；确实因外层防环剔除了候选配方时通知问价记忆：
+    // 本子问题依赖外层路径，不写入无环通用缓存。
     private boolean consumesOuterWanted(WorkstationRecipe recipe, ItemRequest request) {
-        List<ItemRequest> outer = new ArrayList<>(outerWanted.get());
-        for (int i = outer.size() - 1; i >= 0; i--) {
-            if (outer.get(i).wanted().equals(request.wanted())) {
-                outer.remove(i);
-                break;
-            }
-        }
-        for (ItemRequest wanted : outer) {
-            if (consumesWhatIsWanted(recipe, wanted.wanted())) {
-                // 确实因外层防环剔除了候选配方：通知问价记忆本子问题依赖外层路径，不写入无环通用缓存。
-                needs.markOuterDependency();
-                return true;
-            }
+        if (choice.consumesOuterWanted(recipe, request, outerWanted.get())) {
+            needs.markOuterDependency();
+            return true;
         }
         return false;
-    }
-
-    // 做这条配方会不会让要的东西不增反平：原料里满足要的东西的件数不少于一次的产出（换颜色、染色一件换一件）才算吃掉；
-    // 一个模板复制成两个这种净多出来的不算。
-    private boolean eatsWhatIsWanted(WorkstationRecipe recipe, WantedItem wanted) {
-        int eaten = recipe.ingredients().stream()
-                .filter(ingredient -> choice.satisfies(ingredient, wanted))
-                .mapToInt(WorkstationRecipe.IngredientStack::count)
-                .sum();
-        return eaten > 0 && eaten >= recipe.resultCount();
-    }
-
-    // 这条配方的原料里有没有一样本身就满足要的东西。
-
-    private boolean consumesWhatIsWanted(WorkstationRecipe recipe, WantedItem wanted) {
-        return recipe.ingredients().stream().anyMatch(ingredient -> choice.satisfies(ingredient, wanted));
     }
 
     // 照这条配方做够要的件数，身上还缺几件原料（各种原料缺的加起来）。
