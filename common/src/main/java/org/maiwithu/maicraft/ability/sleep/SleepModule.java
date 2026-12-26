@@ -21,6 +21,7 @@ import org.maiwithu.maicraft.behavior.survival.beds.BedChooser;
 import org.maiwithu.maicraft.behavior.survival.beds.BedScanner;
 import org.maiwithu.maicraft.behavior.survival.beds.BedTrips;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.LongTermValue;
 import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import org.maiwithu.maicraft.behavior.survival.beds.ClientBedPlacer;
 import org.maiwithu.maicraft.behavior.survival.beds.LiveBedFinder;
@@ -515,7 +516,8 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                 boolean atRisk = BedChooser.respawnAtRisk(respawn, here, home);
                 BedChooser.RoundTripChoice pick = BedChooser.chooseByRoundTrip(bed.get(), trip, atRisk);
                 alternative = Optional.of(carriedAlternative(pick, carried.get(), respawn));
-            } else if (bedArea == null && scan.complete() && trip.carriedFaster() && !BedChooser.atHome(here, home)) {
+            } else if (bedArea == null && scan.complete() && LongTermValue.nights(0, trip.roundTripTicks(),
+                    RestCosts.CARRIED_TICKS, new double[0], 1) > 0 && !BedChooser.atHome(here, home)) {
                 // 每晚放收已比往返慢时再便宜的材料也追不上。能省时才沿同一份许可与推演账问备床的价。
                 String note = trip.preparation(missingBed.get(), here, spread);
                 if (BedChooser.respawnAtRisk(respawn, here, home)) {

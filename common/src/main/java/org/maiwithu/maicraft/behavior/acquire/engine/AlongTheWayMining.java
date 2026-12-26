@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
+import org.maiwithu.maicraft.behavior.experience.LongTermValue;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -149,8 +150,6 @@ public final class AlongTheWayMining {
         if (worthwhile.isEmpty()) {
             return new Choice(List.of(), 0, "路过的矿都补不上现在还缺的东西，不顺手采");
         }
-        // 同一箱还有别的缺口时只省操作费。所有备选组合共用一次不采的整单报价。
-        long later = remainingCost(gaps, Map.of());
         long cap = budget.capTicks();
         Plan best = new Plan(List.of(), 0, 0);
         // 各种采法一起比：选「省下的替代方案代价 − 多付的绕行」最大的一种；
@@ -164,7 +163,7 @@ public final class AlongTheWayMining {
             long added = addedTicks(here, nextStop, route);
             if (added > PER_DETOUR_MAX_TICKS || budget.usedTicks() + added > cap) continue;
             if (!fits(route, freeSlots, spareDurability)) continue;
-            long saving = later - remainingCost(gaps, unionYield(route));
+            long saving = detourSaving(gaps, unionYield(route));
             long profit = saving - added;
             boolean better = profit > best.profit()
                     || profit == best.profit() && profit > 0
@@ -255,16 +254,28 @@ public final class AlongTheWayMining {
         return slots <= freeSlots && durability <= spareDurability;
     }
 
-    // 同箱几样共走一趟，拿每样的操作和等待分别计。只补了一部分还要跑这趟，整份补齐才划掉。
-    private static long remainingCost(List<Gap> gaps, Map<String, Integer> taken) {
-        long total = 0;
-        Set<WorldPosition> visited = new HashSet<>();
+    // 顺路带回的有限库存逐项抵扣未来缺口：同一箱几样共走一趟，整趟路费只在同箱缺口全部补齐时免掉。
+    private static long detourSaving(List<Gap> gaps, Map<String, Integer> taken) {
+        double saved = 0;
+        Map<WorldPosition, Long> sharedWalk = new LinkedHashMap<>();
+        Map<WorldPosition, Boolean> allCovered = new LinkedHashMap<>();
         for (Gap gap : gaps) {
-            if (gap.laterCostTicks() == null || taken.getOrDefault(gap.item(), 0) >= gap.missing()) continue;
-            total += gap.laterCostTicks();
-            if (gap.container() != null && !visited.add(gap.container())) total -= gap.walkTicks();
+            if (gap.laterCostTicks() == null) continue;
+            int have = taken.getOrDefault(gap.item(), 0);
+            long walk = gap.container() == null ? 0 : Math.min(gap.walkTicks(), gap.laterCostTicks());
+            saved += LongTermValue.detour(List.of(new LongTermValue.Demand(1, new int[] {gap.missing()})),
+                    have, gap.laterCostTicks() - walk, 0, 0, 0, 1);
+            if (gap.container() != null) {
+                sharedWalk.putIfAbsent(gap.container(), walk);
+                allCovered.merge(gap.container(), have >= gap.missing(), Boolean::logicalAnd);
+            }
         }
-        return total;
+        for (var entry : sharedWalk.entrySet()) {
+            if (!allCovered.get(entry.getKey())) continue;
+            saved += LongTermValue.detour(List.of(new LongTermValue.Demand(1, new int[] {1})), 1,
+                    entry.getValue(), 0, 0, 0, 1);
+        }
+        return Math.round(saved);
     }
 
     // 单独采一种可能省不下一趟，仍要保留，连同另一样一起比。

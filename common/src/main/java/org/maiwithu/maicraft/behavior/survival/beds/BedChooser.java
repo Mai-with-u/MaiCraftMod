@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.game.world.RespawnPoint;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.behavior.experience.LongTermValue;
 
 /**
  * 选床：给一批候选床，按"能睡"过滤、按路径代价排序的纯函数。公开睡觉与夜间自动休息共用这一份。
@@ -268,7 +269,11 @@ public final class BedChooser {
         String costs = "就地放随身床约 " + Math.round(carriedSeconds) + " 秒（按失手重放一次放床加收床算），"
                 + "走去 " + Math.round(knownBed.distance()) + " 格外的床再走回原地约 "
                 + Math.round(knownSeconds) + " 秒" + (trip.observed() ? "（含过去实际往返的经验）" : "");
-        if (trip.carriedFaster()) {
+        // 跨夜复用只按眼前这一晚算：手里已有床不用再备料，放收一次省下的就是今晚少走的路。
+        // 没有后续仍在此干活的证据，不把将来多晚的省时提前折进今晚的决定。
+        boolean savesTonight = LongTermValue.nights(0, trip.roundTripTicks(), RestCosts.CARRIED_TICKS,
+                new double[0], 1) > 0;
+        if (savesTonight) {
             if (respawnAtRisk) {
                 return new RoundTripChoice(knownBed, false, knownSeconds, carriedSeconds,
                         costs + "，但野外放新床会把重生点改到这张床，收床不保证恢复原来的重生点，"

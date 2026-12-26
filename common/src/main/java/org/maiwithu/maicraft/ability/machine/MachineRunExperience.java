@@ -11,6 +11,7 @@ import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptRun;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
 import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
+import org.maiwithu.maicraft.behavior.experience.LongTermValue;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.behavior.recipe.ShownStack;
@@ -105,6 +106,8 @@ final class MachineRunExperience {
 
     /** 完整批次的真实加工先验：配方定义的加工时长乘批次数，读不到时长时按机器默认周期算。 */
     private static double raw(ShownRecipe recipe, int batches) {
-        return Math.max(1, (double) LookBackSchedule.cycleTicks(recipe.definition()) * batches);
+        // 加工可与别的事并行，但角色投料与收尾前后不重叠：未接上别的活时只按加工段乘批次算先验。
+        long processing = (long) LookBackSchedule.cycleTicks(recipe.definition()) * batches;
+        return Math.max(1, LongTermValue.production(0, processing, 0, 0));
     }
 }
