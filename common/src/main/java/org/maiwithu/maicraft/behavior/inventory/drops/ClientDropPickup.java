@@ -49,7 +49,7 @@ public final class ClientDropPickup implements PicksUpDrops {
 
     /** 只认近处的：挖下、剪下的东西就落在动手的地方附近，走远了的不算这一下带出来的。 */
     private static final double NEARBY_BLOCKS = Scope.DEFAULT_RADIUS_BLOCKS;
-    /** 走到离掉落物这么近就停：原版拾取范围比角色身体每边宽一格，挨着站就吸得进来。 */
+    /** 先走到掉落物旁边，格子相邻时仍要按实际距离核对能否吸进包。 */
     private static final double PICKUP_REACH_BLOCKS = 1.0;
 
     /**
@@ -116,15 +116,20 @@ public final class ClientDropPickup implements PicksUpDrops {
 
     /**
      * 按角色脚底与掉落物的高度关系挑选拾取导航目标：
-     * 存在高度差够不着拾取盒（如掉落物在低一格台阶）或扒树叶进格时，强制要求脚底进入实际可拾取高度，驱动角色走下台阶拾起。
+     * 东西在低一格台阶时要走下台阶。走到旁边仍够不着或需要扒开树叶时，继续走进掉落物所在列。
      */
-    static GoalCompiler.Compiled pickupWalkGoal(BlockPos cell, boolean clearingLeaves,
+    static GoalCompiler.Compiled pickupWalkGoal(BlockPos cell, boolean enterCell,
             double playerFeetY, double itemY) {
-        double radius = clearingLeaves ? 0.5 : PICKUP_REACH_BLOCKS;
-        if (clearingLeaves || !withinVerticalPickupReach(playerFeetY, itemY)) {
+        double radius = enterCell ? 0.5 : PICKUP_REACH_BLOCKS;
+        if (enterCell || !withinVerticalPickupReach(playerFeetY, itemY)) {
             return GoalCompiler.pickup(cell, radius);
         }
         return GoalCompiler.near(cell, radius);
+    }
+
+    // 已经按实际坐标排除了站着就能捡到的情况。寻路只看脚下格，抵达邻格后可能还差半步。
+    static boolean needsFinalStep(ActionStatus walked, BlockPos feet, BlockPos cell) {
+        return walked instanceof ActionStatus.Done && (feet.getX() != cell.getX() || feet.getZ() != cell.getZ());
     }
 
     /** 动手后等新掉落物冒出来的耐心（刻）；过了还没有就是这一下没掉东西。 */
@@ -447,14 +452,15 @@ public final class ClientDropPickup implements PicksUpDrops {
             boolean needPickupHeight = clearingLeaves || !withinVerticalPickupReach(player.getY(), drop.getY());
             // 先按水平接近走到台阶唇沿后，若因低一格高度差仍够不着拾取盒，立即切到要求脚底进入可拾取高度的目标走下台阶。
             if (walk == null || !cell.equals(walkingTo) || (needPickupHeight && !pickupHeightLocked)) {
-                stopWalking();
-                walkingTo = cell;
-                pickupHeightLocked = needPickupHeight;
-                besideTicks = 0;
-                GoalCompiler.Compiled goal = pickupWalkGoal(cell, clearingLeaves, player.getY(), drop.getY());
-                walk = walks.start(goal, clearingLeaves ? TerrainPermit.NATURAL : TerrainPermit.WALK_ONLY);
+                startWalk(cell, player.getY(), drop.getY(), clearingLeaves);
             }
             ActionStatus walked = walk.tick(tick);
+            // 平地上继续走近，不增加挖路许可，也不重置这一件的等待时间。树叶挡路仍按树冠下拾取处理。
+            if (!clearingLeaves && needsFinalStep(walked, player.blockPosition(), cell)
+                    && !underLeaves(drop.level(), cell)) {
+                startWalk(cell, player.getY(), drop.getY(), true);
+                return ActionStatus.progressed();
+            }
             // 走到了旁边它还躺着、它那一格头顶是树叶：砍树掉下的原木常钻在云杉低垂的树冠底下，人站不进去也吸不到。
             // 像玩家一样扒开树叶走进那一格；只为树冠底下的东西这样做，不为一件东西挖土开路。
             // 掉的是一整堆也一样（连锁挖一条矿脉，掉落物都落在一格、并成一堆，常滚进挖空的矿洞里够不着）：
@@ -490,6 +496,15 @@ public final class ClientDropPickup implements PicksUpDrops {
                 stopWalking();
             }
             return ActionStatus.progressed();
+        }
+
+        private void startWalk(BlockPos cell, double feetY, double itemY, boolean enterCell) {
+            stopWalking();
+            walkingTo = cell;
+            pickupHeightLocked = enterCell || !withinVerticalPickupReach(feetY, itemY);
+            besideTicks = 0;
+            GoalCompiler.Compiled goal = pickupWalkGoal(cell, enterCell, feetY, itemY);
+            walk = walks.start(goal, clearingLeaves ? TerrainPermit.NATURAL : TerrainPermit.WALK_ONLY);
         }
 
         // 放弃这一件：掉落物记成没捡到并留下现场；自己的箭够不着就算了，不让这一批算没捡完。

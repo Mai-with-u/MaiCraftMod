@@ -124,6 +124,21 @@ class ClientDropPickupTest {
     }
 
     @Test
+    void 相邻格外沿的单件原木仍够不着时走进原木所在格() {
+        // 同高、相邻，沿一个方向却差了 1.516 格。宽松目标会报走到，角色仍须向前走。
+        BlockPos feet = new BlockPos(11, 64, 10);
+        BlockPos log = new BlockPos(10, 64, 10);
+        assertFalse(ClientDropPickup.withinPickupReach(11.643, FEET_Y, 10.5, 10.127, FEET_Y, 10.86));
+        assertTrue(ClientDropPickup.pickupWalkGoal(log, false, FEET_Y, FEET_Y).goal().isAt(feet));
+        boolean enterCell = ClientDropPickup.needsFinalStep(ActionStatus.done(), feet, log);
+        GoalCompiler.Compiled closer = ClientDropPickup.pickupWalkGoal(log, enterCell, FEET_Y, FEET_Y);
+        assertFalse(closer.goal().isAt(feet));
+        assertTrue(closer.goal().isAt(log));
+        assertFalse(ClientDropPickup.needsFinalStep(ActionStatus.running(), feet, log));
+        assertFalse(ClientDropPickup.needsFinalStep(ActionStatus.done(), log, log));
+    }
+
+    @Test
     void 东西在脚下一格的浅坑里_站边上吸不着() {
         // 纵向不在拾取盒里：站着干等不会自己吸进来，得想别的办法够到它。
         assertFalse(ClientDropPickup.withinPickupReach(PX, FEET_Y, PZ, 10.5, 63.2, 10.5));
