@@ -261,7 +261,8 @@ final class AcquisitionRun implements Action {
         }
         pendingScanProbes = List.of();
         waitingFingerprint = null;
-        plan = sorted.candidates();
+        // 只剩一件时可在同批合法候选里按失败后的完整恢复路径重排第一来源；证据不足或预算耗尽保留原方案。
+        plan = SourceRecovery.refine(engine.attempts, request, context, sorted, stillNeeded);
         if (trace.active()) trace.plan(QuoteRound.describe(plan), QuoteRound.evidenceOf(sorted.considered()));
         if (plan.isEmpty()) {
             // 等满了还在看现场、或所有来源都给不了：按各自的理由如实收场。

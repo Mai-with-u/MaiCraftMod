@@ -89,6 +89,7 @@ final class PlacingWork extends ConstructionWork {
     private ConstructionApi.Clicks.Click click;
     private int materialBefore;
     private int consumed;
+    private final PlacementRecovery recovery;
 
     PlacingWork(ConstructionServices services, ConstructionSite site, TaskRecords records, Permissions permissions, String purpose,
                 List<PlannedCell> cells) {
@@ -97,6 +98,7 @@ final class PlacingWork extends ConstructionWork {
         this.purpose = purpose;
         this.queue = new ArrayDeque<>(cells);
         this.singleLayerStrip = PlacementOrder.isSingleLayerConnected(cells);
+        this.recovery = new PlacementRecovery(services.attempts());
     }
 
     /** 一次没走到的走近：人停在哪一格，要去点哪一格的哪一面。 */
@@ -107,6 +109,7 @@ final class PlacingWork extends ConstructionWork {
 
     @Override protected ActionStatus advance(TickContext context) {
         now = context.gameTick();
+        recovery.advance(now);
         if (reclearing != null) return afterReclear();
         if (attempt != null) {
             return switch (step) {
@@ -123,6 +126,7 @@ final class PlacingWork extends ConstructionWork {
 
     // 挑下一格：已经对了的跳过（现场对上了就收下）；没材料的记缺；没有可点的面先放一放；受保护的不动。
     private ActionStatus nextCell() {
+        recovery.failed(now); // 离开上一格时把没走完的试面按受阻结清
         while (true) {
             // 主队列空了就补一轮；补不出来（都放一放的格也处理完了）就是这一阶段做完。
             while (queue.isEmpty()) {
@@ -452,6 +456,7 @@ final class PlacingWork extends ConstructionWork {
         // 不再从别的面点一个已经占着的格，也不为它垫临时方块。是这一下点成的（耗材也扣了）就照放好记账，
         // 结果里写明放了，不让 LLM 看着"没有变化"再去猜门到底装上没有。
         if (!attempt.temporary && landedAnyway()) {
+            recovery.placed(now); // 落点已经是要的样子，这一面试成了
             int used = materialBefore < 0 ? 0 : materialBefore - services.site().carried(itemId(attempt.cell));
             consumed += used;
             blockPlaced(attempt.cell.pos());
@@ -462,6 +467,7 @@ final class PlacingWork extends ConstructionWork {
             attempt = null;
             return nextCell();
         }
+        recovery.failed(now); // 上一面没试成，先把那一面试的经过结清再挑下一面
         // 从这里去点这一面刚才走过去没走到：人没挪、附近也没新放方块，再算一次路还是一样，直接看下一面。
         while (attempt.hasNext() && failedApproaches.contains(approachKey(attempt.peek()))) {
             PlacementAttempt.Candidate skipped = attempt.next();
@@ -475,7 +481,10 @@ final class PlacingWork extends ConstructionWork {
             attempt = null;
             return nextCell();
         }
-        PlacementAttempt.Candidate candidate = attempt.next();
+        List<PlacementAttempt.Candidate> remaining = attempt.remaining();
+        PlacementAttempt.Candidate preferred = recovery.choose(services, attempt.cell, remaining, itemId(attempt.cell));
+        PlacementAttempt.Candidate candidate = preferred == null ? attempt.next() : attempt.nextChosen(preferred);
+        recovery.begin(attempt.cell, candidate, itemId(attempt.cell), services, now);
         poorSpots.clear();
         respots = 0;
         step = Step.APPROACH;
@@ -625,6 +634,7 @@ final class PlacingWork extends ConstructionWork {
     }
 
     private void recordBlockPlaced(PlannedCell cell, String itemId) {
+        recovery.placed(now); // 放下成功，这一面的尝试到此完成
         int used = materialBefore < 0 ? 0 : Math.max(0, materialBefore - services.site().carried(itemId));
         consumed += used;
         attempt.uses++;

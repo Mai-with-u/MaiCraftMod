@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -27,10 +28,13 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptLog;
 import org.maiwithu.maicraft.behavior.experience.AttemptRun;
+import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.behavior.inventory.ReadsReserveShortages;
@@ -56,6 +60,7 @@ class OfferPlanTest {
         private final int duration;
         private final int deliver;
         private boolean goneAfterBegun;
+        private AcquireVia via = AcquireVia.CONTAINER;
         int begun;
         int lastAsked;
         SourceQuote.Offer selected;
@@ -83,12 +88,17 @@ class OfferPlanTest {
             return this;
         }
 
+        TimedSource via(AcquireVia value) {
+            this.via = value;
+            return this;
+        }
+
         @Override public String describe() {
             return name;
         }
 
         @Override public AcquireVia via() {
-            return AcquireVia.CONTAINER;
+            return via;
         }
 
         @Override public SourceQuote quote(ItemRequest request, SourceContext context) {
@@ -321,5 +331,66 @@ class OfferPlanTest {
         assertEquals(1, second.begun);
         assertEquals(1, second.lastAsked, "拿到一件后第二轮只按剩余一件问价");
         assertEquals(2, bag.stacks.stream().mapToInt(stack -> stack.count()).sum());
+    }
+
+    private static ActionAttempt row(String id, AttemptKey key, double raw, int ticks, AttemptEnd end, String why) {
+        long completed = 1000 + Math.abs(id.hashCode() % 500);
+        return new ActionAttempt(id, "", "", key, raw, 100, 100, completed, ticks, ticks, ticks, 0,
+                CostAmount.time(ticks), end, why, true, completed, Map.of(), null, "", -1, "", Set.of());
+    }
+
+    @Test
+    void 失败恢复图按整条路径风险选来源_关闭观察与预算耗尽保持原报价顺序() {
+        long[] now = {5000};
+        var bag = new FakeBackpack(36);
+        SourceContext ctx = SourceContext.scoped(HERE, Permissions.DEFAULT, null, null);
+        var offerA = new SourceQuote.Offer("甲", 1, new AcquisitionCost(0, 0, 0, 50), null, "甲", false,
+                new WorldPosition(1, 64, 0, DIM), null);
+        var offerB = new SourceQuote.Offer("乙", 1, new AcquisitionCost(0, 0, 0, 80), null, "乙", false,
+                new WorldPosition(2, 64, 0, DIM), null);
+        var sourceA = new TimedSource("甲", offerA, bag, 1, 1);
+        var sourceB = new TimedSource("乙", offerB, bag, 1, 1).via(AcquireVia.MINE);
+        AttemptKey keyA = AcquisitionAttempt.key(sourceA, ONE, ctx, offerA);
+        var history = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());
+        for (int i = 0; i < 9; i++) {
+            history.observe(row("ok-" + i, keyA, 50, 20, AttemptEnd.DONE, ""));
+        }
+        history.observe(row("bad", keyA, 50, 300, AttemptEnd.BLOCKED, "UNREACHABLE"));
+        // 报价本身：甲的均值风险调整后仍比乙便宜，原挑路会先走甲；整条恢复路径的最差尾部则选乙。
+        var costs = new ActionCosts(() -> now[0], () -> {}, history, ExperienceMode.APPLY);
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> now[0], ExperienceMode.APPLY);
+        var adjustedA = (SourceQuote.Offer) AcquisitionAttempt.price(costs, sourceA, ONE, ctx, offerA);
+        var adjustedB = (SourceQuote.Offer) AcquisitionAttempt.price(costs, sourceB, ONE, ctx, offerB);
+        assertTrue(adjustedA.cost().total() < adjustedB.cost().total(),
+                "原挑路只看单项校准报价时甲更便宜：" + adjustedA.cost() + " / " + adjustedA.cost().total()
+                        + " vs " + adjustedB.cost() + " / " + adjustedB.cost().total());
+        var answers = List.of(new QuoteRound.Answered(sourceA, adjustedA), new QuoteRound.Answered(sourceB, adjustedB));
+        var sorted = QuoteRound.sort(answers, 1, null, Set.of());
+        assertEquals(List.of("甲"), names(sorted));
+        assertEquals(List.of("乙"), SourceRecovery.refine(collector, ONE, ctx, sorted, 1).stream()
+                .map(chosen -> chosen.offer().source()).toList(), "恢复图按尾部风险选可靠来源先走");
+        assertEquals(List.of("甲"), SourceRecovery.refine(collector, ONE, ctx, sorted, 1, 1).stream()
+                .map(chosen -> chosen.offer().source()).toList(), "预算耗尽保留原挑路");
+        // 关闭与观察档都保留原挑路。
+        for (ExperienceMode mode : List.of(ExperienceMode.OFF, ExperienceMode.OBSERVE)) {
+            var visitBag = new FakeBackpack(36);
+            var copy = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());
+            copy.restore(history.snapshot());
+            var modeCosts = new ActionCosts(() -> now[0], () -> {}, copy, mode);
+            var modeCollector = new AttemptCollector(copy, AttemptLog.NONE, () -> now[0], mode);
+            var slow = new TimedSource("甲", offerA, visitBag, 1, 1);
+            var other = new TimedSource("乙", offerB, visitBag, 1, 1).via(AcquireVia.MINE);
+            perform(action(engine(List.of(slow, other), visitBag, modeCosts, modeCollector), ONE));
+            assertEquals(1, slow.begun, mode + " 保持原报价顺序先走甲");
+            assertEquals(0, other.begun);
+        }
+        // 正式档整条任务链：先走恢复图选出的可靠乙来源。
+        var appliedBag = new FakeBackpack(36);
+        var first = new TimedSource("甲", offerA, appliedBag, 1, 1);
+        var second = new TimedSource("乙", offerB, appliedBag, 1, 1).via(AcquireVia.MINE);
+        perform(action(engine(List.of(first, second), appliedBag, costs, collector), ONE));
+        assertEquals(1, second.begun, "正式档先走恢复图选出的乙");
+        assertEquals(0, first.begun);
+        assertEquals(1, appliedBag.stacks.size());
     }
 }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -145,5 +146,19 @@ class RecoveryPlannerTest {
                 () -> new RecoveryPlanner.Move("试", List.of(done(.8, 1)), Map.of()));
         assertThrows(IllegalArgumentException.class,
                 () -> new RecoveryPlanner.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, 1, 0));
+    }
+
+    @Test
+    void 完整枚举的策略只按可见节点决定_同一失败节点不因隐藏已付分叉() {
+        var attempt = new RecoveryPlanner.Move("试", List.of(blocked(.5, 10), blocked(.5, 90)),
+                Map.of(AttemptEnd.BLOCKED.name(), "补救"));
+        var choices = Map.of("开始", List.of(attempt),
+                "补救", List.of(end("快", 5), end("稳", 9)));
+        var plans = RecoveryPlanner.exact(choices, "开始", goal(900, 0, 0), 1000);
+        assertTrue(plans.size() >= 2);
+        for (var plan : plans) {
+            assertEquals(Set.of("开始", "补救"), plan.policy().keySet(), "策略的键只有可见现场，没有隐藏已付状态");
+            assertEquals("试", plan.policy().get("开始"));
+        }
     }
 }

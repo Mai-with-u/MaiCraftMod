@@ -76,7 +76,7 @@ final class PlacementAttempt {
         this.cell = cell;
         this.placeAt = placeAt.immutable();
         this.temporary = temporary;
-        this.candidates = List.copyOf(candidates);
+        this.candidates = new ArrayList<>(candidates);
     }
 
     /** 从现场看对着 placeAt 放这一格能从哪几面点：围着 placeAt 找。 */
@@ -119,6 +119,22 @@ final class PlacementAttempt {
 
     int candidateCount() {
         return candidates.size();
+    }
+
+    /** 还没试过的候选面，按当前顺序交出：换面恢复只在这些既有候选里重排。 */
+    List<Candidate> remaining() {
+        return List.copyOf(candidates.subList(index + 1, candidates.size()));
+    }
+
+    /** 按恢复规划给出的顺序把选中的这一面换到下一个再取出，其余候选保持原顺序留在后面。 */
+    Candidate nextChosen(Candidate chosen) {
+        for (int i = index + 1; i < candidates.size(); i++) {
+            if (candidates.get(i).equals(chosen)) {
+                if (i != index + 1) candidates.add(index + 1, candidates.remove(i));
+                break;
+            }
+        }
+        return next();
     }
 
     /** 这一面没放成，记下缘故。 */
