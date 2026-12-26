@@ -62,4 +62,10 @@ public final class AttemptRun {
         if (tracker == null || !tracker.active() || parts == null) return;
         tracker.unknown(parts);
     }
+
+    /** 记一段机器无人值守或与身体无关的并行窗口，不混进角色独占刻。 */
+    public void parallel(long ticks) {
+        if (tracker == null || !tracker.active()) return;
+        tracker.parallel(ticks);
+    }
 }

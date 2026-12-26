@@ -207,13 +207,14 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                     "先 lookup 查这台机器能做什么"));
         }
         recipe = MachineRecipeChoice.choose(atMachine, input.item(), input.count(), services.world()::carriedCount,
-                candidate -> experience.recipePreference(candidate, type.id(), input.item(), cell, context.gameTick()));
-        experience.begin(recipe, type.id(), input.item(), cell, context.gameTick());
+                candidate -> experience.recipePreference(candidate, type.id(), input.item(), input.count(), cell,
+                        experience.now()));
+        batches = MachineIngredients.batchesNeeded(recipe, input.item(), input.count());
+        experience.begin(recipe, type.id(), input.item(), batches, cell, context.gameTick());
         if (atMachine.size() > 1) {
             notes.add("查到 " + atMachine.size() + " 条都能在这台机器上做，优先选了 "
                     + MachineRecipeChoice.describeChoice(recipe));
         }
-        batches = MachineIngredients.batchesNeeded(recipe, input.item(), input.count());
         recordProgress("选中配方 " + recipe.category() + "，要做 " + batches + " 批");
         // 这条配方在这台机器怎么投，一次解析成计划：每格几件、谁先投、机内冲突。
         feeds.plan = feeding == null ? MachineFeeding.standard(null, cell, recipe, batches)
@@ -408,6 +409,10 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         };
         String why = end == AttemptEnd.UNKNOWN ? "left_running"
                 : result.problem() == null ? reason.name() : result.problem().kind().name();
+        // 不等出货就收场时机器还会独自把这一批做完：按配方周期乘批次单列并行窗口，不当成角色已等完。
+        if (end == AttemptEnd.UNKNOWN && recipe != null && batches > 0) {
+            experience.parallel((long) LookBackSchedule.cycleTicks(recipe.definition()) * batches);
+        }
         experience.finish(end, why);
     }
 }

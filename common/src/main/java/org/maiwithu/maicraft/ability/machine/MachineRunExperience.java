@@ -5,20 +5,21 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 
-import org.maiwithu.maicraft.behavior.experience.AttemptAtom;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptRun;
-import org.maiwithu.maicraft.behavior.experience.CostAmount;
 import org.maiwithu.maicraft.behavior.experience.CostPart;
-import org.maiwithu.maicraft.behavior.experience.CostView;
 import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
-import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
-import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
+import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
+import org.maiwithu.maicraft.behavior.recipe.ShownStack;
 
-/** 机器运行经历：选配方时只作同档最后比较，选定后在真实推进中计时并按确认终态留档。 */
+/**
+ * 机器运行经历：选配方时只作同档最后比较，选定后在真实推进中计时并按确认终态留档。
+ * 工序按配方编号认，没有编号时按可见原料、催化剂、产物与加工时长认；记录还带批次数，
+ * 先验取配方加工时长乘批次，旧粗粒度读数不会冒充这条具体工序。
+ */
 final class MachineRunExperience {
     private final MachineServices services;
     private final AttemptCollector attempts;
@@ -30,13 +31,21 @@ final class MachineRunExperience {
         this.run = new AttemptRun(attempts);
     }
 
-    double recipePreference(ShownRecipe recipe, String typeId, String targetItem, BlockPos cell, long asOf) {
-        double raw = raw(recipe);
-        return ExperienceScore.timePreference(attempts, key(recipe, typeId, targetItem, cell), raw, asOf);
+    double recipePreference(ShownRecipe recipe, String typeId, String targetItem, int targetCount,
+                            BlockPos cell, long asOf) {
+        int batches = batches(recipe, targetItem, targetCount);
+        double raw = raw(recipe, batches);
+        return ExperienceScore.knownTimePreference(attempts,
+                key(recipe, typeId, targetItem, batches, cell), raw, asOf);
     }
 
-    void begin(ShownRecipe recipe, String typeId, String targetItem, BlockPos cell, long gameTick) {
-        run.begin(key(recipe, typeId, targetItem, cell), raw(recipe), gameTick);
+    /** 当前世界运行刻；选工序按它看经历年龄，不把任务调度刻当存档时间。 */
+    long now() {
+        return attempts.now();
+    }
+
+    void begin(ShownRecipe recipe, String typeId, String targetItem, int batches, BlockPos cell, long gameTick) {
+        run.begin(key(recipe, typeId, targetItem, batches, cell), raw(recipe, batches), gameTick);
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
@@ -48,14 +57,54 @@ final class MachineRunExperience {
         run.finishNow(end, why);
     }
 
-    private AttemptKey key(ShownRecipe recipe, String typeId, String targetItem, BlockPos cell) {
+    /** 机器在角色离开后仍继续加工的时段单列，不算角色独占刻。 */
+    void parallel(long ticks) {
+        run.parallel(ticks);
+    }
+
+    private AttemptKey key(ShownRecipe recipe, String typeId, String targetItem, int batches, BlockPos cell) {
         String dimension = services.world().playerSpot().map(MachineWorldView.Spot::dimension).orElse("unknown");
-        String method = "machine_run/" + recipe.category() + "/" + recipe.inputs().size();
+        String method = "machine_run/" + identity(recipe) + "/b" + batches;
         String area = cell == null ? "" : cell.getX() + "/" + cell.getY() + "/" + cell.getZ();
         return new AttemptKey(dimension, targetItem, method, typeId, area);
     }
 
-    private static double raw(ShownRecipe recipe) {
-        return Math.max(1, recipe.inputs().size());
+    /**
+     * 工序的稳定身份：有配方编号用编号；没有编号的展示配方按类别、各格原料与催化剂、
+     * 产物与加工时长拼成语义串，选项排序后再拼，同一配方跨次查询得到同一个键。
+     */
+    static String identity(ShownRecipe recipe) {
+        if (recipe.recipeId() != null && !recipe.recipeId().isBlank()) return "id:" + recipe.recipeId();
+        StringBuilder text = new StringBuilder("seen:").append(recipe.category());
+        appendIngredients(text, "in", recipe.inputs());
+        appendIngredients(text, "cat", recipe.catalysts());
+        for (ShownStack out : recipe.outputs()) {
+            text.append("|out:").append(out.kind()).append(':').append(out.id()).append(':')
+                    .append(out.amount()).append(':').append(out.chance());
+        }
+        return text.append("|cycle:").append(LookBackSchedule.cycleTicks(recipe.definition())).toString();
+    }
+
+    private static void appendIngredients(StringBuilder text, String label, List<ShownIngredient> items) {
+        for (ShownIngredient ingredient : items) {
+            text.append('|').append(label).append(':').append(ingredient.amount()).append(':');
+            if (ingredient.tag() != null) {
+                text.append('#').append(ingredient.tag());
+            } else {
+                ingredient.options().stream()
+                        .map(stack -> stack.kind() + ":" + stack.id() + ":" + stack.amount())
+                        .sorted()
+                        .forEach(option -> text.append(option).append(','));
+            }
+        }
+    }
+
+    private static int batches(ShownRecipe recipe, String targetItem, int targetCount) {
+        return Math.max(1, MachineIngredients.batchesNeeded(recipe, targetItem, targetCount));
+    }
+
+    /** 完整批次的真实加工先验：配方定义的加工时长乘批次数，读不到时长时按机器默认周期算。 */
+    private static double raw(ShownRecipe recipe, int batches) {
+        return Math.max(1, (double) LookBackSchedule.cycleTicks(recipe.definition()) * batches);
     }
 }
