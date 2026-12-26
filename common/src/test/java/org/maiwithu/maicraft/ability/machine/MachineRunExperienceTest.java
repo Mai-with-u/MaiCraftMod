@@ -322,4 +322,27 @@ class MachineRunExperienceTest {
                     mode + " 应保持原排头配方");
         }
     }
+
+    @Test
+    void 断电且没有产物按受阻记一笔_只投一次料且不冒充并行加工() {
+        Rig rig = new Rig();
+        rig.machineRunsAtFullSpeed();
+        rig.type.feedActions.clear();
+        int[] feeds = {0};
+        rig.type.feedActions.add(new MachineTestDoubles.Scripted(1, () -> feeds[0]++));
+        rig.type.state = () -> new MachineState(MachineState.Activity.OFFLINE, null, null,
+                List.of(), Map.of(), "");
+        var history = new ActionExperience(() -> rig.ticks, () -> {}, new ExperienceModel());
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> rig.ticks, ExperienceMode.APPLY);
+        TaskResult result = run(rig, new MachineRunTask(
+                new MachineRunInput(positionOf(CELL), PLATE, 1, true, true, 1, Permissions.DEFAULT),
+                withAttempts(rig, collector)));
+        assertTrue(result.status() != TaskResult.Status.DONE, "断电没有产物不能报完成：" + result.summary());
+        assertEquals(1, feeds[0], "只投一次料，不能因没看到产物重复投");
+        var row = history.snapshot().stream().filter(attempt -> !attempt.key().area().isEmpty())
+                .findFirst().orElseThrow();
+        assertEquals(AttemptEnd.BLOCKED, row.end());
+        assertEquals(0, row.parallelTicks(), "没等到产出也没有开工后的并行窗口证据");
+        assertTrue(row.cost().ticks() > 0);
+    }
 }

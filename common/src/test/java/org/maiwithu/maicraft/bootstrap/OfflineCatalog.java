@@ -148,6 +148,12 @@ public final class OfflineCatalog {
 
     /** 一份依赖；世界记忆的库文件放在给定的临时目录里，聊天逐字打字开关由测试摆。 */
     static AbilityCatalog.Deps deps(Path tempDir, boolean chatTypewriter) {
+        return deps(tempDir, chatTypewriter,
+                new DecisionExperience(new DocumentStore(tempDir.resolve("state.sqlite")), WORLD_KEY));
+    }
+
+    /** 同上，另接一份已按档位和世界时钟建好的决策经验：用于实际创建校验旧档、重进与禁用。 */
+    static AbilityCatalog.Deps deps(Path tempDir, boolean chatTypewriter, DecisionExperience experience) {
         Supplier<PlayerContext> nobody = () -> null;
         WorldMemory memory = new WorldMemory(new DocumentStore(tempDir.resolve("state.sqlite")), WORLD_KEY);
         ClientHooks.registerChatLog(new ChatLog());
@@ -200,7 +206,7 @@ public final class OfflineCatalog {
                         // 聊天栏收不到东西：交互前后的服务端回音读不到。
                         new ChatEventLog()),
                 new Stores(new DocumentStore(tempDir.resolve("state.sqlite")), WORLD_KEY,
-                        tempDir.resolve("config")),
+                        tempDir.resolve("config"), experience),
                 CompatRegistry.empty(),
                 // 睡觉能力在离线清单里没有登记方，夜晚生存需求按弄不到床对待即可。
                 new SurvivalWiring(),

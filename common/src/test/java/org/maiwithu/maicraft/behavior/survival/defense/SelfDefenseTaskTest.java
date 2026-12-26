@@ -32,6 +32,13 @@ import org.maiwithu.maicraft.behavior.combat.CombatSenses;
 import org.maiwithu.maicraft.behavior.combat.Footwork;
 import org.maiwithu.maicraft.behavior.combat.ThreatAssessment;
 import org.maiwithu.maicraft.behavior.combat.WeaponChoice;
+import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
+import org.maiwithu.maicraft.behavior.experience.ExperienceModel;
 import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
@@ -85,6 +92,36 @@ class SelfDefenseTaskTest {
         var details = assertInstanceOf(SelfDefenseTask.DefenseDetails.class, finished.details());
         assertEquals(moves.strikes, details.hits());
         assertEquals("minecraft:iron_sword", details.weapon());
+    }
+
+    @Test
+    void selfDefenseRecordsCumulativeHealthAndArrowLossWithoutHealingErasingIt() {
+        Senses senses = new Senses();
+        senses.threats.add(zombie(1, 2, 2));
+        Moves moves = new Moves();
+        moves.arrows = 5;
+        long[] now = {100};
+        var history = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> now[0], ExperienceMode.APPLY);
+        SelfDefenseNeed need = new SelfDefenseNeed(senses, moves, new Events()).observing(() -> collector);
+        SelfDefenseTask task = (SelfDefenseTask) need.createTask(new Tick(0));
+        task.start(new Tick(0));
+        run(task, 0, 3);
+        senses.health = 14;
+        moves.arrows = 3;
+        run(task, 3, 5);
+        senses.health = 20;
+        senses.threats.clear();
+        TickResult result = run(task, 5, 5 + SelfDefenseTask.WATCH_TICKS + 5);
+        TaskResult finished = assertInstanceOf(TickResult.Finished.class, result).result();
+        assertEquals(TaskResult.Status.DONE, finished.status(), finished.summary());
+        assertEquals(1, history.size(), "一场自卫只留一条确认记录");
+        ActionAttempt row = history.snapshot().getFirst();
+        assertEquals(AttemptEnd.DONE, row.end());
+        assertEquals("self_defense", row.key().task());
+        assertEquals(6.0, row.cost().hp(), 1e-9, "掉过的 6 点血不能被之后回满抹掉");
+        assertEquals(2.0, row.cost().items().get("minecraft:arrow"), 1e-9);
+        assertTrue(row.cost().ticks() > 0);
     }
 
     @Test

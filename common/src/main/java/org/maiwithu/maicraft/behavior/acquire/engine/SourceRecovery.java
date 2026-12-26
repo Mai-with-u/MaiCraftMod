@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
@@ -30,6 +33,7 @@ import org.maiwithu.maicraft.game.interaction.DigTool;
 final class SourceRecovery {
     private static final int DEFAULT_BUDGET = 4000;
     private static final int MAX_SOURCES = 3;
+    private static final Logger LOG = LoggerFactory.getLogger(SourceRecovery.class);
 
     private SourceRecovery() {}
 
@@ -96,6 +100,7 @@ final class SourceRecovery {
             if (!original.isEmpty() && legal.get(chosen).equals(original.getFirst())) return original;
             return List.of(legal.get(chosen));
         } catch (RecoveryPlanner.BudgetExhausted | IllegalArgumentException exhausted) {
+            LOG.warn("取货恢复图退回原报价顺序：{}", exhausted.getMessage());
             return original;
         }
     }

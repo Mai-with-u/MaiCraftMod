@@ -8,6 +8,8 @@ import java.util.Map;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.AcquisitionCost;
 import org.maiwithu.maicraft.behavior.approach.PlacementSpots;
@@ -30,6 +32,7 @@ import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 final class PlacementRecovery {
     private static final int DEFAULT_BUDGET = 4000;
     private static final int MAX_FACES = 3;
+    private static final Logger LOG = LoggerFactory.getLogger(PlacementRecovery.class);
 
     private final AttemptCollector attempts;
     private final AttemptRun run;
@@ -139,6 +142,7 @@ final class PlacementRecovery {
             }
             return chosen <= 0 ? null : remaining.get(chosen);
         } catch (RecoveryPlanner.BudgetExhausted | IllegalArgumentException exhausted) {
+            LOG.warn("放置换面恢复图退回原候选顺序：{}", exhausted.getMessage());
             return null;
         }
     }

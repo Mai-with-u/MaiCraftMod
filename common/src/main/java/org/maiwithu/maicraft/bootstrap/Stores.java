@@ -27,6 +27,12 @@ record Stores(
                 worldKey, configDirectory, new DecisionExperience(worldDocuments, worldKey));
     }
 
+    /** 实际启动创建测试另传一份已接好世界时钟与档位的经验实例，其余落盘位置照常按世界编号和配置目录建。 */
+    Stores(DocumentStore worldDocuments, String worldKey, Path configDirectory, DecisionExperience experience) {
+        this(worldDocuments, new DocumentStore(DesignStore.fileIn(Objects.requireNonNull(configDirectory, "configDirectory"))),
+                worldKey, configDirectory, experience);
+    }
+
     Stores {
         Objects.requireNonNull(worldDocuments, "worldDocuments");
         Objects.requireNonNull(experience, "experience");
