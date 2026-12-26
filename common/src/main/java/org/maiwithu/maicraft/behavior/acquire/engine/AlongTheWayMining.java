@@ -93,8 +93,15 @@ public final class AlongTheWayMining {
      * @param durability  要磨掉多少工具耐久
      */
     public record Batch(String describe, WorldPosition at, int mineTicks, int switchTicks,
-            Map<String, Integer> yield, int slots, int durability) {
+            Map<String, Integer> yield, int slots, int durability, List<WorldPosition> cells) {
+        /** 只有折算量、没有逐格位置的离线报价。现场采集始终传入真实矿格。 */
+        public Batch(String describe, WorldPosition at, int mineTicks, int switchTicks,
+                     Map<String, Integer> yield, int slots, int durability) {
+            this(describe, at, mineTicks, switchTicks, yield, slots, durability, List.of());
+        }
+
         public Batch {
+            cells = List.copyOf(cells);
             yield = Map.copyOf(yield);
         }
     }
@@ -154,7 +161,8 @@ public final class AlongTheWayMining {
         Plan best = new Plan(List.of(), 0, 0);
         // 各种采法一起比：选「省下的替代方案代价 − 多付的绕行」最大的一种；
         // 保守情形打平或亏就不采，并列时按先少绕、再少采几处挑一种，再并列就取先看到的。
-        for (int mask = (1 << worthwhile.size()) - 1; mask >= 1; mask--) {
+        // 完全平手时保留先看到的矿，尤其是同一格同时符合物品名和标签的情况。
+        for (int mask = 1; mask < (1 << worthwhile.size()); mask++) {
             List<Integer> picked = new ArrayList<>();
             for (int i = 0; i < worthwhile.size(); i++) {
                 if ((mask & (1 << i)) != 0) picked.add(worthwhile.get(i));
@@ -247,7 +255,10 @@ public final class AlongTheWayMining {
     private static boolean fits(List<Batch> route, int freeSlots, int spareDurability) {
         int slots = 0;
         int durability = 0;
+        // 同一格既能掉指定物品又能补标签欠账时，两批只能取其一，不能靠重复开采同一格赚两次路费。
+        Set<WorldPosition> cells = new HashSet<>();
         for (Batch batch : route) {
+            for (var cell : batch.cells()) if (!cells.add(cell)) return false;
             slots += batch.slots();
             durability += batch.durability();
         }
@@ -258,11 +269,15 @@ public final class AlongTheWayMining {
     // 同箱缺口全部补齐时免一次；只补一部分仍要为剩下的跑这趟，不走整趟路费。
     private static long detourSaving(List<Gap> gaps, Map<String, Integer> taken) {
         double saved = 0;
+        Map<String, Integer> left = new LinkedHashMap<>(taken);
         Map<WorldPosition, Long> sharedWalk = new LinkedHashMap<>();
         Map<WorldPosition, Boolean> allCovered = new LinkedHashMap<>();
         for (Gap gap : gaps) {
             if (gap.laterCostTicks() == null) continue;
-            int have = taken.getOrDefault(gap.item(), 0);
+            // 同一份顺采收获按清单依次分配。只有分给前一项后剩下的件数能继续抵下一项。
+            int available = left.getOrDefault(gap.item(), 0);
+            int have = Math.min(available, gap.missing());
+            left.put(gap.item(), available - have);
             long walk = gap.container() == null ? 0 : Math.min(gap.walkTicks(), gap.laterCostTicks());
             double perItem = (double) (gap.laterCostTicks() - walk) / Math.max(1, gap.missing());
             saved += LongTermValue.detour(List.of(new LongTermValue.Demand(1, new int[] {gap.missing()})),

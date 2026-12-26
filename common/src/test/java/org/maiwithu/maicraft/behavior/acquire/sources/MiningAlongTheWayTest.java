@@ -319,6 +319,21 @@ class MiningAlongTheWayTest {
     }
 
     @Test
+    void 粗铁和原料标签同时要同一格矿也只挖一次() {
+        tags.put(IRON, "test:raw");
+        holdPickaxe();
+        var coalAt = new BlockPos(14, 64, 0);
+        var ironAt = new BlockPos(4, 64, 0);
+        var seen = new ByDrop(List.of(new MinableSpot(coalAt, "minecraft:coal_ore", COAL),
+                new MinableSpot(ironAt, "minecraft:iron_ore", IRON)), tags);
+        var gaps = List.of(order(IRON, 1, "铁"), new ItemRequest(WantedItem.ofTag("test:raw"), 1, "备料"));
+        runAll(source(seen).begin(order(COAL, 1, "火把"), coalOffer(),
+                miningContext(gaps, new AlongTheWaySpending(10000L))).orElseThrow());
+        assertEquals(List.of(List.of(ironAt, coalAt)), batches);
+        assertEquals(List.of("顺路采了" + IRON + " ×1"), attempts);
+    }
+
+    @Test
     void 只有铁能补足时_没选中的金不交给挖掘也不记为采到() {
         // 金在手边但只见一格，补不齐两件。把金排在铁前面，避免按选中数量截取候选也能过关。
         String gold = "minecraft:raw_gold";

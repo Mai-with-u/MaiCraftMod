@@ -313,6 +313,29 @@ class AlongTheWayMiningTest {
     }
 
     @Test
+    void 同样的两笔欠账不能拿一件抵两次_同箱也仍要去() {
+        var iron = new Gap("铁", "粗铁", 1, 130L, NEXT_STOP, 100);
+        // 取一件只省三十刻的操作，另一个订单还得回箱，四十刻的顺采不划算。
+        var one = new Batch("铁矿", HERE, 40, 0, Map.of("铁", 1), 1, 1);
+        var choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(iron, iron), List.of(one),
+                2, 2, ROOMY);
+        assertTrue(choice.taken().isEmpty(), choice.reason());
+    }
+
+    @Test
+    void 只补一部分不单独开采_补齐一项后剩余产出按件分给下一项() {
+        var first = gap("铁", 1, 100);
+        var second = gap("铁", 3, 300);
+        var two = new Batch("铁矿", HERE, 150, 0, Map.of("铁", 2), 1, 2);
+        assertTrue(AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(second), List.of(two),
+                2, 2, ROOMY).taken().isEmpty());
+        var choice = AlongTheWayMining.choose(HERE, NEXT_STOP, List.of(first, second), List.of(two),
+                2, 2, ROOMY);
+        assertEquals(List.of(two), choice.taken(), choice.reason());
+        assertTrue(choice.reason().contains("省下以后专门补齐的约 3 秒"), choice.reason());
+    }
+
+    @Test
     void 补满一样并只补另一样一部分_按件数折另一部分但不免整趟() {
         // 铁缺三件以后专程 300 刻（每件 100），煤缺一件以后专程 100 刻；这批带回铁 2、煤 1。
         // 煤补满省整份 100；铁只补两件按每件折 200；整单仍值 300，值得付这批挖 100 刻。

@@ -196,7 +196,14 @@ final class AlongTheWayVeins {
                 interrupted = true;
                 inner.pause();
             }
-            @Override public void close() { inner.close(); }
+            @Override public void close() {
+                // 中途撤单仍留下一次未完成记录，不能把这段花费当作成功节省，也不重复结算。
+                if (attempt != null) {
+                    attempt.finish(lastTick, CostAmount.time(ticks), AttemptEnd.CANCELLED, "closed");
+                    attempt = null;
+                }
+                inner.close();
+            }
             @Override public Interruptibility interruptibility() { return inner.interruptibility(); }
             @Override public String describe() { return inner.describe(); }
         };
@@ -256,6 +263,9 @@ final class AlongTheWayVeins {
         AlongTheWaySpending spending = context.alongTheWay();
         if (spending == null || context.alsoWanted().isEmpty() || mainBatch.isEmpty()) return null;
         String dimension = context.characterAt().dimension();
+        // 主任务要挖的格不再拿来报顺路产出，物品名和标签重叠时也只挖一遍。
+        Set<BlockPos> mainCells = new HashSet<>();
+        for (var spot : mainBatch) mainCells.add(spot.pos());
         String mainBlockType = mainBatch.getFirst().blockType();
         Optional<String> mainRequired = tools.toolRequired(mainBlockType);
         List<AlongTheWayMining.Gap> gaps = new ArrayList<>();
@@ -265,7 +275,8 @@ final class AlongTheWayVeins {
         List<ItemRequest> ordered = context.alsoWanted().subList(0, context.orderGapCount());
         for (ItemRequest extra : context.alsoWanted()) {
             if (extra.wanted().specifier().equals(request.wanted().specifier())) continue;
-            List<MinableSpot> seen = sameTripSpots(extra.wanted(), extra.dropsFrom(), context);
+            List<MinableSpot> seen = sameTripSpots(extra.wanted(), extra.dropsFrom(), context).stream()
+                    .filter(spot -> !mainCells.contains(spot.pos())).toList();
             if (seen.isEmpty()) continue;
             List<MinableSpot> slice = SurfaceMiningPolicy.batchOf(seen, extra.count());
             String blockType = slice.getFirst().blockType();
@@ -280,7 +291,8 @@ final class AlongTheWayVeins {
             AlongTheWayMining.Batch batch = new AlongTheWayMining.Batch(extra.wanted().describe(), at(slice.getFirst().pos(), dimension),
                     digTicksGuess(digs),
                     required.isPresent() && !required.equals(mainRequired) ? switchTicksGuess() : 0,
-                    Map.of(extra.wanted().specifier(), digs), 1, digs);
+                    Map.of(extra.wanted().specifier(), digs), 1, digs,
+                    slice.stream().map(spot -> at(spot.pos(), dimension)).toList());
             // 批次按内容等价去重：两样缺口要的东西、挖的格、位置完全相同时只留一份，不然取舍判断会
             // 把同一片矿算成两批（挖两遍、耗两份耐久）。缺口清单里真出现两份一样的要货时，采一次就够了，
             // 多余的一份下一轮清点自然还在缺口里，不会因为这里合并而漏记。
