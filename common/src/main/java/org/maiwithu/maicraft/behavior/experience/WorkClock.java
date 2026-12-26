@@ -19,6 +19,21 @@ public final class WorkClock {
      * 记录一次真实身体推进。栈从最外层动作到最深实际执行者，不能重复编号，推进序号必须严格递增。
      */
     public void advance(long serial, String... stack) {
+        verify(serial, stack);
+        for (String id : stack) included.merge(id, 1L, Long::sum);
+        exclusive.merge(stack[stack.length - 1], 1L, Long::sum);
+    }
+
+    /**
+     * 记录一次没有独占执行者的真实推进：例如本刻只有外层在等原版确认，内层没有实际动手。
+     * 祖先各记一次包含刻，不把这一层当成某次尝试的独占刻。
+     */
+    public void include(long serial, String... stack) {
+        verify(serial, stack);
+        for (String id : stack) included.merge(id, 1L, Long::sum);
+    }
+
+    private void verify(long serial, String[] stack) {
         if (serial <= lastSerial || stack == null || stack.length == 0) {
             throw new IllegalArgumentException("同一身体每刻只能归属一次");
         }
@@ -29,8 +44,6 @@ public final class WorkClock {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("推进栈缺少尝试编号");
         }
         lastSerial = serial;
-        for (String id : stack) included.merge(id, 1L, Long::sum);
-        exclusive.merge(stack[stack.length - 1], 1L, Long::sum);
     }
 
     /** 记一段无人值守或与身体无关的并行窗口，不推进身体归属序号。 */

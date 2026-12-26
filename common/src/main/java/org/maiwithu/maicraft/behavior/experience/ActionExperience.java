@@ -90,7 +90,8 @@ public final class ActionExperience {
         if (asOf < 0) {
             return baselineView(baseline);
         }
-        return predict(key, rawTicks, baseline, asOf);
+        // 线上询问发生在这一刻，刚在本刻确认完的尝试可以参与下一次预测；离线回放另走严格更早的入口。
+        return predictIncludingNow(key, rawTicks, baseline, asOf);
     }
 
     /** 冷启动或关闭学习时原样返回基线分布，权重与匹配数为零。 */

@@ -4,14 +4,16 @@ package org.maiwithu.maicraft.behavior.experience;
 import java.util.Objects;
 
 /**
- * 一段真实动作尝试的计时助手：第一次实际推进才通过收集入口开表，暂停不调用，
- * 每刻记独占与包含相同的一段并保留最后时刻，终态只结算一次；各领域只提供情境键与原价。
+ * 一段真实动作尝试的计时助手：第一次实际推进才通过收集入口开表，暂停不调用；
+ * 每刻向同一身体推进栈认领一次，包含与独占由收集入口按嵌套深度结算，终态只结算一次；
+ * 各领域只提供情境键与原价，完成时刻取世界运行刻。
  */
 public final class AttemptRun {
     private final AttemptCollector collector;
     private AttemptTracker tracker;
     private int ticks;
     private long lastTick = -1;
+    private long countedTick = Long.MIN_VALUE;
 
     public AttemptRun(AttemptCollector collector) {
         this.collector = Objects.requireNonNull(collector, "collector");
@@ -25,13 +27,18 @@ public final class AttemptRun {
         if (tracker != null) finish(gameTick, AttemptEnd.UNKNOWN, "superseded");
         ticks = 0;
         lastTick = gameTick;
+        countedTick = Long.MIN_VALUE;
         tracker = collector.begin("", "", key, rawTicks, gameTick);
     }
 
     public void advance(long gameTick) {
         lastTick = gameTick;
         if (tracker == null || !tracker.active()) return;
-        ticks++;
+        // 同一推进刻里重复调用只算一次实际推进，不按调用次数累加代价。
+        if (gameTick != countedTick) {
+            countedTick = gameTick;
+            ticks++;
+        }
         tracker.advance(gameTick, true);
     }
 

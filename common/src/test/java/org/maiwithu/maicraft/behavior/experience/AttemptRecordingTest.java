@@ -37,9 +37,10 @@ class AttemptRecordingTest {
 
     @Test
     void 未动手不记录_暂停不计时_重复结算只交一份且同编号重传不增加记录() {
-        var history = new ActionExperience();
+        long[] now = {100};
+        var history = new ActionExperience(() -> now[0], () -> {}, new ExperienceModel());
         var logged = new ArrayList<ActionAttempt>();
-        var collector = new AttemptCollector(history, logged::add, () -> 100, ExperienceMode.APPLY);
+        var collector = new AttemptCollector(history, logged::add, () -> now[0], ExperienceMode.APPLY);
         var idle = collector.begin("", "", KEY, 100, 10);
         assertTrue(idle.finish(20, CostAmount.time(5), AttemptEnd.DONE, "").isEmpty());
         assertEquals(0, history.size());
@@ -52,6 +53,8 @@ class AttemptRecordingTest {
         tracker.advance(13, true);
         tracker.resume(14);
         tracker.advance(14, false);
+        // 世界运行刻往前走了十刻，完成时刻和经过时长都按它算，任务调度刻只决定哪一刻算一次推进。
+        now[0] = 110;
         var first = tracker.finish(20, new CostAmount(3, 2, 1, 4, Map.of("minecraft:stone", 1.0)),
                 AttemptEnd.BLOCKED, "blocked");
         assertTrue(first.isPresent());
@@ -61,7 +64,8 @@ class AttemptRecordingTest {
         assertEquals(2, saved.activeTicks());
         assertEquals(3, saved.includedTicks());
         assertEquals(10, saved.elapsedTicks());
-        assertEquals(20, saved.completedTick());
+        assertEquals(110, saved.completedTick());
+        assertEquals(100, saved.startedTick());
         assertEquals(AttemptEnd.BLOCKED, saved.end());
         assertEquals(4, saved.cost().wear(), 1e-12);
         assertFalse(history.observe(saved));
@@ -73,8 +77,9 @@ class AttemptRecordingTest {
     @Test
     void 主动取消与未知留档但不进训练分布_关闭档不采集不写诊断() {
         var count = new int[1];
-        var history = new ActionExperience(() -> 500, () -> count[0]++, new ExperienceModel());
-        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> 500, ExperienceMode.OBSERVE);
+        long[] now = {500};
+        var history = new ActionExperience(() -> now[0], () -> count[0]++, new ExperienceModel());
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> now[0], ExperienceMode.OBSERVE);
         var tracker = collector.begin("", "", KEY, 200, 100);
         tracker.start(100);
         tracker.advance(101, true);
@@ -83,7 +88,7 @@ class AttemptRecordingTest {
         assertTrue(cancelled.cancelled());
         assertEquals(0, history.predictNow(KEY, 200,
                 List.of(new AttemptAtom(1, CostAmount.time(200), AttemptEnd.DONE))).weight(), 1e-12);
-        assertEquals(Math.pow(.5, 390.0 / 24_000), history.predictNow(KEY, 200,
+        assertEquals(1.0, history.predictNow(KEY, 200,
                 List.of(new AttemptAtom(1, CostAmount.time(200), AttemptEnd.DONE))).excludedWeight(), 1e-12);
         history.observe(new ActionAttempt("kept", KEY, 200, 100, 101, 112, 1,
                 CostAmount.time(5), AttemptEnd.DONE, ""));

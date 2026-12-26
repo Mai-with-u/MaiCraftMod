@@ -23,10 +23,7 @@ public final class AttemptTracker {
     private final long decisionTick;
     private long startedTick = -1;
     private long completedTick = -1;
-    private long activeTicks;
-    private long includedTicks;
     private long elapsedTicks = -1;
-    private long parallelTicks;
     private long observedUntil = -1;
     private long resumedAt = -1;
     private CostAmount cost = CostAmount.zero();
@@ -76,17 +73,20 @@ public final class AttemptTracker {
     /** 第一次真实推进时开表；重复调用只保留第一次的时刻。 */
     public void start(long worldTick) {
         if (collector == null || startedTick >= 0) return;
-        startedTick = Math.max(decisionTick, Math.max(0, worldTick));
+        // 开表时刻用世界运行刻，调用方给的任务刻不写进存档时间。
+        startedTick = Math.max(decisionTick, Math.max(0, collector.now()));
         observedUntil = Math.max(observedUntil, startedTick);
     }
 
-    /** 记录一刻推进：包含刻每刻都加，独占刻只在最深实际执行者加；暂停期间不累计。 */
+    /**
+     * 认领一刻真实推进：同一推进序号的包含与独占由收集入口统一结算，同刻嵌套不各加一次；
+     * 暂停期间角色在做别的事，不认领。
+     */
     public void advance(long worldTick, boolean exclusive) {
         if (collector == null || settled || paused) return;
         if (startedTick < 0) start(worldTick);
-        includedTicks++;
-        if (exclusive) activeTicks++;
-        observedUntil = Math.max(observedUntil, Math.max(0, worldTick));
+        observedUntil = Math.max(observedUntil, Math.max(0, collector.now()));
+        collector.claim(this, worldTick, exclusive);
     }
 
     /** 暂停期间角色去做别的事，这一段不能算到正在进行的尝试上。 */
@@ -99,19 +99,19 @@ public final class AttemptTracker {
     public void resume(long worldTick) {
         if (collector == null || settled) return;
         paused = false;
-        observedUntil = Math.max(observedUntil, Math.max(0, worldTick));
+        observedUntil = Math.max(observedUntil, Math.max(0, collector.now()));
     }
 
     /** 并行的无人值守加工窗口，单列而不混入角色独占刻。 */
     public void parallel(long ticks) {
         if (collector == null || settled || ticks < 0) return;
-        parallelTicks = Math.addExact(parallelTicks, ticks);
+        collector.recordParallel(id, ticks);
     }
 
     /** 打断后实际重新接回原任务的时刻与位置档。 */
     public void resumed(long worldTick, String band) {
         if (collector == null || settled) return;
-        resumedAt = Math.max(0, worldTick);
+        resumedAt = Math.max(0, collector.now());
         resumeBand = band == null ? "" : band;
     }
 
@@ -122,7 +122,7 @@ public final class AttemptTracker {
 
     public void observedUntil(long worldTick) {
         if (collector == null || settled) return;
-        observedUntil = Math.max(observedUntil, worldTick);
+        observedUntil = Math.max(observedUntil, Math.max(0, collector.now()));
     }
 
     public void remaining(Map<String, Double> shortage) {
@@ -165,14 +165,16 @@ public final class AttemptTracker {
         }
         settled = true;
         paused = true;
-        completedTick = Math.max(startedTick, worldTick);
+        collector.settle();
+        completedTick = Math.max(startedTick, Math.max(0, collector.now()));
         observedUntil = Math.max(observedUntil, completedTick);
         elapsedTicks = explicitElapsed >= 0 ? explicitElapsed : completedTick - startedTick;
         cost = paid == null ? CostAmount.zero() : paid;
         end = outcome == null ? AttemptEnd.UNKNOWN : outcome;
         failure = why == null ? "" : why;
         ActionAttempt attempt = new ActionAttempt(id, parentId, chainId, key, rawTicks, decisionTick,
-                startedTick, completedTick, activeTicks, includedTicks, elapsedTicks, parallelTicks,
+                startedTick, completedTick, collector.exclusive(id), collector.included(id), elapsedTicks,
+                collector.parallel(id),
                 cost, end, failure, attributable, observedUntil, remaining, anchor, resumeBand,
                 resumedAt, successor, Set.copyOf(unobserved));
         collector.accept(attempt);
