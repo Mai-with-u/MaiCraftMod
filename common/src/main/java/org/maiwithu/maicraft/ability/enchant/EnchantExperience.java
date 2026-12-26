@@ -30,6 +30,11 @@ final class EnchantExperience {
         return hits.stream().sorted(byScore).toList();
     }
 
+    /** 当前世界运行刻；附魔台排序按它看经历年龄，不把任务调度刻当存档时间。 */
+    long now() {
+        return attempts.now();
+    }
+
     void begin(BlockPos table, String item, int tier, String dimension, long gameTick) {
         if (table == null) return;
         run.begin(key(table, item, tier, dimension), tier, gameTick);

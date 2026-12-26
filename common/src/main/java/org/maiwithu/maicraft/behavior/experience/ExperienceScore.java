@@ -8,8 +8,9 @@ import java.util.List;
  * 冷启动、观察档、关闭档与无效时刻返回 NaN 让调用方保留原顺序。
  */
 public final class ExperienceScore {
-    private static final ShadowRanking.Goal TIME_ONLY =
-            new ShadowRanking.Goal(ResourcePrices.timeOnly(), 0, 0, 0, 0, .9, 0);
+    /** 最差一成按尾部风险加权：撞上慢路或失手的代价不能只靠均值摊平。 */
+    private static final double TAIL_ALPHA = .9;
+    private static final double TAIL_RISK = .3;
 
     private ExperienceScore() {}
 
@@ -18,6 +19,10 @@ public final class ExperienceScore {
         double raw = Math.max(1, rawTicks);
         var prior = List.of(new AttemptAtom(1, CostAmount.time(raw), AttemptEnd.DONE));
         CostView view = attempts.predict(key, raw, prior, asOf);
-        return ShadowRanking.scored(view, TIME_ONLY);
+        // 失手后同一目标还得再做一次：残余代价按这份候选自己的完整原价计，死亡按两次重来的代价计；
+        // 不写死一个全局失败罚分，否则快而不可靠的候选会只因花得少占便宜。
+        var goal = new ShadowRanking.Goal(ResourcePrices.timeOnly(), raw, raw * 2, 0, 0,
+                TAIL_ALPHA, TAIL_RISK);
+        return ShadowRanking.scored(view, goal);
     }
 }

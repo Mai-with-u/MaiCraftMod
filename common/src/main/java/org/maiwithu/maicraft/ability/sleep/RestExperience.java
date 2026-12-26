@@ -15,6 +15,7 @@ import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
 import org.maiwithu.maicraft.behavior.experience.ResourcePrices;
 import org.maiwithu.maicraft.behavior.experience.ShadowRanking;
 import org.maiwithu.maicraft.behavior.survival.beds.BedCandidate;
+import org.maiwithu.maicraft.behavior.survival.beds.RestCosts;
 import net.minecraft.core.BlockPos;
 
 /** 夜休往返经历：走向已知床、睡成并回到原位计为一次确认往返；同核对档内按预测耗时选床。 */
@@ -28,19 +29,39 @@ final class RestExperience {
     }
 
     double preference(BedCandidate bed, String dimension, long asOf) {
-        double raw = raw(bed);
-        return ExperienceScore.timePreference(attempts, key(bed, dimension), raw, asOf);
+        return preference(bed, dimension, asOf, RestCosts.direct(bed));
+    }
+
+    /** 同一张床按当前出发点与路况的完整往返价做先验，起点或绕路经历变了，原价跟着变。 */
+    double preference(BedCandidate bed, String dimension, long asOf, RestCosts trip) {
+        return ExperienceScore.timePreference(attempts, key(bed, dimension), raw(trip), asOf);
+    }
+
+    /** 当前世界运行刻；夜休选床按这个时刻看经历年龄，不拿任务调度刻当存档时间。 */
+    long now() {
+        return attempts.now();
     }
 
     void begin(BedCandidate bed, String dimension, long gameTick) {
         if (bed == null) return;
-        run.begin(key(bed, dimension), raw(bed), gameTick);
+        begin(bed, dimension, gameTick, RestCosts.direct(bed));
+    }
+
+    /** 开一次整趟尝试，先验取当前出发点到这张床的完整往返价。 */
+    void begin(BedCandidate bed, String dimension, long gameTick, RestCosts trip) {
+        if (bed == null) return;
+        run.begin(key(bed, dimension), raw(trip), gameTick);
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
     void begin(BlockPos cell, String dimension, long gameTick) {
+        begin(cell, dimension, gameTick, new RestCosts(RestCosts.CARRIED_TICKS, false));
+    }
+
+    /** 按床头格开一次整趟尝试；原价由任务按这趟是走到已知床还是就地放床给出。 */
+    void begin(BlockPos cell, String dimension, long gameTick, RestCosts trip) {
         if (cell == null) return;
-        run.begin(key(cell, dimension), 1, gameTick);
+        run.begin(key(cell, dimension), raw(trip), gameTick);
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
@@ -66,7 +87,7 @@ final class RestExperience {
                 "rest", "bed", "hand", area);
     }
 
-    private static double raw(BedCandidate bed) {
-        return 1;
+    private static double raw(RestCosts trip) {
+        return Math.max(1, trip.roundTripTicks());
     }
 }

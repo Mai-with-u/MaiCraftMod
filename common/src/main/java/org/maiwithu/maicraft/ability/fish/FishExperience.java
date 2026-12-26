@@ -24,6 +24,11 @@ final class FishExperience {
         return ExperienceScore.timePreference(attempts, key(stance, dimension), 1, asOf);
     }
 
+    /** 当前世界运行刻；钓位排序按它看经历年龄，不把任务调度刻当存档时间。 */
+    long now() {
+        return attempts.now();
+    }
+
     void begin(BlockPos stance, String dimension, long gameTick) {
         if (stance == null) return;
         run.begin(key(stance, dimension), 1, gameTick);

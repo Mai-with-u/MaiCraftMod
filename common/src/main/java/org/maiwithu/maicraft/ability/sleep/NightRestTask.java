@@ -115,6 +115,10 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     /** 本刻的上下文：收尾钩子要用它读现场，只在同一次推进里有效。 */
     private TickContext now;
     private final RestExperience rest;
+    /** 当前这段走到尝试对应的床；换床时先结清旧床，不把后一张床的结果记到前一张名下。 */
+    private BlockPos attemptedBed;
+    /** 选中这张已知床时从扫描得到的距离；没记住出发站位时用它算完整往返先验。 */
+    private double chosenBedDistance = -1;
 
     NightRestTask(SleepInput input, BedScanner scanner, PlacesBed placer,
             ItemNeeds obtain, BringsPlayerClose approaches, UsesBeds usesBeds,
@@ -210,8 +214,15 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         }
         // 只数动作真正推进的刻，睡眠、暂停和等时间包不算走路。中途换床不把几趟路记在最后一张床上。
         if (phase == Phase.APPROACH || phase == Phase.WALK_BACK) walkingTicks++;
+        // 换床或重选：上一张床的走到尝试到此为止，先按受阻结清，再给新床另开一笔。
+        if (rest.active() && attemptedBed != null && !attemptedBed.equals(chosenBed)) {
+            rest.finishNow(AttemptEnd.BLOCKED, "switched_bed");
+            attemptedBed = null;
+        }
         if (phase == Phase.APPROACH && !rest.active() && chosenBed != null) {
-            rest.begin(chosenBed, dimension(context), context.gameTick());
+            rest.begin(chosenBed, dimension(context), context.gameTick(),
+                    tripForBed(chosenBed, WorldTime.runningTicks(context.player(), context.gameTick())));
+            attemptedBed = chosenBed;
         }
         if (rest.active() && (phase == Phase.APPROACH || phase == Phase.WALK_BACK)) {
             rest.advance(context.gameTick());
@@ -288,8 +299,10 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
     // 快也不换，这笔账留在选床的结论里，收场交代为什么没放床；要这么做需要明确意图。
     @Override
     protected BedChooser.RoundTripChoice pickBed(BedScanner.BedScan scan, Set<BlockPos> excluded, TickContext context) {
+        long tripNow = WorldTime.runningTicks(context.player(), context.gameTick());
         Optional<BedCandidate> known = BedChooser.choose(scan.candidates(), excluded, input.bedArea(), bedWalkLimit(),
-                bed -> rest.preference(bed, dimension(context), context.gameTick()));
+                bed -> rest.preference(bed, dimension(context), rest.now(), tripFor(bed, tripNow)));
+        known.ifPresent(bed -> chosenBedDistance = bed.distance());
         tryingCarried = false;
         if (known.isEmpty() || carriedBedNow().isEmpty() || placementFailed != null || !scan.complete()) {
             return BedChooser.RoundTripChoice.forKnownBed(known.orElse(null));
@@ -299,19 +312,59 @@ class NightRestTask extends SleepTask implements AnnouncesFinish, WakesForNewOrd
         WorldPosition placedAt = feet == null ? null : new WorldPosition(feet.getX(), feet.getY(), feet.getZ(), dimension(context));
         boolean atRisk = BedChooser.respawnAtRisk(respawnReadings.get(), placedAt,
                 rememberedPlaces.place("家").orElse(null));
-        RestCosts trip = trips.estimate(homeSpot, known.get(), WorldTime.runningTicks(context.player(), context.gameTick()));
+        RestCosts trip = tripFor(known.get(), tripNow);
         var pick = BedChooser.chooseByRoundTrip(known.get(), trip, atRisk);
         tryingCarried = pick.placeCarriedInstead();
         return pick;
     }
 
     @Override protected void onSettled(TaskResult result, CloseReason reason) {
-        AttemptEnd end = switch (result.status()) {
+        rest.finishNow(settledEnd(result, reason), settledWhy(result, reason));
+    }
+
+    /**
+     * 把整夜结果折成一次走到尝试的终态：只有睡成并完成收尾才算完整往返；
+     * 天亮前没睡上、别人先睡过这一夜或改令打断都不冒充成功，睡成但收床或回站位没做完算未达终点。
+     */
+    private AttemptEnd settledEnd(TaskResult result, CloseReason reason) {
+        if (result.status() == TaskResult.Status.CANCELLED) return AttemptEnd.CANCELLED;
+        if (result.details() instanceof SleepDetails details) {
+            if (!details.enteredSleep()) {
+                return result.status() == TaskResult.Status.DONE ? AttemptEnd.CANCELLED : AttemptEnd.BLOCKED;
+            }
+        }
+        return switch (result.status()) {
             case DONE -> AttemptEnd.DONE;
             case CANCELLED -> AttemptEnd.CANCELLED;
             case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
         };
-        rest.finishNow(end, result.problem() == null ? reason.name() : result.problem().kind().name());
+    }
+
+    private static String settledWhy(TaskResult result, CloseReason reason) {
+        if (result.details() instanceof SleepDetails details && !details.enteredSleep()
+                && result.status() == TaskResult.Status.DONE) {
+            return details.sleepCompletedExternally() ? "night_completed_externally" : "night_ended";
+        }
+        return result.problem() == null ? reason.name() : result.problem().kind().name();
+    }
+
+    /** 按当前出发点和往返实绩估这张床的完整往返；还没记住站位时退回直线往返。 */
+    private RestCosts tripFor(BedCandidate bed, long worldNow) {
+        return homeSpot == null ? RestCosts.direct(bed) : trips.estimate(homeSpot, bed, worldNow);
+    }
+
+    /** 本次走到尝试的整趟原价：自己就地放下的床按放收一步算，已知床按当前起点到床头的完整往返算。 */
+    private RestCosts tripForBed(BlockPos bed, long tripNow) {
+        if (bed.equals(placedBed())) return new RestCosts(RestCosts.CARRIED_TICKS, false);
+        double distance = homeSpot == null ? Math.max(0, chosenBedDistance) : distanceTo(homeSpot, bed);
+        return tripFor(new BedCandidate(bed, false, false, false, distance), tripNow);
+    }
+
+    private static double distanceTo(WorldPosition from, BlockPos bed) {
+        double dx = bed.getX() - from.x();
+        double dy = bed.getY() - from.y();
+        double dz = bed.getZ() - from.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     @Override protected boolean canPlaceCarried() { return placementFailed == null; }

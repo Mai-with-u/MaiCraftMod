@@ -73,7 +73,7 @@ class ApproachExperienceTest {
         var ends = history.snapshot().stream().map(attempt -> attempt.end()).toList();
         assertEquals(2, ends.size());
         assertTrue(ends.containsAll(List.of(AttemptEnd.BLOCKED, AttemptEnd.CANCELLED)));
-        double failure = history.predict(ApproachExperience.key(target, new StandSpot(new BlockPos(2, 64, 0), 2),
+        double failure = history.predictIncludingNow(ApproachExperience.key(target, new StandSpot(new BlockPos(2, 64, 0), 2),
                 DIM), ApproachExperience.raw(new StandSpot(new BlockPos(2, 64, 0), 2)),
                 List.of(new AttemptAtom(1, CostAmount.time(1), AttemptEnd.DONE)), 1000).failure();
         assertTrue(failure > 0 && failure < 1, "失败证据要进入未达成概率：" + failure);

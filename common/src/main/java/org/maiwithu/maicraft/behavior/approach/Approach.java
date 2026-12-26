@@ -248,7 +248,7 @@ public final class Approach implements Action {
         }
         String dimension = world.dimension();
         StandSpots.Ranking ranking = StandSpots.find(target, reach, world, walking, guarded,
-                spot -> observations.preference(target, spot, dimension, gameTick));
+                spot -> observations.preference(target, spot, dimension, observations.now()));
         pending.addAll(ranking.spots());
         rejected.addAll(ranking.rejected());
         stage = Stage.NEXT_SPOT;

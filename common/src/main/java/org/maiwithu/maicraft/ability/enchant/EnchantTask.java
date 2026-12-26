@@ -166,7 +166,7 @@ final class EnchantTask extends PhasedTask<EnchantTask.Phase> {
                         range + "已加载的地方没找到附魔台；不会就地造一个，先 travel 或自己去建"));
             }
             prepare.table = experience.order(found.hits(), input.item(), input.tier(),
-                    currentDimension(context), context.gameTick()).getFirst();
+                    currentDimension(context), experience.now()).getFirst();
             return null;
         }
         if (target instanceof Target.Seen seen) {

@@ -215,12 +215,12 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         // 上一次被排除过的落点在小池塘里可能是唯一落点：全试过一轮后清空再算一次，不因一次不走运判这里钓不了。
         FishingSpot.Search search = FishingSpot.search(world(context), feet(context),
                 excludedStances, excludedLandings, stance -> experience.preference(stance, dimension(context),
-                        context.gameTick()));
+                        experience.now()));
         if (search instanceof FishingSpot.Search.NoLandingFromHere && !excludedLandings.isEmpty() && !retriedAfterClear) {
             retriedAfterClear = true;
             excludedLandings.clear();
             search = FishingSpot.search(world(context), feet(context), excludedStances, excludedLandings,
-                    stance -> experience.preference(stance, dimension(context), context.gameTick()));
+                    stance -> experience.preference(stance, dimension(context), experience.now()));
         }
         if (!(search instanceof FishingSpot.Search.Found found)) {
             return Next.fail(Problem.of(Problem.Kind.UNREACHABLE, FishingSpot.messageOf(search),

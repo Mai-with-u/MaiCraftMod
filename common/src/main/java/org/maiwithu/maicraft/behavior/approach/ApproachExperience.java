@@ -28,6 +28,11 @@ final class ApproachExperience {
         return ExperienceScore.timePreference(attempts, key(target, spot, dimension), raw, asOf);
     }
 
+    /** 当前世界运行刻；站位排序按它看经历年龄，不把任务调度刻当存档时间。 */
+    long now() {
+        return attempts.now();
+    }
+
     void begin(ApproachTarget target, StandSpot spot, String dimension, long gameTick) {
         run.begin(key(target, spot, dimension), raw(spot), gameTick);
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
