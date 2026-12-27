@@ -242,7 +242,7 @@ class Ae2NetworkStockTest {
         TerminalMenuLook emptyLook = new TerminalMenuLook(emptyChannel, reads::page, compat,
                 (linked, stock, complete) -> seen.sawWireless("ae2:wireless_terminal", linked, stock, NOW, complete));
         int ticksForEmpty = runLookUntilDone(emptyLook);
-        assertTrue(ticksForEmpty > TerminalMenuLook.STOCK_SETTLE_TICKS);
+        assertTrue(ticksForEmpty > StockSync.STABLE_TICKS);
         assertEquals("空的（已连上 ME 网络，0 种物品）", emptyLook.summary().orElseThrow());
 
         // 未连网：写明界面给出的未连网原因。
@@ -299,7 +299,7 @@ class Ae2NetworkStockTest {
 
         List<Ae2TerminalMenu.StockEntry> none = List.of(
                 new Ae2TerminalMenu.StockEntry(1L, new ItemStack(Items.PISTON), 0L, true));
-        assertEquals("空的（已连上 ME 网络，0 种物品；可下单合成：minecraft:piston）",
+        assertEquals("没有现货（已连上 ME 网络；可下单合成：minecraft:piston）",
                 TerminalMenuLook.formatSummary(true, null, none), "既没现货也没无限供应时才是空网络");
     }
 
@@ -390,5 +390,83 @@ class Ae2NetworkStockTest {
         @Override public void change(Change change) {}
         @Override public void unconfirmed(Change change) {}
         @Override public void attempt(String tried, String whatHappened) {}
+    }
+
+    @Test
+    void openingTerminalWaitsForLaterPacketsBeforeSavingOrClosing() {
+        TerminalFlowFakes.Reads reads = new TerminalFlowFakes.Reads();
+        reads.linked = Optional.of(true);
+        reads.stock = List.of(new Ae2TerminalMenu.StockEntry(1, new ItemStack(Items.IRON_INGOT), 3, false));
+        SeenNetworkStock seen = new SeenNetworkStock();
+        ClosableChannel channel = new ClosableChannel();
+        TerminalMenuLook look = new TerminalMenuLook(channel, reads::page,
+                new Ae2Compat(emptyTerminals(), reads, new NoGrid()),
+                (linked, stock, complete) -> seen.sawWireless(linked, stock, NOW, complete));
+        // 首包只有铁锭，下一包才有圆石，不能提前写下整网只有铁锭。
+        look.tick(new TerminalFlowFakes.Ticks(new TerminalFlowFakes.StubPlayer()));
+        assertTrue(seen.lastSeenWireless(NOW).isEmpty());
+        reads.stock = List.of(reads.stock.getFirst(),
+                new Ae2TerminalMenu.StockEntry(2, new ItemStack(Items.COBBLESTONE), 64, false));
+        runLookUntilDone(look);
+        var result = seen.lastSeenWireless(NOW).orElseThrow();
+        assertTrue(result.complete());
+        assertEquals(64L, result.storedByItem().get("minecraft:cobblestone"));
+        assertTrue(channel.closed);
+    }
+
+    @Test
+    void terminalObservationTracksEachPageAndReportsConnectionInsteadOfStaleStock() {
+        TerminalFlowFakes.Reads reads = new TerminalFlowFakes.Reads();
+        reads.linked = Optional.of(true);
+        reads.stock = List.of(new Ae2TerminalMenu.StockEntry(1, new ItemStack(Items.IRON_INGOT), 4, true));
+        var stores = new MenuNetworkStores(new Ae2Compat(emptyTerminals(), reads, new NoGrid()),
+                TerminalFlowFakes.services(() -> null), new SeenNetworkStock(), () -> NOW);
+        // 点开、收到首包、读到稳定的存货，再切到另一台终端。原来的进度不能带过去。
+        var page = reads.page();
+        stores.watchTerminal(page);
+        assertTrue(stores.readStock(page, false).unread().contains("同步"));
+        for (int i = 0; i < StockSync.STABLE_TICKS; i++) stores.watchTerminal(page);
+        assertEquals(4L, stores.readStock(page, false).storedByItem().get("minecraft:iron_ingot"));
+        reads.sharePage(new TerminalFlowFakes.Menu().raw);
+        stores.watchTerminal(reads.page());
+        assertTrue(stores.readStock(reads.page(), false).unread().contains("同步"));
+        assertEquals(4L, stores.readStock(reads.page(), true).storedByItem().get("minecraft:iron_ingot"));
+        reads.linked = Optional.of(false);
+        reads.why = "没有频道";
+        stores.watchTerminal(reads.page());
+        assertEquals("没有频道", stores.readStock(reads.page(), false).unread());
+        reads.linked = Optional.of(true);
+        reads.stock = null;
+        stores.watchTerminal(reads.page());
+        assertTrue(stores.readStock(reads.page(), false).unread().contains("同步"));
+        assertTrue(stores.currentStock("ae2:craftamount").isEmpty());
+        assertTrue(stores.currentStock("ae2:craftconfirm").isEmpty());
+        assertTrue(stores.currentStock("minecraft:generic_9x3").isEmpty());
+        for (String type : new Ae2TerminalLayout().menuTypes()) {
+            if (!type.equals("ae2:craftamount") && !type.equals("ae2:craftconfirm")) {
+                assertTrue(stores.currentStock(type).isPresent(), type);
+            }
+        }
+    }
+
+    @Test
+    void constantlyGrowingStockTimesOutWithoutClaimingComplete() {
+        TerminalFlowFakes.Reads reads = new TerminalFlowFakes.Reads();
+        reads.linked = Optional.of(true);
+        SeenNetworkStock seen = new SeenNetworkStock();
+        var channel = new ClosableChannel();
+        var look = new TerminalMenuLook(channel, reads::page, new Ae2Compat(emptyTerminals(), reads, new NoGrid()),
+                (linked, stock, complete) -> seen.sawWireless(linked, stock, NOW, complete));
+        var ticks = new TerminalFlowFakes.Ticks(new TerminalFlowFakes.StubPlayer());
+        // 持续来包，等到上限也只能记已见部分。
+        var iron = new Ae2TerminalMenu.StockEntry(1, new ItemStack(Items.IRON_INGOT), 1, false);
+        for (int i = 1; i <= 120 && !channel.closed; i++) {
+            reads.stock = i % 2 == 0 ? List.of(iron) : List.of();
+            look.tick(ticks);
+            ticks.advance();
+        }
+        assertTrue(channel.closed);
+        assertFalse(seen.lastSeenWireless(NOW).orElseThrow().complete());
+        assertTrue(look.summary().orElseThrow().contains("未同步完成"));
     }
 }

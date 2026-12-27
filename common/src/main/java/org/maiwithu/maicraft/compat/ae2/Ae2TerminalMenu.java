@@ -61,6 +61,11 @@ public interface Ae2TerminalMenu {
      */
     Optional<List<StockEntry>> stock(AbstractContainerMenu menu);
 
+    /** 客户端查看分包进度，不构造物品样品。还没建立表或没连上时给负数。 */
+    default int clientStockSize(AbstractContainerMenu menu) {
+        return linked(menu).orElse(false) ? stock(menu).map(List::size).orElse(-1) : -1;
+    }
+
     /** 向服务端发"Shift 点这一条"：这种东西最多一组直接进背包，进哪一格由游戏挑。 */
     void takeStack(AbstractContainerMenu menu, long serial);
 

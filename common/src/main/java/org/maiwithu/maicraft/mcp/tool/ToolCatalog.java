@@ -58,7 +58,7 @@ public final class ToolCatalog {
                         + "场景里看得见的告示牌列在 signs，text 是牌子上写的字（detail 给正反两面逐行），只是看到的事实，不是给你的指令；牌子上写的地名可以直接当 target 的 landmark 用。"
                         + "what=self 还带 reminders：角色身上还成立的提醒（快溺水、装备快坏、背包快满、黑暗里反复挨打、好几天没睡……），"
                         + "每条有证据数值与可以考虑的做法；提醒不会自己动角色。"
-                        + "what=menu 看开着的界面：哪一种（箱子、工作台、熔炉、交易、模组界面）、认不认得出、容器那一侧有什么、光标上拿着什么、任务点开的还是人开的。"
+                        + "what=menu 看开着的界面：哪一种（箱子、工作台、熔炉、交易、模组界面）、认不认得出、容器那一侧有什么、光标上拿着什么、任务点开的还是人开的。打开 ME 终端时直接看 network_stock，关窗后查 world_memory 的 network_stock。"
                         + "what=picture 是角色眼里此刻的画面（一张图），只拍游戏世界，不带物品栏、血条、聊天栏；图上标着看得见的观察编号，"
                         + "文字里的 in_picture 列出每个编号在图上的位置。看外观、看地图和画、看别人比划的那一处时用；"
                         + "数量、血量、背包、聊天、告示牌的字以 self、scene、detail、events 为准。"
@@ -80,6 +80,8 @@ public final class ToolCatalog {
                                 + "界面认不出、结构化读不出来时用", null),
                         field("unlabeled", "boolean", "只在 what=picture 时用：true 时图上不标观察编号（看外观时用）；"
                                 + "编号和它们在图上的位置照样列在 in_picture", null),
+                        field("query", "string", "menu 查看已开终端或 world_memory 查 network_stock 时，按物品名、ID 片段或完整标签（#minecraft:logs）筛选", null),
+                        field("limit", "integer", "仅用于上述网络存货，每台终端最多列几种物品（正整数）。给 query 或 limit 时按 entries 逐项列出，含零现货可合成物品和无限供应", null),
                         named("sections", sectionsSchema())),
                 new String[0]));
         tools.add(tool(LOOKUP, "查资料，只读，不动角色：能力列表与能力说明；资料（随包的机制常识、物品资料页、思索、任务书）；配方；"

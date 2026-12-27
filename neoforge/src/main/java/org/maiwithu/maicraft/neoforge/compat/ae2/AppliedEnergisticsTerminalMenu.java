@@ -132,7 +132,14 @@ public final class AppliedEnergisticsTerminalMenu implements Ae2TerminalMenu {
         return Optional.of(storage.getLinkStatus().connected());
     }
 
-    // 客户端读 IClientRepo 保持原逻辑不变；纯服务端直接读 ITerminalHost 权威库存与电网可合成表。
+    // 只读表大小，包含还不能取用的流体等条目，防止观察大网络时每刻重建整份样品。
+    @Override public int clientStockSize(AbstractContainerMenu menu) {
+        if (!(menu instanceof MEStorageMenu storage) || !storage.getLinkStatus().connected()) return -1;
+        IClientRepo repo = storage.getClientRepo();
+        return repo == null ? -1 : repo.getAllEntries().size();
+    }
+
+    // 纯服务端直接读 ITerminalHost 权威库存与电网可合成表。
     @Override public Optional<List<StockEntry>> stock(AbstractContainerMenu menu) {
         if (!(menu instanceof MEStorageMenu storage)) return Optional.empty();
         IClientRepo repo = storage.getClientRepo();

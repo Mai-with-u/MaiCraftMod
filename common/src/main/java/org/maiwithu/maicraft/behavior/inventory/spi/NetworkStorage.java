@@ -10,6 +10,7 @@ import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.game.player.BackpackStack;
@@ -43,6 +44,22 @@ public interface NetworkStorage {
      * @return 挑到了给存的动作；一台能用的都没有给 {@link TerminalPick.NotFound}，写明身上和附近各是什么情况
      */
     TerminalPick store(List<BackpackStack> stacks, String purpose, TerminalSearch search, TaskRecords records);
+
+    /** 客户端每刻只看当前界面的存货条目数，判断分包是否还在到达，不复制整张表。 */
+    default void watchTerminal(AbstractContainerMenu menu) {}
+
+    /** 看已经打开的终端，不点、不关、不拿。普通界面与下单子页交给原来的界面读取。 */
+    default Optional<TerminalStock> currentStock(String menuType) {
+        return Optional.empty();
+    }
+
+    /** 当前终端的物品读数。连接还未知时 linked 为空，没看全时原因写在 unread。 */
+    record TerminalStock(Boolean linked, String unread, Map<String, Long> storedByItem,
+                         Set<String> craftableItems, Set<String> unlimitedItems) {
+        public static TerminalStock unread(Boolean linked, String reason) {
+            return new TerminalStock(linked, reason, Map.of(), Set.of(), Set.of());
+        }
+    }
 
     /**
      * 最近五分钟内角色点开终端看到的物流网络存货快照；返回前先按当前已加载区块现场核对固定终端还在不在，

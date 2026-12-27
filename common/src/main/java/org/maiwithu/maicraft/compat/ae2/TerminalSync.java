@@ -24,8 +24,6 @@ final class TerminalSync {
 
     /** 点开后等网络存货表与连接状态同步过来的期限（刻）；等不到不把没同步的网络当成空的。 */
     private static final int STOCK_WAIT_TICKS = 40;
-    /** 存货表出现后再等几刻（刻）：网络是空的或没连上时，同步到的就是空表，等过这一小会儿才下结论。 */
-    private static final int STOCK_SETTLE_TICKS = 10;
     /** 存东西打开后等连接状态同步过来的期限（刻）。 */
     private static final int LINK_WAIT_TICKS = 40;
 
@@ -76,6 +74,8 @@ final class TerminalSync {
         Optional<Boolean> linked = session.compat().networkLinked(raw);
         Optional<List<Ae2TerminalMenu.StockEntry>> stock = mode == Mode.STOCK
                 ? session.compat().networkStock(raw) : Optional.of(List.of());
+        // 失去连接时可能没有存货表，仍能从连接状态读到具体原因。
+        if (linked.isPresent() && !linked.get()) stock = Optional.of(List.of());
         if (linked.isEmpty() || stock.isEmpty()) {
             if (++waited > waitLimit()) {
                 return new TerminalTurn.WrapUp(Problem.of(Problem.Kind.STUCK,
@@ -94,7 +94,7 @@ final class TerminalSync {
         }
         // 连上了、也有货就不用再等；空表或没连上时多等一小会儿，免得把还没到的同步当成空网络。
         boolean clearlyReady = linked.get() && !stock.get().isEmpty();
-        if (!clearlyReady && ++settleWaited <= STOCK_SETTLE_TICKS) return new TerminalTurn.Stay(ActionStatus.running());
+        if (!clearlyReady && ++settleWaited <= StockSync.STABLE_TICKS) return new TerminalTurn.Stay(ActionStatus.running());
         // 刚同步过来的多半只是第一包（大网络分好几包发）：先按"没看全"记，免得下次把没到的当成没有。
         session.access().remember(linked.get(), stock.get(), !linked.get());
         if (!linked.get()) return new TerminalTurn.WrapUp(unlinked(raw, "取不了"), false);

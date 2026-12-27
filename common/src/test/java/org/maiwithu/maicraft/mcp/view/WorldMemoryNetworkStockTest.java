@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.perception.SceneSelf;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
+import org.maiwithu.maicraft.game.world.IdKind;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -187,5 +190,34 @@ class WorldMemoryNetworkStockTest {
         assertEquals("minecraft:cobblestone", unlimited.get(0).getAsString());
         assertEquals("minecraft:dirt", unlimited.get(1).getAsString(), "无限供应按物品 ID 字母序列");
         assertFalse(entry.has("unlimited_not_listed"));
+    }
+
+    @Test
+    void namesAndTagsSelectDifferentKindsWithoutCountingUnlimitedAsFinite() {
+        // 同名的两种锭只展开一行，仍告诉角色另有一种。标签按成员挑，不按名字猜。
+        var stock = new NetworkStorage.TerminalStock(true, null, Map.of("test:ingot", 5000000000L),
+                Set.of("test:ingot", "test:alloy"), Set.of("test:ore"));
+        ReadsLocalizedNames names = new ReadsLocalizedNames() {
+            @Override public Optional<String> labelOf(IdKind kind, String id) {
+                return Optional.of(switch (id) {
+                    case "test:ingot" -> "铜锭";
+                    case "test:alloy" -> "青铜锭";
+                    default -> "铜矿";
+                });
+            }
+            @Override public List<NamedId> entries(IdKind kind) { return List.of(); }
+        };
+        var metals = NetworkStockView.current(stock, new StockQuery("锭", 1, names, id -> Set.of()));
+        assertEquals(2, metals.get("matched_types").getAsInt());
+        assertEquals(1, metals.get("items_not_listed").getAsInt());
+        var row = metals.getAsJsonArray("entries").get(0).getAsJsonObject();
+        assertEquals("铜锭", row.get("name").getAsString());
+        assertEquals(5000000000L, row.get("count").getAsLong());
+        var ores = NetworkStockView.current(stock, new StockQuery("#c:ores", null, names,
+                id -> id.equals("test:ore") ? Set.of("c:ores") : Set.of()));
+        assertEquals(1, ores.get("matched_types").getAsInt());
+        var ore = ores.getAsJsonArray("entries").get(0).getAsJsonObject();
+        assertTrue(ore.get("unlimited").getAsBoolean());
+        assertFalse(ore.has("count"));
     }
 }

@@ -32,6 +32,11 @@ public final class Ae2TerminalLayout implements MenuLayoutProof {
             "ae2:wirelessterm", "ae2:wirelesscraftingterm", "ae2wtlib:wireless_crafting_terminal",
             "ae2:craftamount", "ae2:craftconfirm");
 
+    /** 填数量和确认页也由终端打开，但没有存货表。 */
+    static boolean showsStock(String menuType) {
+        return menuType != null && TERMINAL_MENUS.contains(menuType) && !CRAFT_PAGES.contains(menuType);
+    }
+
     @Override public Set<String> menuTypes() {
         return TERMINAL_MENUS;
     }

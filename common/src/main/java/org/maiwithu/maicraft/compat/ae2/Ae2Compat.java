@@ -389,6 +389,11 @@ public final class Ae2Compat extends CompatModule {
         return call("读 ME 终端连没连上网络", () -> menus.linked(menu));
     }
 
+    /** 每刻只看终端存货表的大小，观察时才抄下物品。 */
+    int clientStockSize(AbstractContainerMenu menu) {
+        return call("看 ME 终端存货表条数", () -> menus.clientStockSize(menu));
+    }
+
     /** 终端界面里的网络存货；见 {@link Ae2TerminalMenu#stock}。 */
     public Optional<List<Ae2TerminalMenu.StockEntry>> networkStock(AbstractContainerMenu menu) {
         return call("读 ME 终端里的网络存货", () -> menus.stock(menu));

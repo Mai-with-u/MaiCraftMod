@@ -333,7 +333,6 @@ public final class WorldScope {
         this.keepInventory = new KeepInventoryRule(() -> session.capabilities().keepInventory());
         GeneratedTerrain generatedTerrain = generatedTerrain(session);
         this.suicideWayOut = new LiveSuicideWayOut(now, keepInventory);
-        this.menus = new MenuView.Reads(new ClientOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now));
         // 闲时看：读后看与闲看都从这个世界的场景来；开箱走原生交互与认得出的界面，配方页每次问登记表此刻有谁能翻。
         this.idleLooking = IdleLooking.live(now, scene, memory, kinds, protection, compat.menuLayouts(), interactions,
                 compat::recipePages, instanceConfig.idleLooking());
@@ -344,12 +343,19 @@ public final class WorldScope {
                 interactionEntries, walks, eventFeeds, senses, nonverbal, sparPartner, instanceConfig, configDirectory,
                 compat, survivalWiring, followLighting, preview, itemsInUse, reserved, dropConfirmations, furnaceFuels,
                 obstacles, now, creatures, generatedTerrain, rareLootNotice, diggings, identity.key());
+        this.menus = menuReads(now);
         // 多人服握手确认后自动拉取权威世界状态并在本地写入时推回；与设计能力共用同一份设计库长连接。
         boolean multiplayer = minecraft.getSingleplayerServer() == null;
         this.goalHandover = new GoalHandover(multiplayer, session.router(), goals, goalRuns);
         this.worldStateSync = new WorldStateClientSync(multiplayer, session.router(),
                 documents, designDocuments, identity.key(), () -> refreshModelsAfterSync(reserved));
         this.experienceSync = new ExperienceSync(multiplayer, session.router(), identity.key(), experience);
+    }
+
+    // 观察终端与取货使用同一份世界内网络存储。
+    private MenuView.Reads menuReads(Supplier<PlayerContext> now) {
+        return new MenuView.Reads(new ClientOpenScreenReads(now, compat.menuLayouts()),
+                new ClientTradeMenuReads(now), worldAbilities.networks());
     }
 
     private ModFeatures.WorldAbilities registerWorldAbilities(
@@ -528,6 +534,10 @@ public final class WorldScope {
         LocalPlayer player = current.localPlayer();
         if (player == null) {
             return;
+        }
+        // 玩家自己打开的终端也会分包同步。没开界面就清掉上一页的进度。
+        for (NetworkStorage network : worldAbilities.networks()) {
+            network.watchTerminal(player.containerMenu == player.inventoryMenu ? null : player.containerMenu);
         }
         // 保护判断要的现场先刷新：维度、记住的区域、自己的家、结构保护区快照、角色周围的方块归属。
         // 这些快照是启动侧自己建的，刷新归建它的一方；维度是 volatile，寻路在后台线程上问保护时按它定位置。

@@ -10,6 +10,7 @@ import org.maiwithu.maicraft.behavior.perception.SceneSelf;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,7 +30,7 @@ final class NetworkStockView {
     private NetworkStockView() {}
 
     static JsonArray render(List<NetworkStorage.RememberedNetwork> networks, SceneSelf self, String dimension,
-            Integer radius, int charBudget, Consumer<String> notes) {
+            Integer radius, int charBudget, Consumer<String> notes, StockQuery query) {
         JsonArray array = new JsonArray();
         List<NetworkStorage.RememberedNetwork> filtered = filterAndSort(networks, self, dimension, radius);
         if (filtered.isEmpty()) {
@@ -40,7 +41,7 @@ final class NetworkStockView {
         for (int index = 0; index < filtered.size(); index++) {
             NetworkStorage.RememberedNetwork entry = filtered.get(index);
             int remainingBudget = charBudget - usedChars - 2;
-            JsonObject rendered = renderEntry(entry, self, dimension, remainingBudget, index == 0, notes);
+            JsonObject rendered = renderEntry(entry, self, dimension, remainingBudget, index == 0, notes, query);
             if (rendered == null) {
                 omittedNetworks = filtered.size() - index;
                 break;
@@ -78,7 +79,7 @@ final class NetworkStockView {
     }
 
     private static JsonObject renderEntry(NetworkStorage.RememberedNetwork entry, SceneSelf self, String dimension,
-            int budget, boolean mustIncludeShell, Consumer<String> notes) {
+            int budget, boolean mustIncludeShell, Consumer<String> notes, StockQuery query) {
         JsonObject item = new JsonObject();
         item.addProperty("terminal", entry.terminal());
         item.addProperty("wireless", entry.wireless());
@@ -90,7 +91,9 @@ final class NetworkStockView {
             }
         }
         item.addProperty("linked", entry.linked());
-        item.addProperty("complete", entry.complete());
+        item.addProperty("complete", entry.linked() && entry.complete());
+        if (!entry.linked()) item.addProperty("contents_unread", "记录时终端未连上网络");
+        else if (!entry.complete()) item.addProperty("contents_unread", "记录时存货未同步完整，只列当时看到的部分");
         item.addProperty("item_types", entry.storedByItem().size());
         long totalItems = 0L;
         for (long count : entry.storedByItem().values()) {
@@ -104,6 +107,13 @@ final class NetworkStockView {
             return null;
         }
         int contentBudget = Math.max(0, budget - shellChars);
+        if (query != null && query.requested()) {
+            item.addProperty("recorded_at", recordedAt);
+            if (entry.linked()) {
+                entries(item, entry.storedByItem(), entry.craftableItems(), entry.unlimitedItems(), query, contentBudget);
+            }
+            return item;
+        }
         int usedContentChars = writeContents(item, entry.storedByItem(), contentBudget, notes, entry.terminal());
         int usedAfterUnlimited = writeUnlimited(item, entry.unlimitedItems(),
                 Math.max(0, contentBudget - usedContentChars));
@@ -189,5 +199,47 @@ final class NetworkStockView {
         if (omitted > 0) {
             item.addProperty("craftable_not_listed", omitted);
         }
+    }
+
+    /** 角色正在看的终端。尚未同步时不写零件数、零种类或空列表。 */
+    static JsonObject current(NetworkStorage.TerminalStock stock, StockQuery query) {
+        JsonObject result = new JsonObject();
+        if (stock.linked() != null) result.addProperty("linked", stock.linked());
+        result.addProperty("complete", stock.unread() == null);
+        if (stock.unread() == null) {
+            entries(result, stock.storedByItem(), stock.craftableItems(), stock.unlimitedItems(), query,
+                    WorldMemoryView.MAX_VIEW_CHARS - 512);
+        }
+        return result;
+    }
+
+    // 一种物品只占一行。先列有限现货，再列无限供应和只有样板的条目，按整个并集计数。
+    private static void entries(JsonObject result, Map<String, Long> stored, Set<String> craftable,
+            Set<String> unlimited, StockQuery query, int budget) {
+        Set<String> ids = new LinkedHashSet<>(stored.keySet());
+        ids.addAll(unlimited);
+        ids.addAll(craftable);
+        List<String> matches = ids.stream().filter(query::matches).sorted(Comparator
+                .<String>comparingInt(id -> unlimited.contains(id) ? 1 : stored.containsKey(id) ? 0 : 2)
+                .thenComparing(Comparator.<String>comparingLong(id -> stored.getOrDefault(id, 0L)).reversed())
+                .thenComparing(Comparator.naturalOrder())).toList();
+        JsonArray rows = new JsonArray();
+        int remaining = budget - 96;
+        for (String id : matches) {
+            if (query.limit() != null && rows.size() >= query.limit()) break;
+            JsonObject row = new JsonObject();
+            row.addProperty("item", id);
+            row.addProperty("name", query.name(id));
+            if (unlimited.contains(id)) row.addProperty("unlimited", true);
+            else row.addProperty("count", stored.getOrDefault(id, 0L));
+            row.addProperty("craftable", craftable.contains(id));
+            remaining -= COMPACT.toJson(row).length() + 1;
+            if (remaining < 0) break;
+            rows.add(row);
+        }
+        result.addProperty("total_types", ids.size());
+        result.addProperty("matched_types", matches.size());
+        result.add("entries", rows);
+        if (matches.size() > rows.size()) result.addProperty("items_not_listed", matches.size() - rows.size());
     }
 }

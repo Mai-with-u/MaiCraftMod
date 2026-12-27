@@ -191,6 +191,15 @@ public final class WorldMemoryView {
             ContainerOrigin containerOrigin, Consumer<String> notes, Set<String> sections,
             List<NetworkStorage.RememberedNetwork> rememberedNetworks,
             ReadsLocalizedNames localizedNames) {
+        return of(memory, self, dimension, radius, kindFilter, containerOrigin, notes, sections,
+                rememberedNetworks, localizedNames, null);
+    }
+
+    /** 只在网络存货节应用物品筛选和条数限制，其余记忆照常读。 */
+    public static JsonObject of(WorldMemory memory, SceneSelf self, String dimension,
+            Integer radius, MemoryKind kindFilter, ContainerOrigin containerOrigin, Consumer<String> notes,
+            Set<String> sections, List<NetworkStorage.RememberedNetwork> rememberedNetworks,
+            ReadsLocalizedNames localizedNames, StockQuery query) {
         JsonObject json = new JsonObject();
         if (serves(sections, "places")) json.add("places", places(memory.places(), self, dimension));
         if (serves(sections, "regions")) json.add("regions", regions(memory.regions()));
@@ -220,7 +229,7 @@ public final class WorldMemoryView {
         if (serves(sections, "network_stock")) {
             int recordsReserve = reserveForRecords(filtered, self, dimension, containerOrigin);
             int networkBudget = Math.max(1024, MAX_VIEW_CHARS - baseChars - recordsReserve - 64);
-            networkStock = NetworkStockView.render(rememberedNetworks, self, dimension, radius, networkBudget, notes);
+            networkStock = NetworkStockView.render(rememberedNetworks, self, dimension, radius, networkBudget, notes, query);
             networkFieldChars = "\"network_stock\":".length() + COMPACT.toJson(networkStock).length() + 2;
         }
 
@@ -250,11 +259,13 @@ public final class WorldMemoryView {
                         + " 条；只读记住的地点请用 observe(what=\"places\")，要看其余记录可传 radius 或 kind 收窄");
             }
         }
-        if (networkStock != null) {
-            json.add("network_stock", networkStock);
-        }
+        // 逐项查询已逐行给出物品名，不再把同一批名字重复塞进模组词表。
+        boolean detailed = query != null && query.requested();
+        if (networkStock != null) json.add("network_stock", networkStock);
         shortenContents(list, ShortVanillaIds.ambiguousIn(json));
+        if (detailed) json.remove("network_stock");
         ModLabels.appendTo(json, localizedNames);
+        if (detailed && networkStock != null) json.add("network_stock", networkStock);
         return json;
     }
 

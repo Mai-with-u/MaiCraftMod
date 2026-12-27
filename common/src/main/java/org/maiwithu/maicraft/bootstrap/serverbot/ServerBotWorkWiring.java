@@ -443,7 +443,8 @@ final class ServerBotWorkWiring {
                 gameThread, false, serverVersion, resolvedLooks,
                 LookupSources.craftableCandidates(now, furnaceFuels));
         MenuView.Reads menuReads = new MenuView.Reads(
-                new ServerBotOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now));
+                new ServerBotOpenScreenReads(now, compat.menuLayouts()), new ClientTradeMenuReads(now),
+                worldAbilities.networks());
         ObserveTool.Pictures pictures = new ObserveTool.Pictures(
                 null, () -> resolvedPictureLook, () -> buildingArchives);
         ObserveTool observe = new ObserveTool(() -> scene, () -> memory, goals, gameThread, List::of, () -> menuReads,

@@ -41,13 +41,6 @@ final class TakeMoves {
     private static final int CURSOR_TICKS = 40;
     /** 把空桶放进网络后等它出现在存货里的期限（刻）。 */
     private static final int BUCKET_WAIT_TICKS = 40;
-    /**
-     * 没看到要的东西时，存货表连着这么多刻（刻）不再变才下"网络里没有"的结论：大网络的存货 AE2 分好几个包同步，
-     * 第一个包到了就判没有，实机主城 AE 里的铁锭、铁板都被说成"没有"。
-     */
-    private static final int STOCK_STABLE_TICKS = 10;
-    /** 等存货表同步齐的总期限（刻）：到点还没稳下来就按此刻看到的下结论。 */
-    private static final int STOCK_FULL_WAIT_TICKS = 100;
 
     private final TakeSession session;
     /** 现货不够时问它下不下单、等不等成品。 */
@@ -67,11 +60,6 @@ final class TakeMoves {
     // 正走在下单那几页上：判断"两件事之间的空当"时要把这段摘出去。
     private boolean drivingCraft;
     private boolean onCraftPages;
-
-    // 没看到要的东西时，存货表上一刻有几条、连着几刻没变、一共等了几刻。
-    private int lastStockSize = -1;
-    private int stockStableTicks;
-    private int stockFullWaited;
 
     // 为装流体把背包里的空桶放进网络了，等它在存货里出现。
     private boolean bucketOffered;
@@ -158,13 +146,11 @@ final class TakeMoves {
         if (session.menu().busy()) return new MenuTakeRound.Step.Wait(ActionStatus.running());
         PlayerContext player = tick.player();
         AbstractContainerMenu raw = session.rawPage(player);
-        List<Ae2TerminalMenu.StockEntry> stock = session.compat().networkStock(raw).orElse(List.of());
-        // 只看一眼：等存货表稳下来、记成看全了就收场去关界面，什么都不拿。
-        if (lookOnly) {
-            if (stockStillArriving(stock.size())) return new MenuTakeRound.Step.Wait(ActionStatus.running());
-            session.compat().networkLinked(raw).ifPresent(linked -> session.access().remember(linked, stock, true));
-            return MenuTakeRound.Step.giveUp();
+        Optional<List<Ae2TerminalMenu.StockEntry>> received = session.compat().networkStock(raw);
+        if (received.isEmpty() || lookOnly) {
+            return waitForStock(raw, received).orElse(MenuTakeRound.Step.giveUp());
         }
+        List<Ae2TerminalMenu.StockEntry> stock = received.get();
         SlotSnapshot cursor = SlotSnapshot.of(raw.getCarried());
         // 光标上挂着不是这次要取的东西：多半是有人动过光标，不是程序出错。不在上面叠，收场时由关界面放回背包。
         if (!cursor.isEmpty() && !session.wanted(cursor.stack())) {
@@ -179,11 +165,9 @@ final class TakeMoves {
             // 成品刚好取够、网络里也没了：拿够就收场，不再等下单的那一单。
             if (remaining <= 0) return MenuTakeRound.Step.giveUp();
             // 一件还没取到就没看见：可能是存货还没同步齐，等表连着几刻不再变多再说没有。
-            if (confirmed == 0 && stockStillArriving(stock.size())) return new MenuTakeRound.Step.Wait(ActionStatus.running());
-            // 等到存货表不再变了：这时记下的才算看全了，下次报价可以照它说"没有"。
             if (confirmed == 0) {
-                session.compat().networkLinked(raw)
-                        .ifPresent(linked -> session.access().remember(linked, stock, true));
+                Optional<MenuTakeRound.Step> waiting = waitForStock(raw, received);
+                if (waiting.isPresent()) return waiting.get();
             }
             // 坠落中取落地料不在空中下单：等网络把东西做出来时人已经落地了，现成没有就收场。
             if (!allowCrafting) {
@@ -336,22 +320,30 @@ final class TakeMoves {
         return ActionStatus.done();
     }
 
-    // 存货表还在变（还有包没到）就接着等；连着几刻没变或等到期限就算齐了。
-    private boolean stockStillArriving(int size) {
-        if (++stockFullWaited > STOCK_FULL_WAIT_TICKS) return false;
-        if (size != lastStockSize) {
-            lastStockSize = size;
-            stockStableTicks = 0;
-            return true;
+    // 只看或找不到所需物品才等整张表。已经看到目标时照常取，不为别的货拖延。
+    private Optional<MenuTakeRound.Step> waitForStock(AbstractContainerMenu raw,
+            Optional<List<Ae2TerminalMenu.StockEntry>> received) {
+        Optional<Boolean> linked = session.compat().networkLinked(raw);
+        int size = linked.orElse(false) ? received.map(List::size).orElse(-1) : -1;
+        StockSync stockSync = session.stockSync();
+        stockSync.sample(size);
+        boolean complete = stockSync.complete(size);
+        if (!complete && !stockSync.timedOut()) {
+            return Optional.of(new MenuTakeRound.Step.Wait(ActionStatus.running()));
         }
-        return ++stockStableTicks < STOCK_STABLE_TICKS;
+        linked.ifPresent(connected -> session.access().remember(connected,
+                connected ? received.orElse(List.of()) : List.of(), complete));
+        // 即使还没看全，也把已经出现的样板交给下单判断。没有表时无法继续这轮。
+        if (!complete && (lookOnly || size < 0)) {
+            wrapUp(session.nothingLeft(), false);
+            return Optional.of(MenuTakeRound.Step.giveUp());
+        }
+        return Optional.empty();
     }
 
-    // 重开终端后这一段的计数清零，重新按"连着几刻不变才算齐"等存货，下一刻回到盘货。
+    // 重新点开时是另一轮同步，上一页看到的条目数不作数。
     void resetCounters() {
-        lastStockSize = -1;
-        stockStableTicks = 0;
-        stockFullWaited = 0;
+        session.resetStockSync();
         drivingCraft = false;
         onCraftPages = false;
         reopenRequested = false;

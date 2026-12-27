@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.worldmemory.SeenStock;
 
 /**
@@ -128,6 +129,11 @@ public final class SeenNetworkStock {
         TerminalAt key = new TerminalAt(dimension, block.immutable(), side);
         placed.forget(key);
         placedReads.remove(key);
+    }
+
+    // 当前观察与稍后查记忆按同一物品口径汇总，读取本身不刷新记忆的有效期。
+    static NetworkStorage.TerminalStock current(List<Ae2TerminalMenu.StockEntry> stock) {
+        return new NetworkStorage.TerminalStock(true, null, countsOf(stock), craftableOf(stock), unlimitedItemsOf(stock));
     }
 
     // 界面存货表 → 行为层记账的件数：同一种物品的几个变体（耐久、附魔不同）合在一起记，

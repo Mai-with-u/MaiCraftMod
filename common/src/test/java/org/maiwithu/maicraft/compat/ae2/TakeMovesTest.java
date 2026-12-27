@@ -114,6 +114,12 @@ class TakeMovesTest {
         assertEquals(null, rig.moves().wrapReason(), "只看一眼没有失败原因");
         assertEquals(List.of("truex1看全了"), rig.access().remembered);
         assertEquals(0, menu.carried(iron(1)), "看完什么都不拿");
+        // 收场还会重读一次。表没变时保留已看全，恢复分包后只记这次实际看到的。
+        rig.session().rememberStockNow();
+        assertEquals("truex1看全了", rig.access().remembered.getLast());
+        reads.stock = List.of();
+        rig.session().rememberStockNow();
+        assertEquals("truex0没看全", rig.access().remembered.getLast());
     }
 
     @Test
@@ -234,5 +240,31 @@ class TakeMovesTest {
         Rig rig = Rig.rig(menu, new TerminalFlowFakes.Reads(), false, true);
         assertFalse(rig.moves().unsafeToStop());
         assertTrue(rig.session().settlement().unconfirmedFacts().isEmpty());
+    }
+
+    @Test
+    void 网络存货一直变化_用已知样板下单但不把未见的说成没有() {
+        // 另一种货反复进出，角色等到期限时，能下单的仍然可以做。
+        var other = new Ae2TerminalMenu.StockEntry(8, new ItemStack(Items.GOLD_INGOT), 1, false);
+        for (boolean canCraft : List.of(true, false)) {
+            var reads = new TerminalFlowFakes.Reads();
+            reads.linked = Optional.of(true);
+            var rig = Rig.rig(new TerminalFlowFakes.Menu(), reads, false, true);
+            var pattern = new Ae2TerminalMenu.StockEntry(7, iron(1), 0, canCraft);
+            MenuTakeRound.Step step = null;
+            for (int tick = 0; tick < 100; tick++) {
+                reads.stock = tick % 2 == 0 ? List.of(pattern) : List.of(pattern, other);
+                step = rig.moves().next(rig.session().reading().orElseThrow(), TICKS);
+                TICKS.advance();
+            }
+            assertEquals("truex2没看全", rig.access().remembered.getLast());
+            if (canCraft) {
+                var wait = assertInstanceOf(MenuTakeRound.Step.Wait.class, step);
+                assertTrue(assertInstanceOf(ActionStatus.Running.class, wait.status()).progressed());
+            } else {
+                assertInstanceOf(MenuTakeRound.Step.GiveUp.class, step);
+                assertEquals(Problem.Kind.STUCK, rig.moves().wrapReason().kind());
+            }
+        }
     }
 }

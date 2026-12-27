@@ -52,6 +52,7 @@ import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.Task;
+import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TickResult;
@@ -890,6 +891,17 @@ class ObserveToolTest {
         assertEquals("ae2:crafting_terminal", stock.get(1).getAsJsonObject().get("terminal").getAsString());
         assertEquals("north", stock.get(1).getAsJsonObject().get("side").getAsString());
         assertEquals(4, stock.get(1).getAsJsonObject().get("distance").getAsInt());
+
+        // 终端关掉后仍能按 ID 查没有现货的样板；范围外和不匹配的条目不混进来。
+        JsonObject result = data(withNetworks.call("observe", JsonParser.parseString("""
+                {"what":"world_memory","sections":["network_stock"],"query":"PISTON","limit":1}
+                """).getAsJsonObject())).getAsJsonArray("network_stock").get(0).getAsJsonObject();
+        assertEquals(3, result.get("total_types").getAsInt());
+        assertEquals(1, result.get("matched_types").getAsInt());
+        var row = result.getAsJsonArray("entries").get(0).getAsJsonObject();
+        assertEquals("minecraft:piston", row.get("item").getAsString());
+        assertEquals(0L, row.get("count").getAsLong());
+        assertTrue(row.get("craftable").getAsBoolean());
     }
 
     @Test
@@ -977,5 +989,50 @@ class ObserveToolTest {
         }
         assertTrue(machineNames.contains("机器@-352,65,43"));
         assertTrue(machineNames.contains("刷铁机"));
+    }
+
+    @Test
+    void menuReadsTerminalWithoutOpeningOrMovingItemsAndDistinguishesNoPowerFromEmpty() {
+        openScreen = Optional.of(new OpenScreen(OpenScreen.Kind.MOD, "ae2:patternterm", null, null,
+                new OpenScreen.Contents(List.of(), 0, 0), null, null, ScreenOpening.OpenedBy.PLAYER));
+        // 角色只看样板终端，断电、同步中和确实空仓要能分出来。
+        class Terminal implements NetworkStorage {
+            TerminalStock stock = TerminalStock.unread(false, "终端没电");
+
+            @Override public Optional<TerminalStock> currentStock(String menuType) {
+                assertEquals("ae2:patternterm", menuType);
+                return Optional.of(stock);
+            }
+
+            @Override public boolean reachable(TerminalSearch search) { throw new AssertionError(); }
+            @Override public TerminalPick store(List<BackpackStack> stacks, String purpose, TerminalSearch search,
+                    TaskRecords records) { throw new AssertionError(); }
+        }
+        Terminal terminal = new Terminal();
+        tools = new ToolDispatcher(List.of(new ObserveTool(() -> scene, () -> memory, table, direct, List::of,
+                () -> new MenuView.Reads(() -> openScreen, noTrades, List.of(terminal)))));
+        String request = "{\"what\":\"menu\",\"limit\":1}";
+        JsonObject down = data(observe(request));
+        assertEquals("终端没电", down.get("contents_unread").getAsString());
+        assertFalse(down.has("contents"));
+        assertFalse(down.has("slots"));
+        assertFalse(down.getAsJsonObject("network_stock").get("linked").getAsBoolean());
+        terminal.stock = NetworkStorage.TerminalStock.unread(true, "存货还在同步");
+        assertFalse(data(observe(request)).getAsJsonObject("network_stock").has("entries"));
+        terminal.stock = new NetworkStorage.TerminalStock(true, null, Map.of(), Set.of(), Set.of());
+        assertEquals(0, data(observe(request)).getAsJsonObject("network_stock").get("total_types").getAsInt());
+        terminal.stock = new NetworkStorage.TerminalStock(true, null, Map.of("minecraft:cobblestone", 64L),
+                Set.of("minecraft:piston", "minecraft:cobblestone"), Set.of("minecraft:dirt"));
+        JsonObject stock = data(observe(request)).getAsJsonObject("network_stock");
+        assertEquals(3, stock.get("total_types").getAsInt());
+        assertEquals(2, stock.get("items_not_listed").getAsInt());
+        var row = stock.getAsJsonArray("entries").get(0).getAsJsonObject();
+        assertTrue(row.get("craftable").getAsBoolean());
+        assertEquals(64L, row.get("count").getAsLong());
+        assertEquals("invalid_parameter", errorCode(observe("{\"what\":\"menu\",\"limit\":0}")));
+        assertEquals("invalid_parameter", errorCode(observe("{\"what\":\"scene\",\"query\":\"iron\"}")));
+        assertEquals("invalid_parameter", errorCode(observe("""
+                {"what":"world_memory","sections":["records"],"limit":1}
+                """)));
     }
 }

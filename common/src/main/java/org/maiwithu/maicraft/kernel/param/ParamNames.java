@@ -14,6 +14,8 @@ import java.util.Set;
  */
 public final class ParamNames {
     private static final Map<String, String> MEANINGS = Map.ofEntries(
+            Map.entry("query", "查找文字，查网络存货时可给物品名、物品 ID 片段或完整物品标签"),
+            Map.entry("limit", "本次最多列几项，网络存货按每台终端计算"),
             Map.entry("item", "物品 ID，或 # 开头的物品标签"),
             Map.entry("potion", "药水种类（药水注册表 ID，例如 minecraft:fire_resistance、minecraft:long_fire_resistance）：药水瓶的物品 ID 分不出是哪种药水，点名时另写"),
             Map.entry("jobs", "生产单，每项给机器坐标、物品、件数和前置任务编号"),

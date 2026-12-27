@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
@@ -43,6 +44,15 @@ final class CompatNetworkStorage implements NetworkStorage {
                 ? new Storing(module, chosen.storing(), reporting)
                 : CompatAction.of(module, chosen.storing());
         return new TerminalPick.Chosen(wrapped);
+    }
+
+    // 终端只读观察也经联动入口，模组停用后不再访问它的界面。
+    @Override public void watchTerminal(AbstractContainerMenu menu) {
+        DegradedAnswer.run(module, () -> storage.watchTerminal(menu));
+    }
+
+    @Override public Optional<TerminalStock> currentStock(String menuType) {
+        return DegradedAnswer.ask(module, () -> storage.currentStock(menuType), Optional.empty());
     }
 
     // 读最近记下的网络存货快照：模组已停用或接口对不上时返回空表。

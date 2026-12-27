@@ -31,11 +31,21 @@ class TakeSession extends TerminalSession {
     private final ItemRequest request;
     private final TransferSettlement settlement = new TransferSettlement();
     private TransferRun transport;
+    private StockSync stockSync = new StockSync();
 
     TakeSession(TerminalAccess access, Ae2Compat compat, PlayerServices services, ItemRequest request) {
         super(access, compat);
         this.services = services;
         this.request = request;
+    }
+
+    // 盘货、判断有没有和关窗时记下来的完整程度要对得上，重开一页才重新等。
+    StockSync stockSync() {
+        return stockSync;
+    }
+
+    void resetStockSync() {
+        stockSync = new StockSync();
     }
 
     ItemRequest request() {
@@ -86,6 +96,10 @@ class TakeSession extends TerminalSession {
 
     // 网络里已经没有想要的了：这一笔之前一件都没取到就是"网络里没有"，取到过就是"取完了"。
     Problem nothingLeft() {
+        // 分包一直没收齐时仍能使用已看到的样板，但找不到时只能说没看全。
+        if (stockSync.timedOut()) {
+            return Problem.of(Problem.Kind.STUCK, "终端存货未同步完成，还不能确定有没有货", null);
+        }
         return Problem.of(Problem.Kind.NEED_ITEM,
                 access().describe() + " 的网络里没有" + request.wanted().describe() + "了", null);
     }
@@ -119,7 +133,9 @@ class TakeSession extends TerminalSession {
         Optional<Boolean> linked = compat().networkLinked(raw);
         Optional<List<Ae2TerminalMenu.StockEntry>> stock = compat().networkStock(raw);
         if (linked.isPresent() && stock.isPresent()) {
-            access().remember(linked.get(), stock.get(), false);
+            // 断开时界面可能还残留旧货，不能记成当前库存。
+            access().remember(linked.get(), linked.get() ? stock.get() : List.of(),
+                    linked.get() && stockSync.complete(stock.get().size()));
         }
     }
 }

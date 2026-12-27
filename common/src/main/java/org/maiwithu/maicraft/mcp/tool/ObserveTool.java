@@ -8,6 +8,7 @@ import com.google.gson.Gson;
 import com.google.gson.FieldNamingPolicy;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchive;
 import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
+import org.maiwithu.maicraft.behavior.acquire.LiveCarryReads;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
@@ -37,6 +38,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.mcp.view.DetailView;
 import org.maiwithu.maicraft.mcp.view.MenuView;
 import org.maiwithu.maicraft.mcp.view.SceneView;
+import org.maiwithu.maicraft.mcp.view.StockQuery;
 import org.maiwithu.maicraft.mcp.view.SelfView;
 import org.maiwithu.maicraft.mcp.view.WorldMemoryView;
 
@@ -279,7 +281,7 @@ public final class ObserveTool implements McpTool {
     @Override public ToolReply.WithImages answer(JsonObject arguments) {
         RequestCheck check = new RequestCheck();
         check.rejectUnknownFields(arguments, "",
-                List.of("what", "id", "grid", "with_menu", "unlabeled", "radius", "kind", "sections"));
+                List.of("what", "id", "grid", "with_menu", "unlabeled", "radius", "kind", "sections", "query", "limit"));
         String chosen = check.choice(arguments, "what", "what", VIEWS);
         String what = chosen == null ? "scene" : chosen;
         String id = check.text(arguments, "id", "id", false);
@@ -289,6 +291,15 @@ public final class ObserveTool implements McpTool {
         Integer radius = check.integer(arguments, "radius", "radius", false);
         String kind = check.choice(arguments, "kind", "kind", MEMORY_KINDS);
         Set<String> sections = sections(arguments, what, check);
+        // 筛选与条数只影响终端存货，不截断普通箱子、交易报价或其他世界记忆。
+        String query = check.text(arguments, "query", "query", false);
+        Integer limit = check.integer(arguments, "limit", "limit", false);
+        boolean takesStock = what.equals("menu") || (what.equals("world_memory")
+                && (sections == null || sections.contains("network_stock")));
+        if (!takesStock && query != null) check.error("query", "query 只用于 menu 或 world_memory 的网络存货", null);
+        if (!takesStock && limit != null) check.error("limit", "limit 只用于 menu 或 world_memory 的网络存货", null);
+        if (limit != null && limit < 1) check.error("limit", "limit 至少为 1", "正整数");
+        StockQuery stock = new StockQuery(query, limit, localizedNames, LiveCarryReads.itemTags());
         if (what.equals("detail") && id == null && !arguments.has("id")) {
             check.error("id", "what=detail 时要给 id", "观察编号（e12、f3、b5、s2）或地标名");
         }
@@ -315,7 +326,7 @@ public final class ObserveTool implements McpTool {
             return picture(id, Boolean.TRUE.equals(withMenu), Boolean.TRUE.equals(unlabeled), check.notes());
         }
         MemoryKind kindFilter = kind == null ? null : MemoryKind.valueOf(kind.toUpperCase(Locale.ROOT));
-        return ToolReply.WithImages.of(view(what, id, grid, radius, kindFilter, sections, check));
+        return ToolReply.WithImages.of(view(what, id, grid, radius, kindFilter, sections, stock, check));
     }
 
     /**
@@ -346,10 +357,10 @@ public final class ObserveTool implements McpTool {
     }
 
     private JsonObject view(String what, String id, Boolean grid, Integer radius, MemoryKind kindFilter,
-            Set<String> sections, RequestCheck check) {
+            Set<String> sections, StockQuery stock, RequestCheck check) {
         List<String> viewNotes = new ArrayList<>();
         JsonObject data = gameThread.call(
-                context -> view(what, id, Boolean.TRUE.equals(grid), radius, kindFilter, sections, viewNotes, context));
+                context -> view(what, id, Boolean.TRUE.equals(grid), radius, kindFilter, sections, stock, viewNotes, context));
         if (data == null) {
             return ToolReply.error(ErrorCode.UNKNOWN_ID, "没有观察编号或地标叫 " + id
                     + "；观察编号只在短时间内有效，重新 observe(scene) 拿新的编号");
@@ -363,7 +374,7 @@ public final class ObserveTool implements McpTool {
 
     /** 在游戏主线程上读场景与记忆；找不到 detail 的对象时返回 null。 */
     private JsonObject view(String what, String id, boolean grid, Integer radius, MemoryKind kindFilter,
-            Set<String> sections, List<String> notes, TickContext context) {
+            Set<String> sections, StockQuery stock, List<String> notes, TickContext context) {
         Scene currentScene = scene.get();
         WorldMemory currentMemory = memory.get();
         if (currentScene == null || currentMemory == null) {
@@ -396,8 +407,8 @@ public final class ObserveTool implements McpTool {
                         name -> includeBuildingInPlaces(buildingArchives, name), name -> true);
             }
             case "world_memory" -> WorldMemoryView.of(currentMemory, currentScene.self(), dimension,
-                    radius, kindFilter, recordOrigin, notes::add, sections, rememberedNetworks.get(), localizedNames);
-            case "menu" -> menu();
+                    radius, kindFilter, recordOrigin, notes::add, sections, rememberedNetworks.get(), localizedNames, stock);
+            case "menu" -> menu(stock);
             default -> SceneView.scene(currentScene, grid,
                     DetailView.facilityOrigin(currentScene.facilityKinds(), currentMemory, recordOrigin),
                     localizedNames, radius);
@@ -607,9 +618,8 @@ public final class ObserveTool implements McpTool {
     private String menuKind() {
         MenuView.Reads reads = menus.get();
         if (reads == null) return null;
-        JsonObject menu = MenuView.read(reads);
-        return menu.has("open") && menu.get("open").getAsBoolean() && menu.has("kind")
-                ? menu.get("kind").getAsString() : null;
+        // 拍照只要界面种类，不展开整网物品。
+        return reads.screens().current().map(open -> open.kind().name().toLowerCase(Locale.ROOT)).orElse(null);
     }
 
     private static String busyMessage(CameraPictures.Asked asked) {
@@ -621,10 +631,10 @@ public final class ObserveTool implements McpTool {
     }
 
     // 此刻开着的界面：在游戏主线程上当场读，读不到界面读取接口说明不在世界里。
-    private JsonObject menu() {
+    private JsonObject menu(StockQuery stock) {
         MenuView.Reads reads = menus.get();
         if (reads == null) throw new GameThread.NotInWorld();
-        return MenuView.read(reads);
+        return MenuView.read(reads, stock);
     }
 
     private JsonObject self(Scene currentScene, TickContext context) {

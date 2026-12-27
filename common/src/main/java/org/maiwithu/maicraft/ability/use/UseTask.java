@@ -589,7 +589,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
             Optional<String> terminalSummary = looking.networkTerminalSummary();
             if (terminalSummary.isPresent()) {
                 openedMenu = terminalSummary.get();
-                recordProgress("看清了点开的终端网络存货");
+                recordProgress("读到点开的终端状态");
             } else {
                 menuUnreadable = true;
                 recordAttempt("列出点开的界面", "终端界面开了，网络存货一直没同步过来");

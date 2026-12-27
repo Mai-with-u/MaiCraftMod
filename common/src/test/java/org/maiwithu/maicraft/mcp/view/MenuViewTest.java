@@ -118,4 +118,16 @@ class MenuViewTest {
                 "这不是容器界面，没有格子", null, ScreenOpening.OpenedBy.PLAYER);
         assertEquals("开着「游戏菜单」界面（人开的）", MenuView.phrase(pause));
     }
+
+    @Test
+    void 样板终端没有容器格时不报空仓库() {
+        // 没接到存货读取接口时也得告诉角色这页没有可列的储物格。
+        OpenScreen terminal = new OpenScreen(OpenScreen.Kind.MOD, "ae2:patternterm", null, null,
+                new OpenScreen.Contents(List.of(), 0, 0), null, null, ScreenOpening.OpenedBy.PLAYER);
+        JsonObject view = MenuView.of(Optional.of(terminal), List.of());
+        assertTrue(view.get("recognized").getAsBoolean());
+        assertFalse(view.has("contents"));
+        assertFalse(view.has("slots"));
+        assertTrue(view.has("contents_unread"));
+    }
 }

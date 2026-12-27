@@ -109,7 +109,8 @@ class TerminalSyncTest {
     void 没连上网络_照抄界面上的原因_取不了() {
         Rig rig = Rig.rig(new TerminalFlowFakes.Menu(), new TerminalFlowFakes.Reads());
         rig.reads().linked = Optional.of(false);
-        rig.reads().stock = List.of();
+        // 超出范围时可能连存货表都建不起来，仍应转述终端给出的原因。
+        rig.reads().stock = null;
         rig.reads().why = "无线终端超出访问点范围";
         rig.access().openingStatus = ActionStatus.done();
         TerminalSync sync = TerminalSync.waitingForStock(rig.session());

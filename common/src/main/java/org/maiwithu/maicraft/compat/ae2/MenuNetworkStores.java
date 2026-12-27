@@ -57,6 +57,8 @@ public final class MenuNetworkStores implements NetworkStorage {
     /** 认终端、到终端跟前：和取货共用一套认法。 */
     private final NearbyTerminals terminals;
     private final LoadedTerminalCheck terminalCheck;
+    private AbstractContainerMenu watched;
+    private StockSync sync = new StockSync();
 
     public MenuNetworkStores(Ae2Compat compat, PlayerServices services, SeenNetworkStock seen,
             Supplier<Instant> clock) {
@@ -215,6 +217,40 @@ public final class MenuNetworkStores implements NetworkStorage {
             return BuiltInRegistries.ITEM.getKey(mainHand.getItem()).toString();
         }
         return compat.carriedWirelessTerminal(player).orElse(SeenNetworkStock.DEFAULT_WIRELESS_TERMINAL);
+    }
+
+    // 看同一页连续收到多少条。关窗、换终端时丢掉旧页的进度，普通菜单不留引用。
+    @Override public void watchTerminal(AbstractContainerMenu menu) {
+        int size = menu == null ? -1 : compat.clientStockSize(menu);
+        AbstractContainerMenu current = size < 0 ? null : menu;
+        if (watched != current) {
+            watched = current;
+            sync = new StockSync();
+        }
+        if (current != null) sync.sample(size);
+    }
+
+    @Override public Optional<TerminalStock> currentStock(String menuType) {
+        if (!Ae2TerminalLayout.showsStock(menuType)) return Optional.empty();
+        PlayerContext current = services.context().get();
+        boolean server = current != null && current.gameLevel() != null && !current.gameLevel().isClientSide();
+        return Optional.of(readStock(currentRawMenu(), server));
+    }
+
+    // 服务端直接读当前终端。客户端在两次取样间也可能又来一包，展开前再对照一次。
+    TerminalStock readStock(AbstractContainerMenu menu, boolean server) {
+        Boolean linked = menu == null ? null : compat.networkLinked(menu).orElse(null);
+        if (linked == null) return TerminalStock.unread(null, "ME 终端连接状态还没同步");
+        if (!linked) {
+            // 客户端刚打开时默认显示未连上且没有原因，收到状态包前不猜没电或没频道。
+            return compat.unlinkedWhy(menu).map(why -> TerminalStock.unread(false, why))
+                    .orElseGet(() -> TerminalStock.unread(false, "ME 终端暂未连上，连接状态可能还在同步"));
+        }
+        if (server || (menu == watched && sync.complete(compat.clientStockSize(menu)))) {
+            var stock = compat.networkStock(menu);
+            if (stock.isPresent()) return SeenNetworkStock.current(stock.get());
+        }
+        return TerminalStock.unread(true, "ME 网络存货还在同步，稍后再看");
     }
 
     private AbstractContainerMenu currentRawMenu() {

@@ -4,15 +4,18 @@ package org.maiwithu.maicraft.mcp.view;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import org.maiwithu.maicraft.behavior.acquire.trade.ReadsTradeMenu;
 import org.maiwithu.maicraft.behavior.acquire.trade.TradeOffers;
+import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.menu.OpenScreen;
 import org.maiwithu.maicraft.behavior.menu.ReadsOpenScreen;
 import org.maiwithu.maicraft.game.menu.ScreenOpening;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 
 /**
  * observe(menu) 的样子：角色此刻开着什么界面、哪一种、认不认得出、容器那一侧有什么、光标上拿着什么、谁开的；
@@ -24,19 +27,28 @@ import org.maiwithu.maicraft.game.menu.ScreenOpening;
 public final class MenuView {
     private MenuView() {}
 
-    /**
-     * 看界面要读的两样：开着的界面，和交易界面的报价。进世界时按这个世界认得出的界面建一份。
-     *
-     * @param screens 此刻开着的界面
-     * @param trades  交易界面的报价
-     */
-    public record Reads(ReadsOpenScreen screens, ReadsTradeMenu trades) {}
+    /** 界面、交易报价与本世界的网络存储。终端库存不在容器格里。 */
+    public record Reads(ReadsOpenScreen screens, ReadsTradeMenu trades, List<NetworkStorage> networks) {
+        public Reads(ReadsOpenScreen screens, ReadsTradeMenu trades) {
+            this(screens, trades, List.of());
+        }
+    }
 
-    /** 读一次此刻的界面并整理成 observe(menu) 的样子；交易界面再读报价。 */
     public static JsonObject read(Reads reads) {
+        return read(reads, new StockQuery(null, null, ReadsLocalizedNames.NONE, id -> Set.of()));
+    }
+
+    /** 只读当前打开的终端。界面类型和光标仍按普通界面报告，网络存货单独列。 */
+    public static JsonObject read(Reads reads, StockQuery query) {
         Optional<OpenScreen> screen = reads.screens().current();
         List<TradeOffers.View> offers = screen.filter(open -> open.kind() == OpenScreen.Kind.TRADE)
                 .flatMap(open -> reads.trades().offers()).orElse(List.of());
+        if (screen.isPresent() && screen.get().kind() == OpenScreen.Kind.MOD) {
+            for (NetworkStorage storage : reads.networks()) {
+                var stock = storage.currentStock(screen.get().menuType());
+                if (stock.isPresent()) return render(screen.get(), offers, stock.get(), query);
+            }
+        }
         return of(screen, offers);
     }
 
@@ -45,12 +57,15 @@ public final class MenuView {
      * @param offers 交易界面的报价；不是交易界面或没读到时给空列表
      */
     public static JsonObject of(Optional<OpenScreen> screen, List<TradeOffers.View> offers) {
+        if (screen.isPresent()) return render(screen.get(), offers, null, null);
+        JsonObject closed = new JsonObject();
+        closed.addProperty("open", false);
+        return closed;
+    }
+
+    private static JsonObject render(OpenScreen open, List<TradeOffers.View> offers,
+            NetworkStorage.TerminalStock stock, StockQuery query) {
         JsonObject json = new JsonObject();
-        if (screen.isEmpty()) {
-            json.addProperty("open", false);
-            return json;
-        }
-        OpenScreen open = screen.get();
         json.addProperty("open", true);
         json.addProperty("kind", lower(open.kind()));
         if (open.menuType() != null) json.addProperty("menu_type", open.menuType());
@@ -60,7 +75,13 @@ public final class MenuView {
             json.addProperty("recognized", open.unrecognized() == null);
             if (open.unrecognized() != null) json.addProperty("unrecognized_reason", open.unrecognized());
         }
-        if (open.contents() != null) {
+        if (stock != null) {
+            json.add("network_stock", NetworkStockView.current(stock, query));
+            if (stock.unread() != null) json.addProperty("contents_unread", stock.unread());
+        } else if (open.kind() == OpenScreen.Kind.MOD && open.contents() != null && open.contents().slots() == 0) {
+            // 模组有不带普通储物格的界面，不能由零个可点的格子推断仓库空了。
+            json.addProperty("contents_unread", "这页没有普通储物格，无法从格子判断存货");
+        } else if (open.contents() != null) {
             json.add("contents", items(open.contents().items()));
             json.addProperty("slots", open.contents().slots());
             json.addProperty("empty_slots", open.contents().emptySlots());
