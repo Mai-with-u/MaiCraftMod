@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.StackKey;
 import org.maiwithu.maicraft.game.world.IdKind;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.game.world.ReadsRegisteredIds;
 import org.maiwithu.maicraft.kernel.ability.AbilityDoc;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
@@ -79,6 +80,8 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
     private final DugPits dugPits;
     /** 挖掘方块的连锁统计账本：本次动过挖掘时汇总写进 details.chain_mining。 */
     private final ChainMiningLedger chainLedger;
+    /** 当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析。 */
+    private final ReadsLocalizedNames names;
 
     /**
      * @param vias 登记的来源自报的途径，按来源顺序、去重：via 的可选值与说明从它生成，
@@ -120,6 +123,19 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
             BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ReadsRegisteredIds registeredIds,
             FurnacesLeftCooking leftCooking, DugPits dugPits, ChainMiningLedger chainLedger,
             StationsLeftCooking leftStations) {
+        this(acquisition, vias, registry, backpack, offhand, tags, registeredIds, leftCooking, dugPits,
+                chainLedger, leftStations, ReadsLocalizedNames.NONE);
+    }
+
+    /**
+     * 同上，再接上当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析。
+     *
+     * @param names 当前游戏语言的名称读取接口；离线测试传 {@link ReadsLocalizedNames#NONE}，摘要保持原样
+     */
+    public ObtainAbility(StartsAcquisition acquisition, List<AcquireVia> vias, ReadsItemRegistry registry,
+            BackpackView backpack, OffhandContents offhand, ReadsItemTags tags, ReadsRegisteredIds registeredIds,
+            FurnacesLeftCooking leftCooking, DugPits dugPits, ChainMiningLedger chainLedger,
+            StationsLeftCooking leftStations, ReadsLocalizedNames names) {
         this.leftCooking = Objects.requireNonNull(leftCooking, "leftCooking");
         this.leftStations = Objects.requireNonNull(leftStations, "leftStations");
         this.dugPits = Objects.requireNonNull(dugPits, "dugPits");
@@ -132,6 +148,7 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
         this.offhand = offhand;
         this.tags = tags;
         this.registeredIds = Objects.requireNonNull(registeredIds, "registeredIds");
+        this.names = names == null ? ReadsLocalizedNames.NONE : names;
     }
 
     @Override public AbilitySpec spec() {
@@ -359,7 +376,7 @@ public final class ObtainAbility implements AbilityModule, EstimatesGoal {
 
     @Override public void registerTasks(TaskFactories factories) {
         factories.register(ObtainItems.class, input -> new ObtainTask(input, acquisition, backpack, offhand, tags,
-                new ObtainLedgers(leftCooking, leftStations, dugPits, chainLedger)));
+                new ObtainLedgers(leftCooking, leftStations, dugPits, chainLedger), names));
     }
 
     /** 每条途径一句说明，写进参数表：craft 工作台上做出来（含石切台）；smelt 熔炉里烧出来…… */

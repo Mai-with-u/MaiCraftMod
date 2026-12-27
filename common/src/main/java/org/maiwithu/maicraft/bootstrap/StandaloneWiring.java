@@ -66,6 +66,7 @@ import org.maiwithu.maicraft.game.interaction.ClientChatDraftScreen;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.game.player.ClientFishingHookFacts;
 import org.maiwithu.maicraft.game.world.ClientCommandTree;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
@@ -103,9 +104,10 @@ final class StandaloneWiring {
 
         // 肢体动作：看着人蹲起、点头、挥手、拍一下、扔东西给他、捡他扔来的；换手、走过去、捡东西用共用的那几份，
         // 不点名时对着最近冲角色做过肢体动作的人，做完告诉回头看回过他了；确认扔出后经事件出口发 items_tossed 事实事件。
+        // 扔出回执末尾的物品名对照行走当前游戏语言的名称读取接口（同 observe 词表那一份成法）。
         registry.register(NonverbalModule.live(new LiveNonverbalMoves(deps.world().scene().seen(), deps.world().nonverbal(),
                 shared.toMainhand(), deps.travel().walks(), shared.drops(), new AttackKeyPress()),
-                new ItemsTossedNotice(deps.channels().events())));
+                new ItemsTossedNotice(deps.channels().events(), ClientLocalizedNames.builtIn())));
 
         // 计时：不占身体的"过 N 秒叫我"，往启动侧每刻看钟的那份计时表里挂；想过一会儿回来看都走它，角色这期间照常干活。
         registry.register(new TimerAbility(deps.channels().timers()));

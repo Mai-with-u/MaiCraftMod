@@ -19,6 +19,7 @@ import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
+import org.maiwithu.maicraft.game.world.ItemNameGlossary;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -110,6 +111,11 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         this.services = services;
         this.targets = new MachineTargets(services);
         this.experience = new MachineRunExperience(services);
+    }
+
+    /** 回执摘要末尾追加物品名对照行：ids 给这段文本可能出现的物品 ID 全集，文本没出现或当前语言没有名字的不生成。 */
+    String withNameGlossary(String summary, List<String> itemIds) {
+        return ItemNameGlossary.append(summary, itemIds, services.localizedNames());
     }
     /** 只有已经安排好下一眼的界面出口才能交出身体，整段动作与地上掉落物仍由角色看守。 */
     long nextLook() {
@@ -328,15 +334,18 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             output.watch.collected = output.watch.produced;
             recordChange(Change.of(Change.Kind.ITEM_GAINED, input.item(), output.watch.produced));
         }
-        String made = describeMachine() + "做出了 " + output.watch.produced + (input.item() == null ? " 格" : " 件 " + input.item());
+        String made = describeMachine() + "做出了 " + output.watch.produced
+                + (input.item() == null ? " 格" : " 件 " + input.item());
+        List<String> madeIds = input.item() == null ? List.of() : List.of(input.item());
         if (problem != null) {
             return output.watch.produced == 0 ? Next.fail(problem)
-                    : Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, made + "，没做完").problem(problem).build());
+                    : Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
+                            withNameGlossary(made + "，没做完", madeIds)).problem(problem).build());
         }
         if (fullRun.complete()) {
-            return Next.done(TaskResult.done(made));
+            return Next.done(TaskResult.done(withNameGlossary(made, madeIds)));
         }
-        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, made + "，没做完")
+        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, withNameGlossary(made + "，没做完", madeIds))
                 .problem(Problem.of(Problem.Kind.STUCK, "没做完；机器读数：" + describeState(type.state(cell)))).build());
     }
 
@@ -347,8 +356,10 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             String observed = switching != null ? "已拨过开关" : "已查看机器状态";
             return Next.done(TaskResult.done(observed + "；机器读数：" + machine));
         }
-        String summary = MachineRunSummaries.outputSummary(describeMachine(), input, output.watch.produced, output.watch.collected, 0)
-                + MachineRunSummaries.stockNote(services.world(), input, output.watch.produced);
+        String summary = withNameGlossary(
+                MachineRunSummaries.outputSummary(describeMachine(), input, output.watch.produced, output.watch.collected, 0)
+                        + MachineRunSummaries.stockNote(services.world(), input, output.watch.produced),
+                input.item() == null ? List.of() : List.of(input.item()));
         if (output.watch.produced >= input.count()) return Next.done(TaskResult.done(summary));
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary)
                 .problem(Problem.of(Problem.Kind.STUCK, "没等到全部产物；机器读数：" + machine)).build());
@@ -360,7 +371,8 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             return Next.fail(problem);
         }
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                        "做到一半停下：已投 " + feeds.describeFed() + "，出口新增 " + output.watch.produced + " 件")
+                        withNameGlossary("做到一半停下：已投 " + feeds.describeFed() + "，出口新增 "
+                                + output.watch.produced + " 件", feeds.fedItemIds()))
                 .problem(problem).build());
     }
 

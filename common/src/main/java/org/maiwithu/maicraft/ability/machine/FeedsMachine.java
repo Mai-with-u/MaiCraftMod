@@ -194,7 +194,9 @@ final class FeedsMachine {
 
     private Next<Phase> finishBuckets(Problem problem) {
         if (directFeed.delivered() > 0) settleFeed(toFeed.poll());
-        String summary = task.describeMachine() + "补给 " + task.input.item() + "，" + directFeed.summary();
+        String summary = task.withNameGlossary(
+                task.describeMachine() + "补给 " + task.input.item() + "，" + directFeed.summary(),
+                task.input.item() == null ? List.of() : List.of(task.input.item()));
         if (problem == null) return Next.done(TaskResult.done(summary));
         if (directFeed.delivered() == 0) return Next.fail(problem);
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary).problem(problem).build());
@@ -232,6 +234,11 @@ final class FeedsMachine {
         return String.join("、", parts);
     }
 
+    /** 投进去的各料注册 ID，按投放先后：投料收场摘要的物品名对照行按它出。 */
+    List<String> fedItemIds() {
+        return fed.stream().map(MachineRunDetails.Fed::item).toList();
+    }
+
     int deliveredCount() {
         return fed.stream().mapToInt(MachineRunDetails.Fed::count).sum();
     }
@@ -239,8 +246,10 @@ final class FeedsMachine {
     // 燃料投完：要的都进去了算完成；燃料格放不下的按部分完成，读数照给，发电没发电由读数与 LLM 再看。
     Next<Phase> finishFuel() {
         int delivered = deliveredCount();
-        String line = "往" + task.describeMachine() + "里投了 " + delivered + " 件 " + task.input.item() + " 当燃料；机器读数："
-                + task.describeState(task.type.state(task.cell)) + task.describeNetworks();
+        String line = task.withNameGlossary("往" + task.describeMachine() + "里投了 " + delivered + " 件 "
+                        + task.input.item() + " 当燃料；机器读数："
+                        + task.describeState(task.type.state(task.cell)) + task.describeNetworks(),
+                task.input.item() == null ? List.of() : List.of(task.input.item()));
         if (delivered >= task.input.count()) {
             return Next.done(TaskResult.done(line));
         }

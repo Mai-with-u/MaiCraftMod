@@ -328,7 +328,8 @@ final class ServerBotWorkWiring {
                 deps.worldDocuments(), deps.worldKey(), anchors, Optional.of(designs),
                 construction, deps.instanceConfig().machineBlockLimits(),
                 deps.compat().placementRules(), deps.compat().itemSettings(deps.playerServices()),
-                vehicles, deps.compat().menuLayouts(), deps.drops(), deps.blockSight(), deps.attempts())) {
+                vehicles, deps.compat().menuLayouts(), deps.drops(), deps.blockSight(), deps.attempts(),
+                ClientLocalizedNames.builtIn())) {
             registry.register(module);
         }
     }
@@ -356,7 +357,7 @@ final class ServerBotWorkWiring {
                 deps.digging(), new RegistryToolRequirements(),
                 new ClientCropReplanting(deps.toMainhand(), deps.interactions(), deps.now()),
                 deps.drops(), deps.permission(), deps.backpack(), deps.offhand(), frames, deps.chainMining(),
-                deps.attempts()));
+                deps.attempts(), ClientLocalizedNames.builtIn()));
 
         registry.register(DepositModule.live(deps.now(), deps.storing(), deps.collects(), deps.itemTags(),
                 deps.memory(), deps.backpack(), deps.blockScans(), deps.protection(), deps::scene,

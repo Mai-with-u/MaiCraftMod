@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.kernel.ability.AbilitySpec;
 import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
 import org.maiwithu.maicraft.kernel.ability.Listing;
 import org.maiwithu.maicraft.game.interaction.DigTool;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.Goal;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.StepContext;
@@ -59,6 +60,8 @@ public final class GatherAbility implements AbilityModule {
     private final HitsItemFrames frames;
     private final ChainMiningLedger chainLedger;
     private final AttemptCollector attempts;
+    /** 当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析。 */
+    private final ReadsLocalizedNames names;
 
     public GatherAbility(SeesTargets seen, ReadsSpot world, ApproachesTargets approaches, DigsBlocks digs,
             ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
@@ -79,6 +82,19 @@ public final class GatherAbility implements AbilityModule {
             ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, ChainMiningLedger chainLedger,
             AttemptCollector attempts) {
+        this(seen, world, approaches, digs, tools, replants, drops, permission, backpack, offhand, frames,
+                chainLedger, attempts, ReadsLocalizedNames.NONE);
+    }
+
+    /**
+     * 同上，再接上当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析。
+     *
+     * @param names 当前游戏语言的名称读取接口；离线测试传 {@link ReadsLocalizedNames#NONE}，摘要保持原样
+     */
+    public GatherAbility(SeesTargets seen, ReadsSpot world, ApproachesTargets approaches, DigsBlocks digs,
+            ReadsToolRequirements tools, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
+            BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, ChainMiningLedger chainLedger,
+            AttemptCollector attempts, ReadsLocalizedNames names) {
         this.seen = seen;
         this.world = world;
         this.approaches = approaches;
@@ -93,6 +109,7 @@ public final class GatherAbility implements AbilityModule {
         this.chainLedger = Objects.requireNonNull(chainLedger, "chainLedger");
         if (attempts == null) throw new IllegalArgumentException("缺少动作经验收集入口");
         this.attempts = attempts;
+        this.names = names == null ? ReadsLocalizedNames.NONE : names;
     }
 
     /** 观察编号对应的现场：最后看到的方位，以及它是方块、真正的地上掉落物，还是要打一下的展示框。 */
@@ -245,6 +262,6 @@ public final class GatherAbility implements AbilityModule {
     @Override public void registerTasks(TaskFactories factories) {
         factories.register(GatherSpot.class, input -> new GatherTask(input, approaches, digs, tools,
                 world, replants, drops, permission, backpack, offhand, frames, input.permissions(), chainLedger,
-                attempts));
+                attempts, names));
     }
 }

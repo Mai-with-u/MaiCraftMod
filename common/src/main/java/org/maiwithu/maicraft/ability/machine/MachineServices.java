@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.travel.planning.ReadsSeenTargets;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.result.Problem;
 
 /**
@@ -46,13 +47,14 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * @param placementRules 联动的放置规则：审蓝图算材料时带漏斗算漏斗、横着的齿轮箱算竖直齿轮箱，和施工拿的一样
  * @param itemSettings   联动的物品设置：machine_configure / machine_inspect 给 item 时用（过滤器写规则）
  * @param attempts       角色动作经验收集入口：机器启动后真实推进的尝试按它留档
+ * @param localizedNames 当前游戏语言的名称读取接口：机器任务的回执摘要末尾按它追加物品名对照行，查不到名字的不追加
  */
 record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, List<MachineType> machineTypes,
                        List<NetworkReader> networkReaders, ReadsMachineArea area, RecipeLookup recipes,
                        ItemNeeds needs, BringsPlayerClose close, MachineInteractions interactions,
                        ReadsSeenTargets seenTargets, ReadsRememberedPlaces places, Map<String, Integer> blockLimits,
                        List<PlacementRules> placementRules, List<ItemSettings> itemSettings,
-                       AttemptCollector attempts) {
+                       AttemptCollector attempts, ReadsLocalizedNames localizedNames) {
 
     MachineServices {
         Objects.requireNonNull(context, "context");
@@ -67,6 +69,7 @@ record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, 
         placementRules = placementRules == null ? List.of() : List.copyOf(placementRules);
         itemSettings = itemSettings == null ? List.of() : List.copyOf(itemSettings);
         Objects.requireNonNull(attempts, "attempts");
+        localizedNames = localizedNames == null ? ReadsLocalizedNames.NONE : localizedNames;
     }
 
     /** 离线测试没有扩展尝试收集入口时的构造：保留原机器行为。 */
@@ -76,7 +79,19 @@ record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, 
                     ReadsRememberedPlaces places, Map<String, Integer> blockLimits,
                     List<PlacementRules> placementRules, List<ItemSettings> itemSettings) {
         this(context, world, machineTypes, networkReaders, area, recipes, needs, close, interactions, seenTargets,
-                places, blockLimits, placementRules, itemSettings, AttemptCollector.disabled());
+                places, blockLimits, placementRules, itemSettings, AttemptCollector.disabled(),
+                ReadsLocalizedNames.NONE);
+    }
+
+    /** 离线测试接扩展尝试收集入口但不管名称对照时的构造：摘要保持原样。 */
+    MachineServices(Supplier<PlayerContext> context, MachineWorldView world, List<MachineType> machineTypes,
+                    List<NetworkReader> networkReaders, ReadsMachineArea area, RecipeLookup recipes, ItemNeeds needs,
+                    BringsPlayerClose close, MachineInteractions interactions, ReadsSeenTargets seenTargets,
+                    ReadsRememberedPlaces places, Map<String, Integer> blockLimits,
+                    List<PlacementRules> placementRules, List<ItemSettings> itemSettings,
+                    AttemptCollector attempts) {
+        this(context, world, machineTypes, networkReaders, area, recipes, needs, close, interactions, seenTargets,
+                places, blockLimits, placementRules, itemSettings, attempts, ReadsLocalizedNames.NONE);
     }
 
     /** 不限任何方块个数的一份：离线测试与没有实例配置时用。 */
@@ -85,7 +100,7 @@ record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, 
             BringsPlayerClose close, MachineInteractions interactions, ReadsSeenTargets seenTargets,
             ReadsRememberedPlaces places) {
         this(context, world, machineTypes, networkReaders, area, recipes, needs, close, interactions, seenTargets,
-                places, Map.of(), List.of(), List.of(), AttemptCollector.disabled());
+                places, Map.of(), List.of(), List.of(), AttemptCollector.disabled(), ReadsLocalizedNames.NONE);
     }
 
     /** 认领一格的机器类型：按登记顺序问，最先认领的算数；都没有为 null。 */

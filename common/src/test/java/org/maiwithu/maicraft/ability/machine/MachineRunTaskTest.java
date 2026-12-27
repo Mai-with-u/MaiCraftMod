@@ -31,6 +31,8 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
 import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.IdKind;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
@@ -804,6 +806,61 @@ class MachineRunTaskTest {
                 assertInstanceOf(StepDecision.Run.class, noWaitDecision).input());
         assertFalse(noWaitInput.waitForOutput(), "显式 wait=false 正确透传");
         assertTrue(noWaitInput.collect());
+    }
+
+    @Test
+    void 结果摘要末尾追加物品名对照行() {
+        // 正文一字不动，末尾按摘要里出现的注册 ID 追加“物品名对照：注册ID=当前语言显示名”。
+        Rig rig = new Rig();
+        rig.machineRunsAtFullSpeed();
+        TaskResult result = run(rig, new MachineRunTask(new MachineRunInput(positionOf(CELL), PLATE, 2, true, 5,
+                Permissions.DEFAULT), withNames(rig, namesOf(PLATE, "金属板", INGOT, "金属锭"))));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("\n物品名对照：" + PLATE + "=金属板"), result.summary());
+    }
+
+    @Test
+    void 名称接口查不到名字时机器摘要保持原样() {
+        Rig rig = new Rig();
+        rig.machineRunsAtFullSpeed();
+        TaskResult result = run(rig, new MachineRunTask(new MachineRunInput(positionOf(CELL), PLATE, 2, true, 5,
+                Permissions.DEFAULT), withNames(rig, namesOf(INGOT, "金属锭"))));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertFalse(result.summary().contains("物品名对照"), result.summary());
+    }
+
+    private static TaskResult run(Rig rig, MachineRunTask task) {
+        task.start(rig.tick());
+        for (int i = 0; i < 3000; i++) {
+            if (rig.step(task) instanceof TickResult.Finished finished) return finished.result();
+        }
+        throw new AssertionError("机器任务没有在三千刻内收尾");
+    }
+
+    /** 重建一束机器服务：只把名称读取接口换成给的这份，其余沿用替身现场。 */
+    private static MachineServices withNames(Rig rig, ReadsLocalizedNames names) {
+        MachineServices services = rig.services;
+        return new MachineServices(services.context(), services.world(), services.machineTypes(),
+                services.networkReaders(), services.area(), services.recipes(), services.needs(), services.close(),
+                services.interactions(), services.seenTargets(), services.places(), services.blockLimits(),
+                services.placementRules(), services.itemSettings(), services.attempts(), names);
+    }
+
+    /** 替身：一张固定的注册 ID → 当前语言显示名表，供摘要对照行解析。 */
+    private static ReadsLocalizedNames namesOf(String... pairs) {
+        Map<String, String> labels = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            labels.put(pairs[i], pairs[i + 1]);
+        }
+        return new ReadsLocalizedNames() {
+            @Override public Optional<String> labelOf(IdKind kind, String id) {
+                return kind == IdKind.ITEM ? Optional.ofNullable(labels.get(id)) : Optional.empty();
+            }
+
+            @Override public List<ReadsLocalizedNames.NamedId> entries(IdKind kind) {
+                return List.of();
+            }
+        };
     }
 
 }

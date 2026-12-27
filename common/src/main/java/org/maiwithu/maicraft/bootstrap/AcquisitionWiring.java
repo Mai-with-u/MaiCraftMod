@@ -98,6 +98,7 @@ import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.ClientRegisteredIds;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
@@ -287,8 +288,10 @@ public final class AcquisitionWiring {
                 smeltSource, smithSource, miningSource, applicationSources);
         // via 的可选值就是这些来源自报的途径：来源列表变了，能力说明里的参数表跟着变。
         // 掉落线索里的方块与实体都在游戏内置注册表里，不进世界也分得出、挑得出相近的名字。
+        // 拿东西回执摘要末尾的物品名对照行走当前游戏语言的名称读取接口（同 observe 词表那一份成法）。
         return new ObtainAbility(acquisition, viasOf(sources), deps.itemRegistry(), carried, deps.offhand(),
-                deps.itemTags(), ClientRegisteredIds.builtIn(), leftCooking, dugPits, deps.chainMining(), stationLeft);
+                deps.itemTags(), ClientRegisteredIds.builtIn(), leftCooking, dugPits, deps.chainMining(), stationLeft,
+                ClientLocalizedNames.builtIn());
     }
 
     /** 合成、烧炼与锻造来源共用的创建：同一条配方读取与备料执行通道，只差认哪几类工作台配方。 */

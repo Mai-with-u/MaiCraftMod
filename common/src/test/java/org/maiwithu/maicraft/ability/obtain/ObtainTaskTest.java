@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -34,6 +36,8 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.world.IdKind;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -530,6 +534,57 @@ class ObtainTaskTest {
         assertEquals(0, chainMining.get("single_blocks").getAsInt());
         assertTrue(chainMining.has("not_chained_reason") && chainMining.get("not_chained_reason").isJsonNull(),
                 "全部连上时 not_chained_reason 显式为 null：" + chainMining);
+    }
+
+    @Test
+    void 结果摘要末尾追加物品名对照行() {
+        // 正文一字不动，末尾按这次要的那几样追加“物品名对照：注册ID=当前语言显示名”。
+        FakeBackpack backpack = new FakeBackpack();
+        ScriptedAcquisition acquisition = new ScriptedAcquisition();
+        acquisition.backpack = backpack;
+        acquisition.deliverPerTick = 8;
+        acquisition.deliveredVia = "craft";
+        ObtainTask task = new ObtainTask(input(8, ItemAcquisition.Scope.ALL),
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none(),
+                namesOf("minecraft:torch", "火把"));
+        task.start(tick(0));
+        TaskResult finished = runTask(task);
+        assertEquals(TaskResult.Status.DONE, finished.status());
+        assertTrue(finished.summary().startsWith("拿到了："), finished.summary());
+        assertTrue(finished.summary().endsWith("\n物品名对照：minecraft:torch=火把"), finished.summary());
+    }
+
+    @Test
+    void 名称接口查不到名字时摘要保持原样() {
+        FakeBackpack backpack = new FakeBackpack();
+        ScriptedAcquisition acquisition = new ScriptedAcquisition();
+        acquisition.backpack = backpack;
+        acquisition.deliverPerTick = 8;
+        acquisition.deliveredVia = "craft";
+        ObtainTask task = new ObtainTask(input(8, ItemAcquisition.Scope.ALL),
+                acquisition, backpack, null, itemId -> Set.of(), ObtainLedgers.none(),
+                namesOf("minecraft:coal", "煤"));
+        task.start(tick(0));
+        TaskResult finished = runTask(task);
+        assertEquals(TaskResult.Status.DONE, finished.status());
+        assertFalse(finished.summary().contains("物品名对照"), finished.summary());
+    }
+
+    /** 替身：一张固定的注册 ID → 当前语言显示名表，供摘要对照行解析。 */
+    private static ReadsLocalizedNames namesOf(String... pairs) {
+        Map<String, String> labels = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            labels.put(pairs[i], pairs[i + 1]);
+        }
+        return new ReadsLocalizedNames() {
+            @Override public Optional<String> labelOf(IdKind kind, String id) {
+                return kind == IdKind.ITEM ? Optional.ofNullable(labels.get(id)) : Optional.empty();
+            }
+
+            @Override public List<ReadsLocalizedNames.NamedId> entries(IdKind kind) {
+                return List.of();
+            }
+        };
     }
 
     private TaskResult runTask(ObtainTask task) {

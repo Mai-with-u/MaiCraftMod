@@ -23,6 +23,7 @@ import org.maiwithu.maicraft.behavior.recipe.GameRecipeTable;
 import org.maiwithu.maicraft.behavior.recipe.GameRecipes;
 import org.maiwithu.maicraft.behavior.recipe.RecipeLookup;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -85,7 +86,7 @@ final class ConstructionWiring {
                         deps.compat().flightStabilizers(shared.playerServices()),
                         deps.compat().structureWorksites(shared.playerServices())),
                 deps.compat().menuLayouts(), shared.drops(), deps.world().blockSight(),
-                deps.stores().experience().collector())) {
+                deps.stores().experience().collector(), ClientLocalizedNames.builtIn())) {
             registry.register(module);
         }
     }

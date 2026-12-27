@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.behavior.acquire.field.ClientCropReplanting;
 import org.maiwithu.maicraft.behavior.interaction.ClientItemFrameHits;
 import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 
 /**
@@ -94,7 +95,8 @@ final class SuppliesWiring {
                 new ClientCropReplanting(shared.toMainhand(), deps.hands().interactions(),
                         deps.character().context()),
                 shared.drops(), shared.permission(), deps.character().backpack(), deps.character().offhand(),
-                frames, shared.chainMining(), deps.stores().experience().collector());
+                frames, shared.chainMining(), deps.stores().experience().collector(),
+                ClientLocalizedNames.builtIn());
     }
 
     /** 采集的靠近：目标落实成一格要挖掉的方块后交给靠近模型，走过去能动多少地形按这次任务的许可来。 */

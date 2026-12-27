@@ -21,6 +21,8 @@ import org.maiwithu.maicraft.behavior.acquire.OffhandContents;
 import org.maiwithu.maicraft.behavior.acquire.ReadsItemTags;
 import org.maiwithu.maicraft.behavior.acquire.engine.StartsAcquisition;
 import org.maiwithu.maicraft.game.player.BackpackView;
+import org.maiwithu.maicraft.game.world.ItemNameGlossary;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -54,6 +56,8 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
     private final OffhandContents offhand;
     private final ReadsItemTags tags;
     private final ObtainItems input;
+    /** 当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析，查不到名字的不追加。 */
+    private final ReadsLocalizedNames names;
     /** 任务开始时每样身上有几件；结算"这次拿到几件"的基准。 */
     private final Map<String, Integer> carriedAtStart = new LinkedHashMap<>();
     /** 开工时每样按物品分开的件数：要一类时算拿到的是哪几样。 */
@@ -78,6 +82,12 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
     /** 只收一份构造：开场记账的四张账本一起经 ObtainLedgers 传入，调用方不再挑哪几张可以不传。 */
     ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
             OffhandContents offhand, ReadsItemTags tags, ObtainLedgers ledgers) {
+        this(input, acquisition, backpack, offhand, tags, ledgers, ReadsLocalizedNames.NONE);
+    }
+
+    /** @param names 当前游戏语言的名称读取接口；结果摘要末尾按它追加物品名对照行，离线测试传 {@link ReadsLocalizedNames#NONE}。 */
+    ObtainTask(ObtainItems input, StartsAcquisition acquisition, BackpackView backpack,
+            OffhandContents offhand, ReadsItemTags tags, ObtainLedgers ledgers, ReadsLocalizedNames names) {
         super("拿东西", Phase.COUNT, new ProgressTracker(STUCK_AFTER_TICKS, MAX_TICKS));
         this.leftCooking = ledgers.leftCooking();
         this.leftStations = ledgers.leftStations();
@@ -88,6 +98,7 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
         this.backpack = backpack;
         this.offhand = offhand;
         this.tags = tags;
+        this.names = names == null ? ReadsLocalizedNames.NONE : names;
     }
 
     @Override protected Action enter(Phase phase) {
@@ -169,7 +180,8 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                     : "拿到了：这次经 " + viaText() + " 拿到 " + (input.requests().size() == 1
                             ? parts.getFirst() + "，身上现在有 " + carriedInAll + " 个"
                             : String.join("、", parts));
-            return Next.done(TaskResult.builder(TaskResult.Status.DONE, got).details(details()).build());
+            return Next.done(TaskResult.builder(TaskResult.Status.DONE, withNameGlossary(got))
+                    .details(details()).build());
         }
         // 单物品同时报本次净新增与当前持有。已有存货不抵消这次要求再拿的数量。
         String stock = input.requests().size() == 1 ? "，身上现在有 " + carriedInAll + " 个" : "";
@@ -178,15 +190,15 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                     ? "部分拿到：经 " + viaText() + " 拿到 " + parts.getFirst()
                     : "部分拿到：这次经 " + viaText() + " 拿到 " + String.join("、", parts);
             return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                    got + stock + (input.requests().size() == 1 ? "，" : "；") + String.join("、", missing))
+                    withNameGlossary(got + stock + (input.requests().size() == 1 ? "，" : "；") + String.join("、", missing)))
                     .problem(failure)
                     .remaining(List.copyOf(missing))
                     .details(details()).build());
         }
         String shortage = String.join("、", missing);
         String reason = failure.headline();
-        return Next.done(TaskResult.builder(TaskResult.Status.FAILED, "拿东西没有完成：这次未新增" + stock
-                        + "；" + (reason.contains(shortage) ? reason : shortage + "；" + reason))
+        return Next.done(TaskResult.builder(TaskResult.Status.FAILED, withNameGlossary("拿东西没有完成：这次未新增" + stock
+                        + "；" + (reason.contains(shortage) ? reason : shortage + "；" + reason)))
                 .remaining(List.copyOf(missing)).problem(failure).build());
     }
 
@@ -204,7 +216,7 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                         "装好炉先走了：" + left.stream().map(LeftCooking::sentence).collect(Collectors.joining("；")),
                         left.stream().map(LeftCooking::suggestion).collect(Collectors.joining("；")));
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                        got + "；" + where + "，约 " + minutes + " 分钟后回来取")
+                        withNameGlossary(got + "；" + where + "，约 " + minutes + " 分钟后回来取"))
                 .problem(problem)
                 .remaining(List.copyOf(missing))
                 .details(buildDetails(left, null))
@@ -225,7 +237,7 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                                 .collect(Collectors.joining("；")),
                         batches.stream().map(LeftStationBatch::suggestion).collect(Collectors.joining("；")));
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                        got + "；" + where + "，约 " + seconds + " 秒后回来取")
+                        withNameGlossary(got + "；" + where + "，约 " + seconds + " 秒后回来取"))
                 .problem(problem)
                 .remaining(List.copyOf(missing))
                 .details(buildDetails(null, batches))
@@ -252,7 +264,7 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
                         "留着烧炼先去干别的：" + String.join("；", sentences),
                         String.join("；", suggestions));
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL,
-                        got + "；" + furnaceWhere + "，另有" + stationWhere)
+                        withNameGlossary(got + "；" + furnaceWhere + "，另有" + stationWhere))
                 .problem(problem)
                 .remaining(List.copyOf(missing))
                 .details(buildDetails(left, batches))
@@ -262,6 +274,22 @@ final class ObtainTask extends PhasedTask<ObtainTask.Phase> {
     // 这一样拿到几件的写法：要的是一类（标签）时括号里说清拿到的是哪几样。
     private String gainedText(ItemRequest request, int gained) {
         return gained + " 个" + request.wanted().describe() + whichOnes(request);
+    }
+
+    // 结果摘要末尾的物品名对照行：正文不动，只对摘要里实际出现的注册 ID 追加，查不到当前语言名字的不追加。
+    private String withNameGlossary(String summary) {
+        return ItemNameGlossary.append(summary, glossaryIds(), names);
+    }
+
+    // 这次要的每样的具体注册 ID：点名的物品给它的 ID，标签要法落到开场清点见过的那几样；正文里没出现的由对照行机制过滤掉。
+    private Set<String> glossaryIds() {
+        Set<String> ids = new LinkedHashSet<>();
+        for (ItemRequest request : input.requests()) {
+            String itemId = request.wanted().itemId();
+            if (itemId != null) ids.add(itemId);
+            ids.addAll(byItemAtStart.getOrDefault(request.wanted().specifier(), Map.of()).keySet());
+        }
+        return ids;
     }
 
     /**

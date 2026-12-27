@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.behavior.travel.planning.ReadsSeenTargets;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.ability.AbilityModule;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -62,6 +63,8 @@ public final class MachineAbilities {
      * @param vehicles       看载具用的读载具办法与 s# 查法
      * @param menuLayouts    认得出哪些界面：用机器做东西时点开机器界面看出口要它
      * @param drops          捡掉落物：机器弹到地上的产物走过去捡
+     * @param localizedNames 当前游戏语言的名称读取接口：机器任务回执摘要末尾的物品名对照行按它解析，
+     *                       离线测试传 {@link ReadsLocalizedNames#NONE}
      */
     public static List<AbilityModule> all(Supplier<PlayerContext> context, List<MachineType> machineTypes,
             List<NetworkReader> networkReaders, List<NetworkStorage> storage, RecipeLookup recipes, ItemNeeds needs,
@@ -71,7 +74,7 @@ public final class MachineAbilities {
             Function<Permissions, ConstructionServices> construction, Map<String, Integer> blockLimits,
             List<PlacementRules> placementRules, List<ItemSettings> itemSettings, MachineVehicles vehicles,
             MenuLayouts menuLayouts, ClientDropPickup drops, BlockVisibilityTable blockSight,
-            AttemptCollector attempts) {
+            AttemptCollector attempts, ReadsLocalizedNames localizedNames) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(recipes, "recipes");
         Objects.requireNonNull(needs, "needs");
@@ -89,7 +92,7 @@ public final class MachineAbilities {
                 machineTypes,
                 networkReaders, new LiveMachineArea(context), recipes, needs, close,
                 new LiveMachineInteractions(interactions, close, menuLayouts, drops, context), seenTargets, places,
-                blockLimits, placementRules, itemSettings, attempts);
+                blockLimits, placementRules, itemSettings, attempts, localizedNames);
         MachineArchives archives = new MachineArchives(worldDocuments, worldKey);
         return List.of(new MachineInspectModule(services, archives, memory, vehicles), new MachineReviewModule(services, designs),
                 new MachineConfigureModule(services, vehicles, archives), new MachineRunModule(services),

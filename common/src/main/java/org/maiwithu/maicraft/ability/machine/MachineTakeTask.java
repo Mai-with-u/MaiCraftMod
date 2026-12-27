@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.menu.take.OutputLook;
+import org.maiwithu.maicraft.game.world.ItemNameGlossary;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -130,8 +131,9 @@ final class MachineTakeTask extends PhasedTask<MachineTakeTask.Phase> {
                     type.name() + "里一件 " + input.item() + " 都没拿出来"))
                     : Next.fail(problem);
         }
-        String summary = "从" + type.name() + "里拿出了 " + got + " 件 " + input.item()
-                + (got < input.count() ? "，机器里现成的只有这些" : "");
+        String summary = ItemNameGlossary.append("从" + type.name() + "里拿出了 " + got + " 件 " + input.item()
+                        + (got < input.count() ? "，机器里现成的只有这些" : ""),
+                List.of(input.item()), services.localizedNames());
         if (problem != null) {
             return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary).problem(problem).build());
         }

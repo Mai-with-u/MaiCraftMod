@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.gather;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +37,8 @@ import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.game.player.BackpackView;
 import org.maiwithu.maicraft.game.interaction.DigTool;
 import org.maiwithu.maicraft.game.world.ItemMatch;
+import org.maiwithu.maicraft.game.world.ItemNameGlossary;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -87,6 +90,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
     private final Permissions permissions;
     private final ChainMiningLedger chainLedger;
     private final AttemptCollector attempts;
+    /** 当前游戏语言的名称读取接口：结果摘要末尾的物品名对照行按它解析，查不到名字的不追加。 */
+    private final ReadsLocalizedNames names;
     private int chainMark;
     private boolean chainSettled;
     private ChainMiningLedger.Summary settledChainMining;
@@ -137,6 +142,15 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
             ReadsSpot world, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
             BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, Permissions permissions,
             ChainMiningLedger chainLedger, AttemptCollector attempts) {
+        this(spot, approaches, digs, tools, world, replants, drops, permission, backpack, offhand, frames,
+                permissions, chainLedger, attempts, ReadsLocalizedNames.NONE);
+    }
+
+    /** @param names 当前游戏语言的名称读取接口；结果摘要末尾按它追加物品名对照行，离线测试传 {@link ReadsLocalizedNames#NONE}。 */
+    GatherTask(GatherSpot spot, ApproachesTargets approaches, DigsBlocks digs, ReadsToolRequirements tools,
+            ReadsSpot world, ReplantsCrops replants, PicksUpDrops drops, PermissionCheck permission,
+            BackpackView backpack, OffhandContents offhand, HitsItemFrames frames, Permissions permissions,
+            ChainMiningLedger chainLedger, AttemptCollector attempts, ReadsLocalizedNames names) {
         super("采集", Phase.WALK, new ProgressTracker(STUCK_AFTER_TICKS, MAX_TICKS));
         this.spot = spot;
         this.approaches = approaches;
@@ -153,6 +167,7 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         this.chainLedger = chainLedger;
         if (attempts == null) throw new IllegalArgumentException("缺少动作经验收集入口");
         this.attempts = attempts;
+        this.names = names == null ? ReadsLocalizedNames.NONE : names;
     }
 
     @Override protected Action enter(Phase phase) {
@@ -424,7 +439,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         }
         if (!gained.isEmpty()) {
             return Next.done(TaskResult.builder(TaskResult.Status.DONE,
-                    "采集完成：" + gainedText(gained) + " 进了背包" + missedChance(gained)).details(details()).build());
+                    withNameGlossary("采集完成：" + gainedText(gained) + " 进了背包" + missedChance(gained), gained))
+                    .details(details()).build());
         }
         if (spot.frame()) {
             return Next.fail(Problem.of(Problem.Kind.NOT_FOUND, frameItem
@@ -433,7 +449,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         // 概率掉落的方块挖开了：这一下没掉是常态，算做完，写明没掉什么、原版每块的机会。
         if (!chanceDrops.isEmpty() && (spot.expectedItem() == null || expectedChanceDrop().isPresent())) {
             return Next.done(TaskResult.builder(TaskResult.Status.DONE,
-                    "采集完成：挖开了 " + liveType + "，这一下什么都没掉" + chanceText()).details(details()).build());
+                    withNameGlossary("采集完成：挖开了 " + liveType + "，这一下什么都没掉" + chanceText(), gained))
+                    .details(details()).build());
         }
         if (spot.expectedItem() != null) {
             return Next.fail(Problem.of(Problem.Kind.NEED_ITEM,
@@ -451,7 +468,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
         if (spot.expectedItem() != null) {
             if (gainedMatchesExpected(gained, spot.expectedItem())) {
                 return Next.done(TaskResult.builder(TaskResult.Status.DONE,
-                        "采集完成：" + gainedText(gained) + " 进了背包").details(details()).build());
+                        withNameGlossary("采集完成：" + gainedText(gained) + " 进了背包", gained))
+                        .details(details()).build());
             }
             String unrelated = gained.isEmpty()
                     ? "：目标掉落物没捡到（可能掉在够不着的地方或已被收走）"
@@ -468,7 +486,8 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
                     : Problem.of(Problem.Kind.TARGET_GONE, "点名的掉落物没进背包（可能已被收走或够不着）"));
         }
         return Next.done(TaskResult.builder(TaskResult.Status.DONE,
-                "采集完成：" + gainedText(gained) + " 进了背包").details(details()).build());
+                withNameGlossary("采集完成：" + gainedText(gained) + " 进了背包", gained))
+                .details(details()).build());
     }
 
     // 判断调用方声明的预期物品是否与该功能设施本身或其已知挖掉掉落物一致（一致说明明确要拆设施，照常放行）。
@@ -556,6 +575,21 @@ final class GatherTask extends PhasedTask<GatherTask.Phase> {
                 .map(entry -> entry.getValue() + " 个 " + entry.getKey())
                 .toList();
         return String.join("、", parts);
+    }
+
+    // 结果摘要末尾的物品名对照行：正文不动，只对摘要里实际出现的注册 ID 追加，查不到当前语言名字的不追加。
+    private String withNameGlossary(String summary, Map<String, Integer> gained) {
+        return ItemNameGlossary.append(summary, glossaryIds(gained), names);
+    }
+
+    // 对照行候选：这次捡到的、点名的与看现场时这格可能掉落的注册 ID；正文里没出现的由对照行机制过滤掉。
+    private Set<String> glossaryIds(Map<String, Integer> gained) {
+        Set<String> ids = new LinkedHashSet<>(gained.keySet());
+        if (spot.expectedItem() != null) ids.add(spot.expectedItem());
+        for (VanillaBlockDrops.ChanceDrop drop : chanceDrops) {
+            ids.add(drop.itemId());
+        }
+        return ids;
     }
 
     private static BlockPos asBlock(WorldPosition at) {

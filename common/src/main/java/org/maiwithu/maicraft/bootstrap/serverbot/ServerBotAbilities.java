@@ -120,6 +120,7 @@ import org.maiwithu.maicraft.game.serverlink.ServerReads;
 import org.maiwithu.maicraft.game.world.BlockScanService;
 import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
+import org.maiwithu.maicraft.game.world.ClientLocalizedNames;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
 import org.maiwithu.maicraft.game.world.FurnaceFuels;
 import org.maiwithu.maicraft.game.world.GeneratedTerrain;
@@ -401,7 +402,7 @@ final class ServerBotAbilities {
         registry.register(NonverbalModule.live(
                 new LiveNonverbalMoves(parts.scene().seen(), parts.nonverbalExchange(), parts.toMainhand(),
                         parts.walks(), shared.drops(), serverNonverbalKeys(now)),
-                new ItemsTossedNotice(parts.taskEvents())));
+                new ItemsTossedNotice(parts.taskEvents(), ClientLocalizedNames.builtIn())));
         registry.register(new EatModule(shared.backpack(), shared.offhand(), PlayerViews.hunger(now),
                 PlayerViews.foods(now), PlayerViews.equipment(now), PlayerViews.effects(now), shared.itemTags(),
                 parts.interactions().heldProjection(), Optional.of(parts.toMainhand()), parts.kept()));

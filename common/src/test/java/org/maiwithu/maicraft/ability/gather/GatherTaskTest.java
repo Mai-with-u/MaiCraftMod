@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -18,9 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.field.ReplantsCrops;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.game.interaction.DigToolUse;
+import org.maiwithu.maicraft.game.world.IdKind;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -102,6 +107,49 @@ class GatherTaskTest {
         assertEquals(Change.Kind.BLOCK_BROKEN, result.changes().get(0).kind());
         assertEquals(Change.Kind.ITEM_GAINED, result.changes().get(1).kind());
         assertEquals(1, result.changes().get(1).count());
+    }
+
+    @Test
+    void 结果摘要末尾追加物品名对照行() {
+        // 正文一字不动，末尾按这次实际进包的注册 ID 追加“物品名对照：注册ID=当前语言显示名”。
+        FakeBackpack backpack = new FakeBackpack();
+        FakeActions actions = new FakeActions(backpack, "minecraft:cobblestone", 1);
+        GatherTask task = new GatherTask(blockSpot("minecraft:cobblestone"), actions, actions, new NoToolsNeeded(),
+                new FakeWorld("minecraft:stone", false), null, actions, permission(), backpack, null, null, PERMS,
+                new ChainMiningLedger(), AttemptCollector.disabled(), namesOf("minecraft:cobblestone", "圆石"));
+        TaskResult result = run(task);
+        assertEquals(TaskResult.Status.DONE, result.status());
+        assertTrue(result.summary().startsWith("采集完成："), result.summary());
+        assertTrue(result.summary().endsWith("\n物品名对照：minecraft:cobblestone=圆石"), result.summary());
+    }
+
+    @Test
+    void 名称接口查不到名字时采集摘要保持原样() {
+        FakeBackpack backpack = new FakeBackpack();
+        FakeActions actions = new FakeActions(backpack, "minecraft:cobblestone", 1);
+        GatherTask task = new GatherTask(blockSpot("minecraft:cobblestone"), actions, actions, new NoToolsNeeded(),
+                new FakeWorld("minecraft:stone", false), null, actions, permission(), backpack, null, null, PERMS,
+                new ChainMiningLedger(), AttemptCollector.disabled(), namesOf("minecraft:coal", "煤"));
+        TaskResult result = run(task);
+        assertEquals(TaskResult.Status.DONE, result.status());
+        assertFalse(result.summary().contains("物品名对照"), result.summary());
+    }
+
+    /** 替身：一张固定的注册 ID → 当前语言显示名表，供摘要对照行解析。 */
+    private static ReadsLocalizedNames namesOf(String... pairs) {
+        Map<String, String> labels = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            labels.put(pairs[i], pairs[i + 1]);
+        }
+        return new ReadsLocalizedNames() {
+            @Override public Optional<String> labelOf(IdKind kind, String id) {
+                return kind == IdKind.ITEM ? Optional.ofNullable(labels.get(id)) : Optional.empty();
+            }
+
+            @Override public List<ReadsLocalizedNames.NamedId> entries(IdKind kind) {
+                return List.of();
+            }
+        };
     }
 
     @Test

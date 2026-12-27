@@ -4,6 +4,8 @@ package org.maiwithu.maicraft.behavior.inventory.drops;
 import java.util.List;
 import java.util.Objects;
 
+import org.maiwithu.maicraft.game.world.ItemNameGlossary;
+import org.maiwithu.maicraft.game.world.ReadsLocalizedNames;
 import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -17,12 +19,21 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 public final class ItemsTossedNotice {
 
     /** 没接事件出口时的空通报器：离线单测不关心事件时可直接使用。 */
-    public static final ItemsTossedNotice NONE = new ItemsTossedNotice(TaskEventSink.NONE);
+    public static final ItemsTossedNotice NONE =
+            new ItemsTossedNotice(TaskEventSink.NONE, ReadsLocalizedNames.NONE);
 
     private final TaskEventSink events;
+    /** 当前游戏语言的名称读取接口：回执末尾的物品名对照行按它解析，查不到名字的不追加。 */
+    private final ReadsLocalizedNames names;
 
+    /** 没接名称读取接口时的构造：回执保持原样，不追加对照行。 */
     public ItemsTossedNotice(TaskEventSink events) {
+        this(events, ReadsLocalizedNames.NONE);
+    }
+
+    public ItemsTossedNotice(TaskEventSink events, ReadsLocalizedNames names) {
         this.events = Objects.requireNonNull(events, "events");
+        this.names = Objects.requireNonNull(names, "names");
     }
 
     /**
@@ -35,7 +46,8 @@ public final class ItemsTossedNotice {
                 || itemId == null || itemId.isBlank()) {
             return;
         }
-        String message = "朝 " + to + " 扔出了 " + count + " 个 " + itemId;
+        String message = ItemNameGlossary.append(
+                "朝 " + to + " 扔出了 " + count + " 个 " + itemId, List.of(itemId), names);
         ItemsTossed facts = new ItemsTossed(to, toUuid, at, List.of(new ItemsTossed.Item(itemId, count)));
         events.publishInAction(TaskEvent.Kind.ITEMS_TOSSED, message, facts);
     }
