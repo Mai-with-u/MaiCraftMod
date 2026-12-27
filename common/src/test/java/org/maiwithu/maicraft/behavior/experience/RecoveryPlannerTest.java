@@ -115,6 +115,22 @@ class RecoveryPlannerTest {
     }
 
     @Test
+    void 同一受阻现场不能偷看已付损失来定补救办法() {
+        // 先试再补救时，两种固定策略都要 105。若能偷看分支，轻损时冒险、重损时保守只需 100。
+        var first = new RecoveryPlanner.Move("先试", List.of(blocked(.5, 0), blocked(.5, 100)),
+                Map.of(AttemptEnd.BLOCKED.name(), "同一现场"));
+        var gamble = new RecoveryPlanner.Move("冒险", List.of(done(.9, 0), done(.1, 100)), Map.of());
+        var graph = Map.of("起点", List.of(first, end("直达", 102)),
+                "同一现场", List.of(gamble, end("稳妥", 30)));
+        var goal = goal(900, 0, .5);
+        var exact = RecoveryPlanner.best(graph, "起点", goal, 1000);
+        var bounded = RecoveryPlanner.bounded(graph, "起点", goal, 1000);
+        assertEquals("直达", bounded.first());
+        assertEquals(102, bounded.threshold(), 1e-9);
+        assertEquals(exact.score(), bounded.score(), 1e-9);
+    }
+
+    @Test
     void 随机两层恢复图的阈值递推与完整枚举最优分数一致() {
         var rng = new Random(7321);
         for (int i = 0; i < 1000; i++) {

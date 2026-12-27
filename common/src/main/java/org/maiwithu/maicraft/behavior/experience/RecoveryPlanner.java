@@ -144,7 +144,7 @@ public final class RecoveryPlanner {
     }
 
     /**
-     * 有界递推：只看累计损失可见且足以描述未来的图。枚举所有可达终态损失作为阈值，
+     * 有界递推：同一可见现场的已付损失唯一时，枚举所有可达终态损失作为阈值，
      * 每个阈值从末端向前求最优；超过预算立即停止，不能交出一个只算了一半的答案。
      */
     public static Pick bounded(Map<String, List<Move>> graph, String start, Goal goal, int budget) {
@@ -152,6 +152,12 @@ public final class RecoveryPlanner {
         var root = new State(start, CostAmount.zero());
         var search = new ThresholdSearch(graph, goal, budget);
         search.collect(root, new HashSet<>());
+        // 同一现场能从不同损耗的路径到达时，逐条递推会偷看隐藏损耗，给同一现场挑两种做法。
+        // 共用剩余预算枚举整套可见策略，资源不足时照常放弃整次重排。
+        if (search.ambiguous) {
+            Plan plan = best(graph, start, goal, search.work.left);
+            return new Pick(plan.policy().get(start), plan.score(), threshold(plan, goal));
+        }
         List<String> order = requireMoves(graph, start).stream().map(Move::name).toList();
         Pick best = null;
         for (double threshold : search.thresholds) {
@@ -165,6 +171,17 @@ public final class RecoveryPlanner {
         }
         if (best == null) throw new IllegalArgumentException("恢复图没有可达终态");
         return best;
+    }
+
+    /** 最优策略的损失分位点就是尾部公式的一处最优阈值，包含未达成和迟到的代价。 */
+    private static double threshold(Plan plan, Goal goal) {
+        var ordered = plan.paths().stream().sorted(Comparator.comparingDouble(goal::loss)).toList();
+        double mass = 0;
+        for (Path path : ordered) {
+            mass += path.probability();
+            if (mass >= goal.alpha()) return goal.loss(path);
+        }
+        return goal.loss(ordered.getLast());
     }
 
     /** 对一组互斥路径求成功、死亡、迟到概率、均值、尾部均值与评分。 */
@@ -240,7 +257,8 @@ public final class RecoveryPlanner {
         private final Map<String, List<Move>> graph;
         private final Goal goal;
         private final Set<Double> thresholds = new TreeSet<>();
-        private final Set<State> visited = new HashSet<>();
+        private final Map<String, CostAmount> seen = new HashMap<>();
+        private boolean ambiguous;
         private final Map<State, Pick> memo = new HashMap<>();
         private final Budget work;
 
@@ -255,7 +273,9 @@ public final class RecoveryPlanner {
             if (!stack.add(state.node()) || stack.size() > MAX_DEPTH) {
                 throw new IllegalArgumentException("有环或深度超限");
             }
-            if (visited.add(state)) {
+            CostAmount prior = seen.putIfAbsent(state.node(), state.paid());
+            if (prior != null && !prior.equals(state.paid())) ambiguous = true;
+            if (prior == null) {
                 for (Move move : requireMoves(graph, state.node())) {
                     for (Outcome outcome : move.outcomes()) {
                         work.spend();
@@ -265,6 +285,7 @@ public final class RecoveryPlanner {
                             thresholds.add(goal.loss(new Path(1, paid, outcome.end())));
                         } else {
                             collect(new State(next, paid), stack);
+                            if (ambiguous) return;
                         }
                     }
                 }
