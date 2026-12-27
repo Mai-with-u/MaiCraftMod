@@ -221,12 +221,8 @@ public final class AcquisitionWiring {
      * 记得的箱子与现场容器、合成（含石切台）、烧炼、锻造台升级、挖矿、收熟作物、和村民交易。
      * 来源备料缺原料缺工具时回到引擎自己再问一遍，
      * 引擎要等来源清单建好才建得出来，所以内需入口先接住、引擎建好后接上。
+     * 接上扩展动作经验收集入口：每次真实开始的来源动作会记一笔联合尝试。
      */
-    public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource, ActionCosts costs) {
-        return obtainModule(deps, containerSource, costs, AttemptCollector.disabled());
-    }
-
-    /** 生产路径接上扩展动作经验收集入口：每次真实开始的来源动作会记一笔联合尝试。 */
     public static AbilityModule obtainModule(Deps deps, ContainerSource containerSource, ActionCosts costs,
                                              AttemptCollector attempts) {
         RegistryRecipeReads recipeReads = deps.recipeReads();
@@ -352,12 +348,7 @@ public final class AcquisitionWiring {
         return source;
     }
 
-    /** 附魔专用的受限补齐引擎：仅查身上与已知容器，不擅自下矿或合成。 */
-    public static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps) {
-        return containerOnlyAcquisition(containerSource, deps, new ActionCosts(), AttemptCollector.disabled());
-    }
-
-    /** 生产路径的受限补齐引擎同样共用实测代价与扩展动作经验。 */
+    /** 附魔专用的受限补齐引擎：仅查身上与已知容器，不擅自下矿或合成；共用实测代价与扩展动作经验收集入口。 */
     public static ItemAcquisition containerOnlyAcquisition(ContainerSource containerSource, Deps deps,
                                                            ActionCosts costs, AttemptCollector attempts) {
         return new ItemAcquisition(List.of(containerSource),
