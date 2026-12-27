@@ -225,9 +225,9 @@ public final class ClientCreatureSituations implements ReadsCreatureSituation {
             return List.of();
         }
         List<Entity> found = new ArrayList<>();
-        for (Entity entity : WorldEntities.loaded(current.gameLevel())) {
-            if (!entity.isRemoved()
-                    && (current.player() == null || current.player().distanceTo(entity) <= LEASH_READ_RANGE)) {
+        // 拴绳读取距离在遍历入口里按实体坐标过滤，圆心取角色当前位置；这里只留已移除实体的排除。
+        for (Entity entity : WorldEntities.loaded(current.gameLevel(), current.player().position(), LEASH_READ_RANGE)) {
+            if (!entity.isRemoved()) {
                 found.add(entity);
             }
         }

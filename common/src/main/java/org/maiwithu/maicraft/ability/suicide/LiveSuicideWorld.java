@@ -147,11 +147,10 @@ final class LiveSuicideWorld implements SuicideWorld {
     @Override public List<HostileMob> hostileMobs(BlockPos origin, int radius) {
         Level level = level();
         if (level == null) return List.of();
-        Vec3 center = Vec3.atBottomCenterOf(origin);
         List<HostileMob> mobs = new ArrayList<>();
-        for (Entity entity : WorldEntities.loaded(level)) {
+        // 半径过滤在遍历入口里按实体坐标做，圆心取起点格的底面中心；这里只留存活与此刻会打人的匹配。
+        for (Entity entity : WorldEntities.loaded(level, Vec3.atBottomCenterOf(origin), radius)) {
             if (!entity.isAlive() || !Hostility.hostileNow(entity)) continue;
-            if (entity.position().distanceToSqr(center) > (double) radius * radius) continue;
             mobs.add(new HostileMob(entity.getId(), typeOf(entity), entity.position()));
         }
         return mobs;

@@ -99,15 +99,15 @@ public final class GroundDropSource implements ItemSource {
             }
             Player player = current.player();
             Level level = current.gameLevel();
-            double maxDistSqr = (double) radiusBlocks * radiusBlocks;
             String dimension = level.dimension().location().toString();
             List<VisibleDrop> found = new ArrayList<>();
-            for (Entity entity : WorldEntities.loaded(level)) {
+            // 半径过滤在遍历入口里按实体坐标做，圆心取角色当前位置；这里再留掉落物类型、非空与看得见的匹配，
+            // 离角色的距离顺手记进条目供报价排序。
+            for (Entity entity : WorldEntities.loaded(level, player.position(), radiusBlocks)) {
                 if (!(entity instanceof ItemEntity itemEntity) || !itemEntity.isAlive()) continue;
                 ItemStack stack = itemEntity.getItem();
                 if (stack.isEmpty()) continue;
                 double distSqr = itemEntity.distanceToSqr(player);
-                if (distSqr > maxDistSqr) continue;
                 // 隔墙或封死在地下的掉落物不算眼前可见来源，低一格台阶唇沿由视线悬浮采样放行。
                 if (!entitySight.visible(itemEntity)) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();

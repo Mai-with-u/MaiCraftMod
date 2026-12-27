@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -39,14 +40,11 @@ public final class ClientMerchantScans implements ScansMerchants {
             return List.of();
         }
         Level level = current.gameLevel();
-        double radiusSquared = (double) radiusBlocks * radiusBlocks;
         List<MerchantSpot> found = new ArrayList<>();
-        for (Entity entity : WorldEntities.loaded(level)) {
+        // 半径过滤在遍历入口里按实体坐标做，圆心取目标格中心；这里只留村民类型的额外匹配。
+        for (Entity entity : WorldEntities.loaded(level,
+                new Vec3(center.x() + 0.5, center.y() + 0.5, center.z() + 0.5), radiusBlocks)) {
             if (!(entity instanceof AbstractVillager villager)) continue;
-            double dx = entity.getX() - (center.x() + 0.5);
-            double dy = entity.getY() - (center.y() + 0.5);
-            double dz = entity.getZ() - (center.z() + 0.5);
-            if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
             found.add(new MerchantSpot(entity.getId(), entity.getUUID(),
                     WorldPosition.here((int) Math.floor(entity.getX()), (int) Math.floor(entity.getY()),
                             (int) Math.floor(entity.getZ())),

@@ -21,6 +21,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
@@ -193,9 +194,9 @@ public final class ClientDropPickup implements PicksUpDrops {
         double cy = scope.anchor() != null ? scope.anchor().getY() + 0.5 : player.getY();
         double cz = scope.anchor() != null ? scope.anchor().getZ() + 0.5 : player.getZ();
         double radius = scope.radiusBlocks();
-        for (Entity entity : WorldEntities.loaded(player.level())) {
-            if ((entity instanceof ItemEntity || ArrowPickups.retrievable(entity, player))
-                    && withinScope(entity.getX(), entity.getY(), entity.getZ(), cx, cy, cz, radius)) {
+        // 因果域的圆心与半径交给遍历入口按实体坐标过滤；这里只留掉落物与可拾取箭的类型匹配。
+        for (Entity entity : WorldEntities.loaded(player.level(), new Vec3(cx, cy, cz), radius)) {
+            if (entity instanceof ItemEntity || ArrowPickups.retrievable(entity, player)) {
                 ids.add(entity.getId());
             }
         }

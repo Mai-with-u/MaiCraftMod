@@ -15,6 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.phys.Vec3;
 
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.EntityVisibilityTable;
@@ -45,15 +46,12 @@ public final class ClientCreatureScans implements ScansCreatures {
         }
         Level level = current.gameLevel();
         Set<String> wanted = Set.copyOf(typeIds);
-        double radiusSquared = (double) radiusBlocks * radiusBlocks;
         List<CreatureSpot> found = new ArrayList<>();
-        for (Entity entity : WorldEntities.loaded(level)) {
+        // 半径过滤在遍历入口里按实体坐标做，圆心取目标格中心；这里只留类型、存活与成年的额外匹配。
+        for (Entity entity : WorldEntities.loaded(level,
+                new Vec3(center.x() + 0.5, center.y() + 0.5, center.z() + 0.5), radiusBlocks)) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
             if (!wanted.contains(type) || !entity.isAlive() || isBaby(entity)) continue;
-            double dx = entity.getX() - (center.x() + 0.5);
-            double dy = entity.getY() - (center.y() + 0.5);
-            double dz = entity.getZ() - (center.z() + 0.5);
-            if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
             found.add(new CreatureSpot(entity.getId(), entity.getUUID(), type,
                     WorldPosition.here((int) Math.floor(entity.getX()), (int) Math.floor(entity.getY()),
                             (int) Math.floor(entity.getZ())),
