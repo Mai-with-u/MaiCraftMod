@@ -18,7 +18,7 @@ import org.maiwithu.maicraft.kernel.event.TaskEventSink;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
- * 扔出回执的物品名对照行：正文一字不动，末尾追加“物品名对照：注册ID=当前语言显示名”；
+ * 扔出结果的物品名对照行：正文一字不动，末尾追加“物品名对照：注册ID=当前语言显示名”；
  * 名称接口查不到名字时不追加，未确认（件数为 0）照旧不发事件。
  */
 class ItemsTossedNoticeTest {
@@ -50,7 +50,7 @@ class ItemsTossedNoticeTest {
     }
 
     @Test
-    void 回执末尾追加modded物品的对照行() {
+    void 结果末尾追加modded物品的对照行() {
         CapturingSink sink = new CapturingSink();
         ItemsTossedNotice notice = new ItemsTossedNotice(sink,
                 namesOf("ae2:silicon", "硅"));
@@ -72,7 +72,7 @@ class ItemsTossedNoticeTest {
     }
 
     @Test
-    void 查不到当前语言名字的回执保持原样() {
+    void 查不到当前语言名字的结果保持原样() {
         CapturingSink sink = new CapturingSink();
         ItemsTossedNotice notice = new ItemsTossedNotice(sink, namesOf("minecraft:coal", "煤"));
         notice.tossed("ABC", "uuid-1", WorldPosition.here(1, 64, 2), "ae2:silicon", 3);

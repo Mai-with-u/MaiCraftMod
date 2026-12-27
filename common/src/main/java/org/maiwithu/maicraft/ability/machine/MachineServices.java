@@ -47,7 +47,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * @param placementRules 联动的放置规则：审蓝图算材料时带漏斗算漏斗、横着的齿轮箱算竖直齿轮箱，和施工拿的一样
  * @param itemSettings   联动的物品设置：machine_configure / machine_inspect 给 item 时用（过滤器写规则）
  * @param attempts       角色动作经验收集入口：机器启动后真实推进的尝试按它留档
- * @param localizedNames 当前游戏语言的名称读取接口：机器任务的回执摘要末尾按它追加物品名对照行，查不到名字的不追加
+ * @param localizedNames 当前游戏语言的名称读取接口：机器任务的结果摘要末尾按它追加物品名对照行，查不到名字的不追加
  */
 record MachineServices(Supplier<PlayerContext> context, MachineWorldView world, List<MachineType> machineTypes,
                        List<NetworkReader> networkReaders, ReadsMachineArea area, RecipeLookup recipes,

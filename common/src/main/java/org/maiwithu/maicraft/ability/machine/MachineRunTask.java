@@ -113,7 +113,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         this.experience = new MachineRunExperience(services);
     }
 
-    /** 回执摘要末尾追加物品名对照行：ids 给这段文本可能出现的物品 ID 全集，文本没出现或当前语言没有名字的不生成。 */
+    /** 结果摘要末尾追加物品名对照行：ids 给这段文本可能出现的物品 ID 全集，文本没出现或当前语言没有名字的不生成。 */
     String withNameGlossary(String summary, List<String> itemIds) {
         return ItemNameGlossary.append(summary, itemIds, services.localizedNames());
     }

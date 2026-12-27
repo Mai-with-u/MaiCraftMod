@@ -23,10 +23,10 @@ public final class ItemsTossedNotice {
             new ItemsTossedNotice(TaskEventSink.NONE, ReadsLocalizedNames.NONE);
 
     private final TaskEventSink events;
-    /** 当前游戏语言的名称读取接口：回执末尾的物品名对照行按它解析，查不到名字的不追加。 */
+    /** 当前游戏语言的名称读取接口：结果末尾的物品名对照行按它解析，查不到名字的不追加。 */
     private final ReadsLocalizedNames names;
 
-    /** 没接名称读取接口时的构造：回执保持原样，不追加对照行。 */
+    /** 没接名称读取接口时的构造：结果保持原样，不追加对照行。 */
     public ItemsTossedNotice(TaskEventSink events) {
         this(events, ReadsLocalizedNames.NONE);
     }

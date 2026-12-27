@@ -104,7 +104,7 @@ final class StandaloneWiring {
 
         // 肢体动作：看着人蹲起、点头、挥手、拍一下、扔东西给他、捡他扔来的；换手、走过去、捡东西用共用的那几份，
         // 不点名时对着最近冲角色做过肢体动作的人，做完告诉回头看回过他了；确认扔出后经事件出口发 items_tossed 事实事件。
-        // 扔出回执末尾的物品名对照行走当前游戏语言的名称读取接口（同 observe 词表那一份成法）。
+        // 扔出结果末尾的物品名对照行走当前游戏语言的名称读取接口（同 observe 词表那一份成法）。
         registry.register(NonverbalModule.live(new LiveNonverbalMoves(deps.world().scene().seen(), deps.world().nonverbal(),
                 shared.toMainhand(), deps.travel().walks(), shared.drops(), new AttackKeyPress()),
                 new ItemsTossedNotice(deps.channels().events(), ClientLocalizedNames.builtIn())));

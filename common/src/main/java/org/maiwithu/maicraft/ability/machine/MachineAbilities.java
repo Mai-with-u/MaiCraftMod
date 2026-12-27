@@ -63,7 +63,7 @@ public final class MachineAbilities {
      * @param vehicles       看载具用的读载具办法与 s# 查法
      * @param menuLayouts    认得出哪些界面：用机器做东西时点开机器界面看出口要它
      * @param drops          捡掉落物：机器弹到地上的产物走过去捡
-     * @param localizedNames 当前游戏语言的名称读取接口：机器任务回执摘要末尾的物品名对照行按它解析，
+     * @param localizedNames 当前游戏语言的名称读取接口：机器任务结果摘要末尾的物品名对照行按它解析，
      *                       离线测试传 {@link ReadsLocalizedNames#NONE}
      */
     public static List<AbilityModule> all(Supplier<PlayerContext> context, List<MachineType> machineTypes,
