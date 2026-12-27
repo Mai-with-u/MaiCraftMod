@@ -41,12 +41,6 @@ final class ServerWalkRun implements WalkRun {
 
     /** 半截路走到剩这么多步时提前在后台续算下一段，实现超快照半径长途无缝衔接。 */
     private static final int PARTIAL_PREFETCH_REMAINING_STEPS = 2;
-    /** 刚离地或刚入水时短暂无路的重算容忍次数，避免空中一瞬间误判不可达。 */
-    private static final int UNSETTLED_NO_ROUTE_RETRIES = 2;
-    /** 悬空无路时等待落地再重试的最长退避刻数，避免在半空连刻重复采快照。 */
-    private static final long UNSETTLED_RETRY_WAIT_TICKS = 4L;
-    /** 连续算路耗时超过该刻数仍无路线时止损，防止后台异常长期空转。 */
-    private static final long PLANNING_TIMEOUT_TICKS = 300L;
     /** 拥有控制权却连续多刻无人驱动时让给排队运行。 */
     private static final long IDLE_YIELD_TICKS = 2L;
     /** 动态换目标时旧目标与新目标中心距离在此以内且方向一致则延后重算。 */
@@ -60,15 +54,16 @@ final class ServerWalkRun implements WalkRun {
     private final NavWalkApi.MoveStepDriver stepDriver;
     private final NavRunCoordinators coordinators;
     private final NavStallTracker stallTracker;
+    private final NavPlanSubmission plans;
     private final SwimAirBudget airBudget = new SwimAirBudget();
-    private final TerrainPermit permit;
+    final TerrainPermit permit;
 
     private final List<BlockPos> placedBlocks = new ArrayList<>();
     private final List<String> brokenBlocks = new ArrayList<>();
 
-    private GoalCompiler.Compiled target;
-    private WalkReport report = WalkReport.planning();
-    private boolean crossedWater;
+    GoalCompiler.Compiled target;
+    WalkReport report = WalkReport.planning();
+    boolean crossedWater;
     private boolean sprintAllowed = true;
     /** 这次停是谁要的停：请求停下时记下来路，停稳结算时报给调用方。 */
     private final StopCauseTracker stops = new StopCauseTracker();
@@ -78,13 +73,9 @@ final class ServerWalkRun implements WalkRun {
     private boolean breathAscentActive;
     private int breathAscentTicks;
 
-    private NavPlan activePlan;
-    private int stepIndex;
-    private NavPlanPool.PlanTicket pendingPlan;
-    private long planningSinceTick = Long.MIN_VALUE;
-    private int unsettledNoRouteRetries;
-    private long unsettledRetryAtTick = Long.MIN_VALUE;
-    private BlockPos unsettledFeet;
+    NavPlan activePlan;
+    int stepIndex;
+    long planningSinceTick = Long.MIN_VALUE;
     private BlockPos lastFeet;
     private PlayerContext lastContext;
     private long lastDrivenTick = Long.MIN_VALUE;
@@ -103,6 +94,7 @@ final class ServerWalkRun implements WalkRun {
         this.stepDriver = Objects.requireNonNull(stepDriver, "stepDriver");
         this.coordinators = Objects.requireNonNull(coordinators, "coordinators");
         this.stallTracker = new NavStallTracker(partialRouteLimitTicks);
+        this.plans = new NavPlanSubmission(this, owner, stallTracker, airBudget);
         this.stepDriver.attachCoordinators(this.coordinators.landing(), this.coordinators.gear()::flyUpReady);
     }
 
@@ -154,11 +146,11 @@ final class ServerWalkRun implements WalkRun {
         stops.resume();
         activePlan = null;
         stepIndex = 0;
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         coordinators.resetForReplan();
         stepDriver.resetCourse();
         planningSinceTick = Long.MIN_VALUE;
-        resetUnsettledRetry();
+        plans.resetUnsettledRetry();
         breathAscentActive = false;
         breathAscentTicks = 0;
         stallTracker.onResume();
@@ -176,11 +168,11 @@ final class ServerWalkRun implements WalkRun {
         GoalCompiler.Compiled previous = this.target;
         this.target = next;
         stallTracker.onRetarget();
-        resetUnsettledRetry();
+        plans.resetUnsettledRetry();
         breathAscentTicks = 0;
 
         if (report.state() == WalkReport.State.STOPPED || stops.requested()) {
-            cancelPendingPlan();
+            plans.cancelPendingPlan();
             coordinators.resetForReplan();
             stepDriver.resetCourse();
             activePlan = null;
@@ -189,10 +181,10 @@ final class ServerWalkRun implements WalkRun {
         }
         // 原路线终点仍在靠近新目标时延后重算，沿着当前路线顺滑衔接；方向偏离时立即撤旧重算。
         if (activePlan != null && shouldKeepCurrentPlan(previous, next)) {
-            cancelPendingPlan();
+            plans.cancelPendingPlan();
             return true;
         }
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         coordinators.resetForReplan();
         stepDriver.resetCourse();
         activePlan = null;
@@ -258,7 +250,7 @@ final class ServerWalkRun implements WalkRun {
 
     @Override
     public void close() {
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
         coordinators.stopAll(lastContext, "走到被任务放弃", placedBlocks);
@@ -327,7 +319,7 @@ final class ServerWalkRun implements WalkRun {
         if (isTerminal()) return;
         PlayerContext effective = context != null ? context : lastContext;
         suspendedByHuman = true;
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
         coordinators.stopAll(effective, "玩家接管角色控制权", placedBlocks);
@@ -350,7 +342,7 @@ final class ServerWalkRun implements WalkRun {
         stepDriver.resetCourse();
         coordinators.resetForReplan();
         planningSinceTick = Long.MIN_VALUE;
-        resetUnsettledRetry();
+        plans.resetUnsettledRetry();
         breathAscentActive = false;
         breathAscentTicks = 0;
         report = WalkReport.planning();
@@ -378,7 +370,7 @@ final class ServerWalkRun implements WalkRun {
 
     void abandonQueued() {
         abandoned = true;
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         if (!isTerminal()) {
             report = WalkReport.failed(Problem.of(Problem.Kind.STUCK, "排队等待上路时被更新的走到请求取代", null),
                     lastFeet, crossedWater);
@@ -390,7 +382,7 @@ final class ServerWalkRun implements WalkRun {
         PlayerContext effective = now != null ? now : lastContext;
         // 排班收场直接结算：有脚位就按已停下收场，停下原因用收场默认的自己叫的停，
         // 与排班让路 stopForHandover 报的被让路的停不同路——调用方会把这次停按取消结算。
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
         coordinators.stopAll(effective, "走到让出控制权", placedBlocks);
@@ -441,7 +433,7 @@ final class ServerWalkRun implements WalkRun {
             return;
         }
 
-        pollPendingPlan(context, feet, position, onGround, inWater, gameTick);
+        plans.pollPendingPlan(context, feet, position, onGround, inWater, gameTick);
         if (isTerminal()) return;
 
         if (activePlan == null) {
@@ -449,46 +441,11 @@ final class ServerWalkRun implements WalkRun {
                 stallTracker.confirmProgress(position, gameTick);
                 return;
             }
-            drivePlanningState(context, feet, onGround, inWater, gameTick);
+            plans.drivePlanningState(context, feet, onGround, inWater, gameTick);
             return;
         }
 
         driveOnTheWay(tick, context, feet, position, onGround, inWater, eyeInWater, airSupply, gameTick);
-    }
-
-    private void drivePlanningState(PlayerContext context, BlockPos feet, boolean onGround,
-                                    boolean inWater, long gameTick) {
-        if (pendingPlan == null) {
-            if (unsettledRetryAtTick != Long.MIN_VALUE) {
-                boolean settled = onGround || inWater || !feet.equals(unsettledFeet);
-                if (!settled && gameTick < unsettledRetryAtTick) {
-                    // 角色仍在同一悬空脚位下落中：停步等待落地或满短暂退避窗后再重采快照。
-                    report = WalkReport.planning();
-                    if (context.player() != null) {
-                        context.input().halt(context.player());
-                    }
-                    return;
-                }
-                unsettledRetryAtTick = Long.MIN_VALUE;
-                unsettledFeet = null;
-            }
-            submitPlan(context, feet, gameTick);
-            // 同步直跑调度提交当刻即完成，立即消费一次免空耗一整刻。
-            if (pendingPlan != null && pendingPlan.isDone()) {
-                pollPendingPlan(context, feet, owner.sensor().position(context),
-                        owner.sensor().onGround(context), owner.sensor().inWater(context), gameTick);
-                return;
-            }
-        }
-        if (planningSinceTick != Long.MIN_VALUE && gameTick - planningSinceTick >= PLANNING_TIMEOUT_TICKS) {
-            settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
-                    "连续算路超过上限仍未得到可行路线", null));
-            return;
-        }
-        report = WalkReport.planning();
-        if (context.player() != null) {
-            context.input().halt(context.player());
-        }
     }
 
     private void driveOnTheWay(TickContext tick, PlayerContext context, BlockPos feet, Vec3 position,
@@ -504,8 +461,8 @@ final class ServerWalkRun implements WalkRun {
             }
             int remaining = activePlan.moves().size() - stepIndex;
             if (!stops.requested() && remaining <= PARTIAL_PREFETCH_REMAINING_STEPS
-                    && pendingPlan == null && (onGround || inWater)) {
-                submitPlan(context, feet, gameTick);
+                    && !plans.hasPendingPlan() && (onGround || inWater)) {
+                plans.submitPlan(context, feet, gameTick);
             }
         }
 
@@ -601,8 +558,8 @@ final class ServerWalkRun implements WalkRun {
             settleStopped(context, feet);
             return;
         }
-        if (pendingPlan == null) {
-            submitPlan(context, feet, gameTick);
+        if (!plans.hasPendingPlan()) {
+            plans.submitPlan(context, feet, gameTick);
         }
         report = WalkReport.planning();
     }
@@ -617,111 +574,23 @@ final class ServerWalkRun implements WalkRun {
             return;
         }
         LOG.debug("[maicraft-nav] 步进受阻（{}，处置={}），准备重算", reason, decision);
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
         coordinators.resetForReplan();
         activePlan = null;
         stepIndex = 0;
-        submitPlan(context, feet, gameTick);
+        plans.submitPlan(context, feet, gameTick);
         report = WalkReport.planning();
     }
 
     // 走不通的收场说明：停滞链记下的挡路格上站着被动动物时改口"被动物挡住"，其余维持原文。
-    private String noRouteBlockedMessage(PlayerContext context, String fallback) {
+    String noRouteBlockedMessage(PlayerContext context, String fallback) {
         List<BlockPos> cells = stallTracker.obstacleNotes().stream().map(NavStallTracker.ObstacleNote::cell).toList();
         return NavSqueezableObstacles.blockedMessage(cells, context.player(), context.gameLevel(), fallback);
     }
 
-    private void submitPlan(PlayerContext context, BlockPos startFeet, long gameTick) {
-        cancelPendingPlan();
-        NavWorldSnapshot snapshot = owner.capturer().capture(
-                context, startFeet, target.sacred(), stallTracker.temporaryObstacles());
-        NavWalkApi.WalkPlayerSensor sensor = owner.sensor();
-        boolean hasScaffold = sensor.hasScaffoldBlocks(context, owner.itemsToKeep());
-        NavPlanRequest request = NavPlanRequest.of(target, startFeet, permit)
-                .withScaffoldBlocks(hasScaffold)
-                .withFallDamage(sensor.fallDamage(context), sensor.maxHealth(context))
-                .withAirBudget(sensor.airSupply(context), airBudget.airPerTick())
-                .withFlyUp(sensor.flyUpCapability(context))
-                .withLanding(sensor.landingCapability(context, permit.mayUseLandingAids()));
-        planningSinceTick = gameTick;
-        pendingPlan = owner.scheduler().submit(() -> owner.planner().plan(snapshot, request));
-    }
-
-    private void pollPendingPlan(PlayerContext context, BlockPos feet, Vec3 position,
-                                 boolean onGround, boolean inWater, long gameTick) {
-        if (pendingPlan == null || !pendingPlan.isDone()) return;
-        NavPlanPool.PlanTicket finished = pendingPlan;
-        pendingPlan = null;
-        if (finished.isCancelled()) return;
-
-        Throwable error = finished.pollFailure();
-        if (error != null) {
-            settleFailed(context, feet, Problem.of(Problem.Kind.INTERNAL_ERROR,
-                    "寻路后台算路出错：" + error.getMessage(), null), false);
-            return;
-        }
-        NavPlan plan = finished.pollResult();
-        if (plan == null) return;
-        applyCompletedPlan(context, plan, feet, position, onGround, inWater, gameTick);
-    }
-
-    private void applyCompletedPlan(PlayerContext context, NavPlan plan, BlockPos feet, Vec3 position,
-                                    boolean onGround, boolean inWater, long gameTick) {
-        planningSinceTick = Long.MIN_VALUE;
-        switch (plan.status()) {
-            case ALREADY_AT_GOAL -> {
-                if (WalkArrival.reached(target.goal(), feet, onGround, inWater)) {
-                    settleArrived(context, feet);
-                } else {
-                    // 脚位已在目标格但尚未落地：保持停步等身体落稳。
-                    if (context.player() != null) context.input().halt(context.player());
-                    report = WalkReport.onTheWay(feet, crossedWater);
-                }
-            }
-            case COMPLETE, PARTIAL -> {
-                resetUnsettledRetry();
-                if (plan.isComplete()) {
-                    stallTracker.resetPartialWatch();
-                }
-                if (plan.moves().isEmpty()) {
-                    if (WalkArrival.reached(target.goal(), feet, onGround, inWater)) {
-                        settleArrived(context, feet);
-                    }
-                    return;
-                }
-                activePlan = plan;
-                stepIndex = 0;
-                beginCurrentStep();
-                stallTracker.confirmProgress(position, gameTick);
-                report = WalkReport.onTheWay(feet, crossedWater);
-            }
-            case UNREACHABLE -> {
-                if (!onGround && !inWater && unsettledNoRouteRetries < UNSETTLED_NO_ROUTE_RETRIES) {
-                    // 刚起跳或落地瞬间无路：先等待角色落回地面、脚位变化或短暂退避后再重试，不在半空连刻白采快照。
-                    unsettledNoRouteRetries++;
-                    unsettledRetryAtTick = gameTick + UNSETTLED_RETRY_WAIT_TICKS;
-                    unsettledFeet = feet;
-                    report = WalkReport.planning();
-                    return;
-                }
-                String detail = plan.failureReason() == NavPlan.FailureReason.ENCLOSED
-                        ? "周围被不可通行或受保护方块封死，没有能走到目标的路线"
-                        : "从当前位置算不出通往目标的可行路线";
-                settleFailedNoRoute(context, feet, Problem.of(Problem.Kind.UNREACHABLE,
-                        noRouteBlockedMessage(context, detail), null));
-            }
-        }
-    }
-
-    private void resetUnsettledRetry() {
-        unsettledNoRouteRetries = 0;
-        unsettledRetryAtTick = Long.MIN_VALUE;
-        unsettledFeet = null;
-    }
-
-    private void beginCurrentStep() {
+    void beginCurrentStep() {
         NavMove current = activePlan.moves().get(stepIndex);
         NavMove next = stepIndex + 1 < activePlan.moves().size() ? activePlan.moves().get(stepIndex + 1) : null;
         boolean lastOfComplete = activePlan.isComplete() && stepIndex == activePlan.moves().size() - 1;
@@ -746,7 +615,7 @@ final class ServerWalkRun implements WalkRun {
         return owner.sensor().onGround(context) || owner.sensor().inWater(context);
     }
 
-    private void settleArrived(PlayerContext context, BlockPos feet) {
+    void settleArrived(PlayerContext context, BlockPos feet) {
         finishRunResources(context, "已到达目标");
         report = WalkReport.arrived(feet, crossedWater);
         owner.releaseOrDrop(this);
@@ -758,11 +627,11 @@ final class ServerWalkRun implements WalkRun {
         owner.releaseOrDrop(this);
     }
 
-    private void settleFailedNoRoute(PlayerContext context, BlockPos feet, Problem problem) {
+    void settleFailedNoRoute(PlayerContext context, BlockPos feet, Problem problem) {
         settleFailed(context, feet, coordinators.enrichUnreachable(problem), true);
     }
 
-    private void settleFailed(PlayerContext context, BlockPos feet, Problem problem, boolean noRoute) {
+    void settleFailed(PlayerContext context, BlockPos feet, Problem problem, boolean noRoute) {
         finishRunResources(context, "走到失败收场");
         report = noRoute
                 ? WalkReport.failedNoRoute(problem, feet, crossedWater)
@@ -771,7 +640,7 @@ final class ServerWalkRun implements WalkRun {
     }
 
     private void finishRunResources(PlayerContext context, String reason) {
-        cancelPendingPlan();
+        plans.cancelPendingPlan();
         stepDriver.stopSubActions();
         stepDriver.resetCourse();
         coordinators.stopAll(context, reason, placedBlocks);
@@ -780,13 +649,6 @@ final class ServerWalkRun implements WalkRun {
         breathAscentActive = false;
         breathAscentTicks = 0;
         releasePlayerInput(context);
-    }
-
-    private void cancelPendingPlan() {
-        if (pendingPlan != null) {
-            pendingPlan.cancel();
-            pendingPlan = null;
-        }
     }
 
     private static void releasePlayerInput(PlayerContext context) {
