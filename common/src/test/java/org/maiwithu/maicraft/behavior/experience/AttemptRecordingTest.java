@@ -128,6 +128,20 @@ class AttemptRecordingTest {
     }
 
     @Test
+    void 回档读数同编号不同内容被拒绝_同内容重复只留一笔() {
+        var runs = new ActionExperience();
+        var one = new ActionAttempt("id-0", KEY, 100, 0, 1, 2, 1,
+                CostAmount.time(10), AttemptEnd.DONE, "");
+        var repeat = new ActionAttempt("id-0", KEY, 100, 0, 1, 2, 1,
+                CostAmount.time(10), AttemptEnd.DONE, "");
+        var conflict = new ActionAttempt("id-0", KEY, 100, 0, 1, 2, 1,
+                CostAmount.time(999), AttemptEnd.DONE, "");
+        runs.restore(List.of(one, repeat));
+        assertEquals(1, runs.size());
+        assertThrows(IllegalArgumentException.class, () -> runs.restore(List.of(one, conflict)));
+    }
+
+    @Test
     void 尝试记录的时间与优先级字段校验_负代价和非有限值被拒绝() {
         assertThrows(IllegalArgumentException.class, () -> new ActionAttempt("x", KEY, 100, 10, 5, 20, 1,
                 CostAmount.time(1), AttemptEnd.DONE, ""));

@@ -48,8 +48,9 @@ public final class ActionExperience {
         if (attempt == null) throw new IllegalArgumentException("尝试不能为空");
         ActionAttempt old = rows.get(attempt.id());
         if (old != null) {
-            if (old.equals(attempt)) return false;
-            throw new IllegalArgumentException("同一尝试编号出现不同内容：" + attempt.id());
+            // 守卫只拦同编号不同内容；走到返回说明是同内容重传，不重复记也不通知改动。
+            rejectConflictingId(old, attempt);
+            return false;
         }
         rows.put(attempt.id(), attempt);
         trim();
@@ -108,16 +109,14 @@ public final class ActionExperience {
         return new CostView(baseline, 0, 0, 0, 0);
     }
 
-    /** 用合并后的读数覆盖当前窗口；坏数据或冲突编号由调用方先筛掉或抛出。 */
+    /** 用合并后的读数覆盖当前窗口；空读数或同编号不同内容直接拒绝。 */
     public void restore(List<ActionAttempt> saved) {
         rows.clear();
         Map<String, ActionAttempt> restored = new LinkedHashMap<>();
         for (ActionAttempt attempt : saved) {
             if (attempt == null) throw new IllegalArgumentException("尝试不能为空");
             ActionAttempt old = restored.putIfAbsent(attempt.id(), attempt);
-            if (old != null && !old.equals(attempt)) {
-                throw new IllegalArgumentException("同一尝试编号出现不同内容：" + attempt.id());
-            }
+            rejectConflictingId(old, attempt);
         }
         rows.putAll(restored);
         trim();
@@ -134,15 +133,20 @@ public final class ActionExperience {
             for (ActionAttempt attempt : side) {
                 if (attempt == null) throw new IllegalArgumentException("尝试不能为空");
                 ActionAttempt old = all.putIfAbsent(attempt.id(), attempt);
-                if (old != null && !old.equals(attempt)) {
-                    throw new IllegalArgumentException("同一尝试编号出现不同内容：" + attempt.id());
-                }
+                rejectConflictingId(old, attempt);
             }
         }
         List<ActionAttempt> merged = new ArrayList<>(all.values());
         merged.sort(ORDER);
         trimToLimits(merged);
         return List.copyOf(merged);
+    }
+
+    /** 已有同编号读数且内容不同时拒绝：经历按编号幂等，悄悄覆盖会丢掉已确认的事实；内容一致或没有旧读数则放行。 */
+    private static void rejectConflictingId(ActionAttempt existing, ActionAttempt attempt) {
+        if (existing != null && !existing.equals(attempt)) {
+            throw new IllegalArgumentException("同一尝试编号出现不同内容：" + attempt.id());
+        }
     }
 
     private boolean trim() {
