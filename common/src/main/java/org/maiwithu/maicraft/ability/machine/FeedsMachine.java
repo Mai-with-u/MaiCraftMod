@@ -85,14 +85,10 @@ final class FeedsMachine {
                 return Next.fail(cannotFeedProblem(blocked.get()));
             }
         }
-        // 不等待出货（wait=false）时不会回头点数新产出，省去开工前打开界面看出口基线的多余动作。
-        if (task.output.menuExit && task.input.waitForOutput()) {
-            task.output.peeking = task.services.interactions().lookIntoMenu(task.cell, task.input.item(), false, task.input.permissions())
-                    .orElse(null);
-            if (task.output.peeking != null) {
-                task.prepared = task.output.peeking;
-                return Next.go(Phase.PEEK, "开工前点开" + task.describeMachine() + "看一眼出口");
-            }
+        // 出口在界面里、又要等出货时，先备好开工前点开界面看出口的那一眼，备好了就先去看出口；备不出或不用看就照常备料。
+        Optional<Next<Phase>> peek = task.output.preparePeek();
+        if (peek.isPresent()) {
+            return peek.get();
         }
         return afterPeek();
     }
@@ -127,8 +123,8 @@ final class FeedsMachine {
                 task.noteProgress("身上已有 " + next.item() + " ×" + available + "，够投 " + next.count() + " 件");
                 continue;
             }
-            task.prepared = task.services.needs().actionFor(new ItemRequest(wanted, missing,
-                    "投进机器的料"), task.input.permissions(), task.taskRecords());
+            task.prepareNextAction(task.services.needs().actionFor(new ItemRequest(wanted, missing,
+                    "投进机器的料"), task.input.permissions(), task.taskRecords()));
             return Next.go(Phase.GATHER, available > 0
                     ? "身上已有 " + next.item() + " ×" + available + "，再去补 " + missing + " 件"
                     : "去拿 " + next.item() + " ×" + missing);
@@ -168,7 +164,7 @@ final class FeedsMachine {
         }
         if (directInput != null) {
             directFeed = directInput.feed(task.cell, Map.of(next.item(), next.count()), task.input.permissions());
-            task.prepared = directFeed;
+            task.prepareNextAction(directFeed);
             feedReporting = directFeed;
             return Next.go(Phase.FEED, "逐桶补给" + task.describeMachine());
         }
@@ -177,7 +173,7 @@ final class FeedsMachine {
                 : task.feeding.feed(task.cell, next, task.input.permissions());
         return offering
                 .map(action -> {
-                    task.prepared = action;
+                    task.prepareNextAction(action);
                     feedReporting = action instanceof FeedReport report ? report : null;
                     return Next.go(Phase.FEED, "把 " + next.item() + " 投进" + task.describeMachine());
                 })

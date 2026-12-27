@@ -55,9 +55,6 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
      */
     enum Phase { RESOLVE, RECIPE, CLEAR, PEEK, GATHER, FEED, SWITCH, WAIT, COLLECT, FULL }
 
-    /** 这么久没有新东西出炉，就当作不再出，如实结算；加工总有一个周期，长过它就该看读数了。 */
-    static final int NO_GROWTH_LIMIT_TICKS = 20 * 60;
-
     final MachineRunInput input;
     final MachineServices services;
     private final MachineTargets targets;
@@ -77,13 +74,18 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     /** 开关那两步：走近了没有、出手前方块长什么样。 */
     private Switching switching;
     /** 下一刻要推进的动作：上一刻按现场备好，进入阶段时交给基类。 */
-    Action prepared;
+    private Action prepared;
     /** 机器自己从头做到尾的那一次（蓝图桌写蓝图、蓝图加农炮施工）；按配方做的为 null。 */
     private FullRun fullRun;
     /** 这次是往发电机这类烧燃料的机器里投燃料：item 就是燃料，投完就收场，不拨开关、不等产物。 */
     boolean fuelRun;
 
     // 备料投料与出口观察两个现场部件住在各自的类里，它们推进动作与记账经这几个口子用基类的能力。
+    /** 备好下一刻要推进的动作：现场部件经这个口子备动作，进入或重进阶段时由基类取走推进。 */
+    void prepareNextAction(Action next) {
+        prepared = next;
+    }
+
     ActionStatus runActionOnce(TickContext context) {
         return runAction(context);
     }
@@ -105,8 +107,9 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     }
 
     MachineRunTask(MachineRunInput input, MachineServices services) {
+        // 卡住判断比出口观察久无新货收手的上限晚一段收尾余量：先让观察自己收手结算，不抢先判任务卡住。
         super("用机器做东西", Phase.RESOLVE,
-                new ProgressTracker(NO_GROWTH_LIMIT_TICKS + 600, (long) input.maxSeconds() * 20 + 2400));
+                new ProgressTracker(OutputWatch.NO_GROWTH_LIMIT_TICKS + 600, (long) input.maxSeconds() * 20 + 2400));
         this.input = input;
         this.services = services;
         this.targets = new MachineTargets(services);
@@ -119,7 +122,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     }
     /** 只有已经安排好下一眼的界面出口才能交出身体，整段动作与地上掉落物仍由角色看守。 */
     long nextLook() {
-        return phase() == Phase.WAIT && output.lookBack != null ? output.lookBack.nextLook() : -1;
+        return phase() == Phase.WAIT ? output.nextLook() : -1;
     }
 
     void waiting(long tick, boolean overlapping) {
@@ -400,7 +403,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         return new MachineRunDetails(recipe == null ? null
                         : new MachineRunDetails.Recipe(recipe.category(), recipe.recipeId()),
                 batches, feeds.fed, output.watch.produced, output.watch.collected, output.waitedSeconds(),
-                output.lookBack == null ? 0 : output.lookBack.looks(), describeState(type.state(cell)), notes);
+                output.looks(), describeState(type.state(cell)), notes);
     }
 
     @Override protected List<String> remaining() {
@@ -419,7 +422,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         if (input.item() == null || left <= 0) {
             return List.of();
         }
-        if (output.lookBack != null || output.watch.startTick >= 0) {
+        if (output.startedWaiting()) {
             return List.of("出口尚未观察到目标中的 " + left + " 件 " + input.item() + "，可另查网络库存");
         }
         return List.of("还差 " + left + " 件 " + input.item());

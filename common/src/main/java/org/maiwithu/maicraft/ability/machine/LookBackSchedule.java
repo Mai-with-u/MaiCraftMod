@@ -24,8 +24,8 @@ final class LookBackSchedule {
     static final int DEFAULT_CYCLE_TICKS = 200;
     /** 隔得再近也至少等 2 秒：走过去点开界面本身就要一两秒，看得更勤只是来回跑。 */
     static final int MIN_WAIT_TICKS = 40;
-    /** 隔得再远也不超过 1 分钟：直播里角色站着不动超过一分钟就该回去看看，和看得见的出口久无新货的上限一致。 */
-    static final int MAX_WAIT_TICKS = 20 * 60;
+    /** 隔得再远也不超过 1 分钟：直播里角色站着不动超过一分钟就该回去看看；取看得见的出口久无新货就收手的同一上限，两条观察路径共用一个数。 */
+    static final int MAX_WAIT_TICKS = OutputWatch.NO_GROWTH_LIMIT_TICKS;
     /**
      * 连着三回看到都没出就收手：第一回是估的一个周期，机器转得慢、电刚供上时可能早了一点；
      * 第二回已经等了约两个周期；三回都没动静，多半是没电、没转、配方不对或输入卡着，再等也是干等，

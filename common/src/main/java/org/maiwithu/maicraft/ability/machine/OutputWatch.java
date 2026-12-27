@@ -33,6 +33,9 @@ final class OutputWatch {
     /** 等产物时多久看一眼出口。 */
     private static final int POLL_INTERVAL_TICKS = 20;
 
+    /** 这么久没有新东西出炉，就当作不再出，如实结算；加工总有一个周期，长过它就该看读数了。 */
+    static final int NO_GROWTH_LIMIT_TICKS = 20 * 60;
+
     /** 等产物的账：出口基线、新增、拿回数与时间点，都收在这里。 */
     final Watch watch = new Watch();
     /** 产物掉在地上的机器，产物落在哪一块；不掉地上的为 null。 */
@@ -40,9 +43,9 @@ final class OutputWatch {
     /** 出口在界面里、站在外面看不见：投料前先点开看一眼，投完料隔一个周期回去点开看。 */
     boolean menuExit;
     /** 开工前点开界面看出口的那一眼；接不上界面时为 null，等产物时就照读不到收手。 */
-    OutputLook peeking;
+    private OutputLook peeking;
     /** 出口在界面里的回头看产物；别的出口为 null。 */
-    MenuOutputLookBack lookBack;
+    private MenuOutputLookBack lookBack;
     /** 收产物的那一下：捡地上的交得出收了几件，别的按出口里出的件数算。 */
     Action collecting;
 
@@ -58,6 +61,21 @@ final class OutputWatch {
                 .filter(shown -> shown.itemId().equals(itemId))
                 .mapToInt(shown -> shown.count())
                 .sum();
+    }
+
+    // 出口在界面里、又要等出货时，投料线先经这里备好开工前看出口的那一眼：备好就转入看出口的阶段；
+    // 不等出货就不花这一眼（wait=false 不会回头点数新产出），接不上界面就备不出，两种情况都让投料线照常往下走。
+    Optional<Next<Phase>> preparePeek() {
+        if (!menuExit || !task.input.waitForOutput()) {
+            return Optional.empty();
+        }
+        peeking = task.services.interactions().lookIntoMenu(task.cell, task.input.item(), false, task.input.permissions())
+                .orElse(null);
+        if (peeking == null) {
+            return Optional.empty();
+        }
+        task.prepareNextAction(peeking);
+        return Optional.of(Next.go(Phase.PEEK, "开工前点开" + task.describeMachine() + "看一眼出口"));
     }
 
     // 开工前看一眼界面里的出口：原有几件记成起点，回头看时只算新出的；看不成就说不清原有几件，照常开工。
@@ -107,8 +125,8 @@ final class OutputWatch {
         if (watch.produced >= task.input.count()) {
             return Next.go(Phase.COLLECT, "出够了 " + watch.produced + " 件");
         }
-        if (tick - watch.lastGrowthTick >= MachineRunTask.NO_GROWTH_LIMIT_TICKS) {
-            task.notes.add("等了 " + MachineRunTask.NO_GROWTH_LIMIT_TICKS / 20 + " 秒没看到出口新增，机器读数："
+        if (tick - watch.lastGrowthTick >= NO_GROWTH_LIMIT_TICKS) {
+            task.notes.add("等了 " + NO_GROWTH_LIMIT_TICKS / 20 + " 秒没看到出口新增，机器读数："
                     + task.describeState(task.type.state(task.cell)));
             return Next.go(Phase.COLLECT, "久无新货，收手");
         }
@@ -127,7 +145,7 @@ final class OutputWatch {
                     LookBackSchedule.cycleTicks(task.recipe == null ? null : task.recipe.definition()), watch.baseline);
             lookBack = new MenuOutputLookBack(task.services.interactions(), task.cell, task.input.item(), task.input.count(),
                     task.input.collect(), task.input.permissions(), (long) task.input.maxSeconds() * 20, schedule);
-            task.prepared = lookBack;
+            task.prepareNextAction(lookBack);
             return Next.go(Phase.WAIT, "隔一个加工周期回去点开" + task.describeMachine() + "看产物");
         }
         return switch (task.runActionOnce(context)) {
@@ -197,7 +215,7 @@ final class OutputWatch {
                 : task.feeding.take(task.cell, task.input.item(), watch.produced, task.input.permissions());
         return taking
                 .map(action -> {
-                    task.prepared = action;
+                    task.prepareNextAction(action);
                     collecting = action;
                     return Next.go(Phase.COLLECT, dropArea != null ? "去捡机器旁边地上的 " + task.input.item()
                             : "从出口拿回 " + watch.produced + " 件");
@@ -234,6 +252,22 @@ final class OutputWatch {
                 .problem(Problem.of(Problem.Kind.UNSUPPORTED, task.describeMachine() + "的出口这里读不到，等不了产物；"
                         + "机器读数：" + task.describeState(task.type.state(task.cell)) + task.describeNetworks()))
                 .build());
+    }
+
+    // 界面里的出口下一次回去点开看产物的时刻；没安排回看（出口看得见，或还没投完料）交不出时刻，按 -1 说。
+    long nextLook() {
+        return lookBack != null ? lookBack.nextLook() : -1;
+    }
+
+    // 回去点开看了几回：出口在界面里的机器投完料隔周期回去点开，站在旁边盯着的出口没有"回"，为 0。
+    int looks() {
+        return lookBack == null ? 0 : lookBack.looks();
+    }
+
+    // 等产物这一段已经开始：界面里的出口安排了回看，或站在旁边盯出口已记下开始时刻；
+    // 投完料不等出货、出口读不到这类没真正等的收场不算。
+    boolean startedWaiting() {
+        return lookBack != null || watch.startTick >= 0;
     }
 
     // 等产物等了多久：回头看的按它的账，站在旁边盯着的按开始等到最后一次看出口。
