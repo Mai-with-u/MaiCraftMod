@@ -76,7 +76,7 @@ final class McpTools {
                 // 查资料接随包的机制常识、物品资料页、联动模组登记的资料来源与配方；联网的资料来源还没登记。
                 lookup,
                 new ExecuteTool(abilities, goals, gameThread, looks, localizedNames, whitelistDenied),
-                new GoalTool(goals, gameThread),
+                new GoalTool(goals, gameThread, inWorld(worldScope, WorldScope::identity)),
                 // 读事件每一页都带角色眼下在哪个世界：读的是这一趟进世界认出的那个，不在世界里为 null。
                 new EventsTool(taskEvents, chatEvents, goals, gameThread,
                         inWorld(worldScope, WorldScope::world))), recentCalls);

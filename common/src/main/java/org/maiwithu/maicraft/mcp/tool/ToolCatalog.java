@@ -185,7 +185,7 @@ public final class ToolCatalog {
                         field("dry_run", "boolean", "true 时只做校验和预检，返回计划编号、发现的问题和估算 estimate（此刻要花多大功夫）", null),
                         field("plan_id", "string", "执行一次 dry_run 通过的计划；与 goal 二选一", null),
                         playField(), replacementField(),
-                        field("request_key", "string", "网络重试用的幂等键；不给时由入口自动生成", null)),
+                        field("request_key", "string", "一次动作的独立键，重试沿用，带 play_id 防止跨现场执行", null)),
                 // 执行预检计划只传 plan_id。二选一由入口统一校验，避免客户端拦下合法的计划。
                 new String[0]));
         tools.add(tool(GOAL, "查看、暂停、恢复、取消下达过的目标，回答目标提出的问题，分页读证据。"
@@ -193,8 +193,12 @@ public final class ToolCatalog {
                         + "结束了的目标默认只给结论、问题和小块事实，大块证据（超过约 4KB 的试过的办法、细节里大的几项、长列表）列在 result.folded（路径、几项、多少字），"
                         + "要看就 get 带 path 读那一段，列表再带 offset / limit 翻页，还有下一页时 next 照抄。",
                 properties(
-                        field("operation", "string", "操作：get、list、pause、resume、cancel、answer", null),
-                        field("goal_id", "integer", "除 list 外都要给：execute 返回的目标编号", null),
+                        field("operation", "string", "操作：get、list、pause、resume、cancel、answer、request（核实）、withdraw（撤回）", null),
+                        field("goal_id", "integer", "除 list、request、withdraw 外都要给：execute 返回的目标编号", null),
+                        field("request_key", "string", "本次控制的独立键，撤回必填", null),
+                        field("target_key", "string", "核实或撤回时给出自己原先的请求键", null),
+                        field("owner_key", "string", "接着原动作暂停或答复时带上启动或恢复键", null),
+                        field("revision", "integer", "控制目标时照抄所见修订号", null),
                         playField(), replacementField(),
                         field("answer", "string", "只在 operation=answer 时用：所选回答的编号", null),
                         field("path", "string", "只在 operation=get 时用：结束了的目标结果里折起来的一段，照抄 result.folded 里的 path（例如 /attempts、/details/cells）", null),

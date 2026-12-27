@@ -353,6 +353,7 @@ public final class Bootstrap {
             // 确认当前角色前只留内存占位，目标交接完成后才把本人的存档和事件接上。
             goals = GoalRunTableWiring.build(abilities, new InMemoryGoalRunStore(), places, controlLoop, playerControl,
                     this::sendNativeRespawn, taskEvents);
+            taskEvents.track(goals::playId, goals::revision);
         }
 
         /**

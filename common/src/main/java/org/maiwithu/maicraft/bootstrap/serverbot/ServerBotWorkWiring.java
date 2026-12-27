@@ -462,7 +462,7 @@ final class ServerBotWorkWiring {
                 () -> rememberedNetworksOf(worldAbilities),
                 localizedNames);
         ExecuteTool execute = new ExecuteTool(abilities, goals, gameThread, resolvedLooks, localizedNames);
-        GoalTool goal = new GoalTool(goals, gameThread);
+        GoalTool goal = new GoalTool(goals, gameThread, selfIdentity);
         EventsTool events = new EventsTool(taskEvents, chatEvents, selfJournal, chatJournal, goals, gameThread,
                 () -> saveIdentity);
         return new ToolDispatcher(List.of(observe, lookup, execute, goal, events));

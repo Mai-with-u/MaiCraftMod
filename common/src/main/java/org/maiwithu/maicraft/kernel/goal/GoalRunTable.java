@@ -42,7 +42,6 @@ import java.util.UUID;
 public final class GoalRunTable {
     private static final Logger LOG = LoggerFactory.getLogger(GoalRunTable.class);
     static final int KEPT_FINISHED = 64;
-    static final int KEPT_REQUEST_KEYS = 256;
     /** 不控制角色的目标当场最多同步推进几刻：记地点、计时器等立即可结，异步等网的随后交回真实游戏刻。 */
     static final int ASIDE_SYNC_TICKS = 4;
     /** 跨真实游戏刻异步推进的不控制角色目标（如机器查看等 ME 网汇总）最多允许推进几刻（6 秒）。 */
@@ -66,15 +65,29 @@ public final class GoalRunTable {
     private final RemembersPlaces detachedPlaceholder;
     /** 按下达顺序；结束了的超出保留条数时从最早的开始丢。 */
     private final Map<Long, GoalRunner> runners = new LinkedHashMap<>();
-    private final Map<String, Long> requestKeys = new LinkedHashMap<>() {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-            return size() > KEPT_REQUEST_KEYS;
-        }
-    };
+    private final GoalRequests requests = new GoalRequests();
+
+    /** 只有游戏线程可以登记、核对与撤回本次进入世界期间的请求。 */
+    public GoalRequests requests() {
+        return requests;
+    }
+
+    /** 同一能力按实际输入决定这次怎样动手。 */
+    public Optional<ExecutionMode> mode(Goal goal) {
+        return registry.find(goal.ability()).map(module -> module.modeFor(goal));
+    }
+
     /** 现在作为主任务交给控制循环的目标；没有时为 -1。 */
     private long mainRunId = -1;
     // 连接重建不改变现场。角色离开后，即使下次还是同一世界、同一编号也要重新观察。
-    private String playId = UUID.randomUUID().toString();
+    private volatile String playId = UUID.randomUUID().toString();
+
+    /** 开始事件可能早于加入运行表，首次启动的修订号从一开始。 */
+    public int revision(long id) {
+        GoalRunner runner = runners.get(id);
+        if (runner != null) return runner.run().revision();
+        return id < 0 ? find(id).map(GoalRun::revision).orElse(1) : 1;
+    }
 
     /** 本次角色现场的标识，与世界、角色的长期归属分开。 */
     public String playId() {
@@ -189,7 +202,7 @@ public final class GoalRunTable {
         }
         loop.leaveWorld();
         runners.clear();
-        requestKeys.clear();
+        requests.clear();
         playId = UUID.randomUUID().toString();
         cutInIds.clear();
         asideRuns.clear();
@@ -211,11 +224,10 @@ public final class GoalRunTable {
     /** 先决定能否接手，再分配编号和写存盘；冲突时不能留下未执行的目标。 */
     public Launch launch(Goal goal, String requestKey, MainGoalReplacement replace) {
         if (requestKey != null) {
-            Long existing = requestKeys.get(requestKey);
-            if (existing != null && runners.containsKey(existing)) {
-                LOG.info("请求键 {} 已经下过目标 {}，这次不再新开", requestKey, existing);
-                return new Launch(runners.get(existing), true);
-            }
+            // 内部直接下达也沿用同一份受理记录，不能因旧结果回收而再次动手。
+            GoalRequests.Acceptance result = requests.apply(requestKey, List.of(goal, Optional.ofNullable(replace)),
+                    () -> launch(goal, null, replace).runner().run().id(), true);
+            return new Launch(require(result.id()), result.repeated());
         }
         boolean cutting = cutsIn(goal);
         if (cutting && replace != null) throw new WrongGoalRunState("插一下不会替换主目标，去掉 replace");
@@ -223,9 +235,6 @@ public final class GoalRunTable {
         GoalRunner runner = GoalRunner.launch(goal, registry, store, relay);
         long id = runner.run().id();
         runners.put(id, runner);
-        if (requestKey != null) {
-            requestKeys.put(requestKey, id);
-        }
         if (cutting) {
             cutIn(runner);
             LOG.info("目标 {} 下达了：能力 {}（插一下）", id, goal.ability());
@@ -532,6 +541,7 @@ public final class GoalRunTable {
         if (runner.windingDown() && runner.run().state() == GoalRunState.RUNNING) {
             try {
                 runner.keepGoing();
+                requests.release(id);
             } catch (IllegalStateException cancelling) {
                 throw new WrongGoalRunState("目标 " + id + " 正在先到安全的地方再取消，取消说了就算");
             }
@@ -542,6 +552,7 @@ public final class GoalRunTable {
         }
         if (mainRunId != id) prepareMain(replace);
         runner.resumeGoal();
+        requests.release(id);
         // 主任务被临时任务带离原地后停在半路：恢复就是让它从新地点接着做。
         if (mainRunId == id) loop.unparkMain();
         if (mainRunId != id) {

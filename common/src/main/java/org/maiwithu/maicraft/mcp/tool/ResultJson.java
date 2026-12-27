@@ -155,6 +155,8 @@ public final class ResultJson {
     public static JsonObject event(TaskEvent event) {
         JsonObject json = new JsonObject();
         json.addProperty("cursor", event.cursor());
+        if (event.playId() != null) json.addProperty("play_id", event.playId());
+        if (event.revision() > 0) json.addProperty("revision", event.revision());
         json.addProperty("kind", lower(event.kind()));
         // 与目标无关的事件不带 goal_id；死亡恢复决策的编号是负数（-2 起），也是一条能按编号回答的记录，照样带上。
         if (event.goalRunId() != TaskEventLog.NO_GOAL) {

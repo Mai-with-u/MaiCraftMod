@@ -2,6 +2,9 @@
 package org.maiwithu.maicraft.kernel.event;
 
 import java.util.List;
+import java.util.function.LongFunction;
+import java.util.function.Supplier;
+import java.util.function.LongToIntFunction;
 import java.util.OptionalLong;
 import java.util.function.Predicate;
 
@@ -23,6 +26,22 @@ public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<Task
 
     private final CursorLog<TaskEvent> log = new CursorLog<>(CAPACITY, TaskEvent::cursor);
 
+    private Supplier<String> play = () -> null;
+    private LongToIntFunction revision = id -> 0;
+
+    /** 两种运行端在角色就绪后接入同一份现场标识与目标修订。 */
+    public void track(Supplier<String> current, LongToIntFunction version) {
+        play = current;
+        revision = version;
+    }
+
+    private TaskEvent appendHere(LongFunction<TaskEvent> make) {
+        return log.append(cursor -> {
+            TaskEvent event = make.apply(cursor);
+            return event.at(play.get(), event.goalRunId() == NO_GOAL ? 0 : revision.applyAsInt(event.goalRunId()));
+        });
+    }
+
     /** 读事件，不等：没有可读的事件时立即返回，其余语义与带等待的读一致。 */
     @Override public CursorLog.Page<TaskEvent> read(String expectedStream, long afterCursor,
                                                     Predicate<TaskEvent> filter, int limit) {
@@ -43,7 +62,7 @@ public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<Task
 
     /** 生存需求带结构化事实的事件（饿急了从别人的箱子拿了吃的）：同样不挂在任何目标上，事实跟着事件走。 */
     @Override public void publish(TaskEvent.Kind kind, String message, EventFacts facts) {
-        log.append(cursor -> new TaskEvent(cursor, kind, NO_GOAL, message, null, null, List.of(), facts));
+        appendHere(cursor -> new TaskEvent(cursor, kind, NO_GOAL, message, null, null, List.of(), facts));
     }
 
     /** 记一条事件并叫醒正在等的读者；返回带上序号的事件。 */
@@ -60,7 +79,7 @@ public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<Task
     /** 记一条 sequence 一步做完的事件：再带上后面此刻不用走路就能做的那几步。 */
     public TaskEvent append(TaskEvent.Kind kind, long goalRunId, String message, TaskResult.Status status,
                             String selfBrief, List<TaskEvent.ReadyStep> readyNow) {
-        return log.append(cursor -> new TaskEvent(cursor, kind, goalRunId, message, status, selfBrief, readyNow));
+        return appendHere(cursor -> new TaskEvent(cursor, kind, goalRunId, message, status, selfBrief, readyNow));
     }
 
     /**
@@ -81,7 +100,7 @@ public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<Task
     public TaskEvent appendForGoal(TaskEvent.Kind kind, long goalRunId, String ability, String message,
                                    TaskResult.Status status, String selfBrief, List<TaskEvent.ReadyStep> readyNow,
                                    EventFacts facts) {
-        return log.append(cursor -> new TaskEvent(cursor, kind, goalRunId, message, status, selfBrief, readyNow,
+        return appendHere(cursor -> new TaskEvent(cursor, kind, goalRunId, message, status, selfBrief, readyNow,
                 facts, ability));
     }
 
@@ -91,7 +110,7 @@ public final class TaskEventLog implements TaskEventSink, ReadsCursorEvents<Task
      */
     public TaskEvent appendForGoal(TaskEvent.Kind kind, long goalRunId, String ability, String message,
                                    EventFacts facts) {
-        return log.append(cursor -> new TaskEvent(cursor, kind, goalRunId, message, null, null, List.of(),
+        return appendHere(cursor -> new TaskEvent(cursor, kind, goalRunId, message, null, null, List.of(),
                 facts, ability));
     }
 

@@ -296,7 +296,7 @@
           },
           "request_key": {
             "type": "string",
-            "description": "网络重试用的幂等键；不给时由入口自动生成"
+            "description": "一次动作的独立键，重试沿用，带 play_id 防止跨现场执行"
           }
         }
       }
@@ -309,11 +309,27 @@
         "properties": {
           "operation": {
             "type": "string",
-            "description": "操作：get、list、pause、resume、cancel、answer"
+            "description": "操作：get、list、pause、resume、cancel、answer、request（核实）、withdraw（撤回）"
           },
           "goal_id": {
             "type": "integer",
-            "description": "除 list 外都要给：execute 返回的目标编号"
+            "description": "除 list、request、withdraw 外都要给：execute 返回的目标编号"
+          },
+          "request_key": {
+            "type": "string",
+            "description": "本次控制的独立键，撤回必填"
+          },
+          "target_key": {
+            "type": "string",
+            "description": "核实或撤回时给出自己原先的请求键"
+          },
+          "owner_key": {
+            "type": "string",
+            "description": "接着原动作暂停或答复时带上启动或恢复键"
+          },
+          "revision": {
+            "type": "integer",
+            "description": "控制目标时照抄所见修订号"
           },
           "play_id": {
             "type": "string",

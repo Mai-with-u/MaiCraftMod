@@ -310,6 +310,7 @@ final class ServerBotWorldScope implements AutoCloseable {
         this.controlLoop = buildControlLoop(now, interactions, diggings, toMainhand, combatSenses, rangedWeapons, foods, kept, lightLevels);
         this.goalRuns = new GoalRunLifecycle(now);
         this.goals = new GoalRunTable(abilities, new InMemoryGoalRunStore(), memory, controlLoop, handover());
+        taskEvents.track(goals::playId, goals::revision);
         this.gameThread = new ServerBotGameThread();
         this.selfJournal = selfJournal;
         this.chatJournal = ServerBotRuntime.openJournalSafely(store, worldKey, CHAT_EVENT_TOPIC, clock);

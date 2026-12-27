@@ -258,6 +258,56 @@ class ToolsTest {
     }
 
     @Test
+    void withdrawalBeforeArrivalSurvivesLongVisits() {
+        String play = data(call("goal", "{\"operation\":\"list\"}")).get("play_id").toString();
+        // 即使一个长场次已经处理了许多别的请求，迟到的动作也不能起跑。
+        for (int i = 0; i < 300; i++) {
+            JsonObject result = data(call("goal", "{\"operation\":\"withdraw\",\"play_id\":" + play
+                    + ",\"target_key\":\"start-" + i + "\",\"request_key\":\"stop-" + i + "\"}"));
+            assertEquals("withdrawn", result.get("disposition").getAsString());
+        }
+        assertEquals("invalid_parameter", errorCode(call("execute",
+                "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"start-0\",\"play_id\":" + play + "}")));
+        assertTrue(data(call("goal", "{\"operation\":\"list\"}")).getAsJsonArray("goals").isEmpty());
+    }
+
+    @Test
+    void staleCommandsCannotChangeResumedWork() {
+        JsonObject start = data(call("execute", "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"start\"}"));
+        String play = start.get("play_id").toString();
+        String id = ",\"goal_id\":" + start.get("goal_id") + ",\"play_id\":" + play;
+        String first = id + ",\"revision\":" + start.get("revision");
+        // 同一个键换内容不能重放。旧的取消也不能影响后来恢复的目标。
+        assertEquals("invalid_parameter", errorCode(call("execute",
+                "{\"goal\":{\"ability\":\"sleep\"},\"request_key\":\"start\"}")));
+        JsonObject paused = data(call("goal", "{\"operation\":\"pause\",\"owner_key\":\"start\"" + first + "}"));
+        String resume = "{\"operation\":\"resume\",\"request_key\":\"next\"" + id
+                + ",\"revision\":" + paused.get("revision") + "}";
+        assertEquals(data(call("goal", resume)), data(call("goal", resume)));
+        assertEquals("invalid_parameter", errorCode(call("goal", "{\"operation\":\"cancel\"" + first + "}")));
+        JsonObject old = data(call("goal", "{\"operation\":\"withdraw\",\"request_key\":\"stop\","
+                + "\"target_key\":\"start\",\"play_id\":" + play + "}"));
+        assertEquals("transferred", old.get("disposition").getAsString());
+        assertEquals("running", old.get("state").getAsString());
+        JsonObject stopped = data(call("goal", "{\"operation\":\"withdraw\",\"request_key\":\"stop-2\","
+                + "\"target_key\":\"next\",\"play_id\":" + play + "}"));
+        assertEquals("cancelled", stopped.getAsJsonObject("result").get("status").getAsString());
+    }
+
+    @Test
+    void replayPlanAndCheckAfterCompletion() {
+        JsonObject plan = data(call("execute", "{\"goal\":{\"ability\":\"sleep\"},\"dry_run\":true}"));
+        String request = "{\"plan_id\":" + plan.get("plan_id") + ",\"request_key\":\"run\"}";
+        JsonObject launch = data(call("execute", request));
+        assertEquals(launch.get("goal_id"), data(call("execute", request)).get("goal_id"));
+        String play = launch.get("play_id").toString();
+        data(call("goal", "{\"operation\":\"cancel\",\"goal_id\":" + launch.get("goal_id") + "}"));
+        JsonObject facts = data(call("goal", "{\"operation\":\"request\",\"target_key\":\"run\",\"play_id\":" + play + "}"));
+        assertEquals("finished", facts.get("state").getAsString());
+        assertEquals("cancelled", facts.getAsJsonObject("result").get("status").getAsString());
+    }
+
+    @Test
     void dryRunGivesAPlanThatRunsOnce() {
         String planId = data(call("execute", "{\"goal\": {\"ability\": \"sleep\"}, \"dry_run\": true}"))
                 .get("plan_id").getAsString();

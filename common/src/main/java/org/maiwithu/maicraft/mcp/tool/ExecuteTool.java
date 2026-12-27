@@ -13,9 +13,10 @@ import org.maiwithu.maicraft.kernel.ability.GoalEstimates;
 import org.maiwithu.maicraft.kernel.ability.GoalEstimates.StepEstimate;
 import org.maiwithu.maicraft.kernel.goal.DocumentGoalRunStore;
 import org.maiwithu.maicraft.kernel.goal.Goal;
+import org.maiwithu.maicraft.kernel.goal.GoalRequests;
+import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.goal.GoalRun;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
-import org.maiwithu.maicraft.kernel.result.TaskResult;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,8 +63,11 @@ public final class ExecuteTool implements McpTool {
     private final long asidePollMillis;
     /** 该账号此刻被服务端 MaiCraft 白名单拒绝时为真：控制角色的目标当场回 not_whitelisted。 */
     private final BooleanSupplier whitelistDenied;
-    private final Map<String, Goal> plans = new LinkedHashMap<>() {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Goal> eldest) {
+    /** 计划只对应预检时的现场，不能照着前一个世界的观察编号动手。 */
+    private record Plan(Goal goal, String playId) {}
+
+    private final Map<String, Plan> plans = new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Plan> eldest) {
             return size() > KEPT_PLANS;
         }
     };
@@ -138,13 +142,8 @@ public final class ExecuteTool implements McpTool {
             return ToolReply.error(ErrorCode.INVALID_PARAMETER, "参数有 " + check.errors().size() + " 处问题",
                     check.errors(), null);
         }
-        if (planId != null) {
-            Goal planned = takePlan(planId);
-            if (planned == null) {
-                return ToolReply.error(ErrorCode.UNKNOWN_ID, "没有编号为 " + planId + " 的计划，或者已经执行过；重新 dry_run 一次");
-            }
-            return start(planned, control, requestKey, check.notes());
-        }
+        String content = requestKey == null ? null : GoalControl.content(name(), arguments);
+        if (planId != null) return start(null, planId, control, requestKey, content, check.notes());
         GoalReader.Reading reading = reader.read(arguments.get("goal"));
         List<String> notes = concat(check.notes(), reading.notes());
         if (!reading.ok()) {
@@ -164,7 +163,7 @@ public final class ExecuteTool implements McpTool {
             data.add("estimate", estimate(reading.goal(), true));
             return ToolReply.ok(data, notes, null);
         }
-        return start(reading.goal(), control, requestKey, notes);
+        return start(reading.goal(), null, control, requestKey, content, notes);
     }
 
     // 控制角色的目标：成为主目标的，和插一下做完就让回去的。按这一次的目标问能力，和下达时内核的判断一致。
@@ -173,37 +172,51 @@ public final class ExecuteTool implements McpTool {
         return mode == ExecutionMode.CONTROLS_PLAYER || mode == ExecutionMode.CUTS_IN;
     }
 
-    private JsonObject start(Goal goal, GoalControl control, String requestKey, List<String> notes) {
-        if (!controlsPlayer(goal)) {
-            // 只读分析、只改记忆：先当场起跑；立即可结的直接返回，需跨刻等网回包的在工作线程等真实游戏刻跑完再返回，
-            // 全程只在客户端线程读取和序列化 GoalRun，避免跨线程数据竞争。
-            if (control.replace() != null) return ToolReply.error(ErrorCode.INVALID_PARAMETER, "这次不控制角色，去掉 replace");
-            return ToolReply.ok(runAsideUntilSettled(goal, control), notes, null);
+    /** 受理当刻只带出不可变的目标和已经序列化的处境。 */
+    private record Start(Goal goal, JsonObject launch, AsidePoll aside, JsonObject error) {}
+
+    private JsonObject start(Goal input, String planId, GoalControl control, String key, String content,
+                             List<String> notes) {
+        Start start = gameThread.call(context -> admit(context, input, planId, control, key, content));
+        if (start.error() != null) return start.error();
+        Goal goal = start.goal();
+        if (start.aside() != null) {
+            return ToolReply.ok(awaitAside(start.aside()), notes, null);
         }
-        // 白名单拒绝态下服务端交互不可用：当场如实回 not_whitelisted，不再下达注定失败的目标。
-        // 握手中是暂时状态，不加这个拦截，照常下达让请求排队等握手完成。
-        if (whitelistDenied.getAsBoolean()) {
-            return ToolReply.error(ErrorCode.NOT_WHITELISTED, ErrorCode.NOT_WHITELISTED.defaultMessage());
-        }
-        String key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-        // 快动作可能下一刻就做完。下达时就在游戏线程记下处境，回包不再跨线程读仍在推进的目标。
-        JsonObject data = gameThread.call(context -> {
-            table.checkPlay(control.playId());
-            return launchReply(table.launch(goal, key, control.replace()));
-        });
-        // 下达 sequence 也附一份逐步估算：小模型不一定先 dry_run，看到后面某步便宜得多可以取消重排。不等扫描。
-        if (!goal.steps().isEmpty()) {
-            data.add("estimate", estimate(goal, false));
-        }
+        JsonObject data = start.launch();
+        if (!goal.steps().isEmpty()) data.add("estimate", estimate(goal, false));
         JsonObject wait = new JsonObject();
         wait.add("goal_id", data.get("goal_id"));
         wait.addProperty("wait_ms", EventsTool.DEFAULT_WAIT_MS);
         return ToolReply.ok(data, notes, ToolReply.next(ToolCatalog.EVENTS, wait));
     }
 
+    // 计划只在首次受理时取走。相同请求先返回原目标，不能重复执行记忆写入或插入动作。
+    private Start admit(TickContext context, Goal input, String planId, GoalControl control, String key,
+                        String content) {
+        table.checkPlay(control.playId());
+        Goal goal = planId == null ? input : peekPlan(planId);
+        if (key == null || table.requests().disposition(key) == GoalRequests.Disposition.UNKNOWN) {
+            if (goal == null) return new Start(null, null, null, ToolReply.error(ErrorCode.UNKNOWN_ID,
+                    "没有编号为 " + planId + " 的计划，或者已经执行过；重新 dry_run 一次"));
+            if (controlsPlayer(goal) && whitelistDenied.getAsBoolean()) {
+                return new Start(null, null, null, ToolReply.error(ErrorCode.NOT_WHITELISTED,
+                        ErrorCode.NOT_WHITELISTED.defaultMessage()));
+            }
+        }
+        GoalRequests.Acceptance result = table.requests().apply(key, content, () -> {
+            if (controlsPlayer(goal)) return table.launch(goal, null, control.replace()).runner().run().id();
+            if (control.replace() != null) throw new GoalRunTable.WrongGoalRunState("这次不控制角色，去掉 replace");
+            return table.runAside(goal, context).id();
+        }, true);
+        if (planId != null && !result.repeated()) takePlan(planId);
+        GoalRun run = table.find(result.id()).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(result.id()));
+        if (!controlsPlayer(run.goal())) return new Start(run.goal(), null, snapshotAside(run), null);
+        return new Start(run.goal(), launchReply(run, result.repeated()), null, null);
+    }
+
     // 重发请求可能命中早已做完的目标，插入的动作也可能当场被拒。报结束时要同时给出当次结果。
-    private JsonObject launchReply(GoalRunTable.Launch launch) {
-        GoalRun run = launch.runner().run();
+    private JsonObject launchReply(GoalRun run, boolean repeated) {
         JsonObject data;
         if (run.unfinished()) {
             data = new JsonObject();
@@ -214,18 +227,14 @@ public final class ExecuteTool implements McpTool {
             data = ResultJson.goalRunFolded(run, null, null);
         }
         GoalControl.describe(table, run, data);
-        if (launch.repeated()) data.addProperty("repeated", true);
+        if (repeated) data.addProperty("repeated", true);
         return data;
     }
 
     // 启动旁路只读目标并在需要跨真实游戏刻等网回包时于 MCP 工作线程轮询至落定：
     // GoalRun 仅在游戏主线程读写与序列化；轮询期容忍瞬时 GameThread.Busy；超时或线程被中断时在游戏主线程
     // 显式取消并移出旁路运行表后再取终态 JSON，杜绝残留孤儿任务或返回未完结半成品。
-    private JsonObject runAsideUntilSettled(Goal goal, GoalControl control) {
-        AsidePoll first = gameThread.call(context -> {
-            table.checkPlay(control.playId());
-            return snapshotAside(table.runAside(goal, context));
-        });
+    private JsonObject awaitAside(AsidePoll first) {
         if (first.finishedJson() != null) return first.finishedJson();
         long runId = first.runId();
         long deadline = System.currentTimeMillis() + asideWaitMillis;
@@ -251,8 +260,7 @@ public final class ExecuteTool implements McpTool {
         }
         // 中断退出时先在清除中断位状态下把取消请求送到游戏主线程，收尾完毕后再恢复当前线程中断标记。
         try {
-            return cancelAsideOnGameThread(first, goal.ability(),
-                    interrupted ? "等待只读目标结果时被中断" : "等待只读目标结果超时");
+            return cancelAsideOnGameThread(first);
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
         }
@@ -267,34 +275,20 @@ public final class ExecuteTool implements McpTool {
         return new AsidePoll(run.id(), table.playId(), GoalControl.describe(table, run, data));
     }
 
-    // 超时或中断后的游戏主线程收尾：取消并移出仍在运行的旁路目标后序列化终态；若角色已离世界或短暂繁忙则兜底返回终态 JSON。
-    private JsonObject cancelAsideOnGameThread(AsidePoll first, String ability, String fallbackSummary) {
-        long runId = first.runId();
-        for (int attempt = 0; attempt < 3; attempt++) {
+    // 只有游戏线程实际完成取消才能报告终态。离线、繁忙或详情回收由调用方按请求键核实。
+    private JsonObject cancelAsideOnGameThread(AsidePoll first) {
+        for (int attempt = 0; ; attempt++) {
             try {
-                JsonObject settled = gameThread.call(context -> {
+                return gameThread.call(context -> {
                     table.checkPlay(first.playId());
-                    return table.cancelAside(runId).map(this::snapshotAside).map(AsidePoll::finishedJson).orElse(null);
+                    GoalRun run = table.cancelAside(first.runId())
+                            .orElseThrow(() -> new GoalRunTable.UnknownGoalRun(first.runId()));
+                    return snapshotAside(run).finishedJson();
                 });
-                if (settled != null) return settled;
-                return cancelledFallbackJson(runId, ability, fallbackSummary);
             } catch (GameThread.Busy transientBusy) {
-                if (attempt == 2) return cancelledFallbackJson(runId, ability, fallbackSummary);
-            } catch (GameThread.NotInWorld leftWorld) {
-                // 角色已离开世界，leaveWorld() 已统一取消并清空旁路任务表。
-                return cancelledFallbackJson(runId, ability, fallbackSummary);
+                if (attempt >= 2) throw transientBusy;
             }
         }
-        return cancelledFallbackJson(runId, ability, fallbackSummary);
-    }
-
-    private static JsonObject cancelledFallbackJson(long runId, String ability, String summary) {
-        JsonObject json = new JsonObject();
-        json.addProperty("goal_id", runId);
-        json.addProperty("ability", ability);
-        json.addProperty("state", "finished");
-        json.add("result", ResultJson.result(TaskResult.cancelled(summary)));
-        return json;
     }
 
     // 报告指着世界里的地方：角色闲着时从左到右扫过那片机器、那一栋，报告照旧当场返回。
@@ -337,13 +331,20 @@ public final class ExecuteTool implements McpTool {
 
     private synchronized String keepPlan(Goal goal) {
         String id = "p" + UUID.randomUUID().toString().substring(0, 8);
-        plans.put(id, goal);
+        plans.put(id, new Plan(goal, table.playId()));
         return id;
     }
 
+    private synchronized Goal peekPlan(String id) {
+        Plan plan = plans.get(id);
+        if (plan == null) return null;
+        table.checkPlay(plan.playId());
+        return plan.goal();
+    }
+
     /** 计划只能执行一次：执行后从表里拿掉，重复执行要重新检查。 */
-    private synchronized Goal takePlan(String id) {
-        return plans.remove(id);
+    private synchronized void takePlan(String id) {
+        plans.remove(id);
     }
 
     private static List<String> concat(List<String> first, List<String> second) {

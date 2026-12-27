@@ -7,6 +7,9 @@ import org.maiwithu.maicraft.kernel.goal.GoalRun;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 
 import java.util.List;
+import java.util.function.Supplier;
+import org.maiwithu.maicraft.kernel.goal.GoalRequests;
+import org.maiwithu.maicraft.mcp.view.SelfView;
 import java.util.Objects;
 
 /**
@@ -18,12 +21,19 @@ import java.util.Objects;
  * 两三条短的试过的办法照原样留着，没做成时一眼看到为什么。
  */
 public final class GoalTool implements McpTool {
-    private static final List<String> OPERATIONS = List.of("get", "list", "pause", "resume", "cancel", "answer");
+    private static final List<String> OPERATIONS = List.of("get", "list", "pause", "resume", "cancel", "answer", "request", "withdraw");
 
     private final GoalRunTable table;
     private final GameThread gameThread;
 
+    private final Supplier<SelfView.Identity> identity;
+
     public GoalTool(GoalRunTable table, GameThread gameThread) {
+        this(table, gameThread, () -> null);
+    }
+
+    public GoalTool(GoalRunTable table, GameThread gameThread, Supplier<SelfView.Identity> identity) {
+        this.identity = identity;
         this.table = Objects.requireNonNull(table, "table");
         this.gameThread = Objects.requireNonNull(gameThread, "gameThread");
     }
@@ -34,17 +44,30 @@ public final class GoalTool implements McpTool {
 
     @Override public JsonObject call(JsonObject arguments) {
         RequestCheck check = new RequestCheck();
-        check.rejectUnknownFields(arguments, "", List.of("operation", "goal_id", "answer", "path", "offset", "limit", "play_id", "replace"));
+        check.rejectUnknownFields(arguments, "", List.of("operation", "goal_id", "answer", "path", "offset", "limit", "play_id", "replace",
+                "request_key", "target_key", "owner_key", "revision"));
         String operation = check.choice(arguments, "operation", "operation", OPERATIONS);
         if (operation == null && !arguments.has("operation")) {
             check.error("operation", "缺少 operation", String.join(" / ", OPERATIONS));
         }
-        Integer goalId = check.integer(arguments, "goal_id", "goal_id", operation != null && !operation.equals("list"));
+        boolean byKey = "request".equals(operation) || "withdraw".equals(operation);
+        boolean writing = operation != null && !List.of("list", "get", "request").contains(operation);
+        Integer goalId = check.integer(arguments, "goal_id", "goal_id", operation != null && !operation.equals("list") && !byKey);
+        String key = check.text(arguments, "request_key", "request_key", "withdraw".equals(operation));
+        String target = check.text(arguments, "target_key", "target_key", byKey);
+        String owner = check.text(arguments, "owner_key", "owner_key", false);
+        Integer revision = check.integer(arguments, "revision", "revision", writing && !byKey && key != null);
+        if (!writing && key != null) check.error("request_key", "读取不需要写入键", "核实用 target_key");
+        if (target != null && !byKey) check.error("target_key", "仅用于核实和撤回", "request / withdraw");
+        if (target != null && target.equals(key)) check.error("request_key", "撤回要用新键", "不同于 target_key");
         String answer = check.text(arguments, "answer", "answer", "answer".equals(operation));
         String path = check.text(arguments, "path", "path", false);
         Integer offset = check.integer(arguments, "offset", "offset", false);
         Integer limit = check.integer(arguments, "limit", "limit", false);
         GoalControl control = GoalControl.read(check, arguments, "resume".equals(operation));
+        if ((byKey || key != null || revision != null) && control.playId() == null) {
+            check.error("play_id", "请先读取本次角色现场", "goal(list)");
+        }
         checkPaging(check, operation, path, offset, limit);
         if (!check.ok()) {
             return ToolReply.error(ErrorCode.INVALID_PARAMETER, "参数有 " + check.errors().size() + " 处问题",
@@ -53,30 +76,53 @@ public final class GoalTool implements McpTool {
         if (path != null) {
             return readPath(goalId, control.playId(), path, offset, limit, check.notes());
         }
+        String content = key == null ? null : GoalControl.content(name(), arguments);
         JsonObject data = gameThread.call(context -> {
             table.checkPlay(control.playId());
-            return switch (operation) {
-                case "list" -> list();
-                case "pause" -> {
-                    table.pause(goalId);
-                    yield view(goalId);
+            if ("list".equals(operation)) return list();
+            if ("get".equals(operation)) return view(goalId);
+            GoalRequests requests = table.requests();
+            if (byKey) {
+                if (writing) requests.apply(key, content, () -> requests.withdraw(target, table), false);
+                return requestView(target);
+            }
+            boolean resume = "resume".equals(operation);
+            GoalRequests.Acceptance result = requests.apply(key, content, () -> {
+                // 回答和换活必须针对刚才看到的那一问和那次运行，重放则只取事实。
+                GoalRun run = table.find(goalId).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(goalId));
+                if (revision != null && run.revision() != revision) {
+                    throw new GoalRunTable.WrongGoalRunState("目标已变化，重新查看再决定");
                 }
-                case "resume" -> {
-                    table.resume(goalId, control.replace());
-                    yield view(goalId);
+                switch (operation) {
+                    case "pause" -> table.pause(goalId);
+                    case "resume" -> table.resume(goalId, control.replace());
+                    case "cancel" -> table.cancel(goalId);
+                    case "answer" -> table.answer(goalId, answer);
+                    default -> throw new IllegalArgumentException(operation);
                 }
-                case "cancel" -> {
-                    table.cancel(goalId);
-                    yield view(goalId);
-                }
-                case "answer" -> {
-                    table.answer(goalId, answer);
-                    yield view(goalId);
-                }
-                default -> view(goalId);
-            };
+                if (!resume && !"cancel".equals(operation)) requests.controlled(goalId, owner);
+                return goalId;
+            }, resume);
+            return view(result.id());
         });
         return ToolReply.ok(data, check.notes(), null);
+    }
+
+    // 详情回收不等于没有受理，不能把查不到和确认未执行混在一起。
+    private JsonObject requestView(String key) {
+        long id = table.requests().goalId(key);
+        GoalRequests.Disposition disposition = table.requests().disposition(key);
+        JsonObject data = new JsonObject();
+        if (id != 0) {
+            if (table.find(id).isPresent()) data = view(id);
+            else {
+                data.addProperty("goal_id", id);
+                disposition = GoalRequests.Disposition.EXPIRED;
+            }
+        }
+        data.addProperty("play_id", table.playId());
+        data.addProperty("disposition", ResultJson.lower(disposition));
+        return data;
     }
 
     /** 目标此刻的样子：处境、在等的问题、在做什么、结束后的结果（大块证据折起来，按路径读）。 */
@@ -156,6 +202,10 @@ public final class GoalTool implements McpTool {
         }
         JsonObject data = new JsonObject();
         data.addProperty("play_id", table.playId());
+        data.addProperty("goal_protocol", 1);
+        SelfView.addIdentity(data, identity.get());
+        table.activeGoal().ifPresent(active -> data.addProperty("active_goal_id", active.goalRunId()));
+        table.occupiedByTemporaryTask().ifPresent(task -> data.addProperty("temporary_task", task));
         data.add("goals", goals);
         return data;
     }

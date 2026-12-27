@@ -27,7 +27,19 @@ import java.util.Objects;
  *                  宿主按它认，不解析消息开头；生存需求、死亡恢复决策这些不挂在能力上的事件为 null
  */
 public record TaskEvent(long cursor, Kind kind, long goalRunId, String message, TaskResult.Status status,
-                        String selfBrief, List<ReadyStep> readyNow, EventFacts facts, String ability) {
+                        String selfBrief, List<ReadyStep> readyNow, EventFacts facts, String ability,
+                        String playId, int revision) {
+
+    /** 不关联角色现场的独立事件。 */
+    public TaskEvent(long cursor, Kind kind, long goalRunId, String message, TaskResult.Status status,
+                     String selfBrief, List<ReadyStep> readyNow, EventFacts facts, String ability) {
+        this(cursor, kind, goalRunId, message, status, selfBrief, readyNow, facts, ability, null, 0);
+    }
+
+    /** 事件发出的一刻记下现场，读日志时角色可能早已重登。 */
+    TaskEvent at(String play, int version) {
+        return new TaskEvent(cursor, kind, goalRunId, message, status, selfBrief, readyNow, facts, ability, play, version);
+    }
 
     /**
      * sequence 后面还没开始的一步，此刻不用走路就能做。

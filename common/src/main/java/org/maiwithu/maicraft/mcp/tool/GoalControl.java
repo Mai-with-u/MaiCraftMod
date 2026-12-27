@@ -2,6 +2,12 @@
 package org.maiwithu.maicraft.mcp.tool;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonArray;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import org.maiwithu.maicraft.kernel.goal.GoalRun;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
 import org.maiwithu.maicraft.kernel.goal.MainGoalReplacement;
@@ -26,10 +32,36 @@ record GoalControl(String playId, MainGoalReplacement replace) {
         return new GoalControl(play, id == null || revision == null ? null : new MainGoalReplacement(id, revision));
     }
 
+    // 参数名的书写顺序不影响同一次操作。长图纸只保留摘要，步骤的先后顺序必须保留。
+    static String content(String tool, JsonObject arguments) {
+        try {
+            byte[] bytes = (tool + ordered(arguments)).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
+
+    private static JsonElement ordered(JsonElement value) {
+        if (value.isJsonObject()) {
+            JsonObject result = new JsonObject();
+            JsonObject object = value.getAsJsonObject();
+            object.keySet().stream().sorted().forEach(key -> result.add(key, ordered(object.get(key))));
+            return result;
+        }
+        if (value.isJsonArray()) {
+            JsonArray result = new JsonArray();
+            value.getAsJsonArray().forEach(item -> result.add(ordered(item)));
+            return result;
+        }
+        return value;
+    }
+
     // 回复来自同一刻的运行记录。插一下和暂停的存盘目标也能查到，只有主目标可以被换掉。
     static JsonObject describe(GoalRunTable table, GoalRun run, JsonObject data) {
         data.addProperty("play_id", table.playId());
         data.addProperty("revision", run.revision());
+        table.mode(run.goal()).ifPresent(mode -> data.addProperty("mode", ResultJson.lower(mode)));
         data.addProperty("main", table.mainGoal().orElse(null) == run);
         table.stoppingFor(run.id()).ifPresent(intent -> data.addProperty("stopping_for", ResultJson.lower(intent)));
         return data;
