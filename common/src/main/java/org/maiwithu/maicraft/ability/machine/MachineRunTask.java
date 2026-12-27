@@ -162,6 +162,8 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         if (whole.isPresent()) {
             fullRun = whole.get();
             prepared = fullRun;
+            // 整段动作不会进入选配方阶段，在交给机器前开表，下一刻真正执行才计时。
+            experience.beginDirect(type.id(), input.item(), cell, true, context.gameTick());
             return Next.go(Phase.FULL, describeMachine() + "从头做到尾");
         }
         if (input.file() != null) {
@@ -182,6 +184,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                 return Next.fail(feeds.cannotFeedProblem(blocked.get()));
             }
             fuelRun = true;
+            experience.beginDirect(type.id(), input.item(), cell, false, context.gameTick());
             notes.add(describeMachine() + "烧的燃料：" + fuel.note());
             FeedPlan.Entry fuelEntry = new FeedPlan.Entry(input.item(), input.count(), false);
             feeds.toGather.add(fuelEntry);
@@ -189,6 +192,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
             return Next.go(Phase.GATHER, "把 " + input.item() + " 当燃料投进" + describeMachine()
                     + "，先备 " + input.count() + " 件");
         }
+        if (input.item() == null) experience.beginDirect(type.id(), null, cell, false, context.gameTick());
         return input.item() == null
                 ? Next.go(Phase.SWITCH, "没说要做什么，只开机")
                 : Next.go(Phase.RECIPE, "查这台机器做 " + input.item() + " 的配方");
@@ -403,7 +407,8 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
 
     @Override protected void onSettled(TaskResult result, CloseReason reason) {
         AttemptEnd end = switch (result.status()) {
-            case DONE -> input.waitForOutput() ? AttemptEnd.DONE : AttemptEnd.UNKNOWN;
+            // 只有普通配方提前离场时出货仍未知。整段动作、燃料和开机按各自的确认结果结算。
+            case DONE -> recipe != null && !input.waitForOutput() ? AttemptEnd.UNKNOWN : AttemptEnd.DONE;
             case CANCELLED -> AttemptEnd.CANCELLED;
             case PARTIAL, FAILED -> AttemptEnd.BLOCKED;
         };

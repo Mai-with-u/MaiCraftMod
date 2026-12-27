@@ -50,6 +50,13 @@ final class MachineRunExperience {
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
+    /** 整段作业、投燃料和开机没有可比的配方周期。只记实际推进，不把文件名和蓝图内容写入经验。 */
+    void beginDirect(String typeId, String item, BlockPos cell, boolean whole, long gameTick) {
+        String method = whole ? "full" : item == null ? "switch" : "fuel";
+        run.begin(key(typeId, item == null ? "machine" : item, "machine_run/" + method, cell), 0, gameTick);
+        run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+    }
+
     void advance(long gameTick) {
         run.advance(gameTick);
     }
@@ -59,8 +66,11 @@ final class MachineRunExperience {
     }
 
     private AttemptKey key(ShownRecipe recipe, String typeId, String targetItem, int batches, BlockPos cell) {
+        return key(typeId, targetItem, "machine_run/" + identity(recipe) + "/b" + batches, cell);
+    }
+
+    private AttemptKey key(String typeId, String targetItem, String method, BlockPos cell) {
         String dimension = services.world().playerSpot().map(MachineWorldView.Spot::dimension).orElse("unknown");
-        String method = "machine_run/" + identity(recipe) + "/b" + batches;
         String area = cell == null ? "" : cell.getX() + "/" + cell.getY() + "/" + cell.getZ();
         return new AttemptKey(dimension, targetItem, method, typeId, area);
     }

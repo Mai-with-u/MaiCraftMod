@@ -22,6 +22,8 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.state.BlockState;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.ability.machine.MachineRunTaskTestDoubles.WholeRun;
+import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
 import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
 import org.maiwithu.maicraft.behavior.experience.ActionExperience;
@@ -228,6 +230,63 @@ class MachineRunExperienceTest {
             if (rig.step(task) instanceof TickResult.Finished finished) return finished.result();
         }
         throw new AssertionError("机器任务没有在三千刻内收尾");
+    }
+
+    /** 从真实机器任务采集一笔，没有配方的动作也能结算，但不会混到某种工序的预测里。 */
+    private static ActionAttempt observed(Rig rig, MachineRunInput input, TaskResult.Status expected) {
+        var history = new ActionExperience();
+        var collector = new AttemptCollector(history, AttemptLog.NONE, () -> rig.ticks, ExperienceMode.APPLY);
+        var result = run(rig, new MachineRunTask(input, withAttempts(rig, collector)));
+        assertEquals(expected, result.status(), result.summary());
+        assertEquals(1, history.size());
+        var row = history.snapshot().getFirst();
+        assertTrue(row.cost().ticks() > 0);
+        assertEquals(0, row.parallelTicks());
+        return row;
+    }
+
+    @Test
+    void 整段施工按实际完成情况结算_不把蓝图名作为工序身份() {
+        for (boolean complete : List.of(true, false)) {
+            var rig = new Rig();
+            rig.type.fullRun = request -> Optional.of(new WholeRun(5, complete, List.of()));
+            var input = new MachineRunInput(positionOf(CELL), null, 1, true, 5,
+                    Permissions.DEFAULT, "house.nbt", CELL, 90);
+            var row = observed(rig, input, complete ? TaskResult.Status.DONE : TaskResult.Status.PARTIAL);
+            assertEquals(complete ? AttemptEnd.DONE : AttemptEnd.BLOCKED, row.end());
+            assertEquals(1, row.cost().ticks());
+            assertEquals(0, row.rawTicks());
+            assertFalse(row.key().toString().contains("house.nbt"));
+            assertEquals("machine_run/full", row.key().method());
+        }
+    }
+
+    @Test
+    void 投燃料与开机分开计时_不要求等待产物() {
+        var fuel = new Rig();
+        fuel.type.fuel = FuelUse.fuel("煤");
+        fuel.type.feedActions.add(new MachineTestDoubles.Scripted(1, () -> {}));
+        var row = observed(fuel, new MachineRunInput(positionOf(CELL), "minecraft:coal", 8, true, false, 5,
+                Permissions.DEFAULT), TaskResult.Status.DONE);
+        assertEquals(AttemptEnd.DONE, row.end());
+        assertEquals("machine_run/fuel", row.key().method());
+        assertEquals(1, fuel.needs.requests.size());
+        var power = new Rig();
+        power.type.state = () -> new MachineState(MachineState.Activity.OFFLINE, null, null, List.of(), Map.of(), "");
+        var switched = observed(power, new MachineRunInput(positionOf(CELL), null, 1, true, 5,
+                Permissions.DEFAULT), TaskResult.Status.DONE);
+        assertEquals("machine_run/switch", switched.key().method());
+        assertEquals(List.of(CELL), power.clicks.clicked);
+    }
+
+    @Test
+    void 出口连续没有增量只记一次受阻_不重复投料() {
+        var rig = new Rig();
+        rig.menuMachineMakes(0);
+        var row = observed(rig, new MachineRunInput(positionOf(CELL), PLATE, 2, true, 300,
+                Permissions.DEFAULT), TaskResult.Status.PARTIAL);
+        assertEquals(AttemptEnd.BLOCKED, row.end());
+        assertEquals(1, rig.needs.requests.size());
     }
 
     @Test
