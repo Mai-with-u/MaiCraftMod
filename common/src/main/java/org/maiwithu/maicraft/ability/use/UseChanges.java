@@ -87,6 +87,15 @@ final class UseChanges {
                 null, false).placedIntoProcessor();
     }
 
+    /** 每次出手留一份现场，换站位或连点会重新记录，不能把上一次的变化算进下一次。 */
+    record Before(Map<String, Integer> backpack, PourDestination pour, AdjacentBlockPlacement adjacent) {
+        static Before capture(UseApi.ReadsWorld world, ResolvedTarget target, UseApi.Built.Ready use) {
+            AdjacentBlockPlacement adjacent = new AdjacentBlockPlacement();
+            adjacent.beforeInteract(world, target);
+            return new Before(world.backpackCounts(), PourDestination.before(world, target, use), adjacent);
+        }
+    }
+
     /** 一次生效交互的变化判断结论：是否消耗主手、是否塞进未知加工容器、拆解转化说明以及邻格落块说明。 */
     record AppliedFinding(boolean consumedHeld, boolean placedIntoProcessor, String disassembledSummary,
             String placedBesideSummary) {}
@@ -97,8 +106,8 @@ final class UseChanges {
      */
     static AppliedFinding recordAppliedEffects(Consumer<Change> record, UseApi.ReadsWorld world,
             FacilityKinds facilities, ResolvedTarget target, UseApi.Built.Ready interaction,
-            InteractionResult result, Map<String, Integer> backpackBefore,
-            AdjacentBlockPlacement adjacentPlacement, CampfirePlacement campfirePlacement, boolean sneak) {
+            InteractionResult result, Before before, CampfirePlacement campfirePlacement, boolean sneak) {
+        Map<String, Integer> backpackBefore = before.backpack();
         boolean handConsumed = consumedHeld(interaction.heldBefore(), world.heldItem().orElse(null));
         boolean directPourIntoTarget = interaction.gesture() == ItemUseAim.Gesture.POUR
                 && target != null && !target.isEntity()
@@ -109,7 +118,9 @@ final class UseChanges {
                 world.heldItem().orElse(null));
         if (handConsumed && fluidSwap != null) {
             // 流体桶换手是流体易手：结论句说清流体去了哪（进了机器、倒在了哪格），不当成拆解/转化。
-            disassembled = fluidDestinationSummary(world, target, interaction, fluidSwap);
+            disassembled = fluidSwap == FluidHandSwap.POURED
+                    ? before.pour().report(world, target, interaction, record)
+                    : scoopSummary(world, target, interaction);
         } else if (handConsumed && !directPourIntoTarget) {
             Map<String, Integer> gains = backpackGains(backpackBefore, world.backpackCounts(),
                     interaction.heldBefore());
@@ -117,7 +128,7 @@ final class UseChanges {
                 disassembled = interaction.heldBefore().itemId()
                         + " 未放进方块，拆解/转化成了 " + formatGains(gains);
             } else {
-                placedBeside = adjacentPlacement.detect(world, target).orElse(null);
+                placedBeside = before.adjacent().detect(world, target).orElse(null);
                 campfirePlacement.afterConsumed(world, target, interaction, sneak, false);
             }
         } else if (!handConsumed && fluidSwap == null
@@ -160,19 +171,13 @@ final class UseChanges {
             }
             return new AppliedFinding(handConsumed, false, null, null);
         }
+        // 倒桶的世界变化由倒桶前后的对照单独记录，桶没空也不能凭预期落点记落块。
+        if (interaction.gesture() == ItemUseAim.Gesture.POUR) {
+            return new AppliedFinding(handConsumed, false, null, null);
+        }
         BlockPos effect = interaction.effectCell();
         if (effect != null && !effect.equals(target.cell())) {
-            if (fluidHandSwap(interaction.gesture(), interaction.heldBefore(), after) == FluidHandSwap.POURED
-                    && world.fluid(effect) == UseApi.ReadsWorld.Fluid.NONE) {
-                // 桶空了但效果格没有出现流体：流体被目标方块本体（机器）收下了。效果格里此刻是什么
-                // （机器的管线这类）出手前就在，绝不当成这次"落下的方块"误报。
-                record.accept(new Change(Change.Kind.BLOCK_CHANGED, target.typeId(), 1,
-                        "手上的 " + interaction.heldBefore().itemId() + " 在这里倒空，流体进了目标本体，"
-                                + effect.toShortString() + " 没有出现流体"));
-                return new AppliedFinding(handConsumed, false, null, null);
-            }
-            // 倒流体、点火：东西落在被点面外面那一格，记那一格此刻实际出现的方块；落在自己站的格子里时写明，
-            // LLM 看到"岩浆落在自己脚下"就知道接下来的掉血、着火是自己点的，不是别的危险。
+            // 点火记录效果格，落在脚下时提醒角色。
             String placed = world.blockId(effect).orElse("未加载");
             String onSelf = ItemUseAim.overlapsPlayer(effect, world.feet()) ? "，正是自己站的地方" : "";
             record.accept(new Change(Change.Kind.BLOCK_PLACED, placed, 1, "落在 " + effect.toShortString() + onSelf));
@@ -191,13 +196,11 @@ final class UseChanges {
         }
         // 效果就在目标本身：持流体桶直倒进工作盆/炼药锅后主手变空桶，属于正常倒流体入目标方块，不当作拆解或未知加工容器；
         // 空桶舀起目标的流体后主手换成满桶，同理按舀流体记账，不当作拆解。
-        boolean directPourIntoTarget = interaction.gesture() == ItemUseAim.Gesture.POUR
-                && target.cell().equals(effect);
         boolean scoopedFromTarget = fluidHandSwap(interaction.gesture(), interaction.heldBefore(), after)
                 == FluidHandSwap.SCOOPED;
         String now = world.blockId(target).orElse("未加载");
-        boolean disassembled = !directPourIntoTarget && !scoopedFromTarget && handConsumed && !gained.isEmpty();
-        boolean placedIntoProcessor = !directPourIntoTarget && !scoopedFromTarget && handConsumed && !disassembled
+        boolean disassembled = !scoopedFromTarget && handConsumed && !gained.isEmpty();
+        boolean placedIntoProcessor = !scoopedFromTarget && handConsumed && !disassembled
                 && now.equals(target.typeId()) && isUnknownProcessorBlock(world, facilities, target);
         String note;
         if (scoopedFromTarget) {
@@ -236,31 +239,11 @@ final class UseChanges {
         return String.join("、", parts);
     }
 
-    /**
-     * 流体桶换手后按现场说清流体去向：效果格出现了流体是倒在了世界那一格（带坐标）；
-     * 桶空了而效果格没有流体，是被目标方块本体（机器）收下；舀流体则写明舀起了目标的什么。
-     * 结论句以"手上的 X"开头拼进任务摘要，空桶留在手上也一并说清。
-     */
-    private static String fluidDestinationSummary(UseApi.ReadsWorld world, ResolvedTarget target,
-            UseApi.Built.Ready interaction, FluidHandSwap swap) {
-        String held = interaction.heldBefore().itemId();
+    // 空桶变满只说明舀到了对应流体，保留舀取位置与换手结果。
+    private static String scoopSummary(UseApi.ReadsWorld world, ResolvedTarget target, UseApi.Built.Ready interaction) {
         String heldNow = world.heldItem().map(UseApi.ReadsWorld.Held::itemId).orElse("空手");
-        if (swap == FluidHandSwap.SCOOPED) {
-            String what = target != null && !target.isEntity() ? target.typeId() : "流体";
-            return held + " 舀起了目标 " + what + " 的流体，桶变成了 " + heldNow;
-        }
-        BlockPos effect = interaction.effectCell();
-        if (target != null && !target.isEntity() && effect != null && !effect.equals(target.cell())
-                && world.fluid(effect) != UseApi.ReadsWorld.Fluid.NONE) {
-            String onSelf = ItemUseAim.overlapsPlayer(effect, world.feet()) ? "，正是自己站的格子" : "";
-            return held + " 倒在了 " + effect.toShortString() + "（那里现在是 "
-                    + world.blockId(effect).orElse("未加载") + "）" + onSelf;
-        }
-        if (target != null && !target.isEntity()) {
-            return held + " 在目标 " + target.typeId() + "（" + target.cell().toShortString()
-                    + "）处倒空：流体进了它，没倒在地上，桶空了留在手上（" + heldNow + "）";
-        }
-        return held + " 倒空了，桶空了留在手上（" + heldNow + "）";
+        String what = target != null && !target.isEntity() ? target.typeId() : "流体";
+        return interaction.heldBefore().itemId() + " 舀起了目标 " + what + " 的流体，桶变成了 " + heldNow;
     }
 
     // 把背包新增的拆解/转化产物逐项记进变化；主手直接换上的那 1 件已由 recordHandChange 记过，避免重复计数。

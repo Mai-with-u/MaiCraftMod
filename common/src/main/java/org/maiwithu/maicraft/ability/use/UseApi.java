@@ -151,6 +151,16 @@ final class UseApi {
         /** 那一格的流体：不是流体、源格还是流动的。 */
         Fluid fluid(BlockPos cell);
 
+        /** 该格是否新出现与手持桶对应的源流体，空桶或其他流体不算。 */
+        default boolean sourceOf(BlockPos cell, String bucket) {
+            return fluid(cell) == Fluid.SOURCE;
+        }
+
+        /** 目标里与手持桶同种的流体量，读不到用负数，不能当作空罐。 */
+        default long storedFluid(BlockPos cell, String bucket) {
+            return -1;
+        }
+
         /** 离 near 最近、和它同种流体的源格（radius 格以内）；没有为空。 */
         Optional<BlockPos> nearestSource(BlockPos near, int radius);
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.use;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -167,7 +168,7 @@ public final class UseModule implements AbilityModule {
             Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks) {
         return live(context, interactions, close, toMainhand, needs, scene, scans, refusals, walks, confirmations,
                 memory, protection, creatures, space, facilities, sneak, layouts, diggings, othersNotice,
-                rareLootNotice, networkStorage, subWorldBlocks, null, null);
+                rareLootNotice, networkStorage, subWorldBlocks, null, null, List.of());
     }
 
     /**
@@ -181,9 +182,9 @@ public final class UseModule implements AbilityModule {
             FacilityKinds facilities, HoldsSneak sneak, MenuLayouts layouts, Supplier<BlockBreaking> diggings,
             OthersThingsNotice othersNotice, RareLootNotice rareLootNotice,
             Supplier<Optional<NetworkStorage>> networkStorage, List<SubWorldBlockAccess> subWorldBlocks,
-            ClientCameraBooth snapshotCamera, Path snapshotScreenshots) {
+            ClientCameraBooth snapshotCamera, Path snapshotScreenshots, List<MachineType> machines) {
         return new UseModule(new UseServices(
-                new LiveUseWorld(context, networkStorage, subWorldBlocks),
+                new LiveUseWorld(context, networkStorage, subWorldBlocks, machines),
                 new LiveUseInteractions(interactions, sneak, context, networkStorage, subWorldBlocks),
                 close,
                 new LiveHandPreparation(toMainhand, context),

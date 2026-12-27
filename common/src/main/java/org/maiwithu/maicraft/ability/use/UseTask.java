@@ -106,12 +106,9 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
     private boolean consumedHeldInUse;
     /** 追踪原版营火放食物状态变化，区分食物上火与拿方块贴着营火落块。 */
     private final UseChanges.CampfirePlacement campfirePlacement = new UseChanges.CampfirePlacement();
-    /** 追踪手持方块物品交互前后目标邻格变化，防止该面不收料落块在旁格时误报进料。 */
-    private final UseChanges.AdjacentBlockPlacement adjacentPlacement = new UseChanges.AdjacentBlockPlacement();
+    private UseChanges.Before beforeUse;
     /** 若非潜行点机器/方块实体却落块在邻格，保存如实说明句供收场回报；没有为 null。 */
     private String placedBesideSummary;
-    /** 出手前背包物品计数快照：用于识别潜行右键拆解或转化进背包的物品。 */
-    private Map<String, Integer> backpackBefore = Map.of();
     /** 交互中拆解/转化进背包的产物描述；没有为 null。 */
     private String disassembledSummary;
     /** 打开已支持模组界面时尝试顺手放入的物品 ID 及结果。 */
@@ -386,9 +383,8 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
                     yield stop(Problem.of(Problem.Kind.UNSUPPORTED, "这里按不了潜行，潜行右键做不了", null));
                 }
                 interaction = ready;
-                backpackBefore = services.world().backpackCounts();
+                beforeUse = UseChanges.Before.capture(services.world(), target, ready);
                 campfirePlacement.beforeInteract(services.world(), target, ready.heldBefore(), input.sneak());
-                adjacentPlacement.beforeInteract(services.world(), target);
                 messageBefore = services.refusal() == null ? null : services.refusal().latestMessage().orElse(null);
                 chatMark = services.refusal() == null ? 0 : services.refusal().chatMark();
                 // 出手前同时留底玩家脚边与目标锚点周边已有掉落物，延伸距离交互下边缘也不漏记旧掉落。
@@ -652,8 +648,7 @@ final class UseTask extends PhasedTask<UseTask.Phase> {
         appliedTimes++;
         worldChangeNotice.run();
         UseChanges.AppliedFinding finding = UseChanges.recordAppliedEffects(this::recordChange, services.world(),
-                services.facilities(), target, interaction, result, backpackBefore,
-                adjacentPlacement, campfirePlacement, input.sneak());
+                services.facilities(), target, interaction, result, beforeUse, campfirePlacement, input.sneak());
         if (finding.consumedHeld()) consumedHeldInUse = true;
         if (finding.disassembledSummary() != null) disassembledSummary = finding.disassembledSummary();
         if (finding.placedIntoProcessor()) placedIntoUnrecognizedProcessor = true;

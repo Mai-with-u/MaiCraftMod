@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.use;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
+import org.maiwithu.maicraft.game.world.FluidBuckets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -57,6 +59,7 @@ final class LiveUseWorld implements UseApi.ReadsWorld {
 
     private final Supplier<PlayerContext> context;
     private final Supplier<Optional<NetworkStorage>> networkStorage;
+    private final List<MachineType> machines;
     private final List<SubWorldBlockAccess> subWorldBlocks;
 
     LiveUseWorld(Supplier<PlayerContext> context) {
@@ -69,6 +72,12 @@ final class LiveUseWorld implements UseApi.ReadsWorld {
 
     LiveUseWorld(Supplier<PlayerContext> context, Supplier<Optional<NetworkStorage>> networkStorage,
                  List<SubWorldBlockAccess> subWorldBlocks) {
+        this(context, networkStorage, subWorldBlocks, List.of());
+    }
+
+    LiveUseWorld(Supplier<PlayerContext> context, Supplier<Optional<NetworkStorage>> networkStorage,
+                 List<SubWorldBlockAccess> subWorldBlocks, List<MachineType> machines) {
+        this.machines = machines;
         this.context = Objects.requireNonNull(context, "context");
         this.networkStorage = Objects.requireNonNull(networkStorage, "networkStorage");
         this.subWorldBlocks = List.copyOf(Objects.requireNonNull(subWorldBlocks, "subWorldBlocks"));
@@ -257,6 +266,23 @@ final class LiveUseWorld implements UseApi.ReadsWorld {
         if (level == null || !level.isLoaded(column)) return Optional.empty();
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
         return top < level.getMinBuildHeight() ? Optional.empty() : Optional.of(new BlockPos(x, top, z));
+    }
+
+    // 含水管线的方块 ID 不变，按它向世界报告的源流体核对桶的种类。
+    @Override public boolean sourceOf(BlockPos cell, String bucket) {
+        Level level = level();
+        if (level == null || !level.isLoaded(cell)) return false;
+        FluidState state = level.getFluidState(cell);
+        return state.isSource() && bucket.equals(BuiltInRegistries.ITEM.getKey(state.getType().getBucket()).toString());
+    }
+
+    // 只对原生直倒的目标核对可见储量，不为确认一次倒水打开界面。
+    @Override public long storedFluid(BlockPos cell, String bucket) {
+        Level level = level();
+        if (level == null || !level.isLoaded(cell)) return -1;
+        BlockState state = level.getBlockState(cell);
+        return machines.stream().filter(type -> type.covers(state)).findFirst()
+                .flatMap(type -> FluidBuckets.fluidIn(bucket).map(id -> type.visibleFluid(cell, id))).orElse(-1L);
     }
 
     @Override public Fluid fluid(BlockPos cell) {

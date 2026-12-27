@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.extendedae;
 
+import org.maiwithu.maicraft.game.world.FluidBuckets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -16,13 +17,8 @@ import com.google.gson.JsonObject;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
 
 import org.maiwithu.maicraft.compat.MachineStateComposer;
 import org.maiwithu.maicraft.compat.ServerDeviceReply;
@@ -375,13 +371,6 @@ final class CrystalAssemblerOps implements ExtendedAeDeviceOps {
 
     /** 经原版流体注册表查 {@code Fluid.getBucket()}，不硬编码流体白名单。 */
     static Optional<String> registryBucketForFluid(String fluidId) {
-        if (fluidId == null || fluidId.isBlank()) return Optional.empty();
-        ResourceLocation key = ResourceLocation.tryParse(fluidId);
-        if (key == null) return Optional.empty();
-        Fluid fluid = BuiltInRegistries.FLUID.getOptional(key).orElse(Fluids.EMPTY);
-        if (fluid == Fluids.EMPTY) return Optional.empty();
-        Item bucket = fluid.getBucket();
-        if (bucket == null || bucket == Items.AIR) return Optional.empty();
-        return Optional.of(BuiltInRegistries.ITEM.getKey(bucket).toString());
+        return FluidBuckets.bucketFor(fluidId);
     }
 }

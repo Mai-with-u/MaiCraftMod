@@ -177,6 +177,8 @@ final class UseTaskTestDoubles {
         final Set<BlockPos> replaceables = new HashSet<>();
         final Set<BlockPos> unloaded = new HashSet<>();
         final Map<BlockPos, Fluid> fluids = new HashMap<>();
+        long stored = -1;
+        @Override public long storedFluid(BlockPos cell, String bucket) { return stored; }
         final Map<BlockPos, BlockPos> sources = new HashMap<>();
         final Map<BlockPos, Sign> signs = new HashMap<>();
         /** 还能写的告示牌正面的水平朝向角（原版旋转角，南为 0）；没记的面朝南算。 */

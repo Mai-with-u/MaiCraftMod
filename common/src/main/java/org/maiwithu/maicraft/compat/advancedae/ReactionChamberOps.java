@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.advancedae;
 
+import org.maiwithu.maicraft.game.world.FluidBuckets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,10 +18,6 @@ import java.util.stream.Collectors;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 
@@ -356,33 +353,14 @@ public final class ReactionChamberOps {
         return (int) Math.min(Integer.MAX_VALUE, buckets);
     }
 
-    /** 经游戏注册表 Fluid.getBucket() 解析流体对应的标准桶物品注册 ID。 */
+    /** 配方里的流体按游戏登记的标准桶备料。 */
     public static Optional<String> defaultBucketForFluid(String fluidId) {
-        ResourceLocation key = ResourceLocation.tryParse(fluidId);
-        if (key == null) return Optional.empty();
-        Optional<Fluid> fluid = BuiltInRegistries.FLUID.getOptional(key);
-        if (fluid.isEmpty()) return Optional.empty();
-        Item bucket = fluid.get().getBucket();
-        if (bucket == null || bucket == Items.AIR) return Optional.empty();
-        return Optional.of(BuiltInRegistries.ITEM.getKey(bucket).toString());
+        return FluidBuckets.bucketFor(fluidId);
     }
 
-    /** 反向查找某个桶物品对应的源流体注册 ID（空桶返回空）。 */
+    /** 只用桶里实际装的流体核对储罐。 */
     public static Optional<String> defaultFluidForBucket(String itemId) {
-        if (itemId == null || itemId.isBlank() || ReactionChamberBucketFeed.EMPTY_BUCKET_ID.equals(itemId)) {
-            return Optional.empty();
-        }
-        ResourceLocation key = ResourceLocation.tryParse(itemId);
-        if (key == null) return Optional.empty();
-        Optional<Item> itemOpt = BuiltInRegistries.ITEM.getOptional(key);
-        if (itemOpt.isEmpty() || itemOpt.get() == Items.AIR) return Optional.empty();
-        Item target = itemOpt.get();
-        for (Fluid fluid : BuiltInRegistries.FLUID) {
-            if (fluid.getBucket() == target && fluid.isSource(fluid.defaultFluidState())) {
-                return Optional.of(BuiltInRegistries.FLUID.getKey(fluid).toString());
-            }
-        }
-        return Optional.empty();
+        return FluidBuckets.fluidIn(itemId);
     }
 
     private boolean isFluidBucketItem(String itemId) {

@@ -1139,7 +1139,9 @@ class UseTaskTest {
         rig.world.blockEntities.add(LEVER);
         rig.world.held = new UseApi.ReadsWorld.Held("minecraft:water_bucket", 1);
         rig.world.backpackCounts.put("minecraft:water_bucket", 1);
+        rig.world.stored = 250;
         rig.interactions.scriptDirectPour("minecraft:water_bucket", "工作盆接收了水", () -> {
+            rig.world.stored += 1000;
             rig.world.held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
             rig.world.backpackCounts.clear();
             rig.world.backpackCounts.put("minecraft:bucket", 1);
@@ -1147,6 +1149,7 @@ class UseTaskTest {
 
         TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:water_bucket", null, null, 1));
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("收下了流体"), result.summary());
         assertFalse(result.summary().contains("拆解"), "空桶留存不是物品拆解：" + result.summary());
         assertFalse(result.summary().contains("不确认会不会做出东西"), "直倒流体进工作盆不按未知加工容器误报：" + result.summary());
         assertTrue(result.changes().stream().noneMatch(change -> change.kind() == Change.Kind.BLOCK_PLACED),
@@ -1158,10 +1161,50 @@ class UseTaskTest {
     }
 
     @Test
-    void 持水桶点机器_桶空而效果格没有流体_结果写明流体进了目标机器() {
-        // 实机场景：对电解分离器倒水，机器本体收下流体退回空桶；被点面外的效果格里是机器自带的管线，出手前就在那里。
+    void 持水桶点机器_只见桶空了就保留消耗且去向未确认() {
         Rig rig = new Rig();
         BlockPos tube = LEVER.relative(Direction.NORTH);
+        // 旁边已有管线，地面也有旧水源，出手后均不变。
+        rig.world.fluids.put(LEVER.below(), UseApi.ReadsWorld.Fluid.SOURCE);
+        TaskResult result = pourBeside(rig, tube, () -> {});
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("去向未确认"), result.summary());
+        assertTrue(result.changes().stream().noneMatch(c -> c.kind() == Change.Kind.BLOCK_CHANGED
+                || c.kind() == Change.Kind.BLOCK_PLACED), result.changes().toString());
+        assertTrue(result.changes().stream().anyMatch(c -> c.kind() == Change.Kind.ITEM_CONSUMED));
+        assertTrue(result.changes().stream().anyMatch(c -> c.kind() == Change.Kind.ITEM_GAINED));
+    }
+
+    @Test
+    void 倒水后管线含水_逐格报告实际变化不把管线算成新放的方块() {
+        Rig rig = new Rig();
+        BlockPos tube = LEVER.relative(Direction.NORTH);
+        BlockPos cable = LEVER.east();
+        rig.world.blocks.put(cable, "mekanism:basic_universal_cable");
+        TaskResult result = pourBeside(rig, tube, () -> {
+            rig.world.fluids.put(tube, UseApi.ReadsWorld.Fluid.SOURCE);
+            rig.world.fluids.put(cable, UseApi.ReadsWorld.Fluid.SOURCE);
+        });
+        assertTrue(result.summary().contains("含水"), result.summary());
+        assertTrue(result.summary().contains(tube.toShortString()));
+        assertTrue(result.summary().contains(cable.toShortString()));
+        assertEquals(2, result.changes().stream().filter(c -> c.kind() == Change.Kind.BLOCK_CHANGED).count());
+        assertTrue(result.changes().stream().noneMatch(c -> c.kind() == Change.Kind.BLOCK_PLACED));
+    }
+
+    @Test
+    void 倒水前管线未加载_出手后才看见水不能断言去向() {
+        Rig rig = new Rig();
+        BlockPos tube = LEVER.relative(Direction.NORTH);
+        rig.world.unloaded.add(tube);
+        TaskResult result = pourBeside(rig, tube, () -> {
+            rig.world.unloaded.remove(tube);
+            rig.world.fluids.put(tube, UseApi.ReadsWorld.Fluid.SOURCE);
+        });
+        assertTrue(result.summary().contains("去向未确认"), result.summary());
+    }
+
+    private TaskResult pourBeside(Rig rig, BlockPos tube, Runnable update) {
         rig.world.blocks.put(LEVER, "mekanism:electrolytic_separator");
         rig.world.blockEntities.add(LEVER);
         rig.world.blocks.put(tube, "mekanism:basic_pressurized_tube");
@@ -1169,17 +1212,9 @@ class UseTaskTest {
         rig.world.backpackCounts.put("minecraft:water_bucket", 1);
         rig.interactions.scriptPourAt("minecraft:water_bucket", tube, () -> {
             rig.world.held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
-            rig.world.backpackCounts.clear();
-            rig.world.backpackCounts.put("minecraft:bucket", 1);
+            update.run();
         });
-
-        TaskResult result = rig.run(rig.input(position(LEVER), "minecraft:water_bucket", null, null, 1));
-        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
-        assertFalse(result.summary().contains("拆解"), "流体进了机器不是拆解：" + result.summary());
-        assertTrue(result.summary().contains("mekanism:electrolytic_separator"), result.summary());
-        assertTrue(result.summary().contains("倒空"), "结果要写明流体倒进了目标机器：" + result.summary());
-        assertTrue(result.changes().stream().noneMatch(change -> change.kind() == Change.Kind.BLOCK_PLACED),
-                "机器自带的管线不是这次落下的方块：" + result.changes());
+        return rig.run(rig.input(position(LEVER), "minecraft:water_bucket", null, null, 1));
     }
 
     @Test
@@ -1187,11 +1222,11 @@ class UseTaskTest {
         Rig rig = new Rig();
         BlockPos water = LEVER.above();
         rig.world.blocks.put(LEVER, "minecraft:grass_block");
-        rig.world.blocks.put(water, "minecraft:water");
-        rig.world.fluids.put(water, UseApi.ReadsWorld.Fluid.SOURCE);
         rig.world.held = new UseApi.ReadsWorld.Held("minecraft:water_bucket", 1);
         rig.world.backpackCounts.put("minecraft:water_bucket", 1);
         rig.interactions.scriptPourAt("minecraft:water_bucket", water, () -> {
+            rig.world.blocks.put(water, "minecraft:water");
+            rig.world.fluids.put(water, UseApi.ReadsWorld.Fluid.SOURCE);
             rig.world.held = new UseApi.ReadsWorld.Held("minecraft:bucket", 1);
             rig.world.backpackCounts.clear();
             rig.world.backpackCounts.put("minecraft:bucket", 1);

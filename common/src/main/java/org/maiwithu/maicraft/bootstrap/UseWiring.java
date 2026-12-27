@@ -58,7 +58,8 @@ final class UseWiring {
                 () -> shared.networks().stream().findFirst(),
                 deps.compat().subWorldBlockAccesses(shared.playerServices()),
                 new ClientCameraBooth(deps.world().cameraPictures()),
-                deps.stores().configDirectory().resolveSibling("screenshots").resolve("maicraft"));
+                deps.stores().configDirectory().resolveSibling("screenshots").resolve("maicraft"),
+                deps.compat().machineTypes(shared.playerServices()));
     }
 
     /** 进食能力的一份：换手接在背包界面的原生搬运上，吃之前先把食物换到主手。 */

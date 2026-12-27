@@ -105,6 +105,14 @@ final class CreateMachineType implements MachineType, MachineFeeding, MachineSet
                 compat.generator(state));
     }
 
+    // 工作盆可能同时装几种流体，只比较这次桶里那一种，搅拌时其他流体的变化不算收下了桶。
+    @Override public long visibleFluid(BlockPos at, String fluidId) {
+        Level level = machineKind.level();
+        if (kind.work() != CreateMachineCatalog.Work.BASIN || level == null || !level.isLoaded(at)) return -1;
+        return compat.fluids(level, at).stream().filter(r -> fluidId.equals(r.fluidId()))
+                .mapToLong(CreateStations.FluidReading::amount).sum();
+    }
+
     @Override public MachineState state(BlockPos at) {
         Level level = machineKind.level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到机器");

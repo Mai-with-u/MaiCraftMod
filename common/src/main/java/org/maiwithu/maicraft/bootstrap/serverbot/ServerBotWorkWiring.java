@@ -342,7 +342,8 @@ final class ServerBotWorkWiring {
                 deps.walks(), deps.dropConfirmations(), deps.memory(), deps::protection, deps.creatures(),
                 deps.space(), deps.facilities(), deps.sneaks(), deps.compat().menuLayouts(), deps.diggings(),
                 deps.othersNotice(), deps.rareLootNotice(), () -> deps.networks().stream().findFirst(),
-                deps.compat().subWorldBlockAccesses(deps.playerServices())));
+                deps.compat().subWorldBlockAccesses(deps.playerServices()), null, null,
+                deps.compat().machineTypes(deps.playerServices())));
 
         ClientItemFrameHits frames = new ClientItemFrameHits(deps.now(), deps.bringsClose());
         registry.register(new GatherAbility(

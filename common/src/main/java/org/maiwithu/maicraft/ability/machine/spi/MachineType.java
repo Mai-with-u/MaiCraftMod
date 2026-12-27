@@ -41,6 +41,11 @@ public interface MachineType {
     /** 这一格和外界交换东西的面：介质、进还是出，加工处在哪（压机正下方、锯的前方）。 */
     List<ExchangePoint> exchangePoints(BlockState state, BlockPos at);
 
+    /** 右键接收满桶的机器可见的同种流体毫桶数。无法从外面读到时不推断桶的去向。 */
+    default long visibleFluid(BlockPos at, String fluidId) {
+        return -1;
+    }
+
     /** 这一格此刻的运行状态，只读客户端看得见的；读不到的写进说明，不猜。 */
     MachineState state(BlockPos at);
 
