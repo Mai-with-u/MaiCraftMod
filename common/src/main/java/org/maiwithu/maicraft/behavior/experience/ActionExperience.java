@@ -63,6 +63,11 @@ public final class ActionExperience {
         rows.values().removeIf(attempt -> attempt.completedTick() > tick);
     }
 
+    /** 只在有对应的独立等待记录时，才把角色的实际操作时间用于排程。 */
+    double occupied(AttemptKey key, double raw, double prior, long asOf) {
+        return model.occupied(key, asOf, raw, prior, snapshot());
+    }
+
     /** 已确认尝试的不可变快照，按完成刻与编号排序，可供离线回放与预测复用。 */
     public List<ActionAttempt> snapshot() {
         return rows.values().stream().sorted(ORDER).toList();

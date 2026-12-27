@@ -27,6 +27,7 @@ final class ProductionSchedule {
     private long best = Long.MAX_VALUE;
     private int first = -1;
     private int remaining = SEARCH_LIMIT;
+    private boolean truncated;
 
     private ProductionSchedule(List<Work> jobs, long[] waiting) {
         this.jobs = jobs;
@@ -45,11 +46,15 @@ final class ProductionSchedule {
         int running = 0;
         for (int i = 0; i < waiting.length; i++) if (waiting[i] >= 0) running |= 1 << i;
         search.visit(settled, running, 0, feet, -1);
-        return new Plan(search.first, search.best, search.remaining > 0);
+        return new Plan(search.first, search.best, !search.truncated);
     }
 
     private void visit(int settled, int running, long time, BlockPos at, int start) {
-        if (time >= best || remaining <= 0) return;
+        if (time >= best) return;
+        if (remaining <= 0) {
+            truncated = true;
+            return;
+        }
         remaining--;
         if (settled == (1 << jobs.size()) - 1) {
             first = start;
@@ -83,7 +88,10 @@ final class ProductionSchedule {
             visit(settled | (1 << look), running & ~(1 << look), finish, job.cell(), start < 0 ? look : start);
             return;
         }
-        for (int mask = ready; mask != 0 && remaining > 0; mask &= mask - 1) {
+        for (int mask = ready; mask != 0; mask &= mask - 1) {
+            // 大单的第一种开工选择不能独占全部推演。为每个余下起点保留等份，剪枝省下的可接着用。
+            int reserve = start < 0 ? remaining - remaining / Integer.bitCount(mask) : 0;
+            remaining -= reserve;
             int i = Integer.numberOfTrailingZeros(mask);
             Work job = jobs.get(i);
             long fed = time + travel(at, job.cell()) + job.feed();
@@ -94,6 +102,11 @@ final class ProductionSchedule {
                 due[i] = fed + job.processing();
                 visit(settled, running | (1 << i), fed, job.cell(), next);
                 due[i] = -1;
+            }
+            remaining += reserve;
+            if (remaining <= 0 && (mask & (mask - 1)) != 0) {
+                truncated = true;
+                return;
             }
         }
     }

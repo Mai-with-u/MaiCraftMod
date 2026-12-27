@@ -35,6 +35,7 @@ import static org.maiwithu.maicraft.ability.machine.MachineRunTaskTestDoubles.PL
 class ProductionTaskTest {
     private static final BlockPos SECOND = CELL.east();
     private final Rig rig = new Rig();
+    private MachineServices services;
     private final ActionExperience history = new ActionExperience();
 
     @BeforeAll
@@ -57,7 +58,7 @@ class ProductionTaskTest {
                 new ProductionInput.Job(other, PLATE, 2, after));
         var collector = new AttemptCollector(history, AttemptLog.NONE, () -> rig.ticks, ExperienceMode.APPLY);
         var s = rig.services;
-        var services = new MachineServices(s.context(), s.world(), s.machineTypes(), s.networkReaders(), s.area(),
+        services = new MachineServices(s.context(), s.world(), s.machineTypes(), s.networkReaders(), s.area(),
                 s.recipes(), s.needs(), s.close(), s.interactions(), s.seenTargets(), s.places(),
                 s.blockLimits(), s.placementRules(), s.itemSettings(), collector);
         var task = new ProductionTask(new ProductionInput(jobs, seconds, Permissions.DEFAULT), services);
@@ -94,6 +95,15 @@ class ProductionTaskTest {
         assertTrue(history.snapshot().stream().anyMatch(row -> row.parallelTicks() > 0));
         assertTrue(history.snapshot().stream().allMatch(row -> row.cost().ticks() >= 200
                 && row.activeTicks() < 100 && row.elapsedTicks() >= row.cost().ticks()));
+    }
+
+    @Test
+    void 多次走近投料和回看占用身体不算作机器独自加工() {
+        finish(start(0, true, 2, 30));
+        var job = new ProductionInput.Job(CELL, PLATE, 2, 0);
+        var estimate = new MachineRunExperience(services).estimate(job);
+        assertTrue(estimate.feed() + estimate.collect() > 2, estimate.toString());
+        assertTrue(estimate.processing() > 0);
     }
 
     @Test

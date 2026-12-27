@@ -72,19 +72,25 @@ final class MachineRunExperience {
         MachineType type = services.world().stateAt(cell).map(services::claiming).orElse(null);
         boolean unattended = type != null && type.dropArea(cell).isEmpty() && !type.outputVisible(cell);
         long duration = LookBackSchedule.DEFAULT_CYCLE_TICKS;
+        long occupied = 2;
         if (type != null) {
             var candidates = services.recipes().making(job.item()).recipes().stream()
                     .filter(recipe -> recipe.madeAt(type.id())).toList();
             if (!candidates.isEmpty()) {
                 ShownRecipe recipe = choose(candidates, type.id(), job.item(), job.count(), cell);
                 double predicted = recipePreference(recipe, type.id(), job.item(), job.count(), cell, now());
-                duration = Math.max(1, Math.round(Double.isFinite(predicted) ? predicted
-                        : raw(recipe, batches(recipe, job.item(), job.count()))));
+                int count = batches(recipe, job.item(), job.count());
+                double raw = raw(recipe, count);
+                duration = Math.max(3, Math.round(Double.isFinite(predicted) ? predicted : raw));
+                if (unattended) {
+                    var key = key(recipe, type.id(), job.item(), count, cell);
+                    occupied = Math.clamp(Math.round(attempts.occupied(key, raw, occupied)), 2L, duration - 1);
+                }
             }
         }
-        // 经验给整段耗时，投料和收货至少各占一刻，不能把同一段加工再加一次。
-        return new ProductionSchedule.Work(cell, job.after(), unattended ? 1 : Math.max(1, duration - 1),
-                unattended ? Math.max(1, duration - 2) : 0, 1);
+        // 只有整趟手上工时，没有每次开界面的拆分。留一刻收货，其余手上工作先付，避免过早放出身体。
+        return new ProductionSchedule.Work(cell, job.after(), unattended ? occupied - 1 : duration - 1,
+                unattended ? duration - occupied : 0, 1);
     }
 
     ShownRecipe choose(List<ShownRecipe> candidates, String type, String item, int count, BlockPos cell) {

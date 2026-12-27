@@ -63,6 +63,13 @@ public final class AttemptCollector {
         return new AttemptTracker(this, parentId, chainId, key, rawTicks, decided);
     }
 
+    /** 按与整段预测相同的档位、工序和世界刻估计身体占用。 */
+    public double occupied(AttemptKey key, double raw, double prior) {
+        long asOf = now();
+        if (!mode.applies() || asOf < 0) return prior;
+        return history.occupied(key, raw, prior, asOf);
+    }
+
     /** 当前刻以前已确认样本的联合预测；时钟未接通时返回原基线。 */
     public CostView predict(AttemptKey key, double rawTicks, List<AttemptAtom> baseline, long asOf) {
         // 关闭与观察档都不让扩展预测改变输出；只有正式档消费联合读数。

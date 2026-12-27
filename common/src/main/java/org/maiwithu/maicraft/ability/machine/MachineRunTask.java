@@ -125,7 +125,10 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     }
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
-        experience.advance(context.gameTick());
+        // 单台关着界面的空等也不占用身体，整段耗时仍含等待。正在回看和需要看守的出口照常记操作。
+        long now = context.gameTick();
+        if (nextLook() > now) experience.waitForOutput(now, false);
+        else experience.advance(now);
         return switch (phase) {
             case RESOLVE -> resolve(context);
             case RECIPE -> pickRecipe(context);

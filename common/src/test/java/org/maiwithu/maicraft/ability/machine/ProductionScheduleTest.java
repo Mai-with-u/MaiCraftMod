@@ -45,6 +45,15 @@ class ProductionScheduleTest {
     }
 
     @Test
+    void 单子最末的长活也要有一次先开工的机会() {
+        var jobs = new ProductionSchedule.Work[ProductionSchedule.MAX_JOBS];
+        Arrays.setAll(jobs, i -> new ProductionSchedule.Work(A.east(i), 0, 20, 200, 20));
+        // 先投最后一台，其他十五台投完收完都用不满它的加工时间。
+        jobs[15] = new ProductionSchedule.Work(A.east(15), 0, 20, 3000, 20);
+        assertEquals(15, plan(jobs).first());
+    }
+
+    @Test
     void 搜索有上限且只返回完整可行的顺序() {
         var jobs = new ProductionSchedule.Work[ProductionSchedule.MAX_JOBS];
         Arrays.setAll(jobs, i -> new ProductionSchedule.Work(A.east(i), 0, 1, 200, 1));

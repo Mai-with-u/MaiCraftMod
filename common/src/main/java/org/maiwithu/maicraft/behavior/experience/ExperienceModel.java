@@ -86,9 +86,7 @@ public final class ExperienceModel {
                 }
                 boolean scaled = row.rawTicks() > 0;
                 double scale = scaled ? rawTicks / row.rawTicks() : 1;
-                if (scaled && (scale < minScale || scale > maxScale)) continue;
-                double weight = ageWeight(now - row.completedTick()) * Math.min(scale, 1 / scale)
-                        * areaWeight(key, row.key());
+                double weight = weight(key, now, row, scale);
                 if (weight == 0) continue;
                 if (!row.resolved() || !row.attributable()) {
                     excluded += weight;
@@ -108,6 +106,30 @@ public final class ExperienceModel {
                 .toList();
         double effective = squares == 0 ? 0 : sum * sum / squares;
         return new CostView(normalized, sum, effective, excluded, matched);
+    }
+
+    /**
+     * 等待能与别的工作重叠时，估计仍要角色亲手做的部分。包含刻已经计入走路与备料子动作。
+     * 没有分开计时的记录不能证明整段都在操作，只用确实留出等待的成功记录。
+     */
+    double occupied(AttemptKey key, long now, double raw, double prior, List<ActionAttempt> history) {
+        double ticks = priorStrength * prior;
+        double mass = priorStrength;
+        for (ActionAttempt row : history) {
+            if (row.end() != AttemptEnd.DONE || !row.attributable() || !key.compatible(row.key())
+                    || row.completedTick() > now || row.rawTicks() <= 0 || row.includedTicks() <= 0
+                    || row.includedTicks() >= row.cost().ticks()) continue;
+            double weight = weight(key, now, row, raw / row.rawTicks());
+            // 工位操作按每趟实付收缩，不能把多等的加工时间按比例放大成多点了几次界面。
+            ticks += weight * row.includedTicks();
+            mass += weight;
+        }
+        return ticks / mass;
+    }
+
+    private double weight(AttemptKey key, long now, ActionAttempt row, double scale) {
+        if (scale < minScale || scale > maxScale) return 0;
+        return ageWeight(now - row.completedTick()) * Math.min(scale, 1 / scale) * areaWeight(key, row.key());
     }
 
     private double ageWeight(long ageTicks) {
