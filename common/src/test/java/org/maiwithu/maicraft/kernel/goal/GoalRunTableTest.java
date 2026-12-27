@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.ABILITY;
 import static org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.GOAL;
 import org.maiwithu.maicraft.game.player.DeathFacts;
+import org.maiwithu.maicraft.kernel.goal.GoalTestAbility.TestInput;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.HoldingTask;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.OccupyingNeed;
 import org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.RecordingDeathActions;
@@ -141,10 +142,18 @@ class GoalRunTableTest {
         }
     }
 
+    // 换活必须以调用方最后一次看见的主目标为准。
+    private MainGoalReplacement current() {
+        GoalRun run = table.mainGoal().orElseThrow();
+        return new MainGoalReplacement(run.id(), run.revision());
+    }
+
     @Test
-    void aNewGoalReplacesTheMainTask() {
+    void explicitReplacementStopsTheObservedTask() {
         GoalRunner first = table.launch(GOAL, null).runner();
-        GoalRunner second = table.launch(GOAL, null).runner();
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null));
+        assertSame(first, loop.currentTask());
+        GoalRunner second = table.launch(GOAL, null, current()).runner();
 
         assertSame(second, loop.currentTask());
         assertFalse(first.run().unfinished());
@@ -198,7 +207,7 @@ class GoalRunTableTest {
         assertTrue(main.run().unfinished(), "公屏说一句话不替换主目标");
         assertSame(main.run(), table.mainGoal().orElseThrow());
 
-        GoalRunner talk = table.launch(Goal.of("maicraft:test_talk", new Target.Seen("e3"), ParamValues.EMPTY), null)
+        GoalRunner talk = table.launch(Goal.of("maicraft:test_talk", new Target.Seen("e3"), ParamValues.EMPTY), null, current())
                 .runner();
         assertSame(talk.run(), table.mainGoal().orElseThrow(), "对一只生物说话换成主目标");
         assertEquals(TaskResult.Status.CANCELLED, main.run().result().status());
@@ -259,7 +268,7 @@ class GoalRunTableTest {
         table.launch(GOAL, "key-1");
         assertEquals(1, handover.requests);
 
-        table.launch(GOAL, "key-2").runner();
+        table.launch(GOAL, "key-2", current()).runner();
         assertEquals(2, handover.requests);
     }
 
@@ -298,12 +307,13 @@ class GoalRunTableTest {
                 Permissions.SurvivalNeeds.OFF, null);
         Goal withOff = new Goal(ABILITY, null, null, ParamValues.EMPTY, off, List.of(), Goal.OnFailure.STOP);
 
-        assertTrue(table.launch(withOff, null).runner().routineNeedsOff());
-        assertFalse(table.launch(withOff, null).runner().survivalNeedsOff(), "许可 off 只关起居类，不是寻死那种全关");
-        assertFalse(table.launch(GOAL, null).runner().routineNeedsOff());
+        GoalRunner quiet = table.launch(withOff, null).runner();
+        assertTrue(quiet.routineNeedsOff());
+        assertFalse(quiet.survivalNeedsOff(), "许可 off 只关起居类，不是寻死那种全关");
+        assertFalse(table.launch(GOAL, null, current()).runner().routineNeedsOff());
 
         // 许可写了 off 的目标暂停后不关：停着等恢复时被打了照样还手，饿了也照常找吃的。
-        GoalRunner paused = table.launch(withOff, null).runner();
+        GoalRunner paused = table.launch(withOff, null, current()).runner();
         table.pause(paused.run().id());
         assertFalse(paused.routineNeedsOff());
     }
@@ -450,10 +460,68 @@ class GoalRunTableTest {
     }
 
     @Test
+    void insertingAnActionCannotCancelTheMainGoal() {
+        // 插一下与换活不能混用。误带替换时，既不取消原目标，也不排入新动作。
+        cutInAbility();
+        table.launch(GOAL, null);
+        var seen = current();
+        var nod = Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY);
+        assertThrows(GoalRunTable.WrongGoalRunState.class, () -> table.launch(nod, null, seen));
+        assertEquals(seen, current());
+        assertEquals(1, table.recent().size());
+    }
+
+    @Test
+    void leavingInvalidatesThePreviousVisit() {
+        // 重进同一个世界，原目标仍在，但刚才发出的替换已过期。
+        String visit = table.playId();
+        table.launch(GOAL, null);
+        table.leaveWorld();
+        table.restore();
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.checkPlay(visit));
+        assertTrue(table.mainGoal().isEmpty());
+    }
+
+    @Test
+    void resumingAnotherGoalAlsoRequiresConsent() {
+        // 旧存盘上的暂停目标不能悄悄夺走手上正在做的事。
+        GoalRun saved = new GoalRun(store.nextId(), GOAL);
+        store.save(saved);
+        table.restore();
+        GoalRunner main = table.launch(GOAL, null).runner();
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.resume(saved.id()));
+        assertSame(main, loop.currentTask());
+        assertEquals(GoalRunState.PAUSED, table.find(saved.id()).orElseThrow().state());
+        table.resume(saved.id(), current());
+        assertEquals(saved.id(), table.mainGoal().orElseThrow().id());
+    }
+
+    @Test
+    void replacingDuringFlightWaitsForLandingWithoutQueuing() {
+        // 明确换活也要先落地。停稳后不自行执行先前要求的新动作。
+        ability.shared().keepRunning("飞过去");
+        ability.next(new StepDecision.Run(new TestInput("飞过去")));
+        GoalRunner first = table.launch(GOAL, null).runner();
+        runTicks(1);
+        var flight = ability.shared().created.get("飞过去");
+        flight.needsSafeStop = true;
+        var seen = current();
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null, seen));
+        assertTrue(first.cancelPending());
+        assertTrue(current().revision() > seen.revision());
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null, current()));
+        flight.landed = true;
+        runTicks(2);
+        assertEquals(TaskResult.Status.CANCELLED, first.run().result().status());
+        assertTrue(table.mainGoal().isEmpty());
+        assertEquals(1, table.recent().size());
+    }
+
+    @Test
     void onlyTheMostRecentFinishedGoalsAreKept() {
         long firstId = table.launch(GOAL, null).runner().run().id();
         for (int i = 0; i < GoalRunTable.KEPT_FINISHED + 5; i++) {
-            table.launch(GOAL, null);
+            table.launch(GOAL, null, current());
         }
 
         assertTrue(table.find(firstId).isEmpty());

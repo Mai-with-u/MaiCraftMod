@@ -25,11 +25,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 目标运行表：LLM 下达过的目标都在这里按编号找到，查看、暂停、解除暂停、取消、回答都经过它。
  *
- * <p>新目标成为控制循环的主任务，原来的主任务按"被替换"收尾——角色同一时间只做 LLM 给的一件事。
+ * <p>下达与恢复共用主目标受理规则。只有明确指定手上的目标，才可以放下它换活。
  * 带同一个请求键的下达只算一次：网络重试时角色不会把同一件事做两遍。
  *
  * <p>目标成为主任务的那一刻（新下达，或暂停的目标被恢复），经控制权交接接口向输入层请求角色
@@ -72,6 +73,13 @@ public final class GoalRunTable {
     };
     /** 现在作为主任务交给控制循环的目标；没有时为 -1。 */
     private long mainRunId = -1;
+    // 连接重建不改变现场。角色离开后，即使下次还是同一世界、同一编号也要重新观察。
+    private String playId = UUID.randomUUID().toString();
+
+    /** 本次角色现场的标识，与世界、角色的长期归属分开。 */
+    public String playId() {
+        return playId;
+    }
     /** 以插一下下达的目标编号：不替换主目标，不能暂停，离开世界时取消、不存成暂停。 */
     private final Set<Long> cutInIds = new HashSet<>();
     /** 跨真实游戏刻异步推进的旁路目标（如等服务端回包的机器查看）：每游戏刻推进一次，不阻塞主任务。 */
@@ -182,6 +190,7 @@ public final class GoalRunTable {
         loop.leaveWorld();
         runners.clear();
         requestKeys.clear();
+        playId = UUID.randomUUID().toString();
         cutInIds.clear();
         asideRuns.clear();
         asideIds.clear();
@@ -196,6 +205,11 @@ public final class GoalRunTable {
      * @param requestKey 网络重试用的幂等键；可以为 null
      */
     public Launch launch(Goal goal, String requestKey) {
+        return launch(goal, requestKey, null);
+    }
+
+    /** 先决定能否接手，再分配编号和写存盘；冲突时不能留下未执行的目标。 */
+    public Launch launch(Goal goal, String requestKey, MainGoalReplacement replace) {
         if (requestKey != null) {
             Long existing = requestKeys.get(requestKey);
             if (existing != null && runners.containsKey(existing)) {
@@ -203,13 +217,16 @@ public final class GoalRunTable {
                 return new Launch(runners.get(existing), true);
             }
         }
+        boolean cutting = cutsIn(goal);
+        if (cutting && replace != null) throw new WrongGoalRunState("插一下不会替换主目标，去掉 replace");
+        if (!cutting) prepareMain(replace);
         GoalRunner runner = GoalRunner.launch(goal, registry, store, relay);
         long id = runner.run().id();
         runners.put(id, runner);
         if (requestKey != null) {
             requestKeys.put(requestKey, id);
         }
-        if (cutsIn(goal)) {
+        if (cutting) {
             cutIn(runner);
             LOG.info("目标 {} 下达了：能力 {}（插一下）", id, goal.ability());
         } else {
@@ -413,6 +430,13 @@ public final class GoalRunTable {
         }
     }
 
+    /** 只在角色还在努力停稳时报告收尾意图，终态直接看实际结果。 */
+    public Optional<GoalWindDown.Ending> stoppingFor(long id) {
+        GoalRunner runner = runners.get(id);
+        if (runner == null || !runner.run().unfinished() || !runner.windingDown()) return Optional.empty();
+        return Optional.of(runner.stoppingFor());
+    }
+
     /** 现在作为主任务的目标；没有主任务，或者它已经结束时为空。observe(self) 用它说"手上在做什么"。 */
     public Optional<GoalRun> mainGoal() {
         GoalRunner runner = runners.get(mainRunId);
@@ -494,11 +518,17 @@ public final class GoalRunTable {
         runner.pauseGoal();
     }
 
-    /** 解除暂停；它不是当前的主任务时（例如重启后恢复的），重新成为主任务，原来的主任务按"被替换"收尾。 */
+    /** 原地继续手上的事，或在空闲时接回存盘目标。 */
     public void resume(long id) {
+        resume(id, null);
+    }
+
+    /** 恢复存盘目标也会占用身体，先核对当前主目标，不能把恢复当作隐式替换。 */
+    public void resume(long id, MainGoalReplacement replace) {
         requireNotDeathDecision(id);
         GoalRunner runner = require(id);
         // 还在先落地再暂停的路上又叫恢复：不停了，照原样接着做；等着取消的不收回。
+        if (replace != null && mainRunId == id) throw new WrongGoalRunState("恢复手上的目标不用 replace");
         if (runner.windingDown() && runner.run().state() == GoalRunState.RUNNING) {
             try {
                 runner.keepGoing();
@@ -510,6 +540,7 @@ public final class GoalRunTable {
         if (runner.run().state() != GoalRunState.PAUSED) {
             throw new WrongGoalRunState("目标 " + id + " 现在是 " + runner.run().state() + "，不在暂停");
         }
+        if (mainRunId != id) prepareMain(replace);
         runner.resumeGoal();
         // 主任务被临时任务带离原地后停在半路：恢复就是让它从新地点接着做。
         if (mainRunId == id) loop.unparkMain();
@@ -590,6 +621,49 @@ public final class GoalRunTable {
     private void requireNotDeathDecision(long id) {
         if (deathRecovery.owns(id)) {
             throw new WrongGoalRunState("死亡恢复决策只用 answer 回答");
+        }
+    }
+
+    // 下达和恢复都在游戏线程核对当时看到的那件事。等回答、停在半路也仍是手上的事。
+    private void prepareMain(MainGoalReplacement replace) {
+        GoalRun current = mainGoal().orElse(null);
+        if (replace == null) {
+            if (current == null) return;
+            throw conflict("仍保留主目标 " + current.id() + "，新目标未执行；换活请先核对主目标");
+        }
+        if (!replace.matches(current)) {
+            throw conflict("主目标已经变化，新目标未执行；重新查看手上的事");
+        }
+        GoalRunner previous = runners.get(current.id());
+        // 飞行或驾驶中不能直接换手。不把新动作留下排队，停稳后交回新的现场。
+        if (previous.windingDown()) throw conflict("主目标正在安全收尾，新目标未执行");
+        if (previous.cancelAfterSafeStop()) {
+            throw conflict("主目标已开始安全收尾，新目标未执行；停稳后再决定");
+        }
+    }
+
+    /** 在游戏线程核对角色现场，拒绝把上次进世界时的决定交给现在的角色。 */
+    public void checkPlay(String expected) {
+        if (expected != null && !playId.equals(expected)) {
+            throw conflict("角色现场已经变化，本次操作未执行；重新查看手上的事");
+        }
+    }
+
+    // 记录冲突当时的事实，网络线程不再回读可能已经变了的主目标。
+    private MainGoalConflict conflict(String message) {
+        return new MainGoalConflict(message, playId, mainGoal()
+                .map(run -> new MainGoalReplacement(run.id(), run.revision())).orElse(null));
+    }
+
+    /** 当前行动与请求的换活条件不符；调用方需要重新观察，不能原样排队重放。 */
+    public static final class MainGoalConflict extends RuntimeException {
+        public final String playId;
+        public final MainGoalReplacement current;
+
+        private MainGoalConflict(String message, String playId, MainGoalReplacement current) {
+            super(message);
+            this.playId = playId;
+            this.current = current;
         }
     }
 

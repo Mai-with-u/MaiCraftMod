@@ -9,13 +9,13 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * （就近落地、刹停），照常推进到它停稳、自己结束或等满两分钟，再照原先要的暂停或取消。
  * 这里只记收尾到了哪一步、什么时候到头；真正的暂停与取消由目标推进器做。
  */
-final class GoalWindDown {
+public final class GoalWindDown {
 
     /** 收尾最多等多久（刻）：两分钟还没停稳就照原先要的停。 */
     static final long SAFE_STOP_TICKS = 20L * 120;
 
     /** 收尾之后要做的那件事。 */
-    enum Ending { PAUSE, CANCEL }
+    public enum Ending { PAUSE, CANCEL }
 
     /** 先收尾再停的那件事（暂停或取消）；没在收尾为 null。 */
     private Ending ending;

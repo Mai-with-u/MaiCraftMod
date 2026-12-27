@@ -34,7 +34,7 @@ public final class GoalTool implements McpTool {
 
     @Override public JsonObject call(JsonObject arguments) {
         RequestCheck check = new RequestCheck();
-        check.rejectUnknownFields(arguments, "", List.of("operation", "goal_id", "answer", "path", "offset", "limit"));
+        check.rejectUnknownFields(arguments, "", List.of("operation", "goal_id", "answer", "path", "offset", "limit", "play_id", "replace"));
         String operation = check.choice(arguments, "operation", "operation", OPERATIONS);
         if (operation == null && !arguments.has("operation")) {
             check.error("operation", "缺少 operation", String.join(" / ", OPERATIONS));
@@ -44,33 +44,37 @@ public final class GoalTool implements McpTool {
         String path = check.text(arguments, "path", "path", false);
         Integer offset = check.integer(arguments, "offset", "offset", false);
         Integer limit = check.integer(arguments, "limit", "limit", false);
+        GoalControl control = GoalControl.read(check, arguments, "resume".equals(operation));
         checkPaging(check, operation, path, offset, limit);
         if (!check.ok()) {
             return ToolReply.error(ErrorCode.INVALID_PARAMETER, "参数有 " + check.errors().size() + " 处问题",
                     check.errors(), null);
         }
         if (path != null) {
-            return readPath(goalId, path, offset, limit, check.notes());
+            return readPath(goalId, control.playId(), path, offset, limit, check.notes());
         }
-        JsonObject data = gameThread.call(context -> switch (operation) {
-            case "list" -> list();
-            case "pause" -> {
-                table.pause(goalId);
-                yield view(goalId);
-            }
-            case "resume" -> {
-                table.resume(goalId);
-                yield view(goalId);
-            }
-            case "cancel" -> {
-                table.cancel(goalId);
-                yield view(goalId);
-            }
-            case "answer" -> {
-                table.answer(goalId, answer);
-                yield view(goalId);
-            }
-            default -> view(goalId);
+        JsonObject data = gameThread.call(context -> {
+            table.checkPlay(control.playId());
+            return switch (operation) {
+                case "list" -> list();
+                case "pause" -> {
+                    table.pause(goalId);
+                    yield view(goalId);
+                }
+                case "resume" -> {
+                    table.resume(goalId, control.replace());
+                    yield view(goalId);
+                }
+                case "cancel" -> {
+                    table.cancel(goalId);
+                    yield view(goalId);
+                }
+                case "answer" -> {
+                    table.answer(goalId, answer);
+                    yield view(goalId);
+                }
+                default -> view(goalId);
+            };
         });
         return ToolReply.ok(data, check.notes(), null);
     }
@@ -78,7 +82,8 @@ public final class GoalTool implements McpTool {
     /** 目标此刻的样子：处境、在等的问题、在做什么、结束后的结果（大块证据折起来，按路径读）。 */
     private JsonObject view(long id) {
         GoalRun run = table.find(id).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(id));
-        return ResultJson.goalRunFolded(run, table.pendingQuestion(id).orElse(null), table.doing(id).orElse(null));
+        return GoalControl.describe(table, run, ResultJson.goalRunFolded(run,
+                table.pendingQuestion(id).orElse(null), table.doing(id).orElse(null)));
     }
 
     // path 只配 get，offset / limit 只配 path；offset 不能是负数，limit 在 1 到一页最多的项数之间。
@@ -99,9 +104,10 @@ public final class GoalTool implements McpTool {
      * 按路径读结束了的目标结果里的一段；列表与对象翻页，还有下一页时 next 照抄就是下一页。
      * 目标还没结束、路径不对都按参数问题回，说清结果里有哪些段。
      */
-    private JsonObject readPath(long id, String path, Integer offset, Integer limit, List<String> notes) {
+    private JsonObject readPath(long id, String playId, String path, Integer offset, Integer limit, List<String> notes) {
         // 结果在游戏主线程上写成 JSON（目标运行表只在那条线程上动），按路径找与翻页在这里做。
         JsonObject result = gameThread.call(context -> {
+            table.checkPlay(playId);
             GoalRun run = table.find(id).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(id));
             return run.result() == null ? null : ResultJson.result(run.result());
         });
@@ -124,6 +130,7 @@ public final class GoalTool implements McpTool {
             JsonObject arguments = new JsonObject();
             arguments.addProperty("operation", "get");
             arguments.addProperty("goal_id", id);
+            if (playId != null) arguments.addProperty("play_id", playId);
             arguments.addProperty("path", path);
             arguments.add("offset", page.get("next_offset"));
             if (limit != null) arguments.addProperty("limit", limit);
@@ -145,9 +152,10 @@ public final class GoalTool implements McpTool {
                 item.addProperty("status", ResultJson.lower(run.result().status()));
                 item.addProperty("summary", run.result().summary());
             }
-            goals.add(item);
+            goals.add(GoalControl.describe(table, run, item));
         }
         JsonObject data = new JsonObject();
+        data.addProperty("play_id", table.playId());
         data.add("goals", goals);
         return data;
     }

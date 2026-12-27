@@ -29,6 +29,19 @@ public final class GoalRun {
     private final long parentRunId;
     /** 是所属 sequence 的第几步（从 0 开始）；LLM 直接下达的目标为 -1。重启后按它找回同一步的记录。 */
     private final int stepOfParent;
+    // 修订号只在本次现场内比较。同一编号即使从暂停又回到推进，也不能沿用暂停前的替换决定。
+    private int revision = 1;
+
+    /** 处境、步骤、提问或收尾意图变化后，调用方需要重新看现场。 */
+    public int revision() {
+        return revision;
+    }
+
+    /** 子目标的提问和安全停手也会影响外层目标能否按原决定换活。 */
+    void changed() {
+        revision++;
+    }
+
     private GoalRunState state = GoalRunState.RUNNING;
     /** 进行到第几步（从 0 开始）；普通目标固定 0，sequence 是它包含的第几个子目标。 */
     private int stepIndex;
@@ -102,6 +115,7 @@ public final class GoalRun {
     /** 停下来向 LLM 提问：从 RUNNING 进入等回答。 */
     public void ask(Question asked) {
         requireState(GoalRunState.RUNNING, "提问");
+        changed();
         question = Objects.requireNonNull(asked, "asked");
         state = GoalRunState.AWAITING_ANSWER;
     }
@@ -115,6 +129,7 @@ public final class GoalRun {
             throw new IllegalStateException("目标运行 " + id + " 没有在等回答，当前是 " + state);
         }
         if (text == null || text.isBlank()) throw new IllegalArgumentException("回答不能为空");
+        changed();
         answers.add(text);
         question = null;
         if (state == GoalRunState.AWAITING_ANSWER) {
@@ -127,6 +142,7 @@ public final class GoalRun {
         if (state != GoalRunState.RUNNING && state != GoalRunState.AWAITING_ANSWER) {
             throw new IllegalStateException("目标运行 " + id + " 只能在推进中或等回答时暂停，当前是 " + state);
         }
+        changed();
         state = GoalRunState.PAUSED;
     }
 
@@ -151,6 +167,7 @@ public final class GoalRun {
     /** 恢复推进：还挂着问题的回到等回答，其余回到推进。 */
     public void resume() {
         requireState(GoalRunState.PAUSED, "恢复");
+        changed();
         state = question != null ? GoalRunState.AWAITING_ANSWER : GoalRunState.RUNNING;
         whyPaused = null;
     }
@@ -175,6 +192,7 @@ public final class GoalRun {
         }
         result = Objects.requireNonNull(value, "value");
         question = null;
+        changed();
         state = GoalRunState.FINISHED;
         finishedTick = gameTick;
     }
@@ -192,6 +210,7 @@ public final class GoalRun {
         if (state != GoalRunState.RUNNING) {
             throw new IllegalStateException("目标运行 " + id + " 只有在推进中才能换步骤，当前是 " + state);
         }
+        changed();
         stepIndex = index;
     }
 

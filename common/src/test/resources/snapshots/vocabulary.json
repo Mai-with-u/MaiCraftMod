@@ -222,6 +222,7 @@
     "unknown_id",
     "not_in_world",
     "busy",
+    "main_goal_conflict",
     "unavailable",
     "not_whitelisted",
     "too_large",

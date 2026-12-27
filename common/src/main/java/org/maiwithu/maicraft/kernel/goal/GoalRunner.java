@@ -182,6 +182,7 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
             return;
         }
         if (windDown.begin(GoalWindDown.Ending.PAUSE, child)) {
+            run.changed();
             LOG.info("目标 {} 先收尾再暂停：{}", run.id(), child.describe());
             return;
         }
@@ -197,14 +198,21 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
             return false;
         }
         if (windDown.active()) {
+            if (!cancelPending()) run.changed();
             windDown.cancelInstead();
             return true;
         }
         if (!windDown.begin(GoalWindDown.Ending.CANCEL, child)) {
             return false;
         }
+        run.changed();
         LOG.info("目标 {} 先收尾再取消：{}", run.id(), child.describe());
         return true;
+    }
+
+    /** 调用方需要区分已经受理的停止意图和实际的暂停或结束。 */
+    GoalWindDown.Ending stoppingFor() {
+        return windDown.ending();
     }
 
     /** 此刻在收尾（先到安全的地方再暂停或取消）。 */
@@ -222,6 +230,7 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         }
         if (!windDown.active()) return;
         windDown.drop();
+        run.changed();
         LOG.info("目标 {} 不暂停了，接着做", run.id());
         pause();
     }
@@ -320,11 +329,13 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
             // 重启后还没被重新拉起就直接写进它在存储里的记录并存盘，拉起后照样接着走。
             if (stepRunner != null) {
                 stepRunner.answer(text);
+                run.changed();
                 return;
             }
             Optional<GoalRun> stored = storedStep(run.stepIndex()).filter(step -> step.question() != null);
             if (stored.isPresent()) {
                 stored.get().answer(text);
+                run.changed();
                 store.save(stored.get());
                 return;
             }
@@ -619,8 +630,11 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         if (child == null) {
             return beginStep(context);
         }
+        // 步骤在内部问起新问题时，外层编号不变，但之前的换活决定已经过期。
+        int before = stepRunner.run().revision();
         TickResult tickResult = child.tick(context);
         if (tickResult instanceof TickResult.Running) {
+            if (before != stepRunner.run().revision()) run.changed();
             return TickResult.RUNNING;
         }
         return stepEnded(((TickResult.Finished) tickResult).result(), context);

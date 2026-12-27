@@ -97,7 +97,7 @@
     },
     {
       "name": "execute",
-      "description": "开始做一件事（下达一个目标）；dry_run=true 只检查、估算，不动手。这不是 Minecraft 的 /execute 命令，发消息或命令用能力 chat。",
+      "description": "主目标默认保留，换活才给 play_id 和 replace。dry_run=true 只检查、估算，不动手。这不是 Minecraft 的 /execute 命令，发消息或命令用能力 chat。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -272,19 +272,38 @@
             "type": "string",
             "description": "执行一次 dry_run 通过的计划；与 goal 二选一"
           },
+          "play_id": {
+            "type": "string",
+            "description": "本次角色现场，换活时必填，照抄当前主目标的 play_id"
+          },
+          "replace": {
+            "type": "object",
+            "description": "仅在下达或恢复时明确换活，填要换掉的主目标",
+            "properties": {
+              "goal_id": {
+                "type": "integer",
+                "description": "被替换的主目标编号"
+              },
+              "revision": {
+                "type": "integer",
+                "description": "该目标的修订号"
+              }
+            },
+            "required": [
+              "goal_id",
+              "revision"
+            ]
+          },
           "request_key": {
             "type": "string",
             "description": "网络重试用的幂等键；不给时由入口自动生成"
           }
-        },
-        "required": [
-          "goal"
-        ]
+        }
       }
     },
     {
       "name": "goal",
-      "description": "查看、暂停、恢复、取消下达过的目标，回答目标提出的问题，分页读证据。暂停的若是当前目标，再用 execute 下达新目标会把它按\"被新任务替换\"结束、不能再恢复；想回头接着做就先 resume 它，别另下新目标。结束了的目标默认只给结论、问题和小块事实，大块证据（超过约 4KB 的试过的办法、细节里大的几项、长列表）列在 result.folded（路径、几项、多少字），要看就 get 带 path 读那一段，列表再带 offset / limit 翻页，还有下一页时 next 照抄。",
+      "description": "查看、暂停、恢复、取消下达过的目标，回答目标提出的问题，分页读证据。恢复另一个目标也保留当前主目标，明确替换要给 play_id 和 replace。结束了的目标默认只给结论、问题和小块事实，大块证据（超过约 4KB 的试过的办法、细节里大的几项、长列表）列在 result.folded（路径、几项、多少字），要看就 get 带 path 读那一段，列表再带 offset / limit 翻页，还有下一页时 next 照抄。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -295,6 +314,28 @@
           "goal_id": {
             "type": "integer",
             "description": "除 list 外都要给：execute 返回的目标编号"
+          },
+          "play_id": {
+            "type": "string",
+            "description": "本次角色现场，换活时必填，照抄当前主目标的 play_id"
+          },
+          "replace": {
+            "type": "object",
+            "description": "仅在下达或恢复时明确换活，填要换掉的主目标",
+            "properties": {
+              "goal_id": {
+                "type": "integer",
+                "description": "被替换的主目标编号"
+              },
+              "revision": {
+                "type": "integer",
+                "description": "该目标的修订号"
+              }
+            },
+            "required": [
+              "goal_id",
+              "revision"
+            ]
           },
           "answer": {
             "type": "string",

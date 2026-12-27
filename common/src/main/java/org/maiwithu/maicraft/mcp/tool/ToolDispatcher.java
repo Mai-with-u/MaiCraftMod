@@ -120,6 +120,16 @@ public final class ToolDispatcher {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.BUSY, exception.getMessage()));
         } catch (GoalRunTable.UnknownGoalRun exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.UNKNOWN_ID, exception.getMessage()));
+        } catch (GoalRunTable.MainGoalConflict conflict) {
+            // 告知调用方冲突时谁仍占着身体，不能把未执行的请求当作排队成功。
+            JsonObject reply = ToolReply.error(ErrorCode.MAIN_GOAL_CONFLICT, conflict.getMessage());
+            JsonObject error = reply.getAsJsonObject("error");
+            error.addProperty("play_id", conflict.playId);
+            if (conflict.current != null) {
+                error.addProperty("goal_id", conflict.current.goalId());
+                error.addProperty("revision", conflict.current.revision());
+            }
+            return ToolReply.WithImages.of(reply);
         } catch (GoalRunTable.WrongGoalRunState exception) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.INVALID_PARAMETER, exception.getMessage()));
         } catch (RuntimeException exception) {

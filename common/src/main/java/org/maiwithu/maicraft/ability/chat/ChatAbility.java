@@ -114,7 +114,7 @@ public final class ChatAbility implements AbilityModule {
     }
 
     // 公屏说一句话原地打字、几秒做完：插一下，手上的事从原地接着做。游戏命令会把角色传送走、改游戏状态，
-    // 对一只生物说话要走过去、站着等回话，这两种仍替换手上的目标。和决定阶段一样按"/ 开头"认命令。
+    // 对一只生物说话要走过去、站着等回话，这两种要占用主目标，换活要明确指定。和决定阶段一样按"/ 开头"认命令。
     @Override
     public ExecutionMode modeFor(Goal goal) {
         if (goal.target() != null) return ExecutionMode.CONTROLS_PLAYER;

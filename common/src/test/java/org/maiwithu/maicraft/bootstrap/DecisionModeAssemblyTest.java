@@ -117,6 +117,12 @@ class DecisionModeAssemblyTest {
                         JsonParser.parseString("{\"goal\":{\"ability\":\"timer\",\"operation\":\"list\"}}")
                                 .getAsJsonObject());
                 assertTrue(reply.get("ok").getAsBoolean(), reply::toString);
+                // 各档独立进世界，现场编号本来就不同。先核对它与同一现场的目标列表一致，再比较其余全部输出。
+                JsonObject list = new JsonObject();
+                list.addProperty("operation", "list");
+                JsonObject current = tools.call("goal", list).getAsJsonObject("data");
+                String visit = reply.getAsJsonObject("data").remove("play_id").getAsString();
+                assertEquals(UUID.fromString(visit).toString(), current.get("play_id").getAsString());
                 outputs.put(mode, reply.toString());
                 exp.flush();
             } finally {

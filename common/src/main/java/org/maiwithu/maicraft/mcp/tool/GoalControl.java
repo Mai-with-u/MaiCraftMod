@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.mcp.tool;
+
+import com.google.gson.JsonObject;
+import org.maiwithu.maicraft.kernel.goal.GoalRun;
+import org.maiwithu.maicraft.kernel.goal.GoalRunTable;
+import org.maiwithu.maicraft.kernel.goal.MainGoalReplacement;
+
+import java.util.List;
+
+/** 下达和恢复共用的现场条件。只有看过主目标及其修订号，才能明确要求放下它。 */
+record GoalControl(String playId, MainGoalReplacement replace) {
+
+    static GoalControl read(RequestCheck check, JsonObject arguments, boolean mayReplace) {
+        boolean replacing = arguments.has("replace");
+        String play = check.text(arguments, "play_id", "play_id", replacing);
+        if (!replacing) return new GoalControl(play, null);
+        if (!mayReplace || !arguments.get("replace").isJsonObject()) {
+            check.error("replace", "只有下达和恢复主目标才能指定替换", "带 goal_id 和 revision 的对象");
+            return new GoalControl(play, null);
+        }
+        JsonObject expected = arguments.getAsJsonObject("replace");
+        check.rejectUnknownFields(expected, "replace", List.of("goal_id", "revision"));
+        Integer id = check.integer(expected, "goal_id", "replace.goal_id", true);
+        Integer revision = check.integer(expected, "revision", "replace.revision", true);
+        return new GoalControl(play, id == null || revision == null ? null : new MainGoalReplacement(id, revision));
+    }
+
+    // 回复来自同一刻的运行记录。插一下和暂停的存盘目标也能查到，只有主目标可以被换掉。
+    static JsonObject describe(GoalRunTable table, GoalRun run, JsonObject data) {
+        data.addProperty("play_id", table.playId());
+        data.addProperty("revision", run.revision());
+        data.addProperty("main", table.mainGoal().orElse(null) == run);
+        table.stoppingFor(run.id()).ifPresent(intent -> data.addProperty("stopping_for", ResultJson.lower(intent)));
+        return data;
+    }
+}

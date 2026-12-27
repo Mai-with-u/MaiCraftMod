@@ -180,6 +180,54 @@ class ToolsTest {
     }
 
     @Test
+    void competingGoalsRequireTheObservedMainGoal() {
+        // 第二件事不能暗中挤掉暂停的第一件，连预检过的计划也要核对现场。
+        String request = "{\"goal\":{\"ability\":\"use\"}}";
+        JsonObject first = data(call("execute", request));
+        long id = first.get("goal_id").getAsLong();
+        assertEquals("main_goal_conflict", errorCode(call("execute", request)));
+        JsonObject paused = data(call("goal", "{\"operation\":\"pause\",\"goal_id\":" + id + "}"));
+        String plan = data(call("execute", "{\"goal\":{\"ability\":\"sleep\"},\"dry_run\":true}"))
+                .get("plan_id").getAsString();
+        assertEquals("main_goal_conflict", errorCode(call("execute", "{\"plan_id\":\"" + plan + "\"}")));
+        assertEquals(1, data(call("goal", "{\"operation\":\"list\"}")).getAsJsonArray("goals").size());
+
+        // 暂停前的决定已经过期。照着新看到的编号和修订号换活，原目标才结束。
+        assertEquals("main_goal_conflict", errorCode(call("execute", replacement(first))));
+        JsonObject next = data(call("execute", replacement(paused)));
+        assertTrue(next.get("goal_id").getAsLong() > id);
+        assertEquals("cancelled", data(call("goal", "{\"operation\":\"get\",\"goal_id\":" + id + "}"))
+                .getAsJsonObject("result").get("status").getAsString());
+        assertEquals("main_goal_conflict", errorCode(call("execute", replacement(paused))));
+    }
+
+    // 只用调用方收到的现场信息指定换掉谁。
+    private static String replacement(JsonObject seen) {
+        return "{\"goal\":{\"ability\":\"sleep\"},\"play_id\":" + seen.get("play_id")
+                + ",\"replace\":{\"goal_id\":" + seen.get("goal_id") + ",\"revision\":" + seen.get("revision") + "}}";
+    }
+
+    @Test
+    void staleOrIncompleteReplacementDoesNotTouchTheMainGoal() {
+        // 下达、恢复、暂停后回看同一编号，都要区分是否还是当时的现场。
+        JsonObject seen = data(call("execute", "{\"goal\":{\"ability\":\"use\"}}"));
+        assertTrue(seen.get("main").getAsBoolean());
+        JsonObject other = JsonParser.parseString(replacement(seen)).getAsJsonObject();
+        other.remove("play_id");
+        assertEquals("invalid_parameter", errorCode(call("execute", other.toString())));
+        other.addProperty("play_id", "another-visit");
+        JsonObject conflict = call("execute", other.toString());
+        assertEquals("main_goal_conflict", errorCode(conflict));
+        assertEquals(seen.get("goal_id"), conflict.getAsJsonObject("error").get("goal_id"));
+        other.add("play_id", seen.get("play_id"));
+        other.getAsJsonObject("replace").remove("revision");
+        assertEquals("invalid_parameter", errorCode(call("execute", other.toString())));
+        JsonArray goals = data(call("goal", "{\"operation\":\"list\"}")).getAsJsonArray("goals");
+        assertEquals(1, goals.size());
+        assertEquals(seen.get("revision"), goals.get(0).getAsJsonObject().get("revision"));
+    }
+
+    @Test
     void executeReportsEveryMistakeAndStartsGoodGoals() {
         assertEquals("invalid_parameter", errorCode(call("execute",
                 "{\"goal\": {\"ability\": \"maicraft:use\", \"parameters\": {\"count\": 0}}}")));
