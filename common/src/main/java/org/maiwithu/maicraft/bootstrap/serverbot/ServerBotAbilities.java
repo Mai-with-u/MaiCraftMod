@@ -42,11 +42,8 @@ import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
 import org.maiwithu.maicraft.behavior.acquire.observe.DecisionLogs;
 import org.maiwithu.maicraft.behavior.acquire.mining.ClientCollectsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
-import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
-import org.maiwithu.maicraft.behavior.acquire.mining.ToolFirstDigging;
 import org.maiwithu.maicraft.behavior.acquire.sources.ContainerSource;
-import org.maiwithu.maicraft.behavior.approach.LiveApproachWorld;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.approach.UnreachableFromHere;
 import org.maiwithu.maicraft.behavior.combat.CombatSenses;
@@ -60,30 +57,23 @@ import org.maiwithu.maicraft.behavior.interaction.HoldsSneak;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.interaction.UseKeyProjection;
 import org.maiwithu.maicraft.behavior.interaction.spi.BreakAccelerator;
-import org.maiwithu.maicraft.behavior.inventory.CombinedCarriedBackpacks;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.behavior.inventory.containers.RareLootNotice;
-import org.maiwithu.maicraft.behavior.inventory.containers.RememberedContainers;
-import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
-import org.maiwithu.maicraft.behavior.inventory.drops.ClientStepsAside;
-import org.maiwithu.maicraft.behavior.inventory.drops.DropAvoidance;
 import org.maiwithu.maicraft.behavior.inventory.drops.DropsItems;
 import org.maiwithu.maicraft.behavior.inventory.drops.ItemsTossedNotice;
 import org.maiwithu.maicraft.behavior.inventory.drops.TossArc;
 import org.maiwithu.maicraft.behavior.inventory.drops.TossesOnto;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientGearChanges;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
-import org.maiwithu.maicraft.behavior.inventory.hands.ClientStackMerger;
 import org.maiwithu.maicraft.behavior.inventory.hands.LiveDigToolRule;
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.lighting.LightingWorld;
-import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.perception.ClientCampPitSight;
 import org.maiwithu.maicraft.behavior.perception.ClientEntitySight;
@@ -108,6 +98,7 @@ import org.maiwithu.maicraft.bootstrap.DeferredInnerNeeds;
 import org.maiwithu.maicraft.bootstrap.InstanceConfig;
 import org.maiwithu.maicraft.bootstrap.ModFeatures;
 import org.maiwithu.maicraft.bootstrap.PlayerViews;
+import org.maiwithu.maicraft.bootstrap.SharedParts;
 import org.maiwithu.maicraft.bootstrap.SurvivalWiring;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
@@ -316,6 +307,10 @@ final class ServerBotAbilities {
                 shared.chainMining(), shared.networks());
     }
 
+    /**
+     * 共用的现场部件交给 {@link SharedParts} 一次建好，服务端自己再补上读侧字段：
+     * 背包、副手、物品标签、物品登记表与角色位置；贴脸余量按原版服务端的 1.0 格算。
+     */
     private static Shared sharedOf(Parts parts) {
         Supplier<PlayerContext> now = parts.now();
         BackpackView backpack = PlayerViews.backpack(now);
@@ -323,47 +318,18 @@ final class ServerBotAbilities {
         ReadsItemTags itemTags = LiveCarryReads.itemTags();
         ReadsItemRegistry itemRegistry = LiveCarryReads.itemRegistry();
         ReadsCharacterPosition position = LiveCarryReads.characterPosition(now);
-        ClientMovesToMainhand toMainhand = parts.toMainhand();
-        ClientGearChanges gearChanges = new ClientGearChanges(now, toMainhand);
-        PermissionCheck permission = new PermissionCheck(parts.protection(), parts.creatures());
-        LiveApproaches bringsClose = new LiveApproaches(now, new LiveApproachWorld(now), parts.walks(),
-                permission, parts.digTools(), parts.unreachable(), parts.othersNotice(),
-                () -> InteractionRange.VANILLA_SERVER_PADDING,
-                parts.experience().collector());
-        DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
-        ClientDropPickup drops = new ClientDropPickup(now, parts.walks(), parts.dropConfirmations());
-        PlayerServices playerServices = new PlayerServices(now, bringsClose, parts.interactions(), toMainhand,
-                gearChanges, parts.sneaks(), innerNeeds, parts.protection(), itemTags,
-                parts.compat().menuLayouts(), parts.blockScans(), parts.serverReads(),
-                backpack, parts.digTools(), parts.refusals(), parts.obstacles(), drops);
-        ChainMiningLedger chainMining = new ChainMiningLedger();
-        List<BreakAccelerator> breakAccelerators = parts.compat().breakAccelerators(playerServices);
-        // 成批备料、临时做工具与合成询价共用当前世界的配方索引，重载后也按同一张表查。
-        RegistryRecipeReads recipeReads = new RegistryRecipeReads(parts.now(), itemTags, parts.furnaceFuels());
-        DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(parts.diggings(),
-                breakAccelerators, parts.othersNotice(), chainMining), parts.digTools(),
-                innerNeeds, parts.kept(), itemTags, recipeReads::toolHeadCount, parts.experience().costs());
-        ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
-        DropAvoidance dropAvoidance = new DropAvoidance();
-        ClientStepsAside stepsAside = new ClientStepsAside(parts.inputDriver(), dropAvoidance);
-        DropsItems.Parts dropping = new DropsItems.Parts(FirstPersonScene::of, position,
-                Optional.of(toMainhand), Optional.of(stepsAside), dropAvoidance);
-        StoresInContainer.Parts storing = new StoresInContainer.Parts(
-                (at, permissions) -> new ClientMenuOpening(at, permissions, parts.compat().menuLayouts(),
-                        bringsClose, parts.interactions(), now),
-                parts.memory(), parts.othersNotice());
-        List<NetworkStorage> networks = parts.compat().networkStorages(playerServices);
-        List<CarriedBackpack> carriedBackpacks = parts.compat().carriedBackpacks(playerServices);
-        StandingContainers standingContainers = new StandingContainers(parts.memory(),
-                StandingContainers.ReadsCells.seenBy(now, parts.blockSight()::visible),
-                parts.facilities()::isContainer);
-        InventorySpace space = new InventorySpace(parts.kept(), backpack,
-                Optional.of(new ClientStackMerger(now)), CombinedCarriedBackpacks.of(carriedBackpacks),
-                Optional.of(new RememberedContainers(standingContainers, position, parts.protection())),
-                Optional.of(storing), () -> networks.stream().findFirst());
-        return new Shared(backpack, offhand, itemTags, itemRegistry, position, gearChanges, permission,
-                bringsClose, innerNeeds, playerServices, chainMining, breakAccelerators, digging, recipeReads, drops,
-                collects, dropping, storing, networks, carriedBackpacks, space);
+        SharedParts shared = SharedParts.create(new SharedParts.Inputs(
+                now, parts.walks(), parts.protection(), parts.creatures(), parts.digTools(), parts.unreachable(),
+                parts.othersNotice(), () -> InteractionRange.VANILLA_SERVER_PADDING, parts.experience(),
+                parts.interactions(), parts.sneaks(), itemTags, parts.furnaceFuels(), parts.compat(),
+                parts.blockScans(), parts.serverReads(), backpack, parts.toMainhand(), parts.refusals(),
+                parts.obstacles(), position, parts.diggings(), parts.kept(), parts.inputDriver(),
+                parts.memory(), parts.blockSight(), parts.facilities(), parts.dropConfirmations()));
+        return new Shared(backpack, offhand, itemTags, itemRegistry, position, shared.gearChanges(),
+                shared.permission(), shared.bringsClose(), shared.innerNeeds(), shared.playerServices(),
+                shared.chainMining(), shared.breakAccelerators(), shared.digging(), shared.recipeReads(),
+                shared.drops(), shared.collects(), shared.dropping(), shared.storing(), shared.networks(),
+                shared.carriedBackpacks(), shared.space());
     }
 
     private static AcquisitionWiring.Deps acquisitionDeps(Parts parts, Shared shared) {

@@ -5,13 +5,10 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import org.maiwithu.maicraft.behavior.acquire.mining.ChainMiningLedger;
-import org.maiwithu.maicraft.behavior.inventory.CombinedCarriedBackpacks;
 import org.maiwithu.maicraft.behavior.acquire.mining.DigsBlocks;
 import org.maiwithu.maicraft.behavior.acquire.cook.RegistryRecipeReads;
-import org.maiwithu.maicraft.behavior.acquire.mining.ToolFirstDigging;
 import org.maiwithu.maicraft.behavior.interaction.spi.BreakAccelerator;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
@@ -24,8 +21,6 @@ import org.maiwithu.maicraft.behavior.acquire.engine.ItemsInUse;
 import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
-import org.maiwithu.maicraft.behavior.acquire.mining.LiveBlockDigging;
-import org.maiwithu.maicraft.behavior.approach.LiveApproachWorld;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.LiveClicks;
@@ -38,23 +33,15 @@ import org.maiwithu.maicraft.behavior.construction.PermissionGuards;
 import org.maiwithu.maicraft.behavior.construction.ShowsPreview;
 import org.maiwithu.maicraft.behavior.lighting.FollowLighting;
 import org.maiwithu.maicraft.behavior.interaction.ClientGameRefusals;
-import org.maiwithu.maicraft.behavior.interaction.FirstPersonScene;
-import org.maiwithu.maicraft.behavior.inventory.hands.ClientGearChanges;
 import org.maiwithu.maicraft.behavior.interaction.LiveHoldsSneak;
 import org.maiwithu.maicraft.behavior.inventory.drops.ClientDropPickup;
 import org.maiwithu.maicraft.behavior.inventory.hands.ClientMovesToMainhand;
-import org.maiwithu.maicraft.behavior.inventory.drops.ClientStepsAside;
-import org.maiwithu.maicraft.behavior.inventory.hands.ClientStackMerger;
-import org.maiwithu.maicraft.behavior.inventory.drops.DropAvoidance;
 import org.maiwithu.maicraft.behavior.inventory.drops.DropsItems;
 import org.maiwithu.maicraft.behavior.inventory.InventorySpace;
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
 import org.maiwithu.maicraft.behavior.inventory.spi.NetworkStorage;
-import org.maiwithu.maicraft.behavior.inventory.containers.RememberedContainers;
-import org.maiwithu.maicraft.behavior.inventory.containers.StandingContainers;
 import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
-import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.game.interaction.OverlayMessages;
 import org.maiwithu.maicraft.game.serverlink.SessionServerReads;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
@@ -187,79 +174,36 @@ public final class AbilityCatalog {
             List<BreakAccelerator> breakAccelerators, ChainMiningLedger chainMining) {
     }
 
-    /** 把共用的现场部件一次建好：世界记忆之外的每刻现场都从这里出。 */
+    /**
+     * 把共用的现场部件交给 {@link SharedParts} 一次建好：世界记忆之外的每刻现场都从这里出；
+     * 客户端自己补上换手搬运、游戏拒绝读取接口与联动机器类型清单。
+     */
     private static Shared sharedOf(Deps deps) {
-        // 靠近与走向站位：站位判断问当刻的世界，走路交给走到（内嵌 Baritone）。
-        // 许可检查点：保护判断是这个世界的那一份（生存需求要挖开的也用它），来源、采集、站位补救都用这一份。
-        PermissionCheck permission = new PermissionCheck(deps.guards().protection(), deps.guards().creatures());
-        LiveApproaches bringsClose = new LiveApproaches(deps.character().context(),
-                new LiveApproachWorld(deps.character().context()), deps.travel().walks(), permission,
-                deps.hands().digTools(), deps.travel().unreachable(),
-                deps.guards().othersNotice(), deps.channels().session()::serverReachPadding,
-                deps.stores().experience().collector());
         // 换手读取接口提前建好：用东西的备手、进食的换手、装备的穿卸共用同一套界面搬运。
         ClientMovesToMainhand toMainhand = new ClientMovesToMainhand(deps.character().context());
-        // 拿到物品引擎的内需入口先建好：用东西缺了要用的东西去拿一件、来源备料缺原料缺工具，都回到同一个引擎，
-        // 引擎在登记拿到物品时建好再接上。
-        DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
         // 游戏拒绝读取接口：用东西与睡觉共一份（动作栏提示语同出一个来源）。
         ClientGameRefusals refusals = new ClientGameRefusals(new OverlayMessages(),
                 () -> deps.channels().session().confirmations().recent(), deps.channels().clientTicks(),
                 deps.channels().chatEvents());
-        // 拾取掉落物提前建好，同时交给自带采掘收集与联动机器（如充能器正面弹物拾取）复用同一套拾取引擎。
-        ClientDropPickup drops = new ClientDropPickup(deps.character().context(), deps.travel().walks(),
-                deps.dropConfirmations());
-        // 联动能用的玩家行为：联动来源、机器类型、网络读取器进世界时都带着这一份建，
-        // 走过去、点开、换手、缺东西去拿与自带能力是同一套。
-        PlayerServices playerServices = new PlayerServices(deps.character().context(), bringsClose,
-                deps.hands().interactions(), toMainhand,
-                new ClientGearChanges(deps.character().context(), toMainhand),
-                new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()), innerNeeds,
-                deps.guards().protection(), deps.items().itemTags(), deps.compat().menuLayouts(),
+        // 贴脸余量问本次连接的服务端（握手确认过的新服务端放宽到 2.0 格）；潜行按住与服务端查询用客户端自己的实现。
+        SharedParts shared = SharedParts.create(new SharedParts.Inputs(
+                deps.character().context(), deps.travel().walks(), deps.guards().protection(),
+                deps.guards().creatures(), deps.hands().digTools(), deps.travel().unreachable(),
+                deps.guards().othersNotice(), deps.channels().session()::serverReachPadding,
+                deps.stores().experience(), deps.hands().interactions(),
+                new LiveHoldsSneak(deps.hands().inputs(), deps.character().context()),
+                deps.items().itemTags(), deps.items().furnaceFuels(), deps.compat(),
                 deps.world().blockScans(), new SessionServerReads(deps.channels().session()),
-                deps.character().backpack(), deps.hands().digTools(), refusals, deps.obstacles(), drops);
-        // 挖一格与捡掉落物共用一套：采集、拿东西时挖矿收庄稼、存东西挖开盖子，都是"走过去、挖掉、捡起这一下掉出来的"。
-        // 联动的连锁挖进世界时建一次：采掘整脉、清障一片、开路一行都经这一份按住连锁键挖，没装就是空表、逐格挖。
-        // 现做工具包在外面：挖楼梯、清障、采掘带着这一趟的规模挖时，身上没有对路的工具、划算又有料就先做一把。
-        ChainMiningLedger chainMining = new ChainMiningLedger();
-        List<BreakAccelerator> breakAccelerators = deps.compat().breakAccelerators(playerServices);
-        // 成批备料、临时做工具与合成询价共用当前世界的配方索引，重载后也按同一张表查。
-        RegistryRecipeReads recipeReads = new RegistryRecipeReads(deps.character().context(),
-                deps.items().itemTags(), deps.items().furnaceFuels());
-        DigsBlocks digging = new ToolFirstDigging(new LiveBlockDigging(deps.hands().digging(),
-                breakAccelerators, deps.guards().othersNotice(), chainMining), deps.hands().digTools(),
-                innerNeeds, deps.kept(), deps.items().itemTags(), recipeReads::toolHeadCount, deps.stores().experience().costs());
-        ClientCollectsBlocks collects = new ClientCollectsBlocks(bringsClose, digging, drops);
-        // 丢弃落点避让与走开读取接口：丢弃能力用这一份，谁丢的都登记进同一本账，
-        // 走路时一并绕开，不把刚丢出去的又吸回来。
-        DropAvoidance dropAvoidance = new DropAvoidance();
-        ClientStepsAside stepsAside = new ClientStepsAside(deps.hands().inputs(), dropAvoidance);
-        DropsItems.Parts dropping = new DropsItems.Parts(FirstPersonScene::of, deps.character().position(),
-                Optional.of(toMainhand), Optional.of(stepsAside), dropAvoidance);
-        // 存放的现场部件：存东西能力与腾地方共用，走过去点开用共用的打开容器动作，存完记进世界记忆。
-        StoresInContainer.Parts storing = new StoresInContainer.Parts(
-                (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
-                        bringsClose, deps.hands().interactions(), deps.character().context()),
-                deps.world().memory(), deps.guards().othersNotice());
-        // 腾地方：合并散堆、存进容器、存网络三条路都接上了，存进容器用的是存东西能力同一份现场部件；
-        // 腾背包不替玩家往地上扔东西，丢弃只有丢弃能力（drop）走。装备与拿东西在背包要满时先按它腾。
-        // 随身背包的接口留给随身背包的联动模组。身上带着连着网络的无线终端（AE2）时先存进网络：联动模组登记的第一个网络存储。
-        List<NetworkStorage> networks = deps.compat().networkStorages(playerServices);
-        List<CarriedBackpack> carriedBackpacks = deps.compat().carriedBackpacks(playerServices);
-        // 腾背包时要留的东西（预留的、正要用的）留够件数不挪；随身背包合并全部已登记的随身容器，按顺序尝试存放。
-        StandingContainers standingContainers = new StandingContainers(deps.world().memory(),
-                StandingContainers.ReadsCells.seenBy(deps.character().context(), deps.world().blockSight()::visible),
-                deps.world().facilities()::isContainer);
-        InventorySpace space = new InventorySpace(deps.kept(), deps.character().backpack(),
-                Optional.of(new ClientStackMerger(deps.character().context())),
-                CombinedCarriedBackpacks.of(carriedBackpacks),
-                Optional.of(new RememberedContainers(standingContainers, deps.character().position(),
-                        deps.guards().protection())),
-                Optional.of(storing),
-                () -> networks.stream().findFirst());
-        return new Shared(bringsClose, toMainhand, digging, recipeReads, drops, collects, innerNeeds, refusals,
-                permission, playerServices, deps.compat().machineTypes(playerServices), dropping, storing, space, networks, carriedBackpacks,
-                breakAccelerators, chainMining);
+                deps.character().backpack(), toMainhand, refusals, deps.obstacles(),
+                deps.character().position(), deps.hands().digging(), deps.kept(), deps.hands().inputs(),
+                deps.world().memory(), deps.world().blockSight(), deps.world().facilities(),
+                deps.dropConfirmations()));
+        // 联动机器类型清单只归这份客户端清单：用东西、机器施工与收尾整理按它认要操作的机器。
+        return new Shared(shared.bringsClose(), toMainhand, shared.digging(), shared.recipeReads(), shared.drops(),
+                shared.collects(), shared.innerNeeds(), refusals, shared.permission(), shared.playerServices(),
+                deps.compat().machineTypes(shared.playerServices()), shared.dropping(), shared.storing(),
+                shared.space(), shared.networks(), shared.carriedBackpacks(), shared.breakAccelerators(),
+                shared.chainMining());
     }
 
     /**
