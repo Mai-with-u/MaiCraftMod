@@ -316,7 +316,7 @@ public final class ExploreAbility implements AbilityModule {
         // 钻洞交给钻洞任务：转头看一圈、量路、看矿都在里面；其余目标照旧跑图。
         factories.register(ExploreInput.class, input -> input.objective().target() == ExploreObjective.Kind.CAVE
                 ? new CaveWalkTask(caveWalkPlan(input), new ClientCaveWorld(context, scans, blockSight), walks,
-                        caveOpenings, lookAround, walked, memory, events, shortBy)
+                        caveOpenings, lookAround, walked, memory, events, shortBy, costs.attempts())
                 : new ExploreTask(input.objective(),
                         input.interests(), input.direction(), input.angleDegrees(), input.minDistance(),
                         input.maxDistance(), input.maxSeconds(), input.permit(),

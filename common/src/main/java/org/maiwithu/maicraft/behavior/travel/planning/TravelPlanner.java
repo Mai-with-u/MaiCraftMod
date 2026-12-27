@@ -145,6 +145,11 @@ public final class TravelPlanner {
         return Math.sqrt(dx * dx + dz * dz) <= NEAR_HORIZONTAL && Math.abs(to.getY() - from.getY()) <= NEAR_VERTICAL;
     }
 
+    /** 平地用同一套步速把多花的时间折回格数，供探索比较走这一段的收益。 */
+    public static double walkBlocks(double ticks) {
+        return ticks * WALK_BLOCKS_PER_TICK;
+    }
+
     /** 走路要多少刻的估计：水平距离加两倍高差，按每秒 4.3 格。 */
     public static long walkTicks(BlockPos from, BlockPos to) {
         double dx = to.getX() - from.getX();

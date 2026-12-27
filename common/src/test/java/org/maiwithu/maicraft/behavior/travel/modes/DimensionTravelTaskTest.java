@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.modes;
 
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -107,6 +112,33 @@ class DimensionTravelTaskTest {
     private DimensionTravelTask taskToNether(Permissions permissions) {
         return new DimensionTravelTask(new DimensionTravelTask.Journey(
                 DimensionRoute.NETHER, null, 128, 0, permissions), services, SameDimensionTravel.walkingOnly(services));
+    }
+
+    @Test
+    void crossingUsesOnlySettledEntrancesInTheSameDimension() {
+        BlockPos second = new BlockPos(-12, 64, 4);
+        var a = new PortalFinder.Entrance(ENTRANCE, Set.of(ENTRANCE.asLong()));
+        var b = new PortalFinder.Entrance(second, Set.of(second.asLong()));
+        world.putPortal(Blocks.NETHER_PORTAL, second);
+        world.enqueuePortals(new PortalFinder.Round(List.of(a, b), true));
+        world.enqueuePortals(new PortalFinder.Round(List.of(b), true));
+        crossToNetherOnThirdRead();
+        var journey = new DimensionTravelTask.Journey(DimensionRoute.NETHER, null, 128, 0, Permissions.DEFAULT);
+        var history = new ActionExperience();
+        var applied = new AttemptCollector(history, AttemptLog.NONE, () -> 100, ExperienceMode.APPLY);
+        var task = new DimensionTravelTask(journey, services, SameDimensionTravel.walkingOnly(services), applied);
+        assertEquals(TaskResult.Status.DONE, run(task).status());
+        assertEquals(2, history.size());
+        assertTrue(history.snapshot().stream().anyMatch(row -> row.end() == AttemptEnd.BLOCKED
+                && row.key().method().equals(ENTRANCE.toShortString())));
+        assertTrue(history.snapshot().stream().anyMatch(row -> row.end() == AttemptEnd.DONE
+                && row.anchor().dimension().equals(DimensionRoute.NETHER)));
+        var passage = new PortalExperience(applied, journey);
+        var candidates = List.of(a, a, b);
+        assertEquals(b, passage.choose(DimensionRoute.OVERWORLD, world.feet, candidates));
+        assertEquals(a, passage.choose(DimensionRoute.END, world.feet, candidates));
+        var observe = new AttemptCollector(history, AttemptLog.NONE, () -> 101, ExperienceMode.OBSERVE);
+        assertEquals(a, new PortalExperience(observe, journey).choose(DimensionRoute.OVERWORLD, world.feet, candidates));
     }
 
     @Test

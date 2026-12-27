@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.explore.cave;
 
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.AttemptRun;
+import org.maiwithu.maicraft.behavior.experience.AttemptKey;
+import org.maiwithu.maicraft.behavior.experience.ExperienceScore;
+import org.maiwithu.maicraft.behavior.experience.ActionCosts;
+import org.maiwithu.maicraft.behavior.experience.RouteCost;
+import org.maiwithu.maicraft.behavior.travel.planning.TravelPlanner;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -67,6 +76,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     /** 看完一圈后矿的索引还没补完时最多再等几刻：补不完就按已经看到的算。 */
     static final int SIGHT_WAIT_TICKS = 40;
 
+    private final AttemptCollector attempts;
+    private final AttemptRun passage;
     private final CaveWalkPlan plan;
     private final CaveWorld world;
     private final WalkTo walks;
@@ -110,10 +121,12 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
 
     public CaveWalkTask(CaveWalkPlan plan, CaveWorld world, WalkTo walks,
             Supplier<List<CaveOpenings.Opening>> openings, Supplier<Action> look, WalkedArea walked,
-            WorldMemory memory, TaskEventSink events, ToIntFunction<String> shortBy) {
+            WorldMemory memory, TaskEventSink events, ToIntFunction<String> shortBy, AttemptCollector attempts) {
         super("钻洞", Phase.START, new ProgressTracker(
                 plan.maxSeconds() > 0 ? plan.maxSeconds() * 20L : DEFAULT_STUCK_AFTER_TICKS, Long.MAX_VALUE));
         this.plan = plan;
+        this.attempts = attempts;
+        this.passage = new AttemptRun(attempts);
         this.world = world;
         this.walks = walks;
         this.openings = openings;
@@ -356,14 +369,15 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
                 .toList();
         CaveLegChoice.Choice choice = CaveLegChoice.choose(
                 new CaveLegChoice.Situation(feet, entrance, plan.maxDistance(), heading, bias),
-                covered, cell -> walked.walkedNear(cell, CaveLegChoice.FRESH), world::visible, tried);
+                covered, cell -> walked.walkedNear(cell, CaveLegChoice.FRESH), world::visible, tried,
+                cell -> delayInBlocks(feet, cell));
         trip.noteBranches(choice.branches());
         trip.dropBranches(cell -> walked.walkedNear(cell, CaveLegChoice.FRESH)
                 || tried.stream().anyMatch(failed -> failed.distSqr(cell) <= CaveLegChoice.TRIED_RADIUS * CaveLegChoice.TRIED_RADIUS));
         if (choice.next() != null) {
             heading = CaveLegChoice.bearingOf(feet, choice.next());
             leg = new Leg(LegKind.STEP, choice.next());
-            return Next.go(Phase.WALK, "往看得见的最远的新地方走一段");
+            return Next.go(Phase.WALK, "往看得见的新地方走一段");
         }
         Optional<CaveLegChoice.Branch> branch = trip.takeNearestBranch(feet);
         if (branch.isPresent()) {
@@ -380,6 +394,28 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         stopReason = ExploreDetails.StopReason.FRONTIERS_EXHAUSTED;
         return Next.done(TaskResult.done("钻洞：这片洞能走到的地方都走过了，收场。" + backToSurface()
                 + findings.passedBySection()));
+    }
+
+    // 同一片洞里向上爬和向下走、去矿边和探新路的速度分开学，坐标不跨维度。
+    private AttemptKey passageKey(BlockPos from, BlockPos to, LegKind kind) {
+        String direction = RouteCost.of(ActionCosts.Activity.TRAVEL, startDimension, kind.name(), from, to, 1)
+                .situation().subject();
+        return new AttemptKey(startDimension, "cave/" + kind.name(), direction, plan.permit().toString(), "");
+    }
+
+    private double delayInBlocks(BlockPos from, BlockPos to) {
+        if (!attempts.mode().applies()) return 0;
+        long raw = TravelPlanner.walkTicks(from, to);
+        double paid = ExperienceScore.knownTimePreference(attempts, passageKey(from, to, LegKind.STEP),
+                raw, attempts.now());
+        // 距离已给过探索收益，只折算比这段路平常多花的时间，避免把长路本身再罚一遍。
+        return Double.isFinite(paid) ? TravelPlanner.walkBlocks(paid - raw) : 0;
+    }
+
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        // 换维度、被叫停或没等到走路报告都不能当成这条岔路走不通。
+        passage.finishNow(AttemptEnd.UNKNOWN, "interrupted");
     }
 
     /** 一段走到了：走到留意的东西跟前就收场，不然到了新地方再看一眼。 */
@@ -416,6 +452,13 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
      */
     private Next<Phase> tickWalking(TickContext context, Supplier<Next<Phase>> arrived,
             Function<Problem, Next<Phase>> failed) {
+        long tick = context.gameTick();
+        if (!passage.active() && attempts.enabled()) {
+            BlockPos from = feetOf(world.currentSpot());
+            passage.begin(passageKey(from, leg.destination, leg.kind),
+                    Math.max(1, TravelPlanner.walkTicks(from, leg.destination)), tick);
+        }
+        passage.advance(tick);
         ActionStatus status = runAction(context);
         // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
         // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
@@ -425,14 +468,17 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
             if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
             // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
             if (!leg.walk.resume()) {
+                passage.finishNow(AttemptEnd.UNKNOWN, "stopped");
                 if (status instanceof ActionStatus.Failed failure) return failed.apply(failure.problem());
                 return arrived.get();
             }
             return Next.stay();
         }
         if (status instanceof ActionStatus.Failed failure) {
+            passage.finishNow(AttemptEnd.BLOCKED, "walk");
             return failed.apply(failure.problem());
         }
+        passage.finishNow(AttemptEnd.DONE, "");
         return arrived.get();
     }
 

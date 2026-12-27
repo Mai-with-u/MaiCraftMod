@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.experience;
 
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import java.util.Objects;
 
 /**
@@ -57,6 +58,11 @@ public final class AttemptRun {
     /** 没有当前刻可传时按最后一次推进时刻结算，例如暂停与关闭回调。 */
     public void finishNow(AttemptEnd end, String why) {
         finish(Math.max(lastTick, 0), end, why);
+    }
+
+    /** 留下实际恢复行动的位置，下一趟可据此估算还要走的路。 */
+    public void anchor(WorldPosition spot) {
+        if (active()) tracker.anchor(spot);
     }
 
     public long lastTick() {

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.modes;
 
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.kernel.task.CloseReason;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -84,6 +87,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             int maxSeconds, Permissions permissions) {
     }
 
+    private final PortalExperience passage;
     private final Journey journey;
     private final DimensionTravelServices services;
     private final SameDimensionTravel sameDimension;
@@ -129,7 +133,13 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
      *                      跟着别人过门用只走路的那一份
      */
     public DimensionTravelTask(Journey journey, DimensionTravelServices services, SameDimensionTravel sameDimension) {
-        this(journey, services, sameDimension,
+        this(journey, services, sameDimension, AttemptCollector.disabled());
+    }
+
+    /** 自主出行按角色积累过门经历，跟着人走时仍沿跟随给出的路线。 */
+    public DimensionTravelTask(Journey journey, DimensionTravelServices services, SameDimensionTravel sameDimension,
+            AttemptCollector attempts) {
+        this(journey, services, sameDimension, attempts,
                 () -> new PortalBuilder(journey.permissions(), journey.searchDistance(), services),
                 () -> new EndPortalRoomTask(journey.permissions(), journey.searchDistance(), services));
     }
@@ -140,9 +150,15 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
      */
     DimensionTravelTask(Journey journey, DimensionTravelServices services, SameDimensionTravel sameDimension,
             Supplier<Task> portalBuilder, Supplier<Task> endPortalRoom) {
+        this(journey, services, sameDimension, AttemptCollector.disabled(), portalBuilder, endPortalRoom);
+    }
+
+    private DimensionTravelTask(Journey journey, DimensionTravelServices services, SameDimensionTravel sameDimension,
+            AttemptCollector attempts, Supplier<Task> portalBuilder, Supplier<Task> endPortalRoom) {
         super("跨维度出行", Phase.ROUTE, new ProgressTracker(STUCK_AFTER_TICKS,
                 journey.maxSeconds() > 0 ? journey.maxSeconds() * 20L : MAX_TICKS));
         this.journey = journey;
+        this.passage = new PortalExperience(attempts, journey);
         this.services = services;
         this.sameDimension = sameDimension;
         this.portalBuilder = portalBuilder;
@@ -178,6 +194,12 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
+        // 找门和造门还没有走向具体入口，后续同维度步行另有自己的计时。
+        switch (phase) {
+            case APPROACH, RECHECK, ENTER, CROSS, WALK_OUT ->
+                    passage.advance(startDimension, services.world().feet(), entrance, context.gameTick());
+            default -> { }
+        }
         return switch (phase) {
             case ROUTE -> decideRoute();
             case TO_MAIN_ISLAND -> backToMainIsland(context);
@@ -346,7 +368,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         }
         PortalFinder.Round round = services.world().scanPortals(portalBlock(), journey.searchDistance(), attemptedEntrances);
         if (round.hasEntrance()) {
-            PortalFinder.Entrance chosen = round.entrances().get(0);
+            PortalFinder.Entrance chosen = passage.choose(startDimension, services.world().feet(), round.entrances());
             entrance = chosen.cell();
             portalCells = chosen.portalCells();
             recordProgress("找到一扇活门，先走过去");
@@ -490,6 +512,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
      * 从那里按维度路由接着跨一次（下界走下界门），结果里先交代这一段。
      */
     private Next<Phase> landedElsewhere(String now) {
+        passage.finish(AttemptEnd.BLOCKED, "detour", null);
         detour = "出口门先把人送到了重生点所在的 " + shortDimension(now) + "（重生锚设在那里）";
         recordAttempt("走出口门回 " + shortDimension(journey.targetDimension()), detour);
         exitRoute = false;
@@ -545,6 +568,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
                     "跨维度没成：还在 " + shortDimension(now == null ? "未知" : now)
                             + (note == null ? "" : "；" + note)));
         }
+        passage.finish(AttemptEnd.DONE, "", feet);
         crossedInto = true;
         if (journey.destination() == null) {
             return Next.done(TaskResult.done(crossSummary(feet, note)));
@@ -635,7 +659,15 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         return walk;
     }
 
+    @Override
+    protected void onSettled(TaskResult result, CloseReason reason) {
+        // 叫停、掉线和没等到落点的过门不当成抵达。
+        passage.finish(result.status() == TaskResult.Status.FAILED ? AttemptEnd.BLOCKED : AttemptEnd.UNKNOWN,
+                "unfinished", null);
+    }
+
     private void excludeEntrance(String why) {
+        passage.finish(AttemptEnd.BLOCKED, phase().name(), null);
         if (entrance != null) {
             attemptedEntrances.add(entrance.asLong());
             recordAttempt("试门口 (" + entrance.getX() + ", " + entrance.getY() + ", " + entrance.getZ() + ")", why);

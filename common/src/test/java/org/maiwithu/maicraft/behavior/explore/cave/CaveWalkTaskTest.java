@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.explore.cave;
 
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
+import org.maiwithu.maicraft.behavior.experience.ActionExperience;
+import org.maiwithu.maicraft.behavior.experience.AttemptLog;
+import org.maiwithu.maicraft.behavior.experience.ExperienceMode;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -41,8 +46,10 @@ class CaveWalkTaskTest {
     private final CaveFakes.Walks walks = new CaveFakes.Walks(cave);
     private final List<CaveFakes.Look> looks = new ArrayList<>();
     private final List<CaveOpenings.Opening> openings = new ArrayList<>();
-    private final WalkedArea walked = new WalkedArea();
+    private WalkedArea walked = new WalkedArea();
     private WorldMemory memory;
+    private AttemptCollector attempts = new AttemptCollector(new ActionExperience(), AttemptLog.NONE,
+            () -> 100, ExperienceMode.APPLY);
 
     private CaveWalkTask task(CaveWalkPlan plan) {
         return task(plan, item -> 0, (kind, message) -> { });
@@ -56,7 +63,7 @@ class CaveWalkTaskTest {
             CaveFakes.Look look = new CaveFakes.Look();
             looks.add(look);
             return look;
-        }, walked, memory, events, shortBy);
+        }, walked, memory, events, shortBy, attempts);
     }
 
     private static CaveWalkPlan plan(int maxDistance) {
@@ -83,11 +90,47 @@ class CaveWalkTaskTest {
     }
 
     @Test
+    void 新一趟避开刚走不通的长路_观察档不改选择() {
+        // 东边稍长，南边稍短。两条都看得见，先把东边确认为走不过去。
+        cave.tunnel(new BlockPos(0, 64, -1), new BlockPos(22, 64, 1));
+        cave.tunnel(new BlockPos(-1, 64, 0), new BlockPos(1, 64, 20));
+        BlockPos start = cave.feet;
+        walks.nothingReachable = true;
+        walks.trying = 80;
+        CaveWalkTask first = task(plan(128));
+        CaveFakes.Tick tick = new CaveFakes.Tick();
+        first.start(tick);
+        for (int i = 0; i < 500 && attempts.history().size() == 0; i++) first.tick(tick);
+        first.close(CloseReason.CANCELLED);
+        assertEquals(AttemptEnd.BLOCKED, attempts.history().snapshot().getFirst().end());
+        BlockPos east = walks.started.getFirst();
+        assertTrue(east.getX() > east.getZ());
+        walks.nothingReachable = false;
+        ActionExperience history = attempts.history();
+        for (ExperienceMode mode : List.of(ExperienceMode.OBSERVE, ExperienceMode.APPLY)) {
+            cave.feet = start;
+            walked = new WalkedArea();
+            walks.started.clear();
+            attempts = new AttemptCollector(history, AttemptLog.NONE, () -> 101, mode);
+            CaveWalkTask next = task(plan(128));
+            next.start(tick);
+            for (int i = 0; i < 500 && walks.started.isEmpty(); i++) next.tick(tick);
+            BlockPos chosen = walks.started.getFirst();
+            if (mode.applies()) assertTrue(chosen.getZ() > chosen.getX(), chosen.toString());
+            else assertEquals(east, chosen);
+            next.close(CloseReason.CANCELLED);
+        }
+    }
+
+    @Test
     void 在洞里就地开始_顺着洞走到尽头收场() {
         cave.tunnel(new BlockPos(0, 64, -1), new BlockPos(60, 64, 1));
         cave.feet = new BlockPos(5, 64, 0);
 
         TaskResult result = run(task(plan(2048)), 2000);
+        // 看洞壁、找矿都不记成走路，真正走过的新路按段结清。
+        assertTrue(attempts.history().snapshot().stream().anyMatch(row ->
+                row.key().task().equals("cave/STEP") && row.end() == AttemptEnd.DONE && row.cost().ticks() > 0));
 
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(ExploreDetails.StopReason.FRONTIERS_EXHAUSTED, details(result).stopReason());

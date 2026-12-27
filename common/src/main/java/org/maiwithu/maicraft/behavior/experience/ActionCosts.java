@@ -47,6 +47,12 @@ public final class ActionCosts {
     private final ActionExperience joint;
     /** 运行档位：关闭档不写也不读联合窗口，观察档只写样本不改旧倍率报价，正式档才用联合预测。 */
     private final ExperienceMode mode;
+    private final AttemptCollector attempts;
+
+    /** 路段的逐刻实测交回同一角色的收集入口，与其他动作共享身体计时。 */
+    public AttemptCollector attempts() {
+        return attempts;
+    }
 
     /** 没有世界时钟时只用原始估算。 */
     public ActionCosts() {
@@ -64,15 +70,22 @@ public final class ActionCosts {
 
     /** 指定档位的联合经验入口；关闭与观察档的报价始终走旧倍率，旧学习照常积累。 */
     public ActionCosts(LongSupplier time, Runnable changed, ActionExperience joint, ExperienceMode mode) {
+        this(time, changed, joint, mode, joint == null ? AttemptCollector.disabled()
+                : new AttemptCollector(joint, AttemptLog.NONE, time, mode));
+    }
+
+    private ActionCosts(LongSupplier time, Runnable changed, ActionExperience joint, ExperienceMode mode,
+            AttemptCollector attempts) {
         this.time = time;
         this.changed = changed;
+        this.attempts = attempts;
         this.joint = joint;
         this.mode = Objects.requireNonNull(mode, "mode");
     }
 
     /** 与同一份尝试收集入口共用历史与档位，保证记录、报价和领域排序的档位口径一致。 */
     public ActionCosts(LongSupplier time, Runnable changed, AttemptCollector collector) {
-        this(time, changed, collector.history(), collector.mode());
+        this(time, changed, collector.history(), collector.mode(), collector);
     }
 
     public void record(Situation situation, int expected, int actual, boolean failed) {

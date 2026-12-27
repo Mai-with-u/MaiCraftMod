@@ -393,7 +393,7 @@ public final class TravelAbility implements AbilityModule {
             // 外岛先过折跃门回主岛，交给和下达同维度出行同一个取舍的那一份。
             return new DimensionTravelTask(new DimensionTravelTask.Journey(input.targetDimension(),
                     input.destination(), input.searchDistance(), input.maxSeconds(), input.permissions()),
-                    dimensionServices, sameDimension);
+                    dimensionServices, sameDimension, costs.attempts());
         });
     }
 

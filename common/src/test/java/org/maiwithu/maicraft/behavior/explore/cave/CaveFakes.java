@@ -124,6 +124,8 @@ final class CaveFakes {
         final Set<BlockPos> unreachable = new HashSet<>();
         /** 哪里都走不到：一段都没走成的演法。 */
         boolean nothingReachable;
+        /** 先花多少刻尝试绕过去，再交回这一段的结果。 */
+        int trying;
         /** 下一段走在半空：叫它先停稳时答应收尾，落地才报"已停下"。 */
         boolean nextAirborne;
 
@@ -173,6 +175,10 @@ final class CaveFakes {
                     return ActionStatus.done();
                 }
                 last = WalkReport.onTheWay(walks.cave.feet, false);
+                return ActionStatus.progressed();
+            }
+            if (walks.trying > 0) {
+                walks.trying--;
                 return ActionStatus.progressed();
             }
             if (walks.nothingReachable || walks.unreachable.contains(destination)) {

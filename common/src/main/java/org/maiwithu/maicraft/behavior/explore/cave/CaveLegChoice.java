@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.behavior.perception.DirectionWords;
 
@@ -74,6 +75,12 @@ public final class CaveLegChoice {
      */
     public static Choice choose(Situation situation, Collection<BlockPos> reached, Predicate<BlockPos> walked,
             Predicate<BlockPos> visible, List<BlockPos> tried) {
+        return choose(situation, reached, walked, visible, tried, cell -> 0);
+    }
+
+    /** 眼前看得见的新路才问路况，拐角外的地形和矿都不参加。 */
+    static Choice choose(Situation situation, Collection<BlockPos> reached, Predicate<BlockPos> walked,
+            Predicate<BlockPos> visible, List<BlockPos> tried, ToDoubleFunction<BlockPos> delayInBlocks) {
         Map<String, List<BlockPos>> byDirection = new LinkedHashMap<>();
         for (BlockPos cell : reached) {
             if (!fresh(situation, cell, walked, tried)) continue;
@@ -94,7 +101,7 @@ public final class CaveLegChoice {
         double bestScore = Double.NEGATIVE_INFINITY;
         for (List<BlockPos> cells : seen.values()) {
             for (BlockPos cell : cells) {
-                double score = score(situation, cell);
+                double score = score(situation, cell) - delayInBlocks.applyAsDouble(cell);
                 if (score > bestScore) {
                     bestScore = score;
                     best = cell;
