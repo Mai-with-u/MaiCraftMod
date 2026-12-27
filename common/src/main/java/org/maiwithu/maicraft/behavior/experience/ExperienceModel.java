@@ -120,7 +120,7 @@ public final class ExperienceModel {
                     || row.completedTick() > now || row.rawTicks() <= 0 || row.includedTicks() <= 0
                     || row.includedTicks() >= row.cost().ticks()) continue;
             double weight = weight(key, now, row, raw / row.rawTicks());
-            // 工位操作按每趟实付收缩，不能把多等的加工时间按比例放大成多点了几次界面。
+            // 操作机器的时间按每趟实付收缩，不能把多等的加工时间按比例放大成多点了几次界面。
             ticks += weight * row.includedTicks();
             mass += weight;
         }
