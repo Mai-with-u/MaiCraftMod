@@ -28,6 +28,7 @@ import mekanism.common.content.transporter.SorterFilter;
 import mekanism.common.content.transporter.SorterItemStackFilter;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.slot.ContainerSlotType;
+import mekanism.common.inventory.slot.FluidInventorySlot;
 import mekanism.common.inventory.container.slot.IVirtualSlot;
 import mekanism.common.inventory.container.slot.InventoryContainerSlot;
 import mekanism.common.inventory.container.sync.ISyncableData;
@@ -214,6 +215,20 @@ public final class MekanismClientReads implements MekanismReads {
             }
         }
         return Set.copyOf(found);
+    }
+
+    // 升级用的虚拟格会排在机器物品格前面，只有这台机器实际用于输入流体的格子可以接桶。
+    @Override public int fluidInputSlot(Player player, BlockPos at) {
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> menu)) return -1;
+        TileEntityMekanism tile = menu.getTileEntity();
+        if (tile == null || !tile.getBlockPos().equals(at)) return -1;
+        for (int index : openMachineSlots(player)) {
+            if (menu.slots.get(index) instanceof InventoryContainerSlot slot
+                    && slot.getInventorySlot() instanceof FluidInventorySlot && slot.getSlotType() == ContainerSlotType.INPUT) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     @Override public Optional<Map<String, Long>> openMachineChemicals(BlockPos at) {

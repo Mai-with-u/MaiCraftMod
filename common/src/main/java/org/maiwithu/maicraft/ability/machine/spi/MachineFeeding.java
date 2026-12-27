@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine.spi;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +23,12 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * fuelUse 说明 machine_run 给的 item 是不是燃料；蓝图桌、蓝图加农炮这种整段自己做完的机器把做法交在 fullRun。
  */
 public interface MachineFeeding {
+
+    /** 机器界面有确认过的流体输入格时，点名满桶可直接投料，配方备桶也用该格。 */
+    default Optional<BucketInput> bucketInput() {
+        return Optional.empty();
+    }
+
 
     /**
      * 往这台机器投料：置物台是手持右键顶面，工作盆、石磨这类扔上去，带界面的点开界面放进去。这种机器不收料时给空。
@@ -119,6 +126,10 @@ public interface MachineFeeding {
 
     /** 一格原料写成备料与记账用的规格串（带 # 的标签或第一个具体物品 ID）。 */
     static Optional<WantedItem> wantedItemOf(ShownIngredient ingredient) {
+        // 流体标签代表可替换的流体，不能拿同名物品标签去找料。
+        if (!ingredient.options().isEmpty() && ingredient.options().stream().allMatch(s -> s.kind() == ShownStack.Kind.FLUID)) {
+            return Optional.empty();
+        }
         if (ingredient.tag() != null) {
             return Optional.of(WantedItem.ofTag(ingredient.tag()));
         }

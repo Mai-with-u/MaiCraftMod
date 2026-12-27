@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketMenuDouble;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +50,28 @@ class DepositTaskTest {
     static void 引导物品注册表() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void 点名机器投水桶_按数量补水并只记录实际回包的空桶() {
+        Rig rig = new Rig().carry("minecraft:water_bucket", 1).carry("minecraft:water_bucket", 1);
+        rig.buckets = new BucketMenuDouble(2, 2).input();
+        TaskResult result = rig.run(rig.input(new Target.Position(2, 64, 0, null), List.of("minecraft:water_bucket"), 1));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertTrue(result.summary().contains("取回 1 个空桶"), result.summary());
+        assertEquals(0, stored(result));
+        assertTrue(result.changes().stream().anyMatch(change -> change.kind() == Change.Kind.ITEM_GAINED
+                && change.what().equals("minecraft:bucket") && change.count() == 1));
+    }
+
+    @Test
+    void 附近挑箱子不把水桶投进机器() {
+        Rig rig = new Rig().carry("minecraft:water_bucket", 1);
+        rig.buckets = new BucketMenuDouble(1, 1).input();
+        rig.chest(NEAR, false);
+        TaskResult result = rig.run(rig.input(null, List.of("minecraft:water_bucket"), 1));
+        assertEquals(1, stored(result), result.summary());
+        assertEquals(0, rig.carried("minecraft:bucket"));
     }
 
     @Test

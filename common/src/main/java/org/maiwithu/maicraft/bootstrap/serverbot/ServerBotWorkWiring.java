@@ -337,13 +337,15 @@ final class ServerBotWorkWiring {
     static void registerWorkAbilities(AbilityRegistry registry, Deps deps,
                                       ItemAcquisition containerOnlyAcquisition,
                                       Function<Permissions, ConstructionServices> construction) {
+        // 倒桶读数与点名投料使用同一份机器登记。
+        var machines = deps.compat().machineTypes(deps.playerServices());
         registry.register(UseModule.live(deps.now(), deps.interactions(), deps.bringsClose(),
                 deps.toMainhand(), deps.innerNeeds(), deps::scene, deps.blockScans(), deps.refusals(),
                 deps.walks(), deps.dropConfirmations(), deps.memory(), deps::protection, deps.creatures(),
                 deps.space(), deps.facilities(), deps.sneaks(), deps.compat().menuLayouts(), deps.diggings(),
                 deps.othersNotice(), deps.rareLootNotice(), () -> deps.networks().stream().findFirst(),
                 deps.compat().subWorldBlockAccesses(deps.playerServices()), null, null,
-                deps.compat().machineTypes(deps.playerServices())));
+                machines));
 
         ClientItemFrameHits frames = new ClientItemFrameHits(deps.now(), deps.bringsClose());
         registry.register(new GatherAbility(
@@ -360,7 +362,7 @@ final class ServerBotWorkWiring {
                 deps.memory(), deps.backpack(), deps.blockScans(), deps.protection(), deps::scene,
                 deps.facilities(), () -> deps.networks().stream().findFirst(), deps.kept(),
                 deps.compat().menuLayouts(), deps.bringsClose(), deps.interactions(), deps.toMainhand(),
-                deps.sneaks(), deps.itemRegistry(), deps.blockSight(), deps.attempts()));
+                deps.sneaks(), deps.itemRegistry(), deps.blockSight(), deps.attempts(), machines));
         registry.register(LootModule.live(deps.now(), deps::scene, deps.memory(), deps.blockScans(),
                 deps.protection(), deps.facilities(), deps.collects(), deps.compat().menuLayouts(),
                 deps.bringsClose(), deps.interactions(), deps.toMainhand(), deps.sneaks(), deps.kept(),

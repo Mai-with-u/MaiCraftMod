@@ -97,6 +97,7 @@ class MekanismCompatTest {
         boolean ejectSynced;
         int ejectToggles;
         Set<Integer> machineSlots = Set.of();
+        @Override public int fluidInputSlot(Player player, BlockPos at) { return 2; }
         final Map<String, List<Conversion>> conversions = new HashMap<>();
         /** 打开着的机器界面里各格的内容：测试摆出来给状态读数折。 */
         Optional<Map<String, List<SlotContent>>> openSlotContents = Optional.empty();
@@ -236,15 +237,15 @@ class MekanismCompatTest {
                 "电解分离器的界面在认得的菜单类型里");
         MenuSlots slots = new MenuSlots() {
             @Override public String menuTypeId() { return "mekanism:electrolytic_separator"; }
-            @Override public int slotCount() { return 41; }
-            @Override public boolean playerBacked(int slot) { return slot >= 4; }
-            @Override public int playerInventoryIndex(int slot) { return slot - 4; }
+            @Override public int slotCount() { return 42; }
+            @Override public boolean playerBacked(int slot) { return slot >= 6; }
+            @Override public int playerInventoryIndex(int slot) { return slot - 6; }
         };
-        // 分离器的界面：0 进料格、1 与 2 两个出气格、3 电池格（TileEntityElectrolyticSeparator 的四格），后面是角色背包。
-        reads.machineSlots = Set.of(0, 1, 2, 3);
-        MenuLayout.Layout supported = layout.classify(slots, IntStream.range(4, 41).boxed().toList(),
-                List.of(0, 1, 2, 3));
-        assertEquals(List.of(0, 1, 2, 3), ((MenuLayout.Supported) supported).containerSlots());
+        // 升级格在前面，只有后面四格是机器物品格。流体输入格的实际菜单号是 2。
+        reads.machineSlots = Set.of(2, 3, 4, 5);
+        MenuLayout.Layout supported = layout.classify(slots, IntStream.range(6, 42).boxed().toList(),
+                List.of(0, 1, 2, 3, 4, 5));
+        assertEquals(List.of(2, 3, 4, 5), ((MenuLayout.Supported) supported).containerSlots());
     }
 
     @Test
@@ -355,6 +356,24 @@ class MekanismCompatTest {
         assertEquals(0, other.skip());
         assertTrue(other.note().contains("mekanism:redstone ×40"), other.note());
         assertEquals("", ChemicalConversions.deduct("mekanism:carbon", 10, 8, Optional.of(Map.of())).note());
+    }
+
+    @Test
+    void 电解分离器按配方毫桶数备整桶_没有流体输入格的机器不套用() {
+        var compat = new MekanismCompat(new StubReads());
+        var water = ShownIngredient.of(new ShownStack(ShownStack.Kind.FLUID, "minecraft:water", "水", 2, 1));
+        for (var kind : MekanismMachineCatalog.kinds()) {
+            var type = new MekanismMachineType(kind, compat, offline(), kind.blocks());
+            if (!kind.id().equals("mekanism:electrolytic_separator")) {
+                assertTrue(type.bucketInput().isEmpty());
+                continue;
+            }
+            assertEquals(2, type.bucketInput().orElseThrow().slotAt().applyAsInt(BlockPos.ZERO));
+            IngredientFeed fill = type.ingredientFeed(BlockPos.ZERO, water, 1002).orElseThrow();
+            assertEquals("minecraft:water_bucket", fill.itemId());
+            assertEquals(2, fill.count());
+            assertEquals(1, type.ingredientFeed(BlockPos.ZERO, water, 1000).orElseThrow().count());
+        }
     }
 
     @Test

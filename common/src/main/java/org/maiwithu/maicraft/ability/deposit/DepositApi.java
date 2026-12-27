@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,6 +69,11 @@ final class DepositApi {
         /** 此刻看得见的告示牌：地点名没记过时按牌子上的字认地方；没接上场景时为空。 */
         default List<SceneSign> signs() {
             return List.of();
+        }
+
+        /** 只有明确点名机器才查询流体输入格，自动找箱子时不把机器当储物容器。 */
+        default Optional<BucketInput> bucketInputAt(WorldPosition at) {
+            return Optional.empty();
         }
 
         /** 指定坐标此刻已加载的非空气方块注册 ID；未加载、跨维度或空气时给空，用来在误把机器当容器时点名说清。 */

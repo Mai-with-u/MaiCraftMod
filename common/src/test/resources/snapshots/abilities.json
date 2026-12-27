@@ -53,7 +53,7 @@
       },
       {
         "ability": "maicraft:deposit",
-        "summary": "把背包里的东西存进容器",
+        "summary": "把背包里的东西存进容器，或给点名的机器投满桶",
         "parameters": "items?: array, count?: integer (1..576), radius: integer (1..128) = 32, into: string (container / network) = container, source?: string",
         "targets": [
           "here",
@@ -744,7 +744,7 @@
     },
     {
       "ability": "maicraft:deposit",
-      "summary": "把背包里的东西存进容器",
+      "summary": "把背包里的东西存进容器，或给点名的机器投满桶",
       "parameters": [
         {
           "name": "items",
@@ -1271,13 +1271,13 @@
           "name": "item",
           "type": "string",
           "required": false,
-          "doc": "要做出什么；发电机这类烧燃料的机器写要投的燃料；不给就只开机"
+          "doc": "要做出什么；发电机写燃料，电解分离器可写满桶直接补给并取回空桶；不给就只开机"
         },
         {
           "name": "count",
           "type": "integer",
           "required": false,
-          "doc": "要做几件；投燃料时是投几件",
+          "doc": "要做几件；投燃料时是投几件，投满桶时是投几桶",
           "default": 1,
           "min": 1,
           "max": 64

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
+import org.maiwithu.maicraft.game.world.FluidBuckets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -159,6 +161,13 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         cell = found.cell();
         if (type == null) {
             return Next.fail(services.unclaimedHere(found.state(), "用机器做东西"));
+        }
+        // 点名满桶只做补给，不按桶去查产物，也不拿补给数量当生产量。
+        var buckets = feeding == null ? Optional.<BucketInput>empty() : feeding.bucketInput();
+        if (input.file() == null && input.item() != null && buckets.isPresent()
+                && FluidBuckets.fluidIn(input.item()).isPresent()) {
+            experience.beginBuckets(type.id(), input.item(), cell, context.gameTick());
+            return feeds.prepareBuckets(buckets.get());
         }
         // 出口怎么看在这里定：掉地上的看那一块地，界面里的投料前点开看，别的站在旁边读。
         output.dropArea = type.dropArea(cell).orElse(null);
@@ -383,8 +392,12 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
     }
 
     @Override protected List<String> remaining() {
+        if (feeds.directInput != null) {
+            int missing = input.count() - feeds.deliveredCount();
+            return missing <= 0 ? List.of() : List.of("还有 " + missing + " 桶 " + input.item() + " 未确认收下");
+        }
         if (fuelRun) {
-            int unfed = input.count() - feeds.fuelDelivered();
+            int unfed = input.count() - feeds.deliveredCount();
             return unfed <= 0 ? List.of() : List.of("还有 " + unfed + " 件燃料 " + input.item() + " 没投进去");
         }
         if (!input.waitForOutput()) {

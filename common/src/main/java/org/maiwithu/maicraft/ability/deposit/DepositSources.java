@@ -120,7 +120,7 @@ final class DepositSources {
             return Optional.of(Problem.of(Problem.Kind.NOT_FOUND, missing.why(), null));
         }
         if (!goesToNetwork && targetPlace instanceof Place.Cell targetCell
-                && services.spots().at(targetCell.at()).isEmpty()) {
+                && services.spots().at(targetCell.at()).isEmpty() && services.places().bucketInputAt(targetCell.at()).isEmpty()) {
             return Optional.of(nonContainerTargetProblem(targetCell.at(), services));
         }
         if (sourcePlace instanceof Place.Area && !goesToNetwork
@@ -234,6 +234,38 @@ final class DepositSources {
             return false;
         }
         return !FacilityKinds.isWorkstationId(blockTypeId) && !NON_STORAGE_BLOCKS.contains(blockTypeId);
+    }
+
+    // 只在找附近箱子时按路程和余量挑选，机器只能点名投料。
+    static Optional<ContainerChooser.Pick> area(BlockPos center, long radius, DepositServices services,
+            Place resolvedSourcePlace, String itemTypeId, boolean mayDigLid, DepositExperience experience) {
+        if (center == null) {
+            return Optional.of(new ContainerChooser.Pick.NotFound("这一刻角色不在世界里，找不了容器"));
+        }
+        List<ContainerChooser.Candidate> found = services.spots().around(center, (int) radius);
+        if (found.isEmpty() && !services.spots().scanComplete()) {
+            return Optional.empty();
+        }
+        // 单箱 source 往附近自动挑箱子搬运时排除那只来源箱自身，避免搬出来又存回原箱。
+        if (resolvedSourcePlace instanceof Place.Cell sourceCell) {
+            found = found.stream()
+                    .filter(candidate -> !DepositSources.sameCell(candidate.at(), sourceCell.at()))
+                    .toList();
+        }
+        long now = experience.now();
+        return Optional.of(ContainerChooser.choose(found, itemTypeId, mayDigLid,
+                candidate -> experience.preference(candidate, itemTypeId, now)));
+    }
+
+    // 明确点名的储物容器只挑这一只，沿用存放清单的第一样判断容量。
+    static ContainerChooser.Pick named(WorldPosition at, DepositServices services, String item, boolean mayDigLid) {
+        return services.spots().at(at)
+                .map(found -> ContainerChooser.choose(List.of(new ContainerChooser.Candidate(found.name(),
+                        found.blockTypeId(), found.at(), found.knownContents(), found.hasFreeSpace(), found.walkCost(),
+                        false, found.layoutKnown(), found.lid(), found.catSitting())),
+                        item, mayDigLid))
+                .orElseGet(() -> new ContainerChooser.Pick.NotFound(
+                        "（" + at.x() + ", " + at.y() + ", " + at.z() + "）那里没有容器"));
     }
 
     private static boolean sameContainer(Place first, Place second) {

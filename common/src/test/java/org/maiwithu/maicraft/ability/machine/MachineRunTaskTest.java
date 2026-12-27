@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketMenuDouble;
 import java.time.Instant;
 import java.util.Set;
 import java.util.ArrayList;
@@ -247,6 +248,35 @@ class MachineRunTaskTest {
         assertEquals(2, details.fed().get(0).count(), "料照样投进去了");
         assertEquals(0, details.collected(), "看不见的出口不去收");
         assertTrue(details.notes().stream().anyMatch(note -> note.contains("use 打开")));
+    }
+
+    @Test
+    void 点名水桶按桶数备料_逐桶收水取回空桶不计产物() {
+        Rig rig = new Rig();
+        rig.type.buckets = new BucketMenuDouble(2, 2).input();
+        TaskResult result = rig.run(new MachineRunInput(positionOf(CELL), "minecraft:water_bucket", 2,
+                true, 5, Permissions.DEFAULT));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertEquals(2, rig.needs.requests.getFirst().count());
+        assertTrue(result.summary().contains("取回 2 个空桶"), result.summary());
+        MachineRunDetails details = (MachineRunDetails) result.details();
+        assertEquals(2, details.fed().getFirst().count());
+        assertEquals(0, details.produced());
+        assertEquals(0, details.collected());
+        assertTrue(rig.clicks.clicked.isEmpty());
+    }
+
+    @Test
+    void 第二桶留在机器里_第一桶收下和取回的数量仍然入账() {
+        Rig rig = new Rig();
+        rig.type.buckets = new BucketMenuDouble(2, 1).input();
+        TaskResult result = rig.run(new MachineRunInput(positionOf(CELL), "minecraft:water_bucket", 2,
+                false, 5, Permissions.DEFAULT));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        assertTrue(result.summary().contains("取回 1 个空桶"), result.summary());
+        assertTrue(result.problem().message().contains("minecraft:water_bucket"));
+        assertEquals(1, ((MachineRunDetails) result.details()).fed().getFirst().count());
+        assertTrue(result.remaining().getFirst().contains("1 桶"));
     }
 
     @Test

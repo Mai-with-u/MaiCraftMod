@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketFeed;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -58,7 +59,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     private static final String NETWORK_NAME = "ME 网络";
 
     /** 挑来源/清来源盖子/从来源取一包 → 挑目标容器 → 清开盖子 → 存进去 → 换下一只；存进网络时直接进终端。 */
-    enum Phase { SOURCE_CHOOSE, SOURCE_DIG, SOURCE_TAKE, CHOOSE, DIG, STORE, NEXT, NETWORK, OFFHAND }
+    enum Phase { SOURCE_CHOOSE, SOURCE_DIG, SOURCE_TAKE, CHOOSE, DIG, STORE, NEXT, NETWORK, BUCKETS, OFFHAND }
 
     private final DepositInput input;
     private final DepositServices services;
@@ -86,6 +87,8 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     private final Set<String> networkTried = new HashSet<>();
     private Problem networkFailure;
     private Action networkStoring;
+    private BucketFeed buckets;
+    private int returnedBuckets;
     private NetworkStorage.TerminalSearch terminalSearch;
     private String searchedAt = "";
     private boolean planned;
@@ -133,6 +136,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
             case STORE -> store(context);
             case NEXT -> nextContainer();
             case NETWORK -> network(context);
+            case BUCKETS -> feedBuckets(context);
             case OFFHAND -> switch (runAction(context)) {
                 case ActionStatus.Running running -> Next.stay();
                 case ActionStatus.Done done -> Next.go(Phase.CHOOSE, "副手的东西放回背包了");
@@ -322,8 +326,13 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
         if (input.network() || DepositSources.terminalInsteadOfContainer(place, services, input.permissions())) {
             return toNetwork(place);
         }
-        // 显式点名了具体方块坐标、且该格既不是存储容器也不是终端部件时，直接报错指出不是存储容器，不跨格转投隔壁终端。
+        // 点名机器只走已登记的流体输入格，不把它加进附近储物容器清单。
         if (place instanceof Place.Cell cell && services.spots().at(cell.at()).isEmpty()) {
+            var inputSlot = services.places().bucketInputAt(cell.at());
+            if (inputSlot.isPresent()) {
+                buckets = inputSlot.get().feed(DepositSources.cellOf(cell.at()), wanted, input.permissions());
+                return goWith(Phase.BUCKETS, buckets, "给点名的机器投满桶");
+            }
             return Next.fail(DepositSources.nonContainerTargetProblem(cell.at(), services));
         }
         Optional<ContainerChooser.Pick> pick = pick(place);
@@ -371,46 +380,18 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
 
     private Optional<ContainerChooser.Pick> pick(Place place) {
         return switch (place) {
-            case Place.Area area -> area(area.center());
+            case Place.Area area -> DepositSources.area(area.center(), input.radius(), services, resolvedSourcePlace,
+                    wantedItem(), mayDigLid(), experience);
             case Place.Creature creature -> Optional.of(onCreature(creature.creature()));
-            case Place.Cell cell -> Optional.of(named(cell.at()));
+            case Place.Cell cell -> Optional.of(DepositSources.named(cell.at(), services,
+                    wanted.keySet().iterator().next(), mayDigLid()));
             case Place.Missing missing -> Optional.of(new ContainerChooser.Pick.NotFound(missing.why()));
         };
-    }
-
-    private Optional<ContainerChooser.Pick> area(BlockPos center) {
-        if (center == null) {
-            return Optional.of(new ContainerChooser.Pick.NotFound("这一刻角色不在世界里，找不了容器"));
-        }
-        List<ContainerChooser.Candidate> found = services.spots().around(center, (int) input.radius());
-        if (found.isEmpty() && !services.spots().scanComplete()) {
-            return Optional.empty();
-        }
-        // 单箱 source 往附近自动挑箱子搬运时排除那只来源箱自身，避免搬出来又存回原箱。
-        if (resolvedSourcePlace instanceof Place.Cell sourceCell) {
-            found = found.stream()
-                    .filter(candidate -> !DepositSources.sameCell(candidate.at(), sourceCell.at()))
-                    .toList();
-        }
-        String itemTypeId = wantedItem();
-        long now = experience.now();
-        return Optional.of(ContainerChooser.choose(found, itemTypeId, mayDigLid(),
-                candidate -> experience.preference(candidate, itemTypeId, now)));
     }
 
     private ContainerChooser.Pick onCreature(DepositApi.CreatureStorage.Creature creature) {
         creatureParts = services.creatures().parts(creature.entityId());
         return new ContainerChooser.Pick.Chosen(List.of(DepositSources.creatureEntry(creature)));
-    }
-
-    private ContainerChooser.Pick named(WorldPosition at) {
-        return services.spots().at(at)
-                .map(found -> ContainerChooser.choose(List.of(new ContainerChooser.Candidate(found.name(),
-                        found.blockTypeId(), found.at(), found.knownContents(), found.hasFreeSpace(), found.walkCost(),
-                        false, found.layoutKnown(), found.lid(), found.catSitting())),
-                        wanted.keySet().iterator().next(), mayDigLid()))
-                .orElseGet(() -> new ContainerChooser.Pick.NotFound(
-                        "（" + at.x() + ", " + at.y() + ", " + at.z() + "）那里没有容器"));
     }
 
     private boolean mayDigLid() {
@@ -472,6 +453,31 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
                 yield finish();
             }
         };
+    }
+
+    // 机器收下的是桶里的流体，按投料记消耗，不能把满桶记成以后能从箱子拿回的存货。
+    private Next<Phase> feedBuckets(TickContext context) {
+        ActionStatus status = runAction(context);
+        if (status instanceof ActionStatus.Running) return Next.stay();
+        buckets.accepted().forEach((item, count) -> {
+            confirmed.merge(item, count, Integer::sum);
+            totalConfirmed.merge(item, count, Integer::sum);
+            storedIn.computeIfAbsent("机器已倒空", ignored -> new LinkedHashMap<>()).merge(item, count, Integer::sum);
+            recordChange(new Change(Change.Kind.ITEM_CONSUMED, item, count, "投进机器并倒空"));
+        });
+        for (Change change : buckets.recovered()) {
+            returnedBuckets += change.count();
+            recordChange(change);
+        }
+        if (status instanceof ActionStatus.Failed failed) {
+            if (totalMovedCount() == 0) return Next.fail(failed.problem());
+            return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, bucketSummary()).problem(failed.problem()).build());
+        }
+        return input.source() == null ? Next.done(TaskResult.done(bucketSummary())) : finishSourceRound();
+    }
+
+    private String bucketSummary() {
+        return BucketFeed.summary(totalMovedCount(), returnedBuckets);
     }
 
     private Next<Phase> network(TickContext context) {
@@ -673,6 +679,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     }
 
     private Next<Phase> finishSourceDone() {
+        if (buckets != null) return Next.done(TaskResult.done(bucketSummary()));
         long deposited = sumValues(totalConfirmed);
         long drained = sumValues(totalPassed);
         String drainedNote = drained == 0 ? "" : "；另有 " + drained + " 件放进去就被下面的溜槽或漏斗抽走了，没留在容器里";
@@ -759,24 +766,14 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
     }
 
     @Override protected ResultDetails details() {
-        return new DepositDetails(formatLedger(storedIn), takenFrom.isEmpty() ? null : formatLedger(takenFrom));
-    }
-
-    private static List<String> formatLedger(Map<String, Map<String, Integer>> ledger) {
-        List<String> lines = new ArrayList<>();
-        ledger.forEach((container, items) -> {
-            List<String> parts = new ArrayList<>();
-            items.forEach((itemId, amount) -> parts.add(itemId + " ×" + amount));
-            lines.add(container + "：" + String.join("、", parts));
-        });
-        return lines;
+        return new DepositDetails(DepositDetails.formatLedger(storedIn), takenFrom.isEmpty() ? null : DepositDetails.formatLedger(takenFrom));
     }
 
     @Override protected List<String> remaining() {
         List<String> left = new ArrayList<>();
         wanted.forEach((itemId, amount) -> {
             int missing = amount - confirmed.getOrDefault(itemId, 0) - passed.getOrDefault(itemId, 0);
-            if (missing > 0) left.add(itemId + " 还有 " + missing + " 件没存下");
+            if (missing > 0) left.add(itemId + " 还有 " + missing + (buckets == null ? " 件没存下" : " 桶未确认收下"));
         });
         return left;
     }
@@ -791,6 +788,7 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
             case STORE -> "走过去点开容器、搬进去、关上";
             case NEXT -> "换下一只容器";
             case NETWORK -> "打开 ME 终端存进网络";
+            case BUCKETS -> "给点名的机器投满桶并取回空桶";
             case OFFHAND -> "把副手的东西放回背包";
         };
     }

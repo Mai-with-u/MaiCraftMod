@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,7 +73,7 @@ public final class DepositModule implements AbilityModule {
     private final AttemptCollector attempts;
     private final AbilitySpec spec = new AbilitySpec(
             ModIdentity.MOD_ID + ":deposit",
-            "把背包里的东西存进容器",
+            "把背包里的东西存进容器，或给点名的机器投满桶",
             AbilityDoc.forAbility("deposit"),
             ParamSpecs.of(
                     ParamSpec.of("items", ParamType.JSON_ARRAY)
@@ -120,11 +121,11 @@ public final class DepositModule implements AbilityModule {
             FacilityKinds facilities, Supplier<Optional<NetworkStorage>> network, ItemsToKeep kept,
             MenuLayouts layouts, BringsPlayerClose close, Interactions interactions, MovesToMainhand toMainhand,
             HoldsSneak sneaks, ReadsItemRegistry registry, BlockVisibilityTable blockSight,
-            AttemptCollector attempts) {
+            AttemptCollector attempts, List<MachineType> machines) {
         return new DepositModule(new DepositServices(
                 new ClientSpotsContainers(scans, contexts, memory, protection, facilities, blockSight),
                 storing,
-                new LiveDepositPlaces(scene, memory, contexts),
+                new LiveDepositPlaces(scene, memory, contexts, machines),
                 new NativeLidDigging(digs),
                 tags, network, new LiveOffhandClearing(contexts), kept,
                 new LiveCreatureStorage(scene, contexts, layouts, close, interactions, toMainhand, sneaks),

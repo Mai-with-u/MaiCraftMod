@@ -52,6 +52,7 @@ record MachineRunInput(Target target, String item, int count, boolean collect, b
     }
 
     @Override public String describe() {
-        return item == null ? "开机：" + target : "用机器做 " + count + " 件 " + item;
+        // 此时还没认出机器，点名的物品可能是产物，也可能是燃料或准备投进去的满桶。
+        return item == null ? "开机：" + target : "用机器处理 " + item + " ×" + count;
     }
 }

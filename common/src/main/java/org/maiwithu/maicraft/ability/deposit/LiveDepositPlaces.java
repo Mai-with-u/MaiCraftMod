@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,11 +25,13 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 final class LiveDepositPlaces implements DepositApi.FindsPlaces {
 
+    private final List<MachineType> machines;
     private final Supplier<Scene> scene;
     private final WorldMemory memory;
     private final Supplier<PlayerContext> contexts;
 
-    LiveDepositPlaces(Supplier<Scene> scene, WorldMemory memory, Supplier<PlayerContext> contexts) {
+    LiveDepositPlaces(Supplier<Scene> scene, WorldMemory memory, Supplier<PlayerContext> contexts, List<MachineType> machines) {
+        this.machines = machines;
         this.scene = Objects.requireNonNull(scene, "scene");
         this.memory = Objects.requireNonNull(memory, "memory");
         this.contexts = Objects.requireNonNull(contexts, "contexts");
@@ -47,7 +52,17 @@ final class LiveDepositPlaces implements DepositApi.FindsPlaces {
         return current == null ? List.of() : current.signs();
     }
 
+    // 只按点名那一格的真实机器找投法，不向相邻管道、终端或其他机器转投。
+    @Override public Optional<BucketInput> bucketInputAt(WorldPosition at) {
+        return blockAt(at).flatMap(state -> machines.stream().filter(type -> type.covers(state)).findFirst())
+                .flatMap(MachineType::feeding).flatMap(MachineFeeding::bucketInput);
+    }
+
     @Override public Optional<String> blockIdAt(WorldPosition at) {
+        return blockAt(at).map(state -> BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+    }
+
+    private Optional<BlockState> blockAt(WorldPosition at) {
         PlayerContext current = contexts.get();
         Level level = current == null ? null : current.gameLevel();
         if (level == null || at == null) {
@@ -63,8 +78,7 @@ final class LiveDepositPlaces implements DepositApi.FindsPlaces {
             return Optional.empty();
         }
         BlockState state = level.getBlockState(cell);
-        return state.isAir() ? Optional.empty()
-                : Optional.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        return state.isAir() ? Optional.empty() : Optional.of(state);
     }
 
     @Override public BlockPos feet() {

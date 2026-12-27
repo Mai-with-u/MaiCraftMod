@@ -71,7 +71,7 @@ final class ConstructionWiring {
         RecipeLookup recipes = new RecipeLookup(deps.compat().recipeViewers(),
                 new GameRecipeTable(GameRecipes.fromPlayer(deps.character().context())));
         for (AbilityModule module : MachineAbilities.all(deps.character().context(),
-                deps.compat().machineTypes(shared.playerServices()),
+                shared.machines(),
                 deps.compat().networkReaders(shared.playerServices()), shared.networks(),
                 recipes, shared.innerNeeds(), shared.bringClose(), deps.hands().interactions(),
                 new SceneSeenTargets(deps.world()::scene), deps.world().memory(), deps.world().memory(),

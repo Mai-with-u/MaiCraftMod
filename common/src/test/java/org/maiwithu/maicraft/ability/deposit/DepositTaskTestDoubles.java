@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.deposit;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -123,6 +124,7 @@ final class DepositTaskTestDoubles {
         final List<ItemStack> player = new ArrayList<>();
         final Map<WorldPosition, FakeChest> chests = new HashMap<>();
         final Map<WorldPosition, String> blocks = new HashMap<>();
+        BucketInput buckets;
         int opens;
         /** 点名得到的生物身上的储物：观察编号 → 储物替身；实体编号按登记先后从 100 起。 */
         final Map<String, FakeChest> creatures = new LinkedHashMap<>();
@@ -185,6 +187,9 @@ final class DepositTaskTestDoubles {
                 }
             };
             DepositApi.FindsPlaces places = new DepositApi.FindsPlaces() {
+                @Override public Optional<BucketInput> bucketInputAt(WorldPosition at) {
+                    return Optional.ofNullable(buckets);
+                }
                 @Override public Optional<WorldPosition> seen(String seenId) { return Optional.empty(); }
                 @Override public Optional<WorldPosition> landmark(String name) { return Optional.empty(); }
                 @Override public Optional<String> blockIdAt(WorldPosition at) {

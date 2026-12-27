@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.bootstrap;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import org.maiwithu.maicraft.behavior.navigation.NavigationObstacles;
 import java.util.List;
 import java.util.Objects;
@@ -180,7 +181,7 @@ public final class AbilityCatalog {
      */
     record Shared(LiveApproaches bringClose, ClientMovesToMainhand toMainhand, DigsBlocks digging,
             RegistryRecipeReads recipeReads, ClientDropPickup drops, ClientCollectsBlocks collects, DeferredInnerNeeds innerNeeds,
-            ClientGameRefusals refusals, PermissionCheck permission, PlayerServices playerServices,
+            ClientGameRefusals refusals, PermissionCheck permission, PlayerServices playerServices, List<MachineType> machines,
             DropsItems.Parts dropping, StoresInContainer.Parts storing, InventorySpace space,
             List<NetworkStorage> networks, List<CarriedBackpack> carriedBackpacks,
             List<BreakAccelerator> breakAccelerators, ChainMiningLedger chainMining) {
@@ -257,7 +258,7 @@ public final class AbilityCatalog {
                 Optional.of(storing),
                 () -> networks.stream().findFirst());
         return new Shared(bringsClose, toMainhand, digging, recipeReads, drops, collects, innerNeeds, refusals,
-                permission, playerServices, dropping, storing, space, networks, carriedBackpacks,
+                permission, playerServices, deps.compat().machineTypes(playerServices), dropping, storing, space, networks, carriedBackpacks,
                 breakAccelerators, chainMining);
     }
 

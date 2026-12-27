@@ -20,6 +20,9 @@ final class MekanismMachineLayout implements MenuLayoutProof {
     /** 物流分拣器的界面：只有规则与开关，没有物品格；开它是为了看规则、改设置。 */
     static final String SORTER_MENU = "mekanism:logistical_sorter";
 
+    /** 电解分离器先登记流体输入格，再登记两个出气格和电池格。 */
+    static final String SEPARATOR = "mekanism:electrolytic_separator";
+
     /**
      * 证明的菜单类型：认得的加工机器、能量立方、工厂、物流分拣器与发电机。这里是菜单类型的注册 ID，不是方块 ID；
      * 加工机器、发电机的菜单与方块同名，各级工厂共用 mekanism:factory。发电机的界面和别的 Mekanism 机器同一种容器
@@ -29,7 +32,7 @@ final class MekanismMachineLayout implements MenuLayoutProof {
             "mekanism:enrichment_chamber", "mekanism:crusher", "mekanism:osmium_compressor",
             "mekanism:metallurgic_infuser", "mekanism:energized_smelter", "mekanism:purification_chamber",
             "mekanism:combiner", "mekanism:precision_sawmill", "mekanism:chemical_injection_chamber",
-            "mekanism:electrolytic_separator",
+            SEPARATOR,
             "mekanism:energy_cube", "mekanism:factory", SORTER_MENU,
             "mekanismgenerators:heat_generator", "mekanismgenerators:bio_generator",
             "mekanismgenerators:gas_burning_generator", "mekanismgenerators:solar_generator",

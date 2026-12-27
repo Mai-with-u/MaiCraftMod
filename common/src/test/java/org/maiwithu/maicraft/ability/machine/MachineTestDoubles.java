@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -175,6 +176,9 @@ final class MachineTestDoubles {
         /** 改设置时交出的动作；没给按 onChange 一刻做完。用来演"正对着机器切换、等游戏确认"。 */
         Action changing;
         /** 投料与取货脚本：每次调用弹一个；空了给空。 */
+        BucketInput buckets;
+        @Override public Optional<BucketInput> bucketInput() { return Optional.ofNullable(buckets); }
+
         final Deque<Action> feedActions = new ArrayDeque<>();
         final Deque<Action> takeActions = new ArrayDeque<>();
         /** 出口读数：测试随时间改这份表。 */

@@ -90,6 +90,11 @@ public final class MekanismCompat extends CompatModule {
         return call("认机器界面的物品格", reads::openMachineSlots);
     }
 
+    /** 读出本次打开的机器里专门接收满桶的格子，不按菜单的绝对顺序猜。 */
+    public int fluidInputSlot(Player player, BlockPos at) {
+        return call("认流体输入格", () -> reads.fluidInputSlot(player, at));
+    }
+
     /** 指定角色打开着的界面里真是机器物品格的格号；见 {@link MekanismReads#openMachineSlots(Player)}。 */
     public Set<Integer> openMachineSlots(Player player) {
         return call("认机器界面的物品格", () -> reads.openMachineSlots(player));

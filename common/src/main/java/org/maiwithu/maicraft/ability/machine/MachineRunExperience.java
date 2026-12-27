@@ -58,6 +58,12 @@ final class MachineRunExperience {
         run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
     }
 
+    /** 往机器里倒桶的耗时独立记，不混进投燃料和加工的估算。 */
+    void beginBuckets(String typeId, String item, BlockPos cell, long gameTick) {
+        run.begin(key(typeId, item, "machine_run/bucket", cell), 0, gameTick);
+        run.markUnobserved(CostPart.HP, CostPart.HUNGER, CostPart.WEAR, CostPart.ITEMS);
+    }
+
     void advance(long gameTick) {
         run.advance(gameTick);
     }

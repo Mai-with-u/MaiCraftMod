@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.mekanism;
 
+import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
+import org.maiwithu.maicraft.game.world.FluidBuckets;
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -277,9 +280,22 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         return kind.id().equals(MekanismMachineCatalog.MOD_ID + ":logistical_sorter");
     }
 
+    // 只有登记过流体输入格的机器才接桶装投料。其他机器仍按自己的投料方法走。
+    @Override public Optional<BucketInput> bucketInput() {
+        if (!MekanismMachineLayout.SEPARATOR.equals(kind.id())) return Optional.empty();
+        return Optional.of(new BucketInput(kind.id(), at -> compat.fluidInputSlot(player(), at),
+                (cell, allowed) -> new ClientMenuOpening(cell, allowed, services.menuLayouts(),
+                        services.approach(), services.interactions(), services.context())));
+    }
+
     // 投料：走过去点开机器的界面，把料从背包搬进去，机器自己把它放进收它的格；发电机的燃料也这样投进燃料格。
     // 能量立方、管道、太阳能这类不加工也不烧燃料的不收料。
     @Override public Optional<Action> feed(BlockPos at, FeedPlan.Entry item, Permissions permissions) {
+        // 逐桶投到已证明的流体输入格，不能整堆快速移动到别的机器格。
+        var input = bucketInput();
+        if (input.isPresent() && FluidBuckets.fluidIn(item.item()).isPresent()) {
+            return Optional.of(input.get().feed(at, Map.of(item.item(), item.count()), permissions));
+        }
         Level level = machineKind.level();
         boolean takesFeed = kind.role() == MachineRole.PROCESSING || kind.fuel().kind() == FuelUse.Kind.FUEL;
         if (level == null || !takesFeed) return Optional.empty();
@@ -303,6 +319,17 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     // 配方要的化学品（灌注物这类）背包带不进去：加工机器从附加格吃物品再换成它。按化学品转化配方挑一样能换的，
     // 身上带够的先用；记下这一样，投的时候扣掉机器里已有的。查看器把化学品列成"别的东西"，挨个试能不能换。
     @Override public Optional<IngredientFeed> ingredientFeed(BlockPos at, ShownIngredient ingredient, long amount) {
+        // 查看器按毫桶给流体量。原生满桶不能拆开，只备覆盖本批所需量的最少整桶。
+        if (amount > 0 && bucketInput().isPresent()) {
+            for (ShownStack option : ingredient.options()) {
+                if (option.kind() != ShownStack.Kind.FLUID) continue;
+                Optional<String> bucket = FluidBuckets.bucketFor(option.id());
+                if (bucket.isEmpty()) continue;
+                int count = (int) Math.min(Integer.MAX_VALUE, 1 + (amount - 1) / 1000);
+                return Optional.of(new IngredientFeed(bucket.get(), count, "配方需 " + amount + " mB "
+                        + option.id() + "，备 " + count + " 桶 " + bucket.get()));
+            }
+        }
         if (kind.role() != MachineRole.PROCESSING) return Optional.empty();
         Level level = machineKind.level();
         Map<String, Integer> carried = new HashMap<>();

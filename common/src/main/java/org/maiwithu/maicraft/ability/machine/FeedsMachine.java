@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketFeed;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,6 +47,18 @@ final class FeedsMachine {
     final List<MachineRunDetails.Fed> fed = new ArrayList<>();
     /** 正在投的这一样料交得出实情时（扔进去这类不一定件件都进的投法）留着它，做完按实情记账。 */
     FeedReport feedReporting;
+    BucketInput directInput;
+    private BucketFeed directFeed;
+
+    // 直接补水和配方备料都先扣掉身上已有的桶，只有直接补水在取回空桶后就收工。
+    Next<Phase> prepareBuckets(BucketInput input) {
+        directInput = input;
+        FeedPlan.Entry buckets = new FeedPlan.Entry(task.input.item(), task.input.count(), false);
+        toGather.add(buckets);
+        toFeed.add(buckets);
+        return Next.go(Phase.GATHER, "给" + task.describeMachine() + "备 " + buckets.count() + " 桶 " + buckets.item());
+    }
+
 
     Next<Phase> queueIngredients() {
         task.notes.addAll(plan.notes());
@@ -129,11 +144,18 @@ final class FeedsMachine {
             return switch (task.runActionOnce(context)) {
                 case ActionStatus.Running running -> Next.stay();
                 case ActionStatus.Done done -> {
+                    if (directFeed != null) yield finishBuckets(null);
                     settleFeed(toFeed.poll());
                     yield Next.go(toFeed.isEmpty() ? Phase.SWITCH : Phase.FEED,
                             toFeed.isEmpty() ? (task.fuelRun ? "燃料投完了" : "投料完了，开机") : "投进去一样，接着投下一样");
                 }
                 case ActionStatus.Failed failed -> {
+                    // 投到一半满了或没取回空桶时，已经收下的流体和取回的空桶仍然入账。
+                    if (directFeed != null) yield finishBuckets(failed.problem());
+                    if (feedReporting instanceof BucketFeed buckets && buckets.delivered() > 0) {
+                        settleFeed(toFeed.poll());
+                        yield task.stop(failed.problem());
+                    }
                     // 取回残留物后燃料也可能放不进去，背包已增加的照样入账。
                     if (feedReporting != null) feedReporting.recovered().forEach(task::noteChange);
                     yield task.stop(failed.problem());
@@ -143,6 +165,12 @@ final class FeedsMachine {
         FeedPlan.Entry next = toFeed.peek();
         if (next == null) {
             return Next.go(Phase.SWITCH, "投料完了，开机");
+        }
+        if (directInput != null) {
+            directFeed = directInput.feed(task.cell, Map.of(next.item(), next.count()), task.input.permissions());
+            task.prepared = directFeed;
+            feedReporting = directFeed;
+            return Next.go(Phase.FEED, "逐桶补给" + task.describeMachine());
         }
         // 这种机器根本没有投料本事（管道、线缆格）：与给不出投法一样按"投不了"如实收场。
         Optional<Action> offering = task.feeding == null ? Optional.empty()
@@ -164,6 +192,14 @@ final class FeedsMachine {
                 });
     }
 
+    private Next<Phase> finishBuckets(Problem problem) {
+        if (directFeed.delivered() > 0) settleFeed(toFeed.poll());
+        String summary = task.describeMachine() + "补给 " + task.input.item() + "，" + directFeed.summary();
+        if (problem == null) return Next.done(TaskResult.done(summary));
+        if (directFeed.delivered() == 0) return Next.fail(problem);
+        return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, summary).problem(problem).build());
+    }
+
     Problem cannotFeedProblem(String why) {
         return Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, task.describeMachine() + "现在没法投料：" + why);
     }
@@ -174,7 +210,8 @@ final class FeedsMachine {
         int count = feedReporting == null ? asked.count() : feedReporting.delivered();
         if (feedReporting != null) {
             feedReporting.recovered().forEach(task::noteChange);
-            task.notes.addAll(feedReporting.notes());
+            // 直接补给的结果已在摘要中列出，按配方加工才需要在说明里保留这笔投料。
+            if (directFeed == null) task.notes.addAll(feedReporting.notes());
             feedReporting = null;
         }
         MachineRunDetails.Fed settled = new MachineRunDetails.Fed(asked.item(), count);
@@ -195,13 +232,13 @@ final class FeedsMachine {
         return String.join("、", parts);
     }
 
-    int fuelDelivered() {
+    int deliveredCount() {
         return fed.stream().mapToInt(MachineRunDetails.Fed::count).sum();
     }
 
     // 燃料投完：要的都进去了算完成；燃料格放不下的按部分完成，读数照给，发电没发电由读数与 LLM 再看。
     Next<Phase> finishFuel() {
-        int delivered = fuelDelivered();
+        int delivered = deliveredCount();
         String line = "往" + task.describeMachine() + "里投了 " + delivered + " 件 " + task.input.item() + " 当燃料；机器读数："
                 + task.describeState(task.type.state(task.cell)) + task.describeNetworks();
         if (delivered >= task.input.count()) {
