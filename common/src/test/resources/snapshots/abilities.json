@@ -188,6 +188,13 @@
         "mode": "controls_player"
       },
       {
+        "ability": "maicraft:machine_production",
+        "summary": "按生产单安排多台机器同时加工，前置任务完成后再开工",
+        "parameters": "jobs: array, max_seconds: integer (1..3600) = 300",
+        "targets": [],
+        "mode": "controls_player"
+      },
+      {
         "ability": "maicraft:machine_take",
         "summary": "从一台机器的界面格子里取东西：燃料格、输入格、输出格里的几件拿回背包",
         "parameters": "item: string, count: integer (1..64) = 1",
@@ -1330,6 +1337,32 @@
       "required_mods": [],
       "knowledge": [],
       "doc_resource": "assets/maicraft/abilities/machine_run.md"
+    },
+    {
+      "ability": "maicraft:machine_production",
+      "summary": "按生产单安排多台机器同时加工，前置任务完成后再开工",
+      "parameters": [
+        {
+          "name": "jobs",
+          "type": "array",
+          "required": true,
+          "doc": "生产单，1 到 16 项，每项 {x,y,z,item,count?,after?}，after 为从 1 开始的前置任务编号数组"
+        },
+        {
+          "name": "max_seconds",
+          "type": "integer",
+          "required": false,
+          "doc": "每项投完料最多等产物多少秒",
+          "default": 300,
+          "min": 1,
+          "max": 3600
+        }
+      ],
+      "targets": [],
+      "mode": "controls_player",
+      "required_mods": [],
+      "knowledge": [],
+      "doc_resource": "assets/maicraft/abilities/machine_production.md"
     },
     {
       "ability": "maicraft:machine_take",

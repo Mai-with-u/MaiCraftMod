@@ -78,7 +78,7 @@ class AssemblyTest {
         // 搜刮也接上了：挑箱子的价值分级与稀有度判断离线照常登记，开箱交给共用的点开容器那套。
         // 填坑也接上了：扫描复用场景那份营地地面坑读取接口，回填只取扣除预留后的现成多余废料。
         assertEquals(Set.of("use", "eat", "equip", "drop", "suicide", "obtain", "gather", "deposit", "sleep", "design", "build",
-                "machine_inspect", "machine_review", "machine_configure", "machine_run", "machine_take",
+                "machine_inspect", "machine_review", "machine_configure", "machine_run", "machine_production", "machine_take",
                 "machine_build", "machine_connect", "light",
                 "fight", "follow", "timer", "travel", "find", "explore", "chat", "maid_configure", "gomoku_play", "reserve",
                 "remember", "sequence", "quest", "photograph", "vehicle_assemble",

@@ -128,6 +128,12 @@ final class MenuOutputLookBack implements Action {
         return schedule.produced();
     }
 
+    /** 只有关着界面等下一眼时才可去别处，正在走近、点击或等确认时都要做完。 */
+    long nextLook() {
+        return looking == null && startTick >= 0 && ending == null
+                ? Math.min(dueTick, startTick + limitTicks) : -1;
+    }
+
     /** 收进背包几件。 */
     int collected() {
         return schedule.collected();

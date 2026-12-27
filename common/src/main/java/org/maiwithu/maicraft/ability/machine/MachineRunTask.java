@@ -109,6 +109,15 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
         this.targets = new MachineTargets(services);
         this.experience = new MachineRunExperience(services);
     }
+    /** 只有已经安排好下一眼的界面出口才能交出身体，整段动作与地上掉落物仍由角色看守。 */
+    long nextLook() {
+        return phase() == Phase.WAIT && output.lookBack != null ? output.lookBack.nextLook() : -1;
+    }
+
+    void waiting(long tick, boolean overlapping) {
+        experience.waitForOutput(tick, overlapping);
+    }
+
     @Override protected Action enter(Phase phase) {
         Action next = prepared;
         prepared = null;
@@ -210,9 +219,7 @@ final class MachineRunTask extends PhasedTask<MachineRunTask.Phase> {
                     "查到的配方里没有在" + describeMachine() + "上做 " + input.item() + " 的" + withoutViewer,
                     "先 lookup 查这台机器能做什么"));
         }
-        recipe = MachineRecipeChoice.choose(atMachine, input.item(), input.count(), services.world()::carriedCount,
-                candidate -> experience.recipePreference(candidate, type.id(), input.item(), input.count(), cell,
-                        experience.now()));
+        recipe = experience.choose(atMachine, type.id(), input.item(), input.count(), cell);
         batches = MachineIngredients.batchesNeeded(recipe, input.item(), input.count());
         experience.begin(recipe, type.id(), input.item(), batches, cell, context.gameTick());
         if (atMachine.size() > 1) {

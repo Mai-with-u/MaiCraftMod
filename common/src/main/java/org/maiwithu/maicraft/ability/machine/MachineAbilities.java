@@ -93,7 +93,7 @@ public final class MachineAbilities {
         MachineArchives archives = new MachineArchives(worldDocuments, worldKey);
         return List.of(new MachineInspectModule(services, archives, memory, vehicles), new MachineReviewModule(services, designs),
                 new MachineConfigureModule(services, vehicles, archives), new MachineRunModule(services),
-                new MachineTakeModule(services),
+                new ProductionModule(services), new MachineTakeModule(services),
                 new MachineBuildModule(services, archives, anchors, designs, memory, construction, vehicles),
                 new MachineConnectModule(services, archives, memory, construction));
     }

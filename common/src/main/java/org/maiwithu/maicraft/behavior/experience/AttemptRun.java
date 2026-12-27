@@ -43,6 +43,15 @@ public final class AttemptRun {
         tracker.advance(gameTick, true);
     }
 
+    /** 等机器时手上可以做别的事。只累计实际经过的任务刻，另记确实与其他动作重叠的部分。 */
+    public void waitForOutput(long gameTick, boolean overlapping) {
+        if (!active() || countedTick == gameTick) return;
+        countedTick = gameTick;
+        lastTick = gameTick;
+        ticks++;
+        if (overlapping) tracker.parallel(1);
+    }
+
     public void finish(long gameTick, AttemptEnd end, String why) {
         finish(gameTick, CostAmount.time(Math.max(0, ticks)), end, why);
     }

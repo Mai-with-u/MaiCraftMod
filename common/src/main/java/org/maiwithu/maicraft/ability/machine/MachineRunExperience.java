@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.ability.machine;
 
+import org.maiwithu.maicraft.ability.machine.spi.MachineType;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
@@ -59,6 +60,36 @@ final class MachineRunExperience {
 
     void advance(long gameTick) {
         run.advance(gameTick);
+    }
+
+    void waitForOutput(long tick, boolean overlapping) {
+        run.waitForOutput(tick, overlapping);
+    }
+
+    /** 排程只读此刻已经加载的机器和配方。正式开工时还要按当时的存量重新选配方。 */
+    ProductionSchedule.Work estimate(ProductionInput.Job job) {
+        BlockPos cell = job.cell();
+        MachineType type = services.world().stateAt(cell).map(services::claiming).orElse(null);
+        boolean unattended = type != null && type.dropArea(cell).isEmpty() && !type.outputVisible(cell);
+        long duration = LookBackSchedule.DEFAULT_CYCLE_TICKS;
+        if (type != null) {
+            var candidates = services.recipes().making(job.item()).recipes().stream()
+                    .filter(recipe -> recipe.madeAt(type.id())).toList();
+            if (!candidates.isEmpty()) {
+                ShownRecipe recipe = choose(candidates, type.id(), job.item(), job.count(), cell);
+                double predicted = recipePreference(recipe, type.id(), job.item(), job.count(), cell, now());
+                duration = Math.max(1, Math.round(Double.isFinite(predicted) ? predicted
+                        : raw(recipe, batches(recipe, job.item(), job.count()))));
+            }
+        }
+        // 经验给整段耗时，投料和收货至少各占一刻，不能把同一段加工再加一次。
+        return new ProductionSchedule.Work(cell, job.after(), unattended ? 1 : Math.max(1, duration - 1),
+                unattended ? Math.max(1, duration - 2) : 0, 1);
+    }
+
+    ShownRecipe choose(List<ShownRecipe> candidates, String type, String item, int count, BlockPos cell) {
+        return MachineRecipeChoice.choose(candidates, item, count, services.world()::carriedCount,
+                candidate -> recipePreference(candidate, type, item, count, cell, now()));
     }
 
     void finish(AttemptEnd end, String why) {

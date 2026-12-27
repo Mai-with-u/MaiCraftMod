@@ -608,6 +608,8 @@ final class MachineTestDoubles {
         Runnable onDone = () -> { };
         /** 机器界面里的东西：物品 → 件数；为 null 时点不开界面。 */
         Map<String, Integer> menu;
+        /** 各台机器有自己的输出格，回到哪台就只看那台。 */
+        final Map<BlockPos, Map<String, Integer>> menus = new HashMap<>();
         /** 地上的掉落物，和现场替身的同一份；为 null 时捡不了。 */
         Map<String, Integer> ground;
         LongSupplier now = () -> 0;
@@ -621,10 +623,11 @@ final class MachineTestDoubles {
 
         @Override public Optional<OutputLook> lookIntoMenu(BlockPos machine, String itemId, boolean collect,
                 Permissions permissions) {
-            if (menu == null) return Optional.empty();
+            Map<String, Integer> exit = menus.getOrDefault(machine, menu);
+            if (exit == null) return Optional.empty();
             lookTicks.add(now.getAsLong());
             lookCollects.add(collect);
-            return Optional.of(new ScriptedLook(menu, itemId, collect));
+            return Optional.of(new ScriptedLook(exit, itemId, collect));
         }
 
         @Override public Optional<OutputLook> pickUpFrom(AABB area, String itemId) {
