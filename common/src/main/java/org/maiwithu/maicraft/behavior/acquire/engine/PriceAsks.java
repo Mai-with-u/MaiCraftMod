@@ -87,6 +87,7 @@ final class PriceAsks {
 
     final ActionCosts costs;
 
+    /** 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，问价的耗时只按原始估算。 */
     PriceAsks(List<ItemSource> sources, ReadsCharacterPosition position, Supplier<List<WantedItem>> outerWanted) {
         this(sources, position, outerWanted, new ActionCosts());
     }

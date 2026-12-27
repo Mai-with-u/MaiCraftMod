@@ -50,6 +50,7 @@ public final class TravelPlanner {
 
     /**
      * 挑这一段怎么走。
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，各方式的耗时只按原始估算比较。
      *
      * @param via             指定的方式；没指定为 null
      * @param from            角色脚下

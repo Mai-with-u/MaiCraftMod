@@ -68,6 +68,8 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private LegState leg;
 
     /**
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，走行的估时只按原始估算。
+     *
      * @param objective  探索目标与留意清单（能力做决定时已把参数校验、认不出的 ID 一次报全）
      * @param direction  扇形朝向（八向词，可空＝全向）；出发时按当时视角换算成罗盘方位并固定
      * @param maxSeconds 说好最多做多久（秒）；观察与走行有真实进展就续期，不超过 0 表示不设时限

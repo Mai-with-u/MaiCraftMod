@@ -94,6 +94,7 @@ public final class ToolFirstDigging implements DigsBlocks {
                 Objects.requireNonNull(tags, "tags"), Objects.requireNonNull(headCount, "headCount")), costs);
     }
 
+    /** 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，做不做工具的估时只按原始估算。 */
     ToolFirstDigging(DigsBlocks digs, ItemNeeds needs, Site site) {
         this(digs, needs, site, new ActionCosts());
     }

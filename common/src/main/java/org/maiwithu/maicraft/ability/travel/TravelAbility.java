@@ -141,6 +141,8 @@ public final class TravelAbility implements AbilityModule {
     }
 
     /**
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，出行方式间的估时只按原始估算。
+     *
      * @param caveEntrances 钻洞进过的洞口：回露天离得近就寻路走回去，远了排在挖楼梯、找远处露天之后
      * @param leashFacts    生物处境读取：手里拴绳牵着动物时出行照它的脚步走；没接上为 null，这层不启用
      */

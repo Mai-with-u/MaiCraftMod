@@ -129,7 +129,8 @@ public final class ItemAcquisition implements ItemNeeds, StartsAcquisition {
                 ReadsReserveShortages.NONE);
     }
 
-    /** 同上，再接上预留：为主需求启动一步采掘时预留还差的几样一起算进顺路采集的缺口。 */
+    /** 同上，再接上预留：为主需求启动一步采掘时预留还差的几样一起算进顺路采集的缺口。
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，问价与估时只按原始估算。 */
     public ItemAcquisition(List<ItemSource> sources, BackpackView backpack, OffhandContents offhand,
             ReadsItemTags tags, ReadsCharacterPosition position, Optional<InventorySpace> space, int maxDepth,
             CookingLeftBehind cookingLeft, DecisionLog decisions, ReadsReserveShortages reserveShortages) {

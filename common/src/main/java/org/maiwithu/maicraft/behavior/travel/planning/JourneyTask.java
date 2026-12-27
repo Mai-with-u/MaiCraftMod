@@ -125,6 +125,8 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private List<TravelMode> claiming = List.of();
 
     /**
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，各方式的耗时只按原始估算比较。
+     *
      * @param world   读角色此刻在哪（带维度）
      * @param modes   已登记的出行方式（联动的，包过一层）
      * @param walking 走路一段的出行任务怎么建：挖垫、泅渡、落地救援照出行能力的那一套

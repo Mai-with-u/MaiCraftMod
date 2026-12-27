@@ -42,6 +42,7 @@ public final class WaypointChooser {
     /**
      * 从候选里选下一个航点：滤掉纯水面与已试邻域，穿水的让位给干的，
      * 剩下的取得分最高的；一个都不剩给空。
+     * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，走过路段的延迟只按原始估算折进得分。
      */
     public static Optional<Candidate> choose(List<Candidate> candidates, Set<Long> triedColumns) {
         return choose(candidates, triedColumns, new ActionCosts(), null, BlockPos.ZERO);
