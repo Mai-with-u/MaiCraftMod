@@ -133,6 +133,8 @@ class ContainerTransferTest {
         private final boolean instantConsume;
         /** 放进瞬间留在格子里的是这一堆而不是放进去的那堆（倒岩浆桶留空桶这类机器）；null 为照原样放进。 */
         ItemStack convertsTo;
+        // 只模拟输入格接收水桶，达到能装下的桶数后满桶原样留在原格。
+        int acceptsWater;
         boolean closed;
         String menuType = "test:machine";
         int withdrawals;
@@ -229,6 +231,10 @@ class ContainerTransferTest {
             } else if (button == 0) {
                 if (slot.isEmpty()) {
                     side.set(index, slotId < CONTAINER_SIZE && instantConsume ? ItemStack.EMPTY : cursor);
+                    if (slotId == 0 && cursor.is(Items.WATER_BUCKET) && acceptsWater > 0) {
+                        acceptsWater--;
+                        side.set(index, new ItemStack(Items.BUCKET));
+                    }
                     cursor = ItemStack.EMPTY;
                 } else if (ItemStack.isSameItemSameComponents(slot, cursor)) {
                     int fit = Math.min(cursor.getCount(), slot.getMaxStackSize() - slot.getCount());

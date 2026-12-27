@@ -40,15 +40,22 @@ public final class MachineTakePlan {
         for (int i = 0; i < machine.size(); i++) {
             SlotSnapshot snapshot = machine.get(i);
             if (snapshot.isEmpty() || !wanted.test(snapshot)) continue;
-            int slotId = reading.containerSlotIds().get(i);
-            int amount = Math.min(needed, snapshot.count());
-            int targetIndex = roomyPlayerSlot(reading.playerSnapshots(), snapshot, amount);
-            if (targetIndex < 0) return Optional.empty();
-            return Optional.of(new Stroke(amount, new TransferRun.Move(
-                    MenuClicks.exact(slotId, reading.playerSlotIds().get(targetIndex), snapshot, amount),
-                    new TransferRun.Check.IntoBackpack(wanted, amount), what)));
+            return fromSlot(reading, reading.containerSlotIds().get(i), wanted, needed, what);
         }
         return Optional.empty();
+    }
+
+    /** 只拿指定格的东西，取装料后留下的空桶时不能从别的格拿同名物品抵数。 */
+    public static Optional<Stroke> fromSlot(MenuContent.Reading reading, int slotId, Predicate<SlotSnapshot> wanted,
+            int needed, String what) {
+        SlotSnapshot snapshot = reading.containerSnapshot(slotId);
+        if (needed < 1 || snapshot.isEmpty() || !wanted.test(snapshot)) return Optional.empty();
+        int amount = Math.min(needed, snapshot.count());
+        int targetIndex = roomyPlayerSlot(reading.playerSnapshots(), snapshot, amount);
+        if (targetIndex < 0) return Optional.empty();
+        return Optional.of(new Stroke(amount, new TransferRun.Move(
+                MenuClicks.exact(slotId, reading.playerSlotIds().get(targetIndex), snapshot, amount),
+                new TransferRun.Check.IntoBackpack(wanted, amount), what)));
     }
 
     // 背包那一侧放得下这几件的一格：先并进同种东西还没满的堆，再占空格；都没有给 -1。
