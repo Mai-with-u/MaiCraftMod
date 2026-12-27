@@ -202,7 +202,7 @@ public record GoalEstimate(Effort effort, String what, String how, Double farthe
         return projection.stockChanges();
     }
 
-    /** 按估算做成这一步会留在世界的设施（放下就不收回的熔炉等）；只给后面步骤推演用。 */
+    /** 按估算做成这一步会留在世界的设施（放下就不收回的）；只给后面步骤推演用。 */
     public List<EstimationState.Station> stations() {
         return projection.stations();
     }

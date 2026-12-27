@@ -73,7 +73,7 @@ public final class GoalEstimates {
         for (int index = Math.max(0, from); index < sequence.steps().size(); index++) {
             Goal step = sequence.steps().get(index);
             if (step.steps().isEmpty()) {
-                // 前面步骤估几刻，后面的估算就把钟拨到几刻以后：依赖时间或炉子完成时刻的判断才看得到真实起算点。
+                // 前面步骤估几刻，后面的估算就把钟拨到几刻以后：依赖时间或设施批次完成时刻的判断才看得到真实起算点。
                 GoalEstimate estimate = single(step, shifted(tick, after.elapsedTicks()), after);
                 steps.add(new StepEstimate(index, step, estimate, List.of()));
                 after = advance(step, estimate, after);

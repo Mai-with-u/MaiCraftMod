@@ -78,16 +78,18 @@ final class RecipeEstimateChanges {
             return existing.isPresent() ? List.of() : List.of(new EstimationState.Station(found.kind().blockType(), at));
         }
         long ready = context.projection().elapsedTicks() + stepTicks + cookTicks(found, times);
-        return List.of(new EstimationState.Station(found.kind().blockType(), at, found.id(),
-                found.result().specifier(), times * found.resultCount(), ready));
+        // 批次标识与成品写法记这条配方自己的 ID 与成品：回来取货时靠它们认出还是这一炉。
+        return List.of(new EstimationState.Station(found.kind().blockType(), at,
+                new EstimationState.Station.Batch(found.id(), found.result().specifier(),
+                        times * found.resultCount(), ready)));
     }
 
     /** 推演里这台炉子正在烧同一条配方的批次；没有为空。 */
     static Optional<EstimationState.Station> projectedCook(WorkstationRecipe recipe, SourceContext context) {
         return context.projection().station(recipe.kind().blockType())
-                .filter(EstimationState.Station::cooking)
-                .filter(station -> station.recipeId().equals(recipe.id())
-                        && station.resultSpecifier().equals(recipe.result().specifier()));
+                .filter(EstimationState.Station::making)
+                .filter(station -> station.batch().id().equals(recipe.id())
+                        && station.batch().productSpecifier().equals(recipe.result().specifier()));
     }
 
     /** 一炉还要烧多少刻。 */
@@ -112,11 +114,11 @@ final class RecipeEstimateChanges {
         int actions = 6 + recipe.ingredients().size();
         long arrivalTicks = Math.round(new AcquisitionCost(distance, actions).workBlocks()
                 / GoalEstimate.BLOCKS_PER_SECOND * 20);
-        long wait = Math.max(0, cooking.readyAtElapsedTicks() - (context.projection().elapsedTicks() + arrivalTicks));
+        long wait = Math.max(0, cooking.batch().readyAtElapsedTicks() - (context.projection().elapsedTicks() + arrivalTicks));
         String risk = "回 (" + cooking.at().x() + ", " + cooking.at().y() + ", " + cooking.at().z() + ") 的"
                 + recipe.kind().displayName() + "取还在烧的" + recipe.result().describe()
                 + "；路上的区块不一定继续烧炉子，到点以现场为准";
-        return new SourceQuote.Offer(source, Math.min(request.count(), cooking.makes()),
+        return new SourceQuote.Offer(source, Math.min(request.count(), cooking.batch().productCount()),
                 new AcquisitionCost(distance, actions).withWait(wait), risk, recipe.id()).at(cooking.at());
     }
 

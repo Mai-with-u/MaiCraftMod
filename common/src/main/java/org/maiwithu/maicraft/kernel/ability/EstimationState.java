@@ -22,36 +22,47 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 public final class EstimationState {
 
     /**
-     * 推演里留在世界或正留在世界烧着的设施：方块类型、所在位置，以及正在烧的那一炉。
-     * 工作台这类用完收回的不记；{@code recipeId} 为空表示这台设施眼下没在烧推演里记着的批次。
+     * 推演里留在世界的设施：方块类型、所在位置，以及设施上正在做的一批。
+     * 用完收回的设施不记；{@code batch} 为空表示这台设施眼下没有推演里记着的在做批次。
      */
-    public record Station(String blockType, WorldPosition at, String recipeId, String resultSpecifier, int makes,
-            long readyAtElapsedTicks) {
+    public record Station(String blockType, WorldPosition at, Batch batch) {
 
         public Station {
             Objects.requireNonNull(blockType, "blockType");
             Objects.requireNonNull(at, "at");
-            if (recipeId == null && (resultSpecifier != null || makes != 0 || readyAtElapsedTicks != 0)) {
-                throw new IllegalArgumentException("没有在烧的批次时不能带成品或完成时刻");
-            }
-            if (recipeId != null && (resultSpecifier == null || makes <= 0 || readyAtElapsedTicks < 0)) {
-                throw new IllegalArgumentException("在烧的批次要有配方、成品、件数与非负完成时刻");
-            }
         }
 
-        /** 没在烧东西的设施。 */
+        /** 没在做事的设施。 */
         public Station(String blockType, WorldPosition at) {
-            this(blockType, at, null, null, 0, 0);
+            this(blockType, at, null);
         }
 
-        /** 这台设施里有没有推演中还在烧的批次。 */
-        public boolean cooking() {
-            return recipeId != null;
+        /** 这台设施上有没有推演中在做的一批。 */
+        public boolean making() {
+            return batch != null;
         }
 
-        /** 同一台设施烧完取走，清掉批次只留位置。 */
+        /** 同一台设施上的这批做完取走，清掉批次只留位置。 */
         public Station collected() {
             return new Station(blockType, at);
+        }
+
+        /**
+         * 设施上正在做的一批：这批的标识、做完出什么（按物品写法）、出几件、什么时候做完。
+         * 内核不解释批次在做什么、也不判断两批是不是同一批；标识与成品写法怎么比对，由调用方按自己的领域规则定。
+         */
+        public record Batch(String id, String productSpecifier, int productCount, long readyAtElapsedTicks) {
+
+            public Batch {
+                Objects.requireNonNull(id, "id");
+                Objects.requireNonNull(productSpecifier, "productSpecifier");
+                if (productCount <= 0) {
+                    throw new IllegalArgumentException("在做的一批件数至少为 1：" + productCount);
+                }
+                if (readyAtElapsedTicks < 0) {
+                    throw new IllegalArgumentException("完成时刻不能为负：" + readyAtElapsedTicks);
+                }
+            }
         }
     }
 
@@ -191,7 +202,7 @@ public final class EstimationState {
         return elapsedTicks;
     }
 
-    /** 推演里留在世界的设施各在哪；用完收回的临时工作台不在里面。 */
+    /** 推演里留在世界的设施各在哪；用完收回的设施不在里面。 */
     public List<Station> stations() {
         return stations;
     }

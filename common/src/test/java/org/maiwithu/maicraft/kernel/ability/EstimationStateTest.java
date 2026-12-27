@@ -2,6 +2,9 @@
 package org.maiwithu.maicraft.kernel.ability;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -42,6 +45,22 @@ class EstimationStateTest {
 
         assertEquals(1, state.stations().size());
         assertEquals(WorldPosition.here(5, 64, 5), state.station("minecraft:furnace").orElseThrow().at());
+    }
+
+    @Test
+    void 在做的一批要有标识_成品写法_正件数与非负完成时刻() {
+        WorldPosition at = WorldPosition.here(1, 64, 1);
+        assertNull(new EstimationState.Station("minecraft:furnace", at).batch(), "没记批次就是没有");
+        assertTrue(new EstimationState.Station("minecraft:furnace", at,
+                new EstimationState.Station.Batch("r1", "minecraft:iron_ingot", 8, 0)).making(), "完成时刻可以是当下");
+        assertThrows(IllegalArgumentException.class,
+                () -> new EstimationState.Station.Batch("r1", "minecraft:iron_ingot", 0, 10));
+        assertThrows(IllegalArgumentException.class,
+                () -> new EstimationState.Station.Batch("r1", "minecraft:iron_ingot", 8, -1));
+        assertThrows(NullPointerException.class,
+                () -> new EstimationState.Station.Batch("r1", null, 8, 10));
+        assertThrows(NullPointerException.class,
+                () -> new EstimationState.Station(null, at));
     }
 
     @Test

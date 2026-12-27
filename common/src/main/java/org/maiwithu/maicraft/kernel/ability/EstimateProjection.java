@@ -21,7 +21,7 @@ import java.util.Map;
  * @param uncertainQuantity 这条路的货或原料未确定够数，不得把它算作后面步骤已有的东西
  * @param ending            按估算做完以后会在哪、花多少刻；没推演出终点为 {@link GoalEstimate.Ending#NONE}
  * @param stockChanges      会多出（正数）或用掉（负数）哪些物品的净变化账
- * @param stations          会留在世界的设施（放下就不收回的熔炉等），同一类型先后交给入账时覆盖
+ * @param stations          会留在世界的设施（放下就不收回的），同一类型先后交给入账时覆盖
  * @param toolWear          各件工具（按物品写法）被磨掉的耐久点数；「还剩多少」由读的一方拿真身与磨损换算
  * @param toolsMade         各件工具耐久不够时现做的把数；挖完手上已是新做那把，读剩余时按满耐久补回
  * @param forecast          选中这条路的预测区间；没算过扑空恢复时为 null

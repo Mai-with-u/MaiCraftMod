@@ -863,10 +863,10 @@ class RecipeSourceTest {
         assertEquals(-16L, changes.get("minecraft:raw_iron"), "原料已经放进炉子扣掉");
 
         EstimationState.Station station = recipeSource.estimatedStations(request, offer, starting).getFirst();
-        assertTrue(station.cooking());
-        assertEquals(16, station.makes());
+        assertTrue(station.making());
+        assertEquals(16, station.batch().productCount());
         long stepTicks = Math.round(offer.cost().workBlocks() / GoalEstimate.BLOCKS_PER_SECOND * 20);
-        assertEquals(stepTicks + 16L * 200, station.readyAtElapsedTicks());
+        assertEquals(stepTicks + 16L * 200, station.batch().readyAtElapsedTicks());
         EstimationState projected = EstimationState.empty().advance(GoalEstimate.Ending.at(here, stepTicks))
                 .withStation(station);
         SourceContext later = SourceContext.unscoped(here, Permissions.DEFAULT)
@@ -875,13 +875,13 @@ class RecipeSourceTest {
         SourceQuote.Offer pick = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, later));
         long arrivalTicks = Math.round(new AcquisitionCost(pick.cost().distanceBlocks(), 7).workBlocks()
                 / GoalEstimate.BLOCKS_PER_SECOND * 20);
-        assertEquals(Math.max(0, station.readyAtElapsedTicks() - (stepTicks + arrivalTicks)),
+        assertEquals(Math.max(0, station.batch().readyAtElapsedTicks() - (stepTicks + arrivalTicks)),
                 pick.cost().waitTicks(), "额外等待按完成刻减到达刻算");
         assertTrue(pick.risk().contains("还在烧"), pick.risk());
         assertTrue(recipeSource.missingIngredients(request, pick, later, projected).isEmpty());
         assertEquals(16L, recipeSource.estimatedStockChanges(request, pick, later).orElseThrow()
                 .get("minecraft:iron_ingot"));
-        assertFalse(recipeSource.estimatedStations(request, pick, later).getFirst().cooking(), "取走后清掉这炉");
+        assertFalse(recipeSource.estimatedStations(request, pick, later).getFirst().making(), "取走后清掉这炉");
     }
 
     @Test
