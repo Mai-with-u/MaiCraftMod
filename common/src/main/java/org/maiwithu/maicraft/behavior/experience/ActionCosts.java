@@ -17,8 +17,6 @@ import java.util.stream.Stream;
 /** 只学实际做过的尝试。原始估价保留不变，防止把自己的上一次修正当成新的测量依据。 */
 public final class ActionCosts {
     private static final int LIMIT = 256;
-    private static final int PRIOR = 3;
-    private static final double HALF_LIFE = 24_000;
     private static final double MAX_FACTOR = 4;
 
     /** 分开保留各活动的读数，连续挖矿不会挤掉很少发生的做工具经历。 */
@@ -127,15 +125,15 @@ public final class ActionCosts {
         }
         var group = samples.get(situation.activity());
         if (group == null) return new Forecast(expected, 0);
-        double success = PRIOR;
-        double attempts = PRIOR;
+        double success = ExperienceModel.PRIOR_STRENGTH;
+        double attempts = ExperienceModel.PRIOR_STRENGTH;
         double logRatio = 0;
         double lost = 0;
         for (Sample sample : group) {
             if (!sample.situation().equals(situation) || sample.tick() > now) continue;
             // 十格的活比千格的活更能说明二十格要多久。两边相差一倍，参考分量就减半。
             double size = (double) sample.expected() / expected;
-            double weight = Math.pow(.5, (now - sample.tick()) / HALF_LIFE) * Math.min(size, 1 / size);
+            double weight = Math.pow(.5, (now - sample.tick()) / ExperienceModel.HALF_LIFE_TICKS) * Math.min(size, 1 / size);
             attempts += weight;
             if (sample.failed()) {
                 lost += weight * Math.min(sample.actual(), MAX_FACTOR * sample.expected());

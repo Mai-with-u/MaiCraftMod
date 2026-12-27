@@ -12,6 +12,11 @@ import java.util.Set;
  * 成功耗时向本次规模线性缩放，失败损失按已经付出的原值保留，取消与未知单列权重。
  */
 public final class ExperienceModel {
+    /** 时间衰减的半衰期（刻）：样本年龄每越过这么多刻，分量减半；旧倍率模型与本模型共用这一份，只在此处定义。 */
+    public static final double HALF_LIFE_TICKS = 24_000;
+    /** 先验收缩的强度：样本还没积累时预测向原价收缩的分量大小；旧倍率模型与本模型共用这一份。 */
+    public static final double PRIOR_STRENGTH = 3;
+
     private final double halfLifeTicks;
     private final double priorStrength;
     private final double otherAreaWeight;
@@ -19,7 +24,7 @@ public final class ExperienceModel {
     private final double maxScale;
 
     public ExperienceModel() {
-        this(24_000, 3, 0.2, 0.5, 2);
+        this(HALF_LIFE_TICKS, PRIOR_STRENGTH, 0.2, 0.5, 2);
     }
 
     public ExperienceModel(double halfLifeTicks, double priorStrength, double otherAreaWeight,
