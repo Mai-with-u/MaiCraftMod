@@ -142,6 +142,31 @@ class DimensionTravelTaskTest {
     }
 
     @Test
+    void actualLandingChangesTheOnwardRouteButNotDimensionOnlyTravel() {
+        // 两扇门走过去一样远，过门时间也相同。只有第二扇的实际落点在目标附近。
+        var a = new PortalFinder.Entrance(ENTRANCE, Set.of(ENTRANCE.asLong()));
+        var other = new BlockPos(-6, 64, 8);
+        var b = new PortalFinder.Entrance(other, Set.of(other.asLong()));
+        var order = List.of(a, b);
+        var history = new ActionExperience();
+        var applied = new AttemptCollector(history, AttemptLog.NONE, () -> 100, ExperienceMode.APPLY);
+        var goal = new DimensionTravelTask.Journey(DimensionRoute.NETHER, null, 128, 0, Permissions.DEFAULT);
+        var passage = new PortalExperience(applied, goal);
+        var start = new BlockPos(0, 64, 0);
+        passage.advance(DimensionRoute.OVERWORLD, start, a.cell(), 1);
+        passage.finish(AttemptEnd.DONE, "", new BlockPos(-50, 70, 8));
+        passage.advance(DimensionRoute.OVERWORLD, start, b.cell(), 2);
+        passage.finish(AttemptEnd.DONE, "", new BlockPos(50, 70, 8));
+        assertEquals(a, passage.choose(DimensionRoute.OVERWORLD, start, order));
+        for (var destination : List.of(WorldPosition.here(51, 70, 8),
+                new WorldPosition(51, 70, 8, DimensionRoute.NETHER))) {
+            var onward = new DimensionTravelTask.Journey(DimensionRoute.NETHER,
+                    TravelDestination.confirmed(destination, 2), 128, 0, Permissions.DEFAULT);
+            assertEquals(b, new PortalExperience(applied, onward).choose(DimensionRoute.OVERWORLD, start, order));
+        }
+    }
+
+    @Test
     void scanIncompleteNeverConcludesNotFound() {
         // 扫描分刻推进：没扫完时任务不结束，也不冒充"没有"。
         world.enqueuePortals(new PortalFinder.Round(List.of(), false));

@@ -81,8 +81,11 @@ final class PortalExperience {
         WorldPosition target = journey.destination().position();
         WorldPosition landing = last != null && last.end() == AttemptEnd.DONE ? last.anchor() : null;
         if (landing == null) landing = DimensionScale.expectedSpot(from, cell, journey.targetDimension());
-        if (landing == null || !target.dimension().equals(landing.dimension())) return 0;
-        // 换算只知道水平位置，未知高度不收爬升费。进末地的各入口共享同一平台。
+        // 没写维度的目的地沿用这次行程的目标维度。末地各入口落在同一平台，不因缺一条读数少算后程。
+        if (landing == null || !journey.targetDimension().equals(landing.dimension())
+                || target.dimension() != null && !target.dimension().equals(landing.dimension())
+                || DimensionRoute.END.equals(journey.targetDimension())) return 0;
+        // 换算只知道水平位置，未知高度不收爬升费。
         double distance = Math.hypot((double) target.x() - landing.x(), (double) target.z() - landing.z());
         return Math.round(Math.max(0, distance - journey.destination().radius()) / TravelPlanner.walkBlocks(1));
     }
