@@ -212,23 +212,8 @@ public final class GoalRunTable {
         places = detachedPlaceholder;
     }
 
-    /**
-     * 下达一个目标。请求键已经下达过、那个目标还查得到时，不再新开，返回原来那个。
-     *
-     * @param requestKey 网络重试用的幂等键；可以为 null
-     */
-    public Launch launch(Goal goal, String requestKey) {
-        return launch(goal, requestKey, null);
-    }
-
-    /** 先决定能否接手，再分配编号和写存盘；冲突时不能留下未执行的目标。 */
-    public Launch launch(Goal goal, String requestKey, MainGoalReplacement replace) {
-        if (requestKey != null) {
-            // 内部直接下达也沿用同一份受理记录，不能因旧结果回收而再次动手。
-            GoalRequests.Acceptance result = requests.apply(requestKey, List.of(goal, Optional.ofNullable(replace)),
-                    () -> launch(goal, null, replace).runner().run().id(), true);
-            return new Launch(require(result.id()), result.repeated());
-        }
+    /** 进入这里的请求已经查重。先结清被替换的目标，再让新目标出现在存盘和事件中。 */
+    public GoalRunner launch(Goal goal, MainGoalReplacement replace) {
         boolean cutting = cutsIn(goal);
         if (cutting && replace != null) throw new WrongGoalRunState("插一下不会替换主目标，去掉 replace");
         if (!cutting) prepareMain(replace);
@@ -243,7 +228,7 @@ public final class GoalRunTable {
             LOG.info("目标 {} 下达了：能力 {}（主目标）", id, goal.ability());
         }
         dropOldFinished();
-        return new Launch(runner, false);
+        return runner;
     }
 
     // 执行方式问能力这一次怎么跑：同一个能力按参数有的插一下、有的换主目标（公屏说一句话插一下，对生物说话换主目标）。
@@ -517,14 +502,19 @@ public final class GoalRunTable {
     public void pause(long id) {
         requireNotDeathDecision(id);
         GoalRunner runner = require(id);
-        if (cutInIds.contains(id)) {
-            throw new WrongGoalRunState("目标 " + id + " 是插一下的事，做完就结束，不能暂停；要停用 cancel");
-        }
+        requireMainMode(id);
         GoalRunState state = runner.run().state();
         if (state != GoalRunState.RUNNING && state != GoalRunState.AWAITING_ANSWER) {
             throw new WrongGoalRunState("目标 " + id + " 现在是 " + state + "，不能暂停");
         }
         runner.pauseGoal();
+    }
+
+    // 插入和跨刻查看只由原来的队列推进，暂停再恢复也不能把它们移进主任务。
+    private void requireMainMode(long id) {
+        if (cutInIds.contains(id) || asideIds.contains(id)) {
+            throw new WrongGoalRunState("目标 " + id + " 不占主目标，不能暂停或恢复，要停用 cancel");
+        }
     }
 
     /** 原地继续手上的事，或在空闲时接回存盘目标。 */
@@ -536,6 +526,7 @@ public final class GoalRunTable {
     public void resume(long id, MainGoalReplacement replace) {
         requireNotDeathDecision(id);
         GoalRunner runner = require(id);
+        requireMainMode(id);
         // 还在先落地再暂停的路上又叫恢复：不停了，照原样接着做；等着取消的不收回。
         if (replace != null && mainRunId == id) throw new WrongGoalRunState("恢复手上的目标不用 replace");
         if (runner.windingDown() && runner.run().state() == GoalRunState.RUNNING) {
@@ -651,6 +642,8 @@ public final class GoalRunTable {
         if (previous.cancelAfterSafeStop()) {
             throw conflict("主目标已开始安全收尾，新目标未执行；停稳后再决定");
         }
+        loop.endMainTask(CloseReason.REPLACED);
+        mainRunId = -1;
     }
 
     /** 在游戏线程核对角色现场，拒绝把上次进世界时的决定交给现在的角色。 */
@@ -671,7 +664,7 @@ public final class GoalRunTable {
         public final String playId;
         public final MainGoalReplacement current;
 
-        private MainGoalConflict(String message, String playId, MainGoalReplacement current) {
+        MainGoalConflict(String message, String playId, MainGoalReplacement current) {
             super(message);
             this.playId = playId;
             this.current = current;
@@ -704,14 +697,6 @@ public final class GoalRunTable {
             }
         }
     }
-
-    /**
-     * 一次下达的结果。
-     *
-     * @param runner   推进这个目标的目标推进器
-     * @param repeated 同一个请求键之前已经下达过，这次没有新开，返回的是原来那个
-     */
-    public record Launch(GoalRunner runner, boolean repeated) {}
 
     /** 死亡恢复的原生动作：重生与观战的请求从这里发出去；启动时接上，测试给替身。 */
     private final DeathRecoveryActions deathActions;

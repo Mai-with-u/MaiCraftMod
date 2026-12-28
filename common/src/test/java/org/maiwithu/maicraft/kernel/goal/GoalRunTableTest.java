@@ -12,10 +12,14 @@ import org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.RecordingDeathA
 import org.maiwithu.maicraft.kernel.goal.GoalRunTableTestDoubles.RecordingHandover;
 import org.maiwithu.maicraft.kernel.ability.AbilityRegistry;
 import org.maiwithu.maicraft.kernel.ability.ExecutionMode;
+import org.maiwithu.maicraft.kernel.event.EventPublishingGoalRunStore;
+import org.maiwithu.maicraft.kernel.event.TaskEvent;
 import org.maiwithu.maicraft.kernel.event.TaskEventLog;
+import java.util.OptionalLong;
 import org.maiwithu.maicraft.kernel.interrupt.ControlLoop;
 import org.maiwithu.maicraft.kernel.param.ParamValues;
 import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
@@ -57,7 +61,7 @@ class GoalRunTableTest {
         GoalRunTable deaths = new GoalRunTable(registry, store, (name, position) -> {
             throw new IllegalStateException("用不到");
         }, loop, handover, new DeathRecovery(new TaskEventLog()), actions);
-        GoalRunner main = deaths.launch(GOAL, null).runner();
+        GoalRunner main = deaths.launch(GOAL, null);
 
         deaths.characterDied(new DeathFacts(3, "minecraft:overworld", 0, 64, 0, false, null), true);
         GoalRun decision = deaths.recent().get(0);
@@ -81,7 +85,7 @@ class GoalRunTableTest {
         GoalRunTable deaths = new GoalRunTable(registry, store, (name, position) -> {
             throw new IllegalStateException("用不到");
         }, loop, handover, new DeathRecovery(new TaskEventLog()), actions);
-        deaths.launch(GOAL, null).runner();
+        deaths.launch(GOAL, null);
 
         deaths.characterDied(null, true);
         GoalRun decision = deaths.recent().get(0);
@@ -150,10 +154,10 @@ class GoalRunTableTest {
 
     @Test
     void explicitReplacementStopsTheObservedTask() {
-        GoalRunner first = table.launch(GOAL, null).runner();
+        GoalRunner first = table.launch(GOAL, null);
         assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null));
         assertSame(first, loop.currentTask());
-        GoalRunner second = table.launch(GOAL, null, current()).runner();
+        GoalRunner second = table.launch(GOAL, current());
 
         assertSame(second, loop.currentTask());
         assertFalse(first.run().unfinished());
@@ -172,10 +176,10 @@ class GoalRunTableTest {
     void aCutInDoesNotReplaceTheMainGoalAndTheMainGoalResumes() {
         // 角色在挖矿时 LLM 让它点个头：点头插在上面做完，挖矿不被替换，查询说清主目标在等几秒。
         GoalTestAbility cutting = cutInAbility();
-        GoalRunner main = table.launch(GOAL, null).runner();
+        GoalRunner main = table.launch(GOAL, null);
         runTicks(1);
 
-        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null).runner();
+        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null);
         assertTrue(main.run().unfinished(), "主目标没被替换");
         assertSame(main.run(), table.mainGoal().orElseThrow());
         assertEquals(2, handover.requests, "插一下也要把控制权要回来");
@@ -200,15 +204,14 @@ class GoalRunTableTest {
         GoalTestAbility talking = new GoalTestAbility("maicraft:test_talk", ability.shared());
         talking.modeForGoal = goal -> goal.target() == null ? ExecutionMode.CUTS_IN : ExecutionMode.CONTROLS_PLAYER;
         registry.register(talking);
-        GoalRunner main = table.launch(GOAL, null).runner();
+        GoalRunner main = table.launch(GOAL, null);
         runTicks(1);
 
-        GoalRunner say = table.launch(Goal.of("maicraft:test_talk", null, ParamValues.EMPTY), null).runner();
+        GoalRunner say = table.launch(Goal.of("maicraft:test_talk", null, ParamValues.EMPTY), null);
         assertTrue(main.run().unfinished(), "公屏说一句话不替换主目标");
         assertSame(main.run(), table.mainGoal().orElseThrow());
 
-        GoalRunner talk = table.launch(Goal.of("maicraft:test_talk", new Target.Seen("e3"), ParamValues.EMPTY), null, current())
-                .runner();
+        GoalRunner talk = table.launch(Goal.of("maicraft:test_talk", new Target.Seen("e3"), ParamValues.EMPTY), current());
         assertSame(talk.run(), table.mainGoal().orElseThrow(), "对一只生物说话换成主目标");
         assertEquals(TaskResult.Status.CANCELLED, main.run().result().status());
         assertTrue(say.run().unfinished(), "排着的插一下不跟着被替换");
@@ -219,7 +222,7 @@ class GoalRunTableTest {
         // 人按 F8 在操作角色：插一下不抢控制权，如实以"这会儿不做"收场。
         cutInAbility();
         handover.humanTookOver = true;
-        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null).runner();
+        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null);
 
         assertFalse(nod.run().unfinished());
         assertEquals(TaskResult.Status.FAILED, nod.run().result().status());
@@ -232,9 +235,9 @@ class GoalRunTableTest {
         cutInAbility();
         Goal nod = Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY);
         for (int i = 0; i < ControlLoop.CUT_IN_QUEUE; i++) {
-            assertTrue(table.launch(nod, null).runner().run().unfinished());
+            assertTrue(table.launch(nod, null).run().unfinished());
         }
-        GoalRunner fifth = table.launch(nod, null).runner();
+        GoalRunner fifth = table.launch(nod, null);
         assertEquals(Problem.Kind.WRONG_TIME, fifth.run().result().problem().kind());
     }
 
@@ -242,39 +245,43 @@ class GoalRunTableTest {
     void leavingTheWorldCancelsACutInInsteadOfPausingIt() {
         // 插一下几秒的事不跨世界：离开世界时取消，不存成暂停等下次恢复。
         cutInAbility();
-        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null).runner();
+        GoalRunner nod = table.launch(Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY), null);
         runTicks(1);
 
         table.leaveWorld();
         assertEquals(TaskResult.Status.CANCELLED, nod.run().result().status());
     }
 
+    private GoalRequests.Acceptance submit(String key, MainGoalReplacement replace) {
+        return table.requests().apply(key, "相同参数摘要",
+                () -> table.launch(GOAL, replace).run().id(), true, replace);
+    }
+
     @Test
     void theSameRequestKeyLaunchesOnlyOnce() {
-        GoalRunTable.Launch first = table.launch(GOAL, "key-1");
-        GoalRunTable.Launch again = table.launch(GOAL, "key-1");
-
+        GoalRequests.Acceptance first = submit("first", null);
+        GoalRequests.Acceptance again = submit("first", null);
         assertTrue(again.repeated());
-        assertSame(first.runner(), again.runner());
+        assertEquals(first.id(), again.id());
         assertEquals(1, table.recent().size());
     }
 
     @Test
     void becomingTheMainTaskAsksForControlOncePerNewGoal() {
-        table.launch(GOAL, "key-1").runner();
+        submit("key-1", null);
         assertEquals(1, handover.requests);
 
         // 同一请求键的重复下达不是新目标：人类抢回控制权后，它不会把控制权立刻抢回来。
-        table.launch(GOAL, "key-1");
+        submit("key-1", null);
         assertEquals(1, handover.requests);
 
-        table.launch(GOAL, "key-2", current()).runner();
+        submit("key-2", current());
         assertEquals(2, handover.requests);
     }
 
     @Test
     void resumingAPausedGoalAsksForControl() {
-        GoalRunner runner = table.launch(GOAL, null).runner();
+        GoalRunner runner = table.launch(GOAL, null);
         table.pause(runner.run().id());
         table.resume(runner.run().id());
 
@@ -286,7 +293,7 @@ class GoalRunTableTest {
     @Test
     void waitingForControlIsReportedAsItIs() {
         handover.automationOwns = false;
-        GoalRunner runner = table.launch(GOAL, null).runner();
+        GoalRunner runner = table.launch(GOAL, null);
         long id = runner.run().id();
 
         // 还没拿到控制权时不呈现成"正在推进"，如实说在等交接。
@@ -307,13 +314,13 @@ class GoalRunTableTest {
                 Permissions.SurvivalNeeds.OFF, null);
         Goal withOff = new Goal(ABILITY, null, null, ParamValues.EMPTY, off, List.of(), Goal.OnFailure.STOP);
 
-        GoalRunner quiet = table.launch(withOff, null).runner();
+        GoalRunner quiet = table.launch(withOff, null);
         assertTrue(quiet.routineNeedsOff());
         assertFalse(quiet.survivalNeedsOff(), "许可 off 只关起居类，不是寻死那种全关");
-        assertFalse(table.launch(GOAL, null, current()).runner().routineNeedsOff());
+        assertFalse(table.launch(GOAL, current()).routineNeedsOff());
 
         // 许可写了 off 的目标暂停后不关：停着等恢复时被打了照样还手，饿了也照常找吃的。
-        GoalRunner paused = table.launch(withOff, null, current()).runner();
+        GoalRunner paused = table.launch(withOff, current());
         table.pause(paused.run().id());
         assertFalse(paused.routineNeedsOff());
     }
@@ -323,7 +330,7 @@ class GoalRunTableTest {
         // 寻死这类：能力任务尝试期间自己声明关掉，许可不用写；任务说开就开，目标暂停后也开。
         ability.shared().keepRunning("寻死");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("寻死")));
-        GoalRunner runner = table.launch(GOAL, null).runner();
+        GoalRunner runner = table.launch(GOAL, null);
         runTicks(2);
         GoalTestAbility.ScriptedGoalTask task = ability.shared().created.get("寻死");
         assertFalse(runner.survivalNeedsOff(), "任务没说要关就不关");
@@ -345,7 +352,7 @@ class GoalRunTableTest {
         GoalRunTable occupied = new GoalRunTable(registry, store, (name, position) -> {
             throw new IllegalStateException("用不到");
         }, occupiedLoop, handover, new DeathRecovery(new TaskEventLog()), new RecordingDeathActions());
-        long id = occupied.launch(GOAL, null).runner().run().id();
+        long id = occupied.launch(GOAL, null).run().id();
 
         // 生存需求插进来，压在刚下达、还没被推进过的主目标上。
         occupiedLoop.tick(new GoalTestTick(tick++));
@@ -390,7 +397,7 @@ class GoalRunTableTest {
         // 人按 F8 收回了角色：如实说等人交回，不提示重新下达去抢。
         handover.automationOwns = false;
         handover.humanTookOver = true;
-        long id = table.launch(GOAL, null).runner().run().id();
+        long id = table.launch(GOAL, null).run().id();
 
         String doing = table.doing(id).orElseThrow();
         assertTrue(doing.contains("F8"), doing);
@@ -399,7 +406,7 @@ class GoalRunTableTest {
 
     @Test
     void pausedGoalsStandStillUntilResumed() {
-        GoalRunner runner = table.launch(GOAL, null).runner();
+        GoalRunner runner = table.launch(GOAL, null);
         long id = runner.run().id();
         table.pause(id);
         ability.next(new StepDecision.Finish(TaskResult.done("做完了")));
@@ -414,7 +421,7 @@ class GoalRunTableTest {
 
     @Test
     void cancellingEndsTheGoalAndTheLoopLetsGoOfIt() {
-        long id = table.launch(GOAL, null).runner().run().id();
+        long id = table.launch(GOAL, null).run().id();
 
         table.cancel(id);
         runTicks(1);
@@ -426,7 +433,7 @@ class GoalRunTableTest {
 
     @Test
     void answersMustBeOneOfTheOfferedOptions() {
-        GoalRunner runner = table.launch(GOAL, null).runner();
+        GoalRunner runner = table.launch(GOAL, null);
         long id = runner.run().id();
         ability.next(new StepDecision.Ask(QUESTION));
         runTicks(2);
@@ -466,7 +473,7 @@ class GoalRunTableTest {
         table.launch(GOAL, null);
         var seen = current();
         var nod = Goal.of("maicraft:test_cut_in", null, ParamValues.EMPTY);
-        assertThrows(GoalRunTable.WrongGoalRunState.class, () -> table.launch(nod, null, seen));
+        assertThrows(GoalRunTable.WrongGoalRunState.class, () -> table.launch(nod, seen));
         assertEquals(seen, current());
         assertEquals(1, table.recent().size());
     }
@@ -488,7 +495,7 @@ class GoalRunTableTest {
         GoalRun saved = new GoalRun(store.nextId(), GOAL);
         store.save(saved);
         table.restore();
-        GoalRunner main = table.launch(GOAL, null).runner();
+        GoalRunner main = table.launch(GOAL, null);
         assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.resume(saved.id()));
         assertSame(main, loop.currentTask());
         assertEquals(GoalRunState.PAUSED, table.find(saved.id()).orElseThrow().state());
@@ -501,15 +508,15 @@ class GoalRunTableTest {
         // 明确换活也要先落地。停稳后不自行执行先前要求的新动作。
         ability.shared().keepRunning("飞过去");
         ability.next(new StepDecision.Run(new TestInput("飞过去")));
-        GoalRunner first = table.launch(GOAL, null).runner();
+        GoalRunner first = table.launch(GOAL, null);
         runTicks(1);
         var flight = ability.shared().created.get("飞过去");
         flight.needsSafeStop = true;
         var seen = current();
-        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null, seen));
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, seen));
         assertTrue(first.cancelPending());
         assertTrue(current().revision() > seen.revision());
-        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, null, current()));
+        assertThrows(GoalRunTable.MainGoalConflict.class, () -> table.launch(GOAL, current()));
         flight.landed = true;
         runTicks(2);
         assertEquals(TaskResult.Status.CANCELLED, first.run().result().status());
@@ -519,9 +526,9 @@ class GoalRunTableTest {
 
     @Test
     void onlyTheMostRecentFinishedGoalsAreKept() {
-        long firstId = table.launch(GOAL, null).runner().run().id();
+        long firstId = table.launch(GOAL, null).run().id();
         for (int i = 0; i < GoalRunTable.KEPT_FINISHED + 5; i++) {
-            table.launch(GOAL, null, current());
+            table.launch(GOAL, current());
         }
 
         assertTrue(table.find(firstId).isEmpty());
@@ -536,7 +543,7 @@ class GoalRunTableTest {
         table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         ability.shared().keepRunning("挖矿");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("挖矿")));
-        long id = table.launch(GOAL, null).runner().run().id();
+        long id = table.launch(GOAL, null).run().id();
         runTicks(2);
         table.leaveWorld();
 
@@ -570,7 +577,7 @@ class GoalRunTableTest {
         table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
         ability.shared().keepRunning("挖矿");
         ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("挖矿")));
-        long id = table.launch(GOAL, null).runner().run().id();
+        long id = table.launch(GOAL, null).run().id();
         runTicks(2);
 
         table.leaveWorld();
@@ -588,6 +595,77 @@ class GoalRunTableTest {
         assertNull(loop.currentTask());
         table.resume(id);
         assertEquals(id, ((GoalRunner) loop.currentTask()).run().id());
+    }
+
+    @Test
+    void leaveCarriesPartialProgressWithoutFinishingTheStep() {
+        ability.shared().keepRunning("取货");
+        ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("取货")));
+        GoalRun run = table.launch(GOAL, null).run();
+        for (int i = 0; i < 3; i++) loop.tick(new GoalTestTick(tick++));
+        Change iron = new Change(Change.Kind.ITEM_GAINED, "test:iron", 2, null, 0);
+        ability.shared().created.get("取货").closesWith(TaskResult.cancelled("拿到两件")
+                .toBuilder().changes(List.of(iron)).remaining("还差一件").build());
+        table.leaveWorld();
+        GoalRunCodec codec = new GoalRunCodec(registry);
+        GoalRun saved = codec.decode(codec.encode(run));
+        assertEquals(GoalRunState.PAUSED, saved.state());
+        assertEquals(List.of("还差一件"), saved.interrupted().getFirst().remaining());
+        assertTrue(saved.stepResults().isEmpty());
+        GoalRunner restored = GoalRunner.restore(saved, registry, store, new GoalRunnerTestDoubles.TestMemory());
+        assertEquals(List.of(iron), restored.close(CloseReason.CANCELLED).changes());
+    }
+
+    @Test
+    void replacementAndQuestionPublishInDecisionOrder() throws InterruptedException {
+        TaskEventLog log = new TaskEventLog();
+        GoalRunTable tracked = new GoalRunTable(registry, new EventPublishingGoalRunStore(store, log),
+                (name, position) -> {}, loop, handover);
+        log.track(tracked::playId, tracked::revision);
+        GoalRun old = tracked.launch(GOAL, null).run();
+        Goal goal = new Goal(ABILITY, null, null, ParamValues.EMPTY, null, List.of(GOAL), Goal.OnFailure.STOP);
+        ability.next(new StepDecision.Ask(QUESTION));
+        GoalRun run = tracked.launch(goal, new MainGoalReplacement(old.id(), old.revision())).run();
+        for (int i = 0; i < 4; i++) loop.tick(new GoalTestTick(tick++));
+        List<TaskEvent> events = log.read(log.streamId(), 0, OptionalLong.empty(), 100, 0).events();
+        assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.FINISHED, TaskEvent.Kind.STARTED,
+                TaskEvent.Kind.STEP_STARTED, TaskEvent.Kind.ASKED), events.stream().map(TaskEvent::kind).toList());
+        assertEquals(run.revision(), events.getLast().revision());
+        assertSame(QUESTION, run.question());
+        tracked.pause(run.id());
+        tracked.answer(run.id(), "b5");
+        assertEquals(GoalRunState.PAUSED, run.state());
+        assertNull(run.question());
+    }
+
+    @Test
+    void rejectedSwitchStillIdentifiesTheLandingGoal() {
+        ability.shared().keepRunning("飞过去");
+        ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("飞过去")));
+        GoalRun run = table.launch(GOAL, null).run();
+        for (int i = 0; i < 3; i++) loop.tick(new GoalTestTick(tick++));
+        ability.shared().created.get("飞过去").needsSafeStop = true;
+        MainGoalReplacement seen = current();
+        for (int i = 0; i < 2; i++) {
+            assertThrows(GoalRunTable.MainGoalConflict.class, () -> submit("换活", seen));
+            assertEquals(run.id(), table.requests().affected("换活"));
+            assertTrue(table.requests().reason("换活").contains("已开始安全收尾"));
+            assertEquals(GoalRequests.Disposition.REJECTED, table.requests().disposition("换活"));
+        }
+    }
+
+    @Test
+    void crossTickReadCannotBecomeMain() {
+        table.enterWorld(new GoalRunnerTestDoubles.TestMemory(), store);
+        GoalRunner main = table.launch(GOAL, null);
+        ability.shared().keepRunning("查看");
+        ability.next(new StepDecision.Run(new GoalTestAbility.TestInput("查看")));
+        GoalRun read = table.runAside(GOAL, new GoalTestTick(tick++));
+        assertThrows(GoalRunTable.WrongGoalRunState.class, () -> table.pause(read.id()));
+        assertThrows(GoalRunTable.WrongGoalRunState.class, () -> table.resume(read.id(), current()));
+        assertSame(main, loop.currentTask());
+        table.cancel(read.id());
+        assertTrue(main.run().unfinished());
     }
 
     @Test

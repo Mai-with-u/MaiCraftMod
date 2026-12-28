@@ -663,9 +663,17 @@ class GoalRunnerTest {
 
         runner.pauseGoal();
         runner.tick(new GoalTestTick(102));
-        runner.tick(new GoalTestTick(102 + GoalWindDown.SAFE_STOP_TICKS - 1));
+        long advanced = runner.run().activeTicks();
+        runner.pause();
+        // 生存打断两分钟没有推进落地，回来仍应等它停稳。
+        long back = 102 + GoalWindDown.SAFE_STOP_TICKS;
+        for (int i = 1; i < GoalWindDown.SAFE_STOP_TICKS; i++) {
+            runner.tick(new GoalTestTick(back + i));
+        }
         assertEquals(GoalRunState.RUNNING, runner.run().state());
-        runner.tick(new GoalTestTick(102 + GoalWindDown.SAFE_STOP_TICKS));
+        runner.tick(new GoalTestTick(back + GoalWindDown.SAFE_STOP_TICKS));
+        assertTrue(runner.run().stopUnconfirmed());
+        assertEquals(advanced + GoalWindDown.SAFE_STOP_TICKS, runner.run().activeTicks());
 
         assertEquals(GoalRunState.PAUSED, runner.run().state());
     }

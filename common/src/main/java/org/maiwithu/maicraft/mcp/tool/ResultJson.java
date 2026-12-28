@@ -117,6 +117,12 @@ public final class ResultJson {
             json.addProperty("purpose", run.goal().purpose());
         }
         json.addProperty("state", lower(run.state()));
+        if (run.stopUnconfirmed()) json.addProperty("stop_unconfirmed", true);
+        if (run.unfinished() && !run.interrupted().isEmpty()) {
+            JsonArray progress = new JsonArray();
+            run.interrupted().forEach(item -> progress.add(result(item)));
+            json.add("interrupted", progress);
+        }
         if (!run.goal().steps().isEmpty()) {
             JsonObject step = new JsonObject();
             step.addProperty("index", run.stepIndex());

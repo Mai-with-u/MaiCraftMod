@@ -195,6 +195,8 @@ class ToolsTest {
         // 暂停前的决定已经过期。照着新看到的编号和修订号换活，原目标才结束。
         assertEquals("main_goal_conflict", errorCode(call("execute", replacement(first))));
         JsonObject next = data(call("execute", replacement(paused)));
+        assertEquals(paused.get("goal_id"), next.getAsJsonObject("affected_goal").get("goal_id"));
+        assertEquals("finished", next.getAsJsonObject("affected_goal").get("state").getAsString());
         assertTrue(next.get("goal_id").getAsLong() > id);
         assertEquals("cancelled", data(call("goal", "{\"operation\":\"get\",\"goal_id\":" + id + "}"))
                 .getAsJsonObject("result").get("status").getAsString());
@@ -227,14 +229,24 @@ class ToolsTest {
         assertEquals(seen.get("revision"), goals.get(0).getAsJsonObject().get("revision"));
     }
 
+    private String playId() {
+        return data(call("goal", "{\"operation\":\"list\"}")).get("play_id").toString();
+    }
+
+    @Test
+    void keyedLaunchRequiresOrigin() {
+        assertEquals("invalid_parameter", errorCode(call("execute",
+                "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"late\"}")));
+    }
+
     @Test
     void executeReportsEveryMistakeAndStartsGoodGoals() {
         assertEquals("invalid_parameter", errorCode(call("execute",
                 "{\"goal\": {\"ability\": \"maicraft:use\", \"parameters\": {\"count\": 0}}}")));
 
-        JsonObject reply = call("execute", "{\"goal\": {\"ability\": \"use\"}, \"request_key\": \"k1\"}");
+        JsonObject reply = call("execute", "{\"goal\": {\"ability\": \"use\"}, \"request_key\": \"k1\",\"play_id\":" + playId() + "}");
         JsonObject started = data(reply);
-        JsonObject again = data(call("execute", "{\"goal\": {\"ability\": \"use\"}, \"request_key\": \"k1\"}"));
+        JsonObject again = data(call("execute", "{\"goal\": {\"ability\": \"use\"}, \"request_key\": \"k1\",\"play_id\":" + playId() + "}"));
 
         assertEquals(started.get("goal_id"), again.get("goal_id"));
         assertTrue(again.get("repeated").getAsBoolean());
@@ -245,7 +257,7 @@ class ToolsTest {
     void launchAndReplayKeepStateAndResultFromTheSameTick() {
         // 一刻内就做完的事，首次回包保留下达时的处境；同一请求重发时拿到的是已结束的原目标及其结果。
         use.decision = new StepDecision.Finish(TaskResult.done("已经用过"));
-        String request = "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"fast-use\"}";
+        String request = "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"fast-use\",\"play_id\":" + playId() + "}";
         advanceBeforeReply = true;
         JsonObject first = data(call("execute", request));
         assertEquals("running", first.get("state").getAsString());
@@ -273,13 +285,13 @@ class ToolsTest {
 
     @Test
     void staleCommandsCannotChangeResumedWork() {
-        JsonObject start = data(call("execute", "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"start\"}"));
+        JsonObject start = data(call("execute", "{\"goal\":{\"ability\":\"use\"},\"request_key\":\"start\",\"play_id\":" + playId() + "}"));
         String play = start.get("play_id").toString();
         String id = ",\"goal_id\":" + start.get("goal_id") + ",\"play_id\":" + play;
         String first = id + ",\"revision\":" + start.get("revision");
         // 同一个键换内容不能重放。旧的取消也不能影响后来恢复的目标。
         assertEquals("invalid_parameter", errorCode(call("execute",
-                "{\"goal\":{\"ability\":\"sleep\"},\"request_key\":\"start\"}")));
+                "{\"goal\":{\"ability\":\"sleep\"},\"request_key\":\"start\",\"play_id\":" + playId() + "}")));
         JsonObject paused = data(call("goal", "{\"operation\":\"pause\",\"owner_key\":\"start\"" + first + "}"));
         String resume = "{\"operation\":\"resume\",\"request_key\":\"next\"" + id
                 + ",\"revision\":" + paused.get("revision") + "}";
@@ -297,7 +309,7 @@ class ToolsTest {
     @Test
     void replayPlanAndCheckAfterCompletion() {
         JsonObject plan = data(call("execute", "{\"goal\":{\"ability\":\"sleep\"},\"dry_run\":true}"));
-        String request = "{\"plan_id\":" + plan.get("plan_id") + ",\"request_key\":\"run\"}";
+        String request = "{\"plan_id\":" + plan.get("plan_id") + ",\"request_key\":\"run\",\"play_id\":" + playId() + "}";
         JsonObject launch = data(call("execute", request));
         assertEquals(launch.get("goal_id"), data(call("execute", request)).get("goal_id"));
         String play = launch.get("play_id").toString();

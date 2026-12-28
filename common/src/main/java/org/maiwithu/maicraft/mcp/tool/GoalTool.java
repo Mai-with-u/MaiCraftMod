@@ -83,7 +83,7 @@ public final class GoalTool implements McpTool {
             if ("get".equals(operation)) return view(goalId);
             GoalRequests requests = table.requests();
             if (byKey) {
-                if (writing) requests.apply(key, content, () -> requests.withdraw(target, table), false);
+                if (writing) requests.apply(key, content, () -> requests.withdraw(target, table), false, null);
                 return requestView(target);
             }
             boolean resume = "resume".equals(operation);
@@ -102,8 +102,8 @@ public final class GoalTool implements McpTool {
                 }
                 if (!resume && !"cancel".equals(operation)) requests.controlled(goalId, owner);
                 return goalId;
-            }, resume);
-            return view(result.id());
+            }, resume, control.replace());
+            return GoalControl.effects(table, view(result.id()), key, control.replace());
         });
         return ToolReply.ok(data, check.notes(), null);
     }
@@ -122,7 +122,7 @@ public final class GoalTool implements McpTool {
         }
         data.addProperty("play_id", table.playId());
         data.addProperty("disposition", ResultJson.lower(disposition));
-        return data;
+        return GoalControl.effects(table, data, key, null);
     }
 
     /** 目标此刻的样子：处境、在等的问题、在做什么、结束后的结果（大块证据折起来，按路径读）。 */

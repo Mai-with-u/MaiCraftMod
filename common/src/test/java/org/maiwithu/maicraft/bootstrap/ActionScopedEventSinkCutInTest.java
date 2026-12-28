@@ -86,12 +86,12 @@ class ActionScopedEventSinkCutInTest {
 
         // 先下达持续运行的主目标并推进一步，使其处于 RUNNING。
         long mainGoalId = table.launch(Goal.of("maicraft:test_main", new Target.Here(), ParamValues.EMPTY), null)
-                .runner().run().id();
+                .run().id();
         loop.tick(tick(1));
 
         // 再下达 CUTS_IN 插一下目标，压在主目标之上推进并触发 ItemsTossedNotice。
         long cutInGoalId = table.launch(Goal.of("maicraft:body_language", new Target.Player("玩家甲"), ParamValues.EMPTY), null)
-                .runner().run().id();
+                .run().id();
         assertNotEquals(mainGoalId, cutInGoalId);
         for (int t = 2; t <= 6; t++) {
             loop.tick(tick(t));

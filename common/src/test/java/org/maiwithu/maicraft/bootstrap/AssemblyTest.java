@@ -109,8 +109,8 @@ class AssemblyTest {
         ParseResult parsed = timer.spec().paramSpecs()
                 .parse(JsonParser.parseString("{\"operation\":\"list\"}").getAsJsonObject());
         assertTrue(parsed.ok(), "列出计时的参数应能解析：" + parsed.errors());
-        GoalRunTable.Launch launch = goals.launch(Goal.of("maicraft:timer", null, parsed.params()), null);
-        assertTrue(!launch.repeated(), "第一次下达要新开一个目标运行");
+        var launch = goals.launch(Goal.of("maicraft:timer", null, parsed.params()), null);
+        assertTrue(launch.run().unfinished(), "第一次下达要新开一个目标运行");
 
         // 下达后的第一刻能力做决定、开出任务，随后一刻任务走完：两刻内给结果。
         TaskResult finished = null;

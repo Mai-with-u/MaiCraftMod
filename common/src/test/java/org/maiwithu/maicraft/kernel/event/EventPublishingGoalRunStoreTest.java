@@ -81,6 +81,10 @@ class EventPublishingGoalRunStoreTest {
         store.save(step);
         step.ask(QUESTION);
         store.save(step);
+        sequence.ask(QUESTION);
+        store.save(sequence);
+        sequence.answer("no");
+        store.save(sequence);
         step.answer("no");
         step.finish(TaskResult.failed("没拆", Problem.of(Problem.Kind.NEED_APPROVAL, "不许拆")), 400);
         store.save(step);
@@ -108,6 +112,10 @@ class EventPublishingGoalRunStoreTest {
         store.save(step);
         step.pause();
         store.save(step);
+        sequence.pause();
+        store.save(sequence);
+        sequence.resume();
+        store.save(sequence);
         step.resume();
         store.save(step);
         step.finish(TaskResult.done("死了，在 0, 64, 0 重生"), 100);
@@ -117,7 +125,7 @@ class EventPublishingGoalRunStoreTest {
         assertEquals(List.of(TaskEvent.Kind.STARTED, TaskEvent.Kind.STEP_STARTED, TaskEvent.Kind.PAUSED, TaskEvent.Kind.RESUMED,
                 TaskEvent.Kind.STEP_FINISHED), events.stream().map(TaskEvent::kind).toList());
         assertEquals("maicraft:sequence", events.get(0).ability());
-        assertEquals(List.of("maicraft:suicide", "maicraft:suicide", "maicraft:suicide", "maicraft:suicide"),
+        assertEquals(List.of("maicraft:suicide", "maicraft:sequence", "maicraft:sequence", "maicraft:suicide"),
                 events.subList(1, 5).stream().map(TaskEvent::ability).toList());
         assertTrue(events.stream().allMatch(event -> event.goalRunId() == sequence.id()));
     }

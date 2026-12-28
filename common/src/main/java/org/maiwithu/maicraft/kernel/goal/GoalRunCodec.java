@@ -57,6 +57,9 @@ final class GoalRunCodec {
         JsonArray stepResults = new JsonArray();
         run.stepResults().forEach(stepResult -> stepResults.add(result(stepResult)));
         json.add("step_results", stepResults);
+        putProgress(json, "interrupted", run.interrupted());
+        putProgress(json, "temporary", run.temporary());
+        if (run.stopUnconfirmed()) json.addProperty("stop_unconfirmed", true);
         json.addProperty("started_tick", run.startedTick());
         return json;
     }
@@ -68,11 +71,14 @@ final class GoalRunCodec {
             json.getAsJsonArray("answers").forEach(answer -> answers.add(answer.getAsString()));
             List<TaskResult> stepResults = new ArrayList<>();
             json.getAsJsonArray("step_results").forEach(item -> stepResults.add(readResult(item.getAsJsonObject())));
-            return GoalRun.fromSaved(id, readGoal(json.getAsJsonObject("goal")),
+            GoalRun run = GoalRun.fromSaved(id, readGoal(json.getAsJsonObject("goal")),
                     json.get("parent_run_id").getAsLong(), json.get("step_of_parent").getAsInt(),
                     GoalRunState.valueOf(upper(json.get("state").getAsString())), json.get("step_index").getAsInt(),
                     json.has("question") ? readQuestion(json.getAsJsonObject("question")) : null,
                     answers, stepResults, json.get("started_tick").getAsLong());
+            run.rememberProgress(progress(json, "interrupted"), progress(json, "temporary"));
+            if (json.has("stop_unconfirmed") && json.get("stop_unconfirmed").getAsBoolean()) run.markStopUnconfirmed();
+            return run;
         } catch (Unreadable unreadable) {
             throw unreadable;
         } catch (RuntimeException broken) {
@@ -231,6 +237,20 @@ final class GoalRunCodec {
      * sequence 一步的结论：成败、一句话、已经发生的变化、没做完的、问题、没能确认的、试过的办法。
      * 能力特有的细节不存——它的形状只有能力自己认得，读回时没人能还原；收尾要的成败与事实都在别的字段里。
      */
+    // 退出时本步还没结束。按原结果逐条保留消耗、所得、尚缺和未核实项。
+    private static void putProgress(JsonObject json, String key, List<TaskResult> values) {
+        if (values.isEmpty()) return;
+        JsonArray array = new JsonArray();
+        values.forEach(value -> array.add(result(value)));
+        json.add(key, array);
+    }
+
+    private static List<TaskResult> progress(JsonObject json, String key) {
+        List<TaskResult> values = new ArrayList<>();
+        if (json.has(key)) json.getAsJsonArray(key).forEach(item -> values.add(readResult(item.getAsJsonObject())));
+        return values;
+    }
+
     private static JsonObject result(TaskResult result) {
         JsonObject json = new JsonObject();
         json.addProperty("status", lower(result.status()));

@@ -2,7 +2,6 @@
 package org.maiwithu.maicraft.kernel.goal;
 
 import org.maiwithu.maicraft.kernel.child.ChildTaskRunner;
-import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
  * 目标的收尾：LLM 要暂停或取消、手上的任务此刻停下不安全（飞着、开着车）时，先叫它到安全的地方
@@ -21,8 +20,13 @@ public final class GoalWindDown {
     private Ending ending;
     /** 这次收尾已经叫过手上的任务（中途被生存需求打断过要再叫一次）。 */
     private boolean asked;
-    /** 收尾从哪一刻开始；还没推进过为 Long.MIN_VALUE。 */
-    private long since = Long.MIN_VALUE;
+    /** 只有实际得到推进的刻才花掉收尾时间。 */
+    private long ticks;
+    private boolean timedOut;
+
+    boolean timedOut() {
+        return timedOut;
+    }
 
     /** 此刻在收尾（先到安全的地方再暂停或取消）。 */
     boolean active() {
@@ -41,7 +45,8 @@ public final class GoalWindDown {
         }
         ending = kind;
         asked = true;
-        since = Long.MIN_VALUE;
+        ticks = 0;
+        timedOut = false;
         return true;
     }
 
@@ -64,19 +69,16 @@ public final class GoalWindDown {
      * 收尾中的一刻：被打断过就再叫一次；手上的任务停稳了、自己结束了或收尾太久，就到头了——
      * 交回原先要的暂停或取消，并不再收尾；还没到头为 null。
      */
-    Ending tick(TickContext context, ChildTaskRunner child) {
-        if (since == Long.MIN_VALUE) {
-            since = context.gameTick();
-        }
+    Ending tick(ChildTaskRunner child) {
         if (child != null && !child.finished() && !asked) {
             asked = true;
             if (!child.stopSafely()) {
                 return finish();
             }
         }
-        boolean over = child == null || child.finished() || child.stoppedSafely()
-                || context.gameTick() - since >= SAFE_STOP_TICKS;
-        return over ? finish() : null;
+        if (child == null || child.finished() || child.stoppedSafely()) return finish();
+        timedOut = ticks++ >= SAFE_STOP_TICKS;
+        return timedOut ? finish() : null;
     }
 
     private Ending finish() {

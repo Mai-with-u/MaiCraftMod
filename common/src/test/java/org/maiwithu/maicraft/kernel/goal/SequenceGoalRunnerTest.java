@@ -141,6 +141,8 @@ class SequenceGoalRunnerTest {
         runner.start(TICK0);
         runner.tick(TICK0);
         runner.tick(new GoalTestTick(101));
+        assertEquals(GoalRunState.AWAITING_ANSWER, runner.run().state());
+        assertEquals("往哪边挖？", runner.run().question().text());
         // 第一步挂起提问时"重启"：还没结束的记录是两条（sequence 自己和它的第一步）。
         assertEquals(2, store.unfinished().size());
 
@@ -266,7 +268,9 @@ class SequenceGoalRunnerTest {
 
         revived.answer("w");
 
-        assertEquals(List.of(step.id()), saved, "回答存进那一步自己的记录，不是存 sequence 的");
+        assertEquals(List.of(step.id(), revived.run().id()), saved, "先保存步骤的回答，再撤掉外层问题");
+        assertEquals(List.of("w"), step.answers());
+        assertTrue(revived.run().answers().isEmpty());
     }
 
     private static GoalRunner restoreSequence(GoalRunStore store, GoalTestAbility... abilities) {

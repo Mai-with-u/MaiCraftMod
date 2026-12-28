@@ -15,7 +15,19 @@ public final class GoalRequests {
     public record Acceptance(long id, boolean repeated) {}
 
     /** 只保存内容摘要和引用，不复制背包、蓝图或结果。 */
-    private record Entry(Object content, long id, boolean starts, Disposition disposition) {}
+    private record Entry(String content, long id, boolean starts, Disposition disposition,
+                         long affected, String reason, String playId, MainGoalReplacement current) {}
+
+    /** 换活影响的原目标与新目标分开查，不能把原目标的收尾当作新目标受理。 */
+    public long affected(String key) {
+        Entry entry = entries.get(key);
+        return entry == null ? 0 : entry.affected;
+    }
+
+    public String reason(String key) {
+        Entry entry = entries.get(key);
+        return entry == null ? null : entry.reason;
+    }
 
     private final Map<String, Entry> entries = new HashMap<>();
     private final Map<Long, String> owners = new HashMap<>();
@@ -35,18 +47,34 @@ public final class GoalRequests {
     }
 
     /** 同一游戏线程先查重，再执行。拒收也封住原键，不能等角色空闲后偷偷开始。 */
-    public Acceptance apply(String key, Object content, LongSupplier action, boolean starts) {
+    public Acceptance apply(String key, String content, LongSupplier action, boolean starts,
+                            MainGoalReplacement replace) {
         if (key == null) return new Acceptance(action.getAsLong(), false);
         Entry prior = entries.get(key);
         if (prior != null) {
             if (prior.disposition == Disposition.WITHDRAWN) throw invalid("该请求已撤回，未执行");
             if (!content.equals(prior.content)) throw invalid("同一请求键不能改变操作或参数");
-            if (prior.disposition == Disposition.REJECTED) throw invalid("该请求先前未受理");
+            if (prior.playId != null) {
+                throw new GoalRunTable.MainGoalConflict(prior.reason, prior.playId, prior.current);
+            }
+            if (prior.disposition == Disposition.REJECTED) throw invalid(prior.reason);
             return new Acceptance(prior.id, true);
         }
-        entries.put(key, new Entry(content, 0, false, Disposition.REJECTED));
-        long id = action.getAsLong();
-        entries.put(key, new Entry(content, id, starts, Disposition.ACCEPTED));
+        long id;
+        long affected = replace == null ? 0 : replace.goalId();
+        try {
+            id = action.getAsLong();
+        } catch (GoalRunTable.MainGoalConflict conflict) {
+            // 记录发生冲突那一刻的编号与修订。后来停稳了也不能重放这次换活。
+            long current = conflict.current == null ? 0 : conflict.current.goalId();
+            entries.put(key, new Entry(content, 0, false, Disposition.REJECTED, current,
+                    conflict.getMessage(), conflict.playId, conflict.current));
+            throw conflict;
+        } catch (RuntimeException failure) {
+            entries.put(key, new Entry(content, 0, false, Disposition.REJECTED, 0, failure.getMessage(), null, null));
+            throw failure;
+        }
+        entries.put(key, new Entry(content, id, starts, Disposition.ACCEPTED, affected, null, null, null));
         if (starts) owners.put(id, key);
         return new Acceptance(id, false);
     }
@@ -66,7 +94,7 @@ public final class GoalRequests {
 
     /** 收回未到达的动作，或让仍由它启动的目标安全停下。已经提交的效果不反向操作。 */
     public long withdraw(String key, GoalRunTable table) {
-        Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(null, 0, false, Disposition.WITHDRAWN));
+        Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(null, 0, false, Disposition.WITHDRAWN, 0, null, null, null));
         if (entry.starts && key.equals(owners.get(entry.id))
                 && table.find(entry.id).map(GoalRun::unfinished).orElse(false)
                 && table.stoppingFor(entry.id).orElse(null) != GoalWindDown.Ending.CANCEL) {

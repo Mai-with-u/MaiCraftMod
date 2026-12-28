@@ -31,6 +31,16 @@ public final class GoalRun {
     private final int stepOfParent;
     // 修订号只在本次现场内比较。同一编号即使从暂停又回到推进，也不能沿用暂停前的替换决定。
     private int revision = 1;
+    private long activeTicks;
+
+    /** 只累计本次现场真正获得推进的游戏刻，供宿主区分停滞和让位。 */
+    void advanced() {
+        activeTicks++;
+    }
+
+    public long activeTicks() {
+        return activeTicks;
+    }
 
     /** 处境、步骤、提问或收尾意图变化后，调用方需要重新看现场。 */
     public int revision() {
@@ -60,6 +70,38 @@ public final class GoalRun {
     private final List<TaskResult> stepResults = new ArrayList<>();
     /** 结束后的结果；没结束时为 null。 */
     private TaskResult result;
+    private List<TaskResult> interrupted = List.of();
+    private List<TaskResult> temporary = List.of();
+    private boolean stopUnconfirmed;
+
+    /** 本步离场前已发生的变化单独保存，不把中断算作已完成的步骤。 */
+    void rememberProgress(List<TaskResult> own, List<TaskResult> other) {
+        interrupted = List.copyOf(own);
+        temporary = List.copyOf(other);
+    }
+
+    /** 交接时步骤先落盘，外层只转述它仍在等的问题和本步已知变化。 */
+    void followStep(GoalRun step) {
+        question = step == null ? null : step.question();
+        interrupted = step == null ? List.of() : step.interrupted();
+    }
+
+    public List<TaskResult> interrupted() {
+        return interrupted;
+    }
+
+    List<TaskResult> temporary() {
+        return temporary;
+    }
+
+    public boolean stopUnconfirmed() {
+        return stopUnconfirmed;
+    }
+
+    void markStopUnconfirmed() {
+        stopUnconfirmed = true;
+        noteWhyPaused("已到收尾时限，未确认停稳");
+    }
     private long startedTick = -1;
     private long finishedTick = -1;
 
@@ -130,7 +172,7 @@ public final class GoalRun {
         }
         if (text == null || text.isBlank()) throw new IllegalArgumentException("回答不能为空");
         changed();
-        answers.add(text);
+        if (goal.steps().isEmpty()) answers.add(text);
         question = null;
         if (state == GoalRunState.AWAITING_ANSWER) {
             state = GoalRunState.RUNNING;
@@ -170,6 +212,7 @@ public final class GoalRun {
         changed();
         state = question != null ? GoalRunState.AWAITING_ANSWER : GoalRunState.RUNNING;
         whyPaused = null;
+        stopUnconfirmed = false;
     }
 
     /**

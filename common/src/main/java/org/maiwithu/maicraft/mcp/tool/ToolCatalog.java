@@ -209,7 +209,7 @@ public final class ToolCatalog {
 
     // 两个入口共用同一份换活条件，调用方照抄最近看到的现场与目标修订。
     private static JsonObject playField() {
-        return field("play_id", "string", "本次角色现场，换活时必填，照抄当前主目标的 play_id", null);
+        return field("play_id", "string", "本次角色现场，带 request_key 或换活时必填，照抄当前 play_id", null);
     }
 
     private static JsonObject replacementField() {

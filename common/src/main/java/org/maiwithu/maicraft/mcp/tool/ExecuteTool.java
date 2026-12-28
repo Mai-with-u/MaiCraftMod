@@ -205,14 +205,15 @@ public final class ExecuteTool implements McpTool {
             }
         }
         GoalRequests.Acceptance result = table.requests().apply(key, content, () -> {
-            if (controlsPlayer(goal)) return table.launch(goal, null, control.replace()).runner().run().id();
+            if (controlsPlayer(goal)) return table.launch(goal, control.replace()).run().id();
             if (control.replace() != null) throw new GoalRunTable.WrongGoalRunState("这次不控制角色，去掉 replace");
             return table.runAside(goal, context).id();
-        }, true);
+        }, true, control.replace());
         if (planId != null && !result.repeated()) takePlan(planId);
         GoalRun run = table.find(result.id()).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(result.id()));
         if (!controlsPlayer(run.goal())) return new Start(run.goal(), null, snapshotAside(run), null);
-        return new Start(run.goal(), launchReply(run, result.repeated()), null, null);
+        JsonObject data = GoalControl.effects(table, launchReply(run, result.repeated()), key, control.replace());
+        return new Start(run.goal(), data, null, null);
     }
 
     // 重发请求可能命中早已做完的目标，插入的动作也可能当场被拒。报结束时要同时给出当次结果。

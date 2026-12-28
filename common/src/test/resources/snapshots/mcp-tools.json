@@ -274,7 +274,7 @@
           },
           "play_id": {
             "type": "string",
-            "description": "本次角色现场，换活时必填，照抄当前主目标的 play_id"
+            "description": "本次角色现场，带 request_key 或换活时必填，照抄当前 play_id"
           },
           "replace": {
             "type": "object",
@@ -333,7 +333,7 @@
           },
           "play_id": {
             "type": "string",
-            "description": "本次角色现场，换活时必填，照抄当前主目标的 play_id"
+            "description": "本次角色现场，带 request_key 或换活时必填，照抄当前 play_id"
           },
           "replace": {
             "type": "object",

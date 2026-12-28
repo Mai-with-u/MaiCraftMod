@@ -19,7 +19,7 @@ record GoalControl(String playId, MainGoalReplacement replace) {
 
     static GoalControl read(RequestCheck check, JsonObject arguments, boolean mayReplace) {
         boolean replacing = arguments.has("replace");
-        String play = check.text(arguments, "play_id", "play_id", replacing);
+        String play = check.text(arguments, "play_id", "play_id", replacing || arguments.has("request_key"));
         if (!replacing) return new GoalControl(play, null);
         if (!mayReplace || !arguments.get("replace").isJsonObject()) {
             check.error("replace", "只有下达和恢复主目标才能指定替换", "带 goal_id 和 revision 的对象");
@@ -57,10 +57,26 @@ record GoalControl(String playId, MainGoalReplacement replace) {
         return value;
     }
 
+    // 受理与事后核实都附上被换下或正在收尾的原目标，详情回收后仍能找到编号。
+    static JsonObject effects(GoalRunTable table, JsonObject data, String key, MainGoalReplacement replace) {
+        long id = key == null && replace != null ? replace.goalId() : table.requests().affected(key);
+        String reason = table.requests().reason(key);
+        if (reason != null) data.addProperty("reason", reason);
+        if (id != 0) {
+            data.addProperty("affected_goal_id", id);
+            table.find(id).ifPresent(run -> data.add("affected_goal", describe(table, run,
+                    ResultJson.goalRunFolded(run, table.pendingQuestion(id).orElse(null), table.doing(id).orElse(null)))));
+        }
+        return data;
+    }
+
     // 回复来自同一刻的运行记录。插一下和暂停的存盘目标也能查到，只有主目标可以被换掉。
     static JsonObject describe(GoalRunTable table, GoalRun run, JsonObject data) {
         data.addProperty("play_id", table.playId());
         data.addProperty("revision", run.revision());
+        data.addProperty("active_ticks", run.activeTicks());
+        if (run.question() != null) data.add("question", ResultJson.question(run.question()));
+        if (run.stopUnconfirmed()) data.addProperty("stop_unconfirmed", true);
         table.mode(run.goal()).ifPresent(mode -> data.addProperty("mode", ResultJson.lower(mode)));
         data.addProperty("main", table.mainGoal().orElse(null) == run);
         table.stoppingFor(run.id()).ifPresent(intent -> data.addProperty("stopping_for", ResultJson.lower(intent)));

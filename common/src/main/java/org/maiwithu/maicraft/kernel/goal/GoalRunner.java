@@ -120,6 +120,9 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         this.remembers = remembers;
         // 重启后恢复的 sequence：前面已经结束的步骤的结论从记录里接上，收尾时照样算进成败、并进事实。
         finishedResults.addAll(run.stepResults());
+        // 序列的本步由步骤自己接续，外层仅展示，不能重复合并物品变化。
+        if (goal.steps().isEmpty()) finishedResults.addAll(run.interrupted());
+        tempTaskFacts.addAll(run.temporary());
     }
 
     /** 下达一个新目标：分配编号、记一条进行中的目标运行并立即存盘。 */
@@ -147,6 +150,10 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
             restored.pause();
         }
         GoalRunner runner = new GoalRunner(restored, registry, store, remembers);
+        // 离场时步骤与外层可能分开落盘。接续以实际持有答案的步骤为准。
+        if (!restored.goal().steps().isEmpty()) {
+            restored.followStep(runner.storedStep(restored.stepIndex()).orElse(null));
+        }
         runner.save();
         return runner;
     }
@@ -259,6 +266,7 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
 
     // 收尾到头了：照原先要的暂停或取消。取消按取消收场交代已经发生的事，暂停就挂起等恢复。
     private TickResult finishEnding(GoalWindDown.Ending kind) {
+        if (windDown.timedOut()) run.markStopUnconfirmed();
         if (kind == GoalWindDown.Ending.CANCEL) {
             LOG.info("目标 {} 收尾完了，取消", run.id());
             return TickResult.finished(close(CloseReason.CANCELLED));
@@ -286,10 +294,13 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         if (stepRunner != null) {
             // 步骤自己停手存盘；包着它的子任务运行器不收尾，收尾会把这一步当成结束。
             stepRunner.leaveWorld();
+            run.rememberProgress(stepRunner.run().interrupted(), tempTaskFacts);
             forgetChild();
             stepRunner = null;
-        } else {
-            closeRunningChild(CloseReason.PLAYER_GONE);
+        } else if (goal.steps().isEmpty()) {
+            TaskResult interrupted = closeRunningChild(CloseReason.PLAYER_GONE);
+            if (interrupted != null) finishedResults.add(interrupted);
+            run.rememberProgress(finishedResults, tempTaskFacts);
         }
         queuedInputs = null;
         if (run.state() != GoalRunState.PAUSED) {
@@ -318,29 +329,20 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
 
     /** LLM 回答了挂着的问题：记下回答并存盘，之后接着推进（暂停中的目标先收下回答，恢复后不再等它）。 */
     public void answer(String text) {
-        if (run.question() != null) {
-            run.answer(text);
-            save();
-            LOG.info("目标 {} 的步骤 {} 得到回答：{}", run.id(), run.stepIndex(), text);
-            return;
-        }
-        if (!goal.steps().isEmpty() && result == null) {
-            // sequence 自己不提问，回答属于当前那一步：步骤正在跑就交给它，
-            // 重启后还没被重新拉起就直接写进它在存储里的记录并存盘，拉起后照样接着走。
+        if (pendingQuestion() == null) throw new IllegalStateException("目标没有在等回答");
+        if (!goal.steps().isEmpty()) {
+            // 选项归这一步，即使重进后还没重新启动，也要回答到原来的步骤。
             if (stepRunner != null) {
                 stepRunner.answer(text);
-                run.changed();
-                return;
-            }
-            Optional<GoalRun> stored = storedStep(run.stepIndex()).filter(step -> step.question() != null);
-            if (stored.isPresent()) {
-                stored.get().answer(text);
-                run.changed();
-                store.save(stored.get());
-                return;
+            } else {
+                GoalRun step = storedStep(run.stepIndex()).orElseThrow();
+                step.answer(text);
+                store.save(step);
             }
         }
-        throw new IllegalStateException("目标运行 " + run.id() + " 没有在等回答");
+        if (run.question() != null) run.answer(text);
+        else run.changed();
+        save();
     }
 
     @Override public void start(TickContext context) {
@@ -360,9 +362,10 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         if (run.state() == GoalRunState.PAUSED) {
             return TickResult.RUNNING;
         }
+        if (run.state() == GoalRunState.RUNNING) run.advanced();
         try {
             if (windDown.active()) {
-                GoalWindDown.Ending over = windDown.tick(context, child);
+                GoalWindDown.Ending over = windDown.tick(child);
                 if (over != null) {
                     return finishEnding(over);
                 }
@@ -434,7 +437,14 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
             return result;
         }
         // 还在跑的任务按同样的原因收尾，交代已经发生的变化；目标的结论是"被取消 / 被替换 / 角色没了"。
-        TaskResult closed = closeRunningChild(reason);
+        // 重进后尚未启动的步骤也要结清，否则取消会漏掉上次已拿到的物品并留下孤立步骤。
+        TaskResult closed;
+        if (child == null && !goal.steps().isEmpty()) {
+            closed = storedStep(run.stepIndex()).map(step ->
+                    new GoalRunner(step, registry, store, remembers).close(reason)).orElse(null);
+        } else {
+            closed = closeRunningChild(reason);
+        }
         // 收场原因记在运行记录上：结束事件发布时按字段挂上去，状态里压扁成 CANCELLED 的几种收场在下游仍分得清。
         run.closedBecause(reason);
         settle(GoalConclusions.cancelledConclusion(goal, reason, closed, run.stepIndex() + 1), closed, null);
@@ -634,7 +644,12 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         int before = stepRunner.run().revision();
         TickResult tickResult = child.tick(context);
         if (tickResult instanceof TickResult.Running) {
-            if (before != stepRunner.run().revision()) run.changed();
+            if (before != stepRunner.run().revision()) {
+                Question question = stepRunner.pendingQuestion();
+                if (question == null) run.changed();
+                else run.ask(question);
+                save();
+            }
             return TickResult.RUNNING;
         }
         return stepEnded(((TickResult.Finished) tickResult).result(), context);
@@ -670,6 +685,7 @@ public final class GoalRunner implements Task, SurvivalNeedsOff, RoutineNeedsOff
         int index = run.stepIndex();
         finishedResults.add(stepResult);
         run.recordStepResult(stepResult);
+        run.rememberProgress(List.of(), tempTaskFacts);
         Goal step = goal.steps().get(index);
         if (stepResult.status() != TaskResult.Status.DONE && step.onFailure() == Goal.OnFailure.STOP) {
             return settle(GoalConclusions.sequenceResult(goal, finishedResults, index + 1), null, context);
