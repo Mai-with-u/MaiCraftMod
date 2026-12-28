@@ -32,9 +32,11 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
 import org.maiwithu.maicraft.network.ProtocolJson;
 import org.maiwithu.maicraft.network.ServerFeature;
+import org.maiwithu.maicraft.network.ServerOperationException;
 import org.maiwithu.maicraft.network.ServerProtocolDispatcher;
 import org.maiwithu.maicraft.server.WorldStateAuthority;
 import org.maiwithu.maicraft.server.WorldStateSyncOps;
+import org.maiwithu.maicraft.server.WorldStateSyncProtocol;
 
 /**
  * 直播客户端与服务端权威库双端双向增量同步端到端离线测试：
@@ -64,6 +66,9 @@ class WorldStateClientSyncTest {
         boolean supportsGoals;
         JsonObject lastGoalUpload;
         boolean supportsExperience;
+        boolean legacyExchange;
+        boolean rejectUpload;
+        int greetings;
         int experiencePulls;
         int experiencePushes;
         JsonObject lastUpload;
@@ -120,6 +125,7 @@ class WorldStateClientSyncTest {
         private void drainServer() {
             while (!toServer.isEmpty()) {
                 JsonObject request = toServer.pollFirst();
+                if ("hello".equals(request.get("kind").getAsString())) greetings++;
                 // 经验分片走真实信封大小检查和序列化，过大的请求无法蒙混过关。
                 JsonObject reply = serverDispatcher.receive(ProtocolJson.decode(ProtocolJson.encodeRequest(request)), peer());
                 if (reply != null) toClient.addLast(ProtocolJson.decode(ProtocolJson.encode(reply)));
@@ -147,9 +153,10 @@ class WorldStateClientSyncTest {
                     features.add(new ServerFeature(WorldStateSyncOps.PUSH_OPERATION,
                             WorldStateSyncOps.VERSION, true, true, new JsonObject()));
                     if (supportsGoals) features.add(new ServerFeature(WorldStateSyncOps.GOALS_OPERATION,
-                            WorldStateSyncOps.GOALS_VERSION, true, true, new JsonObject()));
+                            WorldStateSyncOps.GOALS_VERSION, true, true, new JsonObject(), WorldStateSyncProtocol::download));
                     if (supportsExperience) features.add(new ServerFeature(WorldStateSyncOps.EXPERIENCE_OPERATION,
-                            WorldStateSyncOps.EXPERIENCE_VERSION, true, true, new JsonObject()));
+                            WorldStateSyncOps.EXPERIENCE_VERSION, true, true, new JsonObject(),
+                            body -> !legacyExchange && WorldStateSyncProtocol.download(body)));
                     return features;
                 }
                 @Override public JsonObject execute(String operationId, JsonObject body) {
@@ -168,6 +175,8 @@ class WorldStateClientSyncTest {
                     if (WorldStateSyncOps.EXPERIENCE_OPERATION.equals(operationId)) {
                         if (body.has("entry")) {
                             experiencePushes++;
+                            // 模拟对端明确拒收这一份增量，不能把一次失败扩大成反复整库下载。
+                            if (rejectUpload) throw ServerOperationException.notApplied("bad_request", "测试拒收");
                             lastUpload = body.deepCopy();
                         } else {
                             experiencePulls++;

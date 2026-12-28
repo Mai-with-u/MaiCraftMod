@@ -48,7 +48,18 @@ final class ExperienceSync {
                 var receipt = router.poll(request).orElseThrow();
                 if (!receipt.settled()) return;
                 request = null;
+                // 换会话只重取当前片；已有内容、整份摘要和待交回的片都不丢。
+                if (receipt.retryAfterRenewal()) return;
                 if (receipt.status() != ClientRequest.Status.SUCCEEDED) {
+                    LOG.warn("决策经验{}未确认，已读 {} 字符，原因 {}", confirmed == null ? "下载" : "补传",
+                            incoming.length(), receipt.code());
+                    // 整份增量格式被拒，再下载同一份远端记录无法修好本机样本。保留原件，读数变化后再算差额。
+                    if (confirmed != null && "bad_request".equals(receipt.code())
+                            && receipt.effect() == ClientRequest.Effect.NOT_APPLIED) {
+                        outgoing.clear();
+                        sending = null;
+                        return;
+                    }
                     retry(now);
                     return;
                 }
@@ -63,7 +74,7 @@ final class ExperienceSync {
             if (confirmed == null) {
                 body.addProperty("chunk_offset", incoming.length());
             } else {
-                body.add("entry", outgoing.removeFirst());
+                body.add("entry", outgoing.getFirst());
             }
             request = router.submit(ServerLinkSession.EXPERIENCE_OPERATION, body, true).id();
         } catch (RuntimeException failure) {
@@ -75,6 +86,8 @@ final class ExperienceSync {
     private void accept(JsonObject reply) {
         if (!world.equals(ProtocolJson.string(reply, "world_id"))) throw new IllegalArgumentException("世界已切换");
         if (confirmed != null) {
+            // 只有拿到这一片的回答才移走它，明确未执行时原片仍在队首。
+            outgoing.removeFirst();
             if (ProtocolJson.bool(reply, "applied") != outgoing.isEmpty()) {
                 throw new IllegalArgumentException("经验分片确认不匹配");
             }

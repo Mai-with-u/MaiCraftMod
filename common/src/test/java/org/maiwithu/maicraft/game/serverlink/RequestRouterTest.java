@@ -458,4 +458,59 @@ class RequestRouterTest {
         assertTrue(router.serverConfirmed());
         assertEquals(1.0, router.serverReachPadding(), "旧服务端未报能力时退回原版 1.0 格余量");
     }
+    @Test
+    void 同维度旧会话关闭后续订_容量暂满等待后恢复_不重放原请求() {
+        var transport = new CapturingTransport();
+        transport.available = true;
+        var router = new RequestRouter(transport::available, e -> { transport.send(e); return true; },
+                () -> {}, Runnable::run, (request, send) -> false);
+        router.register(new ClientOperation("ownership.query", 1, false));
+        router.bind(1, 1, "minecraft:overworld", 0, true, 0);
+        router.receive(welcome(router.session().nonce, "first"), 1);
+        router.observe(1);
+        var pending = router.submit("ownership.query", new JsonObject(), false);
+        router.dispatch(true);
+        // 同维度复活时连接仍在，服务端却已关掉旧会话。
+        var closed = receipt("first", pending.id().toString());
+        closed.addProperty("status", "rejected");
+        closed.addProperty("code", "session_closed");
+        router.receive(closed, 1);
+        router.observe(2);
+        assertEquals("hello", transport.last().get("kind").getAsString());
+        var busy = welcome(router.session().nonce, "unused");
+        busy.addProperty("status", "rejected");
+        busy.addProperty("code", "session_capacity");
+        router.receive(busy, 1);
+        int count = transport.sent.size();
+        router.observe(3);
+        assertEquals(count, transport.sent.size());
+        router.observe(202);
+        assertEquals(count + 1, transport.sent.size());
+        assertEquals("hello", transport.last().get("kind").getAsString());
+        router.receive(welcome(router.session().nonce, "second"), 1);
+        router.receive(closed, 1);
+        router.observe(203);
+        router.dispatch(true);
+        assertTrue(router.serverSupported("ownership.query"));
+        assertEquals(1, transport.sent.stream().filter(e -> e.get("kind").getAsString().equals("request")).count());
+    }
+    @Test
+    void 同连接同维度换玩家实体只重绑一次_重生前的回答不干扰新会话() {
+        var transport = new CapturingTransport();
+        transport.available = true;
+        var router = new RequestRouter(transport::available, e -> { transport.send(e); return true; },
+                () -> {}, Runnable::run, (request, send) -> false);
+        router.register(new ClientOperation("ownership.query", 1, false));
+        for (long binding = 1; binding <= 12; binding++) {
+            String dimension = binding == 6 ? "minecraft:the_nether" : "minecraft:overworld";
+            router.bind(1, binding, dimension, 0, true, binding);
+            var reply = welcome(router.session().nonce, "session-" + binding);
+            reply.addProperty("dimension", dimension);
+            router.receive(reply, 1);
+            // 同一个实体的下一刻不再握手。
+            router.bind(1, binding, dimension, 0, true, binding);
+            assertTrue(router.serverSupported("ownership.query"));
+        }
+        assertEquals(12, transport.sent.stream().filter(e -> "hello".equals(e.get("kind").getAsString())).count());
+    }
 }

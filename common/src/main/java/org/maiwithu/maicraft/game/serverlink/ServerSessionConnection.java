@@ -7,9 +7,13 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import org.maiwithu.maicraft.network.ServerProtocolDispatcher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 在客户端线程完成能力协商和控制许可续订，不重放任何业务操作。 */
 final class ServerSessionConnection {
+    private static final Logger LOG = LoggerFactory.getLogger(ServerSessionConnection.class);
+    private static final long RETRY_TICKS = 100;
     final ServerCapabilityState capabilities = new ServerCapabilityState();
     final BooleanSupplier available;
     final Predicate<JsonObject> sender;
@@ -42,6 +46,8 @@ final class ServerSessionConnection {
 
     void bind(long connection, long binding, String dimension, long authority, boolean allowed,
               long tick, Collection<ClientOperation> operations) {
+        // 换连接或实体时不沿用上一条连接尚未送出的白名单通知。
+        rehello = false;
         observedTick = lastScopeActivityTick = tick;
         if (this.connection == connection) close();
         else {
@@ -98,8 +104,15 @@ final class ServerSessionConnection {
             serverConfirmationDeadline = tick + 200;
             hello(tick, operations);
         }
-        if (capabilities.state == ServerCapabilityState.State.NEGOTIATING && tick >= helloDeadline)
-            capabilities.reset(ServerCapabilityState.State.UNCONFIRMED, "negotiation_timeout");
+        if (capabilities.state == ServerCapabilityState.State.NEGOTIATING && tick >= helloDeadline) {
+            // 服务端明确说空间暂满才等待重试。沿用本次随机数，重复欢迎包不能创建第二份会话。
+            if (ServerCapabilityState.SESSION_CAPACITY.equals(capabilities.reason)) {
+                serverConfirmationDeadline = tick + 200;
+                hello(tick, operations);
+            } else {
+                capabilities.reset(ServerCapabilityState.State.UNCONFIRMED, "negotiation_timeout");
+            }
+        }
         if (capabilities.state == ServerCapabilityState.State.READY && !acknowledged && tick >= controlRetryTick) {
             if (controlAttempts < 5) transmitControl(tick);
             else {
@@ -126,8 +139,15 @@ final class ServerSessionConnection {
                     || capabilities.state != ServerCapabilityState.State.NEGOTIATING) return true;
             String status = ServerCapabilityState.text(envelope, "status");
             if (!status.equals("succeeded") && !status.equals("ok") && !status.equals("ready")) {
-                capabilities.reset(ServerCapabilityState.State.DENIED,
-                        ServerCapabilityState.text(envelope, "code"));
+                String code = ServerCapabilityState.text(envelope, "code");
+                LOG.warn("服务端握手未成功，原因 {}", code);
+                if (ServerCapabilityState.SESSION_CAPACITY.equals(code)) {
+                    // 确认记录尚未过期，保留同一连接的确认和待发队列，不执行任何未协商的操作。
+                    capabilities.reset(ServerCapabilityState.State.NEGOTIATING, code);
+                    helloDeadline = observedTick + RETRY_TICKS;
+                } else {
+                    capabilities.reset(ServerCapabilityState.State.DENIED, code);
+                }
                 return true;
             }
             if (!dimension.equals(ServerCapabilityState.text(envelope, "dimension"))) return true;
@@ -153,7 +173,8 @@ final class ServerSessionConnection {
                     || envelope.get("controlGeneration").getAsLong() != wireGeneration) return true;
             acknowledged = ServerCapabilityState.text(envelope, "status").equals("succeeded")
                     && envelope.has("allowed") && envelope.get("allowed").getAsBoolean() == allowed;
-            if (!acknowledged) {
+            // 控制包也可能是重生后第一个被拒的包。由路由统一续订，不能把会话关闭误判成服主撤权。
+            if (!acknowledged && !"session_closed".equals(ServerCapabilityState.text(envelope, "code"))) {
                 capabilities.state = ServerCapabilityState.State.DENIED;
                 capabilities.reason = "control_rejected";
             }
@@ -208,7 +229,8 @@ final class ServerSessionConnection {
     boolean serverConfirmed() { return connection >= 0 && serverConfirmed; }
 
     boolean serverConfirmationExpired() {
-        return connection >= 0 && !serverConfirmed && observedTick >= serverConfirmationDeadline;
+        return connection >= 0 && !serverConfirmed && observedTick >= serverConfirmationDeadline
+                && !ServerCapabilityState.SESSION_CAPACITY.equals(capabilities.reason);
     }
 
     boolean send(JsonObject envelope) {

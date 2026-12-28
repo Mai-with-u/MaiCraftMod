@@ -6,6 +6,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -42,6 +43,7 @@ public final class ServerLinkSession {
     private long connectionRevision = -1;
     private long bindingRevision = -1;
     private ClientPacketListener connection;
+    private LocalPlayer boundPlayer;
     private String boundDimension;
     /** 名单拒绝提示这个连接只发一次；重进服或换服务器时重置。 */
     private boolean stayNoticeShown;
@@ -133,21 +135,22 @@ public final class ServerLinkSession {
         // 离线回放没有真实服务端：保持未绑定状态，不发送 hello、不计时超时，也不踢断回放观看。
         if (minecraft.player == null || minecraft.level == null || current == null
                 || !current.getConnection().isConnected() || offlineReplay) {
+            boundPlayer = null;
             connection = null;
             connectionRevision = -1;
             bindingRevision = -1;
             router.disconnect(offlineReplay ? ServerCapabilityState.OFFLINE_REPLAY : "disconnected");
         } else {
-            // 换了连接就换一个会话身份，旧服务器的确认作废；同一连接换维度只更新绑定，握手沿用。
-            // 重绑只发生在连接或维度真正变化时——每刻重绑会重置握手随机数，welcome 永远对不上。
+            // 同维度重生也会换掉玩家实体，服务端已撤销旧会话。新实体只重绑一次，避免每刻抛弃还没回来的欢迎包。
             var dimension = minecraft.level.dimension().location().toString();
-            if (connection != current || !dimension.equals(boundDimension)) {
+            if (connection != current || boundPlayer != minecraft.player || !dimension.equals(boundDimension)) {
                 // 只有真换了连接才换会话身份；同一连接换维度只换绑定，已经确认的握手照旧有效。
                 if (connection != current) {
                     connection = current;
                     connectionRevision++;
                     stayNoticeShown = false;
                 }
+                boundPlayer = minecraft.player;
                 boundDimension = dimension;
                 bindingRevision++;
                 router.bind(connectionRevision, bindingRevision, dimension, 0, true, tick);
@@ -205,6 +208,7 @@ public final class ServerLinkSession {
     public void disconnected(Minecraft minecraft) {
         requireClientThread(minecraft);
         router.disconnect();
+        boundPlayer = null;
         connection = null;
         connectionRevision = -1;
         bindingRevision = -1;

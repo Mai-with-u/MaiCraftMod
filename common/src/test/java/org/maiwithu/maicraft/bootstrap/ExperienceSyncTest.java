@@ -10,6 +10,8 @@ import static org.maiwithu.maicraft.bootstrap.WorldStateClientSyncTest.WORLD_ID;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -254,5 +256,87 @@ class ExperienceSyncTest {
         return new ActionAttempt(id, "", "", key, 100, start, start, start + 7, 7, 7, 7, 0,
                 CostAmount.time(7), AttemptEnd.DONE, "", true, start + 7, Map.of(), null, "", -1, "",
                 Set.of());
+    }
+    @Test
+    void 采集只记本维度坐标时重读和补传都保留两条经验() throws IOException {
+        try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
+             var server = new DocumentStore(authority.stateFile());
+             var client = DocumentStore.persistent(temp.resolve("client.sqlite"));
+             var local = new DecisionExperience(client, WORLD_ID, () -> 5000L)) {
+            local.enter(PLAYER_ID);
+            var link = link(authority);
+            var sync = new ExperienceSync(true, link.router, WORLD_ID, local);
+            link.pump(sync::tick, 0, 4);
+            // 眼前方块只有坐标，维度留空代表当时所在的维度。
+            var key = new AttemptKey("unknown", "minecraft:netherrack", "dig", "auto", "");
+            for (int i = 1; i <= 2; i++) {
+                local.attempts().observe(new ActionAttempt("sample-" + i, "", "", key, 0,
+                        1, 2, 5, 3, 3, 3, 0, CostAmount.time(3), AttemptEnd.BLOCKED, "empty",
+                        true, 5, Map.of(), WorldPosition.here(i, 64, 2), "", -1, "", Set.of()));
+            }
+            var expected = local.snapshot();
+            assertEquals(2, expected.attempts().size());
+            link.pump(sync::tick, 1000, 10);
+            assertEquals(expected, DecisionExperience.stored(expected.encode()));
+            assertEquals(expected, DecisionExperience.decode(server.read(DecisionExperience.SCOPE,
+                    WORLD_ID, PLAYER_ID.toString(), DecisionExperience.MAX_BYTES), true));
+            assertEquals(1, link.experiencePulls);
+        }
+    }
+
+    @Test
+    void 旧服大份经验跨会话接着读_整份核对后才合入() throws IOException {
+        try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
+             var server = new DocumentStore(authority.stateFile());
+             var client = DocumentStore.persistent(temp.resolve("client.sqlite"));
+             var local = new DecisionExperience(client, WORLD_ID, () -> 5000L)) {
+            // 旧服务端把下载也记入写入预算，从零重读将永远拿不到末尾。
+            var rows = new ArrayList<ActionAttempt>();
+            for (int i = 0; i < 240; i++) {
+                var key = new AttemptKey(DIM, "test" + i, "dig", "auto", "");
+                rows.add(new ActionAttempt("row-" + i, key, 0, i, i, i + 1, 1, CostAmount.time(1),
+                        AttemptEnd.BLOCKED, "x".repeat(2500)));
+            }
+            var saved = new DecisionExperience.Snapshot(3, List.of(), List.of(), List.of(), rows);
+            server.write(DecisionExperience.SCOPE, WORLD_ID, PLAYER_ID.toString(), saved.encode(), false);
+            local.enter(PLAYER_ID);
+            var link = link(authority);
+            var sync = new ExperienceSync(true, link.router, WORLD_ID, local);
+            link.legacyExchange = true;
+            for (int tick = 0; tick < 80; tick++) link.pump(sync::tick, tick * 50L, 1);
+            assertEquals(240, local.snapshot().attempts().size());
+            assertEquals(saved, local.snapshot());
+            assertTrue(link.experiencePulls > 12 && link.experiencePulls < 24);
+            assertTrue(link.greetings > 1);
+            // 同样大小的文档接到支持只读下载的服务端，整个过程只需入服时的那次握手。
+            var current = link(authority);
+            var next = new ExperienceSync(true, current.router, WORLD_ID, local);
+            current.pump(next::tick, 6000, 80);
+            assertEquals(link.experiencePulls, current.experiencePulls);
+            assertEquals(1, current.greetings);
+            assertEquals(0, current.experiencePushes);
+        }
+    }
+    @Test
+    void 拒收增量不反复下载_有新读数时重新核对差额() {
+        try (var authority = ServerStartup.createAuthority(temp.resolve("server"), WORLD_ID);
+             var client = new DocumentStore(temp.resolve("client.sqlite"));
+             var local = new DecisionExperience(client, WORLD_ID)) {
+            local.enter(PLAYER_ID);
+            open(local, 1, 1, 1);
+            var link = link(authority);
+            link.rejectUpload = true;
+            var sync = new ExperienceSync(true, link.router, WORLD_ID, local);
+            for (int i = 0; i < 30; i++) link.pump(sync::tick, i * 6000L, 2);
+            assertEquals(1, link.experiencePushes);
+            assertEquals(1, link.experiencePulls);
+            link.rejectUpload = false;
+            open(local, 2, 2, 2);
+            link.pump(sync::tick, 200000, 6);
+            // 之前被拒收的那条仍在本机，和新读数一起补齐。
+            assertEquals(2, link.experiencePushes);
+            var delta = DecisionExperience.decode(link.lastUpload.getAsJsonObject("entry").get("payload").getAsString(), true);
+            assertEquals(2, delta.openings().size());
+        }
     }
 }

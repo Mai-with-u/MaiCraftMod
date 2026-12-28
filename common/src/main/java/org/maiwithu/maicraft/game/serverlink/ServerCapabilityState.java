@@ -14,6 +14,8 @@ import org.maiwithu.maicraft.network.ServerProtocolDispatcher;
 /** 协商出的服务端支持、客户端已登记能力和每次执行条件分别判断。 */
 public final class ServerCapabilityState {
     public enum State { DISCONNECTED, NEGOTIATING, READY, UNCONFIRMED, DENIED, LOST }
+    /** 已关闭会话的写入确认记录暂时占满空间，等待原期限结束后重新协商。 */
+    public static final String SESSION_CAPACITY = "session_capacity";
     /** 服务端拒绝握手的原因之一：这个号不是服务器认的角色账号，服主要把它写进服务端配置才开放。 */
     public static final String NOT_CHARACTER_ACCOUNT = ServerProtocolDispatcher.NOT_CHARACTER_ACCOUNT;
     /** 客户端处于本地离线回放连接：没有真实服务器，不发起握手、不断开连接，也不开放感知与自动化。 */

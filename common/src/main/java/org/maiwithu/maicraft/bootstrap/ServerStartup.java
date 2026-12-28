@@ -108,7 +108,7 @@ public final class ServerStartup {
         operations.register(WorldStateSyncOps.PUSH_OPERATION, WorldStateSyncOps.VERSION, true,
                 WorldStateSyncOps.pushOperation());
         // 只按已准入的登录角色找经验存档，客户端不能指定其他玩家的 UUID。
-        operations.register(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.EXPERIENCE_VERSION, true,
+        operations.registerExchange(WorldStateSyncOps.EXPERIENCE_OPERATION, WorldStateSyncOps.EXPERIENCE_VERSION,
                 (player, body) -> exchangeExperience(WorldStateSyncOps.requireAuthorizedAuthority(player),
                         player.getUUID(), body));
         registerGoalHandover(operations);
@@ -183,7 +183,7 @@ public final class ServerStartup {
 
     /** 只有登录连接能指定角色，交接包里不接收账号参数。 */
     public static void registerGoalHandover(ServerOperationRegistry operations) {
-        operations.register(WorldStateSyncOps.GOALS_OPERATION, WorldStateSyncOps.GOALS_VERSION, true,
+        operations.registerExchange(WorldStateSyncOps.GOALS_OPERATION, WorldStateSyncOps.GOALS_VERSION,
                 (player, body) -> exchangeGoals(WorldStateSyncOps.requireAuthorizedAuthority(player),
                         player.getUUID(), body));
     }

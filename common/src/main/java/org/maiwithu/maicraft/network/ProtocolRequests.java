@@ -16,10 +16,15 @@ final class ProtocolRequests {
             return ProtocolReplies.error(request, "rejected", "unknown", "request_conflict",
                     "Request identity already belongs to different content; query the original receipt", peer.tick());
         }
+        // 已关闭的会话仍能核对原写入，但绝不再分配记录或执行新的请求。
+        if (session.closed) return ProtocolReplies.reject(request, "session_closed", "Session is closed", peer.tick());
         var operationField = request.get("operationId");
         ServerFeature requestedFeature = operationField != null && operationField.isJsonPrimitive()
                 ? session.features.get(operationField.getAsString()) : null;
-        boolean readOnly = requestedFeature != null && !requestedFeature.mutating();
+        // 交接操作沿用同一协议名；只有服务端登记的下载形式能使用只读确认记录。
+        boolean readOnly = requestedFeature != null && (!requestedFeature.mutating()
+                || request.has("body") && request.get("body").isJsonObject()
+                && requestedFeature.download().test(request.getAsJsonObject("body")));
         if (session.ledger.full(readOnly))
             return ProtocolReplies.reject(request, "receipt_capacity", "Open a new session before new work", peer.tick());
         JsonObject pending = ProtocolReplies.response("receipt", request, "pending", "unknown", peer.tick());
@@ -32,7 +37,6 @@ final class ProtocolRequests {
             String operationId = ProtocolJson.string(request, "operationId");
             long version = ProtocolJson.number(request, "version");
             long generation = ProtocolJson.number(request, "controlGeneration");
-            if (session.closed) throw ServerOperationException.notApplied("session_closed", "Session is closed");
             if (!session.dimension.equals(peer.dimension()))
                 throw ServerOperationException.notApplied("dimension_changed", "Player has left the negotiated world");
             ServerFeature feature = session.features.get(operationId);
@@ -40,7 +44,7 @@ final class ProtocolRequests {
                 throw ServerOperationException.notApplied("unsupported_operation", "Operation was not negotiated");
             if (version != feature.version())
                 throw ServerOperationException.notApplied("unsupported_version", "Operation version was not negotiated");
-            mutating = feature.mutating();
+            mutating = !readOnly;
             if (!feature.enabled())
                 throw ServerOperationException.notApplied("authorization_denied", "Operation disabled by server policy");
             if (mutating && (!session.allowed || generation != session.controlGeneration || !peer.mayMutate()))
@@ -77,6 +81,8 @@ final class ProtocolRequests {
         String requestId = ProtocolJson.string(request, "requestId");
         JsonObject receipt = session.ledger.lookup(requestId);
         if (receipt != null) return receipt;
+        // 已经关掉的会话不会再执行迟到的请求，无需再为它添一条取消记录。
+        if (session.closed) return ProtocolReplies.reject(request, "session_closed", "Session is closed", tick);
         if (session.ledger.full()) {
             // 关闭整个作用域即可阻止迟到请求，即使无法记录墓碑状态也不例外。
             session.closed = true;

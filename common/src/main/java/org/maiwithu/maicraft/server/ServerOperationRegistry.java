@@ -25,7 +25,17 @@ public final class ServerOperationRegistry {
 
     public void register(String operationId, int version, boolean mutating,
                          BiFunction<ServerPlayer, JsonObject, JsonObject> handler) {
-        var descriptor = new ServerFeature(operationId, version, mutating, true, new JsonObject());
+        add(new ServerFeature(operationId, version, mutating, true, new JsonObject()), handler);
+    }
+
+    /** 个人文档同步允许逐片下载；出现上传条目时仍按写入核验控制权和保留确认记录。 */
+    public void registerExchange(String operationId, int version, BiFunction<ServerPlayer, JsonObject, JsonObject> handler) {
+        add(new ServerFeature(operationId, version, true, true, new JsonObject(),
+                WorldStateSyncProtocol::download), handler);
+    }
+
+    private void add(ServerFeature descriptor, BiFunction<ServerPlayer, JsonObject, JsonObject> handler) {
+        String operationId = descriptor.operationId();
         if (operations.size() >= 32) throw new IllegalStateException("Too many registered operations");
         if (operations.putIfAbsent(operationId, new Operation(descriptor, Objects.requireNonNull(handler))) != null)
             throw new IllegalStateException("Operation already registered: " + operationId);
@@ -56,7 +66,7 @@ public final class ServerOperationRegistry {
         return operations.values().stream().map(operation -> {
             var feature = operation.feature();
             return new ServerFeature(feature.operationId(), feature.version(), feature.mutating(),
-                    policy.test(player, feature.operationId()), feature.limits());
+                    policy.test(player, feature.operationId()), feature.limits(), feature.download());
         }).toList();
     }
 

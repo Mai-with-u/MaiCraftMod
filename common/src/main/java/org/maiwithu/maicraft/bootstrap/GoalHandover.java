@@ -43,15 +43,18 @@ final class GoalHandover {
     /** 交接未读完时不取本机旧目标。连接中断时保留原版本重试，绝不把旧进度套在新版本上。 */
     boolean tick(long now) {
         if (!multiplayer) return true;
-        if (!router.serverConfirmed() || now < retryAt) return confirmed != null;
+        // 首次接收跨过续订时，不得因欢迎包暂时缺席就把本机旧进度交给控制循环。
+        if (!router.negotiated() || now < retryAt) return confirmed != null;
         if (!router.serverSupported(ServerLinkSession.GOALS_OPERATION)) return true;
         try {
             if (request != null) {
                 var receipt = router.poll(request).orElseThrow();
                 if (!receipt.settled()) return confirmed != null;
                 request = null;
+                // 目标文档的摘要跟随整次交接，换会话后仍从最后确认的位置继续。
+                if (receipt.retryAfterRenewal()) return confirmed != null;
                 if (receipt.status() != ClientRequest.Status.SUCCEEDED) {
-                    throw new IllegalStateException("交接未确认：" + receipt.status());
+                    throw new IllegalStateException("交接未确认：" + receipt.status() + "，" + receipt.code());
                 }
                 accept(receipt.result());
             }
@@ -76,7 +79,7 @@ final class GoalHandover {
             if (outgoing.isEmpty()) prepare();
             if (outgoing.isEmpty()) return;
             body.addProperty("base", confirmed);
-            body.add("entry", outgoing.removeFirst());
+            body.add("entry", outgoing.getFirst());
         }
         request = router.submit(ServerLinkSession.GOALS_OPERATION, body, true).id();
     }
@@ -115,7 +118,15 @@ final class GoalHandover {
             sending = null;
             outgoing.clear();
             throw new IllegalStateException("目标已由另一端接手");
-        } else if (ProtocolJson.bool(reply, "applied") != outgoing.isEmpty()) {
+        } else {
+            // 仅确认当前上传的分片；续订造成的拒绝不推进队列。
+            outgoing.removeFirst();
+            acceptUpload(reply);
+        }
+    }
+
+    private void acceptUpload(JsonObject reply) {
+        if (ProtocolJson.bool(reply, "applied") != outgoing.isEmpty()) {
             throw new IllegalArgumentException("目标交接分片确认不符");
         } else if (outgoing.isEmpty()) {
             if (!sending.equals(ProtocolJson.string(reply, "digest"))) throw new IllegalArgumentException();

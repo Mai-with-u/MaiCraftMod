@@ -13,7 +13,7 @@ import java.util.Map;
 final class ServerRequestLedger {
     static final int MAX_REQUESTS = 512;
     static final int RECENT_READ_RESULTS = 8;
-    private static final int MAX_MUTATION_CHARS = 524288;
+    static final int MAX_MUTATION_CHARS = 524288;
     private record Entry(String fingerprint, JsonObject response, boolean readOnly) {}
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final Map<String, Boolean> recentReads = new LinkedHashMap<>();
@@ -39,7 +39,14 @@ final class ServerRequestLedger {
                 || !readOnly && mutationChars + ProtocolJson.MAX_ENVELOPE_CHARS > MAX_MUTATION_CHARS;
     }
 
-    boolean readOnlyHistory() { return entries.values().stream().allMatch(Entry::readOnly); }
+    // 会话关闭后不再受理新动作，清掉大块观察结果，只为查证旧写入和取消保留记录。
+    void retainWrites() {
+        entries.values().removeIf(Entry::readOnly);
+        recentReads.clear();
+    }
+
+    int mutationChars() { return mutationChars; }
+    int size() { return entries.size(); }
     int remainingRequests() { return Math.max(0, MAX_REQUESTS - entries.size()); }
 
     void store(String requestId, String fingerprint, JsonObject response) {

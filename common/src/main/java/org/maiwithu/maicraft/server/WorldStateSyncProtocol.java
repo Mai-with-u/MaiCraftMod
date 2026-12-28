@@ -24,6 +24,11 @@ import org.maiwithu.maicraft.network.ProtocolJson;
  */
 public final class WorldStateSyncProtocol {
 
+    /** 登录角色下载本人文档时只给世界和偏移量；上传必带条目，即使另外带了偏移量也要按写入处理。 */
+    public static boolean download(JsonObject body) {
+        return !body.has("entry");
+    }
+
     /** 用整份正文核对各片是否来自同一次存档，避免把不同时间的读数拼成一份。 */
     public static String digestOf(String text) {
         try {

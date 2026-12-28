@@ -17,6 +17,8 @@ class ProtocolFlowTest {
     /** 假对端：固定维度与刻号，登记一个只读操作和一个写操作。 */
     private static final class FakePeer implements ServerProtocolDispatcher.Peer {
         final AtomicLong clock = new AtomicLong(100);
+        int executions;
+        int replySize;
         boolean mayMutate = true;
         boolean admitted = true;
         String worldId = "ab".repeat(32);
@@ -38,7 +40,9 @@ class ProtocolFlowTest {
         }
         @Override public JsonObject execute(String operationId, JsonObject body) {
             JsonObject result = new JsonObject();
+            executions++;
             result.addProperty("handled", operationId);
+            if (replySize > 0) result.addProperty("payload", "x".repeat(replySize));
             return result;
         }
     }
@@ -275,5 +279,82 @@ class ProtocolFlowTest {
         JsonObject reply = dispatcher.receive(request, peer);
         assertEquals("rejected", reply.get("status").getAsString());
         assertEquals("not_applied", reply.get("effect").getAsString());
+    }
+    @Test
+    void 多轮写入后仍能握手_旧写入可查询而不能再执行() {
+        var peer = new FakePeer();
+        var dispatcher = new ServerProtocolDispatcher();
+        var request = new JsonObject();
+        request.addProperty("kind", "request");
+        request.addProperty("dimension", peer.dimension());
+        request.addProperty("version", 1);
+        request.addProperty("requestId", "one");
+        request.addProperty("operationId", "test.place");
+        request.addProperty("controlGeneration", 0);
+        request.add("body", new JsonObject());
+        JsonObject first = null;
+        for (int i = 0; i < 24; i++) {
+            peer.clock.incrementAndGet();
+            var next = hello();
+            next.addProperty("clientNonce", "rotation-" + i);
+            var reply = dispatcher.receive(next, peer);
+            assertEquals("succeeded", reply.get("status").getAsString(), reply::toString);
+            request.add("sessionId", reply.get("sessionId"));
+            assertEquals("applied", dispatcher.receive(request, peer).get("effect").getAsString());
+            if (i == 0) first = request.deepCopy();
+        }
+        // 旧编号只能核对原结果。同一编号换内容、迟到的新写入都不能落到新会话。
+        int executions = peer.executions;
+        assertEquals("applied", dispatcher.receive(first, peer).get("effect").getAsString());
+        first.addProperty("kind", "query");
+        assertEquals("applied", dispatcher.receive(first, peer).get("effect").getAsString());
+        first.addProperty("kind", "request");
+        first.getAsJsonObject("body").addProperty("other", true);
+        assertEquals("request_conflict", dispatcher.receive(first, peer).get("code").getAsString());
+        first.addProperty("requestId", "late");
+        assertEquals("session_closed", dispatcher.receive(first, peer).get("code").getAsString());
+        assertEquals(executions, peer.executions);
+        peer.clock.addAndGet(6001);
+        assertEquals("session_expired", dispatcher.receive(first, peer).get("code").getAsString());
+    }
+    @Test
+    void 写入历史预算耗尽时不丢确认_过期后能再握手() {
+        var peer = new FakePeer();
+        var dispatcher = new ServerProtocolDispatcher();
+        peer.replySize = 60000;
+        var next = hello();
+        var write = new JsonObject();
+        write.addProperty("kind", "request");
+        write.addProperty("dimension", peer.dimension());
+        write.addProperty("operationId", "test.place");
+        write.addProperty("version", 1);
+        write.addProperty("controlGeneration", 0);
+        write.add("body", new JsonObject());
+        String first = null;
+        // 每个会话都有八次需要核对的大写入，直到历史区确实放不下。
+        boolean full = false;
+        for (int i = 0; i < 20; i++) {
+            peer.clock.incrementAndGet();
+            next.addProperty("clientNonce", "large-" + i);
+            var reply = dispatcher.receive(next, peer);
+            if (reply.has("code")) {
+                assertEquals("session_capacity", reply.get("code").getAsString());
+                full = true;
+                break;
+            }
+            write.add("sessionId", reply.get("sessionId"));
+            if (i == 0) first = reply.get("sessionId").getAsString();
+            for (int j = 0; j < 8; j++) {
+                peer.clock.incrementAndGet();
+                write.addProperty("requestId", "write-" + j);
+                assertEquals("applied", dispatcher.receive(write, peer).get("effect").getAsString());
+            }
+        }
+        assertTrue(full);
+        write.addProperty("sessionId", first);
+        write.addProperty("kind", "query");
+        assertEquals("applied", dispatcher.receive(write, peer).get("effect").getAsString());
+        peer.clock.addAndGet(6001);
+        assertEquals("succeeded", dispatcher.receive(next, peer).get("status").getAsString());
     }
 }

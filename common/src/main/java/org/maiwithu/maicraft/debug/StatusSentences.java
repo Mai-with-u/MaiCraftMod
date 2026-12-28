@@ -87,6 +87,10 @@ final class StatusSentences {
             return Optional.of(new PanelLine.Piece("服务器没有将该账号加入 MaiCraft 白名单，MaiCraft 功能已停用；"
                     + "请服主执行 /mai <玩家名> 加入", PanelColor.PROBLEM));
         }
+        // 服务端仍在线，旧写入确认记录释放空间后客户端会自己续订。
+        if (ServerCapabilityState.SESSION_CAPACITY.equals(link.reason())) {
+            return Optional.of(new PanelLine.Piece("服务端会话已满，等待自动重连", PanelColor.WAITING));
+        }
         if (link.expired()) {
             return Optional.of(new PanelLine.Piece("服务端迟迟没握手，服务器多半没装 MaiCraft" + why, PanelColor.PROBLEM));
         }

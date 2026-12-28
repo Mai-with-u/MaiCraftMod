@@ -28,7 +28,7 @@ final class GoalExchange {
         reply.addProperty("world_id", world);
         try {
             if (!world.equals(ProtocolJson.string(request, "world_id"))) throw new IllegalArgumentException();
-            if (request.has("entry")) {
+            if (!WorldStateSyncProtocol.download(request)) {
                 receive(authority, document, request, reply);
             } else {
                 if (!Set.of("world_id", "chunk_offset").containsAll(request.keySet())) throw new IllegalArgumentException();

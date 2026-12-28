@@ -5,9 +5,12 @@ import com.google.gson.JsonObject;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 按连接隔离且行为确定的协议引擎；无需 Minecraft 类即可测试。 */
 public final class ServerProtocolDispatcher {
+    private static final Logger LOG = LoggerFactory.getLogger(ServerProtocolDispatcher.class);
     public static final int MAX_REQUESTS_PER_TICK = 8;
     public static final int MAX_SESSIONS = 8;
     /** 握手被拒的原因码：这个玩家不是服务器认的角色账号，服务端链路不对他开放。 */
@@ -39,6 +42,8 @@ public final class ServerProtocolDispatcher {
     }
 
     private final Map<String, ProtocolSession> sessions = new LinkedHashMap<>();
+    // 只在正常轮换挤满会话时，把最早关闭的会话缩到只剩写入凭据。历史区按实际记录数和字符数计费。
+    private final Map<String, ProtocolSession> history = new LinkedHashMap<>();
     private long rateTick = Long.MIN_VALUE;
     private int requestsThisTick;
 
@@ -51,14 +56,17 @@ public final class ServerProtocolDispatcher {
             if (kind.equals("hello")) return hello(request, peer);
             String sessionId = ProtocolJson.string(request, "sessionId");
             ProtocolSession session = sessions.get(sessionId);
+            if (session == null) session = history.get(sessionId);
             if (session == null || session.expired(peer.tick())) {
                 sessions.remove(sessionId);
+                history.remove(sessionId);
                 return ProtocolReplies.error(request, "unknown", "unknown", "session_expired",
                         "Session is absent or expired; previous effects cannot be replayed", peer.tick());
             }
             if (!session.dimension.equals(ProtocolJson.string(request, "dimension")))
                 return ProtocolReplies.reject(request, "session_scope_mismatch", "Envelope does not match the session world", peer.tick());
-            session.lastTick = peer.tick();
+            // 迟来的查询、重传和关闭包不能让已经关闭的会话永远不过期。
+            if (!session.closed) session.lastTick = peer.tick();
             return switch (kind) {
                 case "query" -> ProtocolRequests.query(session, request, peer.tick());
                 case "cancel" -> ProtocolRequests.cancel(session, request, peer.tick());
@@ -85,6 +93,9 @@ public final class ServerProtocolDispatcher {
                     "This player is not a MaiCraft character account on this server", peer.tick());
         }
         sessions.values().removeIf(session -> session.expired(peer.tick()));
+        history.values().removeIf(session -> session.expired(peer.tick()));
+        if (history.values().stream().anyMatch(session -> session.nonce.equals(nonce)))
+            return failure(request, "hello", "session_closed", "Use a new nonce for the current world", peer.tick());
         for (ProtocolSession session : sessions.values()) {
             if (session.nonce.equals(nonce)) {
                 if (session.closed || !session.dimension.equals(peer.dimension()))
@@ -94,14 +105,10 @@ public final class ServerProtocolDispatcher {
             }
         }
         if (limited(peer.tick())) return failure(request, "hello", "rate_limited", "Per-tick request budget exhausted", peer.tick());
-        if (sessions.size() >= MAX_SESSIONS) {
-            // 整体撤销只读作用域会使其中所有 ID 失效，不会允许重放请求。
-            var oldRead = sessions.values().stream().filter(session -> session.closed && session.ledger.readOnlyHistory())
-                    .map(session -> session.id).findFirst();
-            oldRead.ifPresent(sessions::remove);
-        }
-        if (sessions.size() >= MAX_SESSIONS)
+        if (sessions.size() >= MAX_SESSIONS && !archiveClosed()) {
+            LOG.warn("保留写入确认记录的空间暂满，等待过期后重新握手，当前会话 {}，历史会话 {}", sessions.size(), history.size());
             return failure(request, "hello", "session_capacity", "Receipt retention prevents another session yet", peer.tick());
+        }
         ProtocolSession session = new ProtocolSession(request, peer);
         JsonObject welcome = session.welcome(peer.tick(), peer.keepInventory(), peer.onlineMode(), peer.generatedTerrain());
         ProtocolJson.encode(welcome);
@@ -109,6 +116,30 @@ public final class ServerProtocolDispatcher {
         invalidateWorld();
         sessions.put(session.id, session);
         return welcome;
+    }
+
+    private boolean archiveClosed() {
+        int remaining = MAX_SESSIONS * ServerRequestLedger.MAX_REQUESTS;
+        int chars = MAX_SESSIONS * ServerRequestLedger.MAX_MUTATION_CHARS;
+        for (var old : history.values()) {
+            remaining -= old.ledger.size();
+            chars -= old.ledger.mutationChars();
+        }
+        // 只读历史可以整体失效；写入凭据保留到原期限，绝不为一次握手丢掉还可能被查询的写入。
+        var candidates = sessions.values().iterator();
+        while (candidates.hasNext()) {
+            var old = candidates.next();
+            if (!old.closed) continue;
+            old.ledger.retainWrites();
+            if (old.ledger.size() > remaining || old.ledger.mutationChars() > chars) continue;
+            candidates.remove();
+            if (old.ledger.size() != 0) {
+                old.features.clear();
+                history.put(old.id, old);
+            }
+            return true;
+        }
+        return false;
     }
 
     private JsonObject control(ProtocolSession session, JsonObject request, Peer peer) {

@@ -12,6 +12,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.maiwithu.maicraft.network.CharacterReachTolerance;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static org.maiwithu.maicraft.game.serverlink.ClientRequest.*;
 
 /**
@@ -19,6 +21,8 @@ import static org.maiwithu.maicraft.game.serverlink.ClientRequest.*;
  * 所有请求都发往服务端 MaiCraft；没有等价的本地执行，服务端未确认时一律不下发。
  */
 public final class RequestRouter {
+    private static final Logger LOG = LoggerFactory.getLogger(RequestRouter.class);
+
     @FunctionalInterface
     public interface MutationGate {
         /** 发送前先占用本刻角色操作额度；无法取得额度时让请求继续排队。 */
@@ -35,7 +39,7 @@ public final class RequestRouter {
     private long dispatchedTick = Long.MIN_VALUE;
     private int dispatchedThisTick;
     private int sentInScope;
-    private boolean rotationRequested;
+    private String rotationReason;
     private Map<String, ServerCapabilityState.Feature> renewalFeatures = Map.of();
     private long renewalConnection = -1, renewalBinding = -1;
 
@@ -79,7 +83,7 @@ public final class RequestRouter {
         ledger.retire(request -> true, "player, connection or world changed");
         session.bind(connection, binding, dimension, authority, allowed, tick, operations.values());
         sentInScope = 0;
-        rotationRequested = false;
+        rotationReason = null;
         clearRenewal();
     }
 
@@ -165,7 +169,9 @@ public final class RequestRouter {
             var scope = session.capabilities.scope;
             if (scope != null && receivedConnection == scope.connection()
                     && scope.sessionId().equals(ServerCapabilityState.text(envelope, "sessionId"))) {
-                if (ServerCapabilityState.text(envelope, "code").equals("receipt_capacity")) rotationRequested = true;
+                // 只处理当前连接当前会话的拒绝，迟到的旧确认记录不能把刚续好的会话再关一次。
+                String code = ServerCapabilityState.text(envelope, "code");
+                if ("receipt_capacity".equals(code) || "session_closed".equals(code)) rotationReason = code;
                 if (envelope.has("remainingRequests")) sentInScope = Math.max(sentInScope,
                         session.capabilities.limit("maxRequests", 512, 512) - Math.max(0, envelope.get("remainingRequests").getAsInt()));
             }
@@ -181,14 +187,17 @@ public final class RequestRouter {
         session.tick(tick, operations.values());
         ledger.tick(tick);
         if (session.capabilities.state == ServerCapabilityState.State.READY && !ledger.unresolvedMutation()
-                && (rotationRequested || sentInScope >= rotationThreshold() || session.idleRenewalDue(tick))) {
+                && (rotationReason != null || sentInScope >= rotationThreshold() || session.idleRenewalDue(tick))) {
+            String reason = rotationReason != null ? rotationReason
+                    : sentInScope >= rotationThreshold() ? "request_count" : "idle";
+            LOG.info("服务端会话续订，原因 {}，已发 {} 个请求", reason, sentInScope);
             renewalFeatures = session.capabilities.features();
             renewalConnection = session.connection;
             renewalBinding = session.binding;
             session.bind(session.connection, session.binding, session.dimension, session.authority,
                     session.allowed, tick, operations.values());
             sentInScope = 0;
-            rotationRequested = false;
+            rotationReason = null;
         }
         if (!session.available.getAsBoolean()) revokeReadRefresh();
         if (session.capabilities.state != ServerCapabilityState.State.NEGOTIATING || !session.available.getAsBoolean()) clearRenewal();
@@ -212,7 +221,7 @@ public final class RequestRouter {
                         "operation cannot execute under the current conditions"));
                 continue;
             }
-            if (rotationRequested || sentInScope >= rotationThreshold()) continue;
+            if (rotationReason != null || sentInScope >= rotationThreshold()) continue;
             if (!sendServer(request)) continue;
             budget--;
             dispatchedThisTick++;
@@ -270,6 +279,12 @@ public final class RequestRouter {
                 && (caps.state != ServerCapabilityState.State.READY || caps.supports(operation));
     }
 
+    /** 只有欢迎包已经到达，才可以认定服务端确实没有某项能力。 */
+    public boolean negotiated() {
+        requireThread.run();
+        return session.capabilities.state == ServerCapabilityState.State.READY;
+    }
+
     /** 连接准入只看本次服务器的有效握手。 */
     public boolean serverConfirmed() { requireThread.run(); return session.serverConfirmed(); }
     public boolean serverConfirmationExpired() { requireThread.run(); return session.serverConfirmationExpired(); }
@@ -292,7 +307,7 @@ public final class RequestRouter {
         if (!currentReadRefresh(request) || !request.code.equals("session_expired")
                 || request.status != Status.FAILED || ledger.unresolvedMutation()) return false;
         boolean renewing = renegotiating(request.operation.id());
-        boolean ready = session.capabilities.supports(request.operation) && (rotationRequested
+        boolean ready = session.capabilities.supports(request.operation) && (rotationReason != null
                 || !session.capabilities.scope.sessionId().equals(request.scope.sessionId()));
         if (!renewing && !ready) return false;
         request.readRefreshEligible = false;
@@ -310,7 +325,7 @@ public final class RequestRouter {
         // 只读请求没有待核对的写入效果，将旧身份作为失败的观察保留在记录中。
         request.update(new Result(Status.FAILED, Effect.NOT_APPLIED, request.result, "session_expired", request.message));
         if (currentReadRefresh(request) && session.capabilities.scope != null
-                && session.capabilities.scope.sessionId().equals(request.scope.sessionId())) rotationRequested = true;
+                && session.capabilities.scope.sessionId().equals(request.scope.sessionId())) rotationReason = "session_expired";
     }
 
     private boolean currentReadRefresh(ClientRequest request) {

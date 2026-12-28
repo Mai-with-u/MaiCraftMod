@@ -30,6 +30,11 @@ public final class ClientRequest {
         public Snapshot { result = result.deepCopy(); }
         @Override public JsonObject result() { return result.deepCopy(); }
         public boolean unresolvedMutation() { return mutating && effect == Effect.UNKNOWN; }
+        /** 服务端明确未动手且需要更换会话，跨会话同步可以继续请求同一片。 */
+        public boolean retryAfterRenewal() {
+            return status == Status.REJECTED && effect == Effect.NOT_APPLIED
+                    && ("receipt_capacity".equals(code) || "session_closed".equals(code));
+        }
         public boolean settled() { return status != Status.QUEUED && status != Status.PENDING; }
     }
 

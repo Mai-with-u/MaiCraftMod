@@ -61,7 +61,8 @@ public final class DecisionExperience implements AutoCloseable {
         Snapshot(int version, List<Opening> openings, List<Trip> trips, List<Sample> costs) {
             this(version, openings, trips, costs, List.of());
         }
-        private static final Comparator<WorldPosition> POSITION = Comparator.comparing(WorldPosition::dimension)
+        private static final Comparator<WorldPosition> POSITION = Comparator.comparing(
+                WorldPosition::dimension, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparingInt(WorldPosition::x).thenComparingInt(WorldPosition::y).thenComparingInt(WorldPosition::z);
         private static final Comparator<Opening> FIRST = Comparator.comparingLong(Opening::tick)
                 .thenComparing(Opening::at, POSITION).thenComparing(Opening::type)
@@ -266,16 +267,19 @@ public final class DecisionExperience implements AutoCloseable {
             return List.of();
         }
         List<T> valid = new ArrayList<>();
+        // 只记录所在条目和校验原因，不把经验内容写入日志。
         int skipped = 0;
+        String firstProblem = "";
         for (JsonElement entry : entries.getAsJsonArray()) {
             try {
                 valid.add(decode.apply(entry.getAsJsonObject()));
             } catch (IllegalStateException | IllegalArgumentException | ArithmeticException invalid) {
                 if (strict) throw new IllegalArgumentException("无效经验读数", invalid);
+                if (skipped == 0) firstProblem = "第 " + (valid.size() + 1) + " 条：" + invalid.getMessage();
                 skipped++;
             }
         }
-        if (skipped > 0) LOG.warn("决策经验跳过 {} 条损坏的 {} 记录", skipped, field);
+        if (skipped > 0) LOG.warn("决策经验跳过 {} 条损坏的 {} 记录，首处在{}", skipped, field, firstProblem);
         return List.copyOf(valid);
     }
 
@@ -388,7 +392,9 @@ public final class DecisionExperience implements AutoCloseable {
         JsonElement value = entry.get(field);
         if (value == null) throw new IllegalArgumentException("缺少位置");
         JsonObject at = value.getAsJsonObject();
-        return new WorldPosition(coordinate(at, "x"), coordinate(at, "y"), coordinate(at, "z"), text(at, "dimension"));
+        // 眼前的方块和掉落物可以只记坐标。维度为空时存档省去该字段，读回仍保留原意，不能猜成登录时的维度。
+        String dimension = at.has("dimension") ? text(at, "dimension") : null;
+        return new WorldPosition(coordinate(at, "x"), coordinate(at, "y"), coordinate(at, "z"), dimension);
     }
 
     private static int coordinate(JsonObject entry, String axis) {

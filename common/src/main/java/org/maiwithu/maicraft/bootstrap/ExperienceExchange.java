@@ -31,7 +31,7 @@ final class ExperienceExchange {
             if (!world.equals(ProtocolJson.string(request, "world_id"))) {
                 throw new IllegalArgumentException("世界编号不匹配");
             }
-            if (!request.has("entry")) {
+            if (WorldStateSyncProtocol.download(request)) {
                 int offset = request.has("chunk_offset") ? Math.toIntExact(ProtocolJson.number(request, "chunk_offset")) : 0;
                 String text = read(store, world, player).encode();
                 var page = WorldStateSyncProtocol.encodeSyncChunk(DecisionExperience.SCOPE, SELF, 0,
