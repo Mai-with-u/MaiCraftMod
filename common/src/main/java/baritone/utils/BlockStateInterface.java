@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * This file is part of Baritone.
  *
@@ -20,9 +21,7 @@ import baritone.Baritone;
 import baritone.api.utils.IPlayerContext;
 import baritone.cache.CachedRegion;
 import baritone.cache.WorldData;
-import baritone.utils.accessor.IClientChunkProvider;
 import baritone.utils.pathing.BetterWorldBorder;
-import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -31,16 +30,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /**
- * Wraps get for chuck caching capability
+ * 执行时读客户端当前区块，后台算路时读出发时已加载的区块。
  *
  * @author leijurv
  */
 public class BlockStateInterface {
 
-    private final ClientChunkCache provider;
+    private final LoadedChunks<LevelChunk> provider;
     private final WorldData worldData;
     protected final Level world;
     public final BlockPos.MutableBlockPos isPassableBlockPos;
@@ -59,24 +57,31 @@ public class BlockStateInterface {
     }
 
     public BlockStateInterface(IPlayerContext ctx, boolean copyLoadedChunks) {
-        this.world = ctx.world();
-        this.worldBorder = new BetterWorldBorder(world.getWorldBorder());
-        this.worldData = (WorldData) ctx.worldData();
-        if (copyLoadedChunks) {
-            this.provider = ((IClientChunkProvider) world.getChunkSource()).createThreadSafeCopy();
-        } else {
-            this.provider = (ClientChunkCache) world.getChunkSource();
-        }
-        this.useTheRealWorld = !Baritone.settings().pathThroughCachedOnly.value;
         if (!ctx.minecraft().isSameThread()) {
             throw new IllegalStateException("BlockStateInterface must be constructed on the main thread");
         }
+        this.world = ctx.world();
+        this.worldBorder = new BetterWorldBorder(world.getWorldBorder());
+        this.worldData = (WorldData) ctx.worldData();
+        // 只查已收到的区块，不为算路加载地形。实际走动时随玩家看到的地形更新，不逐刻重建副本。
+        var source = world.getChunkSource();
+        LoadedChunks<LevelChunk> live = (x, z) -> {
+            LevelChunk chunk = source.getChunkNow(x, z);
+            return chunk == null || chunk.isEmpty() ? null : chunk;
+        };
+        if (copyLoadedChunks) {
+            var center = ctx.player().chunkPosition();
+            this.provider = live.snapshot(center.x, center.z, ctx.minecraft().options.getEffectiveRenderDistance());
+        } else {
+            this.provider = live;
+        }
+        this.useTheRealWorld = !Baritone.settings().pathThroughCachedOnly.value;
         this.isPassableBlockPos = new BlockPos.MutableBlockPos();
         this.access = new BlockStateInterfaceAccessWrapper(this);
     }
 
     public boolean worldContainsLoadedChunk(int blockX, int blockZ) {
-        return provider.hasChunk(blockX >> 4, blockZ >> 4);
+        return provider.get(blockX >> 4, blockZ >> 4) != null;
     }
 
     public static Block getBlock(IPlayerContext ctx, BlockPos pos) { // won't be called from the pathing thread because the pathing thread doesn't make a single blockpos pog
@@ -111,8 +116,8 @@ public class BlockStateInterface {
             if (cached != null && cached.getPos().x == x >> 4 && cached.getPos().z == z >> 4) {
                 return getFromChunk(cached, x, y, z);
             }
-            LevelChunk chunk = provider.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
-            if (chunk != null && !chunk.isEmpty()) {
+            LevelChunk chunk = provider.get(x >> 4, z >> 4);
+            if (chunk != null) {
                 prev = chunk;
                 return getFromChunk(chunk, x, y, z);
             }
@@ -143,8 +148,8 @@ public class BlockStateInterface {
         if (prevChunk != null && prevChunk.getPos().x == x >> 4 && prevChunk.getPos().z == z >> 4) {
             return true;
         }
-        prevChunk = provider.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
-        if (prevChunk != null && !prevChunk.isEmpty()) {
+        prevChunk = provider.get(x >> 4, z >> 4);
+        if (prevChunk != null) {
             prev = prevChunk;
             return true;
         }
