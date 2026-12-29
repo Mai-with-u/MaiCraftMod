@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 import org.maiwithu.maicraft.compat.CompatModule;
+import org.maiwithu.maicraft.compat.immersiveportals.ImmersivePortalsCompat;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.SupportedMod;
 import org.maiwithu.maicraft.compat.VerifiedModVersions;
@@ -29,6 +30,7 @@ import org.maiwithu.maicraft.compat.ponder.PonderCompat;
 import org.maiwithu.maicraft.compat.touhoulittlemaid.TouhouLittleMaidCompat;
 import org.maiwithu.maicraft.compat.ultimine.UltimineCompat;
 import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsAdvanced;
+import org.maiwithu.maicraft.neoforge.compat.immersiveportals.NetherPortalEntities;
 import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsGrid;
 import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsInscribers;
 import org.maiwithu.maicraft.neoforge.compat.ae2.AppliedEnergisticsMachines;
@@ -93,6 +95,8 @@ public final class ClientCompatCatalog {
         // AE2 与提供外部介质键的附属模组（如应用机械）共用这份实例级包装表，彼此零代码依赖且无静态可变状态。
         ExternalKeyWrappers externalKeys = new ExternalKeyWrappers();
         return List.of(
+                new SupportedMod<>(ImmersivePortalsCompat.MOD_ID, "沉浸式传送门",
+                        VerifiedModVersions.IMMERSIVE_PORTALS, () -> new ImmersivePortalsCompat(new NetherPortalEntities())),
                 // 精妙背包：读角色背负与饰品栏背包，认出容器的槽位布局。
                 new SupportedMod<>(BackpackCompat.MOD_ID, "精妙背包", VerifiedModVersions.BACKPACK,
                         () -> new BackpackCompat(new SophisticatedBackpackItems(),

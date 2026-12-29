@@ -48,6 +48,7 @@ import org.maiwithu.maicraft.kernel.task.CloseReason;
 import org.maiwithu.maicraft.kernel.task.Task;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TickResult;
+import org.maiwithu.maicraft.behavior.travel.modes.NetherPortalFrame;
 import org.maiwithu.maicraft.behavior.travel.modes.UsesBlocks;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.modes.PortalFinder;
@@ -64,9 +65,38 @@ public final class DimensionFakes {
         public String dimension = DimensionRoute.OVERWORLD;
         public BlockPos feet = new BlockPos(0, 64, 0);
         public String carried;
+        public String held;
+        public int generatingTicks;
+        public boolean formed;
+
+        @Override public boolean held(String item) {
+            return item.equals(held);
+        }
+
+        @Override public boolean generating(NetherPortalFrame frame) {
+            return generatingTicks-- > 0;
+        }
+
+        @Override public boolean active(NetherPortalFrame frame) {
+            // 提示消失两刻后才收到实体，检验任务不会把两个包之间的空档当作失败。
+            return formed && generatingTicks <= -2 || DimensionWorldView.super.active(frame);
+        }
         /** 身上的物品栈：数黑曜石、挑石料用；carries 也认这里面的。 */
         public final List<BackpackStack> stacks = new ArrayList<>();
         public boolean touching;
+        public boolean cooling;
+        public int landingDelay;
+
+        @Override public boolean portalCooling() {
+            return cooling;
+        }
+
+        @Override public boolean landingLoaded() {
+            if (landingDelay == 0) return true;
+            landingDelay--;
+            return false;
+        }
+
         /** stepAsideCell 的答案；没给就给门口旁一格。 */
         public BlockPos aside = new BlockPos(3, 64, 0);
         public final Map<BlockPos, BlockState> blocks = new HashMap<>();
@@ -137,7 +167,7 @@ public final class DimensionFakes {
             return touching;
         }
 
-        @Override public Optional<BlockPos> stepAsideCell(Set<Long> portalCells) {
+        @Override public Optional<BlockPos> stepAsideCell() {
             return Optional.ofNullable(aside);
         }
 

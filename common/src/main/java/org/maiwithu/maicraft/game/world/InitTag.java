@@ -29,6 +29,9 @@ public final class InitTag {
      */
     public static final TagKey<Block> DO_NOT_BREAK = block("do_not_break");
 
+    /** 没有碰撞却会传送角色的门面。普通寻路要绕开，只有过门动作才直走进去。 */
+    public static final TagKey<Block> PORTAL_SURFACES = block("portal_surfaces");
+
     private InitTag() {}
 
     /** 模型写标签用的前缀:{@code #minecraft:beds} 指"床这一类",而不是某一种颜色的床。 */

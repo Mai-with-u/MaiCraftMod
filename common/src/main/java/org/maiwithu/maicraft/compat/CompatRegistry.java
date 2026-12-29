@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.ability.quest.spi.QuestBookOperations;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemSource;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.survival.defense.spi.RangedWeapon;
+import org.maiwithu.maicraft.behavior.travel.spi.NetherPortalSight;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.navigation.spi.ObstacleSource;
 import org.maiwithu.maicraft.behavior.landing.spi.FallBrake;
@@ -85,6 +86,7 @@ public final class CompatRegistry {
     private final Slot<BreakAccelerator> breakAccelerators = slot("挖掘加速", CompatBreakAccelerator::new);
     private final Slot<DismantleTool> dismantleTools = slot("拆卸工具", CompatDismantleTool::new);
     private final Slot<ItemSettings> itemSettings = slot("物品设置", CompatItemSettings::new);
+    private final Slot<NetherPortalSight> netherPortals = slot("下界门现场");
     private final Slot<TravelMode> travelModes = slot("出行方式", CompatTravelMode::new);
     private final Slot<CarriedBackpack> carriedBackpacks = slot("随身背包", CompatCarriedBackpack::new);
     private final Slot<NetworkStorage> networkStorages = slot("网络存储", CompatNetworkStorage::new);
@@ -118,6 +120,15 @@ public final class CompatRegistry {
     private final List<String> decisions = new ArrayList<>();
     /** 装了却没登记上的联动模组：模组 ID → 为什么（版本不在验证过的范围、创建时出错）。 */
     private final Map<String, String> installedNotRegistered = new LinkedHashMap<>();
+
+    /** 门的现场随每次观察读取，不跨维度留存实体。 */
+    public void netherPortals(NetherPortalSight sight) {
+        netherPortals.add(sight);
+    }
+
+    public List<NetherPortalSight> netherPortals() {
+        return netherPortals.ready();
+    }
 
     /** 声明一种槽：建这个动作同时把它放进槽集合，回滚按槽集合撤，不用另记一份。 */
     private <T> Slot<T> slot(String what, BiFunction<CompatModule, T, T> wrap) {

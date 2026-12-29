@@ -198,6 +198,22 @@ class DimensionTravelTaskTest {
     }
 
     @Test
+    void standingInCoolingPortalStepsOutAndWaitsForLoadedLanding() {
+        world.putPortal(Blocks.NETHER_PORTAL, ENTRANCE);
+        world.enqueuePortals(new PortalFinder.Round(List.of(
+                new PortalFinder.Entrance(ENTRANCE, Set.of(ENTRANCE.asLong()))), true));
+        // 回程时还在门格，先离门。冷却结束后才进门，切换维度后地形比位置晚到。
+        world.cooling = true;
+        world.touchScript.add(touch(() -> world.cooling = false));
+        world.landingDelay = 5;
+        crossToNetherOnThirdRead();
+        TaskResult result = run(taskToNether(Permissions.DEFAULT));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertEquals(0, world.landingDelay);
+        assertEquals(3, walks.started.size(), "走近、冷却时退出、过门后离开落点");
+    }
+
+    @Test
     void doorGoneBeforeEntryTriesTheNextCandidate() {
         BlockPos second = new BlockPos(-12, 64, 4);
         world.putPortal(Blocks.NETHER_PORTAL, second);

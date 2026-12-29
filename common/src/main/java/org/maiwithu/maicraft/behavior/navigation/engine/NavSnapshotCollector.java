@@ -668,7 +668,7 @@ final class NavSnapshotCollector {
         if (BlockPassability.hurtsToStandOn(state) || BlockPassability.hurtsToTouch(state)) {
             return true;
         }
-        if (state.is(Blocks.END_PORTAL) || state.is(Blocks.NETHER_PORTAL)
+        if (state.is(Blocks.END_PORTAL) || BlockPassability.portalSurface(state)
                 || state.is(Blocks.COBWEB) || state.is(Blocks.BUBBLE_COLUMN)
                 || state.is(Blocks.POINTED_DRIPSTONE)) {
             return true;

@@ -8,6 +8,9 @@ package org.maiwithu.maicraft.compat;
  */
 public final class VerifiedModVersions {
 
+    // 门形、生成提示和目的维度按沉浸式传送门 2.10.8 的实体同步核对。
+    public static final VerifiedVersions IMMERSIVE_PORTALS = new VerifiedVersions("2.10.8", "2.10.9");
+
     // 精妙背包：按 3.25.69（精妙核心 1.4.72）编译，字节码签名与 3.26.17 逐项核对一致；装了 3.27 及以上不登记。
     public static final VerifiedVersions BACKPACK = new VerifiedVersions("3.25.69", "3.27");
 

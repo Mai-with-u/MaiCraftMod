@@ -94,7 +94,7 @@ public final class TransportLanding {
     public static boolean unsafe(BlockGetter view, BlockPos pos, BlockState state) {
         // 液体、传送门、尖石、会动或可能变形的支撑等不作为普通干燥静态落点。
         return !state.getFluidState().isEmpty() || BlockPassability.isHazard(view, pos)
-                || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.NETHER_PORTAL) || state.is(Blocks.END_GATEWAY)
+                || state.is(Blocks.POWDER_SNOW) || BlockPassability.portalSurface(state) || state.is(Blocks.END_GATEWAY)
                 || state.is(Blocks.POINTED_DRIPSTONE) || state.is(Blocks.BIG_DRIPLEAF)
                 || (state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE)) && state.getValue(BlockStateProperties.LIT)
                 || state.getBlock() instanceof MovingPistonBlock || state.getBlock() instanceof ScaffoldingBlock

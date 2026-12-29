@@ -185,7 +185,7 @@ final class StandaloneWiring {
         return new DimensionTravelServices(
                 new ClientDimensionWorld(deps.character().context(),
                         new PortalFinder(deps.character().context(), deps.world().blockScans()),
-                        deps.world().blockScans()),
+                        deps.world().blockScans(), deps.compat().netherPortals()),
                 deps.character().context(),
                 deps.travel().walks(), shared.innerNeeds(), shared.toMainhand(),
                 new LiveBlockUses(deps.hands().interactions()), construction,

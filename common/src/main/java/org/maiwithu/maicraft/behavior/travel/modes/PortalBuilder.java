@@ -98,6 +98,9 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
     /** 砌框（施工引擎）或浇筑这一阶段交给的那件子任务；没在做为 null。 */
     private ChildTaskAction child;
     private String ignitionItem;
+    // F：生成提示消失、门方块更新和传送实体到达可以分属不同刻，留一次普通交互确认的同步时间。
+    private static final int PORTAL_SYNC_TICKS = 20;
+    private int syncing;
     private final Set<String> triedIgnitionItems = new HashSet<>();
 
     PortalBuilder(Permissions permissions, int searchDistance, DimensionTravelServices services) {
@@ -111,7 +114,8 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
     protected Action enter(Phase phase) {
         return switch (phase) {
             case SUPPLY_IGNITION -> ignitionRequest();
-            case SWAP_IGNITION -> services.toMainhand().moveToMainhand(ignitionItem).orElse(null);
+            case SWAP_IGNITION -> services.world().held(ignitionItem) ? null
+                    : services.toMainhand().moveToMainhand(ignitionItem).orElse(null);
             case WALK_TO_IGNITE -> startWalk();
             case IGNITE -> services.uses().useBlock(igniteCell(), litConfirmation());
             // 门框编成蓝图交施工引擎砌；吃饭、自卫插进来时施工跟着停下松手，回来从原地接着砌。
@@ -135,8 +139,8 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
             case CAST -> cast(context);
             case VERIFY_FRAME -> verifyFrame();
             case WALK_TO_IGNITE -> walkedToIgnite(context);
-            case SWAP_IGNITION -> runActionThen(context, () -> Next.go(Phase.IGNITE, "点火用品上了手"));
-            case IGNITE -> runActionThen(context, () -> Next.go(Phase.CHECK_LIT, "点着了，验一下门面"));
+            case SWAP_IGNITION -> prepareIgnition(context);
+            case IGNITE -> runActionThen(context, () -> Next.go(Phase.CHECK_LIT, "已点火，等门面成形"));
             case CHECK_LIT -> checkLit();
         };
     }
@@ -327,7 +331,7 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
     /** 验框：框齐且内侧空着才点火；没成型就此结束、保留施工事实、不循环。 */
     private Next<Phase> verifyFrame() {
         Function<BlockPos, Optional<BlockState>> read = services.world()::stateAt;
-        if (frame.active(read)) {
+        if (services.world().active(frame)) {
             // 补框时里面已经是活门：不用点火，直接算建好。
             return Next.done(TaskResult.done("门框本来就是活的，不用点火"));
         }
@@ -363,15 +367,31 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
         };
     }
 
+    private Next<Phase> prepareIgnition(TickContext context) {
+        // 已经拿在手里就没有换手动作。物品丢失也会拿不到动作，不能拿错东西去点。
+        if (action() != null) return runActionThen(context, () -> Next.go(Phase.IGNITE, "点火用品上了手"));
+        if (services.world().held(ignitionItem)) return Next.go(Phase.IGNITE, "已经拿着点火用品");
+        return Next.fail(Problem.of(Problem.Kind.NEED_ITEM, "点火用品换不到主手：" + ignitionItem));
+    }
+
     /** 验活：门框内侧长出下界门方块才算建好；点了没着如实交代，不循环点火。 */
     private Next<Phase> checkLit() {
-        if (frame.active(services.world()::stateAt)) {
+        if (services.world().active(frame)) {
             return Next.done(TaskResult.done("下界门点着了，门面已出现"));
+        }
+        // 生成对面区块可能比一次右键确认慢。只等这一扇门，不再点击，沿用建门的进展期限。
+        if (services.world().generating(frame)) {
+            syncing = PORTAL_SYNC_TICKS;
+            return Next.stay();
+        }
+        if (syncing > 0) {
+            syncing--;
+            return Next.stay();
         }
         recordAttempt("点火", "点火做完了，门框内侧没有出现下界门方块");
         return Next.done(TaskResult.builder(TaskResult.Status.PARTIAL, "点了火但门没成型，这次不再重来")
                 .problem(Problem.of(Problem.Kind.NOT_FOUND,
-                        "点火后门框内侧没有出现下界门方块（框的形状或封口有问题）",
+                        "点火后没有确认这扇下界门成形",
                         "检查门框是否齐整、内侧是否被封住，修好后再点火")).build());
     }
 
@@ -403,12 +423,16 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
         return frame.origin().below();
     }
 
-    /** 确认条件：门框内侧出现下界门方块就是点着了。 */
+    /** 门面已经出现，或点火的门框确实开始生成，都是这次交互生效的证据。 */
     private InteractionConfirmation litConfirmation() {
         return new InteractionConfirmation() {
             @Override
             public Outcome observe(PlayerContext moment) {
-                return frame.active(services.world()::stateAt) ? Outcome.APPLIED : Outcome.PENDING;
+                // 本门开始生成就证明点击生效，门能否通行另在验活时确认。
+                if (services.world().active(frame)) return Outcome.APPLIED;
+                if (!services.world().generating(frame)) return Outcome.PENDING;
+                syncing = PORTAL_SYNC_TICKS;
+                return Outcome.APPLIED;
             }
         };
     }

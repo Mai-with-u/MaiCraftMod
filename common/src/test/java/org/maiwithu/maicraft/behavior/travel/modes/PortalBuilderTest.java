@@ -207,6 +207,30 @@ class PortalBuilderTest {
     }
 
     @Test
+    void alreadyHeldIgnitionWaitsForThisDoorWithoutClickingTwice() {
+        for (boolean formed : List.of(true, false)) {
+            var view = new DimensionFakes.FakeWorld();
+            layFrame(view.blocks);
+            view.enqueueScan(new DimensionWorldView.Scan(List.of(FRAME.origin().below()), true));
+            view.held = view.carried = PortalBuilder.FLINT_AND_STEEL;
+            var uses = new DimensionFakes.FakeUses();
+            uses.effects.add(() -> {
+                // 点击后的生成提示持续三秒，消失时有可能没能开门。
+                view.generatingTicks = 60;
+                view.formed = formed;
+            });
+            var hands = new DimensionFakes.FakeToMainhand();
+            var services = new DimensionTravelServices(view, DimensionFakes.FakeContext::new,
+                    new DimensionFakes.FakeWalks(), new DimensionFakes.FakeObtain(), hands, uses,
+                    permissions -> null, null, List::of, progress -> {}, null, null);
+            var result = run(new PortalBuilder(Permissions.DEFAULT, 128, services));
+            assertTrue(hands.moved.isEmpty());
+            assertEquals(List.of(FRAME.origin().below()), uses.clicked);
+            assertEquals(formed ? TaskResult.Status.DONE : TaskResult.Status.PARTIAL, result.status());
+        }
+    }
+
+    @Test
     void litPortalIsVerifiedByThePortalBlock() {
         Map<BlockPos, BlockState> world = new HashMap<>();
         layFrame(world);

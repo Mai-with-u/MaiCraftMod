@@ -88,6 +88,17 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 // 联动模组的 jar 从 Modrinth 的 maven 取，只放行 maven.modrinth 这个组；官方 maven 要登录令牌，CI 拿不到。
 repositories {
+    // 上游正式发布包的文件名使用下划线，只在编译联动读取时引入。
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/Alex-Guha/immersive-portals-revamped/releases/download'
+                patternLayout { artifact 'v[revision]/[artifact]-[revision].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule 'qouteall', 'immersive_portals_revamped' }
+    }
     exclusiveContent {
         forRepository {
             maven {
@@ -200,6 +211,7 @@ repositories {
 // SQLite 驱动与 HTML 解析器用 JarJar 打进 Mod 的 Jar 里，并加进开发运行的类路径。
 dependencies {
     // 内嵌 Baritone 的源码引用 javax.annotation 注解与 ASM；加载器重编译 common 源码时也要在类路径上。
+    compileOnly("qouteall:immersive_portals_revamped:${immersive_portals_version}") { transitive = false }
     compileOnly group: 'com.google.code.findbugs', name: 'jsr305', version: '3.0.2'
     compileOnly group: 'org.ow2.asm', name: 'asm', version: '9.7.1'
     compileOnly group: 'org.ow2.asm', name: 'asm-tree', version: '9.7.1'

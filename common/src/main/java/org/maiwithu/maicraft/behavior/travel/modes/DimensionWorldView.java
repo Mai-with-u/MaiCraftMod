@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -32,11 +33,39 @@ public interface DimensionWorldView {
     /** 这一格现在还是不是活的门方块（区块加载着、方块对得上）。 */
     boolean portalAlive(Block portalBlock, BlockPos cell);
 
+    /** 沉浸式门的法线轴决定穿门方向。原版门在门格里站定，不用穿过去。 */
+    default Optional<Direction.Axis> crossingAxis(BlockPos cell) {
+        return Optional.empty();
+    }
+
+    /** 点火要核对本门框，旁边另一扇门的生成提示不算。 */
+    default boolean generating(NetherPortalFrame frame) {
+        return false;
+    }
+
+    default boolean active(NetherPortalFrame frame) {
+        return frame.active(this::stateAt);
+    }
+
+    default boolean held(String itemId) {
+        return false;
+    }
+
     /** 身体这一刻有没有沾着门格：脚位或头位还是活的门方块。 */
     boolean touchesPortal(Block portalBlock, Set<Long> portalCells);
 
+    /** 刚换维度时玩家坐标可能先于脚下区块到达。 */
+    default boolean landingLoaded() {
+        return true;
+    }
+
+    /** 原版下界门冷却时站在门里只会重置冷却。 */
+    default boolean portalCooling() {
+        return false;
+    }
+
     /** 门口附近挑一格离门的干燥落脚格；挑不到（四面是渊或水）给空。 */
-    Optional<BlockPos> stepAsideCell(Set<Long> portalCells);
+    Optional<BlockPos> stepAsideCell();
 
     /** 读一格方块；没加载的格没有证据，给空。 */
     Optional<BlockState> stateAt(BlockPos cell);

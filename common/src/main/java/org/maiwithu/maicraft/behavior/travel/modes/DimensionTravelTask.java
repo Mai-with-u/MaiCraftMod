@@ -64,7 +64,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
 
     /** 跨维度段的阶段。 */
     enum Phase {
-        ROUTE, TO_MAIN_ISLAND, AWAIT_CENTER, FIND_PORTAL, APPROACH, RECHECK, ENTER, CROSS, WALK_OUT, BUILD_PORTAL,
+        ROUTE, TO_MAIN_ISLAND, AWAIT_CENTER, FIND_PORTAL, APPROACH, RECHECK, STEP_OUT, ENTER, CROSS, LANDING, WALK_OUT, BUILD_PORTAL,
         END_ROOM, WALK_ON
     }
 
@@ -175,8 +175,8 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         return switch (phase) {
             case APPROACH -> startWalk(GoalCompiler.interact(entrance));
             case ENTER -> new WalksIntoPortal(services.world(), services.context(), portalBlock(), entrance, portalCells);
-            case WALK_OUT -> {
-                BlockPos aside = services.world().stepAsideCell(portalCells).orElse(null);
+            case STEP_OUT, WALK_OUT -> {
+                BlockPos aside = services.world().stepAsideCell().orElse(null);
                 walk = aside == null ? null : startWalk(GoalCompiler.standOn(aside));
                 yield walk;
             }
@@ -194,6 +194,11 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
+        // 穿过门面可能在按前进的两刻之间就换世界。先收起原来的走路动作，不在落点复核出发地的门。
+        if (!exitRoute && (phase() == Phase.ENTER || phase() == Phase.APPROACH || phase() == Phase.RECHECK)
+                && journey.targetDimension().equals(services.world().currentDimension())) {
+            return Next.go(Phase.LANDING, "已过门，先看落点");
+        }
         // 找门和造门还没有走向具体入口，后续同维度步行另有自己的计时。
         switch (phase) {
             case APPROACH, RECHECK, ENTER, CROSS, WALK_OUT ->
@@ -209,7 +214,9 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             case RECHECK -> recheck();
             case ENTER -> enterPortal(context);
             case CROSS -> cross();
-            case WALK_OUT -> walkOut(context);
+            case LANDING -> services.world().landingLoaded()
+                    ? Next.go(Phase.WALK_OUT, "落点区块已加载，先离门口") : Next.stay();
+            case STEP_OUT, WALK_OUT -> walkOut(context);
             case BUILD_PORTAL, END_ROOM -> afterPreparation(context);
             case WALK_ON -> walkOn(context);
         };
@@ -379,6 +386,11 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
         }
         // 扫完了确实一个入口都没有：下界按许可建门，末地去要塞激活门。
         if (route.way() == DimensionRoute.Way.NETHER_PORTAL) {
+            // 活门还在但所有入口都试过时，如实报告走不通，不在它旁边再造一扇。
+            if (!portalBuilt && attemptedEntrances.stream().anyMatch(cell ->
+                    services.world().crossingAxis(BlockPos.of(cell)).isPresent())) {
+                return Next.fail(Problem.of(Problem.Kind.UNREACHABLE, "找到的下界门入口都试过了，没能穿过去"));
+            }
             if (portalBuilt) {
                 // 刚建好的门也没有走得进的入口：不再建第二扇，把试过的入口交代清楚。
                 return Next.fail(Problem.of(Problem.Kind.UNREACHABLE,
@@ -443,6 +455,13 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             excludeEntrance("进门前复核：门方块已经不在了");
             return Next.go(Phase.FIND_PORTAL, "门没了，换下一个候选");
         }
+        // 原版门冷却时每次碰门都会重新计时。还在门里先出来，站在外面等到冷却结束再进。
+        var world = services.world();
+        if (route.way() == DimensionRoute.Way.NETHER_PORTAL && world.portalCooling()
+                && world.crossingAxis(entrance).isEmpty()) {
+            return world.touchesPortal(portalBlock(), portalCells)
+                    ? Next.go(Phase.STEP_OUT, "先走出门格，等传送冷却") : Next.stay();
+        }
         entryTicks = 0;
         return Next.go(Phase.ENTER, "门还在，直走进去");
     }
@@ -476,7 +495,7 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
                 // 出口门把人送到重生点，那里没有门，不用离门口：直接取实测落点结算。
                 return settleCrossing(null);
             }
-            return Next.go(Phase.WALK_OUT, "到 " + shortDimension(journey.targetDimension()) + " 了，先离门口再结算");
+            return Next.go(Phase.LANDING, "到 " + shortDimension(journey.targetDimension()) + " 了，先看落点");
         }
         if (exitRoute && now != null && !now.equals(startDimension)) {
             return landedElsewhere(now);
@@ -529,6 +548,9 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
     /** 离门口：走到落脚格；走不动也结算——跨维度段以维度为准，离门是纪律不是达成条件。 */
     private Next<Phase> walkOut(TickContext context) {
         if (walk == null) {
+            if (phase() == Phase.STEP_OUT) {
+                return Next.fail(Problem.of(Problem.Kind.UNREACHABLE, "传送还在冷却，门边没有能离门的落脚格"));
+            }
             // 起步时就没有落脚格（落点四面是渊或水）：不再挑，就地如实结算。
             recordAttempt("找离门口的落脚格", "门口附近没有干燥能站的格子，就地结算");
             return settleCrossing(null);
@@ -541,6 +563,13 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
             walk.resume();
             return Next.stay();
+        }
+        if (phase() == Phase.STEP_OUT) {
+            return switch (status) {
+                case ActionStatus.Running running -> Next.stay();
+                case ActionStatus.Done done -> Next.go(Phase.RECHECK, "已离开门格，等传送冷却");
+                case ActionStatus.Failed failed -> Next.fail(failed.problem());
+            };
         }
         return switch (status) {
             case ActionStatus.Running running -> Next.stay();
@@ -725,9 +754,11 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             case ROUTE -> "认门：看这趟走哪种门";
             case TO_MAIN_ISLAND -> "人在外岛，先过折跃门回主岛";
             case AWAIT_CENTER -> "回到主岛，等主岛中心加载出来看出口门";
-            case FIND_PORTAL -> "找活门：扫已加载区的门方块";
+            case FIND_PORTAL -> "找活门：查看已加载区的门面";
             case APPROACH -> "走到门口";
-            case RECHECK -> "进门前复核门还在";
+            case RECHECK -> services.world().portalCooling() ? "在门外等传送冷却" : "进门前复核门还在";
+            case STEP_OUT -> "先走出还在冷却的门";
+            case LANDING -> "等落点区块加载";
             case ENTER -> "直走进门";
             case CROSS -> "等维度交接";
             case WALK_OUT -> "先离门口再结算";

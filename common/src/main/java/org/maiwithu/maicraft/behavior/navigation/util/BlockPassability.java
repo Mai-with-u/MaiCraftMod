@@ -52,6 +52,10 @@ import org.maiwithu.maicraft.game.world.InitTag;
  * 可通行分类会把可手开的门视为能通过，不等于此刻身体碰撞盒可以直接穿过；需要精确碰撞时应看相应现场检查。
  */
 public final class BlockPassability {
+    /** 门面没有碰撞也可能传走角色。普通走路避让，受控穿门由进门动作自己走。 */
+    public static boolean portalSurface(BlockState state) {
+        return state.is(Blocks.NETHER_PORTAL) || state.is(InitTag.PORTAL_SURFACES);
+    }
 
     private BlockPassability() {}
 
@@ -89,7 +93,7 @@ public final class BlockPassability {
         // 只有行程点名要进的那扇门由寻路的目标编译给出放行（见寻路目标编译的门格放行名单）。
         if (block instanceof BaseFireBlock
                 || state.is(Blocks.COBWEB) || state.is(Blocks.END_PORTAL)
-                || state.is(Blocks.NETHER_PORTAL)
+                || portalSurface(state)
                 || state.is(Blocks.COCOA) || block instanceof AbstractSkullBlock
                 || state.is(Blocks.BUBBLE_COLUMN) || block instanceof ShulkerBoxBlock
                 || block instanceof SlabBlock || block instanceof TrapDoorBlock

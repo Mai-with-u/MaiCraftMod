@@ -5,11 +5,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
@@ -27,10 +27,10 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /**
- * 直走进门：面向门格中心一路走过去，身体进了门格就停住。
+ * 直走进门：原版下界门进格停住，沉浸式下界门保持方向穿过门面。
  *
  * <p>这一步不走寻路：寻路把门内格当不可走方块，走进去要靠第一人称的直走——
- * 看向门格中心、持续按住前进，等身体真的踩进门格。下界门要站着等几秒才传，
+ * 面向门格中心前进，直到踩进门格或穿过门面。原版下界门要站着等几秒才传，
  * 末地门碰到就传，等待归任务判断；20 秒进不去的期限也归任务管，动作只报告
  * 进没进、门还在不在。正在过门（身体已沾着门格）时停下不安全，不被生存需求切碎。
  */
@@ -45,6 +45,7 @@ public final class WalksIntoPortal implements Action {
     private static final double ALIGNED_WITHIN = 0.3;
     /** 已经站到门正前方那一格的中间了，接下来正对着门走进去。 */
     private boolean aligned;
+    private PortalCrossing crossing;
 
     public WalksIntoPortal(DimensionWorldView world, Supplier<PlayerContext> context, Block portalBlock,
             BlockPos entrance, Set<Long> portalCells) {
@@ -64,7 +65,12 @@ public final class WalksIntoPortal implements Action {
         }
         PlayerInput input = current.input();
         Player player = current.player();
-        if (world.touchesPortal(portalBlock, portalCells)) {
+        // 进入门格后继续向原方向走，换维度由行程先认，不能掉头去找出发地的门。
+        if (crossing == null && portalBlock == Blocks.NETHER_PORTAL && player != null) {
+            crossing = world.crossingAxis(entrance)
+                    .map(axis -> PortalCrossing.toward(entrance, axis, player.position())).orElse(null);
+        }
+        if (crossing == null && world.touchesPortal(portalBlock, portalCells)) {
             // 身体进了门格：停住站在门里，维度交接由任务等。
             input.halt(player);
             return ActionStatus.done();
@@ -76,17 +82,18 @@ public final class WalksIntoPortal implements Action {
         }
         if (player == null) return ActionStatus.running();
         // 先走到门正前方那一格的中间，再正对着门走进去：斜着朝门格中心走，身子会蹭在门框的黑曜石上，
-        // 实机 10-14 两个门口都"直走了 20 秒没能走进门格"。
+        // 门框离地时也要正对入口，跳起来才不会被侧框挡住。
         Vec3 front = aligned ? null : frontOf(player);
         if (front != null && Math.hypot(front.x - player.getX(), front.z - player.getZ()) > ALIGNED_WITHIN) {
             input.lookAt(player, new Vec3(front.x, player.getEyeY(), front.z));
             return walkToward(current, player, front, false);
         }
         aligned = true;
-        input.lookAt(player, Vec3.atCenterOf(entrance));
+        Vec3 aim = crossing == null ? Vec3.atCenterOf(entrance) : crossing.beyond();
+        input.lookAt(player, aim);
         // 门框底下那一排黑曜石把门抬高了一格：站在地上要跳一下才迈得进去，像人一样跳进门。
         boolean jump = entrance.getY() > player.getY() + 0.5 && player.onGround();
-        return walkToward(current, player, Vec3.atCenterOf(entrance), jump);
+        return walkToward(current, player, aim, jump);
     }
 
     // 朝地上一点挪：朝着目标按键、离得近按得轻、前面是岩浆或火就停下不迈（要进的门本身不算）。
@@ -94,7 +101,8 @@ public final class WalksIntoPortal implements Action {
     private ActionStatus walkToward(PlayerContext current, Player player, Vec3 target, boolean jump) {
         double dx = target.x - player.getX();
         double dz = target.z - player.getZ();
-        if (GroundSteering.hazardAhead(player.level(), player.position(), dx, dz, state -> state.is(portalBlock))) {
+        if (GroundSteering.hazardAhead(player.level(), player.position(), dx, dz, state -> state.is(portalBlock)
+                || crossing != null && BlockPassability.portalSurface(state))) {
             current.input().halt(player);
             return ActionStatus.running();
         }
@@ -108,6 +116,7 @@ public final class WalksIntoPortal implements Action {
     // 门正前方那一格的中心（脚的高度）：竖着的下界门按门面朝向，取角色这一侧；平躺的门（末地门）没有正前方。
     private Vec3 frontOf(Player player) {
         if (player == null) return null;
+        if (crossing != null) return crossing.front(player.getY());
         BlockState state = player.level().getBlockState(entrance);
         if (!state.hasProperty(BlockStateProperties.HORIZONTAL_AXIS)) return null;
         Direction.Axis axis = state.getValue(BlockStateProperties.HORIZONTAL_AXIS);
@@ -148,21 +157,11 @@ public final class WalksIntoPortal implements Action {
         return "直走进门格 (" + entrance.getX() + ", " + entrance.getY() + ", " + entrance.getZ() + ")";
     }
 
-    /** 身体有没有沾着门格：脚位或头位这一刻还是活的门方块。生产读取实现与动作共用。 */
-    static boolean touchesPortal(Level level, BlockPos feet, Set<Long> portalCells, Block portalBlock) {
-        for (BlockPos cell : new BlockPos[]{feet, feet.above()}) {
-            if (portalCells.contains(cell.asLong()) && PortalFinder.alive(level, cell, portalBlock)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * 到达纪律：先离门口再结算。从门口出发挑一格干燥能站的落脚格——
      * 沾着门格的不算（站在门里结算会被重入冷却再传回去），按离人近到远挑。
      */
-    static Optional<BlockPos> stepAsideCell(BlockGetter level, Set<Long> portalCells, BlockPos from) {
+    static Optional<BlockPos> stepAsideCell(BlockGetter level, BlockPos from, Optional<PortalCrossing> side) {
         Optional<BlockPos> chosen = Optional.empty();
         double best = Double.MAX_VALUE;
         for (int dx = -4; dx <= 4; dx++) {
@@ -172,8 +171,7 @@ public final class WalksIntoPortal implements Action {
                         continue;
                     }
                     BlockPos candidate = from.offset(dx, dy, dz);
-                    if (portalCells.contains(candidate.asLong())
-                            || portalCells.contains(candidate.above().asLong())) {
+                    if (side.isPresent() && !side.get().sameSide(candidate)) {
                         continue;
                     }
                     if (!BlockPassability.isDryStandable(level, candidate)) {

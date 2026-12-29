@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.modes;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -8,9 +9,14 @@ import java.util.function.Supplier;
 
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
+import org.maiwithu.maicraft.behavior.travel.spi.NetherPortalSight;
+import org.maiwithu.maicraft.behavior.travel.spi.NetherPortalSight.Opening;
 import org.maiwithu.maicraft.game.menu.EndPoemScreen;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -27,12 +33,19 @@ public final class ClientDimensionWorld implements DimensionWorldView {
 
     private final Supplier<PlayerContext> context;
     private final PortalFinder portals;
+    private final List<NetherPortalSight> sights;
     private final BlockScanService scans;
     /** 登记过扫描目标的世界与方块种类：换目标或换世界时重新登记。 */
     private Level registeredLevel;
     private Block registeredBlock;
 
     public ClientDimensionWorld(Supplier<PlayerContext> context, PortalFinder portals, BlockScanService scans) {
+        this(context, portals, scans, List.of());
+    }
+
+    public ClientDimensionWorld(Supplier<PlayerContext> context, PortalFinder portals, BlockScanService scans,
+            List<NetherPortalSight> sights) {
+        this.sights = List.copyOf(sights);
         this.context = context;
         this.portals = portals;
         this.scans = scans;
@@ -58,32 +71,92 @@ public final class ClientDimensionWorld implements DimensionWorldView {
         if (current == null || current.gameLevel() == null) {
             return new PortalFinder.Round(List.of(), true);
         }
-        return portals.scan(portalBlock, searchDistance, attemptedCells);
+        var vanilla = portals.scan(portalBlock, searchDistance, attemptedCells);
+        if (portalBlock != Blocks.NETHER_PORTAL || sights.isEmpty()) return vanilla;
+        BlockPos feet = current.player().blockPosition();
+        return PortalCrossing.merge(vanilla, doors(feet, searchDistance), feet, searchDistance, attemptedCells);
+    }
+
+    private List<Opening> seen(BlockPos cell, int radius) {
+        PlayerContext now = context.get();
+        if (sights.isEmpty() || now == null || now.player() == null) return List.of();
+        return sights.stream().flatMap(sight -> sight.look(now.player(), cell, radius).stream()).toList();
+    }
+
+    private List<Opening> doors(BlockPos cell, int radius) {
+        return PortalCrossing.usable(seen(cell, radius), currentDimension());
+    }
+
+    @Override
+    public Optional<Direction.Axis> crossingAxis(BlockPos cell) {
+        return doors(cell, 1).stream().filter(door -> door.cells().contains(cell)).map(Opening::normal).findFirst();
+    }
+
+    @Override
+    public boolean generating(NetherPortalFrame frame) {
+        return PortalCrossing.generating(frame, seen(frame.origin(), Math.max(frame.width(), frame.height())));
+    }
+
+    @Override
+    public boolean active(NetherPortalFrame frame) {
+        return DimensionWorldView.super.active(frame) || doors(frame.origin(), 1).stream()
+                .anyMatch(door -> door.cells().containsAll(frame.interior()));
+    }
+
+    @Override
+    public boolean held(String itemId) {
+        PlayerContext now = context.get();
+        return now != null && now.player() != null && itemId.equals(BuiltInRegistries.ITEM
+                .getKey(now.player().getMainHandItem().getItem()).toString());
     }
 
     @Override
     public boolean portalAlive(Block portalBlock, BlockPos cell) {
         PlayerContext current = context.get();
         return current != null && current.gameLevel() != null
-                && PortalFinder.alive(current.gameLevel(), cell, portalBlock);
+                && (PortalFinder.alive(current.gameLevel(), cell, portalBlock)
+                || portalBlock == Blocks.NETHER_PORTAL && crossingAxis(cell).isPresent());
     }
 
     @Override
     public boolean touchesPortal(Block portalBlock, Set<Long> portalCells) {
         PlayerContext current = context.get();
-        return current != null && current.gameLevel() != null
-                && WalksIntoPortal.touchesPortal(current.gameLevel(),
-                        current.player().blockPosition(), portalCells, portalBlock);
+        if (current == null || current.gameLevel() == null) return false;
+        BlockPos feet = current.player().blockPosition();
+        // 即使要继续向前穿过门面，半个身子进门时也不能中途停下来做别的事。
+        return (portalCells.contains(feet.asLong()) && portalAlive(portalBlock, feet))
+                || (portalCells.contains(feet.above().asLong()) && portalAlive(portalBlock, feet.above()));
     }
 
     @Override
-    public Optional<BlockPos> stepAsideCell(Set<Long> portalCells) {
+    public boolean landingLoaded() {
+        PlayerContext now = context.get();
+        return now != null && now.gameLevel() != null && now.player() != null
+                && now.gameLevel().isLoaded(now.player().blockPosition());
+    }
+
+    @Override
+    public boolean portalCooling() {
+        PlayerContext now = context.get();
+        return now != null && now.player() != null && now.player().isOnPortalCooldown();
+    }
+
+    @Override
+    public Optional<BlockPos> stepAsideCell() {
         PlayerContext current = context.get();
         if (current == null || current.gameLevel() == null) {
             return Optional.empty();
         }
-        return WalksIntoPortal.stepAsideCell(current.gameLevel(), portalCells,
-                current.player().blockPosition());
+        // 出发地的坐标在另一维度没有意义，离门只看脚下这边的门。
+        BlockPos from = current.player().blockPosition();
+        var position = current.player().position();
+        // 过门的下一刻人可能已经在门格边缘或走出一格，按最近的实际门面判断落脚侧。
+        var side = doors(from, 2).stream()
+                .flatMap(door -> door.cells().stream()
+                        .filter(cell -> cell.distSqr(from) <= 2)
+                        .map(cell -> PortalCrossing.toward(cell, door.normal(), position)))
+                .min(Comparator.comparingDouble(door -> door.entrance().distSqr(from)));
+        return WalksIntoPortal.stepAsideCell(current.gameLevel(), from, side);
     }
 
     @Override
