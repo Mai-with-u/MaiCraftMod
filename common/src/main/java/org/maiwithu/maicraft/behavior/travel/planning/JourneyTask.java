@@ -193,32 +193,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         request = new TravelRequest(feet, aim, spot.dimension() == null ? "" : spot.dimension(),
                 destination == null ? 0 : destination.radius(), journey.permissions(), journey.options(),
                 rodeAlready ? null : via);
-        if (askedTicks == 0) {
-            // 新一轮：上一轮的回答作废。有方式说这一段非它不可（人站在船上要先下船、目的地在船上要先上船），
-            // 就只问它；否则只问指定的那种（没指定问全部）。
-            round++;
-            answered.clear();
-            offers.clear();
-            declined.clear();
-            claiming = modes.stream().filter(mode -> mode.claims(request)).toList();
-        }
-        boolean compare = !claiming.isEmpty() || !TravelVia.WALK.name().equals(via)
-                && !(via == null && walkProblem == null && TravelPlanner.near(feet, aim));
-        if (askedTicks == 0 && compare) {
-            for (TravelMode mode : claiming.isEmpty() ? modes : claiming) {
-                if (!claiming.isEmpty() || via == null || mode.via().name().equals(via)) answered.put(mode, false);
-            }
-        }
-        if (compare) {
-            for (Map.Entry<TravelMode, Boolean> entry : answered.entrySet()) {
-                if (!entry.getValue()) entry.getKey().offer(request, sinkFor(entry, round));
-            }
-            if (answered.containsValue(false) && ++askedTicks < OFFER_WAIT_TICKS) return Next.stay();
-            answered.forEach((mode, done) -> {
-                if (!done) declined.add(new TravelPlanner.Declined(mode.via(), Problem.Kind.UNREACHABLE,
-                        "看了 " + OFFER_WAIT_TICKS / 20 + " 秒现场还没答上来"));
-            });
-        }
+        if (!collectOffers(via, feet, aim)) return Next.stay();
         askedTicks = 0;
         TravelPlanner.Plan plan = claiming.isEmpty()
                 ? TravelPlanner.choose(via, feet, aim, walkProblem != null, rodeAlready, offers, declined, tried, costs, request.dimension())
@@ -242,6 +217,39 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
             }
             case TravelPlanner.Plan.DeadEnd dead -> Next.fail(deadEnd(dead.problem()));
         };
+    }
+
+    // 问这一段能用的方式。限时内还在扫描现场时，下一刻只补问没回答的。
+    private boolean collectOffers(String via, BlockPos feet, BlockPos aim) {
+        if (askedTicks == 0) {
+            // 新一轮：上一轮的回答作废。有方式说这一段非它不可（人站在船上要先下船、目的地在船上要先上船），
+            // 就只问它；否则只问指定的那种（没指定问全部）。
+            round++;
+            answered.clear();
+            offers.clear();
+            declined.clear();
+            claiming = modes.stream().filter(mode -> mode.claims(request)).toList();
+        }
+        // 短途也可以借道等比门，不为此停在原地等车站、铁轨等现场扫描。
+        boolean nearby = via == null && walkProblem == null && TravelPlanner.near(feet, aim);
+        boolean compare = !claiming.isEmpty() || !TravelVia.WALK.name().equals(via);
+        if (askedTicks == 0 && compare) {
+            for (TravelMode mode : claiming.isEmpty() ? modes : claiming) {
+                if (claiming.isEmpty() && nearby && !mode.via().compareNearby()) continue;
+                if (!claiming.isEmpty() || via == null || mode.via().name().equals(via)) answered.put(mode, false);
+            }
+        }
+        if (compare) {
+            for (Map.Entry<TravelMode, Boolean> entry : answered.entrySet()) {
+                if (!entry.getValue()) entry.getKey().offer(request, sinkFor(entry, round));
+            }
+            if (answered.containsValue(false) && ++askedTicks < OFFER_WAIT_TICKS) return false;
+            answered.forEach((mode, done) -> {
+                if (!done) declined.add(new TravelPlanner.Declined(mode.via(), Problem.Kind.UNREACHABLE,
+                        "看了 " + OFFER_WAIT_TICKS / 20 + " 秒现场还没答上来"));
+            });
+        }
+        return true;
     }
 
     // 非它不可的那一段：挑它没试过、坐完再走到目的地总共最快的那份（几扇折跃门挑朝着目的地的那扇）；

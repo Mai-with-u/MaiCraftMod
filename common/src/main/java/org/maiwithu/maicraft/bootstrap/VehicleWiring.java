@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.travel.modes.PortalMode;
 import org.maiwithu.maicraft.ability.machine.MachineAbilities;
 import org.maiwithu.maicraft.ability.vehicle.VehicleArchives;
 import org.maiwithu.maicraft.ability.vehicle.VehicleAssembleModule;
@@ -71,6 +72,8 @@ final class VehicleWiring {
             modes.add(new VehicleTravelMode(drivers, deps.compat().vehicleReaders(services), vehicleControls(deps),
                     id -> deps.world().scene().seen().structureOf(id), deps.compat().flightStabilizers(services)));
         }
+        // 普通门与下界门共享走近时的寻路服务，只有能读普通门的客户端才报价。
+        deps.compat().portalFaces().forEach(sight -> modes.add(new PortalMode(sight, portals)));
         modes.add(new PearlCrossing(portals));
         // 原版船（via=boat）也是原版自带：隔水时放船划过去，用跨维度那一份现场部件读格、走到、换主手。
         modes.add(new BoatCrossing(portals));

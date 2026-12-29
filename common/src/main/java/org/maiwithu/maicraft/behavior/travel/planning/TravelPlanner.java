@@ -95,8 +95,11 @@ public final class TravelPlanner {
             return new Plan.DeadEnd(Problem.of(Problem.Kind.INVALID_PARAMETER, "没说去哪，也没指定用什么方式",
                     "给 target，或给 via 与这种方式的参数（例如 via=elevator 加 floor）"));
         }
-        // 没指定：近处直接走；远处比"走过去"和"坐这段再走完剩下的"谁快，走路刚走不通就只比别的方式。
-        if (near(from, to) && !walkFailedHere) return new Plan.Walk();
+        // 没指定：近处只问也适合短途的方式；远处比"走过去"和"坐这段再走完剩下的"谁快，走路刚走不通就只比别的方式。
+        if (near(from, to) && !walkFailedHere) {
+            // 仅让近处也值得比较的方式参与，仍按包括首尾步行的总时间挑。
+            fresh = fresh.stream().filter(offer -> offer.via().compareNearby()).toList();
+        }
         Optional<TravelOffer> fastest = fresh.stream().min(Comparator.comparingDouble(offer -> total(offer, from, to, costs, dimension)));
         if (!walkFailedHere && (fastest.isEmpty() || walk(dimension, from, to).price(costs) <= total(fastest.get(), from, to, costs, dimension))) {
             return new Plan.Walk();

@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.neoforge.compat;
 import java.time.Instant;
 import java.util.List;
 
+import org.maiwithu.maicraft.neoforge.compat.immersiveportals.PortalEntities;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.immersiveportals.ImmersivePortalsCompat;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
@@ -96,7 +97,7 @@ public final class ClientCompatCatalog {
         ExternalKeyWrappers externalKeys = new ExternalKeyWrappers();
         return List.of(
                 new SupportedMod<>(ImmersivePortalsCompat.MOD_ID, "沉浸式传送门",
-                        VerifiedModVersions.IMMERSIVE_PORTALS, () -> new ImmersivePortalsCompat(new NetherPortalEntities())),
+                        VerifiedModVersions.IMMERSIVE_PORTALS, () -> new ImmersivePortalsCompat(new NetherPortalEntities(), new PortalEntities())),
                 // 精妙背包：读角色背负与饰品栏背包，认出容器的槽位布局。
                 new SupportedMod<>(BackpackCompat.MOD_ID, "精妙背包", VerifiedModVersions.BACKPACK,
                         () -> new BackpackCompat(new SophisticatedBackpackItems(),

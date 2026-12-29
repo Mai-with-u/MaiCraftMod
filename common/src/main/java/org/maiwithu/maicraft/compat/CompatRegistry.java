@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat;
 
+import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
 import org.maiwithu.maicraft.behavior.acquire.spi.BlockApplications;
 import org.maiwithu.maicraft.behavior.acquire.spi.FluidTransforms;
 import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
@@ -86,6 +87,7 @@ public final class CompatRegistry {
     private final Slot<BreakAccelerator> breakAccelerators = slot("挖掘加速", CompatBreakAccelerator::new);
     private final Slot<DismantleTool> dismantleTools = slot("拆卸工具", CompatDismantleTool::new);
     private final Slot<ItemSettings> itemSettings = slot("物品设置", CompatItemSettings::new);
+    private final Slot<PortalFace.Sight> portalFaces = slot("普通传送门现场");
     private final Slot<NetherPortalSight> netherPortals = slot("下界门现场");
     private final Slot<TravelMode> travelModes = slot("出行方式", CompatTravelMode::new);
     private final Slot<CarriedBackpack> carriedBackpacks = slot("随身背包", CompatCarriedBackpack::new);
@@ -122,6 +124,15 @@ public final class CompatRegistry {
     private final Map<String, String> installedNotRegistered = new LinkedHashMap<>();
 
     /** 门的现场随每次观察读取，不跨维度留存实体。 */
+    public void portalFaces(PortalFace.Sight sight) {
+        portalFaces.add(sight);
+    }
+
+    public List<PortalFace.Sight> portalFaces() {
+        return portalFaces.ready();
+    }
+
+    /** 下界门还要认门框和点火后的生成提示。 */
     public void netherPortals(NetherPortalSight sight) {
         netherPortals.add(sight);
     }
