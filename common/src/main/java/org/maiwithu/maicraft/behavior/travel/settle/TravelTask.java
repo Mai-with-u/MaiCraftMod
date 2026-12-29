@@ -611,7 +611,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (detour != null) {
             return Next.done(TaskResult.done("出行：" + detour + water + knot));
         }
-        return Next.done(TaskResult.done("出行：走到了目的地，实测位置 " + TravelProgress.spot(lastFeet) + water + knot));
+        // 措辞跟着实测差值走：进了判断阈值才说"走到了目的地"，停在容差圈里差得更多就写明差几格。
+        return Next.done(TaskResult.done("出行：" + destination.arrivalPhrase(lastFeet)
+                + "，实测位置 " + TravelProgress.spot(lastFeet) + water + knot));
     }
 
     private Next<Phase> failWithJourney(Problem problem) {
@@ -692,7 +694,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         String water = crossedWater ? "，途中泅渡过水" : "";
         String detour = destination.arrivalNote();
         return Next.done(TaskResult.done("出行：" + (detour != null ? detour + "；" : "")
-                + "目的地那一格站不上，按放宽的容差停在了附近：实测位置 " + TravelProgress.spot(lastFeet) + water));
+                + "目的地那一格站不上，按放宽的容差停在目标附近 " + destination.measuredBlocksOff(lastFeet)
+                + " 格：实测位置 " + TravelProgress.spot(lastFeet) + water));
     }
 
     /** 记录这一刻的行程观察：泅渡、剩余距离、逐刻进展，垫块与背包的变化逐刻记账。 */

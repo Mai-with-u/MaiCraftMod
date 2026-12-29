@@ -77,4 +77,24 @@ public record TravelDestination(WorldPosition position, boolean heightConfirmed,
                 : "（" + position.x() + ", " + position.z() + "）那一列";
         return place + (radius > 0 ? " 附近 " + (int) Math.ceil(radius) + " 格" : "");
     }
+
+    /** 说"走到了目的地"的实测差值上限（格）：差到 1 格还说走到了；差得更多就明说停在附近几格。 */
+    private static final long ARRIVED_PHRASE_MAX_BLOCKS = 1;
+
+    /** 脚下实测离目的地差几格：水平与高低差合成一格数，四舍五入到整格；只给 x/z 的目的地按脚下这层量。
+     *  只给到达结果的措辞用，不影响到达判断本身。 */
+    public long measuredBlocksOff(BlockPos feet) {
+        BlockPos aim = aimFrom(feet);
+        double dx = feet.getX() - aim.getX();
+        double dy = feet.getY() - aim.getY();
+        double dz = feet.getZ() - aim.getZ();
+        return Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    /** 到达结算的判断措辞，按脚下实测差值说话：差 {@link #ARRIVED_PHRASE_MAX_BLOCKS} 格以内（判断阈值里）
+     *  说"走到了目的地"；容差圈里差得更多就说"停在目标附近 N 格"，不让措辞比实测更满。 */
+    public String arrivalPhrase(BlockPos feet) {
+        long off = measuredBlocksOff(feet);
+        return off <= ARRIVED_PHRASE_MAX_BLOCKS ? "走到了目的地" : "停在目标附近 " + off + " 格";
+    }
 }
