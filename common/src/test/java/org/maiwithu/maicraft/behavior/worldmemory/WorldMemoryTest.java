@@ -249,6 +249,8 @@ class WorldMemoryTest {
         String legacyJson = "{\"format\":1,\"records\":[],\"places\":{\"家\":{\"x\":1,\"y\":64,\"z\":2,\"dimension\":\"minecraft:overworld\"}},\"regions\":{}}";
         MemoryBook decodedLegacy = codec.decode(legacyJson);
         assertEquals(Map.of(), decodedLegacy.stations());
+        // 没记过门的旧存档仍可以从原来的地点继续出行。
+        assertTrue(decodedLegacy.portals().isEmpty());
         assertEquals(new WorldPosition(1, 64, 2, "minecraft:overworld"), decodedLegacy.places().get("家"));
 
         // 写入箱式加工站后重新打开 WorldMemory 仍完整保留，并支持按途径与维度查询及区域清理保留。

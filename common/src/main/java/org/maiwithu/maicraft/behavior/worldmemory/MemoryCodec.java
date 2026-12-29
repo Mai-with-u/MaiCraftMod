@@ -10,6 +10,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 
 /**
@@ -26,6 +30,7 @@ final class MemoryCodec {
     private static final String PLACES = "places";
     private static final String REGIONS = "regions";
     private static final String STATIONS = "stations";
+    private static final String PORTALS = "portals";
     private static final String VIA = "via";
     private static final String INPUT = "input";
     private static final String OUTPUT = "output";
@@ -67,6 +72,9 @@ final class MemoryCodec {
             stationObject.add(station.name(), toJson(station));
         }
         root.add(STATIONS, stationObject);
+        JsonArray portals = new JsonArray();
+        for (var portal : book.portals()) portals.add(toJson(portal));
+        root.add(PORTALS, portals);
         return root.toString();
     }
 
@@ -101,7 +109,58 @@ final class MemoryCodec {
                 stations.put(entry.getKey(), toStation(entry.getKey(), entry.getValue().getAsJsonObject()));
             }
         }
-        return new MemoryBook(records, places, regions, stations);
+        // 没有门面记录的存档仍沿用原来的地点和设施。
+        List<RememberedPortal> portals = new ArrayList<>();
+        if (root.has(PORTALS)) {
+            for (var entry : root.getAsJsonArray(PORTALS)) portals.add(toPortal(entry.getAsJsonObject()));
+        }
+        return new MemoryBook(records, places, regions, stations, portals);
+    }
+
+    // 门底、方向与出口要保留小数，按整格存会把半格内的改道认成没变化。
+    private static JsonObject toJson(RememberedPortal portal) {
+        PortalFace face = portal.face();
+        AABB box = face.bounds();
+        JsonObject json = new JsonObject();
+        json.addProperty(DIMENSION, portal.dimension());
+        json.addProperty("uuid", face.id().toString());
+        json.add("min", vector(new Vec3(box.minX, box.minY, box.minZ)));
+        json.add("max", vector(new Vec3(box.maxX, box.maxY, box.maxZ)));
+        json.add("entrance", vector(face.entrance()));
+        json.add("normal", vector(face.normal()));
+        json.addProperty("destination", face.dimension());
+        json.add("exit", vector(face.exit()));
+        json.add("outward", vector(face.outward()));
+        json.addProperty("scale", face.scale());
+        json.addProperty("walkable", face.walkable());
+        json.addProperty(RECORDED_AT, portal.recordedAt().toString());
+        return json;
+    }
+
+    private static RememberedPortal toPortal(JsonObject json) {
+        try {
+            PortalFace face = new PortalFace(UUID.fromString(json.get("uuid").getAsString()),
+                    new AABB(vector(json, "min"), vector(json, "max")), vector(json, "entrance"),
+                    vector(json, "normal"), json.get("destination").getAsString(), vector(json, "exit"),
+                    vector(json, "outward"), json.get("scale").getAsDouble(), json.get("walkable").getAsBoolean());
+            return new RememberedPortal(json.get(DIMENSION).getAsString(), face,
+                    Instant.parse(json.get(RECORDED_AT).getAsString()));
+        } catch (IllegalArgumentException | DateTimeParseException | NullPointerException | IndexOutOfBoundsException failure) {
+            throw new MemoryFormatException("记忆文档里有一条读不回来的传送门记录", failure);
+        }
+    }
+
+    private static JsonArray vector(Vec3 v) {
+        JsonArray values = new JsonArray();
+        values.add(v.x);
+        values.add(v.y);
+        values.add(v.z);
+        return values;
+    }
+
+    private static Vec3 vector(JsonObject json, String name) {
+        JsonArray v = json.getAsJsonArray(name);
+        return new Vec3(v.get(0).getAsDouble(), v.get(1).getAsDouble(), v.get(2).getAsDouble());
     }
 
     private static JsonObject toJson(RememberedStation station) {

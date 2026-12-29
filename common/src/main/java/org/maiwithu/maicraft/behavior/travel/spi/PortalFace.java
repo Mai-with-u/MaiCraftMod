@@ -3,18 +3,22 @@ package org.maiwithu.maicraft.behavior.travel.spi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** 普通传送门的一面。入口和出口取门底中点，法线指向进门前这一侧，出门方向指向离开出口的一侧。 */
-public record PortalFace(int id, AABB bounds, Vec3 entrance, Vec3 normal, String dimension,
+public record PortalFace(UUID id, AABB bounds, Vec3 entrance, Vec3 normal, String dimension,
                          Vec3 exit, Vec3 outward, double scale, boolean walkable) {
     /** 只取当前世界里会传走这个角色的实体门面，不保留实体引用。 */
     @FunctionalInterface
     public interface Sight {
         List<PortalFace> read(Player player, AABB area);
+
+        /** 联动停用时不能把读不到当成现场的门全被拆了。 */
+        default boolean available() { return true; }
     }
 
     /** 轴对齐的门只有一层薄片。斜门沿投影最宽的一轴切片，不能把整个斜对角围成的房间都挡住。 */

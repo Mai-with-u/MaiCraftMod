@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
 import org.maiwithu.maicraft.behavior.perception.RemembersSightings;
 import org.maiwithu.maicraft.behavior.permission.ReadsRememberedPlaces;
 import org.maiwithu.maicraft.kernel.goal.RemembersPlaces;
@@ -364,6 +365,33 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
     /** 按名字查记住的箱式加工站；没记过给空。 */
     public Optional<RememberedStation> station(String name) {
         return Optional.ofNullable(readBook().stations().get(name));
+    }
+
+    /** 只存门面快照，重新进世界时不需要入口区块已经加载。 */
+    public List<RememberedPortal> portals() {
+        return readBook().portals();
+    }
+
+    /** 重看同一面门时只更新变化的事实，避免每次走过都重新写整册。 */
+    public void rememberPortals(String dimension, List<PortalFace> seen, Instant when) {
+        if (seen.isEmpty()) return;
+        List<RememberedPortal> next = new ArrayList<>(portals());
+        boolean changed = false;
+        for (PortalFace face : seen) {
+            var old = next.stream().filter(p -> dimension.equals(p.dimension()) && face.id().equals(p.face().id()))
+                    .findFirst().orElse(null);
+            if (old != null && face.equals(old.face())) continue;
+            if (old != null) next.remove(old);
+            next.add(new RememberedPortal(dimension, face, when));
+            changed = true;
+        }
+        if (changed) modify(book -> book.withPortals(next));
+    }
+
+    /** 只撤掉在入口附近确认失效的旧记录，途中已经看见并更新的出口不能一起撤掉。 */
+    public void forgetPortals(Predicate<RememberedPortal> gone) {
+        List<RememberedPortal> kept = portals().stream().filter(gone.negate()).toList();
+        if (kept.size() != portals().size()) modify(book -> book.withPortals(kept));
     }
 
     /** 全部记住的箱式加工站，按名字排好。 */

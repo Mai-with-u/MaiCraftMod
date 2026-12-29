@@ -29,6 +29,9 @@ import org.maiwithu.maicraft.behavior.perception.SelfSight;
 import org.maiwithu.maicraft.behavior.perception.SignLines;
 import org.maiwithu.maicraft.behavior.perception.SubtitleEar;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.interaction.InteractionSender;
@@ -524,6 +527,24 @@ class ObserveToolTest {
     }
 
     @Test
+    void portalRadiusUsesEntranceAndKeepsDistantExitAndScale() {
+        // 查附近的门按入口距离筛选，远处的出口和倍率保留原始精度。
+        String dim = "minecraft:overworld";
+        var gate = new PortalFace(new UUID(0, 1), new AABB(2, 64, 3, 6, 67, 3),
+                new Vec3(4, 64, 3), new Vec3(0, 0, -1), dim, new Vec3(500.5, 64, 3),
+                new Vec3(1, 0, 0), 2, true);
+        memory.rememberPortals(dim, List.of(gate), Instant.EPOCH);
+        String request = "{\"what\":\"world_memory\",\"sections\":[\"portals\"],\"radius\":%d}";
+        assertTrue(data(observe(request.formatted(2))).getAsJsonArray("portals").isEmpty());
+        var view = data(observe(request.formatted(10)));
+        assertEquals(1, view.size());
+        var entry = view.getAsJsonArray("portals").get(0).getAsJsonObject();
+        assertEquals(500.5, entry.getAsJsonObject("exit").get("x").getAsDouble());
+        assertEquals(2, entry.get("scale").getAsDouble());
+        assertEquals(Instant.EPOCH.toString(), entry.get("recorded_at").getAsString());
+    }
+
+    @Test
     void worldMemoryServesOnlyTheSectionsAskedFor() {
         // 记住的地点清单会随游玩无界变长，宿主刷新"记住的地点"只要 places 一节：按节取，不用整包顶到回包上限。
         memory.remember("家", WorldPosition.here(0, 64, 30));
@@ -540,9 +561,9 @@ class ObserveToolTest {
         assertEquals(1, networkOnly.keySet().size(), networkOnly::toString);
         assertEquals(0, networkOnly.getAsJsonArray("network_stock").size());
 
-        JsonObject allFive = data(observe(
-                "{\"what\": \"world_memory\", \"sections\": [\"places\", \"regions\", \"stations\", \"records\", \"network_stock\"]}"));
-        assertEquals(data(observe("{\"what\": \"world_memory\"}")), allFive, "五节都点名等于缺省不点名");
+        JsonObject allSections = data(observe(
+                "{\"what\": \"world_memory\", \"sections\": [\"places\", \"regions\", \"stations\", \"portals\", \"records\", \"network_stock\"]}"));
+        assertEquals(data(observe("{\"what\": \"world_memory\"}")), allSections, "六节都点名等于缺省不点名");
 
         // 标注的箱式加工站在 observe(what=places) 与 observe(what=world_memory) 中同步输出完整信息。
         memory.rememberStation(new RememberedStation("鼓风站", "smelt",

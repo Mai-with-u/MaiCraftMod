@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.travel.modes;
 
+import java.time.Instant;
+import java.util.List;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -14,6 +16,7 @@ import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
+import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -27,17 +30,21 @@ final class ThroughPortal implements TravelLeg {
     private final TravelRequest request;
     private final TravelOffer offer;
     private WalkRun walk;
-    private PortalFace selected;
+    private final PortalFace selected;
+    private int missingTicks;
     private boolean aligned;
     private boolean crossed;
     private boolean stopping;
     private int steps;
 
-    ThroughPortal(DimensionTravelServices services, PortalFace.Sight sight, TravelRequest request, TravelOffer offer) {
+    ThroughPortal(DimensionTravelServices services, PortalFace.Sight sight, TravelRequest request,
+            TravelOffer offer, PortalFace selected) {
         this.services = services;
         this.sight = sight;
         this.request = request;
         this.offer = offer;
+        // 固定这一段选中的门面，沿路的新观察只影响下一轮比较。
+        this.selected = selected;
         walk = services.walks().start(GoalCompiler.standOn(offer.from()), TerrainPermit.of(request.permissions()));
     }
 
@@ -48,12 +55,13 @@ final class ThroughPortal implements TravelLeg {
         if (!request.dimension().equals(player.level().dimension().location().toString())) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "已经离开这扇门所在的维度"));
         }
+        if (selected == null || !sight.available()) return changed();
         if (walk != null) {
-            // 走近前记下原来的门面，连出口只动了半格也要改用新现场重新比较。
-            if (selected == null) {
-                selected = read(player);
-                if (selected == null || PortalMode.offer(selected, request.from(), request.dimension())
-                        .filter(offer::equals).isEmpty()) return changed();
+            // 区块还没加载时只走向门前。路上已经看清改道或缩放就立刻换路。
+            if (player.position().distanceToSqr(selected.entrance()) < 48 * 48
+                    && PortalMode.visible(player, selected)) {
+                var live = read(player);
+                if (live != null && !selected.equals(live)) return changed();
             }
             ActionStatus status = walk.tick(tick);
             if (walk.report().state() == WalkReport.State.STOPPED) {
@@ -84,15 +92,43 @@ final class ThroughPortal implements TravelLeg {
             return toward(context, player, selected.exit().add(selected.outward().scale(1.5)));
         }
         // 对位、前进期间也复核门。若有人移动门、换了出口或改成缩放门，交还行程重新选路。
-        if (!selected.equals(read(player))) return changed();
+        PortalFace live = read(player);
+        if (live == null) {
+            // 地形可能先于门实体到达。门前松开方向键，留出半秒同步，隔墙或联动停用时不删记忆。
+            context.input().halt(player);
+            if (++missingTicks < 10) return ActionStatus.running();
+            if (sight.available() && PortalMode.visible(player, selected)) {
+                var here = sight.read(player, new AABB(offer.from()).inflate(4));
+                if (sight.available()) forgetMissing(services.memory(), request.dimension(), selected, here);
+            }
+            return changed();
+        }
+        missingTicks = 0;
+        if (!selected.equals(live)) return changed();
         Vec3 front = selected.entrance().add(selected.normal().scale(1.2));
         if (!aligned && Math.hypot(feet.x - front.x, feet.z - front.z) <= .25) aligned = true;
         return toward(context, player, aligned ? selected.entrance().subtract(selected.normal()) : front);
     }
 
     private PortalFace read(Player player) {
-        return sight.read(player, new AABB(offer.from()).inflate(4)).stream()
-                .filter(face -> Integer.toString(face.id()).equals(offer.hint())).findFirst().orElse(null);
+        var here = sight.read(player, new AABB(offer.from()).inflate(4));
+        PortalFace live = here.stream().filter(face -> face.id().equals(selected.id())).findFirst().orElse(null);
+        if (live != null && !selected.equals(live) && PortalMode.visible(player, live)) {
+            // 同一个实体也能被改成缩放门，比较下一段前必须先让新事实覆盖旧出口。
+            if (live.walkable() && Double.isFinite(live.scale())) {
+                services.memory().rememberPortals(request.dimension(), List.of(live), Instant.now());
+            } else {
+                services.memory().forgetPortals(p -> p.dimension().equals(request.dimension()) && p.face().equals(selected));
+            }
+        }
+        return live;
+    }
+
+    /** 一扇门拆掉时核对同处的正反两面，另一面还在或已移到别处就保留。 */
+    static void forgetMissing(WorldMemory memory, String dimension, PortalFace selected, List<PortalFace> here) {
+        memory.forgetPortals(p -> dimension.equals(p.dimension())
+                && selected.entrance().equals(p.face().entrance())
+                && here.stream().noneMatch(face -> face.id().equals(p.face().id())));
     }
 
     private ActionStatus changed() {
@@ -110,7 +146,7 @@ final class ThroughPortal implements TravelLeg {
         Vec3 eye = player.getEyePosition();
         Vec3 end = eye.add(delta.x, 0, delta.z);
         for (PortalFace face : sight.read(player, new AABB(eye, end).inflate(.1))) {
-            if (!crossed && face.id() == selected.id()) continue;
+            if (!crossed && face.id().equals(selected.id())) continue;
             if (face.normal().dot(delta) < 0 && face.normal().dot(eye.subtract(face.entrance())) > 0
                     && face.obstacles().stream().anyMatch(box -> box.clip(eye, end).isPresent())) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "前面还有另一扇传送门"));

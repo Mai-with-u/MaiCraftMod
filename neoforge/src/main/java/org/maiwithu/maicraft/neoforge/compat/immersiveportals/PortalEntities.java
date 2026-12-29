@@ -28,7 +28,8 @@ public final class PortalEntities implements PortalFace.Sight {
                     && Math.max(Math.abs(portal.getAxisH().y), Math.abs(portal.getAxisW().y)) > .999999
                     && portal.transformLocalVecNonScale(new Vec3(0, 1, 0)).y > .999999
                     && bounds.getYsize() > player.getEyeHeight();
-            faces.add(new PortalFace(portal.getId(), bounds, entrance, portal.getNormal(),
+            // 同一面门重新加载会换临时编号，出行跨区块按存档里的身份复核。
+            faces.add(new PortalFace(portal.getUUID(), bounds, entrance, portal.getNormal(),
                     portal.getDestDim().location().toString(), portal.transformPoint(entrance),
                     portal.getContentDirection(), portal.getScaling(), walkable));
         }

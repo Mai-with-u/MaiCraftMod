@@ -4,6 +4,7 @@ package org.maiwithu.maicraft.compat.immersiveportals;
 import java.util.HashSet;
 import java.util.List;
 
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.navigation.spi.MovingStructure;
@@ -28,12 +29,17 @@ public final class ImmersivePortalsCompat extends CompatModule {
 
     @Override
     public void contribute(CompatRegistry registry) {
-        PortalFace.Sight ordinary = (player, area) -> {
-            if (!active()) return List.of();
-            try {
-                return call("看普通传送门", () -> faces.read(player, area));
-            } catch (ModApiMismatch mismatch) {
-                return List.of();
+        PortalFace.Sight ordinary = new PortalFace.Sight() {
+            @Override public boolean available() { return active(); }
+
+            @Override public List<PortalFace> read(Player player, AABB area) {
+                // 联动失效时停止报路，也保留已经记住的门。
+                if (!active()) return List.of();
+                try {
+                    return call("看普通传送门", () -> faces.read(player, area));
+                } catch (ModApiMismatch mismatch) {
+                    return List.of();
+                }
             }
         };
         registry.portalFaces(ordinary);

@@ -69,6 +69,7 @@ import org.maiwithu.maicraft.behavior.interaction.NativeBlockBreaking;
 import org.maiwithu.maicraft.behavior.survival.LiveSuicideWayOut;
 import org.maiwithu.maicraft.behavior.survival.SuicideWayOut;
 import org.maiwithu.maicraft.behavior.survival.beds.SleptBeds;
+import org.maiwithu.maicraft.behavior.travel.modes.PortalMode;
 import org.maiwithu.maicraft.behavior.travel.planning.ClientTravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgress;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
@@ -553,6 +554,10 @@ public final class WorldScope {
         ownership.tick(dimension, player.blockPosition());
         // 每刻看一眼周围：看的顺序、先自身后其余、到期失效与稀有撞见都是感知入口的实现细节。
         sceneRefresh.refresh(current, gameTick, goalUnderway);
+        // 步行、停留时也能认路，离开区块后再出发仍知道曾经见过的门。
+        if (gameTick % 10 == 0) {
+            for (var sight : compat.portalFaces()) PortalMode.observe(player, sight, memory);
+        }
         // 动了别人放的东西的连拆账到点收段发事件。
         othersNotice.flushDue(gameTick);
     }

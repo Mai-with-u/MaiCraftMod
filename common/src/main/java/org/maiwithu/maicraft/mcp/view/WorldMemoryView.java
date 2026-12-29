@@ -13,6 +13,8 @@ import org.maiwithu.maicraft.behavior.permission.ContainerWhose;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
+import net.minecraft.world.phys.Vec3;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedPortal;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedRegion;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -36,7 +38,7 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>{@code observe(what=places)}：紧凑列出按名字记的地点、建筑档案、机器档案、地盘与箱式加工站，以及自动记录的分类总数；</li>
  *   <li>{@code observe(what=world_memory)}：支持按 {@code radius}、{@code kind} 过滤，只出点名的节
- *       （places / regions / stations / records / network_stock）；未过滤且五节都要时按由近到远装到回包上限以内，
+ *       （places / regions / stations / portals / records / network_stock）；未过滤且六节都要时按由近到远装到回包上限以内，
  *       不触发整包 {@code too_large} 失败，超出的部分在 {@code records_not_listed} 与 {@code items_not_listed} 里如实报数。</li>
  * </ul>
  */
@@ -150,19 +152,19 @@ public final class WorldMemoryView {
         return trimmed.equals("机器") || trimmed.startsWith("机器@");
     }
 
-    /** 兼容无过滤调用：不限半径与种类、五节都出、不单独收说明。 */
+    /** 兼容无过滤调用：不限半径与种类、六节都出、不单独收说明。 */
     public static JsonObject of(WorldMemory memory, SceneSelf self, Function<WorldPosition, String> lastModifier) {
         return of(memory, self, null, null, null, fromLegacyModifier(lastModifier), ignored -> {}, null);
     }
 
-    /** 兼容传最后放置者函数的调用：五节都出。 */
+    /** 兼容传最后放置者函数的调用：六节都出。 */
     public static JsonObject of(WorldMemory memory, SceneSelf self, String dimension,
             Integer radius, MemoryKind kindFilter,
             Function<WorldPosition, String> lastModifier, Consumer<String> notes) {
         return of(memory, self, dimension, radius, kindFilter, fromLegacyModifier(lastModifier), notes, null);
     }
 
-    /** 兼容不传网络存货快照的调用：默认五节都出（network_stock 为空数组）。 */
+    /** 兼容不传网络存货快照的调用：默认六节都出（network_stock 为空数组）。 */
     public static JsonObject of(WorldMemory memory, SceneSelf self, String dimension,
             Integer radius, MemoryKind kindFilter,
             ContainerOrigin containerOrigin, Consumer<String> notes, Set<String> sections) {
@@ -171,10 +173,10 @@ public final class WorldMemoryView {
 
     /**
      * 世界记忆视图：可按半径与种类过滤；records 与 network_stock 会随游玩变长，只要个别节的调用方按 sections 点名取那一节，
-     * 不点名就五节都出。记录或网络存货太多时按优先级装到单次回包装得下为止，其余折算成计数汇报。
+     * 不点名就六节都出。记录或网络存货太多时按优先级装到单次回包装得下为止，其余折算成计数汇报。
      *
      * @param self               角色此刻的位置，用来按远近排序；还没看清自己时为 null，按记录先后排
-     * @param sections           只出哪几节（places / regions / stations / records / network_stock）；null 出全部五节
+     * @param sections           只出哪几节（places / regions / stations / portals / records / network_stock）；null 出全部六节
      * @param rememberedNetworks 最近五分钟内点开终端记下的 ME 网络存货快照
      */
     public static JsonObject of(WorldMemory memory, SceneSelf self, String dimension,
@@ -205,6 +207,12 @@ public final class WorldMemoryView {
         if (serves(sections, "regions")) json.add("regions", regions(memory.regions()));
         if (serves(sections, "stations")) json.add("stations", stations(memory.stations(), self, dimension));
 
+        // 门按入口查距离，记下的出口可能在尚未加载的远处。
+        if (serves(sections, "portals")) {
+            int budget = MAX_VIEW_CHARS - COMPACT.toJson(json).length() - 512;
+            portals(json, memory.portals(), self, dimension, radius,
+                    serves(sections, "records") || serves(sections, "network_stock") ? budget / 3 : budget);
+        }
         List<MemoryRecord> filtered = new ArrayList<>();
         if (serves(sections, "records")) {
             for (MemoryRecord record : memory.allRecords()) {
@@ -285,6 +293,41 @@ public final class WorldMemoryView {
         }
     }
 
+    /** 只报告记下的门面，不把未复核的出口说成现在可用的路线。 */
+    private static void portals(JsonObject json, List<RememberedPortal> all, SceneSelf self,
+            String dimension, Integer radius, int budget) {
+        var nearby = all.stream()
+                .filter(p -> radius == null || sameDimension(p.position(), dimension)
+                        && (self == null || SceneView.distance(self, p.position()) <= radius))
+                .sorted(Comparator.comparingInt(p -> self != null && sameDimension(p.position(), dimension)
+                        ? SceneView.distance(self, p.position()) : Integer.MAX_VALUE)).toList();
+        JsonArray list = new JsonArray();
+        for (var portal : nearby) {
+            var face = portal.face();
+            JsonObject item = new JsonObject();
+            item.add("entrance", point(portal.dimension(), face.entrance()));
+            item.add("normal", point(null, face.normal()));
+            item.add("exit", point(face.dimension(), face.exit()));
+            item.add("outward", point(null, face.outward()));
+            item.addProperty("scale", face.scale());
+            item.addProperty("recorded_at", portal.recordedAt().toString());
+            budget -= COMPACT.toJson(item).length() + 2;
+            if (budget < 0) break;
+            list.add(item);
+        }
+        json.add("portals", list);
+        if (list.size() < nearby.size()) json.addProperty("portals_total", nearby.size());
+    }
+
+    private static JsonObject point(String dimension, Vec3 point) {
+        JsonObject json = new JsonObject();
+        if (dimension != null) json.addProperty("dimension", dimension);
+        json.addProperty("x", point.x);
+        json.addProperty("y", point.y);
+        json.addProperty("z", point.z);
+        return json;
+    }
+
     // 同时输出 records 与 network_stock 时，为近处的容器与产地记录最多预留一半预算，避免超长网络存货挤空全部 records。
     private static int reserveForRecords(List<MemoryRecord> filtered, SceneSelf self, String dimension,
             ContainerOrigin containerOrigin) {
@@ -298,7 +341,7 @@ public final class WorldMemoryView {
         return total;
     }
 
-    /** 这一节这回出不出：没点名任何节（null）就全部五节都出。 */
+    /** 这一节这回出不出：没点名任何节（null）就全部六节都出。 */
     private static boolean serves(Set<String> sections, String section) {
         return sections == null || sections.contains(section);
     }
