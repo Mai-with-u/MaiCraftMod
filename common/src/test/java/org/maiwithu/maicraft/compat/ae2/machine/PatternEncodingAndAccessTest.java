@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -119,7 +121,7 @@ class PatternEncodingAndAccessTest {
             @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu() {
                 // 模拟无效合成格：craftingResultId 为空，绝对不能发 encode()。
                 return Optional.of(new PatternEncodingMenuView("crafting", false, true, "", List.of(),
-                        "", 2, "", oldOutputOccupied.get(), false, false, false));
+                        "", 2, "", oldOutputOccupied.get() ? new ItemStack(Items.PAPER) : ItemStack.EMPTY, false, false, false));
             }
             @Override public boolean sendEncodeMode(String mode) { events.add("mode:" + mode); return true; }
             @Override public boolean sendEncodeClear() { events.add("clear"); return true; }
@@ -132,7 +134,7 @@ class PatternEncodingAndAccessTest {
                     if (slot == 50) oldOutputOccupied.set(false);
                 });
         PatternEncodingAction action = new PatternEncodingAction(HOST, Direction.NORTH,
-                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, rawJson, null, null);
+                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, null, null);
 
         ActionStatus finalStatus = ActionStatus.running();
         for (int i = 0; i < 80; i++) {
@@ -183,7 +185,7 @@ class PatternEncodingAndAccessTest {
         Ae2MachineReads reads = new Ae2MachineReads() {
             @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu() {
                 return Optional.of(new PatternEncodingMenuView("processing", false, true, "", List.of(),
-                        "", 0, "", false, procWritten.get(), procWritten.get(), false));
+                        "", 0, "", ItemStack.EMPTY, procWritten.get(), procWritten.get(), false));
             }
             @Override public boolean sendEncodeMode(String mode) { return true; }
             @Override public boolean sendEncodeClear() { return true; }
@@ -197,7 +199,7 @@ class PatternEncodingAndAccessTest {
                         List.of(), List.of())),
                 null);
         PatternEncodingAction action = new PatternEncodingAction(HOST, Direction.NORTH,
-                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, rawJson, null, null);
+                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, null, null);
 
         ActionStatus finalStatus = ActionStatus.running();
         for (int i = 0; i < 40; i++) {
@@ -266,12 +268,13 @@ class PatternEncodingAndAccessTest {
     }
 
     @Test
-    void 切石模式完整编码走专用发包并在关窗后读回精确命中原值() {
+    void 切石模式完整编码走专用发包并在关窗后保持就绪() {
         String rawJson = "{\"mode\":\"stonecutting\",\"inputs\":[\"minecraft:stone\"],"
                 + "\"stonecutting_recipe\":\"minecraft:stone_bricks_from_stone_stonecutting\"}";
         PatternEncodingRequest req = PatternEncodingRequest.parse(rawJson).request();
         List<String> sentStoneRecipe = new ArrayList<>();
         AtomicBoolean encodedNow = new AtomicBoolean(false);
+        AtomicBoolean received = new AtomicBoolean(false);
         Ae2MenuSlots menuSlots = new Ae2MenuSlots() {
             @Override public boolean isAe2MenuOpen() { return true; }
             @Override public List<Integer> slotsOf(String semanticId) {
@@ -298,8 +301,8 @@ class PatternEncodingAndAccessTest {
                 String recipeId = sentStoneRecipe.isEmpty() ? "" : sentStoneRecipe.getLast();
                 return Optional.of(new PatternEncodingMenuView("stonecutting", false, true, recipeId,
                         List.of("minecraft:stone_bricks_from_stone_stonecutting"),
-                        "", 1, encodedNow.get() ? "minecraft:stone_bricks" : "",
-                        encodedNow.get(), false, false, false));
+                        "", encodedNow.get() || received.get() ? 0 : 1, encodedNow.get() ? "minecraft:stone_bricks" : "",
+                        encodedNow.get() ? new ItemStack(Items.PAPER) : ItemStack.EMPTY, false, false, false));
             }
             @Override public boolean sendEncodeMode(String mode) { return true; }
             @Override public boolean sendEncodeClear() { return true; }
@@ -313,14 +316,18 @@ class PatternEncodingAndAccessTest {
             }
         };
         MachineTestFakes.ScriptedMenu menu = new MachineTestFakes.ScriptedMenu(
-                () -> Optional.of(MachineTestFakes.readingOf(List.of(), List.of(),
-                        List.of(50), List.of(SlotSnapshot.empty()))),
+                () -> Optional.of(MachineTestFakes.readingOf(List.of(1),
+                        List.of(received.get() ? SlotSnapshot.of(new ItemStack(Items.PAPER)) : SlotSnapshot.empty()),
+                        List.of(), List.of())),
                 slot -> {
-                    if (slot == 50) encodedNow.set(false);
+                    if (slot == 50) {
+                        encodedNow.set(false);
+                        received.set(true);
+                    }
                 });
         Ae2MachineCache cache = new Ae2MachineCache();
         PatternEncodingAction action = new PatternEncodingAction(HOST, Direction.EAST,
-                MachineTestFakes.instantOpening(menu), compat, reads, cache, req, rawJson, null, null);
+                MachineTestFakes.instantOpening(menu), compat, reads, cache, req, null, null);
 
         ActionStatus finalStatus = ActionStatus.running();
         for (int i = 0; i < 40; i++) {
@@ -329,7 +336,9 @@ class PatternEncodingAndAccessTest {
         }
         assertInstanceOf(ActionStatus.Done.class, finalStatus);
         assertEquals(List.of("minecraft:stone_bricks_from_stone_stonecutting"), sentStoneRecipe);
-        assertEquals(rawJson, cache.encoding(HOST, Direction.EAST).orElseThrow().lastRequest());
+        // 同配方下一次仍要再做一张，不能把上一张的配方当作当前设置。
+        assertEquals("ready", CableMachinePartOps.encodingSettings(cache.encoding(HOST, Direction.EAST)).stream()
+                .filter(setting -> setting.key().equals("encode_pattern")).findFirst().orElseThrow().value());
         assertEquals("minecraft:stone_bricks", cache.encoding(HOST, Direction.EAST).orElseThrow().lastOutput());
         assertTrue(menu.closed);
     }
@@ -367,7 +376,7 @@ class PatternEncodingAndAccessTest {
                 // clear 未生效前仍残留旧有效配方 minecraft:crafting_table；清空后新配方无效（空结果）。
                 String staleOrNew = cleared.get() ? "" : "minecraft:crafting_table";
                 return Optional.of(new PatternEncodingMenuView("crafting", false, true, "", List.of(),
-                        staleOrNew, 2, "", false, false, false, false));
+                        staleOrNew, 2, "", ItemStack.EMPTY, false, false, false));
             }
             @Override public boolean sendEncodeMode(String mode) { return true; }
             @Override public boolean sendEncodeClear() {
@@ -382,7 +391,7 @@ class PatternEncodingAndAccessTest {
         MachineTestFakes.ScriptedMenu menu = new MachineTestFakes.ScriptedMenu(
                 () -> Optional.of(MachineTestFakes.readingOf(List.of(), List.of(), List.of(), List.of())), null);
         PatternEncodingAction action = new PatternEncodingAction(HOST, Direction.NORTH,
-                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, rawJson, null, null);
+                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, null, null);
 
         ActionStatus status = ActionStatus.running();
         for (int i = 0; i < 80; i++) {
@@ -397,6 +406,29 @@ class PatternEncodingAndAccessTest {
 
     @Test
     void 处理样板支持化学品输入输出并走通用包装接口() {
+        runProcessing(true, true);
+    }
+
+    @Test
+    void 输出槽清空但背包未增加时不能宣称已收到样板() {
+        runProcessing(true, false);
+    }
+
+    @Test
+    void 空白样板未减少时不能把别人的输出当作本次编码() {
+        runProcessing(false, true);
+    }
+
+    @Test
+    void 另一个配方的样板进包不能冒充刚编码的成品() {
+        runProcessing(true, true, true);
+    }
+
+    private void runProcessing(boolean consumed, boolean received) {
+        runProcessing(consumed, received, false);
+    }
+
+    private void runProcessing(boolean consumed, boolean received, boolean differentPattern) {
         String rawJson = """
                 {"mode":"processing",
                  "inputs":[{"kind":"chemical","id":"mekanism:hydrogen","amount":1000},{"id":"minecraft:iron_ingot","amount":2}],
@@ -453,7 +485,8 @@ class PatternEncodingAndAccessTest {
             @Override public Optional<PatternEncodingMenuView> openPatternEncodingMenu() {
                 boolean hasOut = encoded.get() && !taken.get();
                 return Optional.of(new PatternEncodingMenuView("processing", false, false, "", List.of(),
-                        "", 1, hasOut ? "mekanism:oxygen" : "", hasOut,
+                        "", consumed && encoded.get() ? 0 : 1, hasOut ? "mekanism:oxygen" : "",
+                        hasOut ? new ItemStack(Items.PAPER) : ItemStack.EMPTY,
                         written.get(), written.get(), false));
             }
             @Override public boolean sendEncodeMode(String mode) { return true; }
@@ -469,21 +502,37 @@ class PatternEncodingAndAccessTest {
             }
         };
         MachineTestFakes.ScriptedMenu menu = new MachineTestFakes.ScriptedMenu(
-                () -> Optional.of(MachineTestFakes.readingOf(List.of(), List.of(), List.of(), List.of())),
+                () -> Optional.of(MachineTestFakes.readingOf(
+                        List.of(1, 2), List.of(SlotSnapshot.of(new ItemStack(Items.PAPER)),
+                                received && taken.get() ? receivedPattern(differentPattern) : SlotSnapshot.empty()),
+                        // 样板终端的通用布局只列背包，输出格另由 AE2 的样板语义读取。
+                        List.of(), List.of())),
                 slotId -> {
                     if (slotId == 30) taken.set(true);
                 });
         Ae2Compat compat = MachineTestFakes.compatWith(menuSlots, Ae2Patterns.NONE, MachineTestFakes.emptyGrid());
         PatternEncodingAction action = new PatternEncodingAction(HOST, Direction.NORTH,
-                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, rawJson, null, null);
+                MachineTestFakes.instantOpening(menu), compat, reads, new Ae2MachineCache(), req, null, null);
 
         ActionStatus status = ActionStatus.running();
         for (int i = 0; i < 60; i++) {
             status = action.tick(MachineTestFakes.emptyTick());
             if (!(status instanceof ActionStatus.Running)) break;
         }
-        assertInstanceOf(ActionStatus.Done.class, status);
+        if (consumed && received && !differentPattern) {
+            assertInstanceOf(ActionStatus.Done.class, status);
+        } else {
+            assertInstanceOf(ActionStatus.Failed.class, status);
+        }
+        assertEquals(consumed ? List.of(30) : List.of(), menu.quickMoved);
         assertEquals(List.of("chemical:mekanism:hydrogen:1000", "chemical:mekanism:oxygen:500"), wrappedCalls);
+    }
+
+    private static SlotSnapshot receivedPattern(boolean differentPattern) {
+        ItemStack stack = new ItemStack(Items.PAPER);
+        // 用相同物品的另一套组件模拟不同配方，背包中原有的一张始终保留。
+        if (differentPattern) stack.set(DataComponents.CUSTOM_NAME, Component.literal("另一份配方"));
+        return SlotSnapshot.of(stack);
     }
 
     @Test

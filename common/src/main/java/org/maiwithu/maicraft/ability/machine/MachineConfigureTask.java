@@ -61,6 +61,8 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
     private final Map<String, Set<String>> seenValues = new LinkedHashMap<>();
     /** 当前正在改的项。 */
     private String currentKey;
+    /** 每条指令只执行一次的操作，确认交给对应的机器动作。 */
+    private final Set<String> oneShot = new HashSet<>();
     /** 下一刻要推进的动作：上一刻按现场备好，进入阶段时交给基类。 */
     private Action prepared;
     /** 结构上的那台说的时候写哪一格、船上一共几台；改世界里的为空串。 */
@@ -116,7 +118,9 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
 
     // 不认识的设置项一次报全；已经就是要的值的不动。
     private Next<Phase> checkKeys() {
-        List<String> unknownKeys = unknownKeys(settingsNow());
+        List<MachineSetting> settings = settingsNow();
+        settings.stream().filter(MachineSetting::oneShot).map(MachineSetting::key).forEach(oneShot::add);
+        List<String> unknownKeys = unknownKeys(settings);
         if (!unknownKeys.isEmpty()) {
             List<String> legal = settingsNow().stream().map(MachineSetting::key).toList();
             return Next.fail(Problem.of(Problem.Kind.INVALID_PARAMETER,
@@ -126,7 +130,7 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
         // 已经就是要的值的项不动：逐项记下"本来就是"，结果里能看到读回的值。
         for (Map.Entry<String, String> wanted : input.settings().entrySet()) {
             String now = readBack(wanted.getKey());
-            if (!now.equals(wanted.getValue())) {
+            if (oneShot.contains(wanted.getKey()) || !now.equals(wanted.getValue())) {
                 pending.put(wanted.getKey(), wanted.getValue());
                 seenValues.put(wanted.getKey(), new LinkedHashSet<>());
             } else {
@@ -153,9 +157,12 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
                 case ActionStatus.Failed failed -> stop(failed.problem());
             };
         }
-        String now = readBack(currentKey);
         String wanted = pending.get(currentKey);
-        if (now.equals(wanted)) {
+        // 编码之类的一次性操作在动作完成时已确认实物到账。重复读“就绪”再点会多消耗一张。
+        boolean once = oneShot.contains(currentKey);
+        if (once && !seenValues.get(currentKey).isEmpty()) return itemDone(wanted);
+        String now = readBack(currentKey);
+        if (!once && now.equals(wanted)) {
             return itemDone(now);
         }
         if (!seenValues.get(currentKey).add(now)) {
@@ -202,7 +209,7 @@ final class MachineConfigureTask extends PhasedTask<MachineConfigureTask.Phase> 
         if (settings != null) {
             List<String> specifics = new ArrayList<>();
             for (MachineConfigureDetails.Applied item : applied) {
-                if (item.before() != null && item.before().equals(item.after())) continue;
+                if (!oneShot.contains(item.key()) && item.before() != null && item.before().equals(item.after())) continue;
                 settings.describeChange(item.key(), item.before(), item.after()).ifPresent(specifics::add);
             }
             if (!specifics.isEmpty()) {

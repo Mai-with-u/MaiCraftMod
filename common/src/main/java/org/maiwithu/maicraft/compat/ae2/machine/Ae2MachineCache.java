@@ -24,9 +24,9 @@ final class Ae2MachineCache {
     record CpuCache(String schedulingMode, boolean cantStoreItems, String lastJobAction,
             List<Ae2MachineReads.CpuEntryView> cpus) {}
 
-    /** 样板编码终端的缓存读数：lastRequest 存最近一次完整编码请求原文供读回核对，lastOutput 存产出物 ID。 */
+    /** 样板编码终端的缓存读数：只保留最近已取回样板的产出物 ID。 */
     record EncodingCache(String mode, boolean substitute, boolean substituteFluids,
-            String stonecuttingRecipeId, String lastRequest, String lastOutput) {}
+            String stonecuttingRecipeId, String lastOutput) {}
 
     /** 样板管理终端的缓存读数。 */
     record AccessCache(String showProviders, String lastPutPattern) {}

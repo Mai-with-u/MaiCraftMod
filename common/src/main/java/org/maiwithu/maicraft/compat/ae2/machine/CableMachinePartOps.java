@@ -117,7 +117,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
                     String prefix = side.getSerializedName() + ".";
                     for (MachineSetting local : localSettingsFor(at, side, part.itemId(), services)) {
                         prefixed.add(new MachineSetting(prefix + local.key(), local.value(),
-                                local.choices(), local.description()));
+                                local.choices(), local.description(), local.oneShot()));
                     }
                 }
                 return List.copyOf(prefixed);
@@ -163,15 +163,13 @@ final class CableMachinePartOps implements Ae2DeviceOps {
                         cached.map(v -> v.stonecuttingRecipeId() == null ? "none" : v.stonecuttingRecipeId())
                                 .orElse("unknown"),
                         List.of(), "切石模式配方 ID（如 minecraft:stone_bricks_from_stone_stonecutting）"),
-                new MachineSetting("encode_pattern",
-                        cached.map(v -> v.lastRequest() == null || v.lastRequest().isEmpty()
-                                ? "ready" : v.lastRequest()).orElse("ready"),
+                new MachineSetting("encode_pattern", "ready",
                         List.of(),
                         "完整编码请求 JSON：必填 mode（crafting / processing / smithing / stonecutting）；"
                                 + "crafting 模式 inputs 为 3×3 九宫格按行排列的槽位数组（最多 9 项，空位填 null 或 \"\"），outputs 可省略；"
                                 + "processing 模式支持物品/流体/化学品与超 64 数量且 outputs[0] 必填；"
                                 + "smithing 需依次填 3 项 inputs；stonecutting 需填 stonecutting_recipe；"
-                                + "可选 substitute / substitute_fluids"));
+                                + "可选 substitute / substitute_fluids。每次下令新编一张并核对入包", true));
     }
 
     /**
@@ -268,7 +266,7 @@ final class CableMachinePartOps implements Ae2DeviceOps {
             PatternEncodingRequest.ParseResult parsed = PatternEncodingRequest.parse(value);
             // 合法配置键但参数解析失败时，返回立即以 INVALID_PARAMETER 失败的动作，把具体原因透传给调用方而非吞成 UNSUPPORTED。
             if (!parsed.ok()) return Optional.of(invalidParameter(parsed.error()));
-            return Optional.of(PatternEncodingAction.encode(host, side, parsed.request(), value,
+            return Optional.of(PatternEncodingAction.encode(host, side, parsed.request(),
                     compat, reads, cache, services, permissions));
         }
         if ("encode_mode".equals(localKey)) {

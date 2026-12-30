@@ -92,8 +92,11 @@ public interface Ae2MachineReads {
     record PatternEncodingMenuView(String mode, boolean substitute, boolean substituteFluids,
             String stonecuttingRecipeId, List<String> stonecuttingRecipes,
             String craftingResultId, int blankPatternCount, String encodedPatternOutputId,
-            boolean hasEncodedPattern, boolean processingInputNonEmpty, boolean processingPrimaryOutputNonEmpty,
-            boolean smithingValid) {}
+            ItemStack encodedPattern, boolean processingInputNonEmpty, boolean processingPrimaryOutputNonEmpty,
+            boolean smithingValid) {
+        /** 输出槽有旧样板时不能覆盖，也不能只凭物品编号判断取回的是哪一张。 */
+        public boolean hasEncodedPattern() { return !encodedPattern.isEmpty(); }
+    }
 
     /** 样板管理终端中当前可见的一台样板容器记录（经公开 PatternSlot 读取，零反射）。 */
     record VisiblePatternContainer(long serverId, String groupName, int totalSlots, int occupiedSlots) {}

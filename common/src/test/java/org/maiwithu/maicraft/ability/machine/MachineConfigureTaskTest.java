@@ -135,6 +135,19 @@ class MachineConfigureTaskTest {
     }
 
     @Test
+    void 每条一次性指令都执行一次且无需把请求变成设置现值() {
+        Rig rig = new Rig();
+        rig.type.oneShotKey = "issue";
+        rig.type.settingValues.put("issue", "ready");
+        int[] uses = {0};
+        rig.type.onChange.put("issue", () -> uses[0]++);
+        for (String value : List.of("ready", "same", "same")) {
+            assertEquals(TaskResult.Status.DONE, rig.run(CELL, Map.of("issue", value)).status());
+        }
+        assertEquals(3, uses[0]);
+    }
+
+    @Test
     void 目标那格没加载_按到不了说() {
         Rig rig = new Rig();
         rig.world.blocks.remove(CELL);

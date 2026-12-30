@@ -227,7 +227,8 @@ final class AppliedEnergisticsMachinesMenus {
                 menu.getStonecuttingRecipeId() == null ? "" : menu.getStonecuttingRecipeId().toString(),
                 List.copyOf(stoneRecipes),
                 craftResult.isEmpty() ? "" : itemId(craftResult),
-                blank.getCount(), encodedOut, !encoded.isEmpty(),
+                // 样板格属于终端自己的操作区，通用背包布局看不到它。保留完整配方组件供取回核对。
+                blank.getCount(), encodedOut, encoded.copy(),
                 procIn, procPrimaryOut, smithingValid));
     }
 

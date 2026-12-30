@@ -47,9 +47,12 @@ final class PatternEncodingAction extends MenuWork {
     private final Ae2Compat compat;
     private final Ae2MachineReads reads;
     private final Ae2MachineCache cache;
-    /** 完整编码请求及原始 JSON 字符串；仅改单一项开关/模式时为 null。 */
+    /** 完整编码请求；仅改单一项开关/模式时为 null。 */
     private final PatternEncodingRequest request;
-    private final String rawRequestValue;
+    // 编码和取回各记一次现场，防止输出槽被其他人取空也算入包。
+    private int blanksBefore;
+    private SlotSnapshot encoded;
+    private int matchingBefore;
     /** 单一项修改键名与值；完整编码时为 null。 */
     private final String singleKey;
     private final String singleValue;
@@ -59,12 +62,12 @@ final class PatternEncodingAction extends MenuWork {
 
     /** 完整样板编码构造器。 */
     static PatternEncodingAction encode(BlockPos host, Direction side, PatternEncodingRequest request,
-            String rawRequestValue, Ae2Compat compat, Ae2MachineReads reads, Ae2MachineCache cache,
+            Ae2Compat compat, Ae2MachineReads reads, Ae2MachineCache cache,
             PlayerServices services, Permissions permissions) {
         return new PatternEncodingAction(host, side,
                 Ae2MenuActionSupport.openBlockOrPart(host, side, reads, services, permissions),
                 compat, reads, cache, Objects.requireNonNull(request, "request"),
-                Objects.requireNonNull(rawRequestValue, "rawRequestValue"), null, null);
+                null, null);
     }
 
     /** 单项参数调整构造器（encode_mode / substitute / substitute_fluids / stonecutting_recipe）。 */
@@ -73,14 +76,14 @@ final class PatternEncodingAction extends MenuWork {
             PlayerServices services, Permissions permissions) {
         return new PatternEncodingAction(host, side,
                 Ae2MenuActionSupport.openBlockOrPart(host, side, reads, services, permissions),
-                compat, reads, cache, null, null, Objects.requireNonNull(singleKey, "singleKey"),
+                compat, reads, cache, null, Objects.requireNonNull(singleKey, "singleKey"),
                 Objects.requireNonNull(singleValue, "singleValue"));
     }
 
     /** 离线测试用构造器：可注入替身 MenuOpening。 */
     PatternEncodingAction(BlockPos host, Direction side, MenuOpening opening, Ae2Compat compat,
             Ae2MachineReads reads, Ae2MachineCache cache, PatternEncodingRequest request,
-            String rawRequestValue, String singleKey, String singleValue) {
+            String singleKey, String singleValue) {
         super(opening, "样板编码终端界面没打开");
         this.host = host.immutable();
         this.side = side;
@@ -88,7 +91,6 @@ final class PatternEncodingAction extends MenuWork {
         this.reads = Objects.requireNonNull(reads, "reads");
         this.cache = Objects.requireNonNull(cache, "cache");
         this.request = request;
-        this.rawRequestValue = rawRequestValue;
         this.singleKey = singleKey;
         this.singleValue = singleValue;
         this.step = request == null ? Step.SET_MODE_AND_CLEAR : Step.CLEAR_OLD_OUTPUT;
@@ -186,7 +188,7 @@ final class PatternEncodingAction extends MenuWork {
         String stone = "stonecutting_recipe".equals(singleKey) ? singleValue : current.stonecuttingRecipeId();
         Ae2MachineCache.EncodingCache prev = cache.encoding(host, side).orElse(null);
         cache.putEncoding(host, side, new Ae2MachineCache.EncodingCache(mode, sub, subFluids, stone,
-                prev == null ? "" : prev.lastRequest(), prev == null ? "" : prev.lastOutput()));
+                prev == null ? "" : prev.lastOutput()));
         return closeWith(null);
     }
 
@@ -341,8 +343,16 @@ final class PatternEncodingAction extends MenuWork {
 
     private ActionStatus commitEncode() {
         Optional<Ae2MachineReads.PatternEncodingMenuView> view = reads.openPatternEncodingMenu();
-        if (view.isEmpty()) return ActionStatus.running();
-        if (view.get().blankPatternCount() <= 0) {
+        if (view.isEmpty() || menu().busy()) {
+            if (!syncWaitElapsed()) return ActionStatus.running();
+            return closeWith(Problem.of(Problem.Kind.STUCK, "编码前界面未完成同步"));
+        }
+        // 等备料期间别人也能放入样板，提交前仍要保护已有成品。
+        if (view.get().hasEncodedPattern()) {
+            return closeWith(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "编码前输出格已有样板，未覆盖"));
+        }
+        blanksBefore = view.get().blankPatternCount();
+        if (blanksBefore <= 0) {
             if (!syncWaitElapsed()) return ActionStatus.running();
             return closeWith(Problem.of(Problem.Kind.NEED_ITEM, "空白样板未能放入样板编码终端"));
         }
@@ -361,14 +371,16 @@ final class PatternEncodingAction extends MenuWork {
 
     private ActionStatus waitEncoded() {
         Optional<Ae2MachineReads.PatternEncodingMenuView> view = reads.openPatternEncodingMenu();
-        if (view.isPresent() && view.get().hasEncodedPattern()) {
+        if (view.isPresent() && view.get().hasEncodedPattern() && view.get().blankPatternCount() == blanksBefore - 1) {
+            // 冻结刚编码完成时的样板，下一刻收取前再比对，避免把已被换掉的另一张当作本次产物。
+            encoded = SlotSnapshot.of(view.get().encodedPattern());
             encodedOutputNote = view.get().encodedPatternOutputId() == null ? "" : view.get().encodedPatternOutputId();
             step = Step.TAKE_ENCODED;
             resetWait();
             return ActionStatus.progressed();
         }
         if (!syncWaitElapsed()) return ActionStatus.running();
-        return closeWith(Problem.of(Problem.Kind.STUCK, "已发编码指令，但输出槽一直没出现已编码样板"));
+        return closeWith(Problem.of(Problem.Kind.STUCK, "已发编码指令，未确认消耗一张空白样板并产出新样板，请核对终端"));
     }
 
     private ActionStatus takeEncoded() {
@@ -376,6 +388,14 @@ final class PatternEncodingAction extends MenuWork {
         if (outSlots.isEmpty()) {
             return closeWith(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "找不到输出样板槽以收回编码样板"));
         }
+        // 通用布局只提供背包侧，样板格以 AE2 的输出语义为准。
+        MenuContent.Reading reading = menu().reading().orElse(null);
+        var current = reads.openPatternEncodingMenu().map(view -> SlotSnapshot.of(view.encodedPattern()));
+        if (reading == null || current.isEmpty() || current.get().count() != 1 || !encoded.sameIdentity(current.get())) {
+            if (!syncWaitElapsed()) return ActionStatus.running();
+            return closeWith(Problem.of(Problem.Kind.STUCK, "已编码，未确认输出格里仍是刚编好的那张样板"));
+        }
+        matchingBefore = matchingPatterns(reading);
         if (!menu().quickMove(outSlots.getFirst())) {
             if (!syncWaitElapsed()) return ActionStatus.running();
             return closeWith(Problem.of(Problem.Kind.STUCK, "无法从输出槽收回刚编好的样板"));
@@ -387,15 +407,20 @@ final class PatternEncodingAction extends MenuWork {
 
     private ActionStatus waitTaken() {
         Optional<Ae2MachineReads.PatternEncodingMenuView> view = reads.openPatternEncodingMenu();
-        if (view.isPresent() && !view.get().hasEncodedPattern()) {
+        if (view.isPresent() && !view.get().hasEncodedPattern() && !menu().busy()
+                && menu().reading().map(this::matchingPatterns).orElse(-1) == matchingBefore + 1) {
             Ae2MachineReads.PatternEncodingMenuView snap = view.get();
             cache.putEncoding(host, side, new Ae2MachineCache.EncodingCache(
                     snap.mode(), snap.substitute(), snap.substituteFluids(),
-                    snap.stonecuttingRecipeId(), rawRequestValue, encodedOutputNote));
+                    snap.stonecuttingRecipeId(), encodedOutputNote));
             return closeWith(null);
         }
         if (!syncWaitElapsed()) return ActionStatus.running();
-        return closeWith(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "已编出样板但无法取回背包（可能背包已满）"));
+        return closeWith(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "已编出样板，未确认同一张样板进背包，请核对背包和终端"));
+    }
+
+    private int matchingPatterns(MenuContent.Reading reading) {
+        return reading.playerSnapshots().stream().filter(encoded::sameIdentity).mapToInt(SlotSnapshot::count).sum();
     }
 
     private static int findBlankPatternSlot(MenuContent.Reading reading) {

@@ -168,6 +168,7 @@ final class MachineTestDoubles {
         private final Predicate<BlockState> covers;
         /** 设置项与现值：键 → 值；按格不一时用 settingsAt。 */
         final Map<String, String> settingValues = new LinkedHashMap<>();
+        String oneShotKey;
         Function<BlockPos, Map<String, String>> settingsAt;
         /** 宿主格某一面部件的设置项；默认没有。 */
         BiFunction<BlockPos, Direction, List<MachineSetting>> partSettingsAt;
@@ -332,7 +333,7 @@ final class MachineTestDoubles {
             Map<String, String> source = settingsAt != null ? settingsAt.apply(at) : settingValues;
             List<MachineSetting> out = new ArrayList<>();
             source.forEach((key, value) -> out.add(
-                    new MachineSetting(key, value, List.of(), key + " 的说明")));
+                    new MachineSetting(key, value, List.of(), key + " 的说明", key.equals(oneShotKey))));
             return out;
         }
 
