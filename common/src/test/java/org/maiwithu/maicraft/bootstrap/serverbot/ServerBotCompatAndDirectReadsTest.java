@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.server.ServerOperationRegistry;
 
 /**
  * 纯服务端安全联动清单与进程内直通只读入口的离线核对单测：
- * 验证 {@code ServerBotCompatCatalog} 登记了全部 11 项服务端安全模组且绝不含任何纯客户端模组，
+ * 验证 {@code ServerBotCompatCatalog} 登记了全部 12 项服务端安全模组且绝不含任何纯客户端模组，
  * 并验证 {@link ServerBotAbilities#directServerReads} 在离线、无操作表与修改型操作场景下的安全约束。
  */
 class ServerBotCompatAndDirectReadsTest {
@@ -31,6 +31,7 @@ class ServerBotCompatAndDirectReadsTest {
             "neoforge", "compat", "ServerBotCompatCatalog.java").toAbsolutePath().normalize();
 
     private static final Set<String> EXPECTED_SAFE_COMPATS = Set.of(
+            "ImmersivePortalsCompat",
             "BackpackCompat",
             "Ae2Compat",
             "CreateCompat",
@@ -63,7 +64,7 @@ class ServerBotCompatAndDirectReadsTest {
             "neoforge.compat.flightcontrol.");
 
     @Test
-    void 服务端安全联动清单包含全部十一项安全模组且严格排除纯客户端模组() throws IOException {
+    void 服务端安全联动清单包含全部十二项安全模组且严格排除纯客户端模组() throws IOException {
         assertTrue(Files.isRegularFile(CATALOG_FILE), "应存在 ServerBotCompatCatalog.java：" + CATALOG_FILE);
         String source = Files.readString(CATALOG_FILE, StandardCharsets.UTF_8);
 
@@ -73,7 +74,7 @@ class ServerBotCompatAndDirectReadsTest {
         while (matcher.find()) {
             registered.add(matcher.group(1));
         }
-        assertEquals(EXPECTED_SAFE_COMPATS, registered, "服务端安全联动清单登记项必须与 11 项安全模组逐项一致");
+        assertEquals(EXPECTED_SAFE_COMPATS, registered, "服务端安全联动清单登记项必须与 12 项安全模组逐项一致");
 
         for (String forbidden : FORBIDDEN_CLIENT_TOKENS) {
             assertFalse(source.contains(forbidden),
@@ -93,6 +94,18 @@ class ServerBotCompatAndDirectReadsTest {
                 "纯服务端联动清单不得调用客户端默认的车万女仆无参读取实现构造");
         assertFalse(source.contains("new TouhouLittleMaidActions()"),
                 "纯服务端联动清单不得调用客户端默认的车万女仆无参写端构造");
+    }
+
+    @Test
+    void 服务端从所在世界读取传送门而不依赖客户端画面() throws IOException {
+        // 纯服务端没有渲染世界。两类读取都要以在线角色为准，不能借客户端单例找门。
+        for (String reader : List.of("NetherPortalEntities", "PortalEntities")) {
+            var file = CATALOG_FILE.resolveSibling("immersiveportals").resolve(reader + ".java");
+            String source = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(source.contains("player.level()"), reader);
+            assertFalse(source.contains("net.minecraft.client."), reader);
+            assertFalse(source.contains("qouteall.imm_ptl.core.render."), reader);
+        }
     }
 
     @Test
