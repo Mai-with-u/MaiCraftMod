@@ -21,9 +21,19 @@ public interface PicksUpDrops {
      * @param anchor        固定扫描圆心方块坐标；为 null 时以当前角色坐标为中心
      * @param radiusBlocks  扫描半径（格）
      * @param maxTotalTicks 单轮总耗时上限（刻）；≤ 0 表示不设总耗时上限
+     * @param itemId 只追这种新掉落的物品，未指定时不限物品种类
      * @param maxTargets    单轮最多处理的掉落物实体数上限；≤ 0 表示不设目标数上限
      */
-    record Scope(BlockPos anchor, double radiusBlocks, int maxTotalTicks, int maxTargets) {
+    record Scope(BlockPos anchor, double radiusBlocks, int maxTotalTicks, int maxTargets, String itemId) {
+
+        public Scope(BlockPos anchor, double radiusBlocks, int maxTotalTicks, int maxTargets) {
+            this(anchor, radiusBlocks, maxTotalTicks, maxTargets, null);
+        }
+
+        /** 机器只弹出一件点名物品，附近产线上同时冒出来的其他材料不追。 */
+        public Scope forItem(String id) {
+            return new Scope(anchor, radiusBlocks, maxTotalTicks, 1, id);
+        }
 
         /** 常规拾取半径（格）：适用于采掘、专门采集等非单点交互场景。 */
         public static final double DEFAULT_RADIUS_BLOCKS = 8.0;

@@ -406,6 +406,8 @@ public final class ClientDropPickup implements PicksUpDrops {
                 Entity entity = player.level().getEntity(id);
                 // 背包装不下的（没有空格、同种的堆也满了）走过去也吸不进来：记下来，不白跑。
                 ItemStack stack = entity instanceof ItemEntity item ? item.getItem() : ArrowPickups.item(entity);
+                // 单件机器出料只追指定物品，先筛种类再判断背包能否容纳。
+                if (scope.itemId() != null && !scope.itemId().equals(itemId(stack))) continue;
                 if (!stack.isEmpty() && !fits(player, stack)) {
                     skip.add(id);
                     noRoom.add(stack.getHoverName().getString());

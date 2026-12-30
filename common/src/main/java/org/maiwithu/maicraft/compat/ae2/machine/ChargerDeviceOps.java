@@ -28,7 +28,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
 /**
  * 充能器（ae2:charger）与木质曲柄（ae2:crank）的设备操作委托：
  * 充能器读数同步槽 0 物品与带电工具电量，非正面五面暴露连网/受电/装曲柄口，
- * 槽内取物由服务端直取（{@link ChargerSlotTake}），整段充能运行委托给 {@link ChargerFullRun}；
+ * 空手弹出后捡回（{@link ChargerSlotTake}），整段充能运行委托给 {@link ChargerFullRun}；
  * 木质曲柄读出朝向、附着主机格与可视旋转角。
  */
 final class ChargerDeviceOps implements Ae2DeviceOps {
@@ -90,7 +90,7 @@ final class ChargerDeviceOps implements Ae2DeviceOps {
                 return Optional.empty();
             }
 
-            // 取物：槽里的东西服务端直取（点开界面没有、空手右键弹出现场证实不生效），点名的物品对得上才取。
+            // 取物前核对点名物品，空手弹出后以背包增量确认。
             @Override public Optional<Action> take(BlockPos at, String itemId, int count, Permissions permissions) {
                 return Optional.of(new ChargerSlotTake(at, itemId, reads, services, permissions));
             }

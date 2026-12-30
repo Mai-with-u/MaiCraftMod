@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.ae2.machine;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.Direction;
+import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
+import org.maiwithu.maicraft.behavior.menu.take.OutputLook;
+import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
@@ -18,18 +24,13 @@ import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-/**
- * 从充能器槽里直接收出点名的物品：充能器没有界面，点不开也弹不出（空手右键弹出现场证实不生效），
- * 走到跟前由服务端读实现一次完成"核对点名 → 移出槽 → 放进背包"，再复核槽确实空了、背包确实多了才算拿到。
- * 跟随原版右键弹出的语义：不管充能进行中还是已充能，槽里是什么就取什么，只按点名的物品过滤；
- * 槽里只有一件，要的多件时收出这一件，剩下的按部分完成由上层按背包清点结算。
- */
-final class ChargerSlotTake implements Action {
+/** 充能器没有界面。走近后腾空主手，按点名核对槽位，再右键弹出并捡回这一件。 */
+final class ChargerSlotTake implements OutputLook {
 
-    /** 走到跟前、读槽、收出、复核的总期限（刻，含走路）：到点如实收场，不在一台充能器上耗死。 */
     private static final int GIVE_UP_TICKS = 20 * 20;
-
-    private enum Stage { APPROACH, READ, TAKE, CONFIRM }
+    /** 拾取包和背包格子可能分开到，给格子同步留出时间。 */
+    private static final int SYNC_TICKS = 20;
+    private enum Stage { APPROACH, EMPTY_HAND, EJECT, PICKUP, CONFIRM }
 
     private final BlockPos at;
     private final String itemId;
@@ -37,19 +38,32 @@ final class ChargerSlotTake implements Action {
     private final PlayerServices services;
     private final Permissions permissions;
 
+    private final Function<InteractionConfirmation, Action> use;
     private Stage stage = Stage.APPROACH;
     private Action step;
     private int waited;
-    /** 读槽时背包里点名的物品有几件：复核"确实进了背包"按它与收出后的差算。 */
-    private int carriedBefore = -1;
+    private int carriedBefore;
+    private int seen;
+    private int taken;
+    private int syncTicks;
+    private PicksUpDrops.Scope scope;
+    private Set<Integer> previous;
+    private Problem pickupProblem;
 
     ChargerSlotTake(BlockPos at, String itemId, Ae2MachineReads reads, PlayerServices services,
             Permissions permissions) {
+        this(at, itemId, reads, services, permissions, check -> services.interactions().useBlock(at, check));
+    }
+
+    /** 右键动作单独传入，离线可按首次点击后的真实顺序回放槽同步、掉落实体与背包变化。 */
+    ChargerSlotTake(BlockPos at, String itemId, Ae2MachineReads reads, PlayerServices services,
+            Permissions permissions, Function<InteractionConfirmation, Action> use) {
         this.at = at.immutable();
         this.itemId = Objects.requireNonNull(itemId, "itemId");
         this.reads = Objects.requireNonNull(reads, "reads");
         this.services = Objects.requireNonNull(services, "services");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
+        this.use = use;
     }
 
     @Override public ActionStatus tick(TickContext tick) {
@@ -61,91 +75,90 @@ final class ChargerSlotTake implements Action {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "角色不在世界里，动不了充能器"));
         }
         return switch (stage) {
-            case APPROACH -> approach(tick);
-            case READ -> read(player);
-            case TAKE -> take(player);
-            case CONFIRM -> confirm(player);
+            case APPROACH -> {
+                if (step == null) step = services.approach().toward(ApproachTarget.ofBlock(at), permissions);
+                yield advance(tick, Stage.EMPTY_HAND);
+            }
+            case EMPTY_HAND -> {
+                // 主手原本为空也会得到一个立即完成的动作；腾手做完才能开始右键。
+                if (step == null) step = services.toMainhand().emptyMainhand().orElse(null);
+                yield step == null
+                        ? ActionStatus.failed(Problem.of(Problem.Kind.INVENTORY_FULL, "腾不出空手取充能器里的物品"))
+                        : advance(tick, Stage.EJECT);
+            }
+            case EJECT -> eject(tick, player);
+            case PICKUP, CONFIRM -> collect(tick);
         };
     }
 
-    // 走到充能器跟前：直取也是走到机器旁边动手，走不到按够不着结束。
-    private ActionStatus approach(TickContext tick) {
-        if (step == null) {
-            step = services.approach().toward(ApproachTarget.ofBlock(at), permissions);
-        }
+    private ActionStatus advance(TickContext tick, Stage next) {
         ActionStatus status = step.tick(tick);
         if (status instanceof ActionStatus.Running) return status;
         finishStep();
-        if (status instanceof ActionStatus.Failed failed) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE,
-                    "走不到充能器跟前：" + failed.problem().message()));
-        }
-        stage = Stage.READ;
+        if (status instanceof ActionStatus.Failed) return status;
+        stage = next;
         return ActionStatus.progressed();
     }
 
-    // 先读一遍槽给准确的说法：槽空或槽里是别的东西都按机器里没有结束，不动槽；
-    // 充能进度不拦取（跟随原版右键弹出语义，充能中的也取），点名的物品对不上才不取。
-    private ActionStatus read(PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
-        if (found.isEmpty()) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是充能器"));
+    private ActionStatus eject(TickContext tick, PlayerContext player) {
+        if (step == null) {
+            Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
+            if (found.isEmpty()) {
+                return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是充能器"));
+            }
+            var view = found.get();
+            if (view.slotEmpty() || !view.slotItemId().equals(itemId)) {
+                return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
+                        "充能器的槽里" + (view.slotEmpty() ? "是空的" : "是 " + view.slotItemId()) + "，没有 " + itemId));
+            }
+            // 只取放在充能器正面的新掉落。备料与靠近都已完成，这时再留底，避免把路上拾到的同类算进来。
+            Direction front = view.front() == null ? Direction.NORTH : view.front();
+            scope = PicksUpDrops.Scope.aroundInteraction(at.relative(front)).forItem(itemId);
+            previous = services.drops() == null ? Set.of() : services.drops().nearby(scope);
+            seen = 1;
+            carriedBefore = carried();
+            step = use.apply(InteractionConfirmation.requiringBlockAcknowledgement(ctx ->
+                    reads.chargerAt(ctx.gameLevel(), at).filter(Ae2MachineReads.ChargerView::slotEmpty).isPresent()
+                            ? InteractionConfirmation.Outcome.APPLIED : InteractionConfirmation.Outcome.PENDING));
         }
-        Ae2MachineReads.ChargerView view = found.get();
-        if (view.slotEmpty()) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
-                    "充能器的槽里现在是空的，没有 " + itemId));
-        }
-        if (!view.slotItemId().equals(itemId)) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND,
-                    "充能器的槽里是 " + view.slotItemId() + "，不是点名的 " + itemId));
-        }
-        carriedBefore = services.carriedMatching(new WantedItem(itemId));
-        stage = Stage.TAKE;
-        return ActionStatus.progressed();
+        return advance(tick, Stage.PICKUP);
     }
 
-    // 服务端读实现一次收出并放进背包：背包放不下时读实现已把那件放回槽里并给空，这里复核现场给出准确原因，
-    // 绝不把"这一侧写不了方块实体"冒充成已经拿到。
-    private ActionStatus take(PlayerContext player) {
-        Optional<ItemStack> taken = reads.takeChargerItem(player.gameLevel(), at, itemId, player.player());
-        if (taken.isEmpty()) {
-            Optional<String> cause = readFailure(player);
-            return cause.isEmpty()
-                    ? ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "这里已经不是充能器"))
-                    : ActionStatus.failed(Problem.of(Problem.Kind.NOT_FOUND, cause.get()));
-        }
-        stage = Stage.CONFIRM;
-        return ActionStatus.progressed();
+    private int carried() {
+        return services.carriedMatching(new WantedItem(itemId));
     }
 
-    // 收出给空时的现场复核：区分槽空、槽里是别的东西与"这一侧动不了"三种情况各给一句实话；不是充能器了给空。
-    private Optional<String> readFailure(PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
-        if (found.isEmpty()) return Optional.empty();
-        Ae2MachineReads.ChargerView view = found.get();
-        if (view.slotEmpty()) {
-            return Optional.of("充能器的槽里现在是空的，没有 " + itemId);
+    private ActionStatus collect(TickContext tick) {
+        // 刚好站在落点时，可能尚未走动就已经吸进背包。背包变化也可能比拾取动作的结论晚几刻。
+        if (carried() > carriedBefore) {
+            // 充能器只有这一件。附近同时捡到的同类物品不能多算成机器的产物。
+            taken = 1;
+            finishStep();
+            return ActionStatus.done();
         }
-        if (!view.slotItemId().equals(itemId)) {
-            return Optional.of("充能器的槽里是 " + view.slotItemId() + "，不是点名的 " + itemId);
+        if (stage == Stage.PICKUP) {
+            if (step == null) {
+                step = services.drops() == null
+                        ? services.approach().toward(ApproachTarget.ofBlock(scope.anchor()), permissions)
+                        : services.drops().pickUpNewSince(previous, scope);
+            }
+            ActionStatus status = step.tick(tick);
+            if (status instanceof ActionStatus.Running) return status;
+            if (status instanceof ActionStatus.Failed failed) pickupProblem = failed.problem();
+            finishStep();
+            stage = Stage.CONFIRM;
+            return ActionStatus.progressed();
         }
-        return Optional.of("充能器的槽只在服务端世界里收得出，这一侧动不了；右键弹出在这里也不生效");
+        if (++syncTicks <= SYNC_TICKS) return ActionStatus.running();
+        // 附近有漏斗也不能断言它收走了这件物品。保留实际落点与拾取失败的依据。
+        return ActionStatus.failed(Problem.of(pickupProblem == null ? Problem.Kind.NOT_POSSIBLE_HERE : pickupProblem.kind(),
+                "充能器槽已空，" + itemId + " 弹向 " + scope.anchor().toShortString() + "，没能确认进背包"
+                        + (pickupProblem == null ? "" : "：" + pickupProblem.message())));
     }
 
-    // 复核：槽里不再是点名的物品且背包里确实多了点名的物品才算拿到；两边对不上都如实报，不靠收出那一下的返回值。
-    private ActionStatus confirm(PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
-        boolean slotCleared = found.isEmpty() || found.get().slotEmpty()
-                || !found.get().slotItemId().equals(itemId);
-        boolean carried = services.carriedMatching(new WantedItem(itemId)) > carriedBefore;
-        if (!slotCleared || !carried) {
-            return ActionStatus.failed(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
-                    "充能器槽里的 " + itemId + " 收出了但没能确认进背包（槽 "
-                            + (slotCleared ? "已空" : "还有东西") + "），不冒充拿到"));
-        }
-        return ActionStatus.done();
-    }
+    @Override public int seen() { return seen; }
+    @Override public int taken() { return taken; }
+    @Override public List<String> notes() { return List.of(); }
 
     private void finishStep() {
         if (step != null) {
@@ -153,6 +166,10 @@ final class ChargerSlotTake implements Action {
             step = null;
         }
     }
+
+    @Override public boolean stopSafely() { return step != null && step.stopSafely(); }
+
+    @Override public boolean stoppedSafely() { return step == null || step.stoppedSafely(); }
 
     @Override public void pause() {
         if (step != null) step.pause();

@@ -5,10 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,9 +17,7 @@ import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.interaction.ApproachThenUse;
-import org.maiwithu.maicraft.behavior.inventory.drops.PicksUpDrops;
 import org.maiwithu.maicraft.behavior.inventory.hands.StagesToMainhand;
-import org.maiwithu.maicraft.behavior.inventory.hands.WholeInventory;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -46,14 +42,10 @@ final class ChargerFullRun implements FullRun {
     static final int IDLE_BEFORE_CRANK_TICKS = 20;
     /** 木质曲柄每次转完 18 刻，rotation 小于 3 即第 16 刻可安全续摇下一圈。F 游戏事实。 */
     static final int CRANK_INTERVAL_TICKS = 16;
-    /** 弹出后走到正面捡起掉落物的等待上限（刻）。C 玩家常识。 */
-    static final int PICKUP_WAIT_TICKS = 60;
-    /** 拾取动作完成后留给背包同步回包的短暂宽限（刻）。C 玩家常识。 */
-    static final int POST_PICKUP_SYNC_TICKS = 15;
     /** 摇曲柄未旋转/被拒的连续安全试探上限（远低于 AE2 满电空摇超过 10 次无掉落毁曲柄的阈值）。F 游戏事实。 */
     static final int MAX_CONSECUTIVE_CRANK_REFUSALS = 2;
 
-    enum Stage { INSPECT, CLEAR_FOREIGN, PREPARE_ITEM, INSERT, WAIT_OR_CRANK, EJECT, PICKUP, DONE }
+    enum Stage { INSPECT, PREPARE_ITEM, INSERT, WAIT_OR_CRANK, EJECT, DONE }
 
     private final BlockPos at;
     private final RunRequest request;
@@ -69,17 +61,11 @@ final class ChargerFullRun implements FullRun {
     private int produced;
     private int idleTicks;
     private int crankCooldown;
-    private int waitTicks;
     private int totalTicks;
-    private int carriedTargetBefore = -1;
-    private double carriedToolEnergyBefore = -1;
     private Direction frontFace = Direction.NORTH;
     private BlockPos crankPos;
-    private boolean collectingForeign;
+    private String foreignItem;
     private boolean turningCrank;
-    private boolean approachedFront;
-    private Set<Integer> dropsBeforeEject = Set.of();
-    private boolean usedDropPickup;
     private int consecutiveCrankRefusals;
 
     ChargerFullRun(BlockPos at, RunRequest request, Permissions permissions,
@@ -111,12 +97,10 @@ final class ChargerFullRun implements FullRun {
         }
         return switch (stage) {
             case INSPECT -> inspect(player);
-            case CLEAR_FOREIGN -> clearForeign(tick, player);
-            case PREPARE_ITEM -> prepareItem(tick, player);
+            case PREPARE_ITEM -> prepareItem(tick);
             case INSERT -> insertItem(tick, player);
             case WAIT_OR_CRANK -> waitOrCrank(tick, player);
-            case EJECT -> ejectItem(tick, player);
-            case PICKUP -> pickupFront(tick, player);
+            case EJECT -> collect(tick);
             case DONE -> ActionStatus.done();
         };
     }
@@ -143,19 +127,16 @@ final class ChargerFullRun implements FullRun {
                         "既没有产出 " + request.item() + " 的充能配方，背包或充能器里也没有需要补电的 " + request.item()));
             }
         }
-        return decideAfterInspect(player, view);
+        return decideAfterInspect(view);
     }
 
-    private ActionStatus decideAfterInspect(PlayerContext player, Ae2MachineReads.ChargerView view) {
+    private ActionStatus decideAfterInspect(Ae2MachineReads.ChargerView view) {
         if (!view.slotEmpty()) {
             if (isDoneSlot(view)) {
-                recordBaseline(player);
-                collectingForeign = false;
                 stage = Stage.EJECT;
                 return ActionStatus.progressed();
             }
             if (view.slotItemId().equals(inputItemId)) {
-                recordBaseline(player);
                 idleTicks = 0;
                 crankCooldown = 0;
                 stage = Stage.WAIT_OR_CRANK;
@@ -163,20 +144,16 @@ final class ChargerFullRun implements FullRun {
             }
             // 槽 0 占着无关异物：先空手弹出并在正面地面捡回，不强行顶掉。
             notes.add("充能器槽内先占着 " + view.slotItemId() + "，先弹出捡回再继续");
-            collectingForeign = true;
-            stage = Stage.CLEAR_FOREIGN;
+            foreignItem = view.slotItemId();
+            stage = Stage.EJECT;
             return ActionStatus.progressed();
         }
         stage = Stage.PREPARE_ITEM;
         return ActionStatus.progressed();
     }
 
-    private ActionStatus clearForeign(TickContext tick, PlayerContext player) {
-        return ejectAndStep(tick, player, Stage.PICKUP);
-    }
-
     // 备料：转化配方从拿东西引擎取原料；带电工具补电直接从身上切到主手，绝不另造新件。
-    private ActionStatus prepareItem(TickContext tick, PlayerContext player) {
+    private ActionStatus prepareItem(TickContext tick) {
         if (step == null) {
             step = new StagesToMainhand(services, permissions, inputItemId, 1, "充能器充能原料",
                     toolRechargeMode ? "身上没有待补电的 " + inputItemId : null,
@@ -186,7 +163,6 @@ final class ChargerFullRun implements FullRun {
         if (status instanceof ActionStatus.Running) return status;
         finishStep();
         if (status instanceof ActionStatus.Failed failed) return failed;
-        recordBaseline(player);
         stage = Stage.INSERT;
         return ActionStatus.progressed();
     }
@@ -223,7 +199,6 @@ final class ChargerFullRun implements FullRun {
         }
         if (isDoneSlot(view)) {
             finishStep();
-            collectingForeign = false;
             stage = Stage.EJECT;
             return ActionStatus.progressed();
         }
@@ -302,105 +277,24 @@ final class ChargerFullRun implements FullRun {
         return ActionStatus.progressed();
     }
 
-    private ActionStatus ejectItem(TickContext tick, PlayerContext player) {
-        return ejectAndStep(tick, player, Stage.PICKUP);
-    }
-
-    private ActionStatus ejectAndStep(TickContext tick, PlayerContext player, Stage next) {
+    // 清理旧物和收成品都与单独取出一样，复核当前槽内物并捡回后才允许投下一件。
+    private ActionStatus collect(TickContext tick) {
         if (step == null) {
-            Optional<Action> empty = services.toMainhand().emptyMainhand();
-            if (empty.isPresent()) {
-                step = empty.get();
-                return ActionStatus.progressed();
-            }
-            // 弹出前先按掉落格为圆心记录地上已有掉落物，后续走共用拾取引擎只捡本次新弹出的成品。
-            dropsBeforeEject = services.drops() != null
-                    ? services.drops().nearby(PicksUpDrops.Scope.aroundInteraction(at.relative(frontFace)))
-                    : Set.of();
-            InteractionConfirmation ejected = ctx -> reads.chargerAt(ctx.gameLevel(), at)
-                    .map(v -> v.slotEmpty()
-                            ? InteractionConfirmation.Outcome.APPLIED
-                            : InteractionConfirmation.Outcome.PENDING)
-                    .orElse(InteractionConfirmation.Outcome.APPLIED);
-            step = new ApproachThenUse("靠近并右键 " + at.toShortString(), ApproachTarget.ofBlock(at),
-                    permissions, services, () -> services.interactions().useBlock(at, ejected));
+            String item = foreignItem == null ? request.item() : foreignItem;
+            step = new ChargerSlotTake(at, item, reads, services, permissions);
         }
         ActionStatus status = step.tick(tick);
         if (status instanceof ActionStatus.Running) return status;
         finishStep();
         if (status instanceof ActionStatus.Failed) return status;
-        waitTicks = 0;
-        approachedFront = false;
-        usedDropPickup = false;
-        stage = next;
-        return ActionStatus.progressed();
-    }
-
-    // 弹出物落在充能器正面相邻格（at.relative(front)）：优先交给共用掉落物拾取引擎真正走到掉落物上捡起，
-    // 若落点处或正下方存在漏斗/容器等方块实体且地上已无残留掉落物，明确判断为被周边自动化收走并记说明继续。
-    private ActionStatus pickupFront(TickContext tick, PlayerContext player) {
-        BlockPos dropSpot = at.relative(frontFace);
-        if (!collectingForeign && confirmedCollected(player)) {
-            finishStep();
-            return recordProducedAndAdvance();
-        }
-        if (!approachedFront) {
-            if (step == null) {
-                if (services.drops() != null) {
-                    usedDropPickup = true;
-                    step = services.drops().pickUpNewSince(dropsBeforeEject,
-                            PicksUpDrops.Scope.aroundInteraction(dropSpot));
-                } else {
-                    usedDropPickup = false;
-                    step = services.approach().toward(ApproachTarget.ofBlock(dropSpot), permissions);
-                }
-            }
-            ActionStatus status = step.tick(tick);
-            if (status instanceof ActionStatus.Running) return status;
-            finishStep();
-            if (status instanceof ActionStatus.Failed) return status;
-            approachedFront = true;
-            waitTicks = 0;
-        }
-        if (collectingForeign) {
-            collectingForeign = false;
-            stage = Stage.PREPARE_ITEM;
-            return ActionStatus.progressed();
-        }
-        if (confirmedCollected(player)) {
-            return recordProducedAndAdvance();
-        }
-        int graceLimit = usedDropPickup ? POST_PICKUP_SYNC_TICKS : PICKUP_WAIT_TICKS;
-        if (++waitTicks <= graceLimit) return ActionStatus.running();
-        Optional<String> collector = adjacentCollectorBlockId(player.gameLevel(), dropSpot);
-        if (collector.isPresent()) {
-            notes.add("已从充能器正面弹出 " + request.item() + "，被落点处 " + collector.get() + " 收走（未进角色背包）");
-            return recordProducedAndAdvance();
-        }
-        return ActionStatus.failed(Problem.of(Problem.Kind.STUCK,
-                "已从充能器正面弹出 " + request.item() + "，但等待拾取进背包超时（掉落格 " + dropSpot.toShortString() + "）"));
-    }
-
-    private ActionStatus recordProducedAndAdvance() {
-        produced++;
-        if (produced >= targetCount()) {
+        if (foreignItem != null) {
+            foreignItem = null;
+        } else if (++produced >= targetCount()) {
             stage = Stage.DONE;
             return ActionStatus.done();
         }
         stage = Stage.PREPARE_ITEM;
         return ActionStatus.progressed();
-    }
-
-    /** 检查掉落格或其正下方是否存在可吸取/收纳物品的方块实体（漏斗、溜槽、传输管道等），用于区分自动化收走与掉落丢失。 */
-    static Optional<String> adjacentCollectorBlockId(Level level, BlockPos dropSpot) {
-        if (level == null || dropSpot == null) return Optional.empty();
-        for (BlockPos pos : List.of(dropSpot, dropSpot.below())) {
-            BlockEntity entity = level.getBlockEntity(pos);
-            if (entity != null) {
-                return Optional.of(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
-            }
-        }
-        return Optional.empty();
     }
 
     private boolean isDoneSlot(Ae2MachineReads.ChargerView view) {
@@ -436,30 +330,6 @@ final class ChargerFullRun implements FullRun {
             }
         }
         return Optional.empty();
-    }
-
-    private void recordBaseline(PlayerContext player) {
-        carriedTargetBefore = WholeInventory.count(player.player().getInventory(), request.item());
-        carriedToolEnergyBefore = maxToolEnergy(player, request.item());
-    }
-
-    private boolean confirmedCollected(PlayerContext player) {
-        int nowCount = WholeInventory.count(player.player().getInventory(), request.item());
-        if (nowCount > carriedTargetBefore) return true;
-        return toolRechargeMode && maxToolEnergy(player, request.item()) > carriedToolEnergyBefore + 0.01;
-    }
-
-    private double maxToolEnergy(PlayerContext player, String itemId) {
-        double best = -1;
-        Inventory inv = player.player().getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack stack = inv.getItem(i);
-            if (stack.isEmpty()) continue;
-            if (!BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(itemId)) continue;
-            Optional<Ae2MachineReads.ItemPowerView> power = reads.itemPower(stack);
-            if (power.isPresent()) best = Math.max(best, power.get().current());
-        }
-        return best;
     }
 
     private void finishStep() {
