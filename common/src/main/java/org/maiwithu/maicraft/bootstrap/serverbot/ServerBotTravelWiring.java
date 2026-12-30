@@ -61,6 +61,7 @@ import org.maiwithu.maicraft.behavior.travel.planning.DestinationResolver;
 import org.maiwithu.maicraft.behavior.travel.planning.SceneSeenTargets;
 import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelProgressListener;
+import org.maiwithu.maicraft.behavior.travel.spi.NetherPortalSight;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.bootstrap.PlayerViews;
@@ -96,9 +97,10 @@ final class ServerBotTravelWiring {
             WorldMemory memory,
             ReadsPlacedBlocks placedBlocks,
             TravelProgressListener travelProgress,
-            HoldsSneak sneaks) {
+            HoldsSneak sneaks, List<NetherPortalSight> sights) {
+        // 角色从当前世界看实体门面，找门、点火验活与进门复核共用同一批读数。
         return new DimensionTravelServices(
-                new ClientDimensionWorld(now, new PortalFinder(now, blockScans), blockScans),
+                new ClientDimensionWorld(now, new PortalFinder(now, blockScans), blockScans, sights),
                 now, walks, innerNeeds, toMainhand,
                 new LiveBlockUses(interactions), construction, memory, placedBlocks, travelProgress,
                 new LiveEntityUses(interactions), sneaks);

@@ -751,6 +751,67 @@ class DimensionTravelTaskTest {
     }
 
     @Test
+    void crossingDuringConstructionStopsWork() {
+        checkCrossingWhileBuilding(DimensionRoute.NETHER, TaskResult.Status.DONE);
+    }
+
+    @Test
+    void wrongDimensionAlsoStopsWork() {
+        checkCrossingWhileBuilding(DimensionRoute.END, TaskResult.Status.FAILED);
+    }
+
+    @Test
+    void crossingBeforeTheFinalScanSkipsConstructionAndWalksOn() {
+        // 还没扫完就穿过门面，另一侧即使一扇门也没有，也只能离门后继续去原定坐标。
+        world.enqueuePortals(new PortalFinder.Round(List.of(), false));
+        TravelDestination destination = TravelDestination.confirmed(new WorldPosition(8, 64, 8, DimensionRoute.NETHER), 2);
+        var journey = new DimensionTravelTask.Journey(DimensionRoute.NETHER, destination, 128, 0, Permissions.DEFAULT);
+        var task = new DimensionTravelTask(journey, services, SameDimensionTravel.walkingOnly(services),
+                () -> { throw new AssertionError("已过门，不能在落点建门"); },
+                () -> { throw new AssertionError("去下界不找末地门房间"); });
+        task.start(tick());
+        task.tick(tick());
+        task.tick(tick());
+        world.dimension = DimensionRoute.NETHER;
+        world.landingDelay = 3;
+        for (int i = 0; i < 20; i++) {
+            if (task.tick(tick()) instanceof TickResult.Finished done) {
+                assertEquals(TaskResult.Status.DONE, done.result().status(), done.result().summary());
+                assertEquals(2, walks.started.size(), "离门和继续去坐标各走一段");
+                return;
+            }
+        }
+        throw new AssertionError("过门后没有继续走完行程");
+    }
+
+    private void checkCrossingWhileBuilding(String arrival, TaskResult.Status expected) {
+        // 清障时被送走，交接空档和新世界都不能再施工。
+        world.enqueuePortals(new PortalFinder.Round(List.of(), true));
+        HeldLeg building = new HeldLeg();
+        DimensionTravelTask task = new DimensionTravelTask(new DimensionTravelTask.Journey(DimensionRoute.NETHER, null,
+                128, 0, Permissions.DEFAULT), services, SameDimensionTravel.walkingOnly(services),
+                () -> building, () -> { throw new AssertionError("去下界不找末地门房间"); });
+        task.start(tick());
+        for (int i = 0; i < 5; i++) task.tick(tick());
+        int ticks = building.ticks;
+        assertTrue(ticks > 0);
+        world.dimension = null;
+        task.tick(tick());
+        assertEquals(ticks, building.ticks);
+        world.dimension = arrival;
+        for (int i = 0; i < 20; i++) {
+            if (task.tick(tick()) instanceof TickResult.Finished done) {
+                assertEquals(expected, done.result().status(), done.result().summary());
+                assertEquals(1, building.closes);
+                assertEquals(ticks, building.ticks);
+                assertTrue(done.result().attempts().stream().anyMatch(a -> a.tried().equals("悬空搭桥")));
+                return;
+            }
+        }
+        throw new AssertionError("人已经换维，仍未离开施工阶段");
+    }
+
+    @Test
     void buildingThePortalIsPausedStoppedAndClosedWithTheTrip() {
         // 附近没下界门：建门按动作推进，整趟暂停、先到安全处再停、能不能停、收尾都转给它。
         world.enqueuePortals(new PortalFinder.Round(List.of(), true));

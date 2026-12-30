@@ -194,10 +194,23 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
 
     @Override
     protected Next<Phase> tick(Phase phase, TickContext context) {
-        // 穿过门面可能在按前进的两刻之间就换世界。先收起原来的走路动作，不在落点复核出发地的门。
-        if (!exitRoute && (phase() == Phase.ENTER || phase() == Phase.APPROACH || phase() == Phase.RECHECK)
-                && journey.targetDimension().equals(services.world().currentDimension())) {
-            return Next.go(Phase.LANDING, "已过门，先看落点");
+        // 角色可能在扫描、清障或点火期间被传走。交接空档不推进旧世界的动作，落点也不能重新建门。
+        if (!exitRoute && (phase == Phase.FIND_PORTAL || phase == Phase.APPROACH || phase == Phase.RECHECK
+                || phase == Phase.STEP_OUT || phase == Phase.ENTER || phase == Phase.BUILD_PORTAL)) {
+            String now = services.world().currentDimension();
+            if (now == null) return Next.stay();
+            if (!now.equals(startDimension)) {
+                if (phase == Phase.BUILD_PORTAL) {
+                    // 先让子任务交出清障、放置记录，失败结果也要包含这些已发生的变化。
+                    child.close();
+                    recordAttempt("建下界门", "已进入 " + shortDimension(now) + "，停止施工");
+                }
+                if (!now.equals(journey.targetDimension())) {
+                    return Next.fail(Problem.of(Problem.Kind.UNREACHABLE,
+                            "已停下，进入了 " + shortDimension(now) + "，没到 " + shortDimension(journey.targetDimension())));
+                }
+                return Next.go(Phase.LANDING, "已过门，先看落点");
+            }
         }
         // 找门和造门还没有走向具体入口，后续同维度步行另有自己的计时。
         switch (phase) {

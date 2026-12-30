@@ -11,6 +11,9 @@ import net.minecraft.server.level.ServerPlayer;
 import org.maiwithu.maicraft.compat.CompatModule;
 import org.maiwithu.maicraft.compat.ExternalKeyWrappers;
 import org.maiwithu.maicraft.compat.SupportedMod;
+import org.maiwithu.maicraft.compat.immersiveportals.ImmersivePortalsCompat;
+import org.maiwithu.maicraft.neoforge.compat.immersiveportals.NetherPortalEntities;
+import org.maiwithu.maicraft.neoforge.compat.immersiveportals.PortalEntities;
 import org.maiwithu.maicraft.compat.VerifiedModVersions;
 import org.maiwithu.maicraft.compat.advancedae.AdvancedAeCompat;
 import org.maiwithu.maicraft.compat.ae2.Ae2Compat;
@@ -81,6 +84,10 @@ public final class ServerBotCompatCatalog {
         // AE2 与应用机械共用实例级外部介质键包装表，彼此零代码依赖且无静态可变状态。
         ExternalKeyWrappers externalKeys = new ExternalKeyWrappers();
         return List.of(
+                // 和客户端一样，只有成功加载对应版本后才从角色附近读取传送门实体。
+                new SupportedMod<>(ImmersivePortalsCompat.MOD_ID, "沉浸式传送门",
+                        VerifiedModVersions.IMMERSIVE_PORTALS,
+                        () -> new ImmersivePortalsCompat(new NetherPortalEntities(), new PortalEntities())),
                 // 精妙背包：读取角色背负与饰品栏背包并识别其容器槽位布局。
                 new SupportedMod<>(BackpackCompat.MOD_ID, "精妙背包", VerifiedModVersions.BACKPACK,
                         () -> new BackpackCompat(new SophisticatedBackpackItems(),

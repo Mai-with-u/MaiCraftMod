@@ -390,7 +390,7 @@ final class ServerBotAbilities {
         DimensionTravelServices portals = ServerBotTravelWiring.dimensionServices(
                 parts.now(), parts.blockScans(), parts.walks(), shared.innerNeeds(), parts.toMainhand(),
                 parts.interactions(), construction, parts.memory(), parts.placedBlocks(),
-                parts.travelProgress(), parts.sneaks());
+                parts.travelProgress(), parts.sneaks(), parts.compat().netherPortals());
         registry.register(ServerBotTravelWiring.travelAbility(
                 parts, shared.playerServices(), portals, shared.digging(), shared.drops(), shared.permission()));
         registry.register(ServerBotTravelWiring.followModule(
