@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
@@ -47,6 +48,9 @@ final class ChargerFullRun implements FullRun {
 
     enum Stage { INSPECT, PREPARE_ITEM, INSERT, WAIT_OR_CRANK, EJECT, DONE }
 
+    /** 一圈只靠近、腾手、右键各一次，下一圈要先等曲柄转过冷却期。 */
+    private enum CrankStep { APPROACH, EMPTY_HAND, TURN }
+
     private final BlockPos at;
     private final RunRequest request;
     private final Permissions permissions;
@@ -65,7 +69,7 @@ final class ChargerFullRun implements FullRun {
     private Direction frontFace = Direction.NORTH;
     private BlockPos crankPos;
     private String foreignItem;
-    private boolean turningCrank;
+    private CrankStep crankStep = CrankStep.APPROACH;
     private int consecutiveCrankRefusals;
 
     ChargerFullRun(BlockPos at, RunRequest request, Permissions permissions,
@@ -99,7 +103,7 @@ final class ChargerFullRun implements FullRun {
             case INSPECT -> inspect(player);
             case PREPARE_ITEM -> prepareItem(tick);
             case INSERT -> insertItem(tick, player);
-            case WAIT_OR_CRANK -> waitOrCrank(tick, player);
+            case WAIT_OR_CRANK -> waitOrCrank(tick, services.interactions()::useBlock);
             case EJECT -> collect(tick);
             case DONE -> ActionStatus.done();
         };
@@ -113,7 +117,6 @@ final class ChargerFullRun implements FullRun {
         }
         Ae2MachineReads.ChargerView view = found.get();
         frontFace = view.front() == null ? Direction.NORTH : view.front();
-        crankPos = findAttachedCrank(player.gameLevel()).orElse(null);
 
         Optional<Ae2MachineReads.ChargerRecipeView> recipe = reads.chargerRecipeForOutput(player.gameLevel(), request.item());
         if (recipe.isPresent()) {
@@ -187,9 +190,10 @@ final class ChargerFullRun implements FullRun {
         return ActionStatus.progressed();
     }
 
-    // 监测充能完成或无外电摇曲柄：每次摇曲柄前必核对尚未满电且曲柄 canTurn 为真，绝不空摇毁曲柄。
-    private ActionStatus waitOrCrank(TickContext tick, PlayerContext player) {
-        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(player.gameLevel(), at);
+    // 每刻复核槽位和曲柄。右键已经发出时先等游戏确认，不能一边等确认一边开始下一圈。
+    ActionStatus waitOrCrank(TickContext tick, BiFunction<BlockPos, InteractionConfirmation, Action> useCrank) {
+        Level level = tick.player().gameLevel();
+        Optional<Ae2MachineReads.ChargerView> found = reads.chargerAt(level, at);
         if (found.isEmpty()) {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "充能器中途消失"));
         }
@@ -198,46 +202,84 @@ final class ChargerFullRun implements FullRun {
             return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, "充能器里的物品中途不见了"));
         }
         if (isDoneSlot(view)) {
-            finishStep();
+            stopCranking();
             stage = Stage.EJECT;
             return ActionStatus.progressed();
         }
-        if (step != null) {
-            ActionStatus status = step.tick(tick);
-            if (status instanceof ActionStatus.Running) return status;
-            finishStep();
-            if (turningCrank) {
-                turningCrank = false;
-                // 服务端满电拒转时曲柄不旋转且递增 hits（超过 10 次无掉落销毁），绝不可吞掉 Failed 反复空摇。
-                if (status instanceof ActionStatus.Failed) {
-                    if (++consecutiveCrankRefusals >= MAX_CONSECUTIVE_CRANK_REFUSALS) {
-                        return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME,
-                                "木质曲柄连续 " + consecutiveCrankRefusals
-                                        + " 次未能旋转（充能器可能已满电或拒转），为防空摇销毁曲柄已立刻停止"));
-                    }
-                    crankCooldown = CRANK_INTERVAL_TICKS;
-                    return ActionStatus.progressed();
-                }
-                consecutiveCrankRefusals = 0;
-                crankCooldown = CRANK_INTERVAL_TICKS;
-            }
-            return ActionStatus.progressed();
+        if (crankStep == CrankStep.TURN && interruptibility() == Interruptibility.UNSAFE_TO_STOP) {
+            return advanceCrank(tick);
         }
         if (crankCooldown > 0) crankCooldown--;
         if (view.working()) {
+            stopCranking();
             idleTicks = 0;
             consecutiveCrankRefusals = 0;
             return ActionStatus.running();
         }
-        if (++idleTicks < IDLE_BEFORE_CRANK_TICKS) return ActionStatus.running();
-        // 持续未工作且侧面装有木质曲柄：严格校验曲柄可转且未达连续拒转上限再摇一下。
-        crankPos = findAttachedCrank(player.gameLevel()).orElse(null);
+        if (++idleTicks < IDLE_BEFORE_CRANK_TICKS || crankCooldown > 0) return ActionStatus.running();
+        // 走近、腾手和瞄准期间都只认原来那只曲柄，换了附着的机器就停手重新找。
+        if (crankPos == null) crankPos = findAttachedCrank(level).orElse(null);
         if (crankPos == null) return ActionStatus.running();
-        Optional<Ae2MachineReads.CrankView> crank = reads.crankAt(player.gameLevel(), crankPos);
+        var crank = reads.crankAt(level, crankPos).filter(v -> at.equals(v.attachedTo()));
         if (crank.isEmpty() || !shouldTurnCrank(view, crank.get(), crankCooldown, consecutiveCrankRefusals)) {
+            stopCranking();
             return ActionStatus.running();
         }
-        return startCrankTurn(crankPos, player);
+        return crankOnce(tick, crank.get(), useCrank);
+    }
+
+    private ActionStatus crankOnce(TickContext tick, Ae2MachineReads.CrankView crank,
+            BiFunction<BlockPos, InteractionConfirmation, Action> useCrank) {
+        // 腾手后若又捡到东西或被生存动作切了物品，先重新腾手，不能拿着物品点曲柄。
+        var player = tick.player().player();
+        if (crankStep == CrankStep.TURN && player != null && !player.getMainHandItem().isEmpty()) {
+            finishStep();
+            crankStep = CrankStep.EMPTY_HAND;
+        }
+        if (step == null) {
+            step = switch (crankStep) {
+                case APPROACH -> services.approach().toward(ApproachTarget.ofBlock(crankPos), permissions);
+                case EMPTY_HAND -> services.toMainhand().emptyMainhand().orElse(null);
+                case TURN -> useCrank.apply(crankPos, rotationCheck(crankPos, crank.visibleRotation()));
+            };
+            if (step == null) {
+                // 快捷栏和背包都满时留着槽里的物品，交给玩家安排空间。
+                return ActionStatus.failed(Problem.of(Problem.Kind.INVENTORY_FULL,
+                        "腾不出空手摇木质曲柄，物品留在充能器里"));
+            }
+        }
+        return advanceCrank(tick);
+    }
+
+    private ActionStatus advanceCrank(TickContext tick) {
+        ActionStatus status = step.tick(tick);
+        if (status instanceof ActionStatus.Running) return status;
+        // 主手原本已空时，选中当前格也会完成一次腾手。成功后直接瞄准，不重新申请腾手。
+        if (crankStep != CrankStep.TURN) {
+            finishStep();
+            if (status instanceof ActionStatus.Failed) return status;
+            crankStep = crankStep == CrankStep.APPROACH ? CrankStep.EMPTY_HAND : CrankStep.TURN;
+            return ActionStatus.progressed();
+        }
+        stopCranking();
+        crankCooldown = CRANK_INTERVAL_TICKS;
+        // 只有尝试右键后未转才计入拒转次数，避免满电时反复空摇损坏曲柄。
+        if (status instanceof ActionStatus.Failed) {
+            if (++consecutiveCrankRefusals >= MAX_CONSECUTIVE_CRANK_REFUSALS) {
+                return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME,
+                        "木质曲柄连续 " + consecutiveCrankRefusals
+                                + " 次未能旋转（充能器可能已满电或拒转），为防空摇销毁曲柄已立刻停止"));
+            }
+        } else {
+            consecutiveCrankRefusals = 0;
+        }
+        return ActionStatus.progressed();
+    }
+
+    private void stopCranking() {
+        finishStep();
+        crankPos = null;
+        crankStep = CrankStep.APPROACH;
     }
 
     /** 纯判断：给定当前充能器与曲柄快照、节拍冷却与连续拒转次数，这一刻是否允许安全摇动曲柄。 */
@@ -255,26 +297,14 @@ final class ChargerFullRun implements FullRun {
         return crank.canTurn();
     }
 
-    private ActionStatus startCrankTurn(BlockPos targetCrank, PlayerContext player) {
-        Optional<Action> empty = services.toMainhand().emptyMainhand();
-        if (empty.isPresent()) {
-            turningCrank = false;
-            step = empty.get();
-            return ActionStatus.progressed();
-        }
-        float rotationBefore = reads.crankAt(player.gameLevel(), targetCrank)
-                .map(Ae2MachineReads.CrankView::visibleRotation).orElse(0f);
-        // 确认窗到期曲柄仍未旋转必须按未生效（NOT_APPLIED）收场，让外层计入拒转并及时停摇。
-        InteractionConfirmation turned = InteractionConfirmation.expiresAsNotApplied(
+    // 开始右键时记下角度，确认窗内始终未转按拒转处理，避免误把腾手期间的角度变化当成这次摇动。
+    private InteractionConfirmation rotationCheck(BlockPos targetCrank, float rotationBefore) {
+        return InteractionConfirmation.expiresAsNotApplied(
                 ctx -> reads.crankAt(ctx.gameLevel(), targetCrank)
-                        .map(v -> Math.abs(v.visibleRotation() - rotationBefore) > 0.1f || !v.canTurn()
+                        .map(v -> Math.abs(v.visibleRotation() - rotationBefore) > 0.1f
                                 ? InteractionConfirmation.Outcome.APPLIED
                                 : InteractionConfirmation.Outcome.PENDING)
-                        .orElse(InteractionConfirmation.Outcome.APPLIED));
-        turningCrank = true;
-        step = new ApproachThenUse("靠近并右键 " + targetCrank.toShortString(), ApproachTarget.ofBlock(targetCrank),
-                permissions, services, () -> services.interactions().useBlock(targetCrank, turned));
-        return ActionStatus.progressed();
+                        .orElse(InteractionConfirmation.Outcome.PENDING));
     }
 
     // 清理旧物和收成品都与单独取出一样，复核当前槽内物并捡回后才允许投下一件。

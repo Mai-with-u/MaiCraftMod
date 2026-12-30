@@ -32,6 +32,7 @@ import org.maiwithu.maicraft.ability.machine.spi.FeedPlan;
 import org.maiwithu.maicraft.ability.machine.spi.FuelUse;
 import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
+import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
 import org.maiwithu.maicraft.behavior.interaction.Interactions;
 import org.maiwithu.maicraft.behavior.inventory.hands.GearChanges;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
@@ -301,11 +302,97 @@ class ChargerAndWorkBlocksTest {
         assertTrue(phantomProblem.message().contains("没能确认进背包"), "背包没增量绝不报完成");
     }
 
+    @Test
+    void 无外电时腾手完成就摇曲柄_冷却后可再摇() {
+        ScriptedCharger charger = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        assertInstanceOf(ActionStatus.Running.class, crank(charger, 55));
+        assertEquals(2, charger.turns, "主手已空时也会返回腾手动作，不能一直重新申请");
+        assertEquals(2, charger.emptyCalls);
+    }
+
+    @Test
+    void 背包满且腾不出手时保留原料并报告() {
+        String quartz = "ae2:certus_quartz_crystal";
+        ScriptedCharger full = new ScriptedCharger(quartz, false, null);
+        full.noEmptySlot = true;
+        Problem problem = assertInstanceOf(ActionStatus.Failed.class, crank(full, 55)).problem();
+        assertEquals(Problem.Kind.INVENTORY_FULL, problem.kind());
+        assertTrue(problem.message().contains("腾不出空手"));
+        assertEquals(1, full.emptyCalls);
+        assertEquals(0, full.attempts);
+        assertEquals(0, full.takeCalls);
+        assertEquals(quartz, full.slotItemId);
+    }
+
+    @Test
+    void 切换空格要等确认_失败时原样报告且不点曲柄() {
+        ScriptedCharger slow = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        slow.emptyDelay = 4;
+        assertInstanceOf(ActionStatus.Running.class, crank(slow, 32));
+        assertEquals(1, slow.turns);
+        assertEquals(1, slow.emptyCalls);
+
+        ScriptedCharger failed = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        failed.emptyFailure = Problem.of(Problem.Kind.STUCK, "空格选中未确认");
+        assertEquals(failed.emptyFailure, assertInstanceOf(ActionStatus.Failed.class, crank(failed, 32)).problem());
+        assertEquals(0, failed.attempts);
+    }
+
+    @Test
+    void 腾手后恢复工作或曲柄已不可转时不再右键() {
+        ScriptedCharger powered = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        powered.afterEmpty = () -> powered.working = true;
+        assertInstanceOf(ActionStatus.Running.class, crank(powered, 55));
+        assertEquals(1, powered.emptyCalls);
+        assertEquals(0, powered.attempts);
+
+        ScriptedCharger blocked = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        blocked.afterEmpty = () -> blocked.canTurn = false;
+        assertInstanceOf(ActionStatus.Running.class, crank(blocked, 55));
+        assertEquals(1, blocked.emptyCalls);
+        assertEquals(0, blocked.attempts);
+    }
+
+    @Test
+    void 连续两次右键没有转动就停手() {
+        ScriptedCharger charger = new ScriptedCharger("ae2:certus_quartz_crystal", false, null);
+        charger.refused = true;
+        Problem problem = assertInstanceOf(ActionStatus.Failed.class, crank(charger, 80)).problem();
+        assertEquals(Problem.Kind.REFUSED_BY_GAME, problem.kind());
+        assertEquals(2, charger.attempts);
+        assertEquals(0, charger.turns);
+    }
+
+    // 已放入石英，从等待供电开始逐刻推进，只有实际右键才改变曲柄的可视角度。
+    private static ActionStatus crank(ScriptedCharger charger, int ticks) {
+        String crystal = "ae2:charged_certus_quartz_crystal";
+        PlayerServices services = servicesWithCarried(new AtomicInteger(), crystal, charger);
+        ChargerFullRun run = new ChargerFullRun(AT, new RunRequest(crystal, 1, null, null, 0, 120),
+                Permissions.DEFAULT, charger, services);
+        ActionStatus status = ActionStatus.running();
+        PlayerContext player = offlinePlayer();
+        for (int i = 1; i <= ticks && status instanceof ActionStatus.Running; i++) {
+            status = run.waitOrCrank(TickContext.of(i, player), charger::turn);
+        }
+        run.close();
+        return status;
+    }
+
     /** 把弹出动作整段推完：靠近替身一步完成，读槽、收出走脚本替身，"进背包"按外面那份计数的前后差复核。 */
     private static ActionStatus drive(ScriptedCharger reads, AtomicInteger carried, String itemId) {
         PlayerServices services = servicesWithCarried(carried, itemId, reads);
         ChargerSlotTake take = new ChargerSlotTake(AT, itemId, reads, services, Permissions.DEFAULT, reads::click);
-        PlayerContext player = new PlayerContext() {
+        PlayerContext player = offlinePlayer();
+        ActionStatus status = take.tick(TickContext.of(1L, player));
+        for (int i = 0; i < 60 && status instanceof ActionStatus.Running; i++) {
+            status = take.tick(TickContext.of(2L, player));
+        }
+        assertEquals(status instanceof ActionStatus.Done ? 1 : 0, take.taken());
+        return status;
+    }
+
+    private static PlayerContext offlinePlayer() {
+        return new PlayerContext() {
             @Override public PlayerInput input() { return null; }
             @Override public InteractionSender interactionSender() { return null; }
             @Override public MenuActions menuActions() { return null; }
@@ -313,12 +400,6 @@ class ChargerAndWorkBlocksTest {
             @Override public boolean canInteractThisTick() { return true; }
             @Override public boolean tryClaimInteraction() { return true; }
         };
-        ActionStatus status = take.tick(TickContext.of(1L, player));
-        for (int i = 0; i < 60 && status instanceof ActionStatus.Running; i++) {
-            status = take.tick(TickContext.of(2L, player));
-        }
-        assertEquals(status instanceof ActionStatus.Done ? 1 : 0, take.taken());
-        return status;
     }
 
     /** 背包计数可变的玩家行为替身：靠近一步完成，收出复核按这份计数的前后差算"进没进背包"。 */
@@ -329,8 +410,21 @@ class ChargerAndWorkBlocksTest {
                 new Interactions(null), new MovesToMainhand() {
                     @Override public Optional<Action> moveToMainhand(String id) { return Optional.empty(); }
                     @Override public Optional<Action> emptyMainhand() {
-                        reads.emptied = true;
-                        return Optional.of(MachineTestFakes.doneAction("empty"));
+                        reads.emptyCalls++;
+                        if (reads.noEmptySlot) return Optional.empty();
+                        return Optional.of(new Action() {
+                            @Override public String describe() { return "腾手"; }
+                            @Override public ActionStatus tick(TickContext tick) {
+                                if (reads.emptyDelay > 0) {
+                                    reads.emptyDelay--;
+                                    return ActionStatus.running();
+                                }
+                                if (reads.emptyFailure != null) return ActionStatus.failed(reads.emptyFailure);
+                                reads.emptied = true;
+                                if (reads.afterEmpty != null) reads.afterEmpty.run();
+                                return ActionStatus.done();
+                            }
+                        });
                     }
                 }, new GearChanges() {
                     @Override public Optional<Action> wear(String id, GearSlotName slot) { return Optional.empty(); }
@@ -357,6 +451,40 @@ class ChargerAndWorkBlocksTest {
         private boolean takenByOther;
         int takeCalls;
         int pickups;
+        int emptyCalls;
+        boolean noEmptySlot;
+        int emptyDelay;
+        Problem emptyFailure;
+        int turns;
+        int attempts;
+        boolean working;
+        boolean canTurn = true;
+        boolean refused;
+        Runnable afterEmpty;
+
+        @Override public Optional<CrankView> crankAt(Level level, BlockPos at) {
+            return AT.above().equals(at) ? Optional.of(new CrankView(Direction.UP, AT, -20f * turns, canTurn))
+                    : Optional.empty();
+        }
+
+        Action turn(BlockPos at, InteractionConfirmation check) {
+            assertEquals(AT.above(), at);
+            assertTrue(emptied);
+            return new Action() {
+                @Override public String describe() { return "摇曲柄"; }
+                @Override public ActionStatus tick(TickContext tick) {
+                    assertEquals(InteractionConfirmation.Outcome.PENDING, check.observe(tick.player()));
+                    attempts++;
+                    if (refused) {
+                        assertTrue(check.expiryMeansNotApplied());
+                        return ActionStatus.failed(Problem.of(Problem.Kind.REFUSED_BY_GAME, "曲柄未转"));
+                    }
+                    turns++;
+                    assertEquals(InteractionConfirmation.Outcome.APPLIED, check.observe(tick.player()));
+                    return ActionStatus.done();
+                }
+            };
+        }
 
         ScriptedCharger(String slotItemId, boolean eject, AtomicInteger backpack) {
             this.slotItemId = slotItemId;
@@ -365,7 +493,7 @@ class ChargerAndWorkBlocksTest {
         }
 
         @Override public Optional<ChargerView> chargerAt(Level level, BlockPos at) {
-            return Optional.of(new ChargerView(Direction.SOUTH, false, slotItemId,
+            return Optional.of(new ChargerView(Direction.SOUTH, working, slotItemId,
                     slotItemId.isEmpty() ? 0 : 1, false, 0, 0));
         }
 
