@@ -99,6 +99,16 @@
         "mode": "controls_player"
       },
       {
+        "ability": "maicraft:anvil",
+        "summary": "用铁砧改名、打书或合并附魔书。只给 item 查材料格号，不给 max_levels 只看报价",
+        "parameters": "item: string, inventory_slot?: integer (0..35), book_slot?: integer (0..35), name?: string, max_levels?: integer (0..2147483647)",
+        "targets": [
+          "position",
+          "seen"
+        ],
+        "mode": "controls_player"
+      },
+      {
         "ability": "maicraft:sleep",
         "summary": "找一张床躺下睡觉，白天会先备好今晚的床再报告睡不了；也能开、关、查夜里自动去睡（默认开）",
         "parameters": "operation: string (sleep / auto_on / auto_off / auto_status) = sleep, max_seconds: integer (60..7200) = 1200",
@@ -886,6 +896,56 @@
       "required_mods": [],
       "knowledge": [],
       "doc_resource": "assets/maicraft/abilities/enchant.md"
+    },
+    {
+      "ability": "maicraft:anvil",
+      "summary": "用铁砧改名、打书或合并附魔书。只给 item 查材料格号，不给 max_levels 只看报价",
+      "parameters": [
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "doc": "左边那件物品的注册 ID"
+        },
+        {
+          "name": "inventory_slot",
+          "type": "integer",
+          "required": false,
+          "doc": "左边原物的背包格号",
+          "min": 0,
+          "max": 35
+        },
+        {
+          "name": "book_slot",
+          "type": "integer",
+          "required": false,
+          "doc": "右边附魔书的背包格号",
+          "min": 0,
+          "max": 35
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "doc": "改成的名字，只打书时省略"
+        },
+        {
+          "name": "max_levels",
+          "type": "integer",
+          "required": false,
+          "doc": "最多允许铁砧收多少级，省略时只看成品和报价",
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "targets": [
+        "position",
+        "seen"
+      ],
+      "mode": "controls_player",
+      "required_mods": [],
+      "knowledge": [],
+      "doc_resource": "assets/maicraft/abilities/anvil.md"
     },
     {
       "ability": "maicraft:sleep",

@@ -40,6 +40,8 @@ public final class ParamNames {
             Map.entry("move", "五子棋这一手下在哪（记谱写法）：列 A–O（站在你这一侧从左到右）加行 1–15（离你最近的是 1），例如 H8"),
             Map.entry("message", "要说的一句话：不给 target 发到游戏聊天、对全体玩家可见；给了 target 是对那只生物说"),
             Map.entry("name", "名字，例如要记住的地点名"),
+            Map.entry("book_slot", "铁砧右侧要用的附魔书所在的背包格号（0~35）"),
+            Map.entry("max_levels", "这次允许在铁砧上消耗的经验等级上限，省略只预览"),
             Map.entry("distance", "保持的距离，单位格，例如跟随时与目标相隔几格"),
             Map.entry("after_seconds", "从现在起过多少秒（游戏时间）：timer 过了这么久叫你"),
             Map.entry("note", "到点时原样带回给你的一句备注：写清到时要看什么、做什么决定"),

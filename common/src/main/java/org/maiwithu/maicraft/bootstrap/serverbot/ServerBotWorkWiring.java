@@ -24,6 +24,7 @@ import org.maiwithu.maicraft.ability.design.api.BuildingArchives;
 import org.maiwithu.maicraft.ability.design.api.BuildingRecords;
 import org.maiwithu.maicraft.ability.design.api.DesignStore;
 import org.maiwithu.maicraft.ability.enchant.EnchantModule;
+import org.maiwithu.maicraft.ability.enchant.AnvilModule;
 import org.maiwithu.maicraft.ability.fillpit.FillPitModule;
 import org.maiwithu.maicraft.ability.fish.FishModule;
 import org.maiwithu.maicraft.ability.gather.GatherAbility;
@@ -372,6 +373,10 @@ final class ServerBotWorkWiring {
         registry.register(FillPitModule.live(deps::scene, deps.memory(), deps.protection(), deps.campPitSight(),
                 deps.walks(), deps.interactions(), deps.toMainhand(), deps.reserved(), deps.attempts()));
 
+        // 纯服务端角色同样按原版界面报价操作，不能绕过等级上限。
+        registry.register(new AnvilModule(deps.now(),
+                (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
+                        deps.bringsClose(), deps.interactions(), deps.now()), new SceneSeenTargets(deps::scene)));
         registry.register(new EnchantModule(deps.now(), containerOnlyAcquisition, deps.space(),
                 (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
                         deps.bringsClose(), deps.interactions(), deps.now()),

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.bootstrap;
 
 import org.maiwithu.maicraft.ability.enchant.EnchantModule;
+import org.maiwithu.maicraft.ability.enchant.AnvilModule;
 import org.maiwithu.maicraft.ability.gather.ApproachesTargets;
 import org.maiwithu.maicraft.ability.gather.GatherAbility;
 import org.maiwithu.maicraft.ability.gather.LiveSceneTargets;
@@ -43,6 +44,11 @@ final class SuppliesWiring {
         // 附魔：缺料走受限补齐（身上与记得的容器，要下矿才够就 NEED_ITEM），界面里装料与报价
         // 走容器界面的既有规矩；观察编号查场景、记过的地点查世界记忆、台子分刻扫描找。
         registry.register(enchantModule(deps, shared, containerSource));
+        // 铁砧和附魔台都用已认领的原版界面，只有结算方式不同。
+        registry.register(new AnvilModule(deps.character().context(),
+                (at, permissions) -> new ClientMenuOpening(at, permissions, deps.compat().menuLayouts(),
+                        shared.bringClose(), deps.hands().interactions(), deps.character().context()),
+                new SceneSeenTargets(deps.world()::scene)));
     }
 
     /** 按清单顺序登记：采集。 */

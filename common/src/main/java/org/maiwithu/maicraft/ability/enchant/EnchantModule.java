@@ -36,7 +36,7 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
 import org.maiwithu.maicraft.kernel.task.TaskFactories;
 
 /**
- * 附魔能力：在附魔台给一件东西附魔。铁砧是另一种界面与花费，本能力不支持。
+ * 附魔能力：在附魔台给一件东西附魔。物品改名和合并附魔书由铁砧处理。
  *
  * <p>附出什么由游戏随机决定，结果列出实际附上的全部条目和等级；一件东西在台子上只有一次机会，
  * 不拆掉重来碰运气。附近没有台子时如实说明，不会就地造一个。

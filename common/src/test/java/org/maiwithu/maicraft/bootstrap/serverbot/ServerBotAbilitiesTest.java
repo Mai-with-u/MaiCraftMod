@@ -133,6 +133,7 @@ class ServerBotAbilitiesTest {
             "maicraft:loot",
             "maicraft:fill_pit",
             "maicraft:enchant",
+            "maicraft:anvil",
             "maicraft:sleep",
             "maicraft:gather",
             "maicraft:design",
