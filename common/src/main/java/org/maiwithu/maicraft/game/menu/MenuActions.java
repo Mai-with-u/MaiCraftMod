@@ -15,6 +15,11 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  */
 public interface MenuActions extends BoundaryLifecycle {
 
+    /** 在已占用交互机会的铁砧界面提交名称，是否生效由结果格确认。 */
+    default void nameOnAnvil(PlayerContext context, String name) {
+        throw new UnsupportedOperationException("当前角色没有铁砧改名入口");
+    }
+
     /** 一次原生副手交换，保持世界画面和主手槽不变；不支持时由调用方等待。 */
     default PendingMenuAction swapInventoryToOffhand(PlayerContext context, int inventorySlot, int timeoutTicks) {
         throw new UnsupportedOperationException("这个界面入口不会把东西换到副手");

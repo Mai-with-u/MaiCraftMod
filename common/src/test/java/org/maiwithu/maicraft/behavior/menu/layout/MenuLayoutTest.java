@@ -122,7 +122,10 @@ class MenuLayoutTest {
         assertEquals(OpenScreen.Kind.STONECUTTER, MenuLayout.kindOf("minecraft:stonecutter"));
         assertEquals(OpenScreen.Kind.ENCHANTING_TABLE, MenuLayout.kindOf("minecraft:enchantment"));
         assertEquals(OpenScreen.Kind.TRADE, MenuLayout.kindOf("minecraft:merchant"));
-        assertEquals(OpenScreen.Kind.OTHER_VANILLA, MenuLayout.kindOf("minecraft:anvil"));
+        // 铁砧的两个输入和结果都要有，不能把别的菜单当成它点。
+        assertInstanceOf(Supported.class, MenuLayout.classify(slots("minecraft:anvil", 39, 36)));
+        assertInstanceOf(Unsupported.class, MenuLayout.classify(slots("minecraft:anvil", 38, 36)));
+        assertEquals(OpenScreen.Kind.OTHER_VANILLA, MenuLayout.kindOf("minecraft:grindstone"));
         assertEquals(OpenScreen.Kind.MOD, MenuLayout.kindOf("create:filter"));
     }
 

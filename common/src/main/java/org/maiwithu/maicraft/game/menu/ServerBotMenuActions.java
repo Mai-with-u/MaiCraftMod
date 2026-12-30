@@ -6,6 +6,7 @@ import java.util.Objects;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
@@ -183,6 +184,14 @@ public final class ServerBotMenuActions implements MenuActions {
             clearIfActive(pending);
         }
         return poll(context, pending);
+    }
+
+    @Override public void nameOnAnvil(PlayerContext context, String name) {
+        // 纯服务端角色走原版处理改名包的菜单入口，结果与费用都交给铁砧结算。
+        ServerPlayer player = requireServerPlayer(context);
+        if (player.containerMenu instanceof AnvilMenu anvil && anvil.stillValid(player)) {
+            anvil.setItemName(name);
+        }
     }
 
     @Override

@@ -116,6 +116,7 @@ public final class MenuView {
             case FURNACE -> "熔炉";
             case STONECUTTER -> "切石机";
             case ENCHANTING_TABLE -> "附魔台";
+            case ANVIL -> "铁砧";
             case TRADE -> "交易";
             case OTHER_VANILLA -> "原版";
             case MOD -> "模组";

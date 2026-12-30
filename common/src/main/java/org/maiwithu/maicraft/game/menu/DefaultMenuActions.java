@@ -10,6 +10,7 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -576,6 +577,11 @@ public final class DefaultMenuActions implements MenuActions {
         MultiPlayerGameMode gameMode = Minecraft.getInstance().gameMode;
         if (gameMode == null) throw new IllegalStateException("客户端还没进游戏，没有可用的操作入口");
         return gameMode;
+    }
+
+    @Override public void nameOnAnvil(PlayerContext context, String name) {
+        // 和铁砧文本框一样通过原版协议提交名称，等服务端同步成品和价格。
+        connection(context).send(new ServerboundRenameItemPacket(name));
     }
 
     private static ClientPacketListener connection(PlayerContext context) {

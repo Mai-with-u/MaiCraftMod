@@ -57,7 +57,7 @@ public final class MenuLayout {
     private static final int PLAYER_SLOTS = 36;
 
     /**
-     * 原版六族的内建证明条目：是哪一种界面与两侧怎么分同出一表，联动模组的证明挡在这张表后面。
+     * 原版各族的内建证明条目：是哪一种界面与两侧怎么分同出一表，联动模组的证明挡在这张表后面。
      * 每族管哪些菜单类型注册 ID、是哪一种界面、两侧怎么分；各族注册 ID 互不相交，条目顺序不影响结论。
      */
     private static final List<VanillaFamily> VANILLA_FAMILIES = List.of(
@@ -66,7 +66,8 @@ public final class MenuLayout {
             new VanillaFamily(OpenScreen.Kind.FURNACE, FURNACE_LIKE, MenuLayout::furnaceSides),
             new VanillaFamily(OpenScreen.Kind.STONECUTTER, STONECUTTER, MenuLayout::craftingSides),
             new VanillaFamily(OpenScreen.Kind.ENCHANTING_TABLE, ENCHANTING, MenuLayout::enchantingSides),
-            new VanillaFamily(OpenScreen.Kind.TRADE, Set.of(MERCHANT), MenuLayout::tradeSides));
+            new VanillaFamily(OpenScreen.Kind.ANVIL, Set.of("minecraft:anvil"), MenuLayout::twoInputsAndResult),
+            new VanillaFamily(OpenScreen.Kind.TRADE, Set.of(MERCHANT), MenuLayout::twoInputsAndResult));
 
     private MenuLayout() {}
 
@@ -114,20 +115,21 @@ public final class MenuLayout {
     }
 
     /**
-     * 交易界面（村民、流浪商人）容器侧固定三格：0/1 付款、2 结果，都按普通槽核对；
+     * 交易和铁砧的容器侧固定三格：0/1 输入、2 结果，都按普通槽核对；
      * 槽位分布全仓只写这一份，交易认领界面的分侧读数也从 Supported 结论里拿槽号，不自己记一份。
      * 报价列表与成交另经交易的读取接口读，选报价是菜单按钮不是格子。
      */
-    private static Layout tradeSides(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
+    private static Layout twoInputsAndResult(String typeId, List<Integer> playerSlots, List<Integer> containerSlots) {
         if (!List.of(0, 1, 2).equals(containerSlots)) {
-            return new Unsupported("界面类型 " + typeId + " 的容器侧不是三格交易格，证明不了交易界面布局");
+            String shape = MERCHANT.equals(typeId) ? "三格交易格" : "铁砧的两个输入格和一个结果格";
+            return new Unsupported("界面类型 " + typeId + " 的容器侧应为" + shape);
         }
         return new Supported(playerSlots, containerSlots, Set.of());
     }
 
     /**
      * 按菜单类型认是哪一种界面，和分侧判断用的是同一张内建条目表：
-     * 原版里不在条目上的（铁砧、酿造台……）算别的原版界面，命名空间不是 minecraft 的算模组界面。
+     * 原版里不在条目上的（酿造台……）算别的原版界面，命名空间不是 minecraft 的算模组界面。
      */
     public static OpenScreen.Kind kindOf(String menuTypeId) {
         String typeId = menuTypeId == null ? "" : menuTypeId.toLowerCase(Locale.ROOT);

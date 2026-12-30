@@ -42,9 +42,11 @@ public record OpenScreen(Kind kind, String menuType, String title, String unreco
         STONECUTTER,
         /** 附魔台。 */
         ENCHANTING_TABLE,
+        /** 铁砧的两个输入格和一个成品格。 */
+        ANVIL,
         /** 和村民或流浪商人交易。 */
         TRADE,
-        /** 别的原版界面：铁砧、砂轮、酿造台、信标、织布机……认得出是原版，但不替你读两侧。 */
+        /** 别的原版界面：砂轮、酿造台、信标、织布机……认得出是原版，但不替你读两侧。 */
         OTHER_VANILLA,
         /** 模组的界面；认不认得出两侧看有没有联动模组的证明。 */
         MOD,
