@@ -311,7 +311,7 @@ public final class ItemUseAim {
         if (nature != CellNature.SOLID) return Optional.empty();
         // 点名了哪一面就落在那一面外面：没点名时按朝向角色的面确定，并把该面随 Aim 传给交互执行层，
         // 避免预测格按东面算、交互却随机点中南面导致确认器盯着错格子超时。
-        Direction towardPlayer = face != null ? face : faceToward(around.feet(), target);
+        Direction towardPlayer = effectFace(around.feet(), target, face);
         BlockPos effect = target.relative(towardPlayer);
         // 目标在脚下、点它的顶面，效果就落在自己站的格子里：不拒绝也不替 LLM 挪站位，照倒、照点，说明里写清落在自己身上。
         // 往脚下倒水救火、寻死往脚下倒岩浆都是这条路；真不想淋到自己，LLM 点名别的面或先 travel 一步就行。
@@ -346,7 +346,9 @@ public final class ItemUseAim {
     }
 
     // 目标朝向角色那一面：脚下位置到目标的三个轴里，差得最多的那个轴决定面。
-    private static Direction faceToward(BlockPos feet, BlockPos target) {
+    public static Direction effectFace(BlockPos feet, BlockPos target, Direction specified) {
+        // 出手前和靠近时都先按点名面；没有点名才选正对该站位的面。
+        if (specified != null) return specified;
         int dx = feet.getX() - target.getX();
         int dy = feet.getY() - target.getY();
         int dz = feet.getZ() - target.getZ();

@@ -335,7 +335,7 @@ public final class StandSpots {
         String reachFailure = reachFailure(target, reach, world.currentPosition(), 0.0, serverPadding,
                 serverPadding > 0.0, world.currentEye());
         if (reachFailure != null) return Optional.of(reachFailure);
-        if (requireSight && !world.visibleFrom(world.currentEye(), target)) return Optional.of("看不见");
+        if (requireSight && !target.visibleFrom(world, feet, world.currentEye())) return Optional.of("看不见");
         // 要挖的那格正好踩在脚下：先看一眼下面，岩浆或看不见底的洞不在这里动手，换旁边一格。
         if (target.removesBlock() && !mayStandOnTarget) {
             String under = standingOnTargetFailure(feet, target, world);
@@ -404,7 +404,7 @@ public final class StandSpots {
             rejected.add(new RejectedSpot(feet, tooFar));
             return;
         }
-        if (!world.visibleFrom(eye, target)) {
+        if (!target.visibleFrom(world, feet, eye)) {
             rejected.add(new RejectedSpot(feet, "看不见"));
             return;
         }

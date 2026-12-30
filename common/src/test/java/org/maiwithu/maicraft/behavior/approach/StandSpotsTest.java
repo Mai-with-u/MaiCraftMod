@@ -145,6 +145,17 @@ class StandSpotsTest {
     }
 
     @Test
+    void 看得见机器但够不到落水格时换能倒水的站位() {
+        ApproachTarget machine = ApproachTarget.ofBlock(new BlockPos(3, 64, 0));
+        ApproachTarget pour = machine.requiringEffectSight((feet, eye) -> feet.getX() > 0);
+        StandSpots.Ranking ranking = find(pour);
+        assertEquals("看不见", failureAt(ranking, new BlockPos(0, 64, 0)));
+        assertTrue(ranking.spots().stream().anyMatch(spot -> spot.feet().equals(new BlockPos(1, 64, 0))));
+        assertEquals(Optional.of("看不见"), StandSpots.checkArrival(pour, REACH, world, guarded));
+        assertEquals(Optional.empty(), StandSpots.checkArrival(machine, REACH, world, guarded));
+    }
+
+    @Test
     void 床按服务端距离分轴卡() {
         ApproachTarget bed = ApproachTarget.ofBed(new BlockPos(0, 60, 0));
         StandSpots.Ranking ranking = find(bed);

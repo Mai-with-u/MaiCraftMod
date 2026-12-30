@@ -2,6 +2,8 @@
 package org.maiwithu.maicraft.ability.use;
 
 import org.maiwithu.maicraft.ability.machine.spi.MachineType;
+import org.maiwithu.maicraft.game.interaction.FirstPersonInteractionTargeting;
+import org.maiwithu.maicraft.game.world.InteractionRange;
 import org.maiwithu.maicraft.game.world.FluidBuckets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -393,7 +395,7 @@ final class LiveUseWorld implements UseApi.ReadsWorld {
                     ? ApproachTarget.ofBlockFace(target.cell(), target.face())
                     : ApproachTarget.ofBlock(target.cell());
             // 桶舀倒、水上放船、装水瓶与刷子在服务端按真实射线或持续按住准星结算，到达站位后仍核对视线与原距离。
-            return Optional.of(requiresSightForHeld() ? base.requiringSightOnArrival() : base);
+            return Optional.of(forHeldItem(base, sneak));
         }
         Level level = level();
         if (level == null || !level.isLoaded(target.cell())) return Optional.empty();
@@ -402,12 +404,36 @@ final class LiveUseWorld implements UseApi.ReadsWorld {
         return Optional.of(ApproachTarget.onFrontSideOf(target.cell(), sign.getYRotationDegrees(state)));
     }
 
-    private boolean requiresSightForHeld() {
-        ItemUseAim.Gesture gesture = ItemUseAim.gestureOf(heldItem().map(Held::itemId).orElse(null));
-        return gesture == ItemUseAim.Gesture.SCOOP
-                || gesture == ItemUseAim.Gesture.POUR
-                || gesture == ItemUseAim.Gesture.OWN_USE
-                || gesture == ItemUseAim.Gesture.BRUSH;
+    private ApproachTarget forHeldItem(ApproachTarget base, boolean sneak) {
+        String held = heldItem().map(Held::itemId).orElse(null);
+        ItemUseAim.Gesture gesture = ItemUseAim.gestureOf(held);
+        if (gesture == ItemUseAim.Gesture.POUR) {
+            // 直接右键的盆、锅仍瞄准本体。用桶往外倒时，从每个候选站位看实际支撑面。
+            Player player = player();
+            BlockState block = state(base.block()).orElse(null);
+            if (player != null && block != null && block.getFluidState().isEmpty()
+                    && !LiveUseInteractions.acceptsFluidDirectly(block, held, sneak)) {
+                Item bucket = player.getMainHandItem().getItem();
+                if (FirstPersonInteractionTargeting.usesBucketRay(bucket)) {
+                    return base.requiringEffectSight((feet, eye) -> canPour(base, feet, eye, bucket));
+                }
+            }
+            return base.requiringSightOnArrival();
+        }
+        return gesture == ItemUseAim.Gesture.SCOOP || gesture == ItemUseAim.Gesture.OWN_USE
+                || gesture == ItemUseAim.Gesture.BRUSH ? base.requiringSightOnArrival() : base;
+    }
+
+    private boolean canPour(ApproachTarget base, BlockPos feet, Vec3 eye, Item bucket) {
+        Level level = level();
+        Player player = player();
+        BlockPos cell = base.block();
+        if (level == null || player == null || !level.isLoaded(cell)) return false;
+        // 走到后按新位置再算一遍。保留出手前的桶，避免寻路时换了工具就按工具的射线判。
+        boolean solid = LiveUseInteractions.natureOf(level.getBlockState(cell)) == ItemUseAim.CellNature.SOLID;
+        BlockPos effect = solid ? cell.relative(ItemUseAim.effectFace(feet, cell, base.face())) : cell;
+        return FirstPersonInteractionTargeting.visibleBucketHit(level, player, eye, effect,
+                InteractionRange.blockReach(player), bucket) != null;
     }
 
     private Optional<BlockState> state(BlockPos cell) {

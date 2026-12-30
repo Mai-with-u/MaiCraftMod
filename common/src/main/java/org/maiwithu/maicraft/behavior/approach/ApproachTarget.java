@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.approach;
 
+import java.util.function.BiPredicate;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
@@ -28,9 +30,26 @@ import net.minecraft.world.phys.Vec3;
                        贴着目标水格的四邻多半也是水，干位一票拒会让整片水塘都扔不进去（实机 11-25 的教训）
  * @param requiresSightOnArrival 到达站位后仍必须核对无遮挡视线与原触及距离：桶舀水倒水、水面上放船、装水瓶、
  *                               刷子与抛投物品在服务端按眼睛射线或抛物线结算，不能隔着前景遮挡直发包
+ * @param seesEffect 从脚下和眼睛所在位置能否对准效果格，点方块本体时不需要另看
  */
 public record ApproachTarget(InteractionKind kind, BlockPos block, AABB bounds, Double frontYaw, Direction face,
-        boolean removesBlock, boolean wetFeetAllowed, boolean requiresSightOnArrival) {
+        boolean removesBlock, boolean wetFeetAllowed, boolean requiresSightOnArrival,
+        BiPredicate<BlockPos, Vec3> seesEffect) {
+
+    /** 直接操作目标时只看目标本身。 */
+    public ApproachTarget(InteractionKind kind, BlockPos block, AABB bounds, Double frontYaw, Direction face,
+            boolean removesBlock, boolean wetFeetAllowed, boolean requiresSightOnArrival) {
+        this(kind, block, bounds, frontYaw, face, removesBlock, wetFeetAllowed, requiresSightOnArrival, null);
+    }
+
+    /** 倒水时实际落水格可能在点名面外，挑站位时就按桶的射线判断。 */
+    public ApproachTarget requiringEffectSight(BiPredicate<BlockPos, Vec3> visible) {
+        return new ApproachTarget(kind, block, bounds, frontYaw, face, removesBlock, wetFeetAllowed, true, visible);
+    }
+
+    boolean visibleFrom(ApproachWorldView world, BlockPos feet, Vec3 eye) {
+        return world.visibleFrom(eye, this) && (seesEffect == null || seesEffect.test(feet, eye));
+    }
 
     /** 兼容不显式声明到达视线约束的构造：只有抛投目标默认要求到达后视线畅通。 */
     public ApproachTarget(InteractionKind kind, BlockPos block, AABB bounds, Double frontYaw, Direction face,
@@ -119,7 +138,7 @@ public record ApproachTarget(InteractionKind kind, BlockPos block, AABB bounds, 
 
     /** 标记这次方块目标在到达站位后仍要守住真实视线与原触及距离（桶舀水倒水、装水瓶、水上放船）。 */
     public ApproachTarget requiringSightOnArrival() {
-        return new ApproachTarget(kind, block, bounds, frontYaw, face, removesBlock, wetFeetAllowed, true);
+        return requiringEffectSight(seesEffect);
     }
 
     /** 对一个实体做事；包围盒由调用方在取目标的同一刻读出来。 */
