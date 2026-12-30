@@ -46,6 +46,7 @@ import mekanism.common.network.to_server.configuration_update.PacketEjectConfigu
 import mekanism.common.network.to_server.filter.PacketEditFilter;
 import mekanism.common.network.to_server.filter.PacketNewFilter;
 import mekanism.common.recipe.MekanismRecipeType;
+import mekanism.common.tile.TileEntityFluidTank;
 import mekanism.common.tile.TileEntityLogisticalSorter;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.component.config.ConfigInfo;
@@ -224,9 +225,22 @@ public final class MekanismClientReads implements MekanismReads {
         if (tile == null || !tile.getBlockPos().equals(at)) return -1;
         for (int index : openMachineSlots(player)) {
             if (menu.slots.get(index) instanceof InventoryContainerSlot slot
-                    && slot.getInventorySlot() instanceof FluidInventorySlot && slot.getSlotType() == ContainerSlotType.INPUT) {
+                    && slot.getInventorySlot() instanceof FluidInventorySlot
+                    // 储罐的流体格是附加格，只画了输入箭头。分离器明确登记为输入格。
+                    && (tile instanceof TileEntityFluidTank || slot.getSlotType() == ContainerSlotType.INPUT)) {
                 return index;
             }
+        }
+        return -1;
+    }
+
+    @Override public int bucketOutputSlot(Player player, BlockPos at) {
+        // 只认眼前这台储罐的真实输出格，避开装备栏和升级格。
+        if (player == null || !(player.containerMenu instanceof MekanismTileContainer<?> menu)
+                || !(menu.getTileEntity() instanceof TileEntityFluidTank tank) || !tank.getBlockPos().equals(at)) return -1;
+        for (int index : openMachineSlots(player)) {
+            if (menu.slots.get(index) instanceof InventoryContainerSlot slot
+                    && slot.getSlotType() == ContainerSlotType.OUTPUT) return index;
         }
         return -1;
     }

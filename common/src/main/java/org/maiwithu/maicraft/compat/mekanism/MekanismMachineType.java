@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.mekanism;
 
+import org.maiwithu.maicraft.behavior.inventory.containers.StoresInContainer;
 import org.maiwithu.maicraft.behavior.menu.client.ClientMenuOpening;
 import org.maiwithu.maicraft.game.world.FluidBuckets;
 import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
@@ -118,6 +119,14 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         if (pipe.isPresent()) return pipePoints(pipe.get(), at);
         Optional<MekanismReads.SideConfig> config = compat.sideConfig(level, at);
         if (config.isPresent()) return SideSettings.points(config.get(), at);
+        if (fixedFluid()) {
+            // 泵向外送水，储罐可进可出。只报实际挂有流体罐的面。
+            return compat.fixedSides(level, at).stream()
+                    .flatMap(fixed -> fixed.sides().getOrDefault("fluid", Set.of()).stream())
+                    .map(side -> new ExchangePoint(at, side, ExchangePoint.Medium.FLUID,
+                            kind.id().equals(MekanismMachineLayout.PUMP) ? ExchangePoint.Flow.OUTPUT : ExchangePoint.Flow.BOTH,
+                            "流体口（固定）")).toList();
+        }
         // 发电机不能配侧面：出电、收燃料的面是模组按朝向写死的。
         if (kind.role() == MachineRole.POWER_SOURCE) {
             return compat.fixedSides(level, at).map(fixed -> SideSettings.generatorPoints(fixed, at)).orElse(List.of());
@@ -139,6 +148,19 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         return points;
     }
 
+    private boolean fixedFluid() {
+        return kind.id().equals("mekanism:basic_fluid_tank") || kind.id().equals(MekanismMachineLayout.PUMP);
+    }
+
+    @Override public boolean statePending(BlockPos at) {
+        if (!fixedFluid() && !kind.id().equals(MekanismMachineLayout.SEPARATOR)) return false;
+        // 与 state 读取共用同一问，尚未答复时只收取，不重复提交。
+        Level level = machineKind.level();
+        if (level == null || !level.isLoaded(at)) return false;
+        runtime.latest(at, level.getBlockEntity(at));
+        return runtime.pending(at);
+    }
+
     @Override public MachineState state(BlockPos at) {
         Level level = machineKind.level();
         if (level == null) return MachineState.unknown("角色现在不在世界里，读不到机器");
@@ -151,6 +173,12 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                     "这一格只看得出连着几面；存量是整张网的，看它所在那张网的读数");
         }
         Optional<MekanismReads.SideConfig> config = compat.sideConfig(level, at);
+        if (config.isEmpty() && fixedFluid()) {
+            // 储罐与泵没有侧面配置，照样可读机器本身的水量。
+            if (compat.fixedSides(level, at).isEmpty()) return MachineState.unknown("读不到储罐或电动泵");
+            var answer = runtime.latest(at, level.getBlockEntity(at));
+            return composeState(Map.of(), answer, menuGroups(at), false, false, answer.staleness(), true);
+        }
         if (config.isEmpty() && kind.role() == MachineRole.POWER_SOURCE) return generatorState(level, at);
         if (config.isEmpty()) return MachineState.unknown("这一格读不到 Mekanism 机器（没加载，或已经不是它）");
         Map<String, Object> readings = new LinkedHashMap<>();
@@ -170,7 +198,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                     ? (ejects.get(medium) ? "on" : "off")
                     : "unknown（未开界面看过）");
         }
-        MekanismMachineRuntime.Answer server = runtime.latest(at);
+        MekanismMachineRuntime.Answer server = runtime.latest(at, level.getBlockEntity(at));
         return composeState(readings, server, menuGroups(at), false, false, server.staleness());
     }
 
@@ -185,6 +213,13 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
     static MachineState composeState(Map<String, Object> baseReadings, MekanismMachineRuntime.Answer server,
             Map<String, List<MekanismReads.SlotContent>> menuGroups, boolean powerSource, boolean fuelBurner,
             String staleness) {
+        return composeState(baseReadings, server, menuGroups, powerSource, fuelBurner, staleness, false);
+    }
+
+    // 缺少侧面配置也可能是普通机器刚开界面，只有已认出的流体设备才按储罐和泵说明。
+    private static MachineState composeState(Map<String, Object> baseReadings, MekanismMachineRuntime.Answer server,
+            Map<String, List<MekanismReads.SlotContent>> menuGroups, boolean powerSource, boolean fuelBurner,
+            String staleness, boolean fixedFluid) {
         Map<String, Object> readings = new LinkedHashMap<>(baseReadings);
         MachineState.Activity activity = MachineState.Activity.UNKNOWN;
         Double progress = null;
@@ -213,6 +248,14 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
                     + runtimeNote
                     + (menuGroups.isEmpty() ? "" : "；格内容是开着界面读的");
         }
+        // 侧面固定的设备不要求配侧面。旧服务端没有相应字段时保留其他读数并标明缺项。
+        if (fixedFluid) {
+            note = readings.containsKey("tank_fluid") ? "机内流体存量与容量按毫桶计"
+                    : "未读到机内流体存量，" + (server.available() ? "本次未收到储量数据" : "服务端未提供机器读数");
+            if (server.reply().isEmpty() && !menuGroups.isEmpty()) note += "；格内容是开着界面读的";
+        } else if (readings.containsKey("chemical_left")) {
+            note = "流体按毫桶计，左、右罐对应第一、第二输出，净变化包含生产与消耗，不能证明送达";
+        }
         return MachineStateComposer.compose(activity, progress, List.of(), readings, note, staleness);
     }
 
@@ -226,7 +269,7 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
         List<String> out = fixed.get().sides().getOrDefault("energy", Set.of()).stream()
                 .map(Direction::getName).sorted().toList();
         readings.put("energy_out", out.isEmpty() ? "none" : String.join("，", out));
-        MekanismMachineRuntime.Answer server = runtime.latest(at);
+        MekanismMachineRuntime.Answer server = runtime.latest(at, level.getBlockEntity(at));
         return composeState(readings, server, menuGroups(at), true,
                 kind.fuel().kind() == FuelUse.Kind.FUEL, server.staleness());
     }
@@ -282,10 +325,17 @@ final class MekanismMachineType implements MachineType, MachineFeeding, MachineS
 
     // 只有登记过流体输入格的机器才接桶装投料。其他机器仍按自己的投料方法走。
     @Override public Optional<BucketInput> bucketInput() {
-        if (!MekanismMachineLayout.SEPARATOR.equals(kind.id())) return Optional.empty();
-        return Optional.of(new BucketInput(kind.id(), at -> compat.fluidInputSlot(player(), at),
-                (cell, allowed) -> new ClientMenuOpening(cell, allowed, services.menuLayouts(),
-                        services.approach(), services.interactions(), services.context())));
+        // 满桶直接右键可能把水倒在旁边。先走近、腾出空手、打开界面，再按这台机器的格子转移。
+        StoresInContainer.OpensContainer opens = (cell, allowed) ->
+                new ClientMenuOpening(cell, null, allowed, services.menuLayouts(), services.approach(),
+                        services.interactions(), services.toMainhand(), services.context()).withEmptyHand();
+        return switch (kind.id()) {
+            case MekanismMachineLayout.SEPARATOR ->
+                    Optional.of(new BucketInput(kind.id(), at -> compat.fluidInputSlot(player(), at), opens));
+            case "mekanism:basic_fluid_tank" -> Optional.of(new BucketInput(MekanismMachineLayout.TANK,
+                    at -> compat.fluidInputSlot(player(), at), at -> compat.bucketOutputSlot(player(), at), opens));
+            default -> Optional.empty();
+        };
     }
 
     // 投料：走过去点开机器的界面，把料从背包搬进去，机器自己把它放进收它的格；发电机的燃料也这样投进燃料格。

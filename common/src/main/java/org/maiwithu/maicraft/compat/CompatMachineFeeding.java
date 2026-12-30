@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.ability.machine.spi.MachineFeeding;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.IngredientFeed;
 import org.maiwithu.maicraft.ability.machine.spi.RunRequest;
+import org.maiwithu.maicraft.behavior.inventory.containers.BucketInput;
 import org.maiwithu.maicraft.behavior.recipe.ShownIngredient;
 import org.maiwithu.maicraft.behavior.recipe.ShownRecipe;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -29,6 +30,15 @@ final class CompatMachineFeeding implements MachineFeeding {
     CompatMachineFeeding(CompatModule module, MachineFeeding feeding) {
         this.module = module;
         this.feeding = feeding;
+    }
+
+    // 投料入口先随机器登记，真正的格号要等开窗后再认。两次读数都遵守联动停用规则。
+    @Override public Optional<BucketInput> bucketInput() {
+        return DegradedAnswer.ask(module, feeding::bucketInput, Optional.<BucketInput>empty())
+                .map(input -> new BucketInput(input.menuType(),
+                        at -> DegradedAnswer.ask(module, () -> input.slotAt().applyAsInt(at), -1),
+                        at -> DegradedAnswer.ask(module, () -> input.returnAt().applyAsInt(at), -1),
+                        input.opens()));
     }
 
     @Override public Optional<Action> feed(BlockPos at, FeedPlan.Entry item, Permissions permissions) {

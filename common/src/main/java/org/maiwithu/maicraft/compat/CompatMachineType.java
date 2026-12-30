@@ -55,7 +55,16 @@ final class CompatMachineType implements MachineType {
         return DegradedAnswer.ask(module, () -> type.exchangePoints(state, at), List.of());
     }
 
-    // 停用了或对不上都答读不到：原因照共用降级回答的说法（停用给标准说法，对不上给对不上环节自己的说明）。
+    @Override public long visibleFluid(BlockPos at, String fluidId) {
+        // 倒水前后读取同一容器，读不到的存量不能算空。
+        return DegradedAnswer.ask(module, () -> type.visibleFluid(at, fluidId), -1L);
+    }
+
+    @Override public boolean statePending(BlockPos at) {
+        // 联动停用就结束等待，具体原因由状态读取说明。
+        return DegradedAnswer.ask(module, () -> type.statePending(at), false);
+    }
+
     @Override public MachineState state(BlockPos at) {
         return DegradedAnswer.ask(module, () -> type.state(at), MachineState::unknown);
     }

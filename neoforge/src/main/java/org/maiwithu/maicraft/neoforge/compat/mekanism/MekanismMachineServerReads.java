@@ -7,6 +7,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import mekanism.api.chemical.IChemicalTank;
+import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.common.lib.transmitter.TransmissionType;
+import mekanism.common.tile.TileEntityFluidTank;
+import mekanism.common.tile.machine.TileEntityElectricPump;
+import mekanism.common.tile.machine.TileEntityElectrolyticSeparator;
 import mekanism.api.energy.IEnergyContainer;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
@@ -51,7 +57,36 @@ public final class MekanismMachineServerReads implements MekanismMachineReads, M
         }
         List<Slots> slots = new ArrayList<>();
         groups.forEach((kind, stacks) -> slots.add(new Slots(kind, stacks)));
-        return Optional.of(new MachineRuntime(tile.getActive(), progressOf(tile), energyOf(tile), slots));
+        return Optional.of(new MachineRuntime(tile.getActive(), progressOf(tile), energyOf(tile), slots, contents(tile)));
+    }
+
+    // 从机器实际显示的各罐分别读取，泵与储罐没有分离器的左右输出。
+    private static Optional<Contents> contents(TileEntityMekanism tile) {
+        if (tile instanceof TileEntityElectrolyticSeparator separator) {
+            boolean ejecting = separator.getConfig().getConfig(TransmissionType.CHEMICAL).isEjecting();
+            return Optional.of(new Contents(fluid(separator.fluidTank), Optional.of(
+                    new Separation(chemical(separator.leftTank), chemical(separator.rightTank), ejecting))));
+        }
+        if (tile instanceof TileEntityFluidTank tank) return Optional.of(new Contents(fluid(tank.fluidTank), Optional.empty()));
+        if (tile instanceof TileEntityElectricPump pump) return Optional.of(new Contents(fluid(pump.fluidTank), Optional.empty()));
+        return Optional.empty();
+    }
+
+    private static Tank fluid(IExtendedFluidTank tank) {
+        String id = tank.isEmpty() ? "" : BuiltInRegistries.FLUID.getKey(tank.getFluid().getFluid()).toString();
+        return new Tank(id, tank.getFluidAmount(), tank.getCapacity());
+    }
+
+    private static Tank chemical(IChemicalTank tank) {
+        var stack = tank.getStack();
+        return new Tank(stack.isEmpty() ? "" : stack.getChemicalHolder().getRegisteredName(),
+                stack.getAmount(), tank.getCapacity());
+    }
+
+    private static void writeTank(JsonObject out, MekanismReplyFields.TankFields fields, Tank tank) {
+        out.addProperty(fields.id().name(), tank.id());
+        out.addProperty(fields.stored().name(), tank.stored());
+        out.addProperty(fields.max().name(), tank.capacity());
     }
 
     // 机器运行读数写成回答体：键按 MekanismReplyFields 的登记写，组格键按"slot_ + 格角色"取登记的对应。
@@ -63,6 +98,15 @@ public final class MekanismMachineServerReads implements MekanismMachineReads, M
         runtime.energy().ifPresent(energy -> {
             out.addProperty(MekanismReplyFields.ENERGY_STORED.name(), energy.stored());
             out.addProperty(MekanismReplyFields.ENERGY_MAX.name(), energy.max());
+        });
+        // 旧客户端仍按原字段读电量与格子，新客户端按有无各项区分空罐和缺读数。
+        runtime.contents().ifPresent(contents -> {
+            writeTank(out, MekanismReplyFields.FLUID, contents.fluid());
+            contents.separation().ifPresent(outputs -> {
+                writeTank(out, MekanismReplyFields.LEFT, outputs.left());
+                writeTank(out, MekanismReplyFields.RIGHT, outputs.right());
+                out.addProperty(MekanismReplyFields.EJECT.name(), outputs.ejecting());
+            });
         });
         for (Slots slots : runtime.slots()) {
             out.addProperty(MekanismReplyFields.slotField(slots.kind()).name(), contentsOf(slots));

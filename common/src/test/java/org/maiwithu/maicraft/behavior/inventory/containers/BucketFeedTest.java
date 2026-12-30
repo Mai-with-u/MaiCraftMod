@@ -102,6 +102,35 @@ class BucketFeedTest {
         assertTrue(opening.menu.closed);
     }
 
+    @Test
+    void 储罐输出格只取这次新增的一只桶() {
+        var opening = new BucketMenuDouble(1, 0);
+        var feed = new BucketInput("test:machine", ignored -> 0, ignored -> 1, (at, permissions) -> opening)
+                .feed(BlockPos.ZERO, Map.of("minecraft:water_bucket", 1), Permissions.DEFAULT);
+        assertInstanceOf(ActionStatus.Done.class, run(feed, menu -> {
+            if (menu.container.getFirst().is(Items.WATER_BUCKET)) {
+                menu.container.set(0, ItemStack.EMPTY);
+                menu.container.set(1, new ItemStack(Items.BUCKET, 2));
+            }
+        }, opening.menu));
+        assertEquals(1, feed.delivered());
+        assertEquals(1, opening.menu.container.get(1).getCount());
+        assertEquals(1, feed.recovered().getFirst().count());
+    }
+
+    @Test
+    void 储罐输入格清空但输出格没有新增空桶不算接收() {
+        var opening = new BucketMenuDouble(1, 0);
+        var feed = new BucketInput("test:machine", ignored -> 0, ignored -> 1, (at, permissions) -> opening)
+                .feed(BlockPos.ZERO, Map.of("minecraft:water_bucket", 1), Permissions.DEFAULT);
+        assertInstanceOf(ActionStatus.Failed.class, run(feed, menu -> {
+            if (menu.container.getFirst().is(Items.WATER_BUCKET)) menu.container.set(0, ItemStack.EMPTY);
+        }, opening.menu));
+        assertEquals(0, feed.delivered());
+        assertEquals(1, opening.menu.container.get(1).getCount());
+        assertTrue(feed.recovered().isEmpty());
+    }
+
     private BucketFeed feed(BucketMenuDouble opening) {
         return opening.input().feed(BlockPos.ZERO, Map.of("minecraft:water_bucket", 1), Permissions.DEFAULT);
     }

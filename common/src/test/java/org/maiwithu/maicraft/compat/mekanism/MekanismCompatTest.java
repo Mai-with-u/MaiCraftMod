@@ -154,6 +154,22 @@ class MekanismCompatTest {
     }
 
     @Test
+    void 经登记表投桶仍能识别分离器与储罐而泵不收满桶() {
+        SupportedMod<CompatModule> supported = new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械",
+                new VerifiedVersions("10.7.19", "10.8"), () -> new MekanismCompat(new StubReads()));
+        var registry = CompatRegistry.load(List.of(supported), loader("10.7.19"));
+        var types = registry.machineTypes(offline()).stream().collect(Collectors.toMap(MachineType::id, type -> type));
+        // 存东西和用机器都从登记后的投料接口拿到真实菜单号，不能把桶当作成品去查配方。
+        var separator = types.get("mekanism:electrolytic_separator").feeding().orElseThrow().bucketInput();
+        assertTrue(separator.isPresent());
+        assertEquals(2, separator.orElseThrow().slotAt().applyAsInt(BlockPos.ZERO));
+        var tank = types.get("mekanism:basic_fluid_tank").feeding().orElseThrow().bucketInput().orElseThrow();
+        assertEquals("mekanism:fluid_tank", tank.menuType());
+        assertTrue(MekanismMachineLayout.MACHINE_MENUS.contains(tank.menuType()));
+        assertTrue(types.get("mekanism:electric_pump").feeding().orElseThrow().bucketInput().isEmpty());
+    }
+
+    @Test
     void 电解分离器与提纯仓在目录里_不再落进兜底的其他机器() {
         SupportedMod<CompatModule> supported = new SupportedMod<>(MekanismCompat.MOD_ID, "通用机械",
                 new VerifiedVersions("10.7.19", "10.8"), () -> new MekanismCompat(new StubReads()));
@@ -364,7 +380,7 @@ class MekanismCompatTest {
         var water = ShownIngredient.of(new ShownStack(ShownStack.Kind.FLUID, "minecraft:water", "水", 2, 1));
         for (var kind : MekanismMachineCatalog.kinds()) {
             var type = new MekanismMachineType(kind, compat, offline(), kind.blocks());
-            if (!kind.id().equals("mekanism:electrolytic_separator")) {
+            if (!Set.of("mekanism:electrolytic_separator", "mekanism:basic_fluid_tank").contains(kind.id())) {
                 assertTrue(type.bucketInput().isEmpty());
                 continue;
             }
@@ -554,6 +570,59 @@ class MekanismCompatTest {
                 "服务端答上的格内容盖过界面读数");
         assertFalse(fromServer.readings().containsKey("slots_input"), "界面读数只在服务端没答上时顶上");
         assertTrue(fromServer.note().contains("6 秒前"), fromServer.note());
+    }
+
+    @Test
+    void 分离器读取两侧存量和净变化_相同回包与换气不能虚报() {
+        long[] now = {0};
+        DirectServerReads direct = new DirectServerReads(MekanismCompat.MACHINE_OPERATION::equals, (op, body) -> {
+            JsonObject reply = processingReply();
+            reply.addProperty("tank_fluid", "minecraft:water");
+            reply.addProperty("tank_fluid_stored", 300);
+            reply.addProperty("tank_fluid_max", 24000);
+            reply.addProperty("chemical_left", now[0] > 8000 ? "test:other" : "mekanism:hydrogen");
+            reply.addProperty("chemical_left_stored", 60);
+            reply.addProperty("chemical_left_max", 2400);
+            reply.addProperty("chemical_right", "mekanism:oxygen");
+            reply.addProperty("chemical_right_stored", now[0] == 0 ? 35 : 20);
+            reply.addProperty("chemical_right_max", 2400);
+            reply.addProperty("eject_chemical", true);
+            return reply;
+        }, () -> 200L);
+        var runtime = new MekanismMachineRuntime(direct, () -> now[0]);
+        for (int i = 0; i < 3; i++) {
+            runtime.latest(BlockPos.ZERO);
+            var measured = runtime.latest(BlockPos.ZERO);
+            var values = MekanismMachineRuntime.fold(measured.reply().orElseThrow(), false).readings();
+            assertEquals("minecraft:water", values.get("tank_fluid"));
+            assertEquals(300L, values.get("tank_fluid_stored"));
+            assertEquals("on", values.get("eject_chemical"));
+            if (i == 1) {
+                assertEquals(-15L, values.get("chemical_right_delta"));
+                assertEquals(0L, values.get("chemical_left_delta"));
+            } else {
+                assertFalse(values.containsKey("chemical_left_delta"));
+            }
+            var cached = runtime.latest(BlockPos.ZERO);
+            assertEquals(values, MekanismMachineRuntime.fold(cached.reply().orElseThrow(), false).readings());
+            now[0] += 6000;
+        }
+    }
+
+    @Test
+    void 同坐标换了机器不复用旧答案和存量差() {
+        DirectServerReads direct = new DirectServerReads(MekanismCompat.MACHINE_OPERATION::equals, (op, body) -> {
+            JsonObject reply = processingReply();
+            reply.addProperty("chemical_left", "mekanism:hydrogen");
+            reply.addProperty("chemical_left_stored", 60);
+            return reply;
+        }, () -> 200L);
+        var runtime = new MekanismMachineRuntime(direct, () -> 0L);
+        for (Object device : List.of(new Object(), new Object())) {
+            assertTrue(runtime.latest(BlockPos.ZERO, device).reply().isEmpty());
+            var reply = runtime.latest(BlockPos.ZERO, device).reply().orElseThrow();
+            assertFalse(reply.has("chemical_left_delta"));
+        }
     }
 
     @Test

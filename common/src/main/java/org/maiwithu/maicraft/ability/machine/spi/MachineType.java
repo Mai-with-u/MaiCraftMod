@@ -46,6 +46,9 @@ public interface MachineType {
         return -1;
     }
 
+    /** 查看机器前发起只读请求并收取已有回答。仍需等待时交 true，不需服务端的机器直接看现场。 */
+    default boolean statePending(BlockPos at) { return false; }
+
     /** 这一格此刻的运行状态，只读客户端看得见的；读不到的写进说明，不猜。 */
     MachineState state(BlockPos at);
 

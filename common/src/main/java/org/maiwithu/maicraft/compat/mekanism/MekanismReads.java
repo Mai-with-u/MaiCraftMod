@@ -57,6 +57,9 @@ public interface MekanismReads {
     /** 指定机器实际打开的界面里接满桶的流体输入格号，看不到返回负数。 */
     default int fluidInputSlot(Player player, BlockPos at) { return -1; }
 
+    /** 储罐单独交还空桶的格，读不到就不给格号。 */
+    default int bucketOutputSlot(Player player, BlockPos at) { return -1; }
+
     /** 读取指定角色当前打开着的 Mekanism 机器界面里真实的机器物品格格号。 */
     default Set<Integer> openMachineSlots(Player player) {
         return openMachineSlots();

@@ -82,6 +82,8 @@ final class MachineInspectTask extends PhasedTask<MachineInspectTask.Phase> {
     private ArchiveCheck.Result archiveCheck;
     /** 这次读多大范围：给了档案按档案的大小，否则按参数。 */
     private int radius;
+    /** 与整网读数共用一次等待，只轮询尚未收到回答的设备。 */
+    private final Map<BlockPos, MachineType> waitingForState = new LinkedHashMap<>();
     /** 交付前等网络读数等了几刻。 */
     private int deliverWaits;
 
@@ -208,9 +210,15 @@ final class MachineInspectTask extends PhasedTask<MachineInspectTask.Phase> {
                     .toList();
             machines = MachineGrouping.group(claimed, at -> memberships.getOrDefault(at, Map.of()));
             recordProgress("认领的机器方块分成 " + machines.size() + " 块相连的");
+            // 在整理报告前就问设备，不能到最后一次取状态才发请求，让本次查看始终拿不到答案。
+            for (MachineGrouping.Claimed cell : claimed) {
+                if (cell.type().statePending(cell.pos())) waitingForState.put(cell.pos(), cell.type());
+            }
             askSummaries();
         }
-        if (summariesPending() && ++deliverWaits <= SUMMARY_WAIT_TICKS) {
+        // 慢设备不阻塞其他设备发问，答不上就在原有期限内按缺读数交付。
+        waitingForState.entrySet().removeIf(entry -> !entry.getValue().statePending(entry.getKey()));
+        if ((summariesPending() || !waitingForState.isEmpty()) && ++deliverWaits <= SUMMARY_WAIT_TICKS) {
             return Next.stay();
         }
         report = reportNow();
@@ -414,7 +422,8 @@ final class MachineInspectTask extends PhasedTask<MachineInspectTask.Phase> {
         if (!scanComplete) {
             return List.of("范围没有读完，列出的只是已经看到的部分");
         }
-        return summariesPending() ? List.of("整网的读数还没答上，交付的读数是上一次收到的，这是几秒前的数据") : List.of();
+        return summariesPending() || !waitingForState.isEmpty()
+                ? List.of("设备或整网读数还没答全，已有旧读数按标注的时间看") : List.of();
     }
 
     // 把这一眼整理成网、设备与连接：看的是档案时，有格落在档案里的设备与网带上档案名，LLM 用名字指它。

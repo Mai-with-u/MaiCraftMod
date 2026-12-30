@@ -36,6 +36,11 @@ final class MekanismMachineKnowledge implements KnowledgeSource {
                 .append("身上没有配置器会先去拿。\n")
                 .append("- 自动弹出开关的键写 `eject.item` / `eject.fluid` / `eject.chemical`，值写 `on` / `off`（支持哪些看 `machine_inspect`）；")
                 .append("默认多为 off（不自动往相邻箱子/管道/ME 总线推送产出）。打开时会空手点开机器界面同步状态并切换，客户端开界面前读数可能为 unknown。\n\n");
+        text.append("## 供水与产气\n\n")
+                .append("- 给流体储罐或电解分离器用 machine_run 或 deposit 投满桶，按桶计数，机器倒空后取回本次的空桶。")
+                .append("电动泵向上方供水，不向泵投满桶。要往世界倒水才用 use。\n")
+                .append("- machine_inspect 的 tank_fluid_stored 与 tank_fluid_max 为机内存量和容量（毫桶）。")
+                .append("分离器的 chemical_left 和 chemical_right 对应第一、第二输出，_delta 表示两次观测间的净变化，不能据此断言送达。\n\n");
         text.append("## 物流分拣器\n\n")
                 .append("- `sorter.item` 写一样物品的 ID：分拣器只放行这一样（一条精确的单物品规则）；没有规则就新建，")
                 .append("只有一条同物品规则就改成精确的，已经有别的规则时报冲突、不删。\n")

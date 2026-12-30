@@ -64,6 +64,8 @@ final class MekanismMachineCatalog {
                 // 但进料口与出气口走机器的侧面配置，运行时逐面读，目录条目只管认出方块。
                 single("purification_chamber", "提纯仓", MachineRole.PROCESSING),
                 single("electrolytic_separator", "电解分离器", MachineRole.PROCESSING),
+                tiered("fluid_tank", "流体储罐", MachineRole.STORAGE, true),
+                single("electric_pump", "电动泵", MachineRole.PROCESSING),
                 single("logistical_sorter", "物流分拣器", MachineRole.LOGISTICS),
                 // 发电机：热能、生物、燃气三种有燃料格，machine_run 把 item 当燃料投；太阳能、风力不吃料。
                 // 收什么燃料是燃料格自己的判断（TileEntityHeatGenerator 等的燃料格），这里只给 LLM 看的说明。

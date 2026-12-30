@@ -95,6 +95,11 @@ public final class MekanismCompat extends CompatModule {
         return call("认流体输入格", () -> reads.fluidInputSlot(player, at));
     }
 
+    /** 在已经打开的储罐界面找空桶落点。 */
+    int bucketOutputSlot(Player player, BlockPos at) {
+        return call("认储罐输出格", () -> reads.bucketOutputSlot(player, at));
+    }
+
     /** 指定角色打开着的界面里真是机器物品格的格号；见 {@link MekanismReads#openMachineSlots(Player)}。 */
     public Set<Integer> openMachineSlots(Player player) {
         return call("认机器界面的物品格", () -> reads.openMachineSlots(player));

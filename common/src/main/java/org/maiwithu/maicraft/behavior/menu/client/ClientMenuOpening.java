@@ -86,6 +86,13 @@ public final class ClientMenuOpening implements MenuOpening {
     private final Set<BlockPos> poorSpots = new HashSet<>();
     /** 主手拿着物品右键方块容器遭遇游戏拒绝后，是否已经切过空手或非工具重试了一次（最多一次）。 */
     private boolean retriedWithClearedHand;
+    private boolean emptyBeforeClick;
+
+    /** 手里的物品可能先于容器响应右键时，第一次点开和换站位重试都先腾手。 */
+    public ClientMenuOpening withEmptyHand() {
+        emptyBeforeClick = true;
+        return this;
+    }
     /** 首次右键被拒收的原因：若切手本身失败，仍按原始拒收如实交代。 */
     private Problem firstRefusal;
 
@@ -205,7 +212,7 @@ public final class ClientMenuOpening implements MenuOpening {
         }
         if (status instanceof ActionStatus.Done) {
             finishStep();
-            stage = entityId != null ? Stage.HAND : Stage.CLICK;
+            stage = entityId != null || emptyBeforeClick ? Stage.HAND : Stage.CLICK;
         }
         return status instanceof ActionStatus.Done ? ActionStatus.progressed() : status;
     }

@@ -25,12 +25,15 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 public final class BucketFeed extends MenuWork implements FeedReport {
     private static final String EMPTY = "minecraft:bucket";
 
-    /** 每次只放一个满桶，原格换成空桶后才拿回来。 */
+    /** 每次只放一个满桶，机器交回空桶后才拿回来。 */
     private enum Step { PUT, WAIT, TAKE }
 
     private final String menuType;
     private final IntSupplier inputSlot;
+    private final IntSupplier returnSlot;
     private int slot;
+    private int output;
+    private int previousEmpty;
     private final Map<String, Integer> wanted;
     private final Map<String, Integer> accepted = new LinkedHashMap<>();
     private TransferRun run;
@@ -39,23 +42,27 @@ public final class BucketFeed extends MenuWork implements FeedReport {
     private int returned;
     private int before;
 
-    BucketFeed(MenuOpening opening, String menuType, IntSupplier inputSlot, Map<String, Integer> wanted) {
+    BucketFeed(MenuOpening opening, String menuType, IntSupplier inputSlot, IntSupplier returnSlot,
+            Map<String, Integer> wanted) {
         super(opening, "没有打开机器的投料界面");
         this.menuType = menuType;
         this.inputSlot = inputSlot;
+        this.returnSlot = returnSlot;
         this.wanted = new LinkedHashMap<>(wanted);
     }
 
     @Override protected void menuOpened(OpenedMenu opened) {
         // 升级格可能排在输入格之前，点开后从这份界面认流体输入格的实际编号。
         slot = inputSlot.getAsInt();
+        output = returnSlot.getAsInt();
         run = new TransferRun(opened);
     }
 
     @Override protected ActionStatus work(TickContext tick) {
         MenuContent.Reading reading = menu().reading().orElse(null);
         if (reading == null) return closeWith(Problem.of(Problem.Kind.TARGET_GONE, "投料界面已关闭，未确认的桶不再重投"));
-        if (!menuType.equals(reading.slots().menuTypeId()) || !reading.containerSlotIds().contains(slot)) {
+        if (!menuType.equals(reading.slots().menuTypeId()) || !reading.containerSlotIds().contains(slot)
+                || !reading.containerSlotIds().contains(output)) {
             return closeWith(Problem.of(Problem.Kind.UNSUPPORTED, "当前界面里认不出这台机器的流体输入格"));
         }
         if (menu().busy()) return waiting("没有等到机器界面的点击确认");
@@ -80,6 +87,9 @@ public final class BucketFeed extends MenuWork implements FeedReport {
         int source = reading.matchingPlayerSlotId(item -> bucket.equals(item.key()));
         if (source < 0) return closeWith(Problem.of(Problem.Kind.NEED_ITEM, "背包里没有 " + bucket));
         SlotSnapshot held = reading.playerSnapshots().get(reading.playerSlotIds().indexOf(source));
+        // 储罐把空桶堆到另一格。原有空桶仍归机器，取回时只拿本次新增的一只。
+        SlotSnapshot returnedStack = reading.containerSnapshot(output);
+        previousEmpty = EMPTY.equals(returnedStack.key()) ? returnedStack.count() : 0;
         before = carried(reading);
         run.begin(new TransferRun.Move(MenuClicks.exact(source, slot, held, 1),
                 new TransferRun.Check.Machine(source, 1), "放入 " + bucket));
@@ -88,14 +98,22 @@ public final class BucketFeed extends MenuWork implements FeedReport {
 
     // 服务端可能同刻倒空，也可能稍后才处理。满桶仍在格里时不能据背包减少就报收水。
     private ActionStatus checkBucket(MenuContent.Reading reading) {
-        SlotSnapshot now = reading.containerSnapshot(slot);
-        if (now.isEmpty() || !EMPTY.equals(now.key()) || now.count() != 1 || carried(reading) != before - 1) {
-            String seen = now.isEmpty() ? "输入格为空" : "输入格里是 " + now.key();
+        SlotSnapshot input = reading.containerSnapshot(slot);
+        SlotSnapshot now = reading.containerSnapshot(output);
+        // 分格时还要看到满桶已离开输入格，防止把旁人放的空桶误当成收水。
+        if ((output != slot && !input.isEmpty()) || now.isEmpty() || !EMPTY.equals(now.key())
+                || now.count() != previousEmpty + 1 || carried(reading) != before - 1) {
+            String seen = input.isEmpty() ? "输入格为空" : "输入格里是 " + input.key();
             return waiting(seen + "，未确认机器收下 " + bucket + " 里的流体");
         }
         accepted.merge(bucket, 1, Integer::sum);
-        var take = MachineTakePlan.fromSlot(reading, slot, now::sameIdentity, 1, "取回本次投料的空桶");
-        if (take.isEmpty()) return closeWith(Problem.of(Problem.Kind.INVENTORY_FULL, "流体已收下，空桶留在输入格，背包装不下"));
+        // 输出格不收回多拿的桶。三只起，右键取半也会带走机器原有的桶，留在原处交代。
+        if (output != slot && now.count() > 2) {
+            return closeWith(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                    "流体已收下，输出格有 " + now.count() + " 只空桶，不能单取一只，留在原处"));
+        }
+        var take = MachineTakePlan.fromSlot(reading, output, now::sameIdentity, 1, "取回本次投料的空桶");
+        if (take.isEmpty()) return closeWith(Problem.of(Problem.Kind.INVENTORY_FULL, "流体已收下，空桶留在机器里，背包装不下"));
         run.begin(take.get().move());
         step = Step.TAKE;
         resetWait();
@@ -111,7 +129,7 @@ public final class BucketFeed extends MenuWork implements FeedReport {
     private ActionStatus advance() {
         ActionStatus status = run.tickAction(result -> {
             // 满桶放下后原背包格可能立刻被捡到的东西占用。只在光标已空时继续核对
-            // 所有满桶的总数和原输入格的新空桶，绝不凭一次不一致就认定投料成功。
+            // 所有满桶的总数和回收格的新空桶，绝不凭一次不一致就认定投料成功。
             if (step == Step.PUT && result instanceof TransferRun.MoveResult.Diverged && menu().cursorEmpty()) {
                 step = Step.WAIT;
                 return ActionStatus.progressed();

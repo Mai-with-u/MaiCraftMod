@@ -21,6 +21,19 @@ public final class MekanismReplyFields {
     /** 电量上限（按 FE）。 */
     public static final ServerReplyField ENERGY_MAX = ServerReplyField.integer("energy_max");
 
+    /** 机内储罐与管网各自计量，同为零也要能分清。 */
+    public record TankFields(ServerReplyField id, ServerReplyField stored, ServerReplyField max) {
+        private TankFields(String name) {
+            this(ServerReplyField.text(name), ServerReplyField.integer(name + "_stored"),
+                    ServerReplyField.integer(name + "_max"));
+        }
+    }
+
+    public static final TankFields FLUID = new TankFields("tank_fluid");
+    public static final TankFields LEFT = new TankFields("chemical_left");
+    public static final TankFields RIGHT = new TankFields("chemical_right");
+    public static final ServerReplyField EJECT = ServerReplyField.flag("eject_chemical");
+
     /** 输入格内容："物品 ID ×件数"连成的字符串，组空着为空串。 */
     public static final ServerReplyField SLOT_INPUT = ServerReplyField.text("slot_input");
     /** 输出格内容，写法同输入格。 */
@@ -50,6 +63,8 @@ public final class MekanismReplyFields {
     /** 全部登记条目：对照测试逐条核对服务端写出的键，新增键先在这里登记才写进回答。 */
     public static List<ServerReplyField> all() {
         return List.of(WORKING, PROGRESS, ENERGY_STORED, ENERGY_MAX,
-                SLOT_INPUT, SLOT_OUTPUT, SLOT_POWER, SLOT_EXTRA);
+                SLOT_INPUT, SLOT_OUTPUT, SLOT_POWER, SLOT_EXTRA, EJECT,
+                FLUID.id(), FLUID.stored(), FLUID.max(), LEFT.id(), LEFT.stored(), LEFT.max(),
+                RIGHT.id(), RIGHT.stored(), RIGHT.max());
     }
 }

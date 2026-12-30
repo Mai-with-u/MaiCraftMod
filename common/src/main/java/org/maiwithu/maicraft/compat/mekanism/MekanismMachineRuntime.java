@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.mekanism;
 
+import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,12 @@ import org.maiwithu.maicraft.game.serverlink.ServerReads;
  */
 final class MekanismMachineRuntime {
 
+    // 同一坐标的一答会在多次查询间复用，缓存命中不能当成第二次观测。
+    private record Sample(JsonObject source, JsonObject measured) {}
+    private static final int MAX_DEVICES = 1024;
+    // 按最近查看顺序保留读数，不让记住的方块实体阻止区块和旧世界释放。
+    private final LinkedHashMap<BlockPos, WeakReference<Object>> devices = new LinkedHashMap<>(16, 0.75f, true);
+    private final Map<BlockPos, Sample> samples = new LinkedHashMap<>();
     private final ServerNetworkReadings<BlockPos> server;
 
     MekanismMachineRuntime(ServerReads reads) {
@@ -48,9 +55,60 @@ final class MekanismMachineRuntime {
     }
 
     Answer latest(BlockPos at) {
-        if (!server.available()) return new Answer(false, Optional.empty(), "");
+        return latest(at, this);
+    }
+
+    Answer latest(BlockPos at, Object device) {
+        // 换维、重进世界或原地拆换机器都会换方块实体，旧设备的在途答复和存量都不能沿用。
+        WeakReference<Object> previous = devices.get(at);
+        if (previous != null && (device == null || !previous.refersTo(device) || !server.available())) forget(at);
+        if (!server.available() || device == null) return new Answer(server.available(), Optional.empty(), "");
+        if (!devices.containsKey(at)) {
+            if (devices.size() >= MAX_DEVICES) forget(devices.firstEntry().getKey());
+            devices.put(at.immutable(), new WeakReference<>(device));
+        }
         ServerNetworkReadings.Latest latest = server.latest(at.immutable(), ServerDeviceReply.requestOf(at));
-        return new Answer(true, ServerDeviceReply.usable(latest.reply()), latest.staleness());
+        Optional<JsonObject> valid = ServerDeviceReply.usable(latest.reply());
+        if (valid.isEmpty()) samples.remove(at);
+        return new Answer(true, valid.map(reply -> measure(at, reply)), latest.staleness());
+    }
+
+    private void forget(BlockPos at) {
+        devices.remove(at);
+        server.forget(at);
+        samples.remove(at);
+    }
+
+    boolean pending(BlockPos at) {
+        return server.available() && server.pending(at);
+    }
+
+    private JsonObject measure(BlockPos at, JsonObject reply) {
+        if (!reply.has(MekanismReplyFields.LEFT.id().name())) {
+            samples.remove(at);
+            return reply;
+        }
+        Sample before = samples.get(at);
+        if (before != null && before.source() == reply) return before.measured();
+        JsonObject measured = reply.deepCopy();
+        if (before != null) {
+            // 同一罐两个时刻的净增减包含生产、排放、管道抽走等全部变化，不能当成实际送气量。
+            difference(MekanismReplyFields.LEFT, before.source(), measured);
+            difference(MekanismReplyFields.RIGHT, before.source(), measured);
+        }
+        samples.put(at.immutable(), new Sample(reply, measured));
+        return measured;
+    }
+
+    private static void difference(MekanismReplyFields.TankFields tank, JsonObject old, JsonObject now) {
+        String key = tank.id().name();
+        String stored = tank.stored().name();
+        if (!old.has(key) || !now.has(key) || !old.has(stored) || !now.has(stored)) return;
+        String first = old.get(key).getAsString();
+        String second = now.get(key).getAsString();
+        if (first.equals(second) || first.isEmpty() || second.isEmpty()) {
+            now.addProperty(key + "_delta", now.get(stored).getAsLong() - old.get(stored).getAsLong());
+        }
     }
 
     /**
@@ -77,6 +135,18 @@ final class MekanismMachineRuntime {
      */
     static Fold fold(JsonObject reply, boolean fuelBurner) {
         Map<String, Object> readings = new LinkedHashMap<>();
+        // 没有罐读数的旧服务端不补零，空罐由实际读到的零存量和容量标识。
+        for (var fields : List.of(MekanismReplyFields.FLUID, MekanismReplyFields.LEFT, MekanismReplyFields.RIGHT)) {
+            String key = fields.id().name();
+            if (!reply.has(key)) continue;
+            String id = reply.get(key).getAsString();
+            readings.put(key, id.isEmpty() ? "空" : id);
+            for (String amount : List.of(fields.stored().name(), fields.max().name(), key + "_delta")) {
+                if (reply.has(amount)) readings.put(amount, reply.get(amount).getAsLong());
+            }
+        }
+        String eject = MekanismReplyFields.EJECT.name();
+        if (reply.has(eject)) readings.put(eject, reply.get(eject).getAsBoolean() ? "on" : "off");
         if (reply.has(MekanismReplyFields.ENERGY_STORED.name())) {
             readings.put(MekanismReplyFields.ENERGY_STORED.name(),
                     reply.get(MekanismReplyFields.ENERGY_STORED.name()).getAsLong());

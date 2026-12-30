@@ -27,14 +27,24 @@ public interface MekanismMachineReads {
      * @param slots    各格现在的内容，按格子的角色分组；界面上有这一类格就有一组，格里空着列表为空
      */
     record MachineRuntime(boolean working, Optional<Double> progress, Optional<Energy> energy,
-                          List<Slots> slots) {
+                          List<Slots> slots, Optional<Contents> contents) {
 
         public MachineRuntime {
             Objects.requireNonNull(progress, "progress");
             Objects.requireNonNull(energy, "energy");
             slots = List.copyOf(slots);
+            Objects.requireNonNull(contents, "contents");
         }
     }
+
+    /** 一只罐的实测值，空罐也有容量。 */
+    record Tank(String id, long stored, long capacity) {}
+
+    /** 供水设备有流体罐，分离器另外有左右两个产气罐和自动弹出开关。 */
+    record Contents(Tank fluid, Optional<Separation> separation) {}
+
+    /** 左右顺序按机器面板，对应侧面设置中的第一、第二输出。 */
+    record Separation(Tank left, Tank right, boolean ejecting) {}
 
     /** 电量缓冲：存量与上限，按 FE。 */
     record Energy(long stored, long max) {
