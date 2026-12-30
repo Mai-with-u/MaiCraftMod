@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.behavior.inventory.containers.FeedReport;
+import org.maiwithu.maicraft.behavior.menu.take.OutputLook;
 import org.maiwithu.maicraft.ability.machine.spi.FullRun;
 import org.maiwithu.maicraft.ability.machine.spi.InstallReport;
 import org.maiwithu.maicraft.kernel.result.Change;
@@ -33,9 +34,24 @@ class CompatAction implements Action {
      * 包出来的这一层照样交得出来。
      */
     static CompatAction of(CompatModule module, Action action) {
+        if (action instanceof OutputLook look) return new Collecting(module, look);
         if (action instanceof FeedReport report) return new Reporting(module, action, report);
         if (action instanceof InstallReport report) return new Installing(module, action, report);
         return new CompatAction(module, action);
+    }
+
+    /** 转交动作在机器前确认的件数，避免把走近时捡到的物品算进收货。 */
+    private static final class Collecting extends CompatAction implements OutputLook {
+        private final OutputLook look;
+
+        Collecting(CompatModule module, OutputLook look) {
+            super(module, look);
+            this.look = look;
+        }
+
+        @Override public int seen() { return look.seen(); }
+        @Override public int taken() { return look.taken(); }
+        @Override public List<String> notes() { return look.notes(); }
     }
 
     /** 带附带变化的安装段动作：变化照转；读的是动作自己记下的，不碰模组。 */

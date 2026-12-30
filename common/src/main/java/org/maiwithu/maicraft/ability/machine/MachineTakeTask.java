@@ -111,13 +111,15 @@ final class MachineTakeTask extends PhasedTask<MachineTakeTask.Phase> {
 
     private Next<Phase> settle(Problem problem) {
         int got = Math.max(0, services.world().carriedCount(new WantedItem(input.item())) - carriedBefore);
-        settledTaken = got;
         settledNotes.clear();
         int seen = 0;
         if (taking instanceof OutputLook look) {
             settledNotes.addAll(look.notes());
             seen = look.seen();
+            // 背包增量包含走近途中捡到的同类物品，只认机器动作也确认的那部分。
+            got = Math.min(got, look.taken());
         }
+        settledTaken = got;
         if (got < input.count()) {
             settledNotes.add("要拿 " + input.count() + " 件，背包里多了 " + got + " 件"
                     + (seen > 0 && got < seen ? "（界面上看着有 " + seen + " 件）" : ""));

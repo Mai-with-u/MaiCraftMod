@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.menu.take.OutputLook;
+import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.ability.machine.spi.ExchangePoint;
 import org.maiwithu.maicraft.ability.machine.spi.MachineRole;
 import org.maiwithu.maicraft.ability.machine.spi.MachineState;
@@ -23,6 +26,21 @@ import net.minecraft.world.level.block.state.BlockState;
  * 还开着但运行中接口对不上时，同样如实说读不到（原因写对不上环节自己的说明），不让任务以内部错误收场。
  */
 class CompatMachineTypeTest {
+
+    @Test
+    void 包装后保留收货实情() {
+        OutputLook look = new OutputLook() {
+            @Override public ActionStatus tick(TickContext tick) { return ActionStatus.done(); }
+            @Override public String describe() { return "取出"; }
+            @Override public int seen() { return 2; }
+            @Override public int taken() { return 1; }
+            @Override public List<String> notes() { return List.of("另一件还在机器里"); }
+        };
+        OutputLook wrapped = (OutputLook) CompatAction.of(module(), look);
+        assertEquals(2, wrapped.seen());
+        assertEquals(1, wrapped.taken());
+        assertEquals(look.notes(), wrapped.notes());
+    }
 
     private static final BlockPos AT = new BlockPos(1, 64, 1);
 
