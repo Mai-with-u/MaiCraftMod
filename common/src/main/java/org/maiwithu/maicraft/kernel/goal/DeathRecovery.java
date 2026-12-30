@@ -71,6 +71,12 @@ public final class DeathRecovery {
 
     /** 死亡过程结束（重生或以别的方式回到活体）：本轮决策丢掉，下次死亡再挂新的。 */
     public void backAlive() {
+        // 其他玩家救起角色时没有发出重生请求，单独通知提问方撤下还挂着的问题。
+        if (pendingQuestion() != null) {
+            String summary = "角色已恢复，无需再选择死亡恢复方式";
+            decision.finish(TaskResult.done(summary), -1);
+            events.append(TaskEvent.Kind.FINISHED, decision.id(), summary, TaskResult.Status.DONE);
+        }
         decision = null;
         diedAtTick = -1;
     }
@@ -139,6 +145,12 @@ public final class DeathRecovery {
      * 编号不是本轮决策的、或问题已经消费掉（迟到的重复答复），一律如实抛错，不悄悄当没听见。
      */
     public Choice answer(long runId, String optionId) {
+        requirePending(runId);
+        return choose(optionId);
+    }
+
+    /** 查询修订和实际作答共用同一份编号判断，让迟到的回答也能知道这一轮已经结束。 */
+    GoalRun requirePending(long runId) {
         if (!owns(runId)) {
             if (issuedEarlier(runId)) {
                 // 编号确实是某轮死亡决策的，但那轮已经了结：迟到的答复如实说不再收，不冒充编号不存在。
@@ -150,6 +162,11 @@ public final class DeathRecovery {
         if (question == null) {
             throw new GoalRunTable.WrongGoalRunState("死亡恢复决策已经答复过了，本轮不会再收回答");
         }
+        return decision;
+    }
+
+    private Choice choose(String optionId) {
+        Question question = decision.question();
         if (question.options().stream().noneMatch(option -> option.id().equals(optionId))) {
             throw new GoalRunTable.WrongGoalRunState("问题没有编号为 " + optionId + " 的回答，可选："
                     + String.join("、", question.options().stream().map(Question.Option::id).toList()));

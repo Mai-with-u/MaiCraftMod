@@ -193,6 +193,21 @@ class DeathRecoveryTest {
         assertNotEquals(TaskEventLog.NO_GOAL, id);
     }
 
+    @Test
+    void revivalWithoutAnswerEndsOnlyThePendingQuestion() throws InterruptedException {
+        recovery.onDeath(FACTS, true);
+        long id = recovery.decisionRun().orElseThrow().id();
+        recovery.backAlive();
+        assertEquals(TaskEvent.Kind.FINISHED, latestEvent().kind());
+        assertEquals(id, latestEvent().goalRunId());
+
+        // 自动重生已发出选择结果，回到活体时不再补一次结束。
+        recovery.onDeath(FACTS, true);
+        recovery.applied(recovery.answer(recovery.decisionRun().orElseThrow().id(), "respawn"), true, true);
+        recovery.backAlive();
+        assertEquals(TaskEvent.Kind.DEATH_RECOVERY_APPLIED, latestEvent().kind());
+    }
+
     private List<String> optionIds(Question question) {
         return question.options().stream().map(Question.Option::id).toList();
     }

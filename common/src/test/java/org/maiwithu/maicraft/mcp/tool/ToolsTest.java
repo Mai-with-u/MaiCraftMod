@@ -63,6 +63,7 @@ class ToolsTest {
     /** 角色眼下在哪个世界：读事件每一页都带它；null 是不在世界里或还没认出世界。 */
     private volatile SaveIdentity world;
     private final ToolDispatcher tools;
+    private final GoalRunTable table;
 
     ToolsTest() {
         AbilityRegistry registry = new AbilityRegistry(new TaskFactories());
@@ -71,7 +72,7 @@ class ToolsTest {
         registry.register(remember);
         registry.register(ToolTestAbility.hidden());
         // 控制权交接给空实现：工具测试不接输入层。
-        GoalRunTable table = new GoalRunTable(registry,
+        table = new GoalRunTable(registry,
                 new EventPublishingGoalRunStore(new InMemoryGoalRunStore(), events),
                 (name, position) -> remembered.add(name), loop, new PlayerControlHandover() {
                     @Override public boolean automationOwnsControls() {
@@ -91,6 +92,18 @@ class ToolsTest {
         };
         tools = new ToolDispatcher(List.of(new LookupTool(registry, KnowledgeLibrary.offline()), new ExecuteTool(registry, table, direct),
                 new GoalTool(table, direct), new EventsTool(events, chat, table, direct, () -> world)));
+    }
+
+    @Test
+    void lateAnswerDistinguishesAnExpiredDeathFromAnUnknownId() {
+        table.characterDied(null, true);
+        table.characterAliveAgain();
+        // 迟到的回答不会作用到下一轮死亡，未发出的编号仍按未知处理。
+        table.characterDied(null, true);
+        String answer = "{\"operation\":\"answer\",\"answer\":\"respawn\",\"goal_id\":";
+        assertTrue(call("goal", answer + "-2}").toString().contains("已了结"));
+        assertEquals("unknown_id", errorCode(call("goal", answer + "-9}")));
+        assertTrue(table.pendingQuestion(-3).isPresent());
     }
 
     private JsonObject call(String tool, String arguments) {

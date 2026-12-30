@@ -89,7 +89,7 @@ public final class GoalTool implements McpTool {
             boolean resume = "resume".equals(operation);
             GoalRequests.Acceptance result = requests.apply(key, content, () -> {
                 // 回答和换活必须针对刚才看到的那一问和那次运行，重放则只取事实。
-                GoalRun run = table.find(goalId).orElseThrow(() -> new GoalRunTable.UnknownGoalRun(goalId));
+                GoalRun run = table.forControl(goalId, "answer".equals(operation));
                 if (revision != null && run.revision() != revision) {
                     throw new GoalRunTable.WrongGoalRunState("目标已变化，重新查看再决定");
                 }

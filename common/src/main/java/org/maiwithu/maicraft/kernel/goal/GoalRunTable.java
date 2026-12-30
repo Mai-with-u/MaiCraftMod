@@ -456,6 +456,12 @@ public final class GoalRunTable {
         return Optional.empty();
     }
 
+    /** 控制前查当前修订。负编号只在回答时按死亡决策核对，已了结的决策不能冒充从未签发。 */
+    public GoalRun forControl(long id, boolean answering) {
+        if (answering && id < 0) return deathRecovery.requirePending(id);
+        return find(id).orElseThrow(() -> new UnknownGoalRun(id));
+    }
+
     /** 按编号查目标运行；不在表里时到存盘里找（角色离开世界时停成暂停的那几条），都没有才为空。
      *  挂着的死亡恢复决策也按编号查得到。 */
     public Optional<GoalRun> find(long id) {
