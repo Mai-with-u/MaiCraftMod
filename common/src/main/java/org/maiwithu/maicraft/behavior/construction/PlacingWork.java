@@ -16,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
@@ -45,13 +44,11 @@ import org.slf4j.LoggerFactory;
  */
 final class PlacingWork extends ConstructionWork {
 
-    private enum Step { APPROACH, HOLD, CLICK, RECLEAR }
+    private enum Step { APPROACH, HOLD, CLICK }
 
     private static final Logger LOG = LoggerFactory.getLogger(PlacingWork.class);
     /** 同一面"到了却点不到"最多换几次站位。 */
     private static final int MAX_RESPOTS = 2;
-    /** 正常单格放砖前发现被非目标实心方块重占（如上方黑沙塌落）时，同一格最多退回重清几次。 */
-    private static final int MAX_RECLEAR_PER_CELL = 4;
 
     private final Permissions permissions;
     private final String purpose;
@@ -80,9 +77,6 @@ final class PlacingWork extends ConstructionWork {
     private final Set<BlockPos> wayOutCells = new HashSet<>();
     /** 这一面为"点不到"换过几次站位。 */
     private int respots;
-    /** 放砖前发现被重占而退回重清的格及已重清次数：防止连续塌落死循环。 */
-    private final Map<BlockPos, Integer> reclearCounts = new HashMap<>();
-    private PlannedCell reclearing;
     private Step step;
     private ConstructionApi.Clicks.Click click;
     private int materialBefore;
@@ -90,6 +84,8 @@ final class PlacingWork extends ConstructionWork {
     private final PlacementRecovery recovery;
     /** 扳手转向：放出来朝向不对能转到位时的小状态机，与主线共用一格尝试与收尾。 */
     private final WrenchTurning turning;
+    /** 塌落重清：原格被塌落方块重新填实时退回清干净再放的小状态机。 */
+    private final CollapseReclear reclear;
 
     PlacingWork(ConstructionServices services, ConstructionSite site, TaskRecords records, Permissions permissions, String purpose,
                 List<PlannedCell> cells) {
@@ -100,6 +96,7 @@ final class PlacingWork extends ConstructionWork {
         this.singleLayerStrip = PlacementOrder.isSingleLayerConnected(cells);
         this.recovery = new PlacementRecovery(services.attempts());
         this.turning = new WrenchTurning(services, records, this);
+        this.reclear = new CollapseReclear(services, site, records, permissions, this);
     }
 
     /** 一次没走到的走近：人停在哪一格，要去点哪一格的哪一面。 */
@@ -121,7 +118,8 @@ final class PlacingWork extends ConstructionWork {
 
     @Override protected ActionStatus advance(TickContext context) {
         now = context.gameTick();
-        if (reclearing != null) return afterReclear();
+        // 塌落重清进行中时推进先回它收尾：清障子动作做完放回队头重砌。
+        if (reclear.inProgress()) return reclear.settle();
         if (attempt != null) {
             // 扳手转向进行中时推进全归它：换工具、点一面、看结果都由它逐刻走完。
             ActionStatus turnStep = turning.advance();
@@ -130,14 +128,14 @@ final class PlacingWork extends ConstructionWork {
                 case APPROACH -> arrived();
                 case HOLD -> clickNow();
                 case CLICK -> settle();
-                case RECLEAR -> afterReclear();
             };
         }
         return nextCell();
     }
 
     // 挑下一格：已经对了的跳过（现场对上了就收下）；没材料的记缺；没有可点的面先放一放；受保护的不动。
-    private ActionStatus nextCell() {
+    // 塌落重清收尾后也回到这里接着挑，所以留给同包的重清状态机调。
+    ActionStatus nextCell() {
         recovery.failed(now); // 离开上一格时把没走完的试面按受阻结清
         while (true) {
             // 主队列空了就补一轮；补不出来（都放一放的格也处理完了）就是这一阶段做完。
@@ -184,8 +182,8 @@ final class PlacingWork extends ConstructionWork {
                         "要对着另一格放才落得到这里（动力辊这类会被下面的实心面抬高一格），那一格被占着");
                 continue;
             }
-            if (!temporary && reoccupied(cell, placeAt)) {
-                return startReclear(cell);
+            if (!temporary && reclear.reoccupied(cell, placeAt)) {
+                return reclear.start(cell);
             }
             List<PlacementAttempt.Candidate> candidates = PlacementOrder.reachableFirst(
                     PlacementAttempt.candidates(services.site(), cell, placeAt), services.site().feet());
@@ -353,9 +351,15 @@ final class PlacingWork extends ConstructionWork {
 
     // 放成了一块：放一放的格拿它判断情况变没变；走不过去的记忆按影响清——只有旁边新放了方块才可能改变
     // "从这里走不到"的成立与否，远处的照旧留着；人挪了位置后记忆本来就不匹配，无需清理。
-    private void blockPlaced(BlockPos pos) {
+    // 重清净了放回队头前也走这里认进展，所以留给同包的重清状态机调。
+    void blockPlaced(BlockPos pos) {
         deferred.changed(pos);
         failedApproaches.removeIf(failed -> invalidatedBy(pos, failed));
+    }
+
+    /** 放回队头立刻重砌：重清净了的那格排最前。 */
+    void requeueFirst(PlannedCell cell) {
+        queue.addFirst(cell);
     }
 
     // 一条走不过去的记忆被这个新方块作废了吗：起点或点击面在新方块触及范围（交互距离 4.0 格加 1 格余量）内就算。
@@ -382,50 +386,11 @@ final class PlacingWork extends ConstructionWork {
     }
 
     // 对着放的那一格被不可替换的东西占着（空气、水、草这类能直接放进去的不算）。
-    private boolean occupied(BlockPos pos) {
+    // 塌落重清的入口判断也问它，所以留给同包的重清状态机调。
+    boolean occupied(BlockPos pos) {
         if (!services.site().loaded(pos)) return false;
         BlockState live = services.site().state(pos);
         return !live.isAir() && !live.canBeReplaced();
-    }
-
-    // 正常单格放砖前判断原格是不是又被非目标实心方块重占（例如清障后上方黑沙塌落填实）：
-    // 双层半砖、雪层这类正在叠加完成的同种进度态不算重占。
-    private boolean reoccupied(PlannedCell cell, BlockPos placeAt) {
-        if (!placeAt.equals(cell.pos()) || !occupied(placeAt)) return false;
-        return !PlacementPrediction.isProgress(cell, Blocks.AIR.defaultBlockState(), services.site().state(placeAt));
-    }
-
-    // 原格被塌落方块重占：先委托清障动作把该格清干净（不把原格放进 guarded 自锁），再排回队头继续砌筑。
-    private ActionStatus startReclear(PlannedCell cell) {
-        BlockPos pos = cell.pos().immutable();
-        int tried = reclearCounts.getOrDefault(pos, 0);
-        if (tried >= MAX_RECLEAR_PER_CELL) {
-            site.giveUp(pos, Problem.Kind.STUCK, "清完后一再被塌落方块重占，放不上去");
-            return nextCell();
-        }
-        if (services.digs() == null) {
-            site.giveUp(pos, Problem.Kind.UNSUPPORTED, "那一格又被别的方块占住，且挖掘没接上，清不了");
-            return nextCell();
-        }
-        reclearCounts.put(pos, tried + 1);
-        reclearing = cell;
-        step = Step.RECLEAR;
-        LOG.info("[施工] 放 {}：原格又被 {} 占住，先退回重清再放", pos.toShortString(),
-                BuiltInRegistries.BLOCK.getKey(services.site().state(pos).getBlock()));
-        begin(new ClearingWork(services, site, records, permissions, List.of(cell), null),
-                "重清被占住的 " + pos.toShortString());
-        return ActionStatus.progressed();
-    }
-
-    // 重清收尾：清净了就放回队头立刻重砌，同时作废周边因被实心黑沙挡住而记下的坏走近；仍被占就再清直到上限。
-    private ActionStatus afterReclear() {
-        PlannedCell target = reclearing;
-        reclearing = null;
-        if (!site.needsWork(target.pos())) return nextCell();
-        if (reoccupied(target, target.pos())) return startReclear(target);
-        blockPlaced(target.pos());
-        queue.addFirst(target);
-        return nextCell();
     }
 
     // 临时方块只能垫在蓝图没声明的格上，而且许可与保护都放行。
@@ -503,10 +468,10 @@ final class PlacingWork extends ConstructionWork {
     // 走过来的途中上方重力方块又塌下来填实原格时，直接退回重清，不把贴面被封死当成"看不见"。
     private ActionStatus arrived() {
         logApproachPlaced();
-        if (!attempt.temporary && reoccupied(attempt.cell, attempt.placeAt)) {
+        if (!attempt.temporary && reclear.reoccupied(attempt.cell, attempt.placeAt)) {
             PlannedCell blocked = attempt.cell;
             attempt = null;
-            return startReclear(blocked);
+            return reclear.start(blocked);
         }
         PlacementAttempt.Candidate candidate = attempt.current();
         Optional<PlacementPrediction.Placement> predicted = services.placements().predict(attempt.cell, attempt.placeAt,
@@ -693,12 +658,8 @@ final class PlacingWork extends ConstructionWork {
     @Override protected ActionStatus failed(TickContext context, ActionStatus.Failed failure) {
         LOG.info("[施工] {} 失败：{}", describe(), failure.problem().message());
         records.attempt(describe(), failure.problem().message());
-        // 重清失败：清理动作内部已按真实原因记账或放弃，这里只清掉重清态后继续其余格子。
-        if (reclearing != null) {
-            if (failure.problem().kind() == Problem.Kind.NEED_APPROVAL) return failure;
-            reclearing = null;
-            return nextCell();
-        }
+        // 重清失败：清理动作内部已按真实原因记账或放弃，收尾交给重清状态机。
+        if (reclear.inProgress()) return reclear.fail(failure);
         // 扳手转到一半出了岔子：方块已经放下了，照现在的样子收下，差异交给整机比对。
         if (turning.inProgress()) return finish();
         if (step == Step.HOLD) {
