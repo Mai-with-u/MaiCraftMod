@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -31,6 +32,18 @@ public final class ConstructionApi {
     public interface ReadsSite extends ReadsBlocks {
         /** 角色所在维度的 ID。 */
         String dimension();
+
+        /** 现场勘查只向角色展示视线能到达的格，替身给出的格默认都能看见。 */
+        default boolean visible(BlockPos pos) { return loaded(pos); }
+
+        /** 确有天然来源的方块可以随地形一起清理。 */
+        default boolean natural(BlockPos pos) { return false; }
+
+        /** 档案的格即便被遮住，也能按记忆指出属于哪一栋或哪台。 */
+        default StructureProtection structure(BlockPos pos) { return StructureProtection.NONE; }
+
+        /** 地表图取露天的那一格，楼层图只看指定高度。 */
+        default int surface(BlockPos pos) { return pos.getY() - 1; }
 
         /** 角色脚下那一格。 */
         BlockPos feet();
@@ -169,6 +182,9 @@ public final class ConstructionApi {
 
         /** 收回了一块。 */
         void temporaryRemoved(BlockPos pos);
+
+        /** 垫块位置被换成别的东西时，不把后来放的东西当成自己的垫块。 */
+        default boolean temporary(BlockPos pos, String blockType) { return temporaries().contains(pos); }
 
         /** 还没收回的临时方块。 */
         List<BlockPos> temporaries();

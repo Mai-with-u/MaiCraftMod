@@ -50,6 +50,12 @@ public final class MemoryLedger implements ConstructionApi.Ledger {
         return out;
     }
 
+    @Override public boolean temporary(BlockPos pos, String blockType) {
+        WorldPosition at = position(pos);
+        return memory.temporaryBlocks().stream().anyMatch(record ->
+                record.position().equals(at) && blockType.equals(record.blockType()));
+    }
+
     private WorldPosition position(BlockPos pos) {
         return new WorldPosition(pos.getX(), pos.getY(), pos.getZ(), dimension.get());
     }

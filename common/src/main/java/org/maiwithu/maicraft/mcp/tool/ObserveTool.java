@@ -19,6 +19,9 @@ import org.maiwithu.maicraft.behavior.reminder.Reminder;
 import org.maiwithu.maicraft.game.picture.CameraPicture;
 import org.maiwithu.maicraft.game.picture.CameraPictures;
 import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.construction.LiveSite;
+import org.maiwithu.maicraft.behavior.construction.SiteMap;
+import org.maiwithu.maicraft.game.world.GeneratedTerrain;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.mcp.view.PictureEncoding;
 import org.maiwithu.maicraft.mcp.view.PictureSightings;
@@ -65,7 +68,7 @@ import java.util.function.Supplier;
  */
 public final class ObserveTool implements McpTool {
     private static final List<String> VIEWS = List.of(
-            "self", "scene", "detail", "places", "world_memory", "menu", "picture");
+            "self", "scene", "detail", "places", "world_memory", "menu", "picture", "site_map");
     private static final List<String> MEMORY_KINDS = List.of(
             "container", "workstation", "site", "machine", "building", "temporary_block");
     /** 拍画面时等转头最多多久（毫秒）：闲时看那一回最多转两秒，多给半秒余量。 */
@@ -281,9 +284,15 @@ public final class ObserveTool implements McpTool {
     @Override public ToolReply.WithImages answer(JsonObject arguments) {
         RequestCheck check = new RequestCheck();
         check.rejectUnknownFields(arguments, "",
-                List.of("what", "id", "grid", "with_menu", "unlabeled", "radius", "kind", "sections", "query", "limit"));
+                List.of("what", "id", "grid", "with_menu", "unlabeled", "radius", "kind", "sections", "query", "limit", "y", "surface"));
         String chosen = check.choice(arguments, "what", "what", VIEWS);
         String what = chosen == null ? "scene" : chosen;
+        Integer floor = check.integer(arguments, "y", "y", false);
+        Boolean surface = check.bool(arguments, "surface", "surface");
+        if (!what.equals("site_map") && (floor != null || surface != null)) {
+            check.error("what", "y、surface 只用于 site_map", null);
+        }
+        if (floor != null && Boolean.TRUE.equals(surface)) check.error("y", "地表图不指定楼层", null);
         String id = check.text(arguments, "id", "id", false);
         Boolean grid = check.bool(arguments, "grid", "grid");
         Boolean withMenu = check.bool(arguments, "with_menu", "with_menu");
@@ -321,6 +330,20 @@ public final class ObserveTool implements McpTool {
         if (!check.ok()) {
             return ToolReply.WithImages.of(ToolReply.error(ErrorCode.INVALID_PARAMETER,
                     "参数有 " + check.errors().size() + " 处问题", check.errors(), null));
+        }
+        if (what.equals("site_map")) {
+            // 双端按眼前的现场作图，宿主直接用这份网格画图，不需要客户端截图。
+            JsonObject mapped = gameThread.call(context -> {
+                PlayerContext player = context.player();
+                if (player == null || player.gameLevel() == null) throw new GameThread.NotInWorld();
+                LiveSite world = new LiveSite(() -> player, protection == null ? null : protection.get(), GeneratedTerrain.NONE);
+                JsonObject data = new JsonObject();
+                data.add("site_map", REMINDER_JSON.toJsonTree(SiteMap.draw(world,
+                        floor == null ? world.feet() : world.feet().atY(floor), 10,
+                        Boolean.TRUE.equals(surface), null, Set.of())));
+                return data;
+            });
+            return ToolReply.WithImages.of(ToolReply.ok(mapped, check.notes(), null));
         }
         if (what.equals("picture")) {
             return picture(id, Boolean.TRUE.equals(withMenu), Boolean.TRUE.equals(unlabeled), check.notes());

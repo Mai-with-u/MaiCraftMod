@@ -39,6 +39,13 @@ final class StructureSiteReads implements ConstructionApi.ReadsSite {
         return read(pos) != null;
     }
 
+    /** 结构地块的坐标属于船体，勘查时沿用角色对船上方块的视线。 */
+    @Override public boolean visible(BlockPos pos) {
+        PlayerContext current = context.get();
+        return current != null && current.localPlayer() != null && current.level() != null
+                && StructureScene.of(reads, structureId).apply(current).visibleHit(pos) != null;
+    }
+
     @Override public BlockState state(BlockPos pos) {
         BlockState state = read(pos);
         return state == null ? Blocks.AIR.defaultBlockState() : state;
