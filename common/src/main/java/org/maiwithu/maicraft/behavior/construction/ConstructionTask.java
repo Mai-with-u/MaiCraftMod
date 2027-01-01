@@ -147,6 +147,14 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     }
 
     private Next<Phase> toPlace() {
+        // 开工先记下真的悬空格（六邻没有实心、下面几层也没有蓝图的格）：现在不用逐面试，结果里先交代一句。
+        // 这只是"现在不用试"，不是永远放不了——垫临时方块接过去砌成了，或下次从旁边垫高再砌，验收核对时这句就撤掉。
+        for (PlannedCell cell : site.pendingPlace()) {
+            if (!HasPlaceableFace.anyFace(services.site(), cell.pos())
+                    && !HasPlaceableFace.supportBelow(site.declared(), cell.pos())) {
+                site.problem(Problem.Kind.UNREACHABLE, "够不着，也没有能贴的面", cell.pos());
+            }
+        }
         List<PlannedCell> cells = site.pendingPlace();
         if (cells.isEmpty()) return toPour();
         prepared = new PlacingWork(services, site, records(), input.permissions(), input.purpose(), cells);

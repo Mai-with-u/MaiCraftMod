@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1012,5 +1013,49 @@ class ConstructionTaskTest {
         assertNotNull(finished, "加载区块后施工应在 200 刻内完成");
         assertTrue(sawLoadingProgress, "应观察到前往加载区块阶段的进度文案");
         assertEquals(TaskResult.Status.DONE, finished.status(), finished.summary());
+    }
+
+    @Test
+    void 悬空柱开工就记够不着_不逐面试站位() {
+        // 柱子悬在半空（下面几层也没有蓝图的格）：开工就记进结果，照建其余，不进队列每一面去找站位。
+        Fake fake = new Fake().ground(63);
+        fake.carried.put("minecraft:stone", 2);
+        TaskResult result = run(fake, wall(STONE, new BlockPos(3, 64, 0), new BlockPos(0, 66, 0)));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        assertTrue(details(result).problems().stream().anyMatch(group -> group.reason().contains("够不着，也没有能贴的面")),
+                result.summary());
+        assertEquals(1, details(result).cells().get("placed"), "其余照建");
+        assertEquals(1, fake.placedOrder.size());
+        assertEquals(new BlockPos(3, 64, 0), fake.placedOrder.getFirst(), "悬空格没有逐面空试");
+    }
+
+    @Test
+    void 悬空柱下面的格砌好了_柱子放回队列接着砌() {
+        // 二层柱格等一层的先放（先砌一层的顶）；生物挡了地面那一格一下就走开，放成后柱格放回队列正常砌。
+        Fake fake = new Fake().ground(63);
+        fake.carried.put("minecraft:stone", 2);
+        fake.creatures.put(new BlockPos(0, 64, 0), MAID);
+        fake.creatureStaysFor = 1;
+        TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), new BlockPos(0, 65, 0)));
+        assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
+        assertEquals(2, fake.placedOrder.size(), "两格都放成，柱格没有逐面空试");
+        assertTrue(fake.placedOrder.contains(new BlockPos(0, 65, 0)));
+    }
+
+    @Test
+    void 柱子等的那层格一直放不成_柱子照实记要等下面的() {
+        // 生物一直挡着地面那一格，三次等它走开都没等到：地面格记被挡，等它的柱格跟着结算，原因写等下面的没放成。
+        Fake fake = new Fake().ground(63);
+        fake.carried.put("minecraft:stone", 2);
+        fake.creatures.put(new BlockPos(0, 64, 0), MAID);
+        TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), new BlockPos(0, 65, 0)));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        Set<String> reasons = new HashSet<>();
+        for (ConstructionDetails.ProblemGroup group : details(result).problems()) {
+            reasons.add(group.reason());
+        }
+        assertTrue(reasons.stream().anyMatch(reason -> reason.contains("阿缕")), reasons.toString());
+        assertEquals(0, fake.placedOrder.size(), "一格都没硬砌");
+        assertEquals(2, details(result).cells().get("missing"), "地面格与等它的柱格都没做成");
     }
 }
