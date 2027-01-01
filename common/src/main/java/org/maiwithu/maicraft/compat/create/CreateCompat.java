@@ -30,7 +30,7 @@ import org.maiwithu.maicraft.game.player.PlayerContext;
  *
  * <p>交给登记表的：每一种认得的机器、兜住附属模组动力方块的"其他动力方块"、应力网的网络读取器、
  * 扳手（施工清障时拆 Create 的方块）、砂纸打磨与附近的工具箱（拿东西的两条途径）、放置规则（施工放带漏斗、竖直齿轮箱、动力辊）、
- * 移动装置当寻路的障碍、坐电梯与坐火车两种出行方式。
+ * 移动装置当寻路的障碍、坐电梯、坐火车与挂锁链滑行三种出行方式。
  * 机器类型要走过去、点、换手、缺东西去拿，进世界时由登记表带着联动能用的玩家行为建。
  */
 public final class CreateCompat extends CompatModule {
@@ -120,6 +120,11 @@ public final class CreateCompat extends CompatModule {
         // 坐火车当一种出行方式（via=train）：时刻表只在服务端，经只读操作 create.trains 问。
         registry.serverRead(this, TRAINS_OPERATION, 1);
         registry.travelMode(this, services -> new TrainMode(this, remember(services)));
+        // 挂锁链滑行当一种出行方式（via=chain）：挂索、骑乘与下索全靠 Create 客户端的滑行逻辑，
+        // 纯服务端读不到挂乘状态，整个方式不登记（给了 via=chain 按取值不存在答）。
+        if (chainRiding.readable()) {
+            registry.travelMode(this, services -> new ChainRideMode(this, remember(services)));
+        }
         // 车站组车、拆车当组装载具的一种办法；给列车写时刻表交给列车长。
         registry.vehicleAssembler(this, services -> new StationAssembly(this, remember(services)));
         registry.trainScheduler(this, services -> new TrainTimetable(this, remember(services)));

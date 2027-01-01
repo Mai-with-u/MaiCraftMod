@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.compat.create;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+
+import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
+import org.maiwithu.maicraft.behavior.interaction.AimCheck;
+import org.maiwithu.maicraft.behavior.interaction.FirstPersonScene;
+import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
+import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
+import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
+import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
+import org.maiwithu.maicraft.game.interaction.PendingInteraction;
+import org.maiwithu.maicraft.game.interaction.UseKeyPress;
+import org.maiwithu.maicraft.game.player.FallDamage;
+import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.kernel.goal.Permissions;
+import org.maiwithu.maicraft.kernel.result.Problem;
+import org.maiwithu.maicraft.kernel.task.Action;
+import org.maiwithu.maicraft.kernel.task.ActionStatus;
+import org.maiwithu.maicraft.kernel.task.Interruptibility;
+import org.maiwithu.maicraft.kernel.task.TickContext;
+
+/**
+ * 挂锁链滑行的一段：走到能望见锁链的站位 → 对准挂点真按一下使用键挂上去 → 沿线跟着滑
+ * （岔路口朝选定连接的方向，由 Create 按视线切出去；走过的线不回头）→ 到尽头挑矮的下索台
+ * → 按住潜行脱手 → 落地站稳，落差与摔落伤害照实交账。
+ *
+ * <p>挂上没挂上以 Create 客户端的挂乘状态为准，按了键状态没变就是没挂上，照实结束不连点。
+ * 骑乘中扳手不离手（不动背包、不换手）、不潜行、不自己挪步；手里没了扳手或离锁链太远被自动脱手
+ * 时先落地站稳再如实交代。骑乘段不就地处理打断：一律先潜行下索、落地站稳，再交身体处理。
+ */
+final class ChainRide implements TravelSegment {
+
+    /** 这一段的几步。 */
+    enum Step { WALK, HANG, RIDE, LOWER, DROP, FALL, SETTLE }
+
+    /** 对准锁链等 Create 选中、等眼前关界面的耐心（刻）。 */
+    static final int AIM_PATIENCE_TICKS = 40;
+    /** 按完使用键等挂乘状态回话的期限（刻）：挂上是当刻的事，半秒没挂上就是没挂上。 */
+    static final int CONFIRM_TIMEOUT_TICKS = 10;
+    /** 按住潜行等 Create 脱手的期限（刻）。 */
+    static final int LET_GO_TICKS = 40;
+    /** 挂着多久一格没挪算线停了（刻）：环上转、段上走都会挪，不动就是转速没了。 */
+    static final int STALL_TICKS = 100;
+    /** 脱手后等落地的期限（刻）。 */
+    static final int LANDING_LIMIT_TICKS = 200;
+    /** 落地站稳要连着站这么多刻。 */
+    static final int SETTLE_TICKS = 3;
+    /** 下索挑低的落差估算最多往下查多少格。 */
+    private static final int DAMAGE_ESTIMATE_DROP = 64;
+    /** 挑矮的那台最多挑几次（岔路切错线就骑到头重新挑），超了就地不挑。 */
+    private static final int MAX_LOWER_ATTEMPTS = 3;
+
+    private final CreateCompat compat;
+    private final PlayerServices services;
+    private final Permissions permissions;
+    private final ChainHangSpots.HangPoint hang;
+    private final BlockPos destination;
+    private final UseKeyPress keys = new UseKeyPress();
+
+    private Step step = Step.WALK;
+    private Action current;
+    /** 按了使用键还在等回话的那一下。 */
+    private PendingInteraction pending;
+    private boolean stopRequested;
+    /** 走过的连接（这台，那条），整段不回头。 */
+    private final Set<ChainRoutes.Hop> traversed = new HashSet<>();
+    /** 尽头挑低要挪去的那台（绝对位）与朝它走的那条连接（相对位），挑了几次。 */
+    private BlockPos lowerTarget;
+    private BlockPos lowerLink;
+    private int lowerAttempts;
+    /** 挂着不动看了多久：一格没挪的起始时刻与上次的脚位。 */
+    private long lastMoveTick = Long.MIN_VALUE;
+    private Vec3 lastPos;
+    /** 对准锁链从哪一刻开始等：超了耐心就是站位对不准。 */
+    private long aimStart = Long.MIN_VALUE;
+    /** 开始下索（或被脱手）那一刻：落地期限按它算。 */
+    private long fellAt = Long.MIN_VALUE;
+    /** 开始下索那一刻的脚位高度与血量：落地后算落差与摔落伤害的实账。 */
+    private double dropStartY;
+    private float dropStartHealth;
+    private int settled;
+    /** 下索之后要如实交代的问题（线停了、被自动脱手）：落地站稳了再按它失败，不冒充下索成功。 */
+    private Problem endingProblem;
+    /** 下索的实账：落差几格、摔掉多少血，进这段的 summary。 */
+    private double dropBlocks;
+    private float dropDamage;
+
+    ChainRide(CreateCompat compat, PlayerServices services, Permissions permissions,
+            ChainHangSpots.HangPoint hang, BlockPos destination) {
+        this.compat = Objects.requireNonNull(compat, "compat");
+        this.services = Objects.requireNonNull(services, "services");
+        this.permissions = Objects.requireNonNull(permissions, "permissions");
+        this.hang = Objects.requireNonNull(hang, "hang");
+        this.destination = Objects.requireNonNull(destination, "destination");
+    }
+
+    @Override public ActionStatus tick(TickContext tick) {
+        PlayerContext context = services.context().get();
+        Level level = context == null ? null : context.gameLevel();
+        Player player = context == null ? null : context.player();
+        if (level == null || player == null || context.input() == null) {
+            return fail(context, Problem.of(Problem.Kind.INTERNAL_ERROR, "角色不在，挂不了锁链"));
+        }
+        long now = level.getGameTime();
+        if (current != null) {
+            ActionStatus status = current.tick(tick);
+            if (status instanceof ActionStatus.Running) return status;
+            current.close();
+            current = null;
+            if (status instanceof ActionStatus.Failed failed) return fail(context, failed.problem());
+            return afterStep(context);
+        }
+        if (pending != null) return awaitPress(context);
+        return switch (step) {
+            case WALK -> walkToSpot(context, level, player);
+            case HANG -> aimAndPress(context, player, now);
+            case RIDE -> ride(context, level, player, now);
+            case LOWER -> lower(context, level, player, now);
+            case DROP -> letGo(context, player, now);
+            case FALL -> fall(context, player, now);
+            case SETTLE -> settle(context, player, now);
+        };
+    }
+
+    // 走到能望见锁链的站位：交互距离加一以内、中间没有方块挡住视线（Create 的选中就是拿视线做射线）。
+    private ActionStatus walkToSpot(PlayerContext context, Level level, Player player) {
+        if (stopRequested) return done(context);
+        double reach = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
+        Optional<BlockPos> spot = ChainHangSpots.standSpot(level, player, hang.aim(), reach);
+        if (spot.isEmpty()) {
+            return fail(context, Problem.of(Problem.Kind.UNREACHABLE,
+                    "线下找不到够得着、看得见这条锁链的站位（线下是水或墙挡着）"));
+        }
+        current = services.approach().toward(ApproachTarget.ofBlock(spot.get()), permissions);
+        return ActionStatus.progressed();
+    }
+
+    // 对准挂点按一下使用键：先站着不潜行、转头看向瞄准点，Create 客户端选中这段锁链了才按。
+    private ActionStatus aimAndPress(PlayerContext context, Player player, long now) {
+        if (stopRequested) return done(context);
+        context.input().halt(player);
+        context.input().lookAt(player, hang.aim());
+        FirstPersonScene scene = FirstPersonScene.of(context);
+        if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), hang.aim())) return ActionStatus.running();
+        if (!keys.worldInFront(context)) return ActionStatus.running();
+        // Create 逐刻选中的这段就是我们要挂的这段，才按；选不中是站位看不见或够不着，不硬按。
+        if (!selectedMatches()) {
+            if (aimStart == Long.MIN_VALUE) aimStart = now;
+            if (now - aimStart >= AIM_PATIENCE_TICKS) {
+                return fail(context, Problem.of(Problem.Kind.UNREACHABLE,
+                        "准星对不准这条锁链（站位看不见或够不着），没挂"));
+            }
+            return ActionStatus.running();
+        }
+        PendingInteraction submitted = context.interactionSender().submitControlProtocol(
+                context, "对着锁链按一下使用键", () -> keys.press(context), hungConfirmation(),
+                CONFIRM_TIMEOUT_TICKS);
+        // 本刻交互机会刚被占：下一刻再按，不算按过。
+        if (submitted == null) return ActionStatus.running();
+        pending = submitted;
+        return ActionStatus.progressed();
+    }
+
+    // 等挂索的回话：挂乘状态变了就是挂上了；到期没挂上按没生效收场，照实结束这一段，不连点。
+    private ActionStatus awaitPress(PlayerContext context) {
+        if (!pending.terminal()) pending = context.interactionSender().poll(context, pending);
+        return switch (pending.status()) {
+            case PENDING -> ActionStatus.running();
+            case CONFIRMED_APPLIED -> {
+                pending = null;
+                yield go(Step.RIDE);
+            }
+            case CONFIRMED_NOT_APPLIED -> {
+                pending = null;
+                yield fail(context, Problem.of(Problem.Kind.REFUSED_BY_GAME,
+                        "按了一下使用键，没挂上（没对准或被别的处理截走了），照实结束，不连点"));
+            }
+            default -> {
+                pending = null;
+                yield fail(context, Problem.of(Problem.Kind.STUCK, "按了使用键，没能确认挂没挂上"));
+            }
+        };
+    }
+
+    // 骑着：线带着人走，本层不自己挪步；在环上朝选定连接的方向（Create 按视线切出去），在段上保持朝向。
+    private ActionStatus ride(PlayerContext context, Level level, Player player, long now) {
+        context.input().halt(player);
+        Optional<CreateChainRiding.Hang> riding = compat.chainRiding();
+        if (riding.isEmpty()) return detached(context, player, now);
+        if (stalled(player, now)) return stoppedLine(context, player);
+        // 打断一律先下索：段上、环上都就地潜行脱手。
+        if (stopRequested) return go(Step.DROP);
+        if (riding.get().connection() != null) {
+            // 走过一段记一段（这台，那条），整段不回头，防在环与段之间绕圈。
+            traversed.add(new ChainRoutes.Hop(riding.get().conveyor(), riding.get().connection()));
+            return ActionStatus.running();
+        }
+        // 到了一台：挑那头更接近目的地的没走过的连接，朝向它，环转到切出角就切出去。
+        Set<BlockPos> links = compat.chainConnections(level, riding.get().conveyor()).orElse(Set.of());
+        Optional<BlockPos> next = ChainRoutes.nextBranch(riding.get().conveyor(), links, destination, traversed);
+        if (next.isEmpty()) return go(Step.LOWER);
+        face(context, player, next.get());
+        return ActionStatus.running();
+    }
+
+    // 尽头挑低：下索台自己与隔壁几台按估算摔落伤害挑不扣血的；要挪到隔壁台就朝它，到了就下；没有更矮的就地下索。
+    private ActionStatus lower(PlayerContext context, Level level, Player player, long now) {
+        context.input().halt(player);
+        Optional<CreateChainRiding.Hang> riding = compat.chainRiding();
+        if (riding.isEmpty()) return detached(context, player, now);
+        if (stalled(player, now)) return stoppedLine(context, player);
+        // 打断一律先下索：段上、环上都就地潜行脱手。
+        if (stopRequested) return go(Step.DROP);
+        if (lowerTarget == null) {
+            BlockPos here = riding.get().conveyor();
+            BlockPos picked = pickLower(level, player, here);
+            if (picked.equals(here)) return go(Step.DROP);
+            lowerTarget = picked.immutable();
+            lowerLink = lowerTarget.subtract(here);
+            lowerAttempts++;
+            face(context, player, lowerLink);
+            return ActionStatus.progressed();
+        }
+        // 挪去矮的那台：切出去了记走过；到了那台的环上就地下索。没到（岔路切错了线）就骑到头再重新挑，
+        // 挑三次还没挪成不挑了，就地下索把落差照实报出来。
+        if (riding.get().connection() != null) {
+            traversed.add(new ChainRoutes.Hop(riding.get().conveyor(), riding.get().connection()));
+            return ActionStatus.running();
+        }
+        if (riding.get().conveyor().equals(lowerTarget) || lowerAttempts >= MAX_LOWER_ATTEMPTS) {
+            return go(Step.DROP);
+        }
+        lowerTarget = null;
+        return ActionStatus.running();
+    }
+
+    // 按住潜行脱手：记下脱手那一刻的脚位与血量，落地后算落差与摔落伤害的实账。
+    private ActionStatus letGo(PlayerContext context, Player player, long now) {
+        context.input().halt(player);
+        dropStartY = player.getY();
+        dropStartHealth = player.getHealth();
+        fellAt = now;
+        current = services.sneak().sneaking(new LettingGo());
+        return ActionStatus.progressed();
+    }
+
+    // 被自动脱手后正在往下掉：等落地站稳，再按脱手的原因如实失败。
+    private ActionStatus fall(PlayerContext context, Player player, long now) {
+        context.input().halt(player);
+        settled = player.onGround() ? settled + 1 : 0;
+        if (settled < SETTLE_TICKS) {
+            if (now - fellAt > LANDING_LIMIT_TICKS) {
+                return fail(context, Problem.of(Problem.Kind.STUCK, endingProblem.message() + "，掉下去一直没落地"));
+            }
+            return ActionStatus.running();
+        }
+        return fail(context, endingProblem);
+    }
+
+    // 落地站稳：踩着地面连站 3 刻才算下索落地；落差与摔落伤害此刻算实账，有什么要交代的照实交代。
+    private ActionStatus settle(PlayerContext context, Player player, long now) {
+        settled = player.onGround() ? settled + 1 : 0;
+        if (settled < SETTLE_TICKS) {
+            if (now - fellAt > LANDING_LIMIT_TICKS) {
+                return fail(context, Problem.of(Problem.Kind.STUCK, "下索后一直没落地（可能掉进了深渊）"));
+            }
+            return ActionStatus.running();
+        }
+        dropBlocks = Math.max(0, dropStartY - player.getY());
+        dropDamage = Math.max(0, dropStartHealth - player.getHealth());
+        if (endingProblem != null) return fail(context, endingProblem);
+        return done(context);
+    }
+
+    // 一步做完的下文：走到位去挂索，按住潜行脱了手去落地站稳。
+    private ActionStatus afterStep(PlayerContext context) {
+        return switch (step) {
+            case WALK -> stopRequested ? done(context) : go(Step.HANG);
+            case DROP -> go(Step.SETTLE);
+            default -> ActionStatus.running();
+        };
+    }
+
+    // 被自动脱手：手里没了扳手、离锁链超了距离或连线被拆，人正在往下掉，先落地站稳再如实交代。
+    private ActionStatus detached(PlayerContext context, Player player, long now) {
+        endingProblem = Problem.of(Problem.Kind.STUCK, detachReason(player));
+        fellAt = now;
+        return go(Step.FALL);
+    }
+
+    // 挂着不动多久一格没挪（线停了）：就地下索，落地后按没在转如实交代，不白挂。
+    private ActionStatus stoppedLine(PlayerContext context, Player player) {
+        endingProblem = Problem.of(Problem.Kind.STUCK, "挂在锁链上 " + STALL_TICKS / 20
+                + " 秒没动（线没在转），在 " + player.blockPosition().toShortString() + " 下索");
+        return go(Step.DROP);
+    }
+
+    // 尽头挑低的判断：候选台各按落差估算摔落伤害（安全落地距离这些照实读，出行与寻路同一份 FallDamage），
+    // 挑不扣血的那台；候选没有下索台自己时就地不挑，回给调用方的就是它自己。
+    private BlockPos pickLower(Level level, Player player, BlockPos here) {
+        Set<BlockPos> links = compat.chainConnections(level, here).orElse(Set.of());
+        if (links.isEmpty()) return here.immutable();
+        FallDamage estimate = FallDamage.capture(player);
+        Map<BlockPos, Double> damages = new LinkedHashMap<>();
+        damages.put(here.immutable(), estimatedFallDamage(estimate, level, here, player.getY()));
+        for (BlockPos link : links) {
+            BlockPos other = here.offset(link);
+            damages.put(other.immutable(), estimatedFallDamage(estimate, level, other,
+                    ChainHangSpots.estimatedFeetY(other)));
+        }
+        return ChainLandings.pick(destination, damages);
+    }
+
+    // 一个候选台的估算摔落伤害：挂点高度到正下方地面的落差；正下方查不到地面按挑不出算，伤害给 0（挑它也不亏）。
+    private double estimatedFallDamage(FallDamage estimate, Level level, BlockPos conveyor, double feetY) {
+        Optional<BlockPos> ground = SpotScan.downward(conveyor.below(), DAMAGE_ESTIMATE_DROP,
+                feet -> BlockPassability.isDryStandable(level, feet));
+        if (ground.isEmpty()) return 0;
+        double drop = Math.max(0, feetY - ground.get().getY());
+        return estimate.damage(drop, FallDamage.Landing.ORDINARY, false);
+    }
+
+    // 挂着动没动：脚位挪了一点就算动；一格没挪超过期限判线停了。
+    private boolean stalled(Player player, long now) {
+        Vec3 pos = player.position();
+        if (lastPos == null || pos.distanceToSqr(lastPos) > 0.001) {
+            lastMoveTick = now;
+            lastPos = pos;
+        }
+        if (lastMoveTick == Long.MIN_VALUE) lastMoveTick = now;
+        return now - lastMoveTick >= STALL_TICKS;
+    }
+
+    // 转头朝一条连接的方向：Create 按视线选岔路，朝向哪条就切出去哪条。
+    private void face(PlayerContext context, Player player, BlockPos link) {
+        Vec3 direction = Vec3.atLowerCornerOf(link);
+        if (direction.lengthSqr() < 1.0e-8) return;
+        context.input().lookAt(player, player.getEyePosition().add(direction.normalize().scale(3)));
+    }
+
+    // Create 逐刻选中的是不是我们要挂的这段：挂环对环（没有连接），挂段对段。
+    private boolean selectedMatches() {
+        return compat.chainSelected()
+                .map(selected -> selected.conveyor().equals(hang.conveyor())
+                        && Objects.equals(selected.connection(), hang.connection()))
+                .orElse(false);
+    }
+
+    // 挂上了没有：Create 的挂乘状态说挂在这条锁链上才算；到期还没挂上按没生效收场。
+    private InteractionConfirmation hungConfirmation() {
+        return InteractionConfirmation.expiresAsNotApplied(
+                context -> ridingMatches() ? InteractionConfirmation.Outcome.APPLIED
+                        : InteractionConfirmation.Outcome.PENDING);
+    }
+
+    private boolean ridingMatches() {
+        return compat.chainRiding()
+                .map(riding -> riding.conveyor().equals(hang.conveyor())
+                        && Objects.equals(riding.connection(), hang.connection()))
+                .orElse(false);
+    }
+
+    // 脱手的原因照实说：手里没了能挂锁链的物品是自己的事，别的就是 Create 自动脱手（离锁链超了距离、连线没了）。
+    private String detachReason(Player player) {
+        return compat.holdingChainRideable(player)
+                ? "挂在锁链上被自动脱手（离锁链超过了自动脱手距离，或连线被拆）"
+                : "手里没了能挂锁链的物品，被自动脱手";
+    }
+
+    private ActionStatus go(Step next) {
+        step = next;
+        if (next == Step.HANG) aimStart = Long.MIN_VALUE;
+        if (next == Step.FALL || next == Step.DROP) settled = 0;
+        return ActionStatus.progressed();
+    }
+
+    private ActionStatus done(PlayerContext context) {
+        release(context);
+        return ActionStatus.done();
+    }
+
+    private ActionStatus fail(PlayerContext context, Problem problem) {
+        release(context);
+        return ActionStatus.failed(problem);
+    }
+
+    // 这一段结束：松开按键，不再按着潜行，没等到回话的那一下按说不清交还。
+    private void release(PlayerContext context) {
+        if (current != null) {
+            current.close();
+            current = null;
+        }
+        if (pending != null && context != null && context.interactionSender() != null) {
+            context.interactionSender().retireOneShotForTaskBoundary(context, pending, "挂索结束前没能等到游戏回话");
+            pending = null;
+        }
+        if (context != null && context.input() != null && context.player() != null) {
+            context.input().halt(context.player());
+        }
+    }
+
+    @Override public void requestSafeStop() {
+        // 挂在天上停不得：先下索站稳。还没挂上就当场停，挂上了下一刻潜行脱手。
+        stopRequested = true;
+    }
+
+    @Override public void pause() {
+        if (current != null) current.pause();
+        PlayerContext context = services.context().get();
+        if (context != null && context.input() != null && context.player() != null) {
+            context.input().halt(context.player());
+        }
+    }
+
+    @Override public void close() {
+        release(services.context().get());
+    }
+
+    @Override public Interruptibility interruptibility() {
+        // 挂在天上、按了键等回话、下索落地途中都停不得：一律先下索站稳（requestSafeStop 触发）。
+        if (step == Step.WALK || (step == Step.HANG && pending == null)) {
+            return current == null ? Interruptibility.BETWEEN_ACTIONS : current.interruptibility();
+        }
+        return Interruptibility.UNSAFE_TO_STOP;
+    }
+
+    @Override public String summary() {
+        StringBuilder text = new StringBuilder("挂锁链滑行");
+        if (dropBlocks > 0) text.append("，下索落差 ").append(Math.round(dropBlocks)).append(" 格");
+        if (dropDamage > 0) text.append("，摔掉 ").append(Math.round(dropDamage)).append(" 血");
+        return text.toString();
+    }
+
+    @Override public String describe() {
+        String doing = switch (step) {
+            case WALK -> "走到能挂索的站位";
+            case HANG -> pending != null ? "等挂索的回话" : "对准锁链";
+            case RIDE -> "挂在锁链上滑行";
+            case LOWER -> lowerTarget == null ? "挑下索台" : "挪到矮的那台下索";
+            case DROP -> "按住潜行下索";
+            case FALL -> "脱手下坠";
+            case SETTLE -> "落地站稳";
+        };
+        return "挂锁链滑行去 " + destination.toShortString() + "：" + doing
+                + (current == null ? "" : "，" + current.describe());
+    }
+
+    /** 按住潜行等 Create 脱手的那一下：挂乘状态空了就是下来了。 */
+    private final class LettingGo implements Action {
+
+        private int held;
+
+        @Override public ActionStatus tick(TickContext context) {
+            if (compat.chainRiding().isEmpty()) return ActionStatus.done();
+            if (++held >= LET_GO_TICKS) {
+                return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "按住潜行脱不了手（游戏没让下索）"));
+            }
+            return ActionStatus.running();
+        }
+
+        @Override public String describe() {
+            return "按住潜行下索";
+        }
+    }
+}

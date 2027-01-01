@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.maiwithu.maicraft.compat.create;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+
+import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
+import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
+import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelVia;
+import org.maiwithu.maicraft.compat.BlockIds;
+import org.maiwithu.maicraft.game.player.PlayerContext;
+import org.maiwithu.maicraft.game.world.ScanTargets;
+import org.maiwithu.maicraft.game.world.TargetIndex;
+import org.maiwithu.maicraft.kernel.result.Problem;
+
+/**
+ * 挂锁链滑行当一种出行方式（via=chain）：天上拉着锁链线（几台锁链传动轮互相连着），手里拿着扳手，
+ * 走到线下抬头对准按一下使用键就挂上去，线带着人滑，岔路口朝目的地方向选线，到了下索台潜行落地。
+ * 只在 via=chain 明确指定时用，不进自动比较。报价把附近这张网贪心走一遍（纯函数 {@link ChainRoutes}），
+ * 走到没有更近的连接为止，终点是下索台正下方的地面；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
+ */
+final class ChainRideMode implements TravelMode {
+
+    static final TravelVia VIA = new TravelVia("chain",
+            "手持扳手挂上锁链传动轮的锁链滑行（滑索）：走到线下挂上去沿线滑，岔路朝向选线，到点下索");
+    /** 锁链传动轮的方块注册 ID。 */
+    private static final String CONVEYOR_BLOCK = "create:chain_conveyor";
+
+    /** 找锁链传动轮的水平范围（格）：单段连接上限就这个数（Create 服务器配置默认值）。 */
+    static final int SEARCH = 32;
+    /** 这张网最多读多少台（防一张大网把报价拖住）。 */
+    static final int MAX_NODES = 64;
+    /** 估时：走到站位、挂索与落地站稳合起来按这么多刻算。 */
+    static final int BOARDING_TICKS = 80;
+    /** 走路每格多少刻。 */
+    static final double WALK_TICKS_PER_BLOCK = 20 / 4.3;
+    /** 下索台正下方最多往下找多少格能站的地面。 */
+    static final int MAX_DROP = 32;
+    /** 方块扫描的范围与预算（跟拿东西找机器同一套参数）。 */
+    private static final int CHUNK_RADIUS = 3;
+    private static final int SCAN_BUDGET = 4096;
+
+    private final CreateCompat compat;
+    private final PlayerServices services;
+    private final ScanTargets scanTargets;
+
+    ChainRideMode(CreateCompat compat, PlayerServices services) {
+        this.compat = Objects.requireNonNull(compat, "compat");
+        this.services = Objects.requireNonNull(services, "services");
+        this.scanTargets = new ScanTargets(services.blockScans());
+    }
+
+    @Override public TravelVia via() {
+        return VIA;
+    }
+
+    // 问报价：附近看得见的锁链传动轮连成一张网，从离角色最近的挂点贪心走到头；扫描没扫完这一刻先不答。
+    @Override public void offer(TravelRequest request, OfferSink sink) {
+        PlayerContext current = services.context().get();
+        Level level = current == null ? null : current.gameLevel();
+        Player player = current == null ? null : current.player();
+        if (level == null || player == null) return;
+        if (request.to() == null) {
+            sink.decline(Problem.Kind.INVALID_PARAMETER, "挂锁链滑行要给 target 说去哪");
+            return;
+        }
+        if (request.via() == null || !VIA.name().equals(request.via())) {
+            sink.decline(Problem.Kind.UNSUPPORTED, "锁链滑行只在 via=chain 明确指定时用，不进自动比较");
+            return;
+        }
+        if (!compat.holdingChainRideable(player)) {
+            sink.decline(Problem.Kind.UNSUPPORTED, "手里没有能挂锁链的物品（要拿着扳手才能挂上锁链）");
+            return;
+        }
+        List<BlockPos> seeds = conveyorsNear(level, request.from());
+        if (seeds == null) return;
+        if (seeds.isEmpty()) {
+            sink.decline(Problem.Kind.UNSUPPORTED, "水平 " + SEARCH + " 格内没有锁链传动轮");
+            return;
+        }
+        Map<BlockPos, Set<BlockPos>> network = readNetwork(level, seeds);
+        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearest(player.getEyePosition(), network,
+                (at, relative) -> compat.chainGeometry(level, at, relative));
+        if (hang.isEmpty()) {
+            sink.decline(Problem.Kind.UNSUPPORTED, "附近的锁链传动轮一台也没读出来（方块还没加载完）");
+            return;
+        }
+        Optional<CreateKinetics.Reading> kinetics = compat.kineticReading(level, hang.get().conveyor());
+        if (kinetics.isEmpty() || Math.abs(kinetics.get().speed()) < 1.0e-4) {
+            sink.decline(Problem.Kind.UNREACHABLE, "线没在动（这台锁链网络的转速为 0），挂上也不走");
+            return;
+        }
+        ChainRoutes.Route route = routeOf(hang.get(), network, request.to());
+        Optional<BlockPos> landing = groundBelow(level, route.endpoint());
+        if (landing.isEmpty()) {
+            sink.decline(Problem.Kind.UNREACHABLE,
+                    "下索台 " + route.endpoint().toShortString() + " 正下方找不到能站的地面");
+            return;
+        }
+        // 沿线滑行的距离按链长算，每刻挪多少格按转速换算（连接段上每刻走转速的三百六十分之一格）。
+        double blocksPerTick = Math.abs(kinetics.get().speed()) / 360.0;
+        long ticks = Math.round(Math.sqrt(hang.get().aim().distanceToSqr(player.getEyePosition()))
+                * WALK_TICKS_PER_BLOCK) + BOARDING_TICKS
+                + Math.round(rideLength(level, route) / blocksPerTick);
+        sink.offer(new TravelOffer(VIA, request.from(), landing.get(), ticks, List.of(), List.of(),
+                hint(hang.get())));
+    }
+
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
+        String[] parts = offer.hint().split("\\|");
+        BlockPos connection = parts[1].isEmpty() ? null : pos(parts[1]);
+        return new ChainRide(compat, services, request.permissions(),
+                new ChainHangSpots.HangPoint(pos(parts[0]), connection, new Vec3(
+                        Double.parseDouble(parts[2]), Double.parseDouble(parts[3]), Double.parseDouble(parts[4]))),
+                request.to());
+    }
+
+    // 从挂点出发的贪心走法：挂环从那台走，挂连线段按更近的那头走。
+    private static ChainRoutes.Route routeOf(ChainHangSpots.HangPoint hang, Map<BlockPos, Set<BlockPos>> network,
+            BlockPos destination) {
+        Function<BlockPos, Set<BlockPos>> linksOf = at -> network.getOrDefault(at, Set.of());
+        return hang.connection() == null
+                ? ChainRoutes.walk(hang.conveyor(), linksOf, destination)
+                : ChainRoutes.walkFromSegment(hang.conveyor(), hang.conveyor().offset(hang.connection()), linksOf,
+                        destination);
+    }
+
+    // 附近已经看见的锁链传动轮：方块扫描分几刻答，没扫完返回 null（这一刻先不答）。
+    private List<BlockPos> conveyorsNear(Level level, BlockPos center) {
+        Set<Block> blocks = BlockIds.blocksOf(List.of(CONVEYOR_BLOCK));
+        if (blocks.isEmpty()) return List.of();
+        scanTargets.ensure(level, blocks);
+        TargetIndex.Result query = services.blockScans().query(level, center, blocks, MAX_NODES, CHUNK_RADIUS,
+                SCAN_BUDGET);
+        if (!query.complete()) return null;
+        return query.hits().stream()
+                .filter(at -> horizontalDistance(at, center) <= SEARCH)
+                .toList();
+    }
+
+    // 把看得见的传动轮连成一张网：从种子逐台读连接集合，越读越远；读不到的台当没有这条连接，最多读 MAX_NODES 台。
+    private Map<BlockPos, Set<BlockPos>> readNetwork(Level level, List<BlockPos> seeds) {
+        Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
+        Deque<BlockPos> pending = new ArrayDeque<>(seeds);
+        while (!pending.isEmpty() && network.size() < MAX_NODES) {
+            BlockPos at = pending.poll();
+            if (network.containsKey(at)) continue;
+            Optional<Set<BlockPos>> links = compat.chainConnections(level, at);
+            if (links.isEmpty()) continue;
+            network.put(at.immutable(), links.get());
+            for (BlockPos relative : links.get()) {
+                BlockPos other = at.offset(relative);
+                if (!network.containsKey(other)) pending.add(other);
+            }
+        }
+        return network;
+    }
+
+    // 沿走法各段的链长加起来；几何没读到的按两台的距离近似。
+    private double rideLength(Level level, ChainRoutes.Route route) {
+        double length = 0;
+        for (ChainRoutes.Hop hop : route.hops()) {
+            length += compat.chainGeometry(level, hop.from(), hop.connection())
+                    .map(stats -> (double) stats.chainLength())
+                    .orElseGet(() -> Math.sqrt(hop.connection().distSqr(BlockPos.ZERO)));
+        }
+        return length;
+    }
+
+    // 下索台正下方能站的地面：从台底下往干站位找，找不到给空（报价如实答送不到）。
+    private static Optional<BlockPos> groundBelow(Level level, BlockPos conveyor) {
+        return SpotScan.downward(conveyor.below(), MAX_DROP, feet -> BlockPassability.isDryStandable(level, feet));
+    }
+
+    // 挂点编进线索给一段用：挂哪台 | 挂哪条连接（环上留空）| 瞄准点。
+    private static String hint(ChainHangSpots.HangPoint hang) {
+        return text(hang.conveyor()) + "|" + (hang.connection() == null ? "" : text(hang.connection())) + "|"
+                + hang.aim().x + "|" + hang.aim().y + "|" + hang.aim().z;
+    }
+
+    private static BlockPos pos(String text) {
+        String[] parts = text.split(",");
+        return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+    }
+
+    private static String text(BlockPos at) {
+        return at.getX() + "," + at.getY() + "," + at.getZ();
+    }
+
+    private static double horizontalDistance(BlockPos a, BlockPos b) {
+        double dx = a.getX() - b.getX();
+        double dz = a.getZ() - b.getZ();
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+}
