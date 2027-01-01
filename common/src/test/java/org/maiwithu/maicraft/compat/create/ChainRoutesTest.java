@@ -181,13 +181,13 @@ class ChainRoutesTest {
         BlockPos right = new BlockPos(10, 66, 0);
         Map<BlockPos, Set<BlockPos>> network = Map.of(left, Set.of(new BlockPos(10, 0, 0)),
                 right, Set.of(new BlockPos(-10, 0, 0)));
-        List<ChainHangSpots.HangPoint> candidates = ChainHangSpots.byDistance(new Vec3(-1, 64, 1), network,
+        List<ChainHangSpots.HangPoint> candidates = ChainHangSpots.byDistance(new Vec3(-1, 64, 0.5), network,
                 (at, relative) -> Optional.empty());
-        // 站在左边那台底下：排最前的是它的环，瞄准点在台底往上四分之一格。
+        // 站在左边那台底下：排最前的是它的环，瞄准点朝眼睛这一侧偏出方块柱、落在台底的选中薄板上。
         ChainHangSpots.HangPoint point = candidates.get(0);
         assertEquals(left, point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
-        assertEquals(new Vec3(0.5, 66.25, 0.5), point.aim());
+        assertEquals(new Vec3(-0.25, 66.25, 0.5), point.aim());
     }
 
     @Test
@@ -201,30 +201,32 @@ class ChainRoutesTest {
 
     @Test
     void 河面的段最近但线下全是水_回退选岸上能站的环() {
-        // 实机现场的样子：两台传动轮的连线段横在河面上，段的中点离岸边最近，可段周围水平 3 格全是水，
-        // 没有能站的格子；次近的环立在岸边，环旁就有干草地。挂点不认死最近的，回退选中次近的环。
+        // 实机现场的样子：两台传动轮立在河岸高处，连线段横在水面上，段的中点离岸边最近，
+        // 可段周围水平 3 格全是水，没有能站的格子；次近的环立在岸边，环旁就有干草地。
+        // 挂点不认死最近的，回退选中次近的环。
         World world = new World();
         for (int x = 2; x <= 8; x++) {
             for (int z = -3; z <= 3; z++) {
-                world.put(x, 66, z, Blocks.WATER.defaultBlockState());
-                world.put(x, 67, z, Blocks.WATER.defaultBlockState());
+                world.put(x, 63, z, Blocks.WATER.defaultBlockState());
+                world.put(x, 64, z, Blocks.WATER.defaultBlockState());
             }
         }
-        world.put(1, 66, -3, Blocks.GRASS_BLOCK.defaultBlockState());
-        BlockPos left = new BlockPos(0, 66, 0);
-        BlockPos right = new BlockPos(10, 66, 0);
+        world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
+        BlockPos left = new BlockPos(0, 68, 0);
+        BlockPos right = new BlockPos(10, 68, 0);
         Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
         network.put(left, Set.of(new BlockPos(10, 0, 0)));
         network.put(right, Set.of(new BlockPos(-10, 0, 0)));
         Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(5, 65.62, -4), network,
                 (at, relative) -> Optional.of(new CreateChainConveyors.ConnectionGeometry(0f, 9f,
-                        new Vec3(1.25, 66.375, 0), new Vec3(8.75, 66.375, 0))),
+                        new Vec3(1.25, 68.375, 0), new Vec3(8.75, 68.375, 0))),
                 world, viewer(), 5.5);
-        // 两个候选段排最前但线下是水，选中次近的左台的环。
+        // 两个候选段排最前但线下是水，选中次近的左台的环：站位在环的东边，瞄准点朝站位这一侧
+        // 偏出方块柱，落在薄板伸出的边上。
         ChainHangSpots.HangPoint point = hang.orElseThrow();
         assertEquals(left, point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
-        assertEquals(new Vec3(0.5, 66.25, 0.5), point.aim());
+        assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
     }
 
     @Test
@@ -246,16 +248,92 @@ class ChainRoutesTest {
 
     @Test
     void 只有环且环旁能站_照旧选中环() {
-        // 单台的网只有周身的环可挂，环边有干草地：挑选照旧选中它，不因逐个试站位的改法而丢。
+        // 单台的网只有周身的环可挂，环下方旁侧有干草地：挑选照旧选中它，不因逐个试站位的改法而丢。
         World world = new World();
-        world.put(1, 66, 0, Blocks.GRASS_BLOCK.defaultBlockState());
-        Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 66, 0), Set.of());
+        world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
+        Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
         Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(0, 65.62, 1), network,
                 (at, relative) -> Optional.empty(), world, viewer(), 5.5);
         ChainHangSpots.HangPoint point = hang.orElseThrow();
-        assertEquals(new BlockPos(0, 66, 0), point.conveyor());
+        assertEquals(new BlockPos(0, 68, 0), point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
-        assertEquals(new Vec3(0.5, 66.25, 0.5), point.aim());
+        assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
+    }
+
+    @Test
+    void 环瞄准点偏出方块柱落在薄板上_实机死角几何() {
+        // 实机复现的死角：传动轮在塔顶，角色站在塔底柱旁抬头——瞄准点曾落在方块柱内、与 Create 的
+        // 选中薄板和方块柱命中几乎共点，"锁链交点严格更近"不成立，永远选不中。现在瞄准点从底中心
+        // 朝站位这一侧水平偏出去，落在薄板伸出方块柱的边上。
+        BlockPos conveyor = new BlockPos(0, 68, 0);
+        Vec3 aim = ChainHangSpots.ringAim(conveyor, new Vec3(1.5, 65.62, 0.5));
+        assertEquals(new Vec3(1.25, 68.25, 0.5), aim);
+        Vec3 center = Vec3.atBottomCenterOf(conveyor);
+        double horizontalOffset = aim.subtract(center).multiply(1, 0, 1).length();
+        assertTrue(horizontalOffset > 0.55, "水平偏移量要出方块柱（0.5）且留在薄板半宽（1.0）内，实际 " + horizontalOffset);
+        assertEquals(68.25, aim.y, 1.0e-9, "高度留在 Create 选中薄板（方块下半）里");
+    }
+
+    @Test
+    void 对角站位的环瞄准点也出方块柱() {
+        // 站位在对角方向时，偏移量按两个坐标分量各摊 0.75 的 0.707 倍：偏 0.7 的话分量只有 0.495，
+        // 瞄准点仍在方块柱内，这个角会漏——偏出量取 0.75 就把对角也堵上。
+        BlockPos conveyor = new BlockPos(0, 68, 0);
+        Vec3 aim = ChainHangSpots.ringAim(conveyor, new Vec3(1.5, 65.62, 1.5));
+        Vec3 center = Vec3.atBottomCenterOf(conveyor);
+        assertEquals(0.75 * Math.sqrt(0.5), aim.x - center.x, 1.0e-9);
+        assertEquals(0.75 * Math.sqrt(0.5), aim.z - center.z, 1.0e-9);
+        assertTrue(Math.abs(aim.x - center.x) > 0.5 && Math.abs(aim.z - center.z) > 0.5,
+                "对角方向的偏移落点也要在方块柱外");
+    }
+
+    @Test
+    void 塔底正旁站位挂得上环_瞄准点与视线都不进方块柱() {
+        // 实机复现几何：传动轮立在塔顶（碰撞体是整格方块，用石头替，柱列延伸一格），角色站在塔底
+        // 柱旁一格的草地上抬头挂索。站位搜索看得见的瞄准点已经偏到柱外薄板上，从站位眼睛到瞄准点
+        // 的视线全程走在方块柱外，不会被传动轮方块挡住。
+        World world = new World();
+        world.put(0, 68, 0, Blocks.STONE.defaultBlockState());
+        world.put(0, 69, 0, Blocks.STONE.defaultBlockState());
+        world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
+        Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
+        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(1.5, 65.62, 0.5),
+                network, (at, relative) -> Optional.empty(), world, viewer(), 5.5);
+        ChainHangSpots.HangPoint point = hang.orElseThrow();
+        assertEquals(new BlockPos(0, 68, 0), point.conveyor());
+        assertTrue(point.connection() == null, "挂在环上没有连接");
+        assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
+    }
+
+    @Test
+    void 视线路径被方块挡住_站位如实不挑() {
+        // 瞄准点偏到柱外之后，视线核对是真核对：站位在塔底正北一格、瞄准点朝北偏出，两者之间立着
+        // 一段墙挡住视线；墙顶与柱顶的高度上也找不出第二个够得着又看得见瞄准点的站位，挂点如实答挑不出。
+        World world = new World();
+        // 传动轮本体与塔柱延伸（碰撞体整格，用石头替）。
+        for (int y = 68; y <= 71; y++) world.put(0, y, 0, Blocks.STONE.defaultBlockState());
+        // 塔底正北一格的站位地面，正上方立着挡住视线的墙。
+        world.put(0, 63, -1, Blocks.GRASS_BLOCK.defaultBlockState());
+        for (int y = 66; y <= 69; y++) world.put(0, y, -1, Blocks.STONE.defaultBlockState());
+        Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
+        assertTrue(ChainHangSpots.nearestStandable(new Vec3(0.5, 65.62, -0.5), network,
+                (at, relative) -> Optional.empty(), world, viewer(), 5.5).isEmpty());
+    }
+
+    @Test
+    void 报价定下的环瞄准点_走到阶段找得回同一站位() {
+        // 报价按选中站位算瞄准点编进线索，start 还原后拿着同一个瞄准点找站位：角色没挪就找回同一格，
+        // 对准与按键用的还是报价看到的那个点。
+        World world = new World();
+        world.put(0, 68, 0, Blocks.STONE.defaultBlockState());
+        world.put(0, 69, 0, Blocks.STONE.defaultBlockState());
+        world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
+        Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
+        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(1.5, 65.62, 0.5),
+                network, (at, relative) -> Optional.empty(), world, viewer(), 5.5);
+        Vec3 aim = hang.orElseThrow().aim();
+        assertEquals(Optional.of(new BlockPos(1, 64, 0)),
+                ChainHangSpots.standSpot(world, viewer(), aim, 5.5));
     }
 
     @Test
