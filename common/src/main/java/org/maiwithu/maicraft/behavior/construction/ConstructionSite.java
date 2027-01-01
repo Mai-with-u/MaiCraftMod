@@ -46,10 +46,11 @@ final class ConstructionSite {
 
     boolean changed(PlannedCell cell) {
         return survey != null && survey.changed(cell, pos -> {
+            // 这次施工自己动过的格（放好、清掉、清掉等放、倒过）与走近垫下的格都是自己人的动作；
+            // 没动过的蓝图格被外人换上贵重物仍照拦。
             CellEnding ending = endings.get(pos);
-            // 这次施工自己动过的格（放好、清掉、倒过）与走近垫下的格，都是自己人的动作，不算被外人动过。
-            return ending == CellEnding.PLACED || ending == CellEnding.CLEARED || ending == CellEnding.POURED
-                    || approachPlaced.contains(pos);
+            return ending == CellEnding.PLACED || ending == CellEnding.CLEARED || ending == CellEnding.MISSING
+                    || ending == CellEnding.POURED || approachPlaced.contains(pos);
         });
     }
     private final CellPlacements placements;

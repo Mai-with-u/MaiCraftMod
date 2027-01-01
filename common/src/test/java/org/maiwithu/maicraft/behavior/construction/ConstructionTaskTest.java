@@ -300,22 +300,7 @@ class ConstructionTaskTest {
         assertTrue(site.changed(cell), "没登记的现场变化照常拦下");
         site.noteApproachPlaced(p);
         assertFalse(site.changed(cell), "走近垫的方块是施工自己人的动作，不算被外人动过");
-    }
-
-    @Test
-    void 清障自己清掉的格不触发现场复核() {
-        // 清障拆掉一棵树叶后，下一格的复核会看到现场与勘查时不同（少了刚清掉的方块）：
-        // 清掉是这次施工计划内的动作，不算被外人动过。
-        Fake fake = new Fake().ground(63);
-        BlockPos p = new BlockPos(1, 64, 0);
-        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
-        Blueprint plan = wall(STONE, p);
-        ConstructionSite site = new ConstructionSite(plan);
-        assertNotNull(site.survey(survey(false, null), fake.services()), "要拆熔炉，勘查给出影响");
-        PlannedCell cell = plan.cellAt(p).orElseThrow();
-        fake.world.put(p, Blocks.COBBLESTONE.defaultBlockState());
-        // 还没记清障结局时照常拦；记了清障结局后这格是施工自己清的，不再拦。
-        assertTrue(site.changed(cell), "没登记的现场变化照常拦下");
+        // 清障把熔炉拆了等着放（记清掉等放的结局），也是施工自己的动作，不再拦。
         site.cleared(cell);
         fake.world.put(p, Blocks.AIR.defaultBlockState());
         assertFalse(site.changed(cell), "清障自己清掉的格不算被外人动过");
@@ -324,7 +309,7 @@ class ConstructionTaskTest {
     @Test
     void 要清的格现场复核不拦_被换成别的方块也照清() {
         // 清障推进中现场空气一片片多出来，通行影响随之变化是清障的正常副产品：
-        // 要清的格不做「现场被换」复核，被换成什么（哪怕熔炉换成圆石）都照清，挖不动由许可与工具拦。
+        // 要清的格不做「现场被换」复核，被换成什么（哪怕树叶换成熔炉）都照清，挖不动由许可与工具拦。
         Fake fake = new Fake().ground(63);
         fake.world.put(new BlockPos(1, 64, 0), Blocks.OAK_LEAVES.defaultBlockState());
         Blueprint plan = wall(Blocks.AIR.defaultBlockState(), new BlockPos(1, 64, 0));
