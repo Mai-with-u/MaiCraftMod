@@ -127,6 +127,9 @@ public final class SiteSurvey {
 
     /** 靠近、备料、重试期间现场可能换块。已被别人清掉的照常跳过；施工自己刚放与走近垫下的格不算被人动过。 */
     boolean changed(PlannedCell cell, Predicate<BlockPos> justPlaced) {
+        // 要清的格本身就是要被这次施工变掉的，清障推进中现场空气一片片多出来，通行影响随之变化是正常副产品；
+        // 无论现场现在是什么（被换成别的方块也照清，挖不动或挖不得由许可与工具如实拦），现场复核不拦清障。
+        if (cell.kind() == CellKind.AIR) return false;
         BlockPos p = cell.pos();
         if (!world.loaded(p)) return true;
         BlockState state = world.state(p);

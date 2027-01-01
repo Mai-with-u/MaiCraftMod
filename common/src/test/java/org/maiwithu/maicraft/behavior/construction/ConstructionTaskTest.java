@@ -322,6 +322,21 @@ class ConstructionTaskTest {
     }
 
     @Test
+    void 要清的格现场复核不拦_被换成别的方块也照清() {
+        // 清障推进中现场空气一片片多出来，通行影响随之变化是清障的正常副产品：
+        // 要清的格不做「现场被换」复核，被换成什么（哪怕熔炉换成圆石）都照清，挖不动由许可与工具拦。
+        Fake fake = new Fake().ground(63);
+        fake.world.put(new BlockPos(1, 64, 0), Blocks.OAK_LEAVES.defaultBlockState());
+        Blueprint plan = wall(Blocks.AIR.defaultBlockState(), new BlockPos(1, 64, 0));
+        ConstructionSite site = new ConstructionSite(plan);
+        SiteSurvey.Report report = site.survey(survey(false, null), fake.services());
+        assertNotNull(report, "要清树叶，勘查给出影响");
+        PlannedCell cell = plan.cellAt(new BlockPos(1, 64, 0)).orElseThrow();
+        fake.world.put(new BlockPos(1, 64, 0), Blocks.FURNACE.defaultBlockState());
+        assertFalse(site.changed(cell), "要清的格不做现场复核，被换成本也照清");
+    }
+
+    @Test
     void 头顶封路_箱盖_楼梯_旁边能绕过的空地分别处理() {
         BlockPos p = new BlockPos(1, 64, 1);
         Fake fake = new Fake().ground(63);
