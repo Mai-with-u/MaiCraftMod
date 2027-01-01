@@ -8,6 +8,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.navigation.SealedPocket;
 
 /**
  * 施工引擎的协作服务：启动时把玩家行为模型与接口实现从这里递进来，测试用替身。
@@ -23,6 +24,7 @@ import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
  * @param guards     许可
  * @param ledger     记账
  * @param travel       走到没加载的那一片；没接上时没加载的格记"未知"
+ * @param sealedPocket 问一片格子是不是被封死（砌墙留出口用）；没接上时按出得去算，不拦砌筑
  * @param dismantlers  联动的拆卸工具（扳手拆机器件）；没有就照原来的挖
  * @param placementRules 联动的放置规则（带漏斗拿漏斗放、等下面的带子）；没有就一律按原版默认放
  */
@@ -37,6 +39,7 @@ public record ConstructionServices(
         ConstructionApi.Guards guards,
         ConstructionApi.Ledger ledger,
         ConstructionApi.Travels travel,
+        SealedPocket sealedPocket,
         List<DismantleTool> dismantlers,
         List<PlacementRules> placementRules,
         AttemptCollector attempts) {
@@ -44,6 +47,7 @@ public record ConstructionServices(
     public ConstructionServices {
         dismantlers = dismantlers == null ? List.of() : List.copyOf(dismantlers);
         placementRules = placementRules == null ? List.of() : List.copyOf(placementRules);
+        sealedPocket = sealedPocket == null ? SealedPocket.NONE : sealedPocket;
         if (site == null) throw new IllegalArgumentException("工地读数不能为空");
         if (close == null) throw new IllegalArgumentException("靠近不能为空");
         if (placements == null) throw new IllegalArgumentException("放置预测不能为空");
@@ -59,8 +63,8 @@ public record ConstructionServices(
             ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
             ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel,
             List<DismantleTool> dismantlers, List<PlacementRules> placementRules) {
-        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, placementRules,
-                AttemptCollector.disabled());
+        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, SealedPocket.NONE, dismantlers,
+                placementRules, AttemptCollector.disabled());
     }
 
     /** 没有联动的放置规则：一律按原版默认放。 */
@@ -68,8 +72,8 @@ public record ConstructionServices(
             ConstructionApi.Clicks clicks, DigsBlocks digs, ItemNeeds needs, ConstructionApi.HoldsItem hand,
             ConstructionApi.Guards guards, ConstructionApi.Ledger ledger, ConstructionApi.Travels travel,
             List<DismantleTool> dismantlers) {
-        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, dismantlers, List.of(),
-                AttemptCollector.disabled());
+        this(site, close, placements, clicks, digs, needs, hand, guards, ledger, travel, SealedPocket.NONE, dismantlers,
+                List.of(), AttemptCollector.disabled());
     }
 
     /** 没有联动的拆方块办法：清障一律逐格挖。 */

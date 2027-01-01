@@ -22,6 +22,7 @@ import org.maiwithu.maicraft.behavior.inventory.ItemsToKeep;
 import org.maiwithu.maicraft.behavior.inventory.ReservedItems;
 import org.maiwithu.maicraft.game.world.DropConfirmations;
 import org.maiwithu.maicraft.behavior.approach.LiveApproaches;
+import org.maiwithu.maicraft.behavior.navigation.baritone.LiveSealedPocket;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.LiveClicks;
 import org.maiwithu.maicraft.behavior.construction.LiveHolds;
@@ -224,6 +225,7 @@ public final class AbilityCatalog {
                     new LiveHolds(shared.toMainhand(), deps.character().context()),
                     new PermissionGuards(() -> shared.permission(), permissions, site::dimension),
                     new MemoryLedger(deps.world().memory(), site::dimension), new LiveTravels(deps.travel().walks()),
+                    new LiveSealedPocket(deps.character().context()),
                     dismantlers, placementRules, deps.stores().experience().collector());
         };
     }

@@ -29,6 +29,7 @@ import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.experience.ActionAttempt;
 import org.maiwithu.maicraft.behavior.experience.ActionExperience;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
+import org.maiwithu.maicraft.behavior.navigation.SealedPocket;
 import org.maiwithu.maicraft.behavior.experience.AttemptEnd;
 import org.maiwithu.maicraft.behavior.experience.AttemptKey;
 import org.maiwithu.maicraft.behavior.experience.AttemptLog;
@@ -86,7 +87,8 @@ class PlacementRecoveryTest {
                     : new AttemptCollector(history, AttemptLog.NONE, () -> 5000, mode);
             services = new ConstructionServices(reads(), close(), plans(), clicks(), null, null,
                     itemId -> new ConstructionApi.HoldPlan.Ready(),
-                    (action, pos, blockType) -> Optional.empty(), ledger(), null, List.of(), List.of(), collector);
+                    (action, pos, blockType) -> Optional.empty(), ledger(), null, SealedPocket.NONE,
+                    List.of(), List.of(), collector);
         }
 
         List<PlacementAttempt.Candidate> candidates() {

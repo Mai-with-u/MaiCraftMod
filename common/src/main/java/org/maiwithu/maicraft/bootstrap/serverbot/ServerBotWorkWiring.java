@@ -73,6 +73,7 @@ import org.maiwithu.maicraft.behavior.construction.LiveSite;
 import org.maiwithu.maicraft.behavior.construction.LiveTravels;
 import org.maiwithu.maicraft.behavior.construction.MemoryLedger;
 import org.maiwithu.maicraft.behavior.construction.PermissionGuards;
+import org.maiwithu.maicraft.behavior.navigation.SealedPocket;
 import org.maiwithu.maicraft.behavior.construction.ShowsPreview;
 import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.interaction.BlockBreaking;
@@ -287,7 +288,7 @@ final class ServerBotWorkWiring {
                     new LiveHolds(deps.toMainhand(), deps.now()),
                     new PermissionGuards(deps::permission, permissions, site::dimension),
                     new MemoryLedger(deps.memory(), site::dimension),
-                    new LiveTravels(deps.walks()), dismantlers, placementRules, deps.attempts());
+                    new LiveTravels(deps.walks()), SealedPocket.NONE, dismantlers, placementRules, deps.attempts());
         };
     }
 
