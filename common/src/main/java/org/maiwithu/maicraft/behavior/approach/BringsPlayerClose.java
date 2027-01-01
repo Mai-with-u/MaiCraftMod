@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.approach;
 
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
@@ -59,5 +62,15 @@ public interface BringsPlayerClose {
      */
     default Action toward(ApproachTarget target, Permissions permissions, TaskRecords records) {
         return toward(target, permissions);
+    }
+
+    /**
+     * 刚结束的这一趟靠近里，带人走位时垫下的临时方块格（本趟或最近一趟；没垫过给空列表）。
+     * 走近要爬高、够悬空站位时走路引擎会自己垫方块，这些不在调用方的计划里，但已经落在世界里——
+     * 调用方（施工砌筑）在靠近收场后把它读走、记进自己的目标结算，玩家才知道多出来的是哪几块、
+     * 收不收回另由调用方定。默认实现读不到走路引擎的账，只有生产实现有。
+     */
+    default List<BlockPos> placedDuringCurrentApproach() {
+        return List.of();
     }
 }

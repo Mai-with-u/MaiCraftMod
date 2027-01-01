@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.approach;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.function.DoubleSupplier;
@@ -14,6 +15,7 @@ import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
 import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.navigation.WalkTo;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
+import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
@@ -40,6 +42,8 @@ public final class LiveApproaches implements BringsPlayerClose {
     private final OthersThingsNotice othersNotice;
     private final DoubleSupplier serverPadding;
     private final AttemptCollector attempts;
+    /** 走路引擎垫块账的只读入口：走近途中垫下的方块从这里报给调用方；没接上时读不到，给空列表。 */
+    private final ReadsPlacedBlocks placedBlocks;
 
     /**
      * @param tools       站位补救挖遮挡时拿哪件工具
@@ -75,6 +79,17 @@ public final class LiveApproaches implements BringsPlayerClose {
                           PermissionCheck permission, DigToolRule tools, UnreachableFromHere unreachable,
                           OthersThingsNotice othersNotice, DoubleSupplier serverPadding,
                           AttemptCollector attempts) {
+        this(context, world, walks, permission, tools, unreachable, othersNotice, serverPadding, attempts, null);
+    }
+
+    /**
+     * 生产全量构造：再接上走路引擎的垫块账，走近途中垫下的方块经 {@link #placedDuringCurrentApproach()}
+     * 报给调用方（施工砌筑把它记进目标结算）；{@code placedBlocks} 传 null 时读不到，给空列表。
+     */
+    public LiveApproaches(Supplier<PlayerContext> context, ApproachWorldView world, WalkTo walks,
+                          PermissionCheck permission, DigToolRule tools, UnreachableFromHere unreachable,
+                          OthersThingsNotice othersNotice, DoubleSupplier serverPadding,
+                          AttemptCollector attempts, ReadsPlacedBlocks placedBlocks) {
         this.tools = Objects.requireNonNull(tools, "tools");
         this.unreachable = Objects.requireNonNull(unreachable, "unreachable");
         this.context = Objects.requireNonNull(context, "context");
@@ -84,6 +99,12 @@ public final class LiveApproaches implements BringsPlayerClose {
         this.othersNotice = othersNotice == null ? OthersThingsNotice.NONE : othersNotice;
         this.serverPadding = Objects.requireNonNull(serverPadding, "serverPadding");
         this.attempts = Objects.requireNonNull(attempts, "attempts");
+        this.placedBlocks = placedBlocks;
+    }
+
+    @Override
+    public List<BlockPos> placedDuringCurrentApproach() {
+        return placedBlocks == null ? List.of() : placedBlocks.placedDuringCurrentWalk();
     }
 
     @Override

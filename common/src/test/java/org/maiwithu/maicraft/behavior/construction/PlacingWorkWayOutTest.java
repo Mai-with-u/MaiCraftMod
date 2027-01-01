@@ -122,6 +122,8 @@ class PlacingWorkWayOutTest {
         final Fake fake;
         final ConstructionSite site;
         final PlacingWork work;
+        /** 记账口收到确认变化，按"类型 物品 说明"逐条攒下来给用例断言。 */
+        final List<String> changes = new ArrayList<>();
 
         Rig(Fake fake, List<PlannedCell> cells, BringsPlayerClose close, SealedPocket pockets) {
             this.fake = fake;
@@ -147,7 +149,9 @@ class PlacingWorkWayOutTest {
 
         private TaskRecords plainRecords() {
             return new TaskRecords() {
-                @Override public void change(Change change) { }
+                @Override public void change(Change change) {
+                    changes.add(change.kind() + " " + change.what() + " " + change.note());
+                }
 
                 @Override public void unconfirmed(Change change) { }
 
@@ -197,5 +201,40 @@ class PlacingWorkWayOutTest {
         assertEquals(1, rig.site.notDone());
         assertEquals("从外面够不着要贴的那一面", rig.site.problemGroups().getFirst().reason());
         assertEquals(Problem.Kind.UNREACHABLE, rig.site.reasonCounts().kind());
+    }
+
+    /** 走近替身：把人挪到被点的那格，只第一趟走近报"垫了一块"，之后各趟不垫。 */
+    private static BringsPlayerClose walkToClickedPlacingOnce(Fake fake, BlockPos placed) {
+        return new BringsPlayerClose() {
+            int walks;
+
+            @Override public Action toward(ApproachTarget target, Permissions permissions) {
+                fake.feet = target.block();
+                return new Immediate(() -> { });
+            }
+
+            @Override public Action toward(ApproachTarget target, Permissions permissions, ProtectedCells avoid) {
+                return toward(target, permissions);
+            }
+
+            @Override public List<BlockPos> placedDuringCurrentApproach() {
+                return ++walks == 1 ? List.of(placed) : List.of();
+            }
+        };
+    }
+
+    @Test
+    void 走近垫的方块记进目标结算() {
+        // 走近要爬高、够悬空站位时，带人走位的走路引擎会自己垫方块：第一趟走近垫了一块石头，走近收场后
+        // 砌筑把它记进结算（按现场认方块、交代是走近垫的），之后各走近没垫就不再记。
+        List<PlannedCell> cells = wallRing();
+        BlockPos placed = new BlockPos(4, WALL_Y - 1, 0);
+        Fake fake = carriedFake(new BlockPos(0, WALL_Y, 0));
+        fake.world.put(placed, STONE);
+        Rig rig = new Rig(fake, cells, walkToClickedPlacingOnce(fake, placed), floodPocket(fake));
+        assertTrue(rig.run(500) instanceof ActionStatus.Done, "十六块照常从外面砌完收场");
+        List<String> approachPlaced = rig.changes.stream().filter(c -> c.contains("走近垫的临时方块")).toList();
+        assertEquals(1, approachPlaced.size(), "只记第一趟走近垫的那一块：" + rig.changes);
+        assertTrue(approachPlaced.getFirst().contains("minecraft:stone"), "方块按现场认：" + approachPlaced.getFirst());
     }
 }

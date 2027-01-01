@@ -319,7 +319,8 @@ final class ServerBotAbilities {
         ReadsItemRegistry itemRegistry = LiveCarryReads.itemRegistry();
         ReadsCharacterPosition position = LiveCarryReads.characterPosition(now);
         SharedParts shared = SharedParts.create(new SharedParts.Inputs(
-                now, parts.walks(), parts.protection(), parts.creatures(), parts.digTools(), parts.unreachable(),
+                now, parts.walks(), parts.placedBlocks(), parts.protection(), parts.creatures(), parts.digTools(),
+                parts.unreachable(),
                 parts.othersNotice(), () -> InteractionRange.VANILLA_SERVER_PADDING, parts.experience(),
                 parts.interactions(), parts.sneaks(), itemTags, parts.furnaceFuels(), parts.compat(),
                 parts.blockScans(), parts.serverReads(), backpack, parts.toMainhand(), parts.refusals(),

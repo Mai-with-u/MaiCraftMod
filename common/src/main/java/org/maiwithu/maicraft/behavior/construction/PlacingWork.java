@@ -240,8 +240,7 @@ final class PlacingWork extends ConstructionWork {
         return picked;
     }
 
-    // 这一格放完会不会把人围死（要放的格加上还没砌的蓝图格一起当障碍，问出行层封死的坑）；记日志留痕。
-    // 人站得比蓝图最低层高时不算（盖塔时站在柱顶或台阶上往下跳够不到地面，不是被困），由 LeavesAWayOut 判。
+    // 这一格放完会不会把人围死（要放的格与还没砌的蓝图格一起当障碍，问出行层封死的坑）；人站得比蓝图最低层高时不问。
     private boolean marksWayOut(PlannedCell cell, BlockPos feet) {
         Set<BlockPos> pending = new HashSet<>();
         for (BlockPos pos : site.declared()) if (site.needsWork(pos)) pending.add(pos);
@@ -502,6 +501,7 @@ final class PlacingWork extends ConstructionWork {
     // 到了：用原版的放置规则试算这一下会放成什么；不是要的样子就换一面。
     // 走过来的途中上方重力方块又塌下来填实原格时，直接退回重清，不把贴面被封死当成"看不见"。
     private ActionStatus arrived() {
+        logApproachPlaced();
         if (!attempt.temporary && reoccupied(attempt.cell, attempt.placeAt)) {
             PlannedCell blocked = attempt.cell;
             attempt = null;
@@ -767,6 +767,7 @@ final class PlacingWork extends ConstructionWork {
         }
         // 走不到那一面：记下人停在哪、要点哪一面，人没挪就不再为它算路；然后换一面再试。
         if (step == Step.APPROACH) {
+            logApproachPlaced();
             attempt.missed(PlacementAttempt.WhyNotPlaced.NO_SPOT);
             if (services.site().feet() != null && attempt.current() != null) failedApproaches.add(approachKey(attempt.current()));
         }

@@ -188,7 +188,8 @@ public final class AbilityCatalog {
                 deps.channels().chatEvents());
         // 贴脸余量问本次连接的服务端（握手确认过的新服务端放宽到 2.0 格）；潜行按住与服务端查询用客户端自己的实现。
         SharedParts shared = SharedParts.create(new SharedParts.Inputs(
-                deps.character().context(), deps.travel().walks(), deps.guards().protection(),
+                deps.character().context(), deps.travel().walks(), deps.travel().placedBlocks(),
+                deps.guards().protection(),
                 deps.guards().creatures(), deps.hands().digTools(), deps.travel().unreachable(),
                 deps.guards().othersNotice(), deps.channels().session()::serverReachPadding,
                 deps.stores().experience(), deps.hands().interactions(),

@@ -49,6 +49,7 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.perception.FacilityKinds;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
+import org.maiwithu.maicraft.behavior.travel.settle.ReadsPlacedBlocks;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.compat.CompatRegistry;
 import org.maiwithu.maicraft.game.player.BackpackView;
@@ -94,6 +95,8 @@ public record SharedParts(
             Supplier<PlayerContext> now,
             /** 走到：靠近换站位与拾取的走路都交给它。 */
             WalkTo walks,
+            /** 走路垫块账：走近途中垫下的方块经靠近的读口报给施工，记进它的目标结算。 */
+            ReadsPlacedBlocks placedBlocks,
             /** 保护判断：许可检查点用它判这格能不能碰，记过的容器也按它避开受保护的容器。 */
             Protection protection,
             /** 生物处境读取：许可检查点用它判这只生物能不能碰。 */
@@ -190,7 +193,7 @@ public record SharedParts(
         // 靠近与走向站位：站位判断问当刻的世界，走路交给走到；贴脸余量与站位经验收集由两边各传自己的来源。
         LiveApproaches bringsClose = new LiveApproaches(in.now(), new LiveApproachWorld(in.now()), in.walks(),
                 permission, in.digTools(), in.unreachable(), in.othersNotice(), in.serverPadding(),
-                in.experience().collector());
+                in.experience().collector(), in.placedBlocks());
         // 拿到物品引擎的内需入口先建好：用东西缺了要用的东西去拿一件、来源备料缺原料缺工具，都回到同一个引擎，
         // 引擎在登记拿到物品时建好再接上。
         DeferredInnerNeeds innerNeeds = new DeferredInnerNeeds();
