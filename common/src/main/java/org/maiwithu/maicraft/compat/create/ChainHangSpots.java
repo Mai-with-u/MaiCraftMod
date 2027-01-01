@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.create;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -18,9 +21,9 @@ import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 
 /**
- * 挂点与站位（判断）：网络里离角色最近的锁链段是挂点——传动轮周身的环或一条连线段都能挂，
- * 环看传动轮本体、段看连线中点；站位要站在挂点的交互距离加一以内、中间没有方块挡住视线
- * （Create 的选中就是拿视线做射线，被方块挡住就选不中）。
+ * 挂点与站位（判断）：网络里的挂点候选——传动轮周身的环或一条连线段都能挂，环看传动轮本体、
+ * 段看连线中点——按离眼睛从近到远逐个试，第一个线下找得到站位的算挂点；站位要站在挂点的
+ * 交互距离加一以内、中间没有方块挡住视线（Create 的选中就是拿视线做射线，被方块挡住就选不中）。
  */
 final class ChainHangSpots {
 
@@ -33,21 +36,36 @@ final class ChainHangSpots {
     private ChainHangSpots() {}
 
     /**
-     * 网络里离眼睛最近的挂点：每台周身的环与每条连线段都比一遍，段的瞄准点用连线几何的中点
-     * （几何没读到的按两台传动轮的中点抬高半格近似）；一样近时先扫到的算数。
+     * 挑能挂的挂点：候选按离眼睛从近到远逐个试，第一个线下找得到站位的算它，全都没有给空。
+     * 最近的不一定是能挂上的——悬在河面上的连线段四周全是水，岸边次近的环却能站；
+     * 真人也是"这个挂点线下站不了就挪去下一个"，挑挂点与找站位联动。
      */
-    static Optional<HangPoint> nearest(Vec3 eye, Map<BlockPos, Set<BlockPos>> network,
+    static Optional<HangPoint> nearestStandable(Vec3 eye, Map<BlockPos, Set<BlockPos>> network,
+            BiFunction<BlockPos, BlockPos, Optional<CreateChainConveyors.ConnectionGeometry>> geometryOf,
+            BlockGetter level, Entity viewer, double reach) {
+        for (HangPoint hang : byDistance(eye, network, geometryOf)) {
+            if (standSpot(level, viewer, hang.aim(), reach).isPresent()) return Optional.of(hang);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 网络里的挂点候选按离眼睛从近到远排：每台周身的环与每条连线段都比一遍，段的瞄准点用连线几何的中点
+     * （几何没读到的按两台传动轮的中点抬高半格近似）。排序稳定，一样近时先枚举的在前（环先于它名下的段）。
+     */
+    static List<HangPoint> byDistance(Vec3 eye, Map<BlockPos, Set<BlockPos>> network,
             BiFunction<BlockPos, BlockPos, Optional<CreateChainConveyors.ConnectionGeometry>> geometryOf) {
-        HangPoint best = null;
+        List<HangPoint> candidates = new ArrayList<>();
         for (Map.Entry<BlockPos, Set<BlockPos>> node : network.entrySet()) {
-            best = closer(eye, best, new HangPoint(node.getKey(), null,
+            candidates.add(new HangPoint(node.getKey(), null,
                     Vec3.atBottomCenterOf(node.getKey()).add(0, 0.25, 0)));
             for (BlockPos link : node.getValue()) {
-                best = closer(eye, best, new HangPoint(node.getKey(), link,
+                candidates.add(new HangPoint(node.getKey(), link,
                         segmentAim(node.getKey(), node.getKey().offset(link), geometryOf)));
             }
         }
-        return Optional.ofNullable(best);
+        candidates.sort(Comparator.comparingDouble(hang -> eye.distanceToSqr(hang.aim())));
+        return candidates;
     }
 
     /** 挂上环之后脚大概在哪儿：台位高度往下两格（人挂在环下沿），估算下索落差用。 */
@@ -90,10 +108,5 @@ final class ChainHangSpots {
         return geometryOf.apply(from, to)
                 .map(stats -> stats.start().add(stats.end()).scale(0.5))
                 .orElseGet(() -> Vec3.atBottomCenterOf(from).add(Vec3.atBottomCenterOf(to)).scale(0.5).add(0, 0.375, 0));
-    }
-
-    private static HangPoint closer(Vec3 eye, HangPoint best, HangPoint candidate) {
-        if (best == null) return candidate;
-        return eye.distanceToSqr(candidate.aim()) < eye.distanceToSqr(best.aim()) ? candidate : best;
     }
 }

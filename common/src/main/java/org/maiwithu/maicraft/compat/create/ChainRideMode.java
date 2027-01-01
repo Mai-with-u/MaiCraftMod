@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
@@ -33,8 +34,9 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 /**
  * 挂锁链滑行当一种出行方式（via=chain）：天上拉着锁链线（几台锁链传动轮互相连着），手里拿着扳手，
  * 走到线下抬头对准按一下使用键就挂上去，线带着人滑，岔路口朝目的地方向选线，到了下索台潜行落地。
- * 只在 via=chain 明确指定时用，不进自动比较。报价把附近这张网贪心走一遍（纯函数 {@link ChainRoutes}），
- * 走到没有更近的连接为止，终点是下索台塔底四周的能站落点；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
+ * 只在 via=chain 明确指定时用，不进自动比较。报价先挑一个线下站得了的挂点（按距离逐个试），
+ * 再把附近这张网贪心走一遍（纯函数 {@link ChainRoutes}），走到没有更近的连接为止，
+ * 终点是下索台塔底四周的能站落点；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
  */
 final class ChainRideMode implements TravelMode {
 
@@ -71,7 +73,7 @@ final class ChainRideMode implements TravelMode {
         return VIA;
     }
 
-    // 问报价：附近看得见的锁链传动轮连成一张网，从离角色最近的挂点贪心走到头；扫描没扫完这一刻先不答。
+    // 问报价：附近看得见的锁链传动轮连成一张网，挑个能挂的挂点贪心走到头；扫描没扫完这一刻先不答。
     @Override public void offer(TravelRequest request, OfferSink sink) {
         PlayerContext current = services.context().get();
         Level level = current == null ? null : current.gameLevel();
@@ -96,10 +98,17 @@ final class ChainRideMode implements TravelMode {
             return;
         }
         Map<BlockPos, Set<BlockPos>> network = readNetwork(level, seeds);
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearest(player.getEyePosition(), network,
-                (at, relative) -> compat.chainGeometry(level, at, relative));
-        if (hang.isEmpty()) {
+        if (network.isEmpty()) {
             sink.decline(Problem.Kind.UNSUPPORTED, "附近的锁链传动轮一台也没读出来（方块还没加载完）");
+            return;
+        }
+        // 挂点挑能挂的那个：按距离逐个试线下找得到站位的（最近的不一定是能挂上的，悬在河面的段
+        // 站不了就换次近的环）；一个都挑不出就是真的挂不了，照实说。
+        double reach = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
+        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(player.getEyePosition(), network,
+                (at, relative) -> compat.chainGeometry(level, at, relative), level, player, reach);
+        if (hang.isEmpty()) {
+            sink.decline(Problem.Kind.UNREACHABLE, "线下找不到够得着、看得见这条锁链的站位（线下是水或墙挡着）");
             return;
         }
         Optional<CreateKinetics.Reading> kinetics = compat.kineticReading(level, hang.get().conveyor());
