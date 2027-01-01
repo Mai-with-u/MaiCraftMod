@@ -10,40 +10,44 @@ import org.maiwithu.maicraft.behavior.menu.MenuClicks;
 import org.maiwithu.maicraft.behavior.menu.MenuContent;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
+import org.maiwithu.maicraft.behavior.menu.action.MenuWork;
 import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
-import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
 import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TaskRecords;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
-/** 左右各搬一件到铁砧，等成品与报价稳定。明确给出等级上限后才取成品，取出会花经验、可能磨损铁砧。 */
-final class AnvilMenuWork implements Action {
-    private enum Step { LEFT, BOOK, NAME, QUOTE, CHECK, RETURN_BOOK, RETURN_LEFT, CLOSE }
+/**
+ * 界面已打开的铁砧会话：左右各搬一件到铁砧，等成品与报价稳定；明确给出等级上限后才取成品，
+ * 取出会花经验、可能磨损铁砧。关窗收场、同步等待与中途撒手走 {@link MenuWork} 的公共骨架，
+ * 这里只写铁砧自己的步骤：费用与等级不在槽位里，报价仍直读铁砧界面本身，不走界面布局。
+ * 两类收场不同：报价出不来、超上限这类先退回材料、等界面关上再按原因收场；
+ * 已点取成品却没核实到入包的（界面变化、等不齐），界面不再动，直接交失败让人查背包。
+ */
+final class AnvilMenuWork extends MenuWork {
+    private enum Step { LEFT, BOOK, NAME, QUOTE, CHECK, RETURN_BOOK, RETURN_LEFT }
 
-    private static final int SYNC_TICKS = 60;
     private final AnvilInput input;
-    private final OpenedMenu menu;
     private final Supplier<AnvilQuote> read;
     private final Consumer<String> rename;
     private final TaskRecords records;
     private final TransferRun transfer;
     private Step step = Step.LEFT;
-    private Action closing;
     private AnvilQuote quote;
     private int quiet;
-    private int waited;
     private int before;
     private Problem refusal;
     private String summary;
+    /** 已点快速移动取成品、还没核对结清：此刻停不得，撒手前要把没确认的成品记下来，且只记一次。 */
+    private boolean checking;
 
     AnvilMenuWork(AnvilInput input, OpenedMenu menu, Supplier<AnvilQuote> read, Consumer<String> rename,
                   TaskRecords records) {
+        super(menu);
         this.input = input;
-        this.menu = menu;
         this.read = read;
         this.rename = rename;
         this.records = records;
@@ -52,21 +56,14 @@ final class AnvilMenuWork implements Action {
 
     String summary() { return summary; }
 
-    @Override public ActionStatus tick(TickContext tick) {
-        if (step == Step.CLOSE) {
-            if (closing == null) closing = menu.closing();
-            ActionStatus result = closing.tick(tick);
-            if (result instanceof ActionStatus.Done && refusal != null) return ActionStatus.failed(refusal);
-            return result;
-        }
+    @Override protected ActionStatus work(TickContext tick) {
         if (!transfer.idle()) return move();
-        if (menu.busy()) return ActionStatus.running();
-        MenuContent.Reading open = menu.reading().orElse(null);
+        if (menu().busy()) return ActionStatus.running();
+        MenuContent.Reading open = menu().reading().orElse(null);
         AnvilQuote now = read.get();
-        if (open == null || now == null || !menu.cursorEmpty()) {
-            boolean taken = step == Step.CHECK;
-            if (taken) unconfirmed();
-            return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, taken
+        if (open == null || now == null || !menu().cursorEmpty()) {
+            if (checking) unconfirmed();
+            return ActionStatus.failed(Problem.of(Problem.Kind.TARGET_GONE, checking
                     ? "已点过铁砧成品，界面变化，未确认入包与经验，请先查看背包" : "铁砧界面已变化或光标上有物品"));
         }
         return switch (step) {
@@ -74,7 +71,6 @@ final class AnvilMenuWork implements Action {
             case NAME, QUOTE -> inspect(open, now);
             case CHECK -> check(open, now);
             case RETURN_BOOK, RETURN_LEFT -> restore(open, step == Step.RETURN_BOOK);
-            case CLOSE -> throw new IllegalStateException("关窗阶段不再读槽");
         };
     }
 
@@ -98,11 +94,12 @@ final class AnvilMenuWork implements Action {
     private ActionStatus move() {
         return transfer.tickAction(result -> {
             if (!(result instanceof TransferRun.MoveResult.Confirmed)) return changed();
+            // 材料退回原格是收场前的最后一步，还完就关窗，按先记下的原因收场（预览模式没有原因，做成收场）。
+            if (step == Step.RETURN_LEFT) return closeWith(refusal);
             return advance(switch (step) {
                 case LEFT -> input.book().isEmpty() ? Step.NAME : Step.BOOK;
                 case BOOK -> Step.NAME;
                 case RETURN_BOOK -> Step.RETURN_LEFT;
-                case RETURN_LEFT -> Step.CLOSE;
                 default -> throw new IllegalStateException("搬料阶段已结束");
             });
         });
@@ -119,29 +116,32 @@ final class AnvilMenuWork implements Action {
             // 只合书时保留左侧原名。纯服务端角色没有界面文本框替它预填。
             var original = input.left().stack().get(DataComponents.CUSTOM_NAME);
             String name = input.name() != null ? input.name() : original == null ? null : original.getString();
-            if (name != null && !now.named(name) && menu.submitModAction("填写铁砧名称", () -> rename.accept(name),
+            if (name != null && !now.named(name) && menu().submitModAction("填写铁砧名称", () -> rename.accept(name),
                     (context, pending) -> {
                         AnvilQuote live = read.get();
                         if (live == null) return MenuConfirmation.Outcome.DIVERGED;
                         return live.named(name) ? MenuConfirmation.Outcome.APPLIED : MenuConfirmation.Outcome.PENDING;
-                    }, SYNC_TICKS).isEmpty()) return ActionStatus.running();
+                    }, SYNC_WAIT_TICKS).isEmpty()) return ActionStatus.running();
             return advance(Step.QUOTE);
         }
         // 名字、成品、成本可能分包到达。每刻重新看报价，直到点击真正发出，任何变化都重新计数。
         quiet = now.matches(quote) ? quiet + 1 : 0;
         quote = now;
         if (!now.ready(input) || quiet < 3) {
-            if (++waited < SYNC_TICKS) return ActionStatus.running();
-            refusal = Problem.of(Problem.Kind.REFUSED_BY_GAME,
-                    "铁砧未给出符合要求的稳定成品，末次显示 " + now.cost() + " 级，未取出");
-            return returnMaterials();
+            if (syncWaitElapsed()) {
+                refusal = Problem.of(Problem.Kind.REFUSED_BY_GAME,
+                        "铁砧未给出符合要求的稳定成品，末次显示 " + now.cost() + " 级，未取出");
+                return returnMaterials();
+            }
+            return ActionStatus.running();
         }
         summary = "铁砧预览，" + AnvilQuote.describe(now.product().stack()) + "，需要 " + now.cost() + " 级";
         refusal = now.refusal(input.maxLevels());
         if (input.maxLevels() == null || refusal != null) return returnMaterials();
         before = quote.carried(open.playerSnapshots());
-        if (!menu.quickMove(open.containerSlotIds().get(2))) return ActionStatus.running();
-        waited = 0;
+        if (!menu().quickMove(open.containerSlotIds().get(2))) return ActionStatus.running();
+        checking = true;
+        resetWait();
         return advance(Step.CHECK);
     }
 
@@ -163,15 +163,18 @@ final class AnvilMenuWork implements Action {
     private ActionStatus check(MenuContent.Reading open, AnvilQuote now) {
         if (open.containerSnapshots().stream().anyMatch(s -> !s.isEmpty())
                 || !quote.settled(now, before, open.playerSnapshots())) {
-            if (++waited < SYNC_TICKS) return ActionStatus.running();
-            unconfirmed();
-            return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "已点过铁砧成品，材料、成品入包和经验未全部核实，请先查背包"));
+            if (syncWaitElapsed()) {
+                unconfirmed();
+                return ActionStatus.failed(Problem.of(Problem.Kind.STUCK, "已点过铁砧成品，材料、成品入包和经验未全部核实，请先查背包"));
+            }
+            return ActionStatus.running();
         }
         records.change(Change.of(Change.Kind.ITEM_CONSUMED, input.left().key(), 1));
         if (!input.book().isEmpty()) records.change(Change.of(Change.Kind.ITEM_CONSUMED, input.book().key(), 1));
         summary = "已取回 " + AnvilQuote.describe(quote.product().stack()) + "，花费 " + quote.spent() + " 级";
         records.change(new Change(Change.Kind.ITEM_GAINED, quote.product().key(), 1, summary));
-        return advance(Step.CLOSE);
+        checking = false;
+        return closeWith(null);
     }
 
     private ActionStatus changed() {
@@ -184,24 +187,23 @@ final class AnvilMenuWork implements Action {
     }
 
     @Override public Interruptibility interruptibility() {
-        return transfer.unsafeToStop() || !menu.cursorEmpty() || menu.busy() || step == Step.CHECK
+        return transfer.unsafeToStop() || !menu().cursorEmpty() || menu().busy() || checking
                 ? Interruptibility.UNSAFE_TO_STOP : Interruptibility.WORKING;
     }
 
     private void unconfirmed() {
         // 失败结果先于关闭动作冻结，必须在交回失败前把已点取但未确认的成品记下来。
         records.unconfirmed(Change.of(Change.Kind.ITEM_GAINED, quote.product().key(), 1));
-        step = Step.CLOSE;
+        checking = false;
     }
 
     @Override public void close() {
-        if (step == Step.CHECK) unconfirmed();
+        if (checking) unconfirmed();
         transfer.abandon();
-        if (closing != null) closing.close();
-        else menu.abandon();
+        super.close();
     }
 
-    @Override public String describe() {
+    @Override protected String doing() {
         return "核对铁砧材料、名字与报价";
     }
 }
