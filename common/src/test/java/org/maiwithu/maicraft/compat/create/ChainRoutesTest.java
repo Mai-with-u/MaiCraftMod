@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -114,8 +115,11 @@ class ChainRoutesTest {
     void 挂点挑离眼睛最近的锁链段_段看连线中点环看台本体() {
         BlockPos left = new BlockPos(0, 66, 0);
         BlockPos right = new BlockPos(10, 66, 0);
-        Map<BlockPos, Set<BlockPos>> network = Map.of(left, Set.of(new BlockPos(10, 0, 0)),
-                right, Set.of(new BlockPos(-10, 0, 0)));
+        // 两台连线段的瞄准点几何相同，挂点判断对一样近的保留先扫到的：用 LinkedHashMap 固定
+        // 从左台到右台的顺序，不让 Map.of 逐 JVM 随机的迭代序决定挂点是哪台的段。
+        Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
+        network.put(left, Set.of(new BlockPos(10, 0, 0)));
+        network.put(right, Set.of(new BlockPos(-10, 0, 0)));
         Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearest(new Vec3(5, 64, 2), network,
                 (at, relative) -> Optional.of(new CreateChainConveyors.ConnectionGeometry(0f, 9f,
                         new Vec3(1.25, 66.375, 0), new Vec3(8.75, 66.375, 0))));
