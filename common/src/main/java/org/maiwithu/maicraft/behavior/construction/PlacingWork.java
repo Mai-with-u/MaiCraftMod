@@ -241,13 +241,14 @@ final class PlacingWork extends ConstructionWork {
     }
 
     // 这一格放完会不会把人围死（要放的格加上还没砌的蓝图格一起当障碍，问出行层封死的坑）；记日志留痕。
-    // 人踩在自己砌的东西或自己垫的临时方块上时不问：盖塔时站在半截结构顶上，往下跳够不到地面不算被困。
+    // 人站得比蓝图最低层高时不算（盖塔时站在柱顶或台阶上往下跳够不到地面，不是被困），由 LeavesAWayOut 判。
     private boolean marksWayOut(PlannedCell cell, BlockPos feet) {
         Set<BlockPos> pending = new HashSet<>();
         for (BlockPos pos : site.declared()) if (site.needsWork(pos)) pending.add(pos);
-        if (feet == null || temporaries.contains(feet.below())
-                || !LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), cell.pos(), pending, site.declared(), feet,
-                LeavesAWayOut.MAX_DROP)) return false;
+        if (!LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), cell.pos(), pending, site.lowestDeclaredY(), feet,
+                LeavesAWayOut.MAX_DROP)) {
+            return false;
+        }
         LOG.info("[施工] 放 {}：放完会把人围在工地里，先砌别的格，最后从外面砌这一格", cell.pos().toShortString());
         return true;
     }
@@ -530,10 +531,9 @@ final class PlacingWork extends ConstructionWork {
                 && live != null && turnable(predicted.get().predicted());
         // 出口格最后从外面砌：站在这里点完这一面、这一块放好，人就被关进封死的那一片了，这一面不点，换下一面。
         // 换遍都没有从外面点得着的面时，按各面都没放成收场，最后照"从外面够不着要贴的那一面"交代（见 giveUp）。
-        if (acceptable && wayOutCells.contains(attempt.cell.pos()) && services.site().feet() != null
-                && !temporaries.contains(services.site().feet().below())
-                && LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), attempt.cell.pos(), Set.of(), site.declared(),
-                        services.site().feet(), LeavesAWayOut.MAX_DROP)) {
+        if (acceptable && wayOutCells.contains(attempt.cell.pos())
+                && LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), attempt.cell.pos(), Set.of(),
+                        site.lowestDeclaredY(), services.site().feet(), LeavesAWayOut.MAX_DROP)) {
             attempt.missed(PlacementAttempt.WhyNotPlaced.NO_SPOT);
             records.attempt("从 " + candidate.clicked().toShortString() + " 的 " + candidate.face() + " 面放 " + attempt.cell.pos().toShortString(),
                     "放完这一面人就出不了工地，这一面要站在工地外面点");

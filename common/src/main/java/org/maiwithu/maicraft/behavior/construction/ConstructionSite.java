@@ -345,4 +345,9 @@ final class ConstructionSite {
     Set<BlockPos> declared() {
         return endings.keySet();
     }
+
+    /** 蓝图最低那层的 y：人站得比它高就是在往上盖，不问留出口。 */
+    int lowestDeclaredY() {
+        return blueprint.bounds().min().getY();
+    }
 }
