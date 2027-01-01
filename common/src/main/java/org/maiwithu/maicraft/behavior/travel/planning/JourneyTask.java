@@ -60,11 +60,6 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private static final int OFFER_WAIT_TICKS = 60;
     /** 身体挪了这么远才算这一段有进展。 */
     private static final double MOVED_BLOCKS = 0.25;
-    /**
-     * 坐着的一段离这一段的终点（下车站、靠岸点、目标楼层）比之前最近时又近了这么多（格），才给整趟记一次进展。
-     * 和走路同一条判据：船顶着岸来回晃、原地打圈每次都能换一格，按"挪了"算进展会把整趟的卡住计时一直重置。
-     */
-    static final double RIDE_PROGRESS_STEP_BLOCKS = 1.0;
     /** 整趟多久没有真实进展算卡住：等车最多两分钟，留出余量；每段自己的进度跟踪先管着。 */
     private static final long STUCK_AFTER_TICKS = 20L * 60 * 3;
 
@@ -382,11 +377,6 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         return destination.aimFrom(feet);
     }
 
-    /** 坐着的一段这一刻算不算有进展：离这一段终点比之前最近时又近了 {@link #RIDE_PROGRESS_STEP_BLOCKS} 格以上。纯函数，离线可测。 */
-    static boolean closerToSegmentEnd(double bestSoFar, double toEndNow) {
-        return toEndNow < bestSoFar - RIDE_PROGRESS_STEP_BLOCKS;
-    }
-
     private BlockPos feetNow() {
         WorldPosition spot = world.currentSpot();
         if (spot != null) lastFeet = new BlockPos(spot.x(), spot.y(), spot.z());
@@ -552,7 +542,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
             BlockPos feet = feetNow();
             if (feet != null) {
                 double toEnd = Math.sqrt(feet.distSqr(offer.to()));
-                if (closerToSegmentEnd(bestToSegmentEnd, toEnd)) {
+                if (RemainingDistance.closerByMoreThanABlock(bestToSegmentEnd, toEnd)) {
                     bestToSegmentEnd = toEnd;
                     // 进展话只说现场事实：这一段的位置挪近了。还没坐上载具（备船走到岸边、放船前的几步）也算靠近，
                     // 但不能说"载着人到了"——停滞收场引用的就是最近这句进展话，说错了会与现场对不上。

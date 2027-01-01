@@ -64,9 +64,6 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private static final long STUCK_AFTER_TICKS = 20L * 30;
     /** 拴绳物品的 ID：手动解绳时解下的拴绳回到角色背包，靠背包多出它来分清解绳与断绳。F 游戏事实。 */
     private static final String LEAD_ITEM = "minecraft:lead";
-    /** 剩余距离比上次记进展时至少近这么多（格）才记一次进展：水里来回横跳、干地上厘米级蹭动
-     *  每次都能把最优剩余距离压低一丝丝，一丝丝也算进展就会一直重置空转计时，角色在原地拉锯几小时。 */
-    private static final double PROGRESS_STEP_BLOCKS = 1.0;
 
     private final TravelDestination destination;
     private final TerrainPermit permit;
@@ -534,7 +531,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         blocks.observe(walk, placedBlocks, detour, this::recordChange);
         bagLedger.observe(context.player(), LEAD_ITEM, this::recordChange);
         RemainingDistance remaining = RemainingDistance.from(destination, lastFeet);
-        if (remaining != null && progressGap(remaining) < bestRemaining - PROGRESS_STEP_BLOCKS) {
+        if (remaining != null && RemainingDistance.closerByMoreThanABlock(bestRemaining, progressGap(remaining))) {
             // 剩余距离是进展信号：比上次记进展时真近了一格以上才算前进，原地蹭动攒不出来的
             // 就不再刷新，站着不动或来回横跳早晚被判卡住。
             bestRemaining = progressGap(remaining);
@@ -666,9 +663,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
                     "挖台阶下掘一段", "从下掘落脚点重新算路", DescentSegments::remaining);
         }
 
-        /** 比上次记进展时至少近一级（格）才算这一段的进展，原地蹭动攒不出来；返回这一刻要不要记进展句。 */
+        /** 比上次记进展时近了一级（格）就算这一段的进展，爬升下掘一格一格走、每级都要刷新卡住计时；
+         *  返回这一刻要不要记进展句。 */
         boolean noteCloser(int left) {
-            if (bestRemaining - left >= 1) {
+            if (RemainingDistance.closerByABlockOrMore(bestRemaining, left)) {
                 bestRemaining = left;
                 return true;
             }

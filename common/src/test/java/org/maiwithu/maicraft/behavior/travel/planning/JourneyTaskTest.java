@@ -33,6 +33,7 @@ import org.maiwithu.maicraft.kernel.task.Task;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 import org.maiwithu.maicraft.kernel.task.TickResult;
 import org.maiwithu.maicraft.behavior.travel.settle.JourneyDetails;
+import org.maiwithu.maicraft.behavior.travel.settle.RemainingDistance;
 import org.maiwithu.maicraft.behavior.travel.TravelFakes;
 
 /**
@@ -439,10 +440,11 @@ class JourneyTaskTest {
 
     @Test
     void 坐着的一段_真近一格以上才算进展() {
-        assertTrue(JourneyTask.closerToSegmentEnd(Double.MAX_VALUE, 50.0), "刚坐上：第一刻就记一次");
-        assertTrue(JourneyTask.closerToSegmentEnd(50.0, 48.9));
-        assertFalse(JourneyTask.closerToSegmentEnd(50.0, 49.2), "近了不到一格：来回晃攒不出来");
-        assertFalse(JourneyTask.closerToSegmentEnd(50.0, 50.6), "往回漂了");
+        // 按格记进展的共用判断：真近一格以上才算进展，坐着的一段离终点真近了一格以上才给整趟记一次。
+        assertTrue(RemainingDistance.closerByMoreThanABlock(Double.MAX_VALUE, 50.0), "刚坐上：第一刻就记一次");
+        assertTrue(RemainingDistance.closerByMoreThanABlock(50.0, 48.9));
+        assertFalse(RemainingDistance.closerByMoreThanABlock(50.0, 49.2), "近了不到一格：来回晃攒不出来");
+        assertFalse(RemainingDistance.closerByMoreThanABlock(50.0, 50.6), "往回漂了");
     }
 
     private static TaskResult assertResult(TaskResult result) {
