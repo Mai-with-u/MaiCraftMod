@@ -27,6 +27,8 @@ final class ConstructionSite {
 
     private final Blueprint blueprint;
     private SiteSurvey survey;
+    /** 施工已经动过第一块方块（放好、清掉、倒过）：此后现场的变化都是施工推进自己造成的，快照复核退场。 */
+    private boolean touched;
 
     /** 保留开工前核过的对象，施工途中只复核这次动作要动的格。 */
     SiteSurvey.Report survey(SurveyRequest request, ConstructionServices services) {
@@ -34,9 +36,18 @@ final class ConstructionSite {
         return survey.inspect();
     }
 
-    /** 两遍施工共用整台机器的勘查，后装的格也要在第一铲之前列出。 */
-    void shareSurvey(SiteSurvey whole) {
+    /**
+     * 两遍施工共用整台机器的勘查，后装的格也要在第一铲之前列出；前一遍已经动过工时把这事实接过来，
+     * 第二遍开工前不再重跑快照复核——复核保护的「勘查到开工」这一段已经在前一遍用掉了。
+     */
+    void shareSurvey(SiteSurvey whole, boolean workAlreadyStarted) {
         survey = whole;
+        touched = workAlreadyStarted;
+    }
+
+    /** 施工动过方块了吗：前后两遍分开施工时，后一遍开工前拿它承接「已动工」。 */
+    boolean touchedWorld() {
+        return touched;
     }
 
     /** 走近收场后登记走路引擎垫下的格：它们与刚放好的格同样豁免"现场被换"的复核。 */
@@ -45,13 +56,12 @@ final class ConstructionSite {
     }
 
     boolean changed(PlannedCell cell) {
-        return survey != null && survey.changed(cell, pos -> {
-            // 这次施工自己动过的格（放好、清掉、清掉等放、倒过）与走近垫下的格都是自己人的动作；
-            // 没动过的蓝图格被外人换上贵重物仍照拦。
-            CellEnding ending = endings.get(pos);
-            return ending == CellEnding.PLACED || ending == CellEnding.CLEARED || ending == CellEnding.MISSING
-                    || ending == CellEnding.POURED || approachPlaced.contains(pos);
-        });
+        // 复核保护的是「勘查到开工」之间现场被外人动；施工动过第一块方块后，现场每一下变化
+        // 都是施工推进自己造成的（清一片、放一片都会改邻格的通行判断，快照必然对不上），
+        // 不再跑快照复核——此后外部碰撞由许可、保护与如实失败兜底。
+        if (touched) return false;
+        // 还没动工，快照对比里「走近垫下的格」不算被人动过；没动过的蓝图格被外人换上贵重物仍照拦。
+        return survey != null && survey.changed(cell, approachPlaced);
     }
     private final CellPlacements placements;
     private final Map<BlockPos, CellEnding> endings = new LinkedHashMap<>();
@@ -232,7 +242,7 @@ final class ConstructionSite {
 
     void placed(PlannedCell cell, int consumed) {
         endings.put(cell.pos(), CellEnding.PLACED);
-        if (survey != null) survey.markTouched();
+        touched = true;
         for (var effect : PlacementPrediction.generatedBy(cell.pos(), cell.state())) {
             if (endings.containsKey(effect.pos()) && !excluded.contains(effect.pos())) endings.put(effect.pos(), CellEnding.PLACED);
         }
@@ -242,12 +252,12 @@ final class ConstructionSite {
     /** 清掉了：要求清空的格就算对了；要放方块的格接着算缺。 */
     void cleared(PlannedCell cell) {
         endings.put(cell.pos(), cell.kind() == CellKind.AIR ? CellEnding.CLEARED : CellEnding.MISSING);
-        if (survey != null) survey.markTouched();
+        touched = true;
     }
 
     void poured(PlannedCell cell) {
         endings.put(cell.pos(), CellEnding.POURED);
-        if (survey != null) survey.markTouched();
+        touched = true;
         materialsUsed.merge(BuiltInRegistries.ITEM.getKey(cell.item()).toString(), 1, Integer::sum);
     }
 

@@ -94,6 +94,8 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
     /** 这一阶段交给的子任务（施工或一项设置），包成动作推进；一次一个，没在做为 null。 */
     private ChildTaskAction child;
     private TaskResult constructionResult;
+    /** 第一遍施工的任务：第二遍开工前拿它承接「前一遍已动过工」，不再重跑快照复核。 */
+    private ConstructionTask firstPass;
     /** 压在还没装的安装段上的格（带漏斗、隧道压在传送带上）：第一遍施工不放，装完安装段再放。 */
     private List<PlannedCell> afterInstall = List.of();
     /** 第二遍施工（装完安装段后放压在上面的格）的结果；没有第二遍为 null。 */
@@ -248,8 +250,12 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
                 return Next.go(nextWorkPhase(), "没有要交给施工引擎的格，直接装机器自己的部分");
             }
             // 施工包成这一阶段的动作：吃饭、自卫插进来时施工跟着停下松手，建机器提前结束时它按取消收尾。
-            prepared = child = new ChildTaskAction(new ConstructionTask(new ConstructionInput(site.get(),
-                    input.permissions(), purpose(), null, null, null, input.survey()), building, wholeSurvey), childRecords());
+            // 第二遍接「前一遍已动过工」：复核保护的勘查到开工这一段已在前一遍用掉，开工前不再重跑快照复核。
+            ConstructionTask construction = new ConstructionTask(new ConstructionInput(site.get(),
+                    input.permissions(), purpose(), null, null, null, input.survey()), building, wholeSurvey,
+                    later && firstPass != null && firstPass.touchedWorld());
+            if (!later) firstPass = construction;
+            prepared = child = new ChildTaskAction(construction, childRecords());
             return Next.go(Phase.CONSTRUCT, later ? "装完安装段，再放压在上面的格" : "交施工引擎放普通格与流体");
         }
         // 施工引擎在干活：它有真实进展（放下一格、挖掉一格）由动作报给整台机器，不被一分钟没进展的卡住判断掐掉。

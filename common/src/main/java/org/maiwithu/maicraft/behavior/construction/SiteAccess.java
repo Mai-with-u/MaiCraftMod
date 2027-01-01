@@ -5,7 +5,6 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.AbstractChestBlock;
@@ -22,15 +21,16 @@ import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 final class SiteAccess {
     private final ReadsSite world;
     private final Blueprint plan;
-    private final Predicate<BlockPos> justPlaced;
+    /** 施工自己走近垫下的格（工地账给）：评估现状通路时按没有算——它们等着施工去改，不算既有通道上的东西。 */
+    private final Set<BlockPos> approachPlaced;
 
     SiteAccess(ReadsSite world, Blueprint plan) {
-        this(world, plan, pos -> false);
+        this(world, plan, Set.of());
     }
 
     /** 复核沿用开工前的通路，施工自己刚砌的墙不算旧走廊。 */
-    SiteAccess(ReadsSite world, Blueprint plan, Predicate<BlockPos> justPlaced) {
-        this.justPlaced = justPlaced;
+    SiteAccess(ReadsSite world, Blueprint plan, Set<BlockPos> approachPlaced) {
+        this.approachPlaced = approachPlaced;
         this.world = world;
         this.plan = plan;
     }
@@ -90,7 +90,8 @@ final class SiteAccess {
     }
 
     private boolean known(BlockPos p) {
-        return !justPlaced.test(p) && (world.structure(p).protects() || world.visible(p));
+        // 走近垫下的格不算「已知」：垫的是临时脚手架，不把垫块当成既有设施、楼梯或门口来计较。
+        return !approachPlaced.contains(p) && (world.structure(p).protects() || world.visible(p));
     }
 
     private boolean removed(BlockPos pos) {
@@ -98,7 +99,8 @@ final class SiteAccess {
     }
 
     private BlockState at(BlockPos p, boolean after) {
-        if (!after && justPlaced.test(p)) return Blocks.AIR.defaultBlockState();
+        // 评估现状可不可以站时，走近垫下的格按空气算：垫块是施工自己垫的脚手架，不算「现场被占」。
+        if (!after && approachPlaced.contains(p)) return Blocks.AIR.defaultBlockState();
         return after ? plan.cellAt(p).map(PlannedCell::state).orElseGet(() -> world.state(p)) : world.state(p);
     }
 

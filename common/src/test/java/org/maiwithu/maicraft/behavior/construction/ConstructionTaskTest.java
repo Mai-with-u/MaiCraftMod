@@ -311,6 +311,33 @@ class ConstructionTaskTest {
     }
 
     @Test
+    void 两遍施工共用勘查_第二遍承接已动工后开工前不再复核() {
+        // 一台机器分两遍施工共用勘查：复核保护的「勘查到开工」这一段在前一遍就用掉了。
+        // 第二遍的工地账承接「前一遍已动过工」后，哪怕自己还没动手，现场被外人动过也不再拦；
+        // 前一遍一个方块都没动过时（没什么可承接的），第二遍开工前快照复核照跑。
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
+        Blueprint plan = wall(STONE, p);
+        SiteSurvey whole = new SiteSurvey(plan, survey(false, null), fake.services());
+        PlannedCell cell = plan.cellAt(p).orElseThrow();
+        fake.world.put(p, Blocks.COBBLESTONE.defaultBlockState());
+        ConstructionSite second = new ConstructionSite(plan);
+        second.shareSurvey(whole, false);
+        assertFalse(second.touchedWorld(), "前一遍没动过工，第二遍没承接已动工");
+        assertTrue(second.changed(cell), "前一遍没动过工，第二遍开工前快照复核照跑");
+        ConstructionSite later = new ConstructionSite(plan);
+        later.shareSurvey(whole, true);
+        assertTrue(later.touchedWorld(), "承接了前一遍的已动工");
+        assertFalse(later.changed(cell), "承接已动工后不再重跑快照复核");
+        // 「动过工」由工地账自己的记账置位：放好、清掉、倒过都算，走近垫下的格不算。
+        ConstructionSite first = new ConstructionSite(plan);
+        assertFalse(first.touchedWorld(), "还没动工");
+        first.placed(cell, 0);
+        assertTrue(first.touchedWorld(), "放好第一块方块就算动过工");
+    }
+
+    @Test
     void 要清的格现场复核不拦_被换成别的方块也照清() {
         // 清障推进中现场空气一片片多出来，通行影响随之变化是清障的正常副产品：
         // 要清的格不做「现场被换」复核，被换成什么（哪怕树叶换成熔炉）都照清，挖不动由许可与工具拦。

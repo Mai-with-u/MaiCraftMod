@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -43,14 +42,6 @@ public final class SiteSurvey {
     private final Map<BlockPos, BlockState> approvedBlocks = new LinkedHashMap<>();
 
     private boolean reviewed;
-
-    /** 施工已经动过第一块方块：此后现场的变化都是施工推进自己造成的，快照复核退场。 */
-    private boolean touched;
-
-    /** 施工动过方块（清掉、放好、倒过）之后调：现场此后由施工自己改，快照复核退场。 */
-    void markTouched() {
-        touched = true;
-    }
 
     /** 一台机器分两遍施工时，两遍共用同一份开工前的现场。 */
     public SiteSurvey(Blueprint plan, SurveyRequest request, ConstructionServices services) {
@@ -133,12 +124,12 @@ public final class SiteSurvey {
         return owner.protects() || state.hasBlockEntity() || !world.natural(p) && !services.ledger().temporary(p, id(state));
     }
 
-    /** 靠近、备料、重试期间现场可能换块。已被别人清掉的照常跳过；施工自己刚放与走近垫下的格不算被人动过。 */
-    boolean changed(PlannedCell cell, Predicate<BlockPos> justPlaced) {
-        // 复核保护的是「勘查到开工」之间现场被外人动；施工动过第一块方块后，现场每一下变化
-        // 都是施工推进自己造成的（清一片、放一片都会改邻格的通行判断，快照必然对不上），
-        // 不再跑快照复核——此后外部碰撞由许可、保护与如实失败兜底。
-        if (touched) return false;
+    /**
+     * 快照对现场：还没开工的工地有没有被外人动过。已被别人清掉的照常跳过；施工自己走近垫下的格
+     * 不算被人动过（哪些格是走近垫的由工地账给）。「施工已经动过方块」的判断不在这里——开工后
+     * 快照必然对不上，工地账自己拦，这里只管对比。
+     */
+    boolean changed(PlannedCell cell, Set<BlockPos> approachPlaced) {
         // 要清的格本身就是要被这次施工变掉的：无论现场现在是什么（被换成别的方块也照清，
         // 挖不动或挖不得由许可与工具如实拦），复核不拦清障。
         if (cell.kind() == CellKind.AIR) return false;
@@ -146,10 +137,10 @@ public final class SiteSurvey {
         if (!world.loaded(p)) return true;
         BlockState state = world.state(p);
         if (PlacementPrediction.complete(cell, state)) return false;
-        if (replacing(cell, state) && needsConsent(p, state, world.structure(p)) && !justPlaced.test(p)
+        if (replacing(cell, state) && needsConsent(p, state, world.structure(p)) && !approachPlaced.contains(p)
                 && (!state.equals(approvedBlocks.get(p)) || !world.structure(p).equals(owners.get(p)))) return true;
         Set<String> effects = new LinkedHashSet<>();
-        new SiteAccess(world, plan, justPlaced).effects(cell, effects);
+        new SiteAccess(world, plan, approachPlaced).effects(cell, effects);
         return !approved.containsAll(effects);
     }
 

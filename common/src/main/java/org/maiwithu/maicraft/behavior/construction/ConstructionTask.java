@@ -53,11 +53,14 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     private final AttemptRun run;
 
     public ConstructionTask(ConstructionInput input, ConstructionServices services) {
-        this(input, services, null);
+        this(input, services, null, false);
     }
 
-    /** 前后两遍分开动手时，拆改范围仍按整张图勘查。 */
-    public ConstructionTask(ConstructionInput input, ConstructionServices services, SiteSurvey whole) {
+    /**
+     * 前后两遍分开动手时，拆改范围仍按整张图勘查；前一遍已经动过工时把这事实接过来，
+     * 第二遍开工前不再重跑快照复核——复核保护的「勘查到开工」这一段已经在前一遍用掉了。
+     */
+    public ConstructionTask(ConstructionInput input, ConstructionServices services, SiteSurvey whole, boolean workAlreadyStarted) {
         super("施工", Phase.CHECK, new ProgressTracker(20L * 60, 20L * 60 * 120));
         this.input = input;
         this.services = services;
@@ -66,8 +69,13 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         Blueprint blueprint = input.blueprint();
         this.site = new ConstructionSite(new Blueprint(blueprint.dimension(), blueprint.anchor(),
                 placements.withItems(blueprint.cells())), placements);
-        this.site.shareSurvey(whole);
+        this.site.shareSurvey(whole, workAlreadyStarted);
         this.run = new AttemptRun(services.attempts());
+    }
+
+    /** 这遍施工动过世界了吗：前后两遍分开施工时，后一遍开工前拿它承接「已动工」。 */
+    public boolean touchedWorld() {
+        return site.touchedWorld();
     }
 
     @Override protected Action enter(Phase phase) {
