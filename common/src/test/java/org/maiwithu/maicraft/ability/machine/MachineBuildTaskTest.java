@@ -86,6 +86,9 @@ import org.maiwithu.maicraft.kernel.task.TickResult;
 import java.time.Instant;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.construction.Blueprint;
+import org.maiwithu.maicraft.behavior.construction.SurveyRequest;
+import org.maiwithu.maicraft.behavior.construction.SiteSurvey;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 
 /**
@@ -101,6 +104,21 @@ class MachineBuildTaskTest {
     static void bootMinecraft() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void 新机器会拆箱子时返回整张地图_不继续安装也不记档案() {
+        Rig rig = new Rig(tempDir);
+        rig.world.blocks.put(ANCHOR, Blocks.CHEST.defaultBlockState());
+        MachineBuildInput input = buildInput(blueprint(null, null, null), null, "压机");
+        for (boolean only : List.of(true, false)) {
+            TaskResult result = rig.run(input.withSurvey(new SurveyRequest(only, null, StructureProtection.NONE, null)));
+            assertEquals(only ? TaskResult.Status.DONE : TaskResult.Status.FAILED, result.status(), result.toString());
+            if (!only) assertEquals(Problem.Kind.NEED_APPROVAL, result.problem().kind());
+            assertTrue(result.details() instanceof SiteSurvey.Report);
+            assertTrue(rig.world.blocks.get(ANCHOR).is(Blocks.CHEST));
+            assertTrue(rig.archives.find("压机").isEmpty());
+        }
     }
 
     @Test
@@ -329,6 +347,14 @@ Rig rig = new Rig(tempDir);
         MachineBlueprint plan = new MachineBlueprint(List.of(PlannedCell.block(first, shaft, Set.of()),
                 PlannedCell.block(last, shaft, Set.of()), PlannedCell.block(onBelt, Blocks.GLASS.defaultBlockState(), Set.of())),
                 List.of(), List.of(segment), List.of(), List.of());
+        // 漏斗位置上的箱子也必须在第一遍施工前报告，不能先放两端的轴。
+        rig.world.blocks.put(ANCHOR.offset(onBelt), Blocks.CHEST.defaultBlockState());
+        TaskResult conflict = rig.run(buildInput(plan, null, "带子")
+                .withSurvey(new SurveyRequest(false, null, StructureProtection.NONE, null)));
+        assertEquals(Problem.Kind.NEED_APPROVAL, conflict.problem().kind());
+        assertTrue(((SiteSurvey.Report) conflict.details()).clear().containsKey("minecraft:chest"));
+        assertTrue(rig.world.blocks.getOrDefault(ANCHOR, Blocks.AIR.defaultBlockState()).isAir());
+        rig.world.blocks.remove(ANCHOR.offset(onBelt));
         rig.type.installationOk = installation -> true;
         rig.type.installActions.add(new MachineTestDoubles.Scripted(1, () -> {
             assertFalse(rig.world.blocks.containsKey(ANCHOR.offset(onBelt)), "装段前压在上面的格还没放");

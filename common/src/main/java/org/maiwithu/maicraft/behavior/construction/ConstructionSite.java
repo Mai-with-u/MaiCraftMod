@@ -26,6 +26,22 @@ import org.maiwithu.maicraft.kernel.result.ReasonCounts;
 final class ConstructionSite {
 
     private final Blueprint blueprint;
+    private SiteSurvey survey;
+
+    /** 保留开工前核过的对象，施工途中只复核这次动作要动的格。 */
+    SiteSurvey.Report survey(SurveyRequest request, ConstructionServices services) {
+        if (survey == null) survey = new SiteSurvey(blueprint, request, services);
+        return survey.inspect();
+    }
+
+    /** 两遍施工共用整台机器的勘查，后装的格也要在第一铲之前列出。 */
+    void shareSurvey(SiteSurvey whole) {
+        survey = whole;
+    }
+
+    boolean changed(PlannedCell cell) {
+        return survey != null && survey.changed(cell, pos -> endings.get(pos) == CellEnding.PLACED);
+    }
     private final CellPlacements placements;
     private final Map<BlockPos, CellEnding> endings = new LinkedHashMap<>();
     private final Map<String, List<BlockPos>> problems = new LinkedHashMap<>();

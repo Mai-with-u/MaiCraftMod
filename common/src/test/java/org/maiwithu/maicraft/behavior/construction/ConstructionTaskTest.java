@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -58,7 +59,11 @@ class ConstructionTaskTest {
     }
 
     private static TaskResult run(Fake fake, Blueprint blueprint) {
-        Task task = new ConstructionTask(new ConstructionInput(blueprint, Permissions.DEFAULT, "施工"), fake.services());
+        return run(fake, blueprint, null);
+    }
+
+    private static TaskResult run(Fake fake, Blueprint blueprint, SurveyRequest request) {
+        Task task = new ConstructionTask(new ConstructionInput(blueprint, Permissions.DEFAULT, "施工", null, null, null, request), fake.services());
         for (long tick = 1; tick <= 5000; tick++) {
             long now = tick;
             TickResult result = task.tick(new TickContext() {
@@ -211,6 +216,144 @@ class ConstructionTaskTest {
         TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), new BlockPos(4, 64, 0)));
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(List.of(new BlockPos(4, 64, 0), new BlockPos(0, 64, 0)), fake.placedOrder);
+    }
+
+    private static SurveyRequest survey(boolean only, String confirmation) {
+        return new SurveyRequest(only, confirmation, StructureProtection.NONE, null);
+    }
+
+    @Test
+    void 整批先停手_改了原物要再问_确认后仍过圈地许可() {
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
+        fake.world.put(p.east(), Blocks.DIRT.defaultBlockState());
+        Blueprint plan = wall(STONE, p, p.east());
+        TaskResult first = run(fake, plan, survey(false, null));
+        assertEquals(Problem.Kind.NEED_APPROVAL, first.problem().kind());
+        SiteSurvey.Report report = (SiteSurvey.Report) first.details();
+        assertEquals(1, report.clear().get("minecraft:furnace"));
+        assertEquals(1, report.clear().get("minecraft:dirt"));
+        assertFalse(report.alternatives().isEmpty());
+        assertTrue(fake.siteNotes.isEmpty());
+        assertTrue(fake.state(p.east()).is(Blocks.DIRT));
+        fake.world.put(p, Blocks.CHEST.defaultBlockState());
+        TaskResult changed = run(fake, plan, survey(false, report.confirmSite()));
+        assertEquals(Problem.Kind.NEED_APPROVAL, changed.problem().kind());
+        fake.protectedCells.add(p);
+        fake.carried.put("minecraft:stone", 2);
+        run(fake, plan, survey(false, ((SiteSurvey.Report) changed.details()).confirmSite()));
+        assertTrue(fake.state(p).is(Blocks.CHEST));
+    }
+
+    @Test
+    void 天然地形直接清_有机器档案则询问_确认后按图改() {
+        BlockPos p = new BlockPos(1, 64, 0);
+        for (boolean archived : List.of(false, true)) {
+            Fake fake = new Fake().ground(63);
+            fake.world.put(p, Blocks.DIRT.defaultBlockState());
+            fake.carried.put("minecraft:stone", 1);
+            if (archived) fake.archives.put(p, StructureProtection.machine("动力系统"));
+            Blueprint plan = wall(STONE, p);
+            TaskResult result = run(fake, plan, survey(false, null));
+            if (archived) {
+                SiteSurvey.Report report = (SiteSurvey.Report) result.details();
+                assertTrue(report.impacts().toString().contains("动力系统"));
+                result = run(fake, plan, survey(false, report.confirmSite()));
+            }
+            assertEquals(TaskResult.Status.DONE, result.status(), result.toString());
+            assertTrue(fake.state(p).is(Blocks.STONE));
+        }
+    }
+
+    @Test
+    void 只放不拆也会封门_侧边不拦_勘查不记工地() {
+        Fake fake = new Fake().ground(63);
+        BlockPos door = new BlockPos(1, 64, 0);
+        fake.world.put(door, Blocks.OAK_DOOR.defaultBlockState());
+        TaskResult first = run(fake, wall(STONE, door.north()), survey(false, null));
+        assertEquals(Problem.Kind.NEED_APPROVAL, first.problem().kind());
+        SiteSurvey.Report report = (SiteSurvey.Report) first.details();
+        assertTrue(report.impacts().toString().contains("门口"));
+        assertTrue(report.siteMap().overlay().toString().contains("!"));
+        assertTrue(fake.state(door.north()).isAir());
+        TaskResult side = run(fake, wall(STONE, door.east()), survey(true, null));
+        assertEquals(TaskResult.Status.DONE, side.status());
+        assertTrue(((SiteSurvey.Report) side.details()).impacts().isEmpty());
+        assertTrue(fake.siteNotes.isEmpty());
+    }
+
+    @Test
+    void 头顶封路_箱盖_楼梯_旁边能绕过的空地分别处理() {
+        BlockPos p = new BlockPos(1, 64, 1);
+        Fake fake = new Fake().ground(63);
+        fake.world.put(p.west(), STONE);
+        fake.world.put(p.east(), STONE);
+        for (int i = -3; i <= 3; i++) {
+            fake.world.put(p.west().north(i), STONE);
+            fake.world.put(p.east().north(i), STONE);
+        }
+        SiteSurvey.Report passage = (SiteSurvey.Report) run(fake, wall(STONE, p.above()), survey(true, null)).details();
+        assertTrue(passage.impacts().toString().contains("通道"), passage.toString());
+        fake = new Fake().ground(63);
+        fake.world.put(p, Blocks.CHEST.defaultBlockState());
+        SiteSurvey.Report chest = (SiteSurvey.Report) run(fake, wall(STONE, p.above()), survey(true, null)).details();
+        assertTrue(chest.impacts().toString().contains("箱盖"));
+        fake.world.put(p, Blocks.OAK_STAIRS.defaultBlockState());
+        SiteSurvey.Report stairs = (SiteSurvey.Report) run(fake, wall(STONE, p.above()), survey(true, null)).details();
+        assertTrue(stairs.impacts().toString().contains("楼梯"));
+        fake.world.remove(p);
+        SiteSurvey.Report free = (SiteSurvey.Report) run(fake, wall(STONE, p), survey(true, null)).details();
+        assertTrue(free.impacts().isEmpty());
+    }
+
+    @Test
+    void 选址地图分层_遮挡只报档案_上层设备不漏到脚下() {
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 1);
+        fake.world.put(p.above(3), Blocks.CHEST.defaultBlockState());
+        SiteMap low = SiteMap.draw(fake, p, 2, false, null, Set.of());
+        assertEquals('.', low.rows().get(2).charAt(2));
+        SiteMap high = SiteMap.draw(fake, p.above(3), 2, false, null, Set.of());
+        assertEquals('F', high.rows().get(2).charAt(2));
+        fake.hidden.add(p.above(3));
+        fake.archives.put(p.above(3), StructureProtection.machine("上层设备"));
+        SiteMap hidden = SiteMap.draw(fake, p.above(3), 2, false, null, Set.of());
+        assertEquals('M', hidden.rows().get(2).charAt(2));
+        assertFalse(hidden.toString().contains("minecraft:chest"));
+    }
+
+    @Test
+    void 只允许改建点名那一台_换成其他机器仍需确认() {
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
+        StructureProtection target = StructureProtection.machine("甲");
+        fake.archives.put(p, target);
+        SurveyRequest request = survey(true, null).renovating(target, wall(fake.state(p), p));
+        assertTrue(((SiteSurvey.Report) run(fake, wall(STONE, p), request).details()).impacts().isEmpty());
+        fake.archives.put(p, StructureProtection.machine("乙"));
+        assertFalse(((SiteSurvey.Report) run(fake, wall(STONE, p), request).details()).impacts().isEmpty());
+    }
+
+    @Test
+    void 走近后才换成箱子也不挖() {
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.DIRT.defaultBlockState());
+        fake.carried.put("minecraft:stone", 1);
+        Task task = new ConstructionTask(new ConstructionInput(wall(STONE, p), Permissions.DEFAULT,
+                "施工", null, null, null, survey(false, null)), fake.services());
+        for (int i = 1; i < 100; i++) {
+            if (fake.towardCalls > 0) fake.world.put(p, Blocks.CHEST.defaultBlockState());
+            if (task.tick(at(i)) instanceof TickResult.Finished end) {
+                assertEquals(Problem.Kind.NEED_APPROVAL, end.result().problem().kind());
+                assertTrue(fake.state(p).is(Blocks.CHEST));
+                assertEquals(0, count(end.result(), Change.Kind.BLOCK_BROKEN));
+                return;
+            }
+        }
+        throw new AssertionError("换成箱子后未停手");
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
@@ -103,6 +104,11 @@ final class ConstructionTaskTestDoubles {
             return this;
         }
 
+        final Set<BlockPos> hidden = new HashSet<>();
+        final Map<BlockPos, StructureProtection> archives = new HashMap<>();
+        @Override public boolean visible(BlockPos pos) { return loaded(pos) && !hidden.contains(pos); }
+        @Override public boolean natural(BlockPos pos) { return state(pos).is(Blocks.DIRT); }
+        @Override public StructureProtection structure(BlockPos pos) { return archives.getOrDefault(pos, StructureProtection.NONE); }
         @Override public boolean loaded(BlockPos pos) { return !unloadedCells.contains(pos); }
         @Override public BlockState state(BlockPos pos) { return world.getOrDefault(pos, AIR); }
         @Override public String dimension() { return DIM; }

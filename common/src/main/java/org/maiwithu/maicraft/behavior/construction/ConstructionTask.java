@@ -53,6 +53,11 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     private final AttemptRun run;
 
     public ConstructionTask(ConstructionInput input, ConstructionServices services) {
+        this(input, services, null);
+    }
+
+    /** 前后两遍分开动手时，拆改范围仍按整张图勘查。 */
+    public ConstructionTask(ConstructionInput input, ConstructionServices services, SiteSurvey whole) {
         super("施工", Phase.CHECK, new ProgressTracker(20L * 60, 20L * 60 * 120));
         this.input = input;
         this.services = services;
@@ -61,6 +66,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         Blueprint blueprint = input.blueprint();
         this.site = new ConstructionSite(new Blueprint(blueprint.dimension(), blueprint.anchor(),
                 placements.withItems(blueprint.cells())), placements);
+        this.site.shareSurvey(whole);
         this.run = new AttemptRun(services.attempts());
     }
 
@@ -106,11 +112,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     private Next<Phase> check(TickContext context) {
         if (action() != null) return runActionThen(context, () -> Next.go(Phase.CHECK, "走到了，重新核对"));
         List<BlockPos> unloaded = site.check(services.site());
-        if (!started) {
-            started = true;
-            services.ledger().siteStarted(input.blueprint());
-        }
-        if (!unloaded.isEmpty() && !travelled && services.travel() != null) {
+        if ((input.survey() == null || !input.survey().only()) && !unloaded.isEmpty() && !travelled && services.travel() != null) {
             travelled = true;
             BlockPos first = unloaded.getFirst();
             var walk = services.travel().toward(new WorldPosition(first.getX(), first.getY(), first.getZ(), services.site().dimension()), input.permissions());
@@ -118,6 +120,21 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
                 prepared = walk.get();
                 return Next.go(Phase.CHECK, "有格没加载，先走过去让它加载出来");
             }
+        }
+        // 先核整批，再记工地和拿料。只勘查或等确认时不把尚未动工的图纸写进建筑档案。
+        if (!started && input.survey() != null) {
+            SiteSurvey.Report report = site.survey(input.survey(), services);
+            if (report != null) {
+                settledDetails = report;
+                if (input.survey().only()) return Next.done(result("已勘查，未施工"));
+                return Next.fail(Problem.of(Problem.Kind.NEED_APPROVAL,
+                        "开工前有 " + report.impacts().size() + " 处拆改或通行影响，尚未动工",
+                        "检查 impacts，换址、改图或按原参数带 confirm_site=" + report.confirmSite() + " 确认"));
+            }
+        }
+        if (!started) {
+            started = true;
+            services.ledger().siteStarted(input.blueprint());
         }
         // 走过去一趟还没加载的格看不到现场，算到不了。
         for (BlockPos pos : unloaded) site.giveUp(pos, Problem.Kind.UNREACHABLE, "那一片没加载，看不到");
@@ -314,6 +331,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
     }
 
     @Override protected List<String> remaining() {
+        if (settledDetails instanceof SiteSurvey.Report) return List.of();
         List<String> left = new ArrayList<>();
         int unsettled = site.unsettled();
         if (unsettled > 0) left.add("还有 " + unsettled + " 格没砌");
@@ -328,7 +346,8 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         int total = site.totalCells();
         if (total <= 0) return actionDoing;
         String progress;
-        if (!started) {
+        // 去工地途中已经核过整张图，即使还没写工地记录也知道还差多少格。
+        if (!started && !travelled) {
             progress = "共 " + total + " 格";
         } else {
             int notDone = site.notDone();

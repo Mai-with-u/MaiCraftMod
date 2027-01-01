@@ -38,6 +38,8 @@ import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.TargetKind;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import org.maiwithu.maicraft.behavior.construction.SurveyRequest;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import org.maiwithu.maicraft.kernel.param.ParamSpec;
 import org.maiwithu.maicraft.kernel.param.ParamSpecs;
 import org.maiwithu.maicraft.kernel.param.ParamType;
@@ -69,6 +71,8 @@ public final class BuildModule implements AbilityModule {
                     + "显式起名或按命名图纸/结构文件盖完记建筑档案，target 写档案名就是改那一栋",
             AbilityDoc.forAbility("build"),
             ParamSpecs.of(
+                    ParamSpec.of("survey_only", ParamType.BOOLEAN).doc("只勘查，不施工。看清理清单、通道、备选坐标和选址地图").build(),
+                    ParamSpec.of("confirm_site", ParamType.TEXT).doc("同意本次具体影响时原样带回勘查的确认值，换位置或改图要重新勘查").build(),
                     ParamSpec.of("design_id", ParamType.TEXT).doc("按 design 存的图纸施工（四选一）；target 是档案名时整份换掉那一栋的图").build(),
                     ParamSpec.of("cells", ParamType.JSON_ARRAY)
                             .doc("逐格蓝图（四选一）：[{\"offset\":[x,y,z],\"block\":\"minecraft:stone\",\"properties\":{...}}]，block 为 minecraft:air 表示清空，水源、岩浆源表示倒桶；"
@@ -131,7 +135,7 @@ public final class BuildModule implements AbilityModule {
             Blueprint blueprint = Blueprint.at(at.dimension(), origin, turn, source.cells());
             return new StepDecision.Run(new BuildInput(
                     new ConstructionInput(blueprint, step.goal().permissions(), "施工", source.fixturesSkipped(),
-                            recorderFor(params, source, blueprint, degrees), step.goal().digTool()), source.what()));
+                            recorderFor(params, source, blueprint, degrees), step.goal().digTool(), SurveyRequest.from(params)), source.what()));
         } catch (NoSuchFileException missing) {
             return fail(missing.getReason(), Problem.Kind.NOT_FOUND, "把文件放进 schematics 目录，或改用 design 画图");
         } catch (IOException failure) {
@@ -217,7 +221,9 @@ public final class BuildModule implements AbilityModule {
                             archive.lastCheckAt(), archive.lastCheckNote(), archive.readFromSite(), archive.placedCells());
             return new StepDecision.Run(new BuildInput(
                     new ConstructionInput(construction, step.goal().permissions(), "施工", source.fixturesSkipped(),
-                            new BuildingRecorder(records, planned, true), step.goal().digTool()),
+                            new BuildingRecorder(records, planned, true), step.goal().digTool(),
+                            SurveyRequest.from(params).renovating(StructureProtection.building(archive.name()),
+                                    Blueprint.at(archive.dimension(), archive.anchor(), Rotation.NONE, archive.cells()))),
                     "改建「" + archive.name() + "」：" + source.what()));
         } catch (NoSuchFileException missing) {
             return fail(missing.getReason(), Problem.Kind.NOT_FOUND, "把文件放进 schematics 目录，或改用 design 画图");

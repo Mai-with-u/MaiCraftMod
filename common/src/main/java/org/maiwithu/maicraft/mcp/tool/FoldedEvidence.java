@@ -63,7 +63,24 @@ final class FoldedEvidence {
     // 细节：只折起大的那几项，其余留着；折完还是太大（几百个小项），整块折起来按路径翻页读。
     private static void foldDetails(JsonObject details, String path, JsonObject shown, JsonArray folded) {
         JsonArray inner = new JsonArray();
+        // 选址地图要随目标结果送到宿主绘制。大清单仍按原路径分页，不能连带折起地图和确认值。
         JsonObject kept = foldChildren(details, path, inner);
+        if (details.has("site_map")) {
+            JsonObject visible = new JsonObject();
+            for (String field : List.of("site_map", "confirm_site", "bounds", "anchor", "unloaded")) {
+                if (details.has(field)) visible.add(field, details.get(field));
+            }
+            for (Map.Entry<String, JsonElement> entry : details.entrySet()) {
+                if (visible.has(entry.getKey())) continue;
+                if (kept.has(entry.getKey()) && chars(visible) + chars(entry.getValue()) <= DETAILS_KEPT_CHARS) {
+                    visible.add(entry.getKey(), entry.getValue());
+                } else {
+                    folded.add(reference(childPath(path, entry.getKey()), entry.getValue()));
+                }
+            }
+            shown.add(DETAILS, visible);
+            return;
+        }
         if (chars(kept) <= DETAILS_KEPT_CHARS) {
             shown.add(DETAILS, kept);
             folded.addAll(inner);

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.ability.machine;
 
 import java.util.Objects;
+import org.maiwithu.maicraft.behavior.construction.SurveyRequest;
 
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -22,7 +23,17 @@ import org.maiwithu.maicraft.kernel.task.TaskInput;
  */
 record MachineBuildInput(boolean remove, MachineBlueprint blueprint, WorldPosition anchor, String name,
                          MachineArchive archive, Permissions permissions, String what,
-                         OnStructure onStructure) implements TaskInput {
+                         OnStructure onStructure, SurveyRequest survey) implements TaskInput {
+
+    /** 机器施工继承本次目标的勘查选择，改建仍按原档案认格。 */
+    MachineBuildInput withSurvey(SurveyRequest request) {
+        return new MachineBuildInput(remove, blueprint, anchor, name, archive, permissions, what, onStructure, request);
+    }
+
+    MachineBuildInput(boolean remove, MachineBlueprint blueprint, WorldPosition anchor, String name,
+                      MachineArchive archive, Permissions permissions, String what, OnStructure onStructure) {
+        this(remove, blueprint, anchor, name, archive, permissions, what, onStructure, null);
+    }
 
     /** 在世界里施工。 */
     MachineBuildInput(boolean remove, MachineBlueprint blueprint, WorldPosition anchor, String name,
