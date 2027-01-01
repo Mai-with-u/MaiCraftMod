@@ -43,6 +43,17 @@ public interface BringsPlayerClose {
     }
 
     /**
+     * 同上，并带上这次任务声明要动的格（蓝图声明范围）：站位脚下那一格在里面时，比人高出一跳以上的
+     * 站位走不通一个不整批砍，挨个试到候选用尽再进补救——盖房时高处站位的脚下就是自己刚砌的墙和柱，
+     * 与塔顶那种封闭顶面不是一回事；收场也不把"从这里到不了"写进共用记忆，旁边新放方块走法就变了，
+     * 要不要重试由调用方按现场清。出行、采集这类没有声明范围的调用方不传，按空集算，行为不变。
+     */
+    default Action toward(ApproachTarget target, Permissions permissions, ProtectedCells avoid,
+            DeclaredCells declared, long walkBudgetTicks) {
+        return toward(target, permissions, avoid, walkBudgetTicks);
+    }
+
+    /**
      * 同上，靠近过程里要跟着任务结果走的事实（要挖的方块在脚下、旁边站不了就地挖，下面是什么）
      * 记进这份任务记账口。默认实现收不到这些事实，只有生产实现记。
      */

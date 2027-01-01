@@ -491,13 +491,15 @@ final class PlacingWork extends ConstructionWork {
     }
 
     // 走到能点这一面的站位：避开放下后会占住的格，以及这一面已经站过却点不到的位置；
-    // 透传略短于外层限时的走步总预算（80 刻或 400 刻均提前 20 刻），让靠近在外层强杀前自主收场并写入不可达记忆。
+    // 带上蓝图声明范围：高处站位的脚下是自己这次要砌的墙和柱时，走不通一个不整批砍，挨个试到候选用尽再进补救；
+    // 透传略短于外层限时的走步总预算（80 刻或 400 刻均提前 20 刻），让靠近在外层强杀前自主收场。
     private void approach(PlacementAttempt.Candidate candidate) {
         Set<BlockPos> avoid = Set.copyOf(poorSpots);
         approachPatience = PlacementOrder.approachPatienceTicks(services.site().feet(), attempt.cell.pos());
         long walkBudget = Math.max(1L, approachPatience - 20L);
         begin(services.close().toward(PlacementSpots.faceTarget(candidate.clicked(), candidate.face()), permissions,
-                        PlacementSpots.avoiding(attempt.occupied(), avoid::contains), walkBudget),
+                        PlacementSpots.avoiding(attempt.occupied(), avoid::contains),
+                        site.declared()::contains, walkBudget),
                 "走到能点 " + candidate.clicked().toShortString() + " " + candidate.face() + " 面的位置");
     }
 

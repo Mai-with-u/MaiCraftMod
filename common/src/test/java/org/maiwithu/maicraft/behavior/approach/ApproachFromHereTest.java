@@ -10,6 +10,7 @@ import java.util.OptionalLong;
 
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.survival.SurvivalFakes;
 import org.maiwithu.maicraft.behavior.survival.breath.UnderwaterWalkBudget;
@@ -203,6 +204,35 @@ class ApproachFromHereTest {
         assertEquals(Problem.Kind.UNREACHABLE, recalled.problem().kind());
         assertTrue(recalled.problem().message().contains("这次目标里刚试过"), recalled.problem().message());
         assertEquals(0, secondMoves.begun.size(), "邻格复用 8 格不可达记忆，不再重复上路");
+    }
+
+    @Test
+    void declaredHighSpotFailureIsNotRememberedSoRetriesRecompute() {
+        // 盖房：脚下在蓝图声明范围里的高处站位走不通，收场不写"从这里到不了"——旁边每放一块方块
+        // 高处的走法就可能变，同一个目标运行里原地再靠近要重新挑站位算路，不能一步不走走记忆收场。
+        world.grounded = false;
+        world.feet = new BlockPos(0, 64, 0);
+        BlockPos highBlock = new BlockPos(3, 70, 0);
+        world.hidden = (eye, target) -> eye.y() < 69.0;
+        StubMoves moves = new StubMoves(world, noRoute(), noRoute());
+        moves.noRouteFromHere = true;
+        ApproachTarget highTarget = ApproachTarget.ofBlock(highBlock);
+        Approach first = new Approach(highTarget, REACH, world, new StubWalkCost(), new StubGuarded(),
+                moves, new StubStrolls(world), TerrainPermit.WALK_ONLY, null, Permissions.DEFAULT, null, unreachable,
+                at -> true, Approach.UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
+
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, runToEnd(first));
+        assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
+        assertEquals(2, moves.begun.size(), "脚下在蓝图里的高处候选没被批删：单趟加合算的一趟");
+
+        // 同一个目标运行里、原地再靠近：没有"从这里到不了"的记忆，重新挑站位重新算路。
+        StubMoves again = new StubMoves(world, noRoute(), noRoute());
+        again.noRouteFromHere = true;
+        Approach retry = new Approach(highTarget, REACH, world, new StubWalkCost(), new StubGuarded(),
+                again, new StubStrolls(world), TerrainPermit.WALK_ONLY, null, Permissions.DEFAULT, null, unreachable,
+                at -> true, Approach.UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
+        assertInstanceOf(ActionStatus.Failed.class, runToEnd(retry));
+        assertTrue(again.begun.size() > 0, "收场没落进记忆，原地再靠近重新算了一遍");
     }
 
     @Test

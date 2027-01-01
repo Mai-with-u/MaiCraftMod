@@ -42,6 +42,8 @@ import java.util.Set;
  * 某个站位走不通、原因是"从这里到不了"（连续算路没有路线、算路引擎定案没有路、水下换气几次都没靠近）时，不再一个个空算：
  * 剩下的站位合成一个目标再算一次，这次也不行就记下"从这里到不了"按到不了收场；站位耗尽的放弃也记同一条记忆；
  * 同一个目标运行里、起点 8 格内再要靠近同一个对象，直接按这条记忆收场。
+ * 带蓝图声明范围的靠近例外：高处站位的脚下是自己这次要砌的东西时，走不通一个不整批砍、挨个试，
+ * 收场也不写这条记忆——旁边新放方块走法就可能变，重不重试由调用方按现场清。
  *
  * <p>每刻只推进一步：挑候选、走一段、核对或补救各占一刻，世界在变，晚一刻再核对没有坏处。
  */
@@ -75,6 +77,10 @@ public final class Approach implements Action {
     private final TaskRecords records;
     /** 记得的"从这里到不了"：跨越一次次靠近，同一个目标运行里有效。 */
     private final UnreachableFromHere unreachable;
+    /** 这次任务声明要动的格（蓝图声明范围）：高处站位的脚下在里面时，走不通一个不整批砍，挨个试。 */
+    private final DeclaredCells declared;
+    /** 脚下在声明范围里的高处站位这次走通过不成：走过一次，收场就不写"从这里到不了"——旁边新放方块走法就变了。 */
+    private boolean declaredHighSpotFailed;
     /** 调用方按需指定的走向站位总预算（刻）；默认 {@link #UNBOUNDED_WALK_BUDGET} 不设总时长硬上限。 */
     private final long walkBudgetTicks;
     /** 本次靠近各站位尝试的确认观测：只在真实推进后留档，排序按同档经验重排。 */
@@ -120,7 +126,7 @@ public final class Approach implements Action {
                     TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
                     UnreachableFromHere unreachable) {
         this(target, reach, world, walking, guarded, walks, strolls, permit, opener, permissions, records,
-                unreachable, UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
+                unreachable, at -> false, UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
     }
 
     /** 带可选走步总预算的构造器：挂了外层超时（如施工）的调用方传入略短于外层的预算，让靠近提前收场落缓存。 */
@@ -129,14 +135,29 @@ public final class Approach implements Action {
                     TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
                     UnreachableFromHere unreachable, long walkBudgetTicks) {
         this(target, reach, world, walking, guarded, walks, strolls, permit, opener, permissions, records,
-                unreachable, walkBudgetTicks, AttemptCollector.disabled());
+                unreachable, at -> false, walkBudgetTicks, AttemptCollector.disabled());
     }
 
-    /** 生产路径另接站立经验收集入口；默认构造保留给只测原顺序的离线替身。 */
+    /** 不带蓝图声明范围与站立经验收集入口的构造器：保留给只测原顺序的离线替身。 */
     public Approach(ApproachTarget target, ReachRules reach, ApproachWorldView world,
                     WalkCost walking, ProtectedCells guarded, WalkTo walks, StraightWalks strolls,
                     TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
                     UnreachableFromHere unreachable, long walkBudgetTicks, AttemptCollector attempts) {
+        this(target, reach, world, walking, guarded, walks, strolls, permit, opener, permissions, records,
+                unreachable, at -> false, walkBudgetTicks, attempts);
+    }
+
+    /**
+     * 生产路径的完整构造器。
+     *
+     * @param declared 这次任务声明要动的格（蓝图声明范围）；高处站位的脚下在里面时走不通一个不整批砍，
+     *                 也不把收场写进"从这里到不了"——旁边新放方块走法就变了。没有声明范围的调用方传 null，按空集算
+     */
+    public Approach(ApproachTarget target, ReachRules reach, ApproachWorldView world,
+                    WalkCost walking, ProtectedCells guarded, WalkTo walks, StraightWalks strolls,
+                    TerrainPermit permit, StandOpener opener, Permissions permissions, TaskRecords records,
+                    UnreachableFromHere unreachable, DeclaredCells declared, long walkBudgetTicks,
+                    AttemptCollector attempts) {
         this.target = target;
         this.reach = reach;
         this.world = world;
@@ -149,6 +170,7 @@ public final class Approach implements Action {
         this.permissions = permissions;
         this.records = records;
         this.unreachable = unreachable;
+        this.declared = declared != null ? declared : at -> false;
         this.walkBudgetTicks = walkBudgetTicks <= 0 ? UNBOUNDED_WALK_BUDGET : walkBudgetTicks;
         this.observations = new ApproachExperience(attempts);
     }
@@ -351,7 +373,8 @@ public final class Approach implements Action {
         };
     }
 
-    // 多趟走向站位累计耗满 19 秒仍走不到：抢在外层 400 刻强杀前自己收场并写入 8 格邻域不可达记忆，
+    // 多趟走向站位累计耗满 19 秒仍走不到：抢在外层 400 刻强杀前自己收场并按需写入 8 格邻域不可达记忆
+    // （脚下在蓝图里的高处站位走通过时不写，旁边新放方块走法就变了），
     // 防止外层直接 close() 切断不可达缓存导致施工在邻格反复重试。
     private ActionStatus walkBudgetExhausted(long gameTick) {
         closeWalk();
@@ -360,6 +383,7 @@ public final class Approach implements Action {
             recordTried("剩下 " + merged + " 个站位合起来再算", "走近耗时过久仍未到达");
         } else if (current != null) {
             recordTried(current.feet(), "走近耗时过久仍未到达");
+            noteDeclaredHighSpotFailed(current.feet());
             dropUnclimbableRest(current.feet());
         }
         return unreachableFromHere(gameTick);
@@ -376,6 +400,7 @@ public final class Approach implements Action {
             return unreachableFromHere(gameTick);
         }
         recordTried(current.feet(), "这条路走不通：" + problem.message());
+        noteDeclaredHighSpotFailed(current.feet());
         dropUnclimbableRest(current.feet());
         if (noRouteFromHere && !mergeTried && !pending.isEmpty()) return mergeRest();
         stage = Stage.NEXT_SPOT;
@@ -413,11 +438,12 @@ public final class Approach implements Action {
         }
     }
 
-    // 合起来再算也走不通：记下"从这里到不了"，按到不了收场，试过的站位各自为什么不行照常交代。
+    // 合起来再算也走不通：记下"从这里到不了"，按到不了收场，试过的站位各自为什么不行照常交代；
+    // 脚下在蓝图里的高处站位这次走通过不成时不记——旁边新放方块走法就变了，重不重试由调用方按现场清。
     private ActionStatus unreachableFromHere(long gameTick) {
         merged = 0;
         observations.finish(gameTick, AttemptEnd.BLOCKED, "unreachable");
-        unreachable.remember(target, start);
+        if (!declaredHighSpotFailed) unreachable.remember(target, start);
         String from = start == null ? "" : "从 " + start.toShortString() + " 附近";
         String message = from + "到不了" + describeTarget() + "：" + triedSummary();
         LOG.debug("[maicraft-approach] 收场：{}到不了{}，记下这次目标里不再重算", from, describeTarget());
@@ -428,19 +454,26 @@ public final class Approach implements Action {
      * 刚走高处的站位没走通：寻路是全域找路，这一格到不了，同一带比角色脚底高出一跳以上的
      * 其余候选多半也没有梯级——塔顶、屋顶这类「站得上但上不去」的结构顶面，挨个再爬一遍
      * 只会把整段接近耗在走不到的高处上（实机夜宿回站位在一座塔顶的站位间反复 APPROACH，整夜占体）。
-     * 把它们从待试队列里去掉，去了几个如实记进试过清单；同层与更低的候选照常逐个试，
-     * 横着走通不通与高处爬不爬得上是两回事。
+     * 脚下不在这次蓝图声明范围里的才从待试队列去掉（盖房时高处站位的脚下就是刚砌的墙、柱、地板，
+     * 都在蓝图里，挨个试到候选用尽再进补救），去了几个如实记进试过清单，全留着时不记"不再挨个爬"；
+     * 同层与更低的候选照常逐个试，横着走通不通与高处爬不爬得上是两回事。
      */
     private void dropUnclimbableRest(BlockPos failedFeet) {
         BlockPos here = world.currentFeet();
         if (StandSpots.climbTier(failedFeet, here) == 0) return;
-        int dropped = 0;
-        for (StandSpot spot : pending) {
-            if (StandSpots.climbTier(spot.feet(), here) > 0) dropped++;
+        List<StandSpot> dropped = StandSpots.unclimbableRest(pending, here, declared);
+        if (dropped.isEmpty()) return;
+        pending.removeAll(dropped);
+        recordTried("高出不止一跳的其余 " + dropped.size() + " 个候选", "刚试过的高处站位没走通，不再挨个爬");
+    }
+
+    // 脚下在这次蓝图声明范围里的高处站位没走通：收场时不再写"从这里到不了"——
+    // 盖房时旁边每放一块方块，高处的走法就可能变，同一个目标运行里原地再靠近要重新算路，
+    // 重不重试由调用方按现场清（施工那边旁边新放方块就把这一面放回待试）。
+    private void noteDeclaredHighSpotFailed(BlockPos failedFeet) {
+        if (StandSpots.climbTier(failedFeet, world.currentFeet()) > 0 && declared.contains(failedFeet.below())) {
+            declaredHighSpotFailed = true;
         }
-        if (dropped == 0) return;
-        pending.removeIf(spot -> StandSpots.climbTier(spot.feet(), here) > 0);
-        recordTried("高出不止一跳的其余 " + dropped + " 个候选", "刚试过的高处站位没走通，不再挨个爬");
     }
 
     private ActionStatus verifyArrival(long gameTick) {
@@ -559,8 +592,9 @@ public final class Approach implements Action {
 
     private ActionStatus giveUp(RejectedSpot blocked, boolean mayChangeBlocks) {
         // 站位耗尽的放弃同样是"从这里到不了"：记下来，同一个目标运行里、起点附近再要靠近这个对象时
-        // 直接按记忆收场，不再把同一批站位重新挑一遍、挨个走一遍（实机同批格跨目标原样重败）。
-        unreachable.remember(target, start);
+        // 直接按记忆收场，不再把同一批站位重新挑一遍、挨个走一遍（实机同批格跨目标原样重败）；
+        // 脚下在蓝图里的高处站位这次走通过不成时例外——旁边新放方块走法就变了，重不重试由调用方按现场清。
+        if (!declaredHighSpotFailed) unreachable.remember(target, start);
         StringBuilder message = new StringBuilder("没有能靠近目标的站位");
         if (!tried.isEmpty()) {
             message.append("，").append(triedSummary());

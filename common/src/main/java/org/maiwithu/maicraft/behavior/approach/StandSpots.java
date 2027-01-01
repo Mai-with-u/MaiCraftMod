@@ -10,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -267,10 +268,28 @@ public final class StandSpots {
 
     /**
      * 候选的可达档：与角色同层、更低或只高一跳是 0 档，再往上要爬的是 1 档；角色位置未知时都在 0 档。
-     * 档只用于排序，不是对候选的否决；走不走得到最终由真的走路结算。
+     * 档用于排序（要爬的整档排到同层与更低的之后），也用于高处站位的整批止损（{@link #unclimbableRest}）：
+     * 脚下不在这次蓝图声明范围里的高档站位走不通一个就整批砍；档本身不否决候选，走不走得到最终由真的走路结算。
      */
     static int climbTier(BlockPos feet, BlockPos currentFeet) {
         return currentFeet != null && feet.getY() - currentFeet.getY() > MAX_STEP_UP ? 1 : 0;
+    }
+
+    /**
+     * 该整批砍的其余候选：比角色脚底高出一跳以上、且脚下那一格不在这次蓝图声明范围里的站位。
+     * 盖房时高处站位的脚下就是刚砌的墙、柱、地板，都在蓝图里——第一个没走通不代表其余也爬不上去，
+     * 留着挨个试，试到候选用尽照常进补救；塔顶、屋顶这类脚下与这次要砌的东西无关的封闭顶面照旧砍
+     * （夜宿回站位在一座塔顶的站位间反复走近，整夜占着身体）。纯函数：只看候选与声明范围，不读世界。
+     */
+    static List<StandSpot> unclimbableRest(Collection<StandSpot> candidates, BlockPos currentFeet,
+                                           DeclaredCells declared) {
+        List<StandSpot> dropped = new ArrayList<>();
+        for (StandSpot spot : candidates) {
+            if (climbTier(spot.feet(), currentFeet) > 0 && !declared.contains(spot.feet().below())) {
+                dropped.add(spot);
+            }
+        }
+        return dropped;
     }
 
     /**

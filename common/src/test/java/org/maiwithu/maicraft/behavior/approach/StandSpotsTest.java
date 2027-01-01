@@ -68,6 +68,20 @@ class StandSpotsTest {
     }
 
     @Test
+    void 整批砍只挑脚下不在蓝图声明范围里的高站位() {
+        // 高处站位的整批止损只作用于脚下不在蓝图声明范围里的候选：盖房时脚下的墙和柱都在蓝图里，
+        // 留着挨个试；同层与更低的候选无论在不在蓝图里都不砍。
+        DeclaredCells 蓝图 = at -> at.getY() == 68;
+        List<StandSpot> candidates = List.of(
+                new StandSpot(new BlockPos(3, 69, 0), 5),   // 高一档，脚下在蓝图里：留着
+                new StandSpot(new BlockPos(6, 69, 0), 6),   // 高一档，脚下也在蓝图里：留着
+                new StandSpot(new BlockPos(9, 70, 0), 7),   // 高一档，脚下不在蓝图里：砍
+                new StandSpot(new BlockPos(3, 64, 0), 1));  // 同层：不砍
+        List<StandSpot> dropped = StandSpots.unclimbableRest(candidates, new BlockPos(0, 64, 0), 蓝图);
+        assertEquals(List.of(new StandSpot(new BlockPos(9, 70, 0), 7)), dropped);
+    }
+
+    @Test
     void 崖边站位排在后面_旁边一侧是深落差的别处都站不了才站() {
         // 目标西边紧挨着的 (2, 64, 0) 是最便宜的站位，可它再往西一格是深落差：窄台、崖边上干活一脚踩空就摔，
         // 同一档里排到不挨着落差的站位后面；不剔除，别处都站不了时照样能站。

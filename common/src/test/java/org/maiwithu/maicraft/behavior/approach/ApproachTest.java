@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.maiwithu.maicraft.behavior.approach.ApproachTestDoubles.REACH;
 import static org.maiwithu.maicraft.behavior.approach.ApproachTestDoubles.目标;
 import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
+import org.maiwithu.maicraft.behavior.experience.AttemptCollector;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -55,6 +56,14 @@ class ApproachTest {
             Permissions permissions, TaskRecords records) {
         return new Approach(target, REACH, world, walking, guarded,
                 moves, strolls, TerrainPermit.WALK_ONLY, opener, permissions, records, UnreachableFromHere.none());
+    }
+
+    /** 带蓝图声明范围的靠近：其余依赖用本测试类的共用替身。 */
+    private Approach approachWithDeclared(ApproachTarget target, StubMoves moves, StandOpener opener,
+            Permissions permissions, DeclaredCells declared) {
+        return new Approach(target, REACH, world, walking, guarded, moves, strolls, TerrainPermit.WALK_ONLY,
+                opener, permissions, null, UnreachableFromHere.none(), declared,
+                Approach.UNBOUNDED_WALK_BUDGET, AttemptCollector.disabled());
     }
 
     @Test
@@ -209,6 +218,80 @@ class ApproachTest {
         assertEquals(1, moves.begun.size(), "只走过第一个高处站位");
         assertTrue(approach.tried().stream().anyMatch(attempt -> attempt.tried().contains("一跳")
                 && attempt.result().contains("不再挨个爬")), approach.tried().toString());
+    }
+
+    @Test
+    void 脚下在蓝图里的高处站位走不通就挨个试_候选用尽后进补救() {
+        // 盖房：高处站位的脚下就是刚砌的墙和柱，都在蓝图声明范围里，和塔顶那种封闭顶面不是一回事。
+        // 第一个走高处的站位没走通，其余高处候选留在待试队列挨个试（不再整批砍），
+        // 试到候选用尽照常进补救（垫一块站上去）——这一步以前在高站位被砍光后永远轮不到。
+        world.grounded = false;
+        world.feet = new BlockPos(0, 64, 0);
+        // 低处的候选全被挡板挡成看不见，待试队列里只剩高出不止一跳的候选。
+        world.hidden = (eye, target) -> eye.y() < 70;
+        ActionStatus[] steps = new ActionStatus[1200];
+        Arrays.fill(steps, ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "前面是断崖")));
+        StubMoves moves = new StubMoves(world, steps);
+        StubOpener opener = new StubOpener(false); // 不肯救：候选用尽后照样应该被问到
+        // 声明范围盖住整个候选带：每个高处站位的脚下那一格都在蓝图里。
+        Approach approach = approachWithDeclared(ApproachTarget.ofBlock(new BlockPos(3, 69, 0)), moves, opener,
+                Permissions.DEFAULT, at -> true);
+        ActionStatus status = ActionStatus.running();
+        for (int tick = 1; tick <= 3000 && status instanceof ActionStatus.Running; tick++) {
+            status = approach.tick(new StubTick(tick));
+        }
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
+        assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
+        assertTrue(moves.begun.size() > 1, "挨个试了 " + moves.begun.size() + " 个高处站位");
+        assertTrue(opener.asked.size() > 0, "候选用尽后进了补救");
+        assertTrue(approach.tried().stream().noneMatch(attempt -> attempt.result().contains("不再挨个爬")),
+                "全留在队列里时不记不再挨个爬：" + approach.tried());
+    }
+
+    @Test
+    void 脚下不在蓝图里的高处站位照旧整批砍() {
+        // 塔顶：站位脚下是塔身，不在这次蓝图声明范围里（声明的是别处的一片）。
+        // 第一个走高处的站位没走通，其余高处候选照旧整批去掉，不再挨个爬——老事故不回来。
+        world.grounded = false;
+        world.feet = new BlockPos(0, 64, 0);
+        world.hidden = (eye, target) -> eye.y() < 70;
+        StubMoves moves = new StubMoves(world,
+                ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "塔身爬不上去")));
+        Approach approach = approachWithDeclared(ApproachTarget.ofBlock(new BlockPos(3, 69, 0)), moves, null,
+                Permissions.DEFAULT, at -> at.getY() < 62);
+        approach.tick(new StubTick(1));
+        approach.tick(new StubTick(2));
+        approach.tick(new StubTick(3));
+        ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, approach.tick(new StubTick(4)));
+        assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
+        assertEquals(1, moves.begun.size(), "只走过第一个高处站位");
+        assertTrue(approach.tried().stream().anyMatch(attempt -> attempt.tried().contains("一跳")
+                && attempt.result().contains("不再挨个爬")), approach.tried().toString());
+    }
+
+    @Test
+    void 脚下只有部分在蓝图里时只砍蓝图外的_留下的照常挨个试() {
+        // 声明范围只盖住其中一层脚下：第一个高站位走不通时，只砍脚下不在蓝图里的候选，
+        // 脚下在蓝图里的照常挨个试；砍掉几个如实记几个，留下的不再跟着遭殃。
+        world.grounded = false;
+        world.feet = new BlockPos(0, 64, 0);
+        world.hidden = (eye, target) -> eye.y() < 70;
+        ActionStatus[] steps = new ActionStatus[1200];
+        Arrays.fill(steps, ActionStatus.failed(Problem.of(Problem.Kind.UNREACHABLE, "前面是断崖")));
+        StubMoves moves = new StubMoves(world, steps);
+        // 声明范围只到 68：脚下在 68 的候选留着挨个试，再往上的候选脚下不在蓝图里。
+        Approach approach = approachWithDeclared(ApproachTarget.ofBlock(new BlockPos(3, 69, 0)), moves, null,
+                Permissions.DEFAULT, at -> at.getY() == 68);
+        ActionStatus status = ActionStatus.running();
+        for (int tick = 1; tick <= 3000 && status instanceof ActionStatus.Running; tick++) {
+            status = approach.tick(new StubTick(tick));
+        }
+        assertInstanceOf(ActionStatus.Failed.class, status);
+        assertTrue(moves.begun.size() > 2, "试了 " + moves.begun.size() + " 个站位");
+        assertTrue(moves.begun.stream().skip(1).allMatch(at -> at.getY() == 69),
+                "第一个没走通之后只试脚下在蓝图里的：" + moves.begun);
+        assertTrue(approach.tried().stream().anyMatch(attempt -> attempt.tried().contains("一跳")
+                && attempt.result().contains("不再挨个爬")), "砍了一部分，照实记下不再挨个爬：" + approach.tried());
     }
 
     @Test
