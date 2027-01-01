@@ -45,8 +45,12 @@ final class ConstructionSite {
     }
 
     boolean changed(PlannedCell cell) {
-        return survey != null && survey.changed(cell,
-                pos -> endings.get(pos) == CellEnding.PLACED || approachPlaced.contains(pos));
+        return survey != null && survey.changed(cell, pos -> {
+            CellEnding ending = endings.get(pos);
+            // 这次施工自己动过的格（放好、清掉、倒过）与走近垫下的格，都是自己人的动作，不算被外人动过。
+            return ending == CellEnding.PLACED || ending == CellEnding.CLEARED || ending == CellEnding.POURED
+                    || approachPlaced.contains(pos);
+        });
     }
     private final CellPlacements placements;
     private final Map<BlockPos, CellEnding> endings = new LinkedHashMap<>();

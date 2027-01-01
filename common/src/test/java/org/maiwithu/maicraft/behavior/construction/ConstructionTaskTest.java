@@ -303,6 +303,25 @@ class ConstructionTaskTest {
     }
 
     @Test
+    void 清障自己清掉的格不触发现场复核() {
+        // 清障拆掉一棵树叶后，下一格的复核会看到现场与勘查时不同（少了刚清掉的方块）：
+        // 清掉是这次施工计划内的动作，不算被外人动过。
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
+        Blueprint plan = wall(STONE, p);
+        ConstructionSite site = new ConstructionSite(plan);
+        assertNotNull(site.survey(survey(false, null), fake.services()), "要拆熔炉，勘查给出影响");
+        PlannedCell cell = plan.cellAt(p).orElseThrow();
+        fake.world.put(p, Blocks.COBBLESTONE.defaultBlockState());
+        // 还没记清障结局时照常拦；记了清障结局后这格是施工自己清的，不再拦。
+        assertTrue(site.changed(cell), "没登记的现场变化照常拦下");
+        site.cleared(cell);
+        fake.world.put(p, Blocks.AIR.defaultBlockState());
+        assertFalse(site.changed(cell), "清障自己清掉的格不算被外人动过");
+    }
+
+    @Test
     void 头顶封路_箱盖_楼梯_旁边能绕过的空地分别处理() {
         BlockPos p = new BlockPos(1, 64, 1);
         Fake fake = new Fake().ground(63);
