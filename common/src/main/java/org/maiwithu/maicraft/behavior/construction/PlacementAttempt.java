@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
@@ -158,5 +159,14 @@ final class PlacementAttempt {
         cells.add(placeAt);
         for (var effect : PlacementPrediction.generatedBy(cell.pos(), cell.state())) cells.add(effect.pos());
         return cells;
+    }
+
+    // 原版说这一下落不下来时，放下后会占住的那几格里有没有站着生物（门的上半格里站着女仆也算）：拿它交代是谁挡着。
+    Optional<String> creatureIn(ConstructionApi.ReadsSite site) {
+        for (BlockPos pos : occupied()) {
+            Optional<String> creature = site.creatureIn(pos);
+            if (creature.isPresent()) return creature;
+        }
+        return Optional.empty();
     }
 }

@@ -79,6 +79,8 @@ final class PlacingWork extends ConstructionWork {
     private PlacementAttempt attempt;
     /** 这一面站过、核对说够得着可实际点不到的站位：再靠近时不站这些格。 */
     private final Set<BlockPos> poorSpots = new HashSet<>();
+    /** 判过是出口格（放完会把人围死）的格：先不砌，排到这一层最后，从外面砌。 */
+    private final Set<BlockPos> wayOutCells = new HashSet<>();
     /** 这一面为"点不到"换过几次站位。 */
     private int respots;
     /** 放砖前发现被重占而退回重清的格及已重清次数：防止连续塌落死循环。 */
@@ -208,20 +210,45 @@ final class PlacingWork extends ConstructionWork {
             if (temporaries.contains(cell.pos()) || !PlacementOrder.sameTier(cell, head)) continue;
             tier.add(cell);
         }
-        PlannedCell picked;
-        if (singleLayerStrip) {
-            if (retreatTip == null) retreatTip = PlacementOrder.retreatTip(tier, feet);
-            picked = PlacementOrder.pickForSingleLayerRetreat(tier, retreatTip, feet, look);
-        } else {
-            tier.sort(Comparator.comparingDouble(
-                    cell -> PlacementOrder.pickScore(cell, feet, look, PlacementOrder.WALK_TURN_TIEBREAKER)));
-            picked = PlacementOrder.pickNearestReachable(tier,
-                    cell -> PlacementOrder.reachableFromHere(services.site(), cell,
-                            site.placements().placeAt(cell, services.site()), feet),
-                    feet, look);
+        // 判过是出口格的不再挑：出口格先不砌，排到这一层其他格都砌完之后。
+        tier.removeIf(cell -> wayOutCells.contains(cell.pos()));
+        PlannedCell picked = null;
+        while (!tier.isEmpty()) {
+            if (singleLayerStrip) {
+                if (retreatTip == null) retreatTip = PlacementOrder.retreatTip(tier, feet);
+                picked = PlacementOrder.pickForSingleLayerRetreat(tier, retreatTip, feet, look);
+            } else {
+                tier.sort(Comparator.comparingDouble(
+                        cell -> PlacementOrder.pickScore(cell, feet, look, PlacementOrder.WALK_TURN_TIEBREAKER)));
+                picked = PlacementOrder.pickNearestReachable(tier,
+                        cell -> PlacementOrder.reachableFromHere(services.site(), cell,
+                                site.placements().placeAt(cell, services.site()), feet),
+                        feet, look);
+            }
+            // 放完会把人围死的是出口格：记下来先不砌，等这一层其他格都完了再从外面砌。
+            if (!marksWayOut(picked, feet)) break;
+            wayOutCells.add(picked.pos().immutable());
+            tier.remove(picked);
+            picked = null;
+        }
+        // 这一层的格全是出口格，其他格都砌完了：轮到队头的出口格出列，从外面砌。
+        if (picked == null) {
+            queue.remove(head);
+            return head;
         }
         queue.remove(picked);
         return picked;
+    }
+
+    // 这一格放完会不会把人围死（要放的格加上还没砌的蓝图格一起当障碍，问出行层封死的坑）；记日志留痕。
+    private boolean marksWayOut(PlannedCell cell, BlockPos feet) {
+        Set<BlockPos> pending = new HashSet<>();
+        for (BlockPos pos : site.declared()) if (site.needsWork(pos)) pending.add(pos);
+        if (!LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), cell.pos(), pending, feet, LeavesAWayOut.MAX_DROP)) {
+            return false;
+        }
+        LOG.info("[施工] 放 {}：放完会把人围在工地里，先砌别的格，最后从外面砌这一格", cell.pos().toShortString());
+        return true;
     }
 
     // 主队列空了：情况变了的放一放的格排回来再试；什么都没变，就给最早放不上的那格想别的办法——
@@ -238,7 +265,9 @@ final class PlacingWork extends ConstructionWork {
             if (deferred.waitingForTime()) return Refill.WAIT;
             // 先结算无法继续的格（如生物一直挡着或联动依赖没放成）：一旦下层格确认放弃，被盖帽门控压住的上层格下轮即解除拦截。
             for (DeferredCells.Left left : deferred.drainBlocked()) {
-                site.giveUp(left.cell().pos(), Problem.Kind.STUCK, left.reason() == DeferredCells.Reason.CREATURE_IN_THE_WAY
+                BlockPos pos = left.cell().pos();
+                if (wayOutCells.contains(pos)) { giveUpWayOut(pos); continue; }
+                site.giveUp(pos, Problem.Kind.STUCK, left.reason() == DeferredCells.Reason.CREATURE_IN_THE_WAY
                         ? "被" + left.creature() + "挡着，前后等了 " + CREATURE_WAIT_SECONDS + " 秒没走开"
                         : "要等别的格先放好，那些格没放成");
             }
@@ -309,18 +338,15 @@ final class PlacingWork extends ConstructionWork {
     // 站位、视线这类到不了的缘故，没垫成临时方块时说垫不成的那一句（最后卡在那里）；垫过还是放不上就说原来的缘故
     // （垫过的经过在试过的办法里）。点了不生效、放出来不对这类缘故照它自己说，不说成够不着。
     private void giveUp(PlannedCell cell, String notScaffolded) {
+        if (wayOutCells.contains(cell.pos())) { giveUpWayOut(cell.pos()); return; }
         PlacementAttempt.WhyNotPlaced why = whyNot.getOrDefault(cell.pos(), PlacementAttempt.WhyNotPlaced.NO_FACE);
         boolean scaffoldSentence = notScaffolded != null && why.kind == Problem.Kind.UNREACHABLE;
         site.giveUp(cell.pos(), why.kind, scaffoldSentence ? notScaffolded : why.reason);
     }
 
-    // 原版说这一下落不下来时，放下后会占住的那几格里有没有站着生物（门的上半格里站着女仆也算）。
-    private Optional<String> creatureInCells(PlacementAttempt tried) {
-        for (BlockPos pos : tried.occupied()) {
-            Optional<String> creature = services.site().creatureIn(pos);
-            if (creature.isPresent()) return creature;
-        }
-        return Optional.empty();
+    /** 出口格从外面砌不到（要贴的那一面朝里）：不硬砌也不为它垫，记下等下次从里面垫高再砌。 */
+    private void giveUpWayOut(BlockPos pos) {
+        site.giveUp(pos, Problem.Kind.UNREACHABLE, "从外面够不着要贴的那一面");
     }
 
     // 放成了一块：放一放的格拿它判断情况变没变；走不过去的记忆按影响清——只有旁边新放了方块才可能改变
@@ -349,7 +375,8 @@ final class PlacingWork extends ConstructionWork {
     }
 
     private boolean blockedByDependency(PlannedCell cell) {
-        return !site.waitingFor(cell).isEmpty() || hasPendingCellBelow(cell);
+        // 出口格不算等依赖的格：它不是够不着才放不上，是留给人出去的门，不交给垫台阶垫链那些办法。
+        return !site.waitingFor(cell).isEmpty() || hasPendingCellBelow(cell) || wayOutCells.contains(cell.pos());
     }
 
     // 对着放的那一格被不可替换的东西占着（空气、水、草这类能直接放进去的不算）。
@@ -500,6 +527,16 @@ final class PlacingWork extends ConstructionWork {
         // 原先站着、蹲着都放不出朝下的机械手，换遍了面就记"每一面还是放不上"。
         boolean acceptable = exact || !attempt.temporary && predicted.isPresent() && predicted.get().predicted() != null
                 && live != null && turnable(predicted.get().predicted());
+        // 出口格最后从外面砌：站在这里点完这一面、这一块放好，人就被关进封死的那一片了，这一面不点，换下一面。
+        // 换遍都没有从外面点得着的面时，按各面都没放成收场，最后照"从外面够不着要贴的那一面"交代（见 giveUp）。
+        if (acceptable && wayOutCells.contains(attempt.cell.pos()) && services.site().feet() != null
+                && LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), attempt.cell.pos(), Set.of(),
+                        services.site().feet(), LeavesAWayOut.MAX_DROP)) {
+            attempt.missed(PlacementAttempt.WhyNotPlaced.NO_SPOT);
+            records.attempt("从 " + candidate.clicked().toShortString() + " 的 " + candidate.face() + " 面放 " + attempt.cell.pos().toShortString(),
+                    "放完这一面人就出不了工地，这一面要站在工地外面点");
+            return tryNextCandidate();
+        }
         if (acceptable && !exact) {
             attempt.turnAfter = true;
             LOG.info("[施工] 放 {}：放出来会是 {}，放下后用扳手转到位", attempt.cell.pos().toShortString(),
@@ -508,7 +545,7 @@ final class PlacingWork extends ConstructionWork {
         // 站位、朝向都对，原版却说这一下落不下来：看放下后会占住的格里是不是站着生物（门口的女仆、狐狸）。
         // 是就记下它，这格等它走开再回头；格里没有生物的（物品放不住、门上半格被占）照普通放不上处理。
         Optional<String> creatureHere = predicted.isPresent() && predicted.get().predicted() == null
-                ? creatureInCells(attempt) : Optional.empty();
+                ? attempt.creatureIn(services.site()) : Optional.empty();
         creatureHere.ifPresent(creature -> attempt.creatureInTheWay = "站在这一格里的 " + creature);
         if (!acceptable) {
             String why = predicted.isEmpty() ? "点不到那一面"
