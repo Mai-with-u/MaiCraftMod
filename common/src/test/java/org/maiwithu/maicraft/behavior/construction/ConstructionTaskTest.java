@@ -304,6 +304,10 @@ class ConstructionTaskTest {
         site.cleared(cell);
         fake.world.put(p, Blocks.AIR.defaultBlockState());
         assertFalse(site.changed(cell), "清障自己清掉的格不算被外人动过");
+        // 施工动过方块之后，现场此后由施工自己改：哪怕这格又被换成箱子也不再跑快照复核，
+        // 挖不得由许可与保护如实拦。
+        fake.world.put(p, Blocks.CHEST.defaultBlockState());
+        assertFalse(site.changed(cell), "开工后快照复核退场，现场由许可与保护兜底");
     }
 
     @Test

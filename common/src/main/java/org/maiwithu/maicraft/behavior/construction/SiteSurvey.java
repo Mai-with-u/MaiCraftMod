@@ -44,6 +44,14 @@ public final class SiteSurvey {
 
     private boolean reviewed;
 
+    /** 施工已经动过第一块方块：此后现场的变化都是施工推进自己造成的，快照复核退场。 */
+    private boolean touched;
+
+    /** 施工动过方块（清掉、放好、倒过）之后调：现场此后由施工自己改，快照复核退场。 */
+    void markTouched() {
+        touched = true;
+    }
+
     /** 一台机器分两遍施工时，两遍共用同一份开工前的现场。 */
     public SiteSurvey(Blueprint plan, SurveyRequest request, ConstructionServices services) {
         this.plan = plan;
@@ -127,8 +135,12 @@ public final class SiteSurvey {
 
     /** 靠近、备料、重试期间现场可能换块。已被别人清掉的照常跳过；施工自己刚放与走近垫下的格不算被人动过。 */
     boolean changed(PlannedCell cell, Predicate<BlockPos> justPlaced) {
-        // 要清的格本身就是要被这次施工变掉的，清障推进中现场空气一片片多出来，通行影响随之变化是正常副产品；
-        // 无论现场现在是什么（被换成别的方块也照清，挖不动或挖不得由许可与工具如实拦），现场复核不拦清障。
+        // 复核保护的是「勘查到开工」之间现场被外人动；施工动过第一块方块后，现场每一下变化
+        // 都是施工推进自己造成的（清一片、放一片都会改邻格的通行判断，快照必然对不上），
+        // 不再跑快照复核——此后外部碰撞由许可、保护与如实失败兜底。
+        if (touched) return false;
+        // 要清的格本身就是要被这次施工变掉的：无论现场现在是什么（被换成别的方块也照清，
+        // 挖不动或挖不得由许可与工具如实拦），复核不拦清障。
         if (cell.kind() == CellKind.AIR) return false;
         BlockPos p = cell.pos();
         if (!world.loaded(p)) return true;

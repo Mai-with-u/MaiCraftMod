@@ -232,6 +232,7 @@ final class ConstructionSite {
 
     void placed(PlannedCell cell, int consumed) {
         endings.put(cell.pos(), CellEnding.PLACED);
+        if (survey != null) survey.markTouched();
         for (var effect : PlacementPrediction.generatedBy(cell.pos(), cell.state())) {
             if (endings.containsKey(effect.pos()) && !excluded.contains(effect.pos())) endings.put(effect.pos(), CellEnding.PLACED);
         }
@@ -241,10 +242,12 @@ final class ConstructionSite {
     /** 清掉了：要求清空的格就算对了；要放方块的格接着算缺。 */
     void cleared(PlannedCell cell) {
         endings.put(cell.pos(), cell.kind() == CellKind.AIR ? CellEnding.CLEARED : CellEnding.MISSING);
+        if (survey != null) survey.markTouched();
     }
 
     void poured(PlannedCell cell) {
         endings.put(cell.pos(), CellEnding.POURED);
+        if (survey != null) survey.markTouched();
         materialsUsed.merge(BuiltInRegistries.ITEM.getKey(cell.item()).toString(), 1, Integer::sum);
     }
 
