@@ -285,6 +285,24 @@ class ConstructionTaskTest {
     }
 
     @Test
+    void 走近垫的方块豁免现场复核_没登记的仍拦下() {
+        // 走近要爬高时带人走位的走路引擎会垫方块：清障拆掉熔炉后垫的圆石落在这格上，
+        // 复核把它当施工自己人的动作（登记进工地后），不因它停手；没登记的现场变化照常拦下。
+        Fake fake = new Fake().ground(63);
+        BlockPos p = new BlockPos(1, 64, 0);
+        fake.world.put(p, Blocks.FURNACE.defaultBlockState());
+        Blueprint plan = wall(STONE, p);
+        ConstructionSite site = new ConstructionSite(plan);
+        SiteSurvey.Report report = site.survey(survey(false, null), fake.services());
+        assertNotNull(report, "要拆熔炉，勘查给出影响");
+        PlannedCell cell = plan.cellAt(p).orElseThrow();
+        fake.world.put(p, Blocks.COBBLESTONE.defaultBlockState());
+        assertTrue(site.changed(cell), "没登记的现场变化照常拦下");
+        site.noteApproachPlaced(p);
+        assertFalse(site.changed(cell), "走近垫的方块是施工自己人的动作，不算被外人动过");
+    }
+
+    @Test
     void 头顶封路_箱盖_楼梯_旁边能绕过的空地分别处理() {
         BlockPos p = new BlockPos(1, 64, 1);
         Fake fake = new Fake().ground(63);

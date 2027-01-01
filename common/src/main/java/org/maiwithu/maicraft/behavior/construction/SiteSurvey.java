@@ -125,13 +125,13 @@ public final class SiteSurvey {
         return owner.protects() || state.hasBlockEntity() || !world.natural(p) && !services.ledger().temporary(p, id(state));
     }
 
-    /** 靠近、备料、重试期间现场可能换块。已被别人清掉的照常跳过，新风险要重新勘查。 */
+    /** 靠近、备料、重试期间现场可能换块。已被别人清掉的照常跳过；施工自己刚放与走近垫下的格不算被人动过。 */
     boolean changed(PlannedCell cell, Predicate<BlockPos> justPlaced) {
         BlockPos p = cell.pos();
         if (!world.loaded(p)) return true;
         BlockState state = world.state(p);
         if (PlacementPrediction.complete(cell, state)) return false;
-        if (replacing(cell, state) && needsConsent(p, state, world.structure(p))
+        if (replacing(cell, state) && needsConsent(p, state, world.structure(p)) && !justPlaced.test(p)
                 && (!state.equals(approvedBlocks.get(p)) || !world.structure(p).equals(owners.get(p)))) return true;
         Set<String> effects = new LinkedHashSet<>();
         new SiteAccess(world, plan, justPlaced).effects(cell, effects);

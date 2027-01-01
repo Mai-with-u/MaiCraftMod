@@ -39,8 +39,14 @@ final class ConstructionSite {
         survey = whole;
     }
 
+    /** 走近收场后登记走路引擎垫下的格：它们与刚放好的格同样豁免"现场被换"的复核。 */
+    void noteApproachPlaced(BlockPos pos) {
+        approachPlaced.add(pos.immutable());
+    }
+
     boolean changed(PlannedCell cell) {
-        return survey != null && survey.changed(cell, pos -> endings.get(pos) == CellEnding.PLACED);
+        return survey != null && survey.changed(cell,
+                pos -> endings.get(pos) == CellEnding.PLACED || approachPlaced.contains(pos));
     }
     private final CellPlacements placements;
     private final Map<BlockPos, CellEnding> endings = new LinkedHashMap<>();
@@ -52,6 +58,8 @@ final class ConstructionSite {
     private final Map<String, Integer> materialsSupplemented = new LinkedHashMap<>();
     /** 这次不再碰的格：受保护、做不了、够不着、交给机器。 */
     private final Set<BlockPos> excluded = new HashSet<>();
+    /** 走近途中带人走位的走路引擎垫下的方块：施工自己人造成的现场变化，复核不算"被外人动过"。 */
+    private final Set<BlockPos> approachPlaced = new HashSet<>();
 
     ConstructionSite(Blueprint blueprint) {
         this(blueprint, CellPlacements.none());

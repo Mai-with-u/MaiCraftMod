@@ -55,9 +55,11 @@ abstract class ConstructionWork implements Action {
 
     // 走近要爬高、够悬空站位时，带人走位的走路引擎会自己垫方块——不在蓝图里，但已经落在世界里。
     // 走近收场后马上读靠近的垫块账、记进目标结算，玩家才知道多出来的是哪几块；收不收回由 LLM 决定。
-    // 靠近的账是"本趟或最近一趟"，每次走近收场只调一次，不会重复记。
+    // 靠近的账是"本趟或最近一趟"，每次走近收场只调一次，不会重复记；格子登记进工地，
+    // 现场复核（施工影响已变化）把它们当施工自己人的动作，不当外人动过。
     protected final void logApproachPlaced() {
         for (BlockPos pos : services.close().placedDuringCurrentApproach()) {
+            site.noteApproachPlaced(pos);
             boolean loaded = services.site().loaded(pos);
             String item = loaded ? BuiltInRegistries.BLOCK.getKey(services.site().state(pos).getBlock()).toString() : "";
             records.change(new Change(Change.Kind.BLOCK_PLACED, item, 1, "走近垫的临时方块 " + pos.toShortString()
