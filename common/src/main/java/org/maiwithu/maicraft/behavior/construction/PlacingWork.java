@@ -21,11 +21,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.approach.BringsPlayerClose;
 import org.maiwithu.maicraft.behavior.approach.PlacementSpots;
-import org.maiwithu.maicraft.behavior.construction.spi.PlacementRules;
 import org.maiwithu.maicraft.behavior.interaction.InteractionResult;
 import org.maiwithu.maicraft.behavior.interaction.InteractionOutcome;
 import org.maiwithu.maicraft.behavior.permission.PermissionCheck;
-import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Change;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -47,7 +45,7 @@ import org.slf4j.LoggerFactory;
  */
 final class PlacingWork extends ConstructionWork {
 
-    private enum Step { APPROACH, HOLD, CLICK, TURN_HOLD, TURN_CLICK, RECLEAR }
+    private enum Step { APPROACH, HOLD, CLICK, RECLEAR }
 
     private static final Logger LOG = LoggerFactory.getLogger(PlacingWork.class);
     /** 同一面"到了却点不到"最多换几次站位。 */
@@ -90,6 +88,8 @@ final class PlacingWork extends ConstructionWork {
     private int materialBefore;
     private int consumed;
     private final PlacementRecovery recovery;
+    /** 扳手转向：放出来朝向不对能转到位时的小状态机，与主线共用一格尝试与收尾。 */
+    private final WrenchTurning turning;
 
     PlacingWork(ConstructionServices services, ConstructionSite site, TaskRecords records, Permissions permissions, String purpose,
                 List<PlannedCell> cells) {
@@ -99,6 +99,7 @@ final class PlacingWork extends ConstructionWork {
         this.queue = new ArrayDeque<>(cells);
         this.singleLayerStrip = PlacementOrder.isSingleLayerConnected(cells);
         this.recovery = new PlacementRecovery(services.attempts());
+        this.turning = new WrenchTurning(services, records, this);
     }
 
     /** 一次没走到的走近：人停在哪一格，要去点哪一格的哪一面。 */
@@ -122,12 +123,13 @@ final class PlacingWork extends ConstructionWork {
         now = context.gameTick();
         if (reclearing != null) return afterReclear();
         if (attempt != null) {
+            // 扳手转向进行中时推进全归它：换工具、点一面、看结果都由它逐刻走完。
+            ActionStatus turnStep = turning.advance();
+            if (turnStep != null) return turnStep;
             return switch (step) {
                 case APPROACH -> arrived();
                 case HOLD -> clickNow();
                 case CLICK -> settle();
-                case TURN_HOLD -> startTurn();
-                case TURN_CLICK -> settleTurn();
                 case RECLEAR -> afterReclear();
             };
         }
@@ -525,7 +527,7 @@ final class PlacingWork extends ConstructionWork {
         }
         // 原版放出来朝向不对，但能拿扳手转到要的样子（机械动力的方向机器）：像玩家一样照放，放下后用扳手转到位。
         boolean acceptable = exact || !attempt.temporary && predicted.isPresent() && predicted.get().predicted() != null
-                && live != null && turnable(predicted.get().predicted());
+                && live != null && turning.turnable(predicted.get().predicted(), attempt.cell);
         // 出口格最后从外面砌：站在这里点完这一面、这一块放好，人就被关进封死的那一片了，这一面不点，换下一面。
         // 换遍都没有从外面点得着的面时，按各面都没放成收场，最后照"从外面够不着要贴的那一面"交代（见 giveUp）。
         if (acceptable && wayOutCells.contains(attempt.cell.pos())
@@ -618,8 +620,9 @@ final class PlacingWork extends ConstructionWork {
                 recordBlockPlaced(cell, itemId);
                 BlockState live = services.site().state(cell.pos());
                 // 放下来朝向不对、能拿扳手转到位（照放的，或预测说放得成却落成了别的朝向）：转到位再收下。
-                if (!PlacementPrediction.complete(cell, live) && !attempt.temporary && (attempt.turnAfter || turnable(live))) {
-                    yield startTurn();
+                if (!PlacementPrediction.complete(cell, live) && !attempt.temporary
+                        && (attempt.turnAfter || turning.turnable(live, cell))) {
+                    yield turning.start(attempt);
                 }
                 if (PlacementPrediction.complete(cell, live) || attempt.uses >= PlacementPrediction.maximumUses(cell)) yield finish();
                 yield arrived();
@@ -649,9 +652,9 @@ final class PlacingWork extends ConstructionWork {
         PlannedCell cell = attempt.cell;
         String itemId = itemId(cell);
         BlockState live = services.site().loaded(cell.pos()) ? services.site().state(cell.pos()) : null;
-        if (!attempt.temporary && live != null && turnable(live)) {
+        if (!attempt.temporary && live != null && turning.turnable(live, cell)) {
             recordBlockPlaced(cell, itemId);
-            return startTurn();
+            return turning.start(attempt);
         }
         records.attempt("放 " + cell.pos().toShortString(), "已落地但与预期不符：" + scene);
         site.problem(Problem.Kind.STUCK, "目标格 " + cell.pos().toShortString() + " 已落地但状态与预期不符：" + scene, cell.pos());
@@ -666,80 +669,18 @@ final class PlacingWork extends ConstructionWork {
         return materialBefore < 0 || services.site().carried(itemId(cell)) < materialBefore;
     }
 
-    // 这样放出来能不能拿扳手转到要的样子：规则说转得到、身上有那件工具才算。
-    private boolean turnable(BlockState placed) {
-        return services.placements().turnsTo(placed, state -> PlacementPrediction.complete(attempt.cell, state))
-                .filter(turns -> services.site().creative() || services.site().carried(toolId(turns)) > 0)
-                .isPresent();
-    }
-
-    // 扳手转到位：按此刻的样子重算要点哪几面，拿扳手点第一面，点完再看；转到了、转不到、没扳手、
-    // 点满四下都照现在的样子收下，还不对的由整机比对交代。
-    private ActionStatus startTurn() {
+    // 这一格点过一下照放收下、扳手也转完了（或转不了）：把格子记进现场，回到主线挑下一格。
+    // 扳手转向收尾也回到这里，所以留给同包的转向状态机调。
+    ActionStatus finish() {
         PlannedCell cell = attempt.cell;
-        BlockState live = services.site().state(cell.pos());
-        if (PlacementPrediction.complete(cell, live)) return finish();
-        Optional<PlacementRules.Turns> turns = attempt.turnsLeft <= 0 ? Optional.empty()
-                : services.placements().turnsTo(live, state -> PlacementPrediction.complete(cell, state));
-        if (turns.isEmpty() || turns.get().faces().isEmpty()) {
-            records.attempt("用扳手把 " + cell.pos().toShortString() + " 转到要的样子", "转不到，现在是 " + live);
-            return finish();
-        }
-        String tool = toolId(turns.get());
-        return switch (services.hand().hold(tool)) {
-            case ConstructionApi.HoldPlan.Ready ready -> clickTurn(turns.get().faces().getFirst(), live);
-            case ConstructionApi.HoldPlan.Move move -> {
-                step = Step.TURN_HOLD;
-                begin(move.action(), "把 " + tool + " 换到手上");
-                yield ActionStatus.progressed();
-            }
-            case ConstructionApi.HoldPlan.NotCarried notCarried -> {
-                records.attempt("用扳手把 " + cell.pos().toShortString() + " 转到要的样子", "身上没有 " + tool);
-                yield finish();
-            }
-            case ConstructionApi.HoldPlan.Cannot cannot -> {
-                records.attempt("把 " + tool + " 换到手上", cannot.problem().message());
-                yield finish();
-            }
-        };
+        if (attempt.temporary) services.ledger().temporaryPlaced(cell.pos(), BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).toString(), purpose);
+        else site.placed(cell, consumed);
+        return abandonCell();
     }
-
-    // 点一面：不潜行（潜行右键是拆下来），那一格变了样才算转了一下。
-    private ActionStatus clickTurn(Direction face, BlockState before) {
-        attempt.turnsLeft--;
-        BlockPos pos = attempt.cell.pos();
-        click = services.clicks().turn(pos, face, InteractionConfirmation.blockChanged(pos, before));
-        step = Step.TURN_CLICK;
-        begin(click.action(), "用扳手点 " + pos.toShortString() + " 的 " + face.getName() + " 面");
-        return ActionStatus.progressed();
-    }
-
-    // 转了一下：记一笔接着看还要不要转；没转动、说不清就照现在的样子收下。
-    private ActionStatus settleTurn() {
-        InteractionResult result = click.result() == null ? null : click.result().get();
-        BlockPos pos = attempt.cell.pos();
-        if (result != null && result.outcome() == InteractionOutcome.APPLIED) {
-            BlockState now = services.site().state(pos);
-            records.change(new Change(Change.Kind.BLOCK_CHANGED, BuiltInRegistries.BLOCK.getKey(now.getBlock()).toString(), 1,
-                    "用扳手把 " + pos.toShortString() + " 转成 " + now));
-            return startTurn();
-        }
-        records.attempt("用扳手转 " + pos.toShortString(), result == null ? "没有结论" : "没转动：" + result.scene());
-        return finish();
-    }
-
-    private static String toolId(PlacementRules.Turns turns) { return BuiltInRegistries.ITEM.getKey(turns.tool()).toString(); }
 
     private ActionStatus unconfirmed(PlannedCell cell, String itemId, String scene) {
         records.unconfirmed(new Change(Change.Kind.BLOCK_PLACED, itemId, 1, cell.pos().toShortString() + "：" + scene));
         site.problem(Problem.Kind.STUCK, "放置结果没能确认，不敢再点", cell.pos());
-        return abandonCell();
-    }
-
-    private ActionStatus finish() {
-        PlannedCell cell = attempt.cell;
-        if (attempt.temporary) services.ledger().temporaryPlaced(cell.pos(), BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).toString(), purpose);
-        else site.placed(cell, consumed);
         return abandonCell();
     }
 
@@ -759,7 +700,7 @@ final class PlacingWork extends ConstructionWork {
             return nextCell();
         }
         // 扳手转到一半出了岔子：方块已经放下了，照现在的样子收下，差异交给整机比对。
-        if (step == Step.TURN_HOLD || step == Step.TURN_CLICK) return finish();
+        if (turning.inProgress()) return finish();
         if (step == Step.HOLD) {
             deferStuck(attempt.cell, PlacementAttempt.WhyNotPlaced.NOT_IN_HAND);
             attempt = null;
