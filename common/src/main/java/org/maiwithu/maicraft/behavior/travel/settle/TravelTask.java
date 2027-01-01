@@ -16,7 +16,6 @@ import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.navigation.calc.NavGoal;
 import org.maiwithu.maicraft.behavior.permission.ReadsCreatureSituation;
 import org.maiwithu.maicraft.behavior.travel.LeashCompanion;
-import org.maiwithu.maicraft.behavior.travel.LeashCompanionPacing;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.progress.ProgressTracker;
@@ -122,12 +121,22 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
 
     /** 拴绳牵行现场：起步认随行实体、逐刻追拴绳连接、记每只的收场账；没接上为 null，这层不启用。 */
     private final LeashFollow leashFollow;
-    /** 正在停步等随行实体：进等待时向走到请求停一次，恢复时把同一趟运行续上。 */
-    private boolean leashWaiting;
-    /** 随行实体没有可走路径，正沿走过的路倒退回去接它；恢复后按原地重算路线继续去目的地。 */
-    private boolean leashBacktracking;
-    /** 恢复后走的是绕行落脚点而不是目的地；走到落脚点就换回原目的地继续走。 */
-    private boolean leashDetouring;
+    /** 拴绳牵行的同行推进：停步等待、倒退接、绕行三面状态与每刻动手都在它那里；没牵着动物为 null。 */
+    private final LeashCompanionPaceRunner leashPace;
+    /** 同行推进向出行要的现场与拜托：回调到本任务的字段与方法，构造前初始化好供牵行推进用。 */
+    private final LeashCompanionPaceRunner.TravelWalk paceTravel = new LeashCompanionPaceRunner.TravelWalk() {
+        @Override public WalkRun walk() { return walk; }
+        @Override public BlockPos lastFeet() { return lastFeet; }
+        @Override public boolean leadGained(TickContext context) {
+            return bagLedger.leadGained(context.player(), LEAD_ITEM);
+        }
+        @Override public void noteProgress(String line) { recordProgress(line); }
+        @Override public void noteRestartGoal(NavGoal goal) { restartSegmentGoal = goal; }
+        @Override public NavGoal forwardSegmentGoal() { return forwardSegment(); }
+        @Override public void settleLeftBehind(BlockPos feet, RemainingDistance remaining) {
+            buildSettlement(feet, false, remaining, LeashCompanion.Ending.LEFT_BEHIND);
+        }
+    };
     /**
      * @param destination 已经解析好的目的地：能力做决定时用 {@link DestinationResolver} 解析，
      *                    说不清就向 LLM 提问、已经站在那里就直接结束，都不用开这个任务
@@ -188,6 +197,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         this.stairsDown = stairsDown;
         this.permissions = permissions;
         this.leashFollow = leashFacts == null ? null : new LeashFollow(leashFacts);
+        // 手里牵着随行实体才有同行推进；现场读取在本任务，停步等待、倒退接与绕行的动手在它那里。
+        this.leashPace = leashFollow == null ? null
+                : new LeashCompanionPaceRunner(leashFollow, paceTravel, world, destination);
     }
 
     /** 请求中途停下：先向走到请求，落到安全边界才真停，随后按取消结算。 */
@@ -266,9 +278,11 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         ActionStatus status = runAction(context);
         WalkReport report = walk.report();
         observe(context, report);
-        // 手里牵着随行实体时先问同行判断：控速、停步等待、提前收场都照它的结论动手。
-        Next<Phase> paced = paceCompanions(context);
-        if (paced != null) return paced;
+        // 手里牵着随行实体时先推进牵行：控速、停步等待、倒退接与绕行的动手都由同行推进逐刻落地。
+        if (leashPace != null) {
+            Next<Phase> paced = leashPace.pace(context);
+            if (paced != null) return paced;
+        }
         // 停稳了看停下原因：自己叫的停（收尾、取消）落地停稳了站着等外层结算；
         // 被暂停、被让路的停让同一趟运行从原地接着走，不收掉重开一趟丢掉垫块与障碍记忆。
         if (report.state() == WalkReport.State.STOPPED) {
@@ -430,168 +444,12 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     }
 
 
-    /** 手里牵着随行实体时的每刻同行判断与动手：改走疾跑通道、按下一步预测收步或接着走；
-     *  收步与恢复都留在同一趟出行里，不按固定时间结束、不把等待交回模型。不牵行时返回 null，照普通出行走。 */
-    private Next<Phase> paceCompanions(TickContext context) {
-        if (leashFollow == null) return null;
-        if (!leashFollow.active()) {
-            if (leashBacktracking) {
-                Next<Phase> restored = restoreForwardGoal();
-                if (restored != null) return restored;
-                if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
-            }
-            if (leashWaiting) {
-                // 随行实体刚全没了，但上几刻为等它请求过停步：走到停稳后把同一趟运行续上，不把它留在半路。
-                if (stillStoppingForLeash()) return Next.stay();
-            }
-            return null;
-        }
-        double[] next = LeashGuide.nextHolderSpot(world, context.player(), lastFeet, destination.center());
-        LeashFollow.Step step = leashFollow.pace(
-                bagLedger.leadGained(context.player(), LEAD_ITEM), next[0], next[1], next[2]);
-        step.notes().forEach(this::recordProgress);
-        if (!step.active()) {
-            // 随行实体一个不剩（都解了绳或没了）：回到普通 travel，不再控速，同段行程接着走。
-            if (leashBacktracking) {
-                Next<Phase> restored = restoreForwardGoal();
-                if (restored != null) return restored;
-                if (walk.report().state() == WalkReport.State.FAILED) leashWaiting = false;
-            }
-            if (leashWaiting && stillStoppingForLeash()) return Next.stay();
-            return null;
-        }
-        LeashCompanionPacing.Conclusion conclusion = step.conclusion();
-        WalkReport report = walk.report();
-        if (leashDetouring && report.state() == WalkReport.State.ARRIVED) {
-            leashDetouring = false;
-            // 绕行落脚点走到了：经换阶段重开一段走路去原目的地，让新的走到同时成为任务当前动作。
-            restartSegmentGoal = forwardSegment();
-            return Next.go(Phase.WALK, "绕行落脚点走到了，接着去目的地");
-        }
-        boolean arrived = report.state() == WalkReport.State.ARRIVED && !leashBacktracking;
-        if (conclusion.move() == LeashCompanionPacing.Move.WAIT) {
-            return holdForLeash(context, conclusion, report, arrived);
-        }
-        if (leashBacktracking && report.state() == WalkReport.State.FAILED) return failLeashUnreachable();
-        if (arrived && !conclusion.gathered()) {
-            // 人已经到目的地，但随行实体还没收拢到恢复线以内：先站着等它，不把没到身边的写成"跟随到达"。
-            recordProgress("走到目的地了，等随行实体收拢到身边");
-            LeashGuide.faceFarthest(context.player(), leashFollow.tracked());
-            return Next.stay();
-        }
-        // 接着走：从停步恢复时同一趟运行续上，同一段行程不清零重算；疾跑开关照结论放开或收起。
-        if (leashBacktracking) {
-            Next<Phase> restored = restoreForwardGoal();
-            if (restored != null) return restored;
-            report = walk.report();
-        }
-        leashWaiting = false;
-        if (report.state() == WalkReport.State.STOPPED && report.stopCause() == WalkReport.StopCause.REQUESTED) {
-            walk.resume();
-        }
-        walk.allowSprint(conclusion.sprint());
-        return null;
-    }
-
-    /** 收步等随行实体：预测不通过时停下；被挡住就退回去接它，接到仍无路可走时按走不下去收场。 */
-    private Next<Phase> holdForLeash(TickContext context, LeashCompanionPacing.Conclusion conclusion,
-            WalkReport report, boolean arrived) {
-        if (!arrived) {
-            if (leashBacktracking) {
-                if (report.state() == WalkReport.State.FAILED
-                        || report.state() == WalkReport.State.ARRIVED
-                                && !LeashGuide.waitingOnWaterOrPanic(leashFollow.tracked())) {
-                    return failLeashUnreachable();
-                }
-            } else if (!leashWaiting) {
-                leashWaiting = true;
-                walk.stop();
-            } else if (conclusion.retreat() && report.state() == WalkReport.State.STOPPED
-                    && report.stopCause() == WalkReport.StopCause.REQUESTED) {
-                startBacktrack();
-            } else if (report.state() == WalkReport.State.FAILED) {
-                leashWaiting = false;
-                return null;
-            }
-        } else if (conclusion.retreat() && !LeashGuide.waitingOnWaterOrPanic(leashFollow.tracked())) return null;
-        // 等待也算出行正在推进，不让通用卡住计时把这段等待判成原地打转。
-        recordProgress(arrived ? "走到目的地了，等随行实体收拢到身边"
-                : leashBacktracking ? "倒退回去接随行实体" : "停步等随行实体跟上");
-        if (!leashBacktracking || report.state() == WalkReport.State.ARRIVED) {
-            LeashGuide.faceFarthest(context.player(), leashFollow.tracked());
-        }
-        return Next.stay();
-    }
-
-    /** 停步等待结束后把同一趟走到续上；还在停步收尾时返回真，先不让普通流程插手。 */
-    private boolean stillStoppingForLeash() {
-        WalkReport stopped = walk.report();
-        if (stopped.state() != WalkReport.State.STOPPED) return true;
-        if (stopped.stopCause() == WalkReport.StopCause.REQUESTED) {
-            if (walk.resume()) leashWaiting = false;
-        } else {
-            leashWaiting = false;
-        }
-        return false;
-    }
-
-    /** 随行实体没有可走路径时倒退到它身边：同一趟走到换目标重算，路线按已有许可清障/垫路。 */
-    private boolean startBacktrack() {
-        LeashCompanion far = LeashCompanion.farthest(leashFollow.tracked()).orElse(null);
-        if (far == null) return false;
-        if (!walk.retarget(GoalCompiler.of(LeashGuide.retreatGoal(far))) || !walk.resume()) return false;
-        leashBacktracking = true;
-        recordProgress("随行实体没有可走的路，沿安全路退回去接它");
-        return true;
-    }
-
-    /** 恢复后从当前站的位置重新算路去原目的地；走到倒退目标已经报到达时经换阶段另开一段，仍算同一趟出行。
-     *  返回要交给任务走向的那一步；接不上（沿用手里这趟继续牵行判断）返回 null。 */
-    private Next<Phase> restoreForwardGoal() {
-        leashBacktracking = false;
-        NavGoal segment = forwardSegment();
-        NavGoal detour = lastFeet == null || !leashFollow.active() ? null
-                : LeashGuide.detourGoal(world, lastFeet, destination.aimFrom(lastFeet), leashFollow);
-        leashDetouring = detour != null;
-        if (detour != null) {
-            segment = detour;
-            recordProgress("换成随行实体能走的路绕一下");
-        }
-        WalkReport current = walk.report();
-        leashWaiting = false;
-        if (walk.retarget(GoalCompiler.of(segment))) {
-            if (current.state() == WalkReport.State.STOPPED
-                    && current.stopCause() == WalkReport.StopCause.REQUESTED) {
-                walk.resume();
-            }
-            recordProgress("随行实体能跟上了，重新算路接着去目的地");
-            return null;
-        }
-        if (current.state() == WalkReport.State.ARRIVED) {
-            // 倒退目标已经走到、这趟运行已是终态接不上换目标：把目标记下来经换阶段重开一段走路，
-            // 让新的走到同时成为任务当前动作；不走阶段的话，字段换了新运行而基类还在逐刻推进旧的终态运行，
-            // 旧运行报的"做完"会跟新运行的"正在算路"拼在一起，冒出"报了做完但没到达"的内部错误。
-            restartSegmentGoal = segment;
-            recordProgress("随行实体能跟上了，重新算路接着去目的地");
-            return Next.go(Phase.WALK, "随行实体能跟上了，重新算路接着去目的地");
-        }
-        return null;
-    }
-
-    /** 原目的地这一程的导航目标：远路仍沿地表分段，否则直接去目的地。 */
+    /** 原目的地这一程的导航目标：远路仍沿地表分段，否则直接去目的地。牵行的倒退接与绕行恢复时问它。 */
     private NavGoal forwardSegment() {
         NavGoal segment = onSurfaceSegment ? surfaceSegment() : null;
         if (segment != null) return segment;
         onSurfaceSegment = false;
         return destination.navGoal();
-    }
-
-    /** 走不下去的终态：退回去接它仍无路可走，按没走到收场并逐只写清随行实体最后在哪。 */
-    private Next<Phase> failLeashUnreachable() {
-        leashBacktracking = false;
-        leashWaiting = false;
-        buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet), LeashCompanion.Ending.LEFT_BEHIND);
-        return Next.fail(LeashGuide.unreachableProblem(lastFeet, leashFollow.tracked()));
     }
 
     private Next<Phase> settleArrival(WalkReport report) {
