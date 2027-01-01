@@ -125,9 +125,15 @@ public final class ContainerSource implements ItemSource {
         Map<StorageUse, Integer> skipped = new LinkedHashMap<>();
         boolean skippedUnreachable = false;
         int considered = 0;
+        WorldPosition retired = null;
         boolean beyondLimit = false;
         UnreachablePlaces unreachable = context.unreachable();
         for (ContainerChooser.Candidate candidate : candidates) {
+            // 记得旧仓库有货也不替角色决定回去，只有缺货时才把这条线索带回。
+            if (spots.retired(candidate.at())) {
+                if (retired == null && candidate.knownContents() != null && countWanted(candidate, request) > 0) retired = candidate.at();
+                continue;
+            }
             // 会话内已经证实认不出界面布局的容器：即使换了新一趟取货或进入递归备料，也不再重复走过去无效点击。
             String unsupportedWhy = unsupportedContainers.get(unsupportedKey(candidate.at(), candidate.blockTypeId()));
             if (unsupportedWhy != null) {
@@ -169,6 +175,9 @@ public final class ContainerSource implements ItemSource {
         }
         if (beyondLimit && considered == 0 && skipped.isEmpty()) {
             return new SourceQuote.Unavailable(describe(), "附近的容器都在愿意走的距离之外");
+        }
+        if (retired != null && considered == 0 && skipped.isEmpty()) {
+            return new SourceQuote.Unavailable(describe(), "记得停用基地有货，未自动取用：" + spotLabel(retired));
         }
         return nothingHere(request, skipped, skippedUnreachable && considered == 0);
     }
@@ -291,6 +300,7 @@ public final class ContainerSource implements ItemSource {
             return Optional.empty();
         }
         ContainerChooser.Candidate container = found.get();
+        if (spots.retired(container.at())) return Optional.empty();
         // 报价之后它被圈进了区域或点了额外保护的地标：不翻，交回空让引擎换路。
         StorageUse use = storageUse(container, context);
         if (!use.usable()) {

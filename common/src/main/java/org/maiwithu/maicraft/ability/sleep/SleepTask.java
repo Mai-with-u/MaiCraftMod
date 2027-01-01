@@ -203,7 +203,10 @@ class SleepTask extends PhasedTask<SleepTask.Phase> {
             // 下界、末地的床一点就炸，无法事后补救：直接结束并说明，不提问。
             return Next.fail(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "这个维度的床会爆炸，睡不了", null));
         }
-        BedScanner.BedScan scan = scanner.scan(context, excluded, permissions.protectedLandmarks());
+        // 明确选了床区才把该处停用基地里的床交给选床判断。
+        BedScanner.BedScan scan = input.bedArea() == null
+                ? scanner.scan(context, excluded, permissions.protectedLandmarks())
+                : scanner.inArea(context, excluded, permissions.protectedLandmarks());
         BedChooser.RoundTripChoice pick = pickBed(scan, excluded, context);
         // placeCarriedInstead 时 knownBed 带着的是输给随身床的那条备选：不去走，转放床的分流。
         // 有已知床可走时，就地放床的动作没接上也有退路。

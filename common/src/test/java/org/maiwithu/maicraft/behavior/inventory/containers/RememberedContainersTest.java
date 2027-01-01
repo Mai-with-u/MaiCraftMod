@@ -12,6 +12,7 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsBlockOwnership;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedRegion;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -70,6 +71,18 @@ class RememberedContainersTest {
         RememberedRegion yard = new RememberedRegion("邻居的院子", NEAR, 4);
         return new Protection((dimension, px, py, pz) -> Optional.empty(), () -> List.of(yard),
                 name -> Optional.empty(), SELF);
+    }
+
+    @Test
+    void 近处停用基地的箱子不作腾包候选但还能点名并重新启用() {
+        WorldMemory memory = memoryWithContainers();
+        var storage = containers(memory, NEAR, protectionOtherAt(-1, -1, -1));
+        memory.rememberBase(new RememberedBase("山口", NEAR, 6, RememberedBase.Status.RETIRED));
+        assertTrue(storage.within(16).isEmpty());
+        assertEquals(Optional.of(NEAR), memory.place("山口"));
+        assertEquals(1, memory.recordsNear(NEAR, 16).size());
+        memory.rememberBase(new RememberedBase("山口", NEAR, 6, RememberedBase.Status.OUTPOST));
+        assertEquals(1, storage.within(16).size());
     }
 
     @Test

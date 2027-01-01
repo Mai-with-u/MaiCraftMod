@@ -25,7 +25,7 @@ record RememberPlaceInput(String name, Operation operation, WorldPosition positi
         RememberedStation station, RememberedStation previousStation) implements TaskInput {
 
     /** 记一个地点、圈一块地盘、标注一座箱式加工站、忘掉同名的地点地盘与加工站、按范围清掉一片失效记忆。 */
-    enum Operation { REMEMBER, REGION, STATION, FORGET, FORGET_AREA }
+    enum Operation { MAIN_BASE, OUTPOST, RETIRE_BASE, REMEMBER, REGION, STATION, FORGET, FORGET_AREA }
 
     RememberPlaceInput {
         if (operation == null) throw new IllegalArgumentException("要写清是记、圈、标加工站还是忘");
@@ -74,6 +74,7 @@ record RememberPlaceInput(String name, Operation operation, WorldPosition positi
 
     @Override public String describe() {
         return switch (operation) {
+            case MAIN_BASE, OUTPOST, RETIRE_BASE -> "调整基地「" + name + "」的用途";
             case REMEMBER -> "把「" + name + "」记在 " + position;
             case REGION -> "把 " + position + " 周围 " + radius + " 格圈成地盘「" + name + "」";
             case STATION -> "把「" + name + "」标成箱式加工站（" + station.via() + "）";

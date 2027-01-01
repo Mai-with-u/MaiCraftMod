@@ -17,23 +17,24 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  */
 record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
         Map<String, RememberedRegion> regions, Map<String, RememberedStation> stations,
-        List<RememberedPortal> portals) {
+        List<RememberedPortal> portals, Map<String, RememberedBase> bases) {
 
     MemoryBook {
         records = List.copyOf(records);
         places = Map.copyOf(places);
         regions = Map.copyOf(regions);
+        bases = Map.copyOf(bases);
         portals = List.copyOf(portals);
         stations = stations == null ? Map.of() : Map.copyOf(stations);
     }
 
     MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
             Map<String, RememberedRegion> regions) {
-        this(records, places, regions, Map.of(), List.of());
+        this(records, places, regions, Map.of(), List.of(), Map.of());
     }
 
     static MemoryBook empty() {
-        return new MemoryBook(List.of(), Map.of(), Map.of(), Map.of(), List.of());
+        return new MemoryBook(List.of(), Map.of(), Map.of(), Map.of(), List.of(), Map.of());
     }
 
     /**
@@ -51,7 +52,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
             }
         }
         next.add(earlier == null ? incoming : earlier.mergedWith(incoming));
-        return new MemoryBook(next, places, regions, stations, portals);
+        return new MemoryBook(next, places, regions, stations, portals, bases);
     }
 
     /**
@@ -59,7 +60,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
      * 同一片树林可能记了上百条，读进来时收拢一次，之后的查询和存盘都只看并好的。没有可并的原册返回。
      */
     MemoryBook withDuplicatesMerged() {
-        MemoryBook merged = new MemoryBook(List.of(), places, regions, stations, portals);
+        MemoryBook merged = new MemoryBook(List.of(), places, regions, stations, portals, bases);
         for (MemoryRecord record : records) {
             merged = merged.withRecord(record);
         }
@@ -68,28 +69,61 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
 
     /** 门的正反面可以在同一格，更新门面时保留其余所有世界记忆。 */
     MemoryBook withPortals(List<RememberedPortal> seen) {
-        return new MemoryBook(records, places, regions, stations, seen);
+        return new MemoryBook(records, places, regions, stations, seen, bases);
+    }
+
+    // 在同一次存盘里切换主基地和“家”，旧地保留独立的名字，回访不必改变主基地。
+    MemoryBook withBase(RememberedBase base) {
+        var next = new HashMap<>(bases);
+        var landmarks = new HashMap<>(places);
+        RememberedBase previous = bases.get(base.name());
+        if (base.status() == RememberedBase.Status.MAIN) {
+            next.replaceAll((name, existing) -> existing.status() == RememberedBase.Status.MAIN
+                    ? existing.retired() : existing);
+            WorldPosition home = landmarks.put(RememberedBase.HOME, base.center());
+            // 首次搬家时可能只记过“家”。只在新址之外且没有别的基地认领时补记原址。
+            if (home != null && !base.contains(home, home.dimension())
+                    && RememberedBase.at(next.values(), home, home.dimension()).isEmpty()) {
+                String old = "旧家";
+                for (int n = 2; landmarks.containsKey(old) || next.containsKey(old) || old.equals(base.name()); n++) {
+                    old = "旧家" + n;
+                }
+                next.put(old, new RememberedBase(old, home, RememberedBase.DEFAULT_RADIUS, RememberedBase.Status.RETIRED));
+                landmarks.put(old, home);
+            }
+        } else if (previous != null && previous.status() == RememberedBase.Status.MAIN) {
+            landmarks.remove(RememberedBase.HOME);
+        }
+        next.put(base.name(), base);
+        landmarks.put(base.name(), base.center());
+        return new MemoryBook(records, landmarks, regions, stations, portals, next);
+    }
+
+    // 清空旧区域的失效记录时也要留着基地的回访地址。
+    boolean baseLandmark(String name) {
+        return bases.containsKey(name) || (RememberedBase.HOME.equals(name)
+                && bases.values().stream().anyMatch(base -> base.status() == RememberedBase.Status.MAIN));
     }
 
     /** 记住一个按名字叫的地点；同名地点用新位置覆盖旧位置。 */
     MemoryBook withPlace(String name, WorldPosition position) {
         var next = new HashMap<>(places);
         next.put(name, position);
-        return new MemoryBook(records, next, regions, stations, portals);
+        return new MemoryBook(records, next, regions, stations, portals, bases);
     }
 
     /** 记住一块区域；同名区域用新范围覆盖旧范围。 */
     MemoryBook withRegion(RememberedRegion region) {
         var next = new HashMap<>(regions);
         next.put(region.name(), region);
-        return new MemoryBook(records, places, next, stations, portals);
+        return new MemoryBook(records, places, next, stations, portals, bases);
     }
 
     /** 记住一座命名箱式加工站；同名覆盖。 */
     MemoryBook withStation(RememberedStation station) {
         var next = new HashMap<>(stations);
         next.put(station.name(), station);
-        return new MemoryBook(records, places, regions, next, portals);
+        return new MemoryBook(records, places, regions, next, portals, bases);
     }
 
     /** 忘掉一条记忆：那个东西搬走了、不见了，留着只会误导。其他记忆不动；原本没有则返回原册。 */
@@ -103,7 +137,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
                 next.add(record);
             }
         }
-        return removed ? new MemoryBook(next, places, regions, stations, portals) : this;
+        return removed ? new MemoryBook(next, places, regions, stations, portals, bases) : this;
     }
 
     /** 批量忘掉同一类、多格位置的失效记忆（如已加载区块确认被拆掉的多只容器），未命中任何一条时返回原册。 */
@@ -118,7 +152,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
                 next.add(record);
             }
         }
-        return removed ? new MemoryBook(next, places, regions, stations, portals) : this;
+        return removed ? new MemoryBook(next, places, regions, stations, portals, bases) : this;
     }
 
     private static boolean anySameSpot(WorldPosition target, List<WorldPosition> positions) {
@@ -132,7 +166,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
     MemoryBook withoutRegion(String name) {
         var next = new HashMap<>(regions);
         next.remove(name);
-        return new MemoryBook(records, places, next, stations, portals);
+        return new MemoryBook(records, places, next, stations, portals, bases);
     }
 
     /** 忘掉一座命名箱式加工站；名字没记过时原册返回。 */
@@ -140,7 +174,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
         if (!stations.containsKey(name)) return this;
         var next = new HashMap<>(stations);
         next.remove(name);
-        return new MemoryBook(records, places, regions, next, portals);
+        return new MemoryBook(records, places, regions, next, portals, bases);
     }
 
     /** 忘掉一个按名字记的地点：名字没记过时原册返回，别的记忆不动。 */
@@ -148,7 +182,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
         if (!places.containsKey(name)) return this;
         var next = new HashMap<>(places);
         next.remove(name);
-        return new MemoryBook(records, next, regions, stations, portals);
+        return new MemoryBook(records, next, regions, stations, portals, bases);
     }
 
     /**
@@ -159,7 +193,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
         var keptPlaces = new HashMap<String, WorldPosition>();
         List<WorldMemory.ForgottenPlace> removedPlaces = new ArrayList<>();
         for (Map.Entry<String, WorldPosition> entry : places.entrySet()) {
-            if (inArea.test(entry.getValue())) {
+            if (!baseLandmark(entry.getKey()) && inArea.test(entry.getValue())) {
                 removedPlaces.add(new WorldMemory.ForgottenPlace(entry.getKey(), entry.getValue()));
             } else {
                 keptPlaces.put(entry.getKey(), entry.getValue());
@@ -186,7 +220,7 @@ record MemoryBook(List<MemoryRecord> records, Map<String, WorldPosition> places,
             }
         }
         boolean changed = !removedPlaces.isEmpty() || keptRecords.size() != records.size();
-        MemoryBook next = changed ? new MemoryBook(keptRecords, keptPlaces, regions, stations, portals) : this;
+        MemoryBook next = changed ? new MemoryBook(keptRecords, keptPlaces, regions, stations, portals, bases) : this;
         return new AreaRemoval(next, new WorldMemory.AreaForgotten(removedPlaces, containers, workstations, sites), changed);
     }
 

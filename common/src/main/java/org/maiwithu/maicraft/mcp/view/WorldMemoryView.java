@@ -14,6 +14,7 @@ import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.MemoryRecord;
 import net.minecraft.world.phys.Vec3;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedPortal;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedRegion;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
@@ -119,9 +120,10 @@ public final class WorldMemoryView {
         Predicate<String> buildingFilter = includeBuilding == null ? name -> true : includeBuilding;
         Predicate<String> machineFilter = includeMachine == null ? name -> true : includeMachine;
         JsonObject json = new JsonObject();
+        showBases(json, memory, self, dimension);
         json.add("places", namedPlaces(memory, self, dimension, buildingFilter, machineFilter));
         json.add("regions", regions(memory.regions()));
-        json.add("stations", stations(memory.stations(), self, dimension));
+        json.add("stations", stations(memory, self, dimension));
         JsonObject counts = new JsonObject();
         Map<MemoryKind, Integer> tally = new LinkedHashMap<>();
         for (MemoryRecord record : memory.allRecords()) {
@@ -203,9 +205,12 @@ public final class WorldMemoryView {
             Set<String> sections, List<NetworkStorage.RememberedNetwork> rememberedNetworks,
             ReadsLocalizedNames localizedNames, StockQuery query) {
         JsonObject json = new JsonObject();
-        if (serves(sections, "places")) json.add("places", places(memory.places(), self, dimension));
+        if (serves(sections, "places") || serves(sections, "stations") || serves(sections, "records")) {
+            showBases(json, memory, self, dimension);
+        }
+        if (serves(sections, "places")) json.add("places", places(memory, self, dimension));
         if (serves(sections, "regions")) json.add("regions", regions(memory.regions()));
-        if (serves(sections, "stations")) json.add("stations", stations(memory.stations(), self, dimension));
+        if (serves(sections, "stations")) json.add("stations", stations(memory, self, dimension));
 
         // 门按入口查距离，记下的出口可能在尚未加载的远处。
         if (serves(sections, "portals")) {
@@ -235,7 +240,7 @@ public final class WorldMemoryView {
         JsonArray networkStock = null;
         int networkFieldChars = 0;
         if (serves(sections, "network_stock")) {
-            int recordsReserve = reserveForRecords(filtered, self, dimension, containerOrigin);
+            int recordsReserve = reserveForRecords(memory, filtered, self, dimension, containerOrigin);
             int networkBudget = Math.max(1024, MAX_VIEW_CHARS - baseChars - recordsReserve - 64);
             networkStock = NetworkStockView.render(rememberedNetworks, self, dimension, radius, networkBudget, notes, query);
             networkFieldChars = "\"network_stock\":".length() + COMPACT.toJson(networkStock).length() + 2;
@@ -246,7 +251,7 @@ public final class WorldMemoryView {
         JsonArray list = new JsonArray();
         Map<String, Integer> notListed = new LinkedHashMap<>();
         for (MemoryRecord entry : filtered) {
-            JsonObject rendered = record(entry, self, dimension, containerOrigin);
+            JsonObject rendered = recordAtBase(memory, entry, self, dimension, containerOrigin);
             int itemChars = COMPACT.toJson(rendered).length() + 2;
             if (notListed.isEmpty() && usedChars + itemChars <= recordsLimit) {
                 list.add(rendered);
@@ -329,13 +334,13 @@ public final class WorldMemoryView {
     }
 
     // 同时输出 records 与 network_stock 时，为近处的容器与产地记录最多预留一半预算，避免超长网络存货挤空全部 records。
-    private static int reserveForRecords(List<MemoryRecord> filtered, SceneSelf self, String dimension,
+    private static int reserveForRecords(WorldMemory memory, List<MemoryRecord> filtered, SceneSelf self, String dimension,
             ContainerOrigin containerOrigin) {
         if (filtered.isEmpty()) return 0;
         int cap = MAX_VIEW_CHARS / 2;
         int total = 64;
         for (MemoryRecord entry : filtered) {
-            total += COMPACT.toJson(record(entry, self, dimension, containerOrigin)).length() + 2;
+            total += COMPACT.toJson(recordAtBase(memory, entry, self, dimension, containerOrigin)).length() + 2;
             if (total >= cap) return cap;
         }
         return total;
@@ -347,6 +352,39 @@ public final class WorldMemoryView {
     }
 
     private record NamedEntry(String name, String kind, WorldPosition position) {}
+
+    /** 每次按角色当下位置说明距离，离开基地时不把主基地误报成脚下。 */
+    public static void showBases(JsonObject view, WorldMemory memory, SceneSelf self, String dimension) {
+        List<RememberedBase> bases = memory.bases();
+        if (bases.isEmpty()) return;
+        JsonArray list = new JsonArray();
+        for (RememberedBase base : bases) {
+            JsonObject item = new JsonObject();
+            item.addProperty("name", base.name());
+            item.addProperty("status", SceneView.lower(base.status()));
+            item.add("center", SceneView.position(base.center()));
+            item.addProperty("radius", base.radius());
+            if (self != null && sameDimension(base.center(), dimension)) {
+                item.addProperty("distance", SceneView.distance(self, base.center()));
+            }
+            list.add(item);
+        }
+        view.add("bases", list);
+        if (self != null && dimension != null) {
+            WorldPosition here = new WorldPosition((int) Math.floor(self.x()), (int) Math.floor(self.y()),
+                    (int) Math.floor(self.z()), dimension);
+            memory.baseAt(here, dimension).ifPresent(base -> view.addProperty("current_base", base.name()));
+        }
+        // 只解释游戏给出的重生点，保留原有确认程度，不用主基地猜重生点。
+        if (view.has("respawn")) {
+            JsonObject spot = view.getAsJsonObject("respawn");
+            if (spot.has("dimension")) {
+                WorldPosition at = new WorldPosition(spot.get("x").getAsInt(), spot.get("y").getAsInt(),
+                        spot.get("z").getAsInt(), spot.get("dimension").getAsString());
+                memory.baseAt(at, dimension).ifPresent(base -> spot.addProperty("base", base.name()));
+            }
+        }
+    }
 
     private static JsonArray namedPlaces(WorldMemory memory, SceneSelf self, String dimension,
             Predicate<String> includeBuilding, Predicate<String> includeMachine) {
@@ -384,6 +422,7 @@ public final class WorldMemoryView {
             JsonObject item = new JsonObject();
             item.addProperty("name", entry.name());
             item.addProperty("kind", entry.kind());
+            memory.baseAt(entry.position(), dimension).ifPresent(base -> item.addProperty("base", base.name()));
             item.add("position", SceneView.position(entry.position()));
             if (self != null && sameDimension(entry.position(), dimension)) {
                 item.addProperty("distance", SceneView.distance(self, entry.position()));
@@ -406,7 +445,8 @@ public final class WorldMemoryView {
     }
 
     // 渲染已标注的箱式加工站：同维度优先、按投料口由近到远排序，列出名字、途径、进出料口与排除列表。
-    private static JsonArray stations(List<RememberedStation> remembered, SceneSelf self, String dimension) {
+    private static JsonArray stations(WorldMemory memory, SceneSelf self, String dimension) {
+        List<RememberedStation> remembered = memory.stations();
         List<RememberedStation> sorted = new ArrayList<>(remembered);
         if (self != null) {
             sorted.sort(Comparator
@@ -420,7 +460,9 @@ public final class WorldMemoryView {
             JsonObject item = new JsonObject();
             item.addProperty("name", station.name());
             item.addProperty("via", station.via());
+            memory.baseAt(station.input(), dimension).ifPresent(base -> item.addProperty("base", base.name()));
             item.add("input", SceneView.position(station.input()));
+            memory.baseAt(station.output(), dimension).ifPresent(base -> item.addProperty("output_base", base.name()));
             item.add("output", SceneView.position(station.output()));
             JsonArray excluded = new JsonArray();
             station.exclude().forEach(excluded::add);
@@ -433,7 +475,8 @@ public final class WorldMemoryView {
         return list;
     }
 
-    private static JsonArray places(Map<String, WorldPosition> places, SceneSelf self, String dimension) {
+    private static JsonArray places(WorldMemory memory, SceneSelf self, String dimension) {
+        Map<String, WorldPosition> places = memory.places();
         List<Map.Entry<String, WorldPosition>> entries = new ArrayList<>(places.entrySet());
         if (self != null) {
             entries.sort(Comparator
@@ -447,6 +490,7 @@ public final class WorldMemoryView {
         for (Map.Entry<String, WorldPosition> entry : entries) {
             JsonObject item = new JsonObject();
             item.addProperty("name", entry.getKey());
+            memory.baseAt(entry.getValue(), dimension).ifPresent(base -> item.addProperty("base", base.name()));
             item.add("position", SceneView.position(entry.getValue()));
             if (self != null && sameDimension(entry.getValue(), dimension)) {
                 item.addProperty("distance", SceneView.distance(self, entry.getValue()));
@@ -454,6 +498,14 @@ public final class WorldMemoryView {
             list.add(item);
         }
         return list;
+    }
+
+    // 详细记忆也标明所属基地，读到旧库存时能区分回访与日常备料。
+    private static JsonObject recordAtBase(WorldMemory memory, MemoryRecord entry, SceneSelf self, String dimension,
+            ContainerOrigin origin) {
+        JsonObject result = record(entry, self, dimension, origin);
+        memory.baseAt(entry.position(), dimension).ifPresent(base -> result.addProperty("base", base.name()));
+        return result;
     }
 
     static JsonObject record(MemoryRecord record, SceneSelf self, Function<WorldPosition, String> lastModifier) {

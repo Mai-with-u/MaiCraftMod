@@ -89,6 +89,11 @@ public final class Protection {
         this.waterGrid = Objects.requireNonNull(waterGrid, "waterGrid");
     }
 
+    /** 联动设施自行选点时查同一份地点用途，手动点名不改变原来的使用许可。 */
+    public boolean inRetiredBase(BlockPos at, String dimension) {
+        return places.inRetiredBase(new WorldPosition(at.getX(), at.getY(), at.getZ(), dimension), dimension);
+    }
+
     /**
      * 一格方块受不受保护。
      *

@@ -380,7 +380,8 @@ final class DepositTask extends PhasedTask<DepositTask.Phase> {
 
     private Optional<ContainerChooser.Pick> pick(Place place) {
         return switch (place) {
-            case Place.Area area -> DepositSources.area(area.center(), input.radius(), services, resolvedSourcePlace,
+            case Place.Area area -> DepositSources.area(area.center(), input.radius(), services,
+                    input.target() == null || input.target() instanceof Target.Here, resolvedSourcePlace,
                     wantedItem(), mayDigLid(), experience);
             case Place.Creature creature -> Optional.of(onCreature(creature.creature()));
             case Place.Cell cell -> Optional.of(DepositSources.named(cell.at(), services,

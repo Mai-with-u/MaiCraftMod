@@ -273,7 +273,7 @@ public final class MenuNetworkStores implements NetworkStorage {
         Optional<String> dimension = terminals.dimension();
         if (center.isEmpty() || dimension.isEmpty()) return new Picked(null, "角色不在世界里，找不了终端");
         TerminalChooser.Choice choice = TerminalChooser.toStore(
-                terminals.around(center.get(), search.radius(), search.permissions()), search.radius());
+                terminals.around(center.get(), search.radius(), search.permissions(), search.nearMeFirst()), search.radius());
         String noWireless = search.nearMeFirst() ? "身上没有绑了访问点的无线终端，" : "";
         return switch (choice) {
             case TerminalChooser.None none -> new Picked(null, noWireless + none.reason());

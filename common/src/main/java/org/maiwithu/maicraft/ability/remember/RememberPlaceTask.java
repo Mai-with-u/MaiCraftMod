@@ -2,8 +2,10 @@
 package org.maiwithu.maicraft.ability.remember;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedRegion;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -86,12 +88,30 @@ public final class RememberPlaceTask extends PhasedTask<RememberPlaceTask.Phase>
 
     @Override protected Next<Phase> tick(Phase phase, TickContext context) {
         return switch (input.operation()) {
+            case MAIN_BASE, OUTPOST, RETIRE_BASE -> changeBase();
             case FORGET -> forget();
             case FORGET_AREA -> forgetArea();
             case REGION -> region();
             case STATION -> station();
             case REMEMBER -> remember();
         };
+    }
+
+    // 换家只改变以后发展和自动取材的地点，实际重生点要在游戏里另行核实。
+    private Next<Phase> changeBase() {
+        RememberedBase.Status status = switch (input.operation()) {
+            case MAIN_BASE -> RememberedBase.Status.MAIN;
+            case OUTPOST -> RememberedBase.Status.OUTPOST;
+            default -> RememberedBase.Status.RETIRED;
+        };
+        memory.rememberBase(new RememberedBase(input.name(), input.position(), input.radius(), status));
+        String action = switch (status) {
+            case MAIN -> "已设为主基地，原主基地停用，请核对重生点和旧工程";
+            case OUTPOST -> "已设为分基地";
+            case RETIRED -> "已停用，设施和档案保留，仍可点名回访";
+        };
+        return Next.done(TaskResult.builder(TaskResult.Status.DONE, "「" + input.name() + "」" + action)
+                .details(details()).build());
     }
 
     // 按范围清理失效记忆：清掉范围内命名地点、容器、工作站与产地线索，地盘、加工站、建筑机器档案与临时方块不动。
@@ -172,6 +192,9 @@ public final class RememberPlaceTask extends PhasedTask<RememberPlaceTask.Phase>
     @Override protected ResultDetails details() {
         // 结果在这里一定已经写完；细节与 tick 里给出去的一致。
         return switch (input.operation()) {
+            case MAIN_BASE, OUTPOST, RETIRE_BASE -> new RememberDetails(input.name(),
+                    input.operation().name().toLowerCase(Locale.ROOT), input.position(), input.radius(),
+                    input.previous(), null, null, null, null, null, null);
             case REMEMBER -> RememberDetails.ofPlace(input.name(), "remember", input.position(), input.previous());
             case REGION -> {
                 RememberedRegion before = input.previousRegion();

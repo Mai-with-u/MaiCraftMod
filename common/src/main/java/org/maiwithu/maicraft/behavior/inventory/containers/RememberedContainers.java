@@ -38,7 +38,7 @@ public final class RememberedContainers implements KnownContainers {
     @Override
     public List<KnownContainer> within(int blockRange) {
         // 先经现存性核验淘汰已加载区块里被拆掉的旧箱子，只从眼下仍成立的容器记忆里挑腾包目标。
-        return standing.near(position.currentPosition(), blockRange).stream()
+        return standing.forStorage(position.currentPosition(), blockRange).stream()
                 // 只往能用的容器里存：自己或自家人放的、野外无主的；受圈地保护的不碰。
                 .filter(record -> protection.mayUseStorage(record.position(), blockTypeOf(record), Set.of()))
                 .map(RememberedContainers::toKnown)

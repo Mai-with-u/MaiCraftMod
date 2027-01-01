@@ -159,7 +159,7 @@ public final class ReclaimSource implements ItemSource {
         int pending = 0;
         Problem refusal = null;
         WorldPosition here = context.characterAt();
-        for (MemoryRecord record : memory.recordsNear(here, radius(context))) {
+        for (MemoryRecord record : memory.suppliesNear(here, radius(context))) {
             String type = record.blockType();
             if (record.kind() != MemoryKind.WORKSTATION || type == null || !reclaimable(type)) continue;
             if (!request.wanted().matches(type, tags.tagsOf(type))) continue;

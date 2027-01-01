@@ -82,6 +82,14 @@ public final class ClientSpotsContainers implements SpotsContainers {
         return around(center, radius, true);
     }
 
+    // 同一只箱子无论刚看见还是凭记忆找到，按所在基地作相同判断。
+    @Override public boolean retired(WorldPosition at) {
+        PlayerContext current = context.get();
+        String dimension = current == null || current.gameLevel() == null ? null
+                : current.gameLevel().dimension().location().toString();
+        return memory.inRetiredBase(at, dimension);
+    }
+
     @Override public List<ContainerChooser.Candidate> preview(BlockPos center, int radius) {
         return around(center, radius, false);
     }
@@ -111,7 +119,7 @@ public final class ClientSpotsContainers implements SpotsContainers {
         // 记得的位置亲眼看清了、现场却不是那个容器：这条记忆已与现场对不上，按着它走只会白奔一趟，
         // 由 StandingContainers 当场从记忆里划掉，不再补进候选；看不见时不删、照记忆保留。
         for (MemoryRecord record : remembered(current)
-                .near(WorldPosition.here(center.getX(), center.getY(), center.getZ()), radius, updateMemory)) {
+                .near(positionOf(level, center), radius, updateMemory)) {
             BlockPos at = new BlockPos(record.position().x(), record.position().y(), record.position().z());
             if (seen.contains(at)) continue;
             if (level.isLoaded(at) && blockSight.visible(current.player(), at)) {

@@ -179,12 +179,6 @@ class IntermediateProductTest {
             return true;
         }
 
-        // 就地摆的台子在记忆里找最新一台：测试替身不认位置，照样在背包合成格里做。
-        @Override public Optional<Action> runAtRememberedStation(WorkstationRecipe recipe, int times,
-                Permissions permissions, TaskRecords records) {
-            return runInInventory(recipe, times, records);
-        }
-
         @Override public Optional<Action> runInInventory(WorkstationRecipe recipe, int times,
                 TaskRecords records) {
             return Optional.of(new Action() {

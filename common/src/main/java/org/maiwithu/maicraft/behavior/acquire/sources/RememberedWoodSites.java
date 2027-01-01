@@ -66,7 +66,7 @@ public final class RememberedWoodSites implements ItemSource {
         }
         WorldPosition here = context.characterAt();
         // 记得的位置近的在前（recordsNear 已按远近排），报最近的一片：真过去时围着它走，看见别的树也一样砍。
-        Optional<MemoryRecord> nearest = memory.recordsNear(here, searchRadius(context)).stream()
+        Optional<MemoryRecord> nearest = memory.suppliesNear(here, searchRadius(context)).stream()
                 .filter(record -> record.kind() == MemoryKind.SITE)
                 .filter(record -> record.contents() != null
                         && record.contents().contains(FeatureSpotter.WOOD_CLUE))
@@ -87,6 +87,8 @@ public final class RememberedWoodSites implements ItemSource {
         // 到了之后方块扫描看得见树时，下一次问价自然由采掘接手报价；树已经被砍过、到了一片空地，
         // 引擎清点后一件没拿到就把这条划掉换别的路，不围着空地反复走。
         WorldPosition site = parsePosition(offer.hint());
+        // 从问价到出发之间也可能已换家，此时重新考虑其它产地。
+        if (memory.inRetiredBase(site, context.characterAt().dimension())) return Optional.empty();
         return Optional.of(walks.start(
                 GoalCompiler.of(NavGoal.column(site.x(), site.z(), ARRIVE_RADIUS_BLOCKS)),
                 TerrainPermit.of(context.permissions())));

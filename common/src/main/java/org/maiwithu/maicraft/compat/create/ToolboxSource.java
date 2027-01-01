@@ -95,6 +95,8 @@ final class ToolboxSource implements ItemSource {
         List<Link> links = new ArrayList<>();
         List<Candidate> candidates = new ArrayList<>();
         for (CreateTools.Toolbox box : compat.toolboxes(level, player)) {
+            // 旧工地旁边也能连到工具箱，搬家后不再自动绑定那里的一格。
+            if (services.protection().inRetiredBase(box.pos(), level.dimension().location().toString())) continue;
             for (CreateTools.Compartment compartment : box.compartments()) {
                 if (compartment.count() > 0 && matches(request.wanted(), compartment.itemId())) {
                     candidates.add(new Candidate(box.pos(), compartment));

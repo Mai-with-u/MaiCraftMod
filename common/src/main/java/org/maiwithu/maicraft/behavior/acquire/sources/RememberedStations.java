@@ -45,10 +45,18 @@ public final class RememberedStations {
         return stations;
     }
 
+    /** 摆台结束后只核对实际放下的格子，记不清时不拿远处同类设施代替。 */
+    WorldPosition placed(WorkstationRecipe.Kind kind, WorldPosition at) {
+        if (at == null) return null;
+        return memory.recordAt(MemoryKind.WORKSTATION, at)
+                .filter(record -> kind.blockType().equals(record.blockType()))
+                .map(record -> at).orElse(null);
+    }
+
     // 记得的这种设施里眼下还在的，离角色近的在前：世界记忆按记下的先后排，最新记的不一定最近。
     List<MemoryRecord> standing(WorkstationRecipe.Kind kind, WorldPosition characterAt) {
         String blockType = kind.blockType();
-        List<MemoryRecord> remembered = memory.recordsNear(characterAt, radiusBlocks).stream()
+        List<MemoryRecord> remembered = memory.suppliesNear(characterAt, radiusBlocks).stream()
                 .filter(record -> record.kind() == MemoryKind.WORKSTATION)
                 .filter(record -> blockType.equals(record.blockType()))
                 .toList();

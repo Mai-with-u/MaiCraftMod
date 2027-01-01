@@ -591,7 +591,7 @@ class RecipeSourceTest {
         // 实机（208 现象一）：身上有台子、附近没有记过的台子，串动作还没跑就把"到新台上做"解析了，
         // 那时记忆里还没有这台台子，解析出来是空，于是只剩摆台、不做东西，结果还说做完了。
         WorldMemory memory = memory();
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
         RecipeSource recipeSource = new RecipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING),
                 wanted -> List.of(pickaxeRecipe()), memory, itemId -> 0, runs, backpack, offhand, tags,
@@ -604,6 +604,7 @@ class RecipeSourceTest {
 
         assertInstanceOf(ActionStatus.Done.class, runToEnd(recipeSource.begin(request, offer, CONTEXT).orElseThrow()));
         assertEquals(1, placer.placed, "摆了一次台");
+        assertEquals(PLACED_AT, runs.used);
         assertEquals(1, runs.crafted, "摆完就在新台上做了，不能只摆台不做东西");
     }
 
@@ -614,7 +615,7 @@ class RecipeSourceTest {
         WorldMemory memory = memory();
         WorldPosition old = new WorldPosition(1, 64, 1, null);
         memory.rememberWorkstationUsed(old, "minecraft:crafting_table", NOW);
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
         placer.goneAt = old;
         RecipeSource recipeSource = new RecipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING),
@@ -635,7 +636,9 @@ class RecipeSourceTest {
     @Test
     void 摆下的台子没记下位置_动手如实失败_不冒充做成了() {
         WorldMemory memory = memory();
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        // 施工现场没记清新台子的落点，也不能拿三千格外那张旧台当成本次放下的。
+        memory.rememberWorkstationUsed(new WorldPosition(3000, 64, 0, null), "minecraft:crafting_table", NOW);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         RecipeSource recipeSource = new RecipeSource(Set.of(WorkstationRecipe.Kind.CRAFTING),
                 wanted -> List.of(pickaxeRecipe()), memory, itemId -> 0, runs, backpack, offhand, tags,
                 new CapturingNeeds(), new PlacesWorkstation(memory, false, backpack), null);
@@ -679,7 +682,7 @@ class RecipeSourceTest {
     void 就地摆下的台子_做完挖回背包_记忆里划掉() {
         // 做完木镐就走、台子留在野外，世界记忆里多一台：真人做完会顺手挖起来揣回包里。
         WorldMemory memory = memory();
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
         RecipeSource recipeSource = pickaxeSource(memory, runs, placer);
         SourceQuote quote = recipeSource.quote(
@@ -701,7 +704,7 @@ class RecipeSourceTest {
     @Test
     void 挖不下来_台子留着_如实记进试过的办法_合成照样算做成() {
         WorldMemory memory = memory();
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
         placer.ending = TakeBackEnding.STUCK;
         CollectedRecords records = new CollectedRecords();
@@ -721,7 +724,7 @@ class RecipeSourceTest {
         CollectedRecords records = new CollectedRecords();
 
         assertInstanceOf(ActionStatus.Done.class,
-                makePickaxe(pickaxeSource(memory, new MemoryBackedRuns(memory), placer), records));
+                makePickaxe(pickaxeSource(memory, new MemoryBackedRuns(), placer), records));
         assertEquals(0, carriedTables());
         assertTrue(memory.recordAt(MemoryKind.WORKSTATION, PLACED_AT).isEmpty(), "那一格已经没有台子了");
         assertEquals(List.of("收回临时摆的工作台：挖下来了，掉出来的工作台没捡回背包：掉落物没捡到"), records.attempts);
@@ -763,7 +766,7 @@ class RecipeSourceTest {
         // 挖台子挖到一半肚子饿了：先去吃一口，回来接着挖，不把台子丢在原地。
         WorldMemory memory = memory();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
-        RecipeSource recipeSource = pickaxeSource(memory, new MemoryBackedRuns(memory), placer);
+        RecipeSource recipeSource = pickaxeSource(memory, new MemoryBackedRuns(), placer);
         ItemRequest request = new ItemRequest(WantedItem.ofItem("minecraft:wooden_pickaxe"), 1, "开局");
         SourceQuote.Offer offer = assertInstanceOf(SourceQuote.Offer.class, recipeSource.quote(request, CONTEXT));
         Action action = recipeSource.begin(request, offer, CONTEXT).orElseThrow();
@@ -788,7 +791,7 @@ class RecipeSourceTest {
         CollectedRecords records = new CollectedRecords();
 
         assertInstanceOf(ActionStatus.Done.class,
-                makePickaxe(pickaxeSource(memory, new MemoryBackedRuns(memory), placer), records));
+                makePickaxe(pickaxeSource(memory, new MemoryBackedRuns(), placer), records));
         assertEquals(0, placer.placed, "用附近那台，不另摆");
         assertTrue(placer.takenBack.isEmpty(), "别人的、原来就在的台子不动");
         assertTrue(memory.recordAt(MemoryKind.WORKSTATION, TABLE_AT).isPresent());
@@ -797,7 +800,7 @@ class RecipeSourceTest {
     @Test
     void 就地摆下的熔炉_烧完留着不收() {
         WorldMemory memory = memory();
-        MemoryBackedRuns runs = new MemoryBackedRuns(memory);
+        MemoryBackedRuns runs = new MemoryBackedRuns();
         PlacesWorkstation placer = new PlacesWorkstation(memory, true, backpack);
         backpack.add("minecraft:raw_iron", 1);
         backpack.add("minecraft:coal", 1);

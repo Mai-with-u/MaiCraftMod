@@ -16,6 +16,11 @@ public interface ReadsRememberedPlaces {
     /** 查一个按名字记的地点；没记过返回空。 */
     Optional<WorldPosition> place(String name);
 
+    /** 自动选择设施时查基地用途；只读地标而没登记基地时没有停用范围。 */
+    default boolean inRetiredBase(WorldPosition at, String dimension) {
+        return false;
+    }
+
     /** 记过的全部地点，名字到位置：被困挖开别人的方块时，每个地点周围的都不碰。没记过的给空表。 */
     default Map<String, WorldPosition> places() {
         return Map.of();

@@ -449,7 +449,7 @@ public final class SleepModule implements AbilityModule, EstimatesGoal, Nightfal
                         current.player().blockPosition().getY(), current.player().blockPosition().getZ(),
                         current.gameLevel() == null ? null : current.gameLevel().dimension().location().toString());
         // 只能重算当前已经知道的床与预计落脚点的距离，不从未来的位置扫描未见过的方块。
-        BedScanner.BedScan scan = fromPreviousStep(beds.preview(goal.permissions().protectedLandmarks()), before);
+        BedScanner.BedScan scan = fromPreviousStep(beds.preview(goal.permissions().protectedLandmarks(), area.isPresent()), before);
         // 前面步骤估算会拿到床时，按推演里已经带着床来估，不把同一张床再估一遍要现做。
         WorldPosition home = rememberedPlaces.place("家").orElse(null);
         return estimateSleep(goal, scan, carriedIncludingProjection(before), area.orElse(null),

@@ -128,6 +128,34 @@ class RememberAbilityTest {
     }
 
     @Test
+    void movingKeepsOldAddressAndUpdatesHomeAcrossReload() {
+        var former = new WorldPosition(3012, 64, -8, "minecraft:overworld");
+        memory.remember("家", former);
+        memory.rememberBuilding(former, "塔楼", Instant.EPOCH);
+        changeBase("main_base", "河湾");
+        memory.reload();
+        assertEquals(Optional.of(former), memory.place("旧家"));
+        assertEquals(Optional.of(former), memory.place("塔楼"));
+        assertTrue(memory.inRetiredBase(former, former.dimension()));
+        assertEquals(memory.place("河湾"), memory.place("家"));
+        // 地下室与楼上都归原址，下界同坐标另算。明确启用分基地才恢复日常使用。
+        assertTrue(memory.inRetiredBase(WorldPosition.here(3012, -40, -8), former.dimension()));
+        assertFalse(memory.inRetiredBase(WorldPosition.here(3012, 64, -8), "minecraft:the_nether"));
+        changeBase("outpost", "旧家");
+        assertFalse(memory.inRetiredBase(former, former.dimension()));
+        changeBase("main_base", "旧家");
+        assertTrue(memory.inRetiredBase(memory.place("河湾").orElseThrow(), former.dimension()));
+        assertEquals(Optional.of(former), memory.place("家"));
+        changeBase("retire_base", "旧家");
+        assertTrue(memory.place("家").isEmpty());
+    }
+
+    private void changeBase(String operation, String name) {
+        String json = "{\"operation\":\"" + operation + "\",\"name\":\"" + name + "\"}";
+        runToFinish(assertInstanceOf(StepDecision.Run.class, ability.decide(step(goal(null, json)))));
+    }
+
+    @Test
     void hereIsRecordedWithDimension() {
         StepDecision.Run run = assertInstanceOf(StepDecision.Run.class,
                 ability.decide(step(goal(null, "{\"name\":\"家\"}"))));

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.acquire.sources;
 
+import java.util.List;
+import java.util.function.Supplier;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.behavior.acquire.cook.RecipeRuns;
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -18,6 +21,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  */
 final class RunsAtPlacedStation implements Action {
 
+    private final Supplier<WorldPosition> placedAt;
     private final RecipeRuns runs;
     private final WorkstationRecipe recipe;
     private final int times;
@@ -30,7 +34,8 @@ final class RunsAtPlacedStation implements Action {
     private Action run;
 
     RunsAtPlacedStation(RecipeRuns runs, WorkstationRecipe recipe, int times, Permissions permissions,
-            TaskRecords records, boolean leavesLongCooking) {
+            TaskRecords records, boolean leavesLongCooking, Supplier<WorldPosition> placedAt) {
+        this.placedAt = placedAt;
         this.runs = runs;
         this.recipe = recipe;
         this.times = times;
@@ -41,7 +46,11 @@ final class RunsAtPlacedStation implements Action {
 
     @Override public ActionStatus tick(TickContext tick) {
         if (run == null) {
-            run = runs.runAtRememberedStation(recipe, times, permissions, records, leavesLongCooking).orElse(null);
+            // 摆台动作给出实际落点；别处的同类设施即使刚被看到，也不能抢走这次制作。
+            WorldPosition station = placedAt.get();
+            if (station != null) {
+                run = runs.runAtAnyOf(recipe, List.of(station), times, permissions, records, leavesLongCooking).orElse(null);
+            }
             if (run == null) {
                 return ActionStatus.failed(Problem.of(Problem.Kind.STUCK,
                         recipe.kind().displayName() + "摆下了，但记忆里没有它的位置，做不了"

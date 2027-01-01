@@ -117,11 +117,17 @@ final class StockTickerSource implements ItemSource {
                 lastReason = "请求器旁边没有坐着的库存管理员";
                 continue;
             }
+            // 请求器和取货口任一端在停用基地，都不自动寄送这一单。
+            if (services.protection().inRetiredBase(ticker.pos(), dimension)) {
+                lastReason = "库存请求器在停用基地，未自动下单";
+                continue;
+            }
             if (!usable(level, dimension, ticker.pos(), permissions)) {
                 lastReason = "附近的请求器不是自己或自家人的";
                 continue;
             }
             List<CreateLogistics.Pickup> ports = compat.pickups(level, ticker.pos(), PICKUP_RADIUS).stream()
+                    .filter(pickup -> !services.protection().inRetiredBase(pickup.pos(), dimension))
                     .filter(pickup -> usable(level, dimension, pickup.pos(), permissions)).toList();
             Optional<CreateLogistics.Pickup> pickup = pickupFor(ticker, ports);
             if (pickup.isEmpty()) {

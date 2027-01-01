@@ -111,15 +111,19 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
      */
     @Override
     public BedScan scan(TickContext tick, Set<BlockPos> excluded, Set<String> protectedLandmarks) {
-        return scanBeds(excluded, protectedLandmarks, true);
+        return scanBeds(excluded, protectedLandmarks, true, false);
+    }
+
+    @Override public BedScan inArea(TickContext tick, Set<BlockPos> excluded, Set<String> protectedLandmarks) {
+        return scanBeds(excluded, protectedLandmarks, true, true);
     }
 
     /** 估算要选同一张床，但不能只因预览了一遍路线就改写床位记忆。 */
-    public BedScan preview(Set<String> protectedLandmarks) {
-        return scanBeds(Set.of(), protectedLandmarks, false);
+    public BedScan preview(Set<String> protectedLandmarks, boolean explicit) {
+        return scanBeds(Set.of(), protectedLandmarks, false, explicit);
     }
 
-    private BedScan scanBeds(Set<BlockPos> excluded, Set<String> protectedLandmarks, boolean updateMemory) {
+    private BedScan scanBeds(Set<BlockPos> excluded, Set<String> protectedLandmarks, boolean updateMemory, boolean explicit) {
         PlayerContext current = context.get();
         if (current == null || current.gameLevel() == null || current.player() == null) {
             return new BedScan(List.of(), true);
@@ -146,6 +150,9 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
             }
         }
         rememberedBeds(level, center, current, protectedLandmarks, seen, candidates, updateMemory);
+        // 现场和记忆里的床一起按所在地挑选，排除停用基地不等于忘掉那张床。
+        String dimension = level.dimension().location().toString();
+        if (!explicit) candidates.removeIf(bed -> memory.inRetiredBase(here(bed.cell()), dimension));
         return new BedScan(candidates, found.complete());
     }
 
@@ -156,7 +163,8 @@ public final class LiveBedFinder implements BedScanner, NightfallNeed.ReadsBedAv
     private void rememberedBeds(Level level, BlockPos center, PlayerContext current, Set<String> landmarks,
             Set<BlockPos> seen, List<BedCandidate> candidates, boolean updateMemory) {
         if (memory == null) return;
-        for (MemoryRecord record : memory.recordsNear(here(center), REMEMBERED_BED_RANGE)) {
+        for (MemoryRecord record : memory.recordsNear(new WorldPosition(center.getX(), center.getY(),
+                center.getZ(), level.dimension().location().toString()), REMEMBERED_BED_RANGE)) {
             if (record.kind() != MemoryKind.WORKSTATION || !bedItem(record.blockType())) continue;
             BlockPos cell = new BlockPos(record.position().x(), record.position().y(), record.position().z());
             if (!level.isLoaded(cell) || !blockSight.visible(current.player(), cell)) {

@@ -19,6 +19,11 @@ public interface SpotsContainers {
     /** 一片地方 radius 格内的候选容器；一个都没扫完时不冒充扫完了。 */
     List<ContainerChooser.Candidate> around(BlockPos center, int radius);
 
+    /** 自动挑箱子时要知道是否属于停用基地，点名开箱仍按原坐标。 */
+    default boolean retired(WorldPosition at) {
+        return false;
+    }
+
     /** 问价只读候选。会在现场核对时更新记忆的读取实现要提供只读查询。 */
     default List<ContainerChooser.Candidate> preview(BlockPos center, int radius) {
         return around(center, radius);

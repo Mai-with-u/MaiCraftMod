@@ -117,6 +117,8 @@ public final class Ae2InscriberSource implements ItemSource {
     @Override public Optional<Action> begin(ItemRequest request, SourceQuote.Offer offer, SourceContext context) {
         WorldPosition targetPos = decodeHint(offer.hint());
         BlockPos blockPos = new BlockPos(targetPos.x(), targetPos.y(), targetPos.z());
+        // 取货前再核对，搬家并不意味着压印器里的成品消失。
+        if (services.protection().inRetiredBase(blockPos, context.characterAt().dimension())) return Optional.empty();
         StorageUse use = services.protection().storageUse(targetPos, INSCRIBER_ID,
                 context.permissions().protectedLandmarks());
         if (!use.usable()) return Optional.empty();
@@ -162,6 +164,7 @@ public final class Ae2InscriberSource implements ItemSource {
         for (BlockPos pos : positions) {
             double dist = Math.sqrt(pos.distSqr(center));
             if (dist > radius) continue;
+            if (services.protection().inRetiredBase(pos, dim)) continue;
             WorldPosition worldPos = new WorldPosition(pos.getX(), pos.getY(), pos.getZ(), dim);
             StorageUse use = services.protection().storageUse(worldPos, INSCRIBER_ID,
                     context.permissions().protectedLandmarks());

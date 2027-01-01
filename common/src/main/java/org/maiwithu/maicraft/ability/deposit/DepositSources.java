@@ -237,12 +237,14 @@ final class DepositSources {
     }
 
     // 只在找附近箱子时按路程和余量挑选，机器只能点名投料。
-    static Optional<ContainerChooser.Pick> area(BlockPos center, long radius, DepositServices services,
+    static Optional<ContainerChooser.Pick> area(BlockPos center, long radius, DepositServices services, boolean automatic,
             Place resolvedSourcePlace, String itemTypeId, boolean mayDigLid, DepositExperience experience) {
         if (center == null) {
             return Optional.of(new ContainerChooser.Pick.NotFound("这一刻角色不在世界里，找不了容器"));
         }
         List<ContainerChooser.Candidate> found = services.spots().around(center, (int) radius);
+        // 没点名存放地点时用当前工地的箱子，点名旧址仍可搬运。
+        if (automatic) found = found.stream().filter(box -> !services.spots().retired(box.at())).toList();
         if (found.isEmpty() && !services.spots().scanComplete()) {
             return Optional.empty();
         }

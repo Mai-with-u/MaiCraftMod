@@ -96,6 +96,12 @@ public final class StandingContainers {
                 .toList();
     }
 
+    /** 腾背包自动挑箱子不回停用基地，点名存取仍能查原来的位置。 */
+    List<MemoryRecord> forStorage(WorldPosition center, double radius) {
+        return near(center, radius).stream()
+                .filter(record -> !memory.inRetiredBase(record.position(), center.dimension())).toList();
+    }
+
     /** 指定那一格的记得容器：现场对不上的划掉并给空；没加载的按记忆给，到场再核对。 */
     public Optional<MemoryRecord> at(WorldPosition position) {
         return memory.recordAt(MemoryKind.CONTAINER, position).filter(record -> stillThere(record, true));

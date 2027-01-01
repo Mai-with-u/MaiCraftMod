@@ -9,6 +9,7 @@ import java.util.Set;
 import org.maiwithu.maicraft.behavior.acquire.ReadsCharacterPosition;
 import org.maiwithu.maicraft.behavior.travel.planning.LandmarkResolver;
 import org.maiwithu.maicraft.behavior.travel.planning.ReadsSeenTargets;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedRegion;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -64,19 +65,20 @@ public final class RememberAbility implements AbilityModule {
     public AbilitySpec spec() {
         return new AbilitySpec(
                 "maicraft:remember",
-                "记住或忘掉一个按名字叫的地点、标注箱式加工站、按区域清掉失效记忆，或把一片地方圈成玩家地盘",
+                "登记基地、搬家、记住或忘掉一个按名字叫的地点、标注箱式加工站、按区域清掉失效记忆，或把一片地方圈成玩家地盘",
                 AbilityDoc.forAbility("remember"),
                 ParamSpecs.of(
                         ParamSpec.of("name", ParamType.TEXT)
-                                .doc("remember、forget、region、station 必填：地点、地盘或加工站的名字（首尾空白去掉后原样比较，不改大小写）；forget_area 不用给").build(),
+                                .doc("除 forget_area 外必填：地点、地盘或加工站的名字（首尾空白去掉后原样比较，不改大小写）；forget_area 不用给").build(),
                         ParamSpec.of("operation", ParamType.CHOICE).defaultValue("remember")
-                                .choices("remember", "forget", "region", "station", "forget_area")
+                                .choices("remember", "forget", "region", "station", "forget_area", "main_base", "outpost", "retire_base")
                                 .doc("remember 记住地点（默认，同名覆盖），forget 忘掉同名的地点、地盘与加工站，"
+                                        + "main_base 设主基地并停用原址，outpost 设分基地，retire_base 按名停用基地，"
                                         + "region 以目标为中心圈一块玩家地盘（里面的方块不拆、箱子不取用），"
                                         + "station 标注一座箱式加工站（投料容器 + 取货容器），"
                                         + "forget_area 把目标周围 radius 格内的命名地点与容器、工作站、产地记忆清掉").build(),
                         ParamSpec.of("radius", ParamType.INTEGER).range(1, MAX_FORGET_AREA_RADIUS)
-                                .doc("用于 region（地盘半径，默认 " + DEFAULT_REGION_RADIUS + "，最大 " + MAX_REGION_RADIUS
+                                .doc("main_base、outpost 水平半径默认 64，最大 512。用于 region（地盘半径，默认 " + DEFAULT_REGION_RADIUS + "，最大 " + MAX_REGION_RADIUS
                                         + "）或 forget_area（清理半径，必填，1 到 " + MAX_FORGET_AREA_RADIUS + "）").build(),
                         ParamSpec.of("via", ParamType.CHOICE).choices("smelt")
                                 .doc("用于 station：加工站用途途径，默认 smelt（烧炼）").build(),
@@ -110,6 +112,13 @@ public final class RememberAbility implements AbilityModule {
             return new StepDecision.Finish(TaskResult.failed("缺少地点、地盘或加工站的名字",
                     Problem.of(Problem.Kind.INVALID_PARAMETER, "operation=" + operation + " 必须给 name",
                             "写上名字；要按范围清一片失效记忆用 operation=forget_area")));
+        }
+        if (Set.of("main_base", "outpost", "retire_base").contains(operation)) {
+            return base(name, operation, step.goal().target(), params);
+        }
+        // 基地名字和“家”还承担出行定位，普通改名不能让地点与基地悄悄分叉。
+        if (("remember".equals(operation) || "forget".equals(operation)) && memory.baseLandmark(name)) {
+            return invalidBase("这是基地地标，请用基地操作调整，普通地点请另起名");
         }
         // 给了半径却没说圈地盘：多半是想圈地盘忘了写，只记一个点会让 LLM 以为那片已经受保护，主播的基地照样被挖。
         if (params.has("radius") && !"region".equals(operation)) {
@@ -265,6 +274,46 @@ public final class RememberAbility implements AbilityModule {
                     .build());
         }
         return new StepDecision.Run(RememberPlaceInput.region(name, center, radius, previous));
+    }
+
+    // 初次登记默认脚下，恢复一个已有基地时沿用原址，不把远行途中的站位记成家。
+    private StepDecision base(String name, String operation, Target target, ParamValues params) {
+        if (RememberedBase.HOME.equals(name)) return invalidBase("请给基地起独立名字，“家”会随主基地更新");
+        RememberedBase previous = memory.base(name).orElse(null);
+        if ("retire_base".equals(operation)) {
+            if (previous == null) return invalidBase("没有登记过基地「" + name + "」");
+            if (target != null || params.has("radius")) return invalidBase("停用基地只需名字，原址和范围保留");
+        }
+        Located located = target == null && previous != null ? Located.at(previous.center()) : locate(target);
+        if (located.failure() != null) return located.failure();
+        WorldPosition at = located.position();
+        if (at.dimension() == null) {
+            WorldPosition here = characterPosition.currentPosition();
+            if (here == null || here.dimension() == null) return notInWorld();
+            at = new WorldPosition(at.x(), at.y(), at.z(), here.dimension());
+        }
+        // 只登记用途时也不能覆盖另一个同名地点，那里可能还是未完工程的回访地址。
+        WorldPosition landmark = memory.places().get(name);
+        if (previous == null && landmark != null && !landmark.equals(at)) {
+            return invalidBase("已有同名地点，请用该地点作目标或另起基地名");
+        }
+        if (previous != null && !previous.center().equals(at)) {
+            return invalidBase("这个名字已有基地，搬到别处请用新名字以保留旧址");
+        }
+        int radius = params.has("radius") ? (int) params.integer("radius")
+                : previous == null ? RememberedBase.DEFAULT_RADIUS : previous.radius();
+        RememberPlaceInput.Operation choice = switch (operation) {
+            case "main_base" -> RememberPlaceInput.Operation.MAIN_BASE;
+            case "outpost" -> RememberPlaceInput.Operation.OUTPOST;
+            default -> RememberPlaceInput.Operation.RETIRE_BASE;
+        };
+        return new StepDecision.Run(new RememberPlaceInput(name, choice, at, radius,
+                memory.place(name).orElse(null), null, null, null));
+    }
+
+    private static StepDecision invalidBase(String reason) {
+        return new StepDecision.Finish(TaskResult.failed(reason,
+                Problem.of(Problem.Kind.INVALID_PARAMETER, reason, "用 observe(what=places) 核对基地")));
     }
 
     /** 目标对象落实成的位置；落实不了时 failure 是就地给出的失败结论。 */

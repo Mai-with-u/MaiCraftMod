@@ -40,6 +40,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.acquire.spi.WantedItem;
 import org.maiwithu.maicraft.behavior.permission.Protection;
 import org.maiwithu.maicraft.behavior.permission.ReadsBlockOwnership;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
 import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.player.BackpackStack;
@@ -133,6 +134,35 @@ class ContainerStationSourceTest {
     }
 
     @Test
+    void movingDoesNotSendConstructionSuppliesToDistantStation() {
+        var old = new WorldPosition(3000, 64, 0, OVERWORLD);
+        memory.rememberStation(new RememberedStation("山口站", "smelt", old, old, List.of()));
+        backpack.add("minecraft:raw_iron", 16);
+        var request = new ItemRequest(WantedItem.ofItem("minecraft:iron_ingot"), 16, "施工缺铁");
+        var ctx = SourceContext.unscoped(HERE, Permissions.DEFAULT);
+        var offered = assertInstanceOf(SourceQuote.Offer.class, source.quote(request, ctx));
+        memory.rememberBase(new RememberedBase("山口", old, 64, RememberedBase.Status.MAIN));
+        memory.rememberBase(new RememberedBase("河湾", HERE, 64, RememberedBase.Status.MAIN));
+        assertTrue(assertInstanceOf(SourceQuote.Unavailable.class, source.quote(request, ctx)).reason().contains("停用"));
+        assertTrue(source.begin(request, offered, ctx).isEmpty(), "换家后不沿用旧报价");
+        var engine = new ItemAcquisition(List.of(source), backpack, EMPTY_OFFHAND, tags,
+                () -> HERE, Optional.empty(), ItemAcquisition.DEFAULT_MAX_DEPTH,
+                CookingLeftBehind.combine(new FurnacesLeftCooking(FurnacesLeftCooking.SetsTimers.NONE), leftCooking));
+        var run = engine.actionForSeveral(List.of(request), Permissions.DEFAULT, null);
+        assertInstanceOf(ActionStatus.Failed.class, driveUntilTerminal(run, new FakeTick(2000L), 40));
+        assertEquals(16, backpack.count("minecraft:raw_iron"), "旧站没有投料");
+        // 旧站仍有一炉成品也不压过本地站，留给明确回访时收取。
+        leftCooking.leave(new LeftStationBatch("山口站", "smelt", old, old, IRON_SMELT.id(),
+                "minecraft:iron_ingot", "minecraft:iron_ingot", "minecraft:raw_iron", "minecraft:raw_iron",
+                16, 16, 16, 1000L, 1400L, null));
+        memory.rememberStation(new RememberedStation("河湾站", "smelt", INPUT_POS, OUTPUT_POS, List.of()));
+        assertTrue(assertInstanceOf(SourceQuote.Offer.class, source.quote(request, ctx)).risk().contains("河湾站"));
+        assertEquals(1, leftCooking.runningFor("minecraft:iron_ingot", OVERWORLD).size());
+        memory.rememberBase(new RememberedBase("山口", old, 64, RememberedBase.Status.OUTPOST));
+        assertTrue(assertInstanceOf(SourceQuote.Offer.class, source.quote(request, ctx)).risk().contains("山口站"));
+    }
+
+    @Test
     void quotesSignificantlyCheaperThanVanillaFurnaceAndFallsBackWhenExcluded() {
         memory.rememberStation(new RememberedStation("鼓风熔炼站", "smelt", INPUT_POS, OUTPUT_POS,
                 List.of("#maicraft:foods/edible", "minecraft:kelp")));
@@ -140,9 +170,6 @@ class ContainerStationSourceTest {
         ReadsFuels fuels = id -> "minecraft:coal".equals(id) ? 1600 : 0;
         RecipeRuns noRuns = new RecipeRuns() {
             @Override public Optional<Action> run(WorkstationRecipe r, WorldPosition s, int t, Permissions p, TaskRecords rec) {
-                return Optional.empty();
-            }
-            @Override public Optional<Action> runAtRememberedStation(WorkstationRecipe r, int t, Permissions p, TaskRecords rec) {
                 return Optional.empty();
             }
         };

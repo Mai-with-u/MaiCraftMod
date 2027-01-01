@@ -63,6 +63,7 @@ final class NearbyTerminals {
         PlayerContext player = services.context().get();
         if (player == null || player.gameLevel() == null) return Optional.empty();
         return compat.accessPointsNear(player.gameLevel(), center, radius).stream()
+                .filter(point -> !services.protection().inRetiredBase(point.block(), dimensionOf(player.gameLevel())))
                 .min(Comparator.comparingDouble(point -> distance(center, point.block())));
     }
 
@@ -70,6 +71,7 @@ final class NearbyTerminals {
     Optional<Ae2Terminals.AccessPoint> accessPointAt(BlockPos block) {
         PlayerContext player = services.context().get();
         if (player == null || player.gameLevel() == null) return Optional.empty();
+        if (services.protection().inRetiredBase(block, dimensionOf(player.gameLevel()))) return Optional.empty();
         return compat.accessPointsNear(player.gameLevel(), block, 0).stream()
                 .filter(point -> point.block().equals(block))
                 .findFirst();
@@ -79,7 +81,7 @@ final class NearbyTerminals {
      * center 周围 radius 格内装着的终端，带着离 center 多远、能不能用、上次看到的网络存货；
      * 只看已加载区块，角色不在世界里给空表。
      */
-    List<TerminalChooser.Candidate> around(BlockPos center, int radius, Permissions permissions) {
+    List<TerminalChooser.Candidate> around(BlockPos center, int radius, Permissions permissions, boolean automatic) {
         PlayerContext player = services.context().get();
         if (player == null || player.gameLevel() == null) return List.of();
         Level level = player.gameLevel();
@@ -87,6 +89,8 @@ final class NearbyTerminals {
         Instant now = clock.get();
         List<TerminalChooser.Candidate> candidates = new ArrayList<>();
         for (Ae2Terminals.Terminal terminal : compat.terminalsNear(level, center, radius)) {
+            // 按地点去存东西可以专程回访，自动找终端时不去停用基地。
+            if (automatic && services.protection().inRetiredBase(terminal.block(), dimension)) continue;
             candidates.add(new TerminalChooser.Candidate(terminal, distance(center, terminal),
                     usable(level, dimension, terminal, permissions), seen.lastSeen(dimension, terminal, now)));
         }
@@ -102,6 +106,8 @@ final class NearbyTerminals {
         if (player == null || player.gameLevel() == null) return Optional.empty();
         Level level = player.gameLevel();
         String dimension = dimensionOf(level);
+        // 询价后切换了基地，重选终端但保留原网络的库存记忆。
+        if (services.protection().inRetiredBase(block, dimension)) return Optional.empty();
         Optional<Ae2Terminals.Terminal> terminal = compat.terminalsNear(level, block, 0).stream()
                 .filter(found -> found.side() == side)
                 .findFirst();

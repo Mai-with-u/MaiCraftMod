@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import org.maiwithu.maicraft.behavior.acquire.spi.ItemNeeds;
-import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
@@ -22,7 +21,6 @@ import org.maiwithu.maicraft.behavior.acquire.spi.ItemRequest;
 import org.maiwithu.maicraft.behavior.acquire.cook.WorkstationRecipe;
 import org.maiwithu.maicraft.behavior.acquire.cook.SetsUpWorkstation;
 import org.maiwithu.maicraft.behavior.acquire.cook.RecipeRuns;
-import org.maiwithu.maicraft.behavior.acquire.cook.MenuRecipeRuns;
 import org.maiwithu.maicraft.behavior.acquire.FakeBackpack;
 
 /** 做出来的来源测试（RecipeSourceTest）的离线替身：问价与备料、现场动手、摆台与收台都从这里拿，替身行为只在这一处定义。 */
@@ -260,26 +258,15 @@ final class RecipeSourceTestDoubles {
         }
     }
 
-    /** 替身：和生产实现一个规矩，动手那一刻才从记忆里找台子；找得到就做一次，找不到接不上。 */
+    /** 替身：记下实际选择的工作站，以便核对是否用了刚放下的那台。 */
     static final class MemoryBackedRuns implements RecipeRuns {
-        private final WorldMemory memory;
         int crafted;
-
-        MemoryBackedRuns(WorldMemory memory) {
-            this.memory = memory;
-        }
+        WorldPosition used;
 
         @Override public Optional<Action> run(WorkstationRecipe recipe, WorldPosition station, int times,
                 Permissions permissions, TaskRecords records) {
+            used = station;
             return Optional.of(craftAction());
-        }
-
-        @Override public Optional<Action> runAtRememberedStation(WorkstationRecipe recipe, int times,
-                Permissions permissions, TaskRecords records) {
-            boolean remembered = memory.allRecords().stream()
-                    .anyMatch(record -> record.kind() == MemoryKind.WORKSTATION
-                            && MenuRecipeRuns.workstationBlockType(recipe.kind()).equals(record.blockType()));
-            return remembered ? Optional.of(craftAction()) : Optional.empty();
         }
 
         private Action craftAction() {
@@ -300,11 +287,6 @@ final class RecipeSourceTestDoubles {
     static RecipeRuns craftingWhile(Runnable meanwhile) {
         return new RecipeRuns() {
             @Override public Optional<Action> run(WorkstationRecipe recipe, WorldPosition station, int times,
-                    Permissions permissions, TaskRecords records) {
-                return Optional.empty();
-            }
-
-            @Override public Optional<Action> runAtRememberedStation(WorkstationRecipe recipe, int times,
                     Permissions permissions, TaskRecords records) {
                 return Optional.of(new Action() {
                     @Override public ActionStatus tick(TickContext context) {

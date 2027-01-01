@@ -119,7 +119,7 @@ public final class ContainerStationSource implements ItemSource {
         }
         if (usable.isEmpty()) {
             return new SourceQuote.Unavailable(describe(),
-                    "标注的箱式加工站受保护不可用：" + String.join("、", blockedNotes));
+                    "标注的箱式加工站未参与自动备料：" + String.join("、", blockedNotes));
         }
         // 先检查在跑账本（先于新原料不可得剪枝，确保身上无新原料时仍可把已在跑的成品取回）。
         Optional<Plan> running = findRunningPlan(usable, allSmelting, dimension);
@@ -347,6 +347,13 @@ public final class ContainerStationSource implements ItemSource {
     }
 
     private Optional<String> storageBlockedReason(RememberedStation station, SourceContext context) {
+        // 搬家后仍可点名去取成品，但日常补料不向停用的进料箱或取货箱发起行程。
+        String dimension = context.characterAt().dimension();
+        for (WorldPosition at : List.of(station.input(), station.output())) {
+            if (memory.inRetiredBase(at, dimension)) {
+                return Optional.of("位于停用基地（" + at.x() + ", " + at.y() + ", " + at.z() + "），可专程回访");
+            }
+        }
         var landmarks = context.permissions().protectedLandmarks();
         StorageUse inputUse = protection.storageUse(station.input(), null, landmarks);
         if (!inputUse.usable()) return Optional.of("进料箱" + inputUse.describe());

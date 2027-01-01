@@ -28,6 +28,7 @@ final class MemoryCodec {
     private static final String FORMAT = "format";
     private static final String RECORDS = "records";
     private static final String PLACES = "places";
+    private static final String BASES = "bases";
     private static final String REGIONS = "regions";
     private static final String STATIONS = "stations";
     private static final String PORTALS = "portals";
@@ -66,6 +67,14 @@ final class MemoryCodec {
             json.addProperty(RADIUS, region.radiusBlocks());
             regionObject.add(region.name(), json);
         }
+        JsonObject bases = new JsonObject();
+        for (RememberedBase base : book.bases().values()) {
+            JsonObject json = toJson(base.center());
+            json.addProperty(RADIUS, base.radius());
+            json.addProperty("status", base.status().name());
+            bases.add(base.name(), json);
+        }
+        root.add(BASES, bases);
         root.add(REGIONS, regionObject);
         JsonObject stationObject = new JsonObject();
         for (RememberedStation station : book.stations().values()) {
@@ -114,7 +123,16 @@ final class MemoryCodec {
         if (root.has(PORTALS)) {
             for (var entry : root.getAsJsonArray(PORTALS)) portals.add(toPortal(entry.getAsJsonObject()));
         }
-        return new MemoryBook(records, places, regions, stations, portals);
+        // 未登记基地的世界不从床或坐标猜测住址。
+        Map<String, RememberedBase> bases = new LinkedHashMap<>();
+        if (root.has(BASES)) {
+            root.getAsJsonObject(BASES).entrySet().forEach(entry -> {
+                JsonObject value = entry.getValue().getAsJsonObject();
+                bases.put(entry.getKey(), new RememberedBase(entry.getKey(), toPosition(value),
+                        value.get(RADIUS).getAsInt(), RememberedBase.Status.valueOf(value.get("status").getAsString())));
+            });
+        }
+        return new MemoryBook(records, places, regions, stations, portals, bases);
     }
 
     // 门底、方向与出口要保留小数，按整格存会把半格内的改道认成没变化。

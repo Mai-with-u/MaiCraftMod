@@ -321,6 +321,44 @@ public final class WorldMemory implements RemembersPlaces, RemembersRegions, Rem
         modifyAndSave(book -> book.without(kind, position));
     }
 
+    /** 只在明确选择基地时改用途，门、建筑、箱子和在途批次都留在原地。 */
+    public void rememberBase(RememberedBase base) {
+        modifyAndSave(book -> book.withBase(base));
+        notifyChanged("landmark", base.name(), "基地用途变更「" + base.name() + "」");
+    }
+
+    /** 按名字列出全部基地，包含目前停用的。 */
+    public List<RememberedBase> bases() {
+        return readBook().bases().values().stream().sorted(Comparator.comparing(RememberedBase::name)).toList();
+    }
+
+    /** 基地的固定名字和主基地的“家”一起使用。 */
+    public boolean baseLandmark(String name) {
+        return readBook().baseLandmark(name);
+    }
+
+    /** 名字是基地原名，搬过家也能查到旧址。 */
+    public Optional<RememberedBase> base(String name) {
+        return Optional.ofNullable(readBook().bases().get(name));
+    }
+
+    /** 设施按所在位置归属，调整范围时不需要重写每一只箱子。 */
+    public Optional<RememberedBase> baseAt(WorldPosition at, String dimension) {
+        return RememberedBase.at(readBook().bases().values(), at, dimension);
+    }
+
+    /** C 玩家选择：自动备料不前往已经停用的基地，点名出行和操作仍按原地点执行。 */
+    @Override
+    public boolean inRetiredBase(WorldPosition at, String dimension) {
+        return baseAt(at, dimension).map(base -> base.status() == RememberedBase.Status.RETIRED).orElse(false);
+    }
+
+    /** 自己找设施时才排除停用基地，普通查询和玩家地盘保护仍读取完整记忆。 */
+    public List<MemoryRecord> suppliesNear(WorldPosition center, double radius) {
+        return recordsNear(center, radius).stream()
+                .filter(record -> !inRetiredBase(record.position(), center.dimension())).toList();
+    }
+
     /** 记住一个按名字叫的地点（家、床这类）；同名地点用新位置覆盖。 */
     @Override
     public void remember(String name, WorldPosition position) {

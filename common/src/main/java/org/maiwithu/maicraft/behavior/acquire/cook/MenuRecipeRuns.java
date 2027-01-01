@@ -30,7 +30,6 @@ import org.maiwithu.maicraft.behavior.menu.MenuSession;
 import org.maiwithu.maicraft.behavior.menu.OpenedMenu;
 import org.maiwithu.maicraft.behavior.menu.SlotSnapshot;
 import org.maiwithu.maicraft.behavior.menu.take.TransferRun;
-import org.maiwithu.maicraft.behavior.worldmemory.MemoryKind;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.game.menu.MenuConfirmation;
 import org.maiwithu.maicraft.game.menu.PendingMenuAction;
@@ -219,26 +218,6 @@ public final class MenuRecipeRuns implements RecipeRuns, BrewingRuns {
         }
         return level.getRecipeManager().byKey(id).map(holder -> new InventoryCrafting(holder, recipe, times, context,
                 records));
-    }
-
-    @Override
-    public Optional<Action> runAtRememberedStation(WorkstationRecipe recipe, int times, Permissions permissions,
-            TaskRecords records) {
-        return runAtRememberedStation(recipe, times, permissions, records, false);
-    }
-
-    @Override
-    public Optional<Action> runAtRememberedStation(WorkstationRecipe recipe, int times, Permissions permissions,
-            TaskRecords records, boolean leavesLongCooking) {
-        // 刚就地摆下的那台就是最新记下的：按方块类型从记忆里找记录时刻最新的工作站。
-        String blockType = workstationBlockType(recipe.kind());
-        return memory.allRecords().stream()
-                .filter(record -> record.kind() == MemoryKind.WORKSTATION)
-                .filter(record -> blockType.equals(record.blockType()))
-                .sorted((a, b) -> b.recordedAt().compareTo(a.recordedAt()))
-                .findFirst()
-                .flatMap(record -> runAtAnyOf(recipe, List.of(record.position()), times, permissions, records,
-                        leavesLongCooking));
     }
 
     /** 一下点击确认之后要做的结算；拿到的是这下点击最后的状态。 */

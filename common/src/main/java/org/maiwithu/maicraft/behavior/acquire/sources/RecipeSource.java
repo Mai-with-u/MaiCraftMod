@@ -650,7 +650,7 @@ public final class RecipeSource implements ItemSource {
             AtomicReference<WorldPosition> placedAt = new AtomicReference<>();
             steps.addAll(placeSteps(recipe, permissions, placedAt));
             Action run = shortfall.explaining(new RunsAtPlacedStation(runs, recipe, times, permissions, context.records(),
-                    context.leavesLongCooking()));
+                    context.leavesLongCooking(), () -> stations.placed(recipe.kind(), placedAt.get())));
             steps.add(recipe.kind().cooks() ? run : new TakesBackPlacedStation(run, recipe.kind(), placedAt,
                     permissions, context.records(), placer, memory, backpack, () -> CarriedItems.matching(backpack,
                             offhand, WantedItem.ofItem(recipe.kind().blockType()), tags)));
@@ -772,6 +772,8 @@ public final class RecipeSource implements ItemSource {
         WorldPosition at = context.characterAt();
         // 问价（包括预览）只排除已失效的位置，不能把一次查看记成取过货或撤掉计时。
         return leftCooking.cooking(recipe.result().itemId(), at.dimension()).stream()
+                // 旧炉子里的那一批留给回访，继续考虑在工地生火。
+                .filter(cooking -> !memory.inRetiredBase(cooking.furnace(), at.dimension()))
                 .filter(cooking -> cooking.recipeId().equals(recipe.id()))
                 .filter(cooking -> placer == null || !placer.gone(cooking.furnace(), recipe.kind().blockType()))
                 .min(Comparator.comparingDouble(cooking -> RememberedStations.distance(cooking.furnace(), at)));
@@ -779,7 +781,9 @@ public final class RecipeSource implements ItemSource {
 
     private Optional<WorldPosition> stationAt(WorkstationRecipe.Kind kind, SourceContext context) {
         Optional<EstimationState.Station> projected = context.projection().station(kind.blockType());
-        return projected.map(EstimationState.Station::at).or(() -> RecipeEstimateChanges
+        return projected.map(EstimationState.Station::at)
+                .filter(at -> !memory.inRetiredBase(at, context.characterAt().dimension()))
+                .or(() -> RecipeEstimateChanges
                 .handyStation(kind, context, stations, placer).map(MemoryRecord::position));
     }
 

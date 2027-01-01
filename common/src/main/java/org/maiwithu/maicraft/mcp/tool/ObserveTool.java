@@ -421,7 +421,12 @@ public final class ObserveTool implements McpTool {
             notes.add("radius 小于 8：地形特征收不到（地形来自 8 格网格聚类），实体与设施照常按半径过滤");
         }
         JsonObject view = switch (what) {
-            case "self" -> self(currentScene, context);
+            case "self" -> {
+                // 重生点和主基地分开给，搬家后还能发现床留在旧址。
+                JsonObject state = self(currentScene, context);
+                WorldMemoryView.showBases(state, currentMemory, currentScene.self(), dimension);
+                yield state;
+            }
             case "detail" -> DetailView.of(currentScene, currentMemory, id, dimension, guard, localizedNames)
                     .orElse(null);
             case "places" -> {

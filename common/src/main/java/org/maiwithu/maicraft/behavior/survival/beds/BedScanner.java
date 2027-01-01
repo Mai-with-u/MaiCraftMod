@@ -23,6 +23,11 @@ public interface BedScanner {
      */
     BedScan scan(TickContext context, Set<BlockPos> excluded, Set<String> protectedLandmarks);
 
+    /** 点名睡觉地点时允许特意回访，夜休与没给地点的睡觉只看日常候选。 */
+    default BedScan inArea(TickContext context, Set<BlockPos> excluded, Set<String> protectedLandmarks) {
+        return scan(context, excluded, protectedLandmarks);
+    }
+
     /** 在这张床上躺下了：记下来，下次夜里离它不远就回来睡。 */
     default void sleptIn(BlockPos bed) {}
 

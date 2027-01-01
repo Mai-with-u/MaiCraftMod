@@ -90,7 +90,7 @@ public final class Ae2TerminalSource implements ItemSource {
         Optional<Ae2Terminals.AccessPoint> point = unbound.isPresent()
                 ? terminals.accessPointNear(feet, radius) : Optional.empty();
         Predicate<String> wanted = services.itemTags().matching(request.wanted());
-        List<TerminalChooser.Candidate> candidates = terminals.around(feet, radius, context.permissions());
+        List<TerminalChooser.Candidate> candidates = terminals.around(feet, radius, context.permissions(), true);
         return quoteGiven(new CarriedWireless(bound, unbound, point),
                 TerminalChooser.choose(candidates, wanted, request.wanted().describe(), radius),
                 request, feet, seen.lastSeenWireless(now), wanted, radius, now);

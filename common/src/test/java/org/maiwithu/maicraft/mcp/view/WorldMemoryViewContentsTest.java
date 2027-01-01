@@ -7,6 +7,8 @@ import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.maiwithu.maicraft.behavior.perception.SceneSelf;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedBase;
+import org.maiwithu.maicraft.behavior.worldmemory.RememberedStation;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import org.maiwithu.maicraft.kernel.storage.DocumentStore;
@@ -38,6 +40,33 @@ class WorldMemoryViewContentsTest {
 
     private WorldMemory memoryIn(String storeName) {
         return new WorldMemory(new DocumentStore(temp.resolve(storeName)), "a".repeat(64));
+    }
+
+    @Test
+    void 搬家后脚下基地与实际重生点和旧站分开显示() {
+        WorldMemory memory = memoryIn("bases.sqlite");
+        WorldPosition old = new WorldPosition(3000, 64, 0, OVERWORLD);
+        WorldPosition here = new WorldPosition(0, 64, 0, OVERWORLD);
+        assertFalse(WorldMemoryView.placesView(memory, selfAtOrigin(), OVERWORLD).has("bases"));
+        memory.rememberBase(new RememberedBase("山坡", old, 70, RememberedBase.Status.MAIN));
+        memory.rememberMachine(old, "压机", NOW);
+        memory.rememberStation(new RememberedStation("旧炉", "smelt", old, here, List.of()));
+        memory.rememberBase(new RememberedBase("河湾", here, 90, RememberedBase.Status.MAIN));
+        JsonObject view = WorldMemoryView.placesView(memory, selfAtOrigin(), OVERWORLD);
+        assertEquals("河湾", view.get("current_base").getAsString());
+        assertEquals(2, view.getAsJsonArray("bases").size());
+        JsonObject station = view.getAsJsonArray("stations").get(0).getAsJsonObject();
+        assertEquals("山坡", station.get("base").getAsString());
+        assertEquals("河湾", station.get("output_base").getAsString());
+        // 地点简表仍然能找到旧设备，重生点照游戏给出的地址，不跟主基地挪走。
+        assertTrue(view.getAsJsonArray("places").asList().stream().map(JsonElement::getAsJsonObject)
+                .anyMatch(item -> item.get("name").getAsString().equals("压机")
+                        && item.get("base").getAsString().equals("山坡")));
+        JsonObject self = new JsonObject();
+        self.add("respawn", SceneView.position(old));
+        WorldMemoryView.showBases(self, memory, selfAtOrigin(), OVERWORLD);
+        assertEquals("山坡", self.getAsJsonObject("respawn").get("base").getAsString());
+        assertFalse(WorldMemoryView.placesView(memory, selfAtOrigin(), "minecraft:the_nether").has("current_base"));
     }
 
     @Test
