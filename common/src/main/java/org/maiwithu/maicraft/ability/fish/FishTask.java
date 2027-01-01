@@ -238,7 +238,7 @@ class FishTask extends PhasedTask<FishTask.Phase> {
         // 走路报"已停下"不是到了钓位：收尾叫的停、落地了就站着等外层停下；
         // 被暂停、被让路的停让同一趟运行从原地接着走到钓位，不在半路瞄准下竿，也不重开一趟丢账本。
         if (approachWalk.report().state() == WalkReport.State.STOPPED) {
-            if (approachWalk.report().stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (approachWalk.report().stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             approachWalk.resume();
             return Next.stay();
         }

@@ -33,6 +33,18 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
         YIELDED
     }
 
+    /**
+     * 已停下的这一停该怎么接：续走还是按停下结算。全仓消费停下原因的调用点共用这一份结论——
+     * 自己叫的停（收尾、取消目标）落地停稳了按停下结算，站着等外层；
+     * 被暂停、被让路的停从原地续走，不收掉重开一趟丢掉垫块账本与障碍记忆。
+     */
+    public enum StopOutcome {
+        /** 别人喊的停（被暂停、被让路）：调用方恢复推进时从原地接着走。 */
+        RESUME,
+        /** 自己叫的停（收尾、取消目标）：落地停稳了原地等外层按取消结算。 */
+        SETTLE
+    }
+
     /** 走到进展到哪一步。正在算路与在路上还在走，到达是成功，已停下与失败是终点。 */
     public enum State {
         /** 正在算路：目标已交给寻路，还没有可走的路线或还没迈出第一步。 */
@@ -110,5 +122,14 @@ public record WalkReport(State state, BlockPos feet, boolean crossedWater, Probl
     /** 已停下的情况换一个停下原因：停稳之后又被暂停或又被叫停时，这次停的归属跟着变。 */
     public WalkReport withStopCause(StopCause next) {
         return new WalkReport(state, feet, crossedWater, problem, noRouteFromHere, next);
+    }
+
+    /**
+     * 已停下的这一停该怎么接：自己叫的停按停下结算（{@link StopOutcome#SETTLE}），
+     * 被暂停、被让路的停从原地续走（{@link StopOutcome#RESUME}）。
+     * 只有已停下的走到情况有这一问；别的状态没有停下原因，问了按续走答。
+     */
+    public StopOutcome stopOutcome() {
+        return stopCause == StopCause.REQUESTED ? StopOutcome.SETTLE : StopOutcome.RESUME;
     }
 }

@@ -356,7 +356,7 @@ final class PortalBuilder extends PhasedTask<PortalBuilder.Phase> {
         if (report.state() == WalkReport.State.STOPPED) {
             // 收尾叫的停落地停稳了：原地等外层停下；被暂停、被让路的停让同一趟运行从原地接着走，
             // 不重开一趟——重开会丢掉这段路垫块的账本与绕行的障碍记忆。
-            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (report.stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             walk.resume();
             return Next.stay();
         }

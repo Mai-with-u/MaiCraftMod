@@ -349,7 +349,7 @@ public final class Approach implements Action {
         // 被暂停或让路时走到停稳了、报的是"已停下"：不是到了，恢复推进时从原地接着走完剩下的路。
         if (walk.report().state() == WalkReport.State.STOPPED) {
             // 收尾叫的停落地停稳了：原地等外层停下，不把停稳当作到了，也不重新上路。
-            if (walk.report().stopCause() == WalkReport.StopCause.REQUESTED) return ActionStatus.running();
+            if (walk.report().stopOutcome() == WalkReport.StopOutcome.SETTLE) return ActionStatus.running();
             walk.resume();
             return ActionStatus.running();
         }

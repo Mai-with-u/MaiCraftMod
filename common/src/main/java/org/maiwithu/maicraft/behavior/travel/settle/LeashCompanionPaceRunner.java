@@ -139,7 +139,7 @@ final class LeashCompanionPaceRunner {
             report = walk.report();
         }
         waiting = false;
-        if (report.state() == WalkReport.State.STOPPED && report.stopCause() == WalkReport.StopCause.REQUESTED) {
+        if (report.state() == WalkReport.State.STOPPED && report.stopOutcome() == WalkReport.StopOutcome.SETTLE) {
             walk.resume();
         }
         walk.allowSprint(conclusion.sprint());
@@ -160,7 +160,7 @@ final class LeashCompanionPaceRunner {
                 waiting = true;
                 travel.walk().stop();
             } else if (conclusion.retreat() && report.state() == WalkReport.State.STOPPED
-                    && report.stopCause() == WalkReport.StopCause.REQUESTED) {
+                    && report.stopOutcome() == WalkReport.StopOutcome.SETTLE) {
                 startBacktrack();
             } else if (report.state() == WalkReport.State.FAILED) {
                 waiting = false;
@@ -180,7 +180,7 @@ final class LeashCompanionPaceRunner {
     private boolean stillStoppingForLeash() {
         WalkReport stopped = travel.walk().report();
         if (stopped.state() != WalkReport.State.STOPPED) return true;
-        if (stopped.stopCause() == WalkReport.StopCause.REQUESTED) {
+        if (stopped.stopOutcome() == WalkReport.StopOutcome.SETTLE) {
             if (travel.walk().resume()) waiting = false;
         } else {
             waiting = false;
@@ -216,7 +216,7 @@ final class LeashCompanionPaceRunner {
         waiting = false;
         if (walk.retarget(GoalCompiler.of(segment))) {
             if (current.state() == WalkReport.State.STOPPED
-                    && current.stopCause() == WalkReport.StopCause.REQUESTED) {
+                    && current.stopOutcome() == WalkReport.StopOutcome.SETTLE) {
                 walk.resume();
             }
             travel.noteProgress("随行实体能跟上了，重新算路接着去目的地");

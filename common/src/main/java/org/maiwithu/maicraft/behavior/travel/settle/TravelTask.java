@@ -280,10 +280,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             Next<Phase> paced = leashPace.pace(context);
             if (paced != null) return paced;
         }
-        // 停稳了看停下原因：自己叫的停（收尾、取消）落地停稳了站着等外层结算；
+        // 停稳了看这停该怎么接：自己叫的停（收尾、取消）站着等外层结算；
         // 被暂停、被让路的停让同一趟运行从原地接着走，不收掉重开一趟丢掉垫块与障碍记忆。
         if (report.state() == WalkReport.State.STOPPED) {
-            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (report.stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             // 地表小段被停下过：按现在站的地方重新截一段落点，带着新目标接着走，不朝身后的旧落点往回走；
             // 截不出（那一列没加载、或已经离得近了）就按目的地直接走，与分段走不通时的改法一致。
             if (onSurfaceSegment) {

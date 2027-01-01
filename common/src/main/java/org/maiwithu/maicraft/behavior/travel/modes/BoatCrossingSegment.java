@@ -157,7 +157,7 @@ final class BoatCrossingSegment implements TravelSegment {
         ActionStatus status = current.tick(context);
         // 走到被停下（暂停或让路）：先把手松开，回来让停稳的运行从原地接着走；收尾叫的停不在此列。
         if (current == walk && walk.report().state() == WalkReport.State.STOPPED
-                && walk.report().stopCause() != WalkReport.StopCause.REQUESTED) current = null;
+                && walk.report().stopOutcome() == WalkReport.StopOutcome.RESUME) current = null;
         if (status instanceof ActionStatus.Running) return status;
         dropCurrent();
         Problem problem = status instanceof ActionStatus.Failed failed ? failed.problem() : null;
@@ -237,7 +237,7 @@ final class BoatCrossingSegment implements TravelSegment {
     private ActionStatus resumeWalk() {
         if (current != null) return ActionStatus.running();
         if (walk != null && walk.report().state() == WalkReport.State.STOPPED
-                && walk.report().stopCause() != WalkReport.StopCause.REQUESTED) walk.resume();
+                && walk.report().stopOutcome() == WalkReport.StopOutcome.RESUME) walk.resume();
         current = walk;
         return ActionStatus.progressed();
     }

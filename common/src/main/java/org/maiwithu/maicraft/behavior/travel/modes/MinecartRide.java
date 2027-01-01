@@ -196,7 +196,7 @@ final class MinecartRide implements TravelSegment {
     // 上一趟走到被停稳过：从原地接着走，目标变了就带着新目标续；不重开一趟——重开会丢掉垫块账本与障碍记忆。
     private boolean resumeStoppedWalk(GoalCompiler.Compiled target) {
         if (walk == null || walk.report().state() != WalkReport.State.STOPPED) return false;
-        if (walk.report().stopCause() == WalkReport.StopCause.REQUESTED) return false;
+        if (walk.report().stopOutcome() == WalkReport.StopOutcome.SETTLE) return false;
         walk.resumeWith(target);
         current = walk;
         return true;

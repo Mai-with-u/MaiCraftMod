@@ -465,7 +465,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         WalkReport walkReport = segment.walk.report();
         if (status instanceof ActionStatus.Running) return Next.stay();
         if (walkReport.state() == WalkReport.State.STOPPED) {
-            if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (walkReport.stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
             if (!segment.walk.resume()) {
                 passage.finishNow(AttemptEnd.UNKNOWN, "stopped");

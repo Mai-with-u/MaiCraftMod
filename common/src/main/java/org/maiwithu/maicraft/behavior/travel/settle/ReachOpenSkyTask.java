@@ -208,7 +208,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
         observeWalk(report);
         if (report.state() == WalkReport.State.STOPPED) {
             // 收尾叫的停落地停稳了：原地等外层停下；被暂停、被让路的停从原地接着走。
-            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (report.stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             walk.resume();
             return Next.stay();
         }
@@ -234,7 +234,7 @@ public final class ReachOpenSkyTask extends PhasedTask<ReachOpenSkyTask.Phase> i
         // 停稳了看停下原因：收尾叫的停落地停稳了站着等外层停下；
         // 被暂停、被让路的停让同一趟运行从原地接着走，不收掉重开。
         if (report.state() == WalkReport.State.STOPPED) {
-            if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
+            if (report.stopOutcome() == WalkReport.StopOutcome.SETTLE) return Next.stay();
             walk.resume();
             return Next.stay();
         }

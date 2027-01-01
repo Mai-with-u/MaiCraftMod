@@ -235,7 +235,7 @@ public final class EnderEyeSearch implements Action {
         ActionStatus status = walk.tick(context);
         if (walk.report().state() == WalkReport.State.STOPPED) {
             // 被暂停或让路的停从原地接着走这一段；收尾叫的停归收尾那条线管，这里不续、也不接着扔。
-            if (walk.report().stopCause() != WalkReport.StopCause.REQUESTED) walk.resume();
+            if (walk.report().stopOutcome() == WalkReport.StopOutcome.RESUME) walk.resume();
             return ActionStatus.running();
         }
         return switch (status) {

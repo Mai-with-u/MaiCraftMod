@@ -70,4 +70,26 @@ class WalkReportTest {
         assertThrows(IllegalArgumentException.class, () -> WalkReport.arrived(null, false));
         assertThrows(IllegalArgumentException.class, () -> WalkReport.stopped(null, false));
     }
+
+    @Test
+    void stopCallerAskedForSettlesAsStopped() {
+        // 自己叫的停（收尾、取消目标）：落地停稳了按停下结算，站着等外层。
+        WalkReport report = WalkReport.stopped(FEET, false, WalkReport.StopCause.REQUESTED);
+        assertEquals(WalkReport.StopOutcome.SETTLE, report.stopOutcome());
+    }
+
+    @Test
+    void pausedAndYieldedStopsResumeFromHere() {
+        // 被暂停、被让路的停不是调用方要的停：恢复推进时从原地接着走，不按取消结算。
+        assertEquals(WalkReport.StopOutcome.RESUME,
+                WalkReport.stopped(FEET, false, WalkReport.StopCause.PAUSED).stopOutcome());
+        assertEquals(WalkReport.StopOutcome.RESUME,
+                WalkReport.stopped(FEET, false, WalkReport.StopCause.YIELDED).stopOutcome());
+    }
+
+    @Test
+    void statesWithoutStopCauseAnswerResume() {
+        // 还没停下、到没到、走不通的走到情况没有停下原因，没有"这停该怎么接"一问，问了按续走答。
+        assertEquals(WalkReport.StopOutcome.RESUME, WalkReport.onTheWay(FEET, false).stopOutcome());
+    }
 }
