@@ -31,6 +31,10 @@ import org.maiwithu.maicraft.kernel.goal.StepDecision;
 import org.maiwithu.maicraft.kernel.goal.Target;
 import org.maiwithu.maicraft.kernel.goal.TargetKind;
 import org.maiwithu.maicraft.kernel.goal.WorldPosition;
+import net.minecraft.world.level.block.Rotation;
+import org.maiwithu.maicraft.behavior.construction.Blueprint;
+import org.maiwithu.maicraft.behavior.construction.SurveyRequest;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
 import org.maiwithu.maicraft.kernel.param.ParamSpec;
 import org.maiwithu.maicraft.kernel.param.ParamSpecs;
 import org.maiwithu.maicraft.kernel.param.ParamType;
@@ -66,6 +70,8 @@ final class MachineBuildModule implements AbilityModule {
                     + "target 指已有档案就是修改，operation=remove 拆档案里的整台",
             AbilityDoc.forAbility("machine_build"),
             ParamSpecs.of(
+                    ParamSpec.of("survey_only", ParamType.BOOLEAN).doc("只勘查，不施工。看清理清单、通道、备选坐标和选址地图").build(),
+                    ParamSpec.of("confirm_site", ParamType.TEXT).doc("同意本次具体影响时原样带回勘查的确认值，换位置或改图要重新勘查").build(),
                     ParamSpec.of("blueprint", ParamType.JSON_OBJECT)
                             .doc("机器蓝图的正文（JSON 对象）：cells 逐格、parts 部件、installations 安装段、"
                                     + "settings 装后设置；和 design_id 二选一，operation=remove 时不给；"
@@ -100,6 +106,19 @@ final class MachineBuildModule implements AbilityModule {
 
     // 蓝图正文、锚点、档案名与拆建开关在这里一次核清；落到档案或锚点后交给施工任务。
     @Override public StepDecision decide(StepContext step) {
+        StepDecision decision = resolve(step);
+        if (!(decision instanceof StepDecision.Run run) || !(run.input() instanceof MachineBuildInput input)) return decision;
+        SurveyRequest survey = SurveyRequest.from(step.goal().params());
+        MachineArchive archive = input.archive();
+        // 不按档案外框整片放行，穿过另一台机器的线路仍要逐格确认。
+        if (archive != null && !archive.blueprint().cells().isEmpty()) {
+            survey = survey.renovating(StructureProtection.machine(archive.name()),
+                    Blueprint.at(archive.dimension(), archive.anchor(), Rotation.NONE, archive.blueprint().cells()));
+        }
+        return new StepDecision.Run(input.withSurvey(survey));
+    }
+
+    private StepDecision resolve(StepContext step) {
         ParamValues params = step.goal().params();
         String operation = params.has("operation") ? params.text("operation") : "build";
         if (!operation.equals("build") && !operation.equals("remove")) {

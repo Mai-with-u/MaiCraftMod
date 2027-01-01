@@ -66,7 +66,9 @@ public final class ToolCatalog {
                         + "参数限定：radius 仅适用于 what=\"world_memory\" 或 what=\"scene\"；kind、sections 仅适用于 what=\"world_memory\"（其他视图不接受）。"
                         + "视图里出现非原版（非 minecraft:）的模组物品、方块或实体 ID 时，响应尾部附去重短词表 mod_labels；全原版时不附。",
                 properties(
-                        field("what", "string", "看什么：self、scene（默认）、detail、places（只列记住的地点与档案名）、world_memory、menu、picture", "scene"),
+                        field("what", "string", "看什么：self、scene（默认）、detail、places（只列记住的地点与档案名）、world_memory、menu、picture、site_map（选址地图）", "scene"),
+                        field("y", "integer", "site_map 的脚位高度，默认当前楼层", null),
+                        field("surface", "boolean", "site_map 看露天地表，不和 y 同用", null),
                         field("id", "string", "只在 what=detail 或 picture 时用：观察编号（e12、f3、b5、s2）或地标名；"
                                 + "picture 还收建筑档案名（转过去看那一栋）", null),
                         field("grid", "boolean", "只在 what=scene 时用：true 时附带近处的俯视网格", null),

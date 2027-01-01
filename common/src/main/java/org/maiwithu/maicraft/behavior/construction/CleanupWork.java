@@ -120,6 +120,14 @@ final class CleanupWork extends ConstructionWork {
     }
 
     private ActionStatus dig() {
+        // 旧垫块被换成机器后只忘掉过期记录，不伸手拆掉它。
+        if (!services.site().loaded(removing)
+                || !services.ledger().temporary(removing, BuiltInRegistries.BLOCK.getKey(services.site().state(removing).getBlock()).toString())) {
+            if (services.site().loaded(removing)) services.ledger().temporaryRemoved(removing);
+            else left.add(removing);
+            removing = null;
+            return nextBlock();
+        }
         Optional<Action> digging = services.digs().dig(removing,
                 new DigsBlocks.ToolPrep(1, true, permissions, records, digTool));
         if (digging.isEmpty()) {

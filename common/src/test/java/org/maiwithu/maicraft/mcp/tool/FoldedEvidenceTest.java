@@ -27,6 +27,23 @@ import org.maiwithu.maicraft.kernel.result.TaskResult;
  */
 class FoldedEvidenceTest {
 
+    @Test
+    void 大地图跟着施工结果_大清单能按原路径读回() {
+        JsonObject details = new JsonObject();
+        JsonObject map = new JsonObject();
+        map.addProperty("legend", "地图".repeat(2500));
+        details.add("site_map", map);
+        details.addProperty("confirm_site", "test");
+        details.addProperty("impacts", "清单".repeat(3000));
+        JsonObject result = new JsonObject();
+        result.add("details", details);
+        JsonObject shown = FoldedEvidence.fold(result);
+        assertEquals(map, shown.getAsJsonObject("details").get("site_map"));
+        assertEquals("test", shown.getAsJsonObject("details").get("confirm_site").getAsString());
+        assertEquals(1, shown.getAsJsonArray("folded").size());
+        assertEquals(details.get("impacts"), FoldedEvidence.read(result, "/details/impacts", null, null).get("value"));
+    }
+
     /** 一份结果：几条试过的办法、一张 count 格的大列表放在细节里、细节里还有一项小的。 */
     private static JsonObject result(int cells, int attempts) {
         JsonObject result = new JsonObject();

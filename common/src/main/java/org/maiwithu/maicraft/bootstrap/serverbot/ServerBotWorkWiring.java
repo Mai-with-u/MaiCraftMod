@@ -280,7 +280,7 @@ final class ServerBotWorkWiring {
         List<DismantleTool> dismantlers = deps.compat().dismantleTools(deps.playerServices());
         List<PlacementRules> placementRules = deps.compat().placementRules();
         return permissions -> {
-            LiveSite site = new LiveSite(deps.now());
+            LiveSite site = new LiveSite(deps.now(), deps.protection(), deps.generatedTerrain());
             return new ConstructionServices(site, deps.bringsClose(),
                     new LivePlacements(deps.now(), placementRules),
                     new LiveClicks(deps.interactions(), deps.sneaks()),

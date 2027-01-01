@@ -595,6 +595,8 @@ final class PlacingWork extends ConstructionWork {
     // 出手前冻结现场：主格与另一半的状态、身上的件数；会开界面的方块潜行着点。
     private ActionStatus clickNow() {
         PlannedCell cell = attempt.cell;
+        // 备料或走位后，门口可能多了通行需求，可替换的格子也可能已经不是草。
+        if (site.changed(cell)) return ActionStatus.failed(SiteSurvey.changedAt(cell.pos()));
         Map<BlockPos, BlockState> before = new HashMap<>();
         before.put(cell.pos(), services.site().state(cell.pos()));
         for (var effect : PlacementPrediction.generatedBy(cell.pos(), attempt.placement.predicted())) before.put(effect.pos(), services.site().state(effect.pos()));
@@ -755,6 +757,7 @@ final class PlacingWork extends ConstructionWork {
         records.attempt(describe(), failure.problem().message());
         // 重清失败：清理动作内部已按真实原因记账或放弃，这里只清掉重清态后继续其余格子。
         if (reclearing != null) {
+            if (failure.problem().kind() == Problem.Kind.NEED_APPROVAL) return failure;
             reclearing = null;
             return nextCell();
         }

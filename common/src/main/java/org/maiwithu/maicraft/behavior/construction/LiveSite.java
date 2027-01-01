@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.behavior.construction;
 
+import java.util.HashMap;
 import java.util.Objects;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.maiwithu.maicraft.behavior.acquire.mining.NaturalBlocks;
+import org.maiwithu.maicraft.behavior.permission.Protection;
+import org.maiwithu.maicraft.behavior.permission.StructureProtection;
+import org.maiwithu.maicraft.game.world.BlockVisibilityTable;
+import org.maiwithu.maicraft.game.world.GeneratedTerrain;
+import org.maiwithu.maicraft.kernel.goal.WorldPosition;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -32,8 +40,42 @@ public final class LiveSite implements ConstructionApi.ReadsSite {
 
     private final Supplier<PlayerContext> context;
 
+    private final Protection protection;
+    private final GeneratedTerrain terrain;
+
     public LiveSite(Supplier<PlayerContext> context) {
+        this(context, null, GeneratedTerrain.NONE);
+    }
+
+    /** 两个运行端用各自所在世界的结构档案和地形记录。 */
+    public LiveSite(Supplier<PlayerContext> context, Protection protection, GeneratedTerrain terrain) {
         this.context = Objects.requireNonNull(context, "context");
+        this.protection = protection;
+        this.terrain = terrain;
+    }
+
+    @Override public boolean visible(BlockPos pos) {
+        return loaded(pos) && player() != null && BlockVisibilityTable.evaluate(player(), pos);
+    }
+
+    @Override public StructureProtection structure(BlockPos pos) {
+        return protection == null ? StructureProtection.NONE : protection.structureBlockAt(at(pos));
+    }
+
+    @Override public int surface(BlockPos pos) {
+        return level().getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) - 1;
+    }
+
+    @Override public boolean natural(BlockPos pos) {
+        BlockState state = state(pos);
+        // 有玩家放置记录的土墙、石桥和有方块实体的设备都不能当成天然地形。
+        if (state.hasBlockEntity() || (protection != null &&
+                (protection.selfPlaced(at(pos)) || protection.placedByAnotherPlayer(at(pos))))) return false;
+        return NaturalBlocks.wildAt(state, pos, level(), this::loaded, new HashMap<>(), terrain);
+    }
+
+    private WorldPosition at(BlockPos pos) {
+        return new WorldPosition(pos.getX(), pos.getY(), pos.getZ(), dimension());
     }
 
     @Override public boolean loaded(BlockPos pos) {

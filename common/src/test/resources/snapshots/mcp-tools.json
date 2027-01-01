@@ -9,8 +9,16 @@
         "properties": {
           "what": {
             "type": "string",
-            "description": "看什么：self、scene（默认）、detail、places（只列记住的地点与档案名）、world_memory、menu、picture",
+            "description": "看什么：self、scene（默认）、detail、places（只列记住的地点与档案名）、world_memory、menu、picture、site_map（选址地图）",
             "default": "scene"
+          },
+          "y": {
+            "type": "integer",
+            "description": "site_map 的脚位高度，默认当前楼层"
+          },
+          "surface": {
+            "type": "boolean",
+            "description": "site_map 看露天地表，不和 y 同用"
           },
           "id": {
             "type": "string",

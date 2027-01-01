@@ -218,7 +218,7 @@ public final class AbilityCatalog {
         // 放置规则不用玩家行为：登记表里的整张表原样交给施工（换物品、对着哪格放、等哪几格）与放置预测（放下后自改）。
         List<PlacementRules> placementRules = deps.compat().placementRules();
         return permissions -> {
-            LiveSite site = new LiveSite(deps.character().context());
+            LiveSite site = new LiveSite(deps.character().context(), deps.guards().protection(), deps.world().generatedTerrain());
             return new ConstructionServices(site, shared.bringClose(),
                     new LivePlacements(deps.character().context(), placementRules),
                     new LiveClicks(deps.hands().interactions(), deps.hands().inputs(), deps.character().context()),

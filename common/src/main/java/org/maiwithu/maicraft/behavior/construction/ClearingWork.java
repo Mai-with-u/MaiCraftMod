@@ -195,6 +195,10 @@ final class ClearingWork extends ConstructionWork {
         if (!services.site().loaded(cell.pos()) || services.site().state(cell.pos()).isAir()) {
             return finishCell();
         }
+        // 走近途中可能有人把原来的垫块换成设备，拆卸工具和普通挖掘都重新核对。
+        if (site.alreadyMatches(cell, services.site())) return finishCell();
+        if (site.changed(cell)) return ActionStatus.failed(SiteSurvey.changedAt(cell.pos()));
+        before = services.site().state(cell.pos());
         Optional<Action> dismantling = dismantling();
         if (dismantling.isPresent()) {
             hadFallingAbove = hasFallingAbove(cell.pos());
@@ -217,8 +221,8 @@ final class ClearingWork extends ConstructionWork {
     // 触发格自己在挑格时已经核过；别的格要在待清的格里、加载了、挖得动、过许可。
     // 连锁挖按命中面一起挖一片，模组没法跳过某几格：有一格不该挖就整片不连锁，只挖触发格。
     private boolean clearable(BlockPos pos) {
-        if (pos.equals(cell.pos())) return true;
-        if (queue.stream().noneMatch(planned -> planned.pos().equals(pos))) return false;
+        if (pos.equals(cell.pos())) return !site.changed(cell);
+        if (queue.stream().noneMatch(planned -> planned.pos().equals(pos) && !site.changed(planned))) return false;
         if (!services.site().loaded(pos) || services.site().unbreakable(pos)) return false;
         BlockState state = services.site().state(pos);
         return !state.isAir() && services.guards().allows(PermissionCheck.WorldAction.DIG_BLOCK, pos, blockId(state)).isEmpty();
@@ -226,6 +230,8 @@ final class ClearingWork extends ConstructionWork {
 
     // 挖这一格：装了连锁挖就按命中面 3×3 连锁（整片都是要清的格才连）；挖之前记下四周还排着的格与上方是否压着重力方块，挖完复查。
     private ActionStatus dig() {
+        // 拆卸失败转挖和重力方块回填都可能换了对象。
+        if (site.changed(cell)) return ActionStatus.failed(SiteSurvey.changedAt(cell.pos()));
         around = queuedAround(cell.pos());
         hadFallingAbove = hasFallingAbove(cell.pos());
         // 带上这一趟还要清几格：身上没有对路的工具时按它算现做一把划不划算，做了什么记进施工结果。

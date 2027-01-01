@@ -17,7 +17,13 @@ import org.maiwithu.maicraft.kernel.goal.Permissions;
  * @param digTool         目标里点名的挖方块工具：清障要挖方块时只用那一件，身上没有就直接失败；null 自动挑
  */
 public record ConstructionInput(Blueprint blueprint, Permissions permissions, String purpose, Integer fixturesSkipped,
-                                RecordsConstruction recorder, DigTool digTool) {
+                                RecordsConstruction recorder, DigTool digTool, SurveyRequest survey) {
+
+    /** 内部动作沿用各自挑好的落点，主动建造在入口附上勘查请求。 */
+    public ConstructionInput(Blueprint blueprint, Permissions permissions, String purpose, Integer fixturesSkipped,
+            RecordsConstruction recorder, DigTool digTool) {
+        this(blueprint, permissions, purpose, fixturesSkipped, recorder, digTool, null);
+    }
 
     public ConstructionInput {
         Objects.requireNonNull(blueprint, "blueprint");

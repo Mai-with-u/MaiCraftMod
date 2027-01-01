@@ -28,6 +28,7 @@ import org.maiwithu.maicraft.behavior.construction.CellPlacements;
 import org.maiwithu.maicraft.behavior.construction.CellState;
 import org.maiwithu.maicraft.behavior.construction.ConstructionDetails;
 import org.maiwithu.maicraft.behavior.construction.ConstructionInput;
+import org.maiwithu.maicraft.behavior.construction.SiteSurvey;
 import org.maiwithu.maicraft.behavior.construction.ConstructionServices;
 import org.maiwithu.maicraft.behavior.construction.ConstructionTask;
 import org.maiwithu.maicraft.behavior.construction.PlannedCell;
@@ -76,6 +77,7 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
     private static final String REMOVE_PURPOSE = "拆机器";
 
     private final MachineBuildInput input;
+    private SiteSurvey wholeSurvey;
     private final MachineServices services;
     private final MachineArchives archives;
     private final WorldMemory memory;
@@ -186,6 +188,13 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
 
     // 已满足：目标是已有档案、补丁没带来任何变化，且结构与机器条目都对 → 一个动作都不做。
     private Next<Phase> precheck() {
+        // 勘查必须在任何安装、配置和落档之前结束。纯安装段没有可交给逐格施工的方块。
+        if (input.survey() != null && input.survey().only()) {
+            if (input.remove() ? removal == null : input.blueprint().cells().isEmpty()) {
+                return Next.done(TaskResult.done("没有逐格施工内容，未执行安装、设置或拆除"));
+            }
+            return Next.go(Phase.CONSTRUCT, "只勘查逐格施工范围");
+        }
         if (input.remove()) {
             return removal == null
                     ? Next.go(Phase.SETTLE, "档案里没有可逐格拆除的方块，直接结算")
@@ -217,7 +226,18 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
         if (action() == null) {
             Optional<Blueprint> site = input.remove() ? Optional.ofNullable(removal)
                     : later ? afterInstallPlan() : sitePlan();
+            ConstructionServices building = construction();
+            if (!later && input.survey() != null && !afterInstall.isEmpty()) {
+                // 传送带上面还有漏斗要放时，第一遍就把压着安装段的格算进去。
+                List<PlannedCell> all = new ArrayList<>();
+                site.ifPresent(first -> all.addAll(first.cells()));
+                all.addAll(afterInstall);
+                wholeSurvey = new SiteSurvey(new Blueprint(input.anchor().dimension(), anchor, all), input.survey(), building);
+            }
             if (site.isEmpty()) {
+                if (input.survey() != null && input.survey().only()) {
+                    return Next.done(TaskResult.done("没有能先施工的格，未动工"));
+                }
                 if (later) {
                     laterConstruction = TaskResult.done("压着的安装段都没装成，没有能放的格");
                     return Next.go(nextWorkPhase(), "压在安装段上的格都放不了");
@@ -229,7 +249,7 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
             }
             // 施工包成这一阶段的动作：吃饭、自卫插进来时施工跟着停下松手，建机器提前结束时它按取消收尾。
             prepared = child = new ChildTaskAction(new ConstructionTask(new ConstructionInput(site.get(),
-                    input.permissions(), purpose()), construction()), childRecords());
+                    input.permissions(), purpose(), null, null, null, input.survey()), building, wholeSurvey), childRecords());
             return Next.go(Phase.CONSTRUCT, later ? "装完安装段，再放压在上面的格" : "交施工引擎放普通格与流体");
         }
         // 施工引擎在干活：它有真实进展（放下一格、挖掉一格）由动作报给整台机器，不被一分钟没进展的卡住判断掐掉。
@@ -243,6 +263,7 @@ final class MachineBuildTask extends PhasedTask<MachineBuildTask.Phase> {
         } else {
             constructionResult = result;
         }
+        if (result.details() instanceof SiteSurvey.Report) return Next.done(result);
         if (result.status() == TaskResult.Status.FAILED) {
             return Next.fail(onStructure == null ? result.problem() : onStructure.localize(result.problem()));
         }

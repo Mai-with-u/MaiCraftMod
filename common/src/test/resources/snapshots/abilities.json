@@ -145,7 +145,7 @@
       {
         "ability": "maicraft:build",
         "summary": "按图纸、逐格清单、结构文件或单格在 target 处施工：缺料自己拿、挡着的挖掉、从底往上砌、够不着就垫临时方块再收走；显式起名或按命名图纸/结构文件盖完记建筑档案，target 写档案名就是改那一栋",
-        "parameters": "design_id?: string, cells?: array, block?: string, properties?: object, file?: string, rotation: integer (0..270) = 0, name?: string",
+        "parameters": "survey_only?: boolean, confirm_site?: string, design_id?: string, cells?: array, block?: string, properties?: object, file?: string, rotation: integer (0..270) = 0, name?: string",
         "targets": [
           "here",
           "landmark",
@@ -219,7 +219,7 @@
       {
         "ability": "maicraft:machine_build",
         "summary": "按机器蓝图在 target 处建一台机器：逐格施工、装安装段与部件、改装后设置，显式起名或指向记住的地标时才建成入档；target 指已有档案就是修改，operation=remove 拆档案里的整台",
-        "parameters": "blueprint?: object, design_id?: string, name?: string, operation: string = build",
+        "parameters": "survey_only?: boolean, confirm_site?: string, blueprint?: object, design_id?: string, name?: string, operation: string = build",
         "targets": [
           "here",
           "landmark",
@@ -1114,6 +1114,18 @@
       "summary": "按图纸、逐格清单、结构文件或单格在 target 处施工：缺料自己拿、挡着的挖掉、从底往上砌、够不着就垫临时方块再收走；显式起名或按命名图纸/结构文件盖完记建筑档案，target 写档案名就是改那一栋",
       "parameters": [
         {
+          "name": "survey_only",
+          "type": "boolean",
+          "required": false,
+          "doc": "只勘查，不施工。看清理清单、通道、备选坐标和选址地图"
+        },
+        {
+          "name": "confirm_site",
+          "type": "string",
+          "required": false,
+          "doc": "同意本次具体影响时原样带回勘查的确认值，换位置或改图要重新勘查"
+        },
+        {
           "name": "design_id",
           "type": "string",
           "required": false,
@@ -1459,6 +1471,18 @@
       "ability": "maicraft:machine_build",
       "summary": "按机器蓝图在 target 处建一台机器：逐格施工、装安装段与部件、改装后设置，显式起名或指向记住的地标时才建成入档；target 指已有档案就是修改，operation=remove 拆档案里的整台",
       "parameters": [
+        {
+          "name": "survey_only",
+          "type": "boolean",
+          "required": false,
+          "doc": "只勘查，不施工。看清理清单、通道、备选坐标和选址地图"
+        },
+        {
+          "name": "confirm_site",
+          "type": "string",
+          "required": false,
+          "doc": "同意本次具体影响时原样带回勘查的确认值，换位置或改图要重新勘查"
+        },
         {
           "name": "blueprint",
           "type": "object",

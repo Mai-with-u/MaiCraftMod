@@ -14,6 +14,8 @@ import java.util.Set;
  */
 public final class ParamNames {
     private static final Map<String, String> MEANINGS = Map.ofEntries(
+            Map.entry("survey_only", "只勘查蓝图落地后的影响，不施工"),
+            Map.entry("confirm_site", "只同意原蓝图在原位置的这批施工影响"),
             Map.entry("query", "查找文字，查网络存货时可给物品名、物品 ID 片段或完整物品标签"),
             Map.entry("limit", "本次最多列几项，网络存货按每台终端计算"),
             Map.entry("item", "物品 ID，或 # 开头的物品标签"),

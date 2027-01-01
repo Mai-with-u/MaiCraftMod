@@ -147,6 +147,8 @@ final class PouringWork extends ConstructionWork {
 
     private ActionStatus clickNow() {
         BlockPos pos = target();
+        // 拿桶回来时核对源格，不能把后来出现的设施当成原来的空位。
+        if (stray == null && site.changed(cell)) return ActionStatus.failed(SiteSurvey.changedAt(pos));
         before = services.site().state(pos);
         InteractionConfirmation confirmation = InteractionConfirmation.blockChanged(pos, before);
         click = stray != null ? services.clicks().scoop(pos, confirmation) : services.clicks().pour(cell, confirmation);
