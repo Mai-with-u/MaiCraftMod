@@ -17,11 +17,11 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
  * @param landings     走路的几段里每次落地救援的经过
  * @param trapEscapes  走路的几段里每次卡坑自动脱困的经过
  * @param crossedWater 走路的几段里有没有泅渡
- * @param legs         每段：方式、起止位置、耗时、结果
+ * @param segments         每段：方式、起止位置、耗时、结果
  * @param othersBlocksBroken 走路的几段里被困时挖开的别人的方块；没挖过为 null，结果里不出现
  */
 public record JourneyDetails(WorldPosition arrivedAt, RemainingDistance remaining, List<String> placedBlocks,
-        List<String> landings, List<String> trapEscapes, boolean crossedWater, List<Leg> legs,
+        List<String> landings, List<String> trapEscapes, boolean crossedWater, List<Segment> segments,
         List<OthersBlockBroken> othersBlocksBroken)
         implements ResultDetails {
 
@@ -29,7 +29,7 @@ public record JourneyDetails(WorldPosition arrivedAt, RemainingDistance remainin
         placedBlocks = List.copyOf(placedBlocks);
         landings = List.copyOf(landings);
         trapEscapes = List.copyOf(trapEscapes);
-        legs = List.copyOf(legs);
+        segments = List.copyOf(segments);
         othersBlocksBroken = othersBlocksBroken == null || othersBlocksBroken.isEmpty() ? null : List.copyOf(othersBlocksBroken);
     }
 
@@ -42,5 +42,5 @@ public record JourneyDetails(WorldPosition arrivedAt, RemainingDistance remainin
      * @param ticks  这段用了多少刻
      * @param result 到了，或停在哪、为什么；坐电梯的写上下楼层，坐车的写车名与上下车站
      */
-    public record Leg(String via, String from, String to, long ticks, String result) {}
+    public record Segment(String via, String from, String to, long ticks, String result) {}
 }

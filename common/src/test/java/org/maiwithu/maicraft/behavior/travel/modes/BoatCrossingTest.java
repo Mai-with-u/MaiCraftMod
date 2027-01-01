@@ -349,14 +349,14 @@ class BoatCrossingTest {
     @Test
     void 船物品还在身上_换手给空就是已在主手_不拦路() {
         // 换手动作给空而身上还有这件船物品：它已在主手，照常去放。
-        assertTrue(BoatCrossingLeg.missingBoatReason("minecraft:oak_boat", true, "minecraft:cobblestone").isEmpty());
+        assertTrue(BoatCrossingSegment.missingBoatReason("minecraft:oak_boat", true, "minecraft:cobblestone").isEmpty());
     }
 
     @Test
     void 船物品已不在身上_如实早停并说明现场() {
         // 报价认了身上的船，开跑那一刻（或走到岸边的路上）背包里已经没有它：拦下这一段，
         // 话说清船不在哪、手上拿着什么，不对着别的物品空等一个不会来的确认。
-        Optional<String> reason = BoatCrossingLeg.missingBoatReason("minecraft:oak_boat", false, "minecraft:cobblestone");
+        Optional<String> reason = BoatCrossingSegment.missingBoatReason("minecraft:oak_boat", false, "minecraft:cobblestone");
         assertTrue(reason.isPresent());
         String message = reason.get();
         assertTrue(message.contains("minecraft:oak_boat"), "说明缺的是哪条船物品：" + message);

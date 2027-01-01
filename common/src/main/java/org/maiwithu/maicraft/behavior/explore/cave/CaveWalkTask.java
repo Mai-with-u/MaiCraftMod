@@ -108,7 +108,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private WalkableArea area;
     /** 这一份量路是在哪一格量的（角色脚下）。 */
     private BlockPos areaFrom;
-    private Leg leg;
+    private Segment segment;
     /** 下一次"看一眼"要不要转头：走到新地方转一圈；一段没走到、原地重挑就不再转。 */
     private boolean turnHead = true;
     private boolean lookDone;
@@ -116,7 +116,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private int waitedTicks;
     /** 上一段走的方位（度）：顺着走，不来回折返。 */
     private Double heading;
-    private boolean anyLegArrived;
+    private boolean anySegmentArrived;
     private ExploreDetails.StopReason stopReason;
 
     public CaveWalkTask(CaveWalkPlan plan, CaveWorld world, WalkTo walks,
@@ -149,8 +149,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
             case START -> null;
             case LOOK -> enterLook();
             case ENTRANCE, WALK -> {
-                leg.walk = walks.start(leg.goal(), plan.permit());
-                yield leg.walk;
+                segment.walk = walks.start(segment.goal(), plan.permit());
+                yield segment.walk;
             }
         };
     }
@@ -172,7 +172,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
             case START -> tickStart(feetOf(spot));
             case ENTRANCE -> tickWalking(context, this::arrivedAtMouth, this::mouthFailed);
             case LOOK -> tickLook(context, feetOf(spot));
-            case WALK -> tickWalking(context, this::legArrived, this::legFailed);
+            case WALK -> tickWalking(context, this::segmentArrived, this::segmentFailed);
         };
     }
 
@@ -195,7 +195,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         }
         Optional<CaveOpenings.Opening> mouth = pickMouth(seen, feet);
         if (mouth.isPresent()) {
-            leg = new Leg(LegKind.MOUTH, mouth.get().at());
+            segment = new Segment(SegmentKind.MOUTH, mouth.get().at());
             recordProgress("挑了一个洞口");
             return Next.go(Phase.ENTRANCE, "走到最近的看得见的洞口");
         }
@@ -240,7 +240,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
 
     /** 走到了洞口：记下这个洞口（到访），从这里开始看第一眼。 */
     private Next<Phase> arrivedAtMouth() {
-        enterAt(leg.destination);
+        enterAt(segment.destination);
         area = null;
         turnHead = true;
         return Next.go(Phase.LOOK, "到洞口了，往里看一眼");
@@ -248,8 +248,8 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
 
     /** 洞口没走到：换下一个看得见的洞口。 */
     private Next<Phase> mouthFailed(Problem problem) {
-        triedMouths.add(leg.destination);
-        recordAttempt("走到洞口" + where(leg.destination), "没走到：" + problem.message());
+        triedMouths.add(segment.destination);
+        recordAttempt("走到洞口" + where(segment.destination), "没走到：" + problem.message());
         area = null;
         return Next.go(Phase.START, "这个洞口没走到，换一个");
     }
@@ -315,7 +315,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
                 .filter(sighting -> !unreachableInterests.contains(sighting.pos()))
                 .findFirst();
         if (interest.isPresent()) {
-            leg = new Leg(interest.get().lava() && !interest.get().interest() ? LegKind.LAVA : LegKind.INTEREST,
+            segment = new Segment(interest.get().lava() && !interest.get().interest() ? SegmentKind.LAVA : SegmentKind.INTEREST,
                     interest.get().pos());
             return Next.go(Phase.WALK, "看见了留意的东西，走到跟前");
         }
@@ -325,12 +325,12 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
                     + " 条没走的岔路；再钻一次接着走，走过的不重走。" + backToSurface()
                     + findings.passedBySection()));
         }
-        if (horizontal(entrance, feet) >= plan.maxDistance() - CaveLegChoice.FRESH) {
+        if (horizontal(entrance, feet) >= plan.maxDistance() - CaveSegmentChoice.FRESH) {
             stopReason = ExploreDetails.StopReason.RADIUS_REACHED;
             return Next.done(TaskResult.done("钻洞：离洞口走到了说好的 " + plan.maxDistance() + " 格，收场。"
                     + backToSurface() + findings.passedBySection()));
         }
-        return chooseLeg(feet);
+        return chooseSegment(feet);
     }
 
     // 这一眼看见的：矿按格记，聚成矿脉落账；岩浆按岩浆湖落账。只认过了视线闸、看得清的。
@@ -363,29 +363,29 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     }
 
     /** 挑下一段：眼前看得见的新地方挑一个走过去；没有就去最近的没走的岔路；岔路也没了，这片洞走完了。 */
-    private Next<Phase> chooseLeg(BlockPos feet) {
+    private Next<Phase> chooseSegment(BlockPos feet) {
         List<BlockPos> covered = area.reached().keySet().stream()
                 .filter(cell -> CaveOpenings.underCover(world.skyLight(cell)))
                 .toList();
-        CaveLegChoice.Choice choice = CaveLegChoice.choose(
-                new CaveLegChoice.Situation(feet, entrance, plan.maxDistance(), heading, bias),
-                covered, cell -> walked.walkedNear(cell, CaveLegChoice.FRESH), world::visible, tried,
+        CaveSegmentChoice.Choice choice = CaveSegmentChoice.choose(
+                new CaveSegmentChoice.Situation(feet, entrance, plan.maxDistance(), heading, bias),
+                covered, cell -> walked.walkedNear(cell, CaveSegmentChoice.FRESH), world::visible, tried,
                 cell -> delayInBlocks(feet, cell));
         trip.noteBranches(choice.branches());
-        trip.dropBranches(cell -> walked.walkedNear(cell, CaveLegChoice.FRESH)
-                || tried.stream().anyMatch(failed -> failed.distSqr(cell) <= CaveLegChoice.TRIED_RADIUS * CaveLegChoice.TRIED_RADIUS));
+        trip.dropBranches(cell -> walked.walkedNear(cell, CaveSegmentChoice.FRESH)
+                || tried.stream().anyMatch(failed -> failed.distSqr(cell) <= CaveSegmentChoice.TRIED_RADIUS * CaveSegmentChoice.TRIED_RADIUS));
         if (choice.next() != null) {
-            heading = CaveLegChoice.bearingOf(feet, choice.next());
-            leg = new Leg(LegKind.STEP, choice.next());
+            heading = CaveSegmentChoice.bearingOf(feet, choice.next());
+            segment = new Segment(SegmentKind.STEP, choice.next());
             return Next.go(Phase.WALK, "往看得见的新地方走一段");
         }
-        Optional<CaveLegChoice.Branch> branch = trip.takeNearestBranch(feet);
+        Optional<CaveSegmentChoice.Branch> branch = trip.takeNearestBranch(feet);
         if (branch.isPresent()) {
-            heading = CaveLegChoice.bearingOf(feet, branch.get().at());
-            leg = new Leg(LegKind.BRANCH, branch.get().at());
+            heading = CaveSegmentChoice.bearingOf(feet, branch.get().at());
+            segment = new Segment(SegmentKind.BRANCH, branch.get().at());
             return Next.go(Phase.WALK, "眼前没有新地方，去最近的没走的岔路（" + branch.get().compass() + "）");
         }
-        if (!anyLegArrived && trip.failures() > 0) {
+        if (!anySegmentArrived && trip.failures() > 0) {
             stopReason = ExploreDetails.StopReason.BLOCKED;
             return Next.fail(Problem.of(Problem.Kind.UNREACHABLE,
                     "钻洞受阻：一段都没走成，试了 " + trip.failures() + " 处都没走到",
@@ -397,7 +397,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     }
 
     // 同一片洞里向上爬和向下走、去矿边和探新路的速度分开学，坐标不跨维度。
-    private AttemptKey passageKey(BlockPos from, BlockPos to, LegKind kind) {
+    private AttemptKey passageKey(BlockPos from, BlockPos to, SegmentKind kind) {
         String direction = RouteCost.of(ActionCosts.Activity.TRAVEL, startDimension, kind.name(), from, to, 1)
                 .situation().subject();
         return new AttemptKey(startDimension, "cave/" + kind.name(), direction, plan.permit().toString(), "");
@@ -406,7 +406,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     private double delayInBlocks(BlockPos from, BlockPos to) {
         if (!attempts.mode().applies()) return 0;
         long raw = TravelPlanner.walkTicks(from, to);
-        double paid = ExperienceScore.knownTimePreference(attempts, passageKey(from, to, LegKind.STEP),
+        double paid = ExperienceScore.knownTimePreference(attempts, passageKey(from, to, SegmentKind.STEP),
                 raw, attempts.now());
         // 距离已给过探索收益，只折算比这段路平常多花的时间，避免把长路本身再罚一遍。
         return Double.isFinite(paid) ? TravelPlanner.walkBlocks(paid - raw) : 0;
@@ -419,12 +419,12 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     }
 
     /** 一段走到了：走到留意的东西跟前就收场，不然到了新地方再看一眼。 */
-    private Next<Phase> legArrived() {
-        trip.noteLeg(true);
-        anyLegArrived = true;
-        if (leg.kind == LegKind.INTEREST || leg.kind == LegKind.LAVA) {
+    private Next<Phase> segmentArrived() {
+        trip.noteSegment(true);
+        anySegmentArrived = true;
+        if (segment.kind == SegmentKind.INTEREST || segment.kind == SegmentKind.LAVA) {
             stopReason = ExploreDetails.StopReason.INTEREST_SEEN;
-            return Next.done(TaskResult.done("钻洞：看见了留意的东西，停在它跟前" + where(leg.destination)
+            return Next.done(TaskResult.done("钻洞：看见了留意的东西，停在它跟前" + where(segment.destination)
                     + "；要挖就接着 obtain。" + backToSurface() + findings.passedBySection()));
         }
         area = null;
@@ -433,14 +433,14 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     }
 
     /** 一段没走到：记一段失败，这一处附近不再挑，原地重挑（不再转头）。 */
-    private Next<Phase> legFailed(Problem problem) {
-        trip.noteLeg(false);
-        if (leg.kind == LegKind.INTEREST || leg.kind == LegKind.LAVA) {
-            unreachableInterests.add(leg.destination);
+    private Next<Phase> segmentFailed(Problem problem) {
+        trip.noteSegment(false);
+        if (segment.kind == SegmentKind.INTEREST || segment.kind == SegmentKind.LAVA) {
+            unreachableInterests.add(segment.destination);
         } else {
-            tried.add(leg.destination);
+            tried.add(segment.destination);
         }
-        recordAttempt(describeLeg(), "没走到：" + problem.message());
+        recordAttempt(describeSegment(), "没走到：" + problem.message());
         area = null;
         turnHead = false;
         return Next.go(Phase.LOOK, "这一段没走到，原地换一处");
@@ -455,19 +455,19 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         long tick = context.gameTick();
         if (!passage.active() && attempts.enabled()) {
             BlockPos from = feetOf(world.currentSpot());
-            passage.begin(passageKey(from, leg.destination, leg.kind),
-                    Math.max(1, TravelPlanner.walkTicks(from, leg.destination)), tick);
+            passage.begin(passageKey(from, segment.destination, segment.kind),
+                    Math.max(1, TravelPlanner.walkTicks(from, segment.destination)), tick);
         }
         passage.advance(tick);
         ActionStatus status = runAction(context);
         // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
         // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
-        WalkReport walkReport = leg.walk.report();
+        WalkReport walkReport = segment.walk.report();
         if (status instanceof ActionStatus.Running) return Next.stay();
         if (walkReport.state() == WalkReport.State.STOPPED) {
             if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
             // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
-            if (!leg.walk.resume()) {
+            if (!segment.walk.resume()) {
                 passage.finishNow(AttemptEnd.UNKNOWN, "stopped");
                 if (status instanceof ActionStatus.Failed failure) return failed.apply(failure.problem());
                 return arrived.get();
@@ -494,7 +494,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         };
         stopReason = ExploreDetails.StopReason.BLOCKED;
         return Problem.of(Problem.Kind.STUCK,
-                "钻洞空转收场：" + idleText + "；共走 " + trip.legs() + " 段失败 " + trip.failures() + " 段，走了 "
+                "钻洞空转收场：" + idleText + "；共走 " + trip.segments() + " 段失败 " + trip.failures() + " 段，走了 "
                         + trip.walkedBlocks() + " 格路",
                 "换个洞口，或许可动土（change_blocks 给 natural 或以上）后再钻");
     }
@@ -517,7 +517,7 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         }
         BlockPos from = entrance == null ? origin : entrance;
         return new CaveDetails(listed, at(from), trip.describeBranches(feet),
-                new CaveDetails.Legs(trip.legs(), trip.failures(), trip.walkedBlocks()), stopReason);
+                new CaveDetails.Segments(trip.segments(), trip.failures(), trip.walkedBlocks()), stopReason);
     }
 
     @Override
@@ -536,12 +536,12 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
         return true;
     }
 
-    private String describeLeg() {
-        return switch (leg.kind) {
-            case MOUTH -> "走到洞口" + where(leg.destination);
-            case STEP -> "往新地方走一段" + where(leg.destination);
-            case BRANCH -> "去没走的岔路" + where(leg.destination);
-            case INTEREST, LAVA -> "走到留意的东西跟前" + where(leg.destination);
+    private String describeSegment() {
+        return switch (segment.kind) {
+            case MOUTH -> "走到洞口" + where(segment.destination);
+            case STEP -> "往新地方走一段" + where(segment.destination);
+            case BRANCH -> "去没走的岔路" + where(segment.destination);
+            case INTEREST, LAVA -> "走到留意的东西跟前" + where(segment.destination);
         };
     }
 
@@ -568,15 +568,15 @@ public final class CaveWalkTask extends PhasedTask<CaveWalkTask.Phase> implement
     }
 
     /** 一段走去哪：洞口、新地方、岔路、留意的方块或岩浆。 */
-    private enum LegKind { MOUTH, STEP, BRANCH, INTEREST, LAVA }
+    private enum SegmentKind { MOUTH, STEP, BRANCH, INTEREST, LAVA }
 
     /** 一段在途的走行：去哪、怎么算到了、走到运行。 */
-    private static final class Leg {
-        final LegKind kind;
+    private static final class Segment {
+        final SegmentKind kind;
         final BlockPos destination;
         WalkRun walk;
 
-        Leg(LegKind kind, BlockPos destination) {
+        Segment(SegmentKind kind, BlockPos destination) {
             this.kind = kind;
             this.destination = destination.immutable();
         }

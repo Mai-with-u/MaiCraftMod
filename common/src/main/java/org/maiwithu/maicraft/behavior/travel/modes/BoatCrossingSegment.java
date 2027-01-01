@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.interaction.InteractionSubmission;
 import org.maiwithu.maicraft.game.interaction.PendingInteraction;
@@ -51,7 +51,7 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * <p>路上饿了、被打照常让生存需求打断：松开按键、船停在原地，回来接着划。
  * 没划到（船碎了、被人拉下船、连着倒退也转不过去）如实说停在哪、为什么，行程从落点重新规划。
  */
-final class BoatCrossingLeg implements TravelLeg {
+final class BoatCrossingSegment implements TravelSegment {
 
     /** 划一段的几步。 */
     enum Step { PREP, WALK, PLACE, MOUNT, ROW, DISMOUNT, SETTLE }
@@ -96,7 +96,7 @@ final class BoatCrossingLeg implements TravelLeg {
     private BlockPos leftTheBoatAt;
     private final List<Change> changes = new ArrayList<>();
 
-    BoatCrossingLeg(BoatCrossing.Plan plan, Permissions permissions, DimensionTravelServices services) {
+    BoatCrossingSegment(BoatCrossing.Plan plan, Permissions permissions, DimensionTravelServices services) {
         this.plan = plan;
         this.permissions = permissions;
         this.services = services;

@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.navigation.StraightWalk;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
 import org.maiwithu.maicraft.kernel.result.Problem;
@@ -29,7 +29,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 船上走几步——等船停稳 → 走到那一格 → 站稳。
  * 船在动时不在甲板上走（会被甩下去），等它停；等太久如实说还在动。甲板格按此刻的位姿换到世界里再走。
  */
-final class DeckLeg implements TravelLeg {
+final class DeckSegment implements TravelSegment {
 
     /** 走的几步。 */
     enum Step { APPROACH, WAIT_STILL, TO_DECK, TO_GROUND, SETTLE }
@@ -58,7 +58,7 @@ final class DeckLeg implements TravelLeg {
     private long stillSince = Long.MIN_VALUE;
     private int steady;
 
-    DeckLeg(StructureReads compat, PlayerServices services, Permissions permissions, DeckMode.Kind kind, String structureId,
+    DeckSegment(StructureReads compat, PlayerServices services, Permissions permissions, DeckMode.Kind kind, String structureId,
             BlockPos deckLocal, BlockPos ground) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");

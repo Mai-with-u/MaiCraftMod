@@ -656,9 +656,9 @@ public final class DimensionTravelTask extends PhasedTask<DimensionTravelTask.Ph
             return Optional.empty();
         }
         String ride = null;
-        for (JourneyDetails.Leg leg : journey.legs()) {
-            if (!TravelVia.WALK.name().equals(leg.via())) {
-                ride = leg.result();
+        for (JourneyDetails.Segment segment : journey.segments()) {
+            if (!TravelVia.WALK.name().equals(segment.via())) {
+                ride = segment.result();
             }
         }
         return Optional.ofNullable(ride);

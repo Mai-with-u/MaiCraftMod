@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -63,12 +63,12 @@ final class CompatTravelMode implements TravelMode {
     }
 
     // 开跑这一段：停用了或对不上就给一段当场以不支持收场的，人没动，行程从原地接着规划。
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
-        return DegradedAnswer.ask(module, () -> new Leg(module, mode.start(request, offer)), Refused::new);
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
+        return DegradedAnswer.ask(module, () -> new Segment(module, mode.start(request, offer)), Refused::new);
     }
 
     /** 开不了跑的一段：第一刻就以不支持收场。 */
-    private record Refused(String reason) implements TravelLeg {
+    private record Refused(String reason) implements TravelSegment {
         @Override public ActionStatus tick(TickContext context) {
             return ActionStatus.failed(Problem.of(Problem.Kind.UNSUPPORTED, reason, null));
         }
@@ -81,32 +81,32 @@ final class CompatTravelMode implements TravelMode {
     }
 
     /** 跑起来的一段：推进、暂停、收尾按动作那一层收住；安全停下、交代变化也不往外抛模组的错。 */
-    private static final class Leg extends CompatAction implements TravelLeg {
+    private static final class Segment extends CompatAction implements TravelSegment {
 
         private final CompatModule module;
-        private final TravelLeg leg;
+        private final TravelSegment segment;
 
-        Leg(CompatModule module, TravelLeg leg) {
-            super(module, leg);
+        Segment(CompatModule module, TravelSegment segment) {
+            super(module, segment);
             this.module = module;
-            this.leg = leg;
+            this.segment = segment;
         }
 
         @Override public void requestSafeStop() {
             // 已经停用就不做；做的时候对不上收住，下一刻推进时按不支持收场。
-            DegradedAnswer.run(module, leg::requestSafeStop);
+            DegradedAnswer.run(module, segment::requestSafeStop);
         }
 
         @Override public List<Change> changes() {
-            return leg.changes();
+            return segment.changes();
         }
 
         @Override public List<Change> unconfirmed() {
-            return leg.unconfirmed();
+            return segment.unconfirmed();
         }
 
         @Override public String summary() {
-            return leg.summary();
+            return segment.summary();
         }
     }
 }

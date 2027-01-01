@@ -18,7 +18,7 @@ import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.lighting.TorchesAlongTheWay;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -47,7 +47,7 @@ import org.maiwithu.maicraft.behavior.travel.settle.JourneyDetails;
  * 换交通的一趟出行，几段，每段一种方式：报价 → 挑 → 跑这一段 → 从当前位置接着规划，直到站在目的地。
  * 走路的一段交给出行任务（挖垫、泅渡、落地救援、脱困照旧）；别的方式交给它们自己的一段。
  *
- * <p>一段失败、人还好好地站着，不判整趟失败：这段记进 legs，从当前位置重新规划；试过的报价这一趟不再试。
+ * <p>一段失败、人还好好地站着，不判整趟失败：这段记进 segments，从当前位置重新规划；试过的报价这一趟不再试。
  * 指定了方式只用它，给不出报价如实结束，不悄悄改走路。只走路的出行（没装任何联动的出行方式、也没给 via）
  * 不经过这里，直接是出行任务。
  */
@@ -94,7 +94,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private final List<TravelMode> modes;
     private final Function<TravelDestination, Task> walking;
 
-    private final List<JourneyDetails.Leg> legs = new ArrayList<>();
+    private final List<JourneyDetails.Segment> segments = new ArrayList<>();
     private final Set<String> tried = new HashSet<>();
     private final Map<TravelMode, Boolean> answered = new LinkedHashMap<>();
     private final List<TravelOffer> offers = new ArrayList<>();
@@ -109,8 +109,8 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     private int round;
     /** 这一轮已经问了几刻；0 表示这一轮还没开始。 */
     private int askedTicks;
-    private WalkingLeg walk;
-    private RidingLeg ride;
+    private WalkingSegment walk;
+    private RidingSegment ride;
     /** 从这里走路刚走不通：比报价时不再把走路算进去；身体挪了地方就清掉。 */
     private Problem walkProblem;
     /** 指定的方式已经送过一段：剩下的就是首尾的步行。 */
@@ -202,7 +202,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         return switch (plan) {
             case TravelPlanner.Plan.Walk ignored -> {
                 route = TravelPlanner.walk(request.dimension(), feet, aim);
-                walk = new WalkingLeg(walking.apply(destination), feet, context.gameTick());
+                walk = new WalkingSegment(walking.apply(destination), feet, context.gameTick());
                 yield Next.go(Phase.WALK, "这一段走路");
             }
             case TravelPlanner.Plan.Ride chosen -> {
@@ -210,7 +210,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
                 TravelMode mode = modes.stream().filter(candidate -> candidate.via().equals(offer.via()))
                         .findFirst().orElseThrow();
                 route = TravelPlanner.ride(request.dimension(), feet, offer);
-                ride = new RidingLeg(offer, mode.start(request, offer), feet, context.gameTick());
+                ride = new RidingSegment(offer, mode.start(request, offer), feet, context.gameTick());
                 recordProgress("这一段用 " + offer.via().name() + "：" + offer.from().toShortString()
                         + " → " + offer.to().toShortString());
                 yield Next.go(Phase.RIDE, "这一段用 " + offer.via().name());
@@ -383,7 +383,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     }
 
     /** 坐着的一段这一刻算不算有进展：离这一段终点比之前最近时又近了 {@link #RIDE_PROGRESS_STEP_BLOCKS} 格以上。纯函数，离线可测。 */
-    static boolean closerToLegEnd(double bestSoFar, double toEndNow) {
+    static boolean closerToSegmentEnd(double bestSoFar, double toEndNow) {
         return toEndNow < bestSoFar - RIDE_PROGRESS_STEP_BLOCKS;
     }
 
@@ -418,7 +418,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         BlockPos aim = lastFeet == null ? null : aim(lastFeet);
         return new JourneyDetails(arrivedAt,
                 arrivedAt == null && aim != null ? RemainingDistance.measure(lastFeet, aim) : null,
-                placedBlocks, landings, trapEscapes, crossedWater, legs, othersBroken);
+                placedBlocks, landings, trapEscapes, crossedWater, segments, othersBroken);
     }
 
     @Override protected List<String> remaining() {
@@ -442,7 +442,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
      * 走路这一段包成动作：出行任务作为子任务逐刻推进；整趟被暂停、先到安全处再停、收尾时连着它一起暂停、停稳、收尾，
      * 它途中垫的方块、试过的办法照样记进这趟行程。
      */
-    private final class WalkingLeg implements Action {
+    private final class WalkingSegment implements Action {
         private final ChildTaskRunner runner = new ChildTaskRunner(ChildTaskRunner.NO_LIMIT);
         private final Task task;
         private final BlockPos from;
@@ -451,7 +451,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         private boolean started;
         private boolean settled;
 
-        WalkingLeg(Task task, BlockPos from, long startTick) {
+        WalkingSegment(Task task, BlockPos from, long startTick) {
             this.task = task;
             this.from = from;
             this.startTick = startTick;
@@ -488,7 +488,7 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
                 case CANCELLED -> "中途停下";
                 default -> result.problem() == null ? result.summary() : result.problem().headline();
             };
-            legs.add(new JourneyDetails.Leg(TravelVia.WALK.name(), shortSpot(from), shortSpot(feetNow()),
+            segments.add(new JourneyDetails.Segment(TravelVia.WALK.name(), shortSpot(from), shortSpot(feetNow()),
                     now - startTick, outcome));
         }
 
@@ -525,19 +525,19 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
     }
 
     /** 坐别的方式这一段包成动作：结束、取消时把这段确认的变化与说不清的那一笔记进整趟，记一段。 */
-    private final class RidingLeg implements Action {
+    private final class RidingSegment implements Action {
         private final TravelOffer offer;
-        private final TravelLeg leg;
+        private final TravelSegment segment;
         private final BlockPos from;
         private final long startTick;
         private long lastTick;
         private boolean settled;
         /** 这一段坐到现在离终点最近的时候有多远（格）：又近了一格以上才再记一次进展。 */
-        private double bestToLegEnd = Double.MAX_VALUE;
+        private double bestToSegmentEnd = Double.MAX_VALUE;
 
-        RidingLeg(TravelOffer offer, TravelLeg leg, BlockPos from, long startTick) {
+        RidingSegment(TravelOffer offer, TravelSegment segment, BlockPos from, long startTick) {
             this.offer = offer;
-            this.leg = Objects.requireNonNull(leg, "leg");
+            this.segment = Objects.requireNonNull(segment, "segment");
             this.from = from;
             this.startTick = startTick;
             this.lastTick = startTick;
@@ -545,15 +545,15 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
 
         @Override public ActionStatus tick(TickContext context) {
             lastTick = context.gameTick();
-            ActionStatus status = leg.tick(context);
+            ActionStatus status = segment.tick(context);
             // 坐着的一段（划船、坐电梯）自己不报进度：离这一段的终点真近了一格以上就给整趟记一次进展，
             // 划得久的船、开得久的车一路在靠近，不被整趟的卡住计时误杀；顶着岸来回晃、原地打圈、停着不动攒不出靠近，
             // 整趟照旧按超时收场。终点用这一段自己的（火车的下车站），不用整趟的目的地：线路先绕远再回来是常事。
             BlockPos feet = feetNow();
             if (feet != null) {
                 double toEnd = Math.sqrt(feet.distSqr(offer.to()));
-                if (closerToLegEnd(bestToLegEnd, toEnd)) {
-                    bestToLegEnd = toEnd;
+                if (closerToSegmentEnd(bestToSegmentEnd, toEnd)) {
+                    bestToSegmentEnd = toEnd;
                     // 进展话只说现场事实：这一段的位置挪近了。还没坐上载具（备船走到岸边、放船前的几步）也算靠近，
                     // 但不能说"载着人到了"——停滞收场引用的就是最近这句进展话，说错了会与现场对不上。
                     recordProgress(offer.via().name() + " 这一段挪到了 " + feet.toShortString()
@@ -572,22 +572,22 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
         }
 
         private void record(long now, String outcome) {
-            leg.changes().forEach(JourneyTask.this::recordChange);
-            leg.unconfirmed().forEach(JourneyTask.this::recordUnconfirmed);
-            String summary = leg.summary();
-            legs.add(new JourneyDetails.Leg(offer.via().name(), shortSpot(from), shortSpot(feetNow()), now - startTick,
+            segment.changes().forEach(JourneyTask.this::recordChange);
+            segment.unconfirmed().forEach(JourneyTask.this::recordUnconfirmed);
+            String summary = segment.summary();
+            segments.add(new JourneyDetails.Segment(offer.via().name(), shortSpot(from), shortSpot(feetNow()), now - startTick,
                     summary == null || summary.isBlank() ? outcome : summary + "；" + outcome));
         }
 
         @Override public void pause() {
-            leg.pause();
+            segment.pause();
         }
 
         // 先到安全的地方再停：这一段此刻停下不安全（飞着、在轿厢里、开着载具）才叫它就近落地、等停靠、刹停，
         // 停下了这一段就结束，结束就是停稳了；坐着的火车这类此刻停得下的，原地停就行。
         @Override public boolean stopSafely() {
-            if (leg.interruptibility() != Interruptibility.UNSAFE_TO_STOP) return false;
-            leg.requestSafeStop();
+            if (segment.interruptibility() != Interruptibility.UNSAFE_TO_STOP) return false;
+            segment.requestSafeStop();
             return true;
         }
 
@@ -597,18 +597,18 @@ public final class JourneyTask extends PhasedTask<JourneyTask.Phase> implements 
 
         // 整趟提前结束：这段按它自己的收尾松键、交出身体，确认的变化照样记进这趟。
         @Override public void close() {
-            leg.close();
+            segment.close();
             if (settled) return;
             settled = true;
             record(lastTick, "中途停下，停在 " + shortSpot(feetNow()));
         }
 
         @Override public Interruptibility interruptibility() {
-            return leg.interruptibility();
+            return segment.interruptibility();
         }
 
         @Override public String describe() {
-            return leg.describe();
+            return segment.describe();
         }
     }
 

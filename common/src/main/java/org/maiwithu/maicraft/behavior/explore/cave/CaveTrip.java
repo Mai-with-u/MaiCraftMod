@@ -24,9 +24,9 @@ final class CaveTrip {
     static final double MAX_STEP_PER_TICK = 4;
 
     private final Map<BlockPos, String> ores = new LinkedHashMap<>();
-    private final List<CaveLegChoice.Branch> branches = new ArrayList<>();
+    private final List<CaveSegmentChoice.Branch> branches = new ArrayList<>();
     private final List<WalkableArea.Blocked> blocked = new ArrayList<>();
-    private int legs;
+    private int segments;
     private int failures;
     private double walkedBlocks;
     private WorldPosition lastFeet;
@@ -48,10 +48,10 @@ final class CaveTrip {
     }
 
     /** 记下这一眼看见、没去的岔路：离已记的岔路不到一个新地方远的算同一条。 */
-    void noteBranches(List<CaveLegChoice.Branch> seen) {
-        for (CaveLegChoice.Branch branch : seen) {
+    void noteBranches(List<CaveSegmentChoice.Branch> seen) {
+        for (CaveSegmentChoice.Branch branch : seen) {
             boolean known = branches.stream().anyMatch(existing ->
-                    existing.at().distSqr(branch.at()) < CaveLegChoice.FRESH * CaveLegChoice.FRESH);
+                    existing.at().distSqr(branch.at()) < CaveSegmentChoice.FRESH * CaveSegmentChoice.FRESH);
             if (!known) branches.add(branch);
         }
     }
@@ -62,8 +62,8 @@ final class CaveTrip {
     }
 
     /** 取出离脚下最近的一条没走的岔路；没有为空。 */
-    Optional<CaveLegChoice.Branch> takeNearestBranch(BlockPos feet) {
-        Optional<CaveLegChoice.Branch> nearest = branches.stream()
+    Optional<CaveSegmentChoice.Branch> takeNearestBranch(BlockPos feet) {
+        Optional<CaveSegmentChoice.Branch> nearest = branches.stream()
                 .min(Comparator.comparingDouble(branch -> branch.at().distSqr(feet)));
         nearest.ifPresent(branches::remove);
         return nearest;
@@ -84,13 +84,13 @@ final class CaveTrip {
     }
 
     /** 记一段走完了（走到没走到都算一段）。 */
-    void noteLeg(boolean arrived) {
-        legs++;
+    void noteSegment(boolean arrived) {
+        segments++;
         if (!arrived) failures++;
     }
 
-    int legs() {
-        return legs;
+    int segments() {
+        return segments;
     }
 
     int failures() {
@@ -118,7 +118,7 @@ final class CaveTrip {
     /** 结果里的岔路：没走的在前，过不去的在后；方位、远近、高低都按角色此刻站的地方说。 */
     List<CaveDetails.Branch> describeBranches(BlockPos feet) {
         List<CaveDetails.Branch> described = new ArrayList<>();
-        for (CaveLegChoice.Branch branch : branches) {
+        for (CaveSegmentChoice.Branch branch : branches) {
             described.add(relative(feet, branch.at(), null));
         }
         for (WalkableArea.Blocked place : blocked) {

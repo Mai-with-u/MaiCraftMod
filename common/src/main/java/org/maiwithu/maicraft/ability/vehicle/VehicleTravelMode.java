@@ -14,7 +14,7 @@ import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -114,7 +114,7 @@ public final class VehicleTravelMode implements TravelMode {
                 structure.get() + "|" + view.get().kind()));
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         String[] hint = offer.hint().split("\\|");
         String structure = hint[0];
         Set<String> extraFrequencies = DrivePlan.proxyFrequencies(stabilizers, structure);
@@ -128,6 +128,6 @@ public final class VehicleTravelMode implements TravelMode {
         VehicleDriver.DriveRequest drive = new VehicleDriver.DriveRequest(structure,
                 Vec3.atBottomCenterOf(offer.to()), false, null, hint[1], map.forward(), DrivePlan.roles(map),
                 request.permissions(), stabilized, extraFrequencies);
-        return new VehicleLeg(drivers, drive);
+        return new VehicleSegment(drivers, drive);
     }
 }

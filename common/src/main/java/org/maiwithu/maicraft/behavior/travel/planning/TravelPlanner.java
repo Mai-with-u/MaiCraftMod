@@ -82,7 +82,7 @@ public final class TravelPlanner {
             if (mine.isPresent()) return new Plan.Ride(mine.get());
             if (offers.stream().anyMatch(offer -> offer.via().name().equals(via))) {
                 return new Plan.DeadEnd(Problem.of(Problem.Kind.UNREACHABLE, "指定的 " + via + " 这一趟能试的都试过了，没送到",
-                        "看 legs 里每段停在哪、为什么，换别的方式或不指定 via"));
+                        "看 segments 里每段停在哪、为什么，换别的方式或不指定 via"));
             }
             Optional<Declined> why = declined.stream().filter(answer -> answer.via().name().equals(via)).findFirst();
             return new Plan.DeadEnd(why.map(answer -> Problem.of(answer.kind(), "指定的 " + via + " 送不了：" + answer.reason(),

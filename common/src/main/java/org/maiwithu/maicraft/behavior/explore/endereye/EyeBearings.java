@@ -29,10 +29,10 @@ public final class EyeBearings {
     /** 两次飞向差不到这么多度算一路指着同一个方向：把下一段放长。 */
     static final double STEADY_DEGREES = 5;
     /** 第一段走多远（格）。 */
-    public static final int FIRST_LEG = 80;
+    public static final int FIRST_SEGMENT = 80;
     /** 一段最短、最长走多远（格）：几十到一两百格。 */
-    static final int MIN_LEG = 24;
-    static final int MAX_LEG = 160;
+    static final int MIN_SEGMENT = 24;
+    static final int MAX_SEGMENT = 160;
 
     private EyeBearings() {}
 
@@ -46,7 +46,7 @@ public final class EyeBearings {
          *
          * @param overshot 走过头过（眼掉过头）：要塞已经夹在走过的路上，之后每段都收短
          */
-        record Walk(double dx, double dz, int leg, boolean overshot) implements Decision {}
+        record Walk(double dx, double dz, int segment, boolean overshot) implements Decision {}
 
         /** 眼几乎没横着挪也没往下钻，读不出方向：从原地再扔一只。 */
         record Unreadable() implements Decision {}
@@ -71,7 +71,7 @@ public final class EyeBearings {
         double[] now = heading.get();
         Optional<double[]> before = earlier == null || dives(earlier) ? Optional.empty() : heading(earlier);
         if (before.isEmpty()) {
-            return new Decision.Walk(now[0], now[1], overshot ? MIN_LEG : FIRST_LEG, overshot);
+            return new Decision.Walk(now[0], now[1], overshot ? MIN_SEGMENT : FIRST_SEGMENT, overshot);
         }
         double turn = turnDegrees(before.get(), now);
         Optional<Decision.Found> crossed = crossing(earlier, before.get(), latest, now, turn);
@@ -80,12 +80,12 @@ public final class EyeBearings {
         }
         double baseline = Math.hypot(latest.fromX() - earlier.fromX(), latest.fromZ() - earlier.fromZ());
         // 掉头了而两次出手点只隔最短一段：要塞就夹在两次出手点之间，再扔也只是来回指，取中点收工。
-        if (turn > MAX_CROSS_DEGREES && baseline <= MIN_LEG * 1.5) {
+        if (turn > MAX_CROSS_DEGREES && baseline <= MIN_SEGMENT * 1.5) {
             return new Decision.Found((int) Math.floor((earlier.fromX() + latest.fromX()) / 2),
                     (int) Math.floor((earlier.fromZ() + latest.fromZ()) / 2), "走过头眼又往回指，要塞在两次出手点之间");
         }
         boolean bracketed = overshot || turn > 90;
-        return new Decision.Walk(now[0], now[1], nextLeg(baseline, turn, bracketed), bracketed);
+        return new Decision.Walk(now[0], now[1], nextSegment(baseline, turn, bracketed), bracketed);
     }
 
     /** 这一扔往下钻了：最后看到它时比飞起时低出好几格。 */
@@ -131,11 +131,11 @@ public final class EyeBearings {
     }
 
     // 下一段走多远：一路指着同一个方向说明还远，放长一倍；开始偏、掉头了、或走过头过说明近了，收短一半。
-    static int nextLeg(double baseline, double turn, boolean overshot) {
+    static int nextSegment(double baseline, double turn, boolean overshot) {
         int walked = (int) Math.round(baseline);
         if (turn < STEADY_DEGREES && !overshot) {
-            return Math.min(MAX_LEG, Math.max(FIRST_LEG, walked * 2));
+            return Math.min(MAX_SEGMENT, Math.max(FIRST_SEGMENT, walked * 2));
         }
-        return Math.max(MIN_LEG, walked / 2);
+        return Math.max(MIN_SEGMENT, walked / 2);
     }
 }

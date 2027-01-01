@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.behavior.acquire.spi.SourceContext;
 import org.maiwithu.maicraft.behavior.acquire.spi.SourceQuote;
 import org.maiwithu.maicraft.behavior.inventory.spi.CarriedBackpack;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -156,7 +156,7 @@ class CompatDegradedAnswerTest {
                 untouched.touch();
                 return true;
             }
-            @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+            @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
                 untouched.touch();
                 return null;
             }
@@ -177,9 +177,9 @@ class CompatDegradedAnswerTest {
         assertEquals("测试模组的联动已停用：触发停用时模组的类或方法对不上：java.lang.NoSuchMethodError: test.missingMethod",
                 decline.get(), "不报价，原因写明是哪个模组");
         assertFalse(wrapped.claims(null), "停用后不认领，不拦着别的方式");
-        TravelLeg leg = wrapped.start(null, null);
-        Problem problem = assertInstanceOf(ActionStatus.Failed.class, leg.tick((TickContext) null)).problem();
+        TravelSegment segment = wrapped.start(null, null);
+        Problem problem = assertInstanceOf(ActionStatus.Failed.class, segment.tick((TickContext) null)).problem();
         assertEquals(Problem.Kind.UNSUPPORTED, problem.kind());
-        assertTrue(leg.describe().contains("测试模组的联动已停用"), leg.describe());
+        assertTrue(segment.describe().contains("测试模组的联动已停用"), segment.describe());
     }
 }

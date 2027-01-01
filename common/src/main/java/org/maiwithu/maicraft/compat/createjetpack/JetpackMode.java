@@ -15,7 +15,7 @@ import org.maiwithu.maicraft.behavior.navigation.FlightLandings;
 import org.maiwithu.maicraft.behavior.navigation.FlightRoutes;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -101,7 +101,7 @@ final class JetpackMode implements TravelMode {
                 ""));
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         return new JetpackFlight(compat, services, offer.to());
     }
 

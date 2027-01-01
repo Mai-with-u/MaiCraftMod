@@ -57,7 +57,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private final FindingRecorder recorder;
     private final ExploreRadius radius;
     private final ExploreFindings findings = new ExploreFindings();
-    private final LegHistory history = new LegHistory();
+    private final SegmentHistory history = new SegmentHistory();
     private final ObservationSampling sampling = new ObservationSampling();
     /** 航点候选：沿扇形射线或方形螺旋外扩，取已加载、不越判断带的落点列。 */
     private final WaypointCandidates waypoints;
@@ -65,7 +65,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
 
     private ExplorationSector sector;
     private final String startDimension;
-    private LegState leg;
+    private SegmentState segment;
 
     /**
      * 仅供测试：动作经验不带世界时钟（时刻一直是 -1），不接经验学习，走行的估时只按原始估算。
@@ -118,8 +118,8 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         }
         // 走行段进阶段时把目的地交给走到；观察与选航点只做判断，没有动作。
         if (phase == Phase.WALK) {
-            leg.walk = startWalk();
-            return leg.walk;
+            segment.walk = startWalk();
+            return segment.walk;
         }
         return null;
     }
@@ -219,7 +219,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         if (WaypointChooser.tried(column, sampling.triedColumns)) {
             return Optional.empty();
         }
-        planLeg(new LegState(LegKind.TARGET, column));
+        planSegment(new SegmentState(SegmentKind.TARGET, column));
         return Optional.of(Next.go(Phase.WALK, "朝候选群系走，到了按脚下群系核实"));
     }
 
@@ -254,7 +254,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         }
         sampling.triedColumns.add(top.asLong());
         recordAttempt("竖直上掘", "沿本列从脚下上掘到 " + buried.coverY());
-        planLeg(new LegState(LegKind.DIG_UP, top));
+        planSegment(new SegmentState(SegmentKind.DIG_UP, top));
         return Next.go(Phase.WALK, "被埋且许可动土，沿本列竖直上掘到顶盖再破出");
     }
 
@@ -271,13 +271,13 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         Optional<WaypointChooser.Candidate> chosen =
                 WaypointChooser.choose(candidates, sampling.triedColumns, costs, startDimension, from);
         if (chosen.isPresent()) {
-            planLeg(new LegState(LegKind.WAYPOINT, chosen.get().column()));
-            leg.route = WaypointChooser.route(startDimension, from, chosen.get());
+            planSegment(new SegmentState(SegmentKind.WAYPOINT, chosen.get().column()));
+            segment.route = WaypointChooser.route(startDimension, from, chosen.get());
             return Next.go(Phase.WALK, "朝选出的航点走一段");
         }
         // 这一圈选不出航点：已走到判断带附近就算跑到头了，不转去别的方向；不然换出发点或换方位，都不行就如实收场。
         if (radius.nearlyReached(sampling.maxSelfDistance)) return conclude(SelfConclusion.RADIUS_REACHED);
-        return applyEscalation(LegEscalation.nextAfterFailedShift(
+        return applyEscalation(SegmentEscalation.nextAfterFailedShift(
                 sector.angleDegrees() < 360, history.originShifts, history.rotations));
     }
 
@@ -287,68 +287,68 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         if (dimensionChanged != null) {
             return dimensionChanged;
         }
-        if (leg.stopRequested) {
+        if (segment.stopRequested) {
             return tickStopping(context);
         }
         SelfConclusion conclusion = assessSelf();
         if (conclusion != SelfConclusion.NONE) {
             // 行进中达成目标或越界：立即取消在途段，不走过头也不冒充无路。
-            leg.pending = conclude(conclusion);
-            leg.stopRequested = true;
+            segment.pending = conclude(conclusion);
+            segment.stopRequested = true;
             return Next.stay();
         }
-        leg.activeTicks++;
+        segment.activeTicks++;
         ActionStatus status = runAction(context);
         // 走路报"已停下"不是走到了：收尾叫的停、落地了就站着等外层停下；
         // 被暂停、被让路的停从原地接着走这一段，不收掉重开。
-        WalkReport walkReport = leg.walk.report();
+        WalkReport walkReport = segment.walk.report();
         if (status instanceof ActionStatus.Running) return Next.stay();
         if (walkReport.state() == WalkReport.State.STOPPED) {
             if (walkReport.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
             // 续不上（运行被顶掉这一类）按收掉重开一路对待，不原地站死。
-            if (!leg.walk.resume()) return settleLeg(status);
+            if (!segment.walk.resume()) return settleSegment(status);
             return Next.stay();
         }
         // 途中达成目标或被叫停都没有走完整段，只有确实到达或走不通才记。
-        if (leg.route != null && !stopping()
+        if (segment.route != null && !stopping()
                 && (status instanceof ActionStatus.Failed || walkReport.state() == WalkReport.State.ARRIVED)) {
-            leg.route.finish(costs, leg.activeTicks, status instanceof ActionStatus.Failed);
+            segment.route.finish(costs, segment.activeTicks, status instanceof ActionStatus.Failed);
         }
-        return settleLeg(status);
+        return settleSegment(status);
     }
 
     /** 在航点路上耗尽推进时间也算一次损失；停下等收尾时不计。 */
     @Override protected Next<Phase> beforeGivingUp(Problem problem) {
-        if (phase() == Phase.WALK && leg.route != null && !leg.stopRequested && !stopping()) {
-            leg.route.finish(costs, leg.activeTicks, true);
+        if (phase() == Phase.WALK && segment.route != null && !segment.stopRequested && !stopping()) {
+            segment.route.finish(costs, segment.activeTicks, true);
         }
         return null;
     }
 
     /** 收段中：等走到落到安全边界，再交出已经判断的结局。 */
     private Next<Phase> tickStopping(TickContext context) {
-        boolean settled = leg.walk.stop();
+        boolean settled = segment.walk.stop();
         ActionStatus status = runAction(context);
         // 收段时这一段恰好已经走到了（到达也是站稳了）：同样交出结局。原先只认"停下"，
         // 走到了的那一段永远等不到"停下"，实机在半径判断带上站了五分钟不收工。
-        if (settled || leg.walk.report().state() == WalkReport.State.STOPPED
-                || leg.walk.report().state() == WalkReport.State.ARRIVED
+        if (settled || segment.walk.report().state() == WalkReport.State.STOPPED
+                || segment.walk.report().state() == WalkReport.State.ARRIVED
                 || status instanceof ActionStatus.Done || status instanceof ActionStatus.Failed) {
-            return leg.pending;
+            return segment.pending;
         }
         return Next.stay();
     }
 
     /** 一段走完：目标候选与上掘到场复核，其余按成功回观察。 */
-    private Next<Phase> settleLeg(ActionStatus status) {
+    private Next<Phase> settleSegment(ActionStatus status) {
         if (status instanceof ActionStatus.Failed failed) {
-            return legFailed(failed.problem());
+            return segmentFailed(failed.problem());
         }
-        if (leg.kind == LegKind.TARGET || leg.kind == LegKind.DIG_UP) {
+        if (segment.kind == SegmentKind.TARGET || segment.kind == SegmentKind.DIG_UP) {
             return Next.go(Phase.ARRIVE, "走到候选跟前，按脚下事实复核");
         }
         history.record(true);
-        markTried(leg.destination);
+        markTried(segment.destination);
         return Next.go(Phase.OBSERVE, "航点到了，接着看这一片");
     }
 
@@ -361,7 +361,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         SelfConclusion conclusion = assessSelf();
         history.record(conclusion != SelfConclusion.NONE);
         if (conclusion == SelfConclusion.NONE) {
-            markTried(leg.destination);
+            markTried(segment.destination);
             recordProgress("候选复核不过，记入拒绝集");
             return Next.go(Phase.OBSERVE, "复核不过：脚下事实不是目标，回观察换别的候选");
         }
@@ -369,23 +369,23 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     }
 
     /** 段失败：记一段失败，换向升级或回观察。 */
-    private Next<Phase> legFailed(Problem problem) {
-        boolean shiftLeg = leg.kind == LegKind.SHIFT_ORIGIN;
+    private Next<Phase> segmentFailed(Problem problem) {
+        boolean shiftSegment = segment.kind == SegmentKind.SHIFT_ORIGIN;
         history.record(false);
-        markTried(leg.destination);
-        recordAttempt(describeLeg(), "没走到：" + problem.message());
+        markTried(segment.destination);
+        recordAttempt(describeSegment(), "没走到：" + problem.message());
         boolean rotatable = sector.angleDegrees() < 360;
-        if (shiftLeg) {
+        if (shiftSegment) {
             // 换出发点这段自身失败就直接走下一级，不在坏出发点周围再烧一整窗。
-            return applyEscalation(LegEscalation.nextAfterFailedShift(
+            return applyEscalation(SegmentEscalation.nextAfterFailedShift(
                     rotatable, history.originShifts, history.rotations));
         }
-        return applyEscalation(LegEscalation.decide(
+        return applyEscalation(SegmentEscalation.decide(
                 history.windowSnapshot(), rotatable, history.originShifts, history.rotations));
     }
 
     /** 换向升级的去向落地：回观察、换出发点、轮换扇形，或如实受阻。 */
-    private Next<Phase> applyEscalation(LegEscalation.Level level) {
+    private Next<Phase> applyEscalation(SegmentEscalation.Level level) {
         return switch (level) {
             case CARRY_ON -> Next.go(Phase.OBSERVE, "回观察接着找候选");
             case SHIFT_ORIGIN -> planShift();
@@ -406,7 +406,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         history.originShifts++;
         double bearing = sector.centerBearing() + (rightward ? 90 : -90);
         BlockPos from = selfColumn();
-        for (int dist = LegEscalation.ORIGIN_SHIFT_DISTANCE; dist >= ObservationSampling.COLUMN_STEP; dist -= ObservationSampling.COLUMN_STEP) {
+        for (int dist = SegmentEscalation.ORIGIN_SHIFT_DISTANCE; dist >= ObservationSampling.COLUMN_STEP; dist -= ObservationSampling.COLUMN_STEP) {
             int x = from.getX() + (int) Math.round(Math.sin(Math.toRadians(bearing)) * dist);
             int z = from.getZ() - (int) Math.round(Math.cos(Math.toRadians(bearing)) * dist);
             if (!world.sampleColumn(x, z).loaded()) {
@@ -414,11 +414,11 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
             }
             history.sectorNotes.add("换出发点，向" + bearingWord(bearing) + "横移 " + dist + " 格");
             recordAttempt("换出发点", "向" + bearingWord(bearing) + "横移 " + dist + " 格");
-            planLeg(new LegState(LegKind.SHIFT_ORIGIN, new BlockPos(x, 0, z)));
+            planSegment(new SegmentState(SegmentKind.SHIFT_ORIGIN, new BlockPos(x, 0, z)));
             return Next.go(Phase.WALK, "先横移到新的出发点");
         }
         // 32 格内没有已加载的落点：横移无从截起，直接走下一级。
-        return applyEscalation(LegEscalation.nextAfterFailedShift(
+        return applyEscalation(SegmentEscalation.nextAfterFailedShift(
                 sector.angleDegrees() < 360, history.originShifts, history.rotations));
     }
 
@@ -545,7 +545,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     /** 空转满时限的收尾：按最近走行段的成败定收尾原因（前沿用尽或受阻），说明带上观察与走行的现场。 */
     @Override
     protected Problem noProgressProblem(ProgressTracker.Status status) {
-        history.stopReason = LegEscalation.stallReason(history.windowSnapshot());
+        history.stopReason = SegmentEscalation.stallReason(history.windowSnapshot());
         String idleText = switch (status) {
             case ProgressTracker.Status.Stuck stuck ->
                     "自「" + stuck.lastProgress() + "」之后推进了 " + stuck.idleTicks() + " 刻都没有新进展";
@@ -564,14 +564,14 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     }
 
     /** 把下一件事准备成一段走行；走行交给走到，许可随段带上。 */
-    private void planLeg(LegState planned) {
-        leg = planned;
+    private void planSegment(SegmentState planned) {
+        segment = planned;
     }
 
     /** 把目的柱交给走到：目标探测本身永不改方块，能不能挖垫由许可决定。 */
     private WalkRun startWalk() {
         return walks.start(GoalCompiler.of(
-                NavGoal.column(leg.destination.getX(), leg.destination.getZ())), permit);
+                NavGoal.column(segment.destination.getX(), segment.destination.getZ())), permit);
     }
 
     private void markTried(BlockPos column) {
@@ -603,10 +603,10 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         };
     }
 
-    private String describeLeg() {
-        return switch (leg.kind) {
-            case WAYPOINT -> "走到航点（" + leg.destination.getX() + ", " + leg.destination.getZ() + "）";
-            case TARGET -> "走到目标候选（" + leg.destination.getX() + ", " + leg.destination.getZ() + "）";
+    private String describeSegment() {
+        return switch (segment.kind) {
+            case WAYPOINT -> "走到航点（" + segment.destination.getX() + ", " + segment.destination.getZ() + "）";
+            case TARGET -> "走到目标候选（" + segment.destination.getX() + ", " + segment.destination.getZ() + "）";
             case SHIFT_ORIGIN -> "横移换出发点";
             case DIG_UP -> "沿本列竖直上掘";
         };
@@ -636,7 +636,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
                         (int) sampling.maxSampleDistance, sampling.unloadedEdges),
                 new WorldPosition(origin.getX(), origin.getY(), origin.getZ(), startDimension),
                 List.copyOf(history.sectorNotes),
-                new ExploreDetails.Legs(history.total, history.failures));
+                new ExploreDetails.Segments(history.total, history.failures));
     }
 
     @Override
@@ -653,11 +653,11 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
     private enum SelfConclusion { NONE, TARGET_CONFIRMED, RADIUS_REACHED, LEFT_BOUND }
 
     /** 走行段的种类：航点、目标候选、换出发点、竖直上掘。 */
-    private enum LegKind { WAYPOINT, TARGET, SHIFT_ORIGIN, DIG_UP }
+    private enum SegmentKind { WAYPOINT, TARGET, SHIFT_ORIGIN, DIG_UP }
 
     /** 一段在途的走行：去哪、走到运行、有没有在收段，以及收段后要交的结局。 */
-    private static final class LegState {
-        final LegKind kind;
+    private static final class SegmentState {
+        final SegmentKind kind;
         final BlockPos destination;
         RouteCost route;
         int activeTicks;
@@ -665,7 +665,7 @@ public final class ExploreTask extends PhasedTask<ExploreTask.Phase> implements 
         boolean stopRequested;
         Next<Phase> pending;
 
-        LegState(LegKind kind, BlockPos destination) {
+        SegmentState(SegmentKind kind, BlockPos destination) {
             this.kind = kind;
             this.destination = destination.immutable();
         }

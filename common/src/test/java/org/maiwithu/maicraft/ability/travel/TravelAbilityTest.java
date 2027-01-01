@@ -23,7 +23,7 @@ import org.maiwithu.maicraft.behavior.travel.settle.TravelProgress;
 import org.maiwithu.maicraft.behavior.travel.settle.TravelTask;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -306,7 +306,7 @@ class TravelAbilityTest {
 
             @Override public void offer(TravelRequest request, OfferSink sink) {}
 
-            @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+            @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
                 throw new AssertionError("决定阶段不开跑");
             }
         };
@@ -366,7 +366,7 @@ class TravelAbilityTest {
                 sink.decline(Problem.Kind.UNSUPPORTED, "没有电梯");
             }
 
-            @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+            @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
                 throw new AssertionError("决定阶段不开跑");
             }
         };
@@ -406,7 +406,7 @@ class TravelAbilityTest {
 
             @Override public void offer(TravelRequest request, OfferSink sink) {}
 
-            @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+            @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
                 throw new AssertionError("决定阶段不开跑");
             }
         };
@@ -456,7 +456,7 @@ class TravelAbilityTest {
     }
 
     @Test
-    void legsAroundACrossingUseTheSameChoiceAsSameDimensionTrips() {
+    void segmentsAroundACrossingUseTheSameChoiceAsSameDimensionTrips() {
         // 跨维度那一程前后在同一个维度里的那段：到了末地交给行程（隔着虚空先过折跃门），在主世界只走路；
         // 外岛回主岛只用折跃门送一段，没登记折跃门就建不出来。
         PearlCrossing gateway = new PearlCrossing(new DimensionTravelServices(null, null, null, null, null, null,

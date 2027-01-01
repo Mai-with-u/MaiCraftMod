@@ -12,7 +12,7 @@ import org.maiwithu.maicraft.kernel.goal.WorldPosition;
  * 生效过的扇形方位历史，以及有没有到过航点、核实到的位置与收尾原因。
  * 探索任务读写它，受阻的说明与结果细节都从这里出。
  */
-final class LegHistory {
+final class SegmentHistory {
 
     final Deque<Boolean> window = new ArrayDeque<>();
     final List<String> sectorNotes = new ArrayList<>();
@@ -33,7 +33,7 @@ final class LegHistory {
             failures++;
         }
         window.add(succeeded);
-        if (window.size() > LegEscalation.WINDOW) {
+        if (window.size() > SegmentEscalation.WINDOW) {
             window.removeFirst();
         }
     }

@@ -136,7 +136,7 @@ class CaveWalkTaskTest {
         assertEquals(ExploreDetails.StopReason.FRONTIERS_EXHAUSTED, details(result).stopReason());
         assertTrue(cave.feet.getX() >= 56, "走到了洞的尽头：" + cave.feet);
         assertTrue(walks.started.stream().noneMatch(cell -> cell.getX() < 0), "没往洞外走：" + walks.started);
-        assertEquals(details(result).legs().total(), looks.size() - 1, "每走到一处新地方停下转头看一圈");
+        assertEquals(details(result).segments().total(), looks.size() - 1, "每走到一处新地方停下转头看一圈");
         assertTrue(result.summary().contains("travel(here)"), "收场说回地面怎么走：" + result.summary());
     }
 
@@ -290,7 +290,7 @@ class CaveWalkTaskTest {
 
         TaskResult first = run(task(plan(2048)), 4000);
         assertEquals(ExploreDetails.StopReason.WALK_LIMIT, details(first).stopReason());
-        assertTrue(details(first).legs().walkedBlocks() >= CaveWalkTask.WALK_LIMIT);
+        assertTrue(details(first).segments().walkedBlocks() >= CaveWalkTask.WALK_LIMIT);
         int reachedX = cave.feet.getX();
 
         walks.started.clear();
@@ -386,6 +386,6 @@ class CaveWalkTaskTest {
         assertTrue(task.stoppedSafely(), "落地站稳了才算停好");
         assertEquals(1, walks.started.size(), "落地不当成走到，不开下一段");
         TaskResult closed = task.close(CloseReason.CANCELLED);
-        assertEquals(0, details(closed).legs().total(), "这一段没走完，不算一段");
+        assertEquals(0, details(closed).segments().total(), "这一段没走完，不算一段");
     }
 }

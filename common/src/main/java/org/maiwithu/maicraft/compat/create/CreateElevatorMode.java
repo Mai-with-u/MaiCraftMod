@@ -15,7 +15,7 @@ import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -133,7 +133,7 @@ final class CreateElevatorMode implements TravelMode {
         sink.decline(Problem.Kind.UNREACHABLE, String.join("；", reasons));
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         String[] hint = offer.hint().split("\\|");
         return new ElevatorRide(compat, services, request.permissions(), Integer.parseInt(hint[0]),
                 Integer.parseInt(hint[1]));

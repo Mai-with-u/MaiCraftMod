@@ -13,7 +13,7 @@ import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
 import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
 import org.maiwithu.maicraft.behavior.worldmemory.WorldMemory;
@@ -24,7 +24,7 @@ import org.maiwithu.maicraft.kernel.task.Interruptibility;
 import org.maiwithu.maicraft.kernel.task.TickContext;
 
 /** 先用普通寻路走到门前。最后几步对准选中的门，穿过后沿出口方向走开，避免重新穿回去。 */
-final class ThroughPortal implements TravelLeg {
+final class ThroughPortal implements TravelSegment {
     private final DimensionTravelServices services;
     private final PortalFace.Sight sight;
     private final TravelRequest request;

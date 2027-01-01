@@ -112,7 +112,7 @@ public final class EnderEyeSearch implements Action {
         return switch (stage) {
             case THROW -> throwOne(context);
             case FETCH -> fetchEye(context);
-            case WALK -> walkLeg(context);
+            case WALK -> walkSegment(context);
             case FINISHED -> ActionStatus.done();
         };
     }
@@ -160,12 +160,12 @@ public final class EnderEyeSearch implements Action {
                 found = hit;
                 yield fetchThen(flight, Stage.FINISHED);
             }
-            case EyeBearings.Decision.Walk leg -> {
+            case EyeBearings.Decision.Walk segment -> {
                 earlier = flight;
-                overshot = leg.overshot();
+                overshot = segment.overshot();
                 if (thrown >= MAX_THROWS) yield giveUp(flight);
-                targetX = (int) Math.floor(flight.fromX() + leg.dx() * leg.leg());
-                targetZ = (int) Math.floor(flight.fromZ() + leg.dz() * leg.leg());
+                targetX = (int) Math.floor(flight.fromX() + segment.dx() * segment.segment());
+                targetZ = (int) Math.floor(flight.fromZ() + segment.dz() * segment.segment());
                 yield fetchThen(flight, Stage.WALK);
             }
             case EyeBearings.Decision.Unreadable unreadable ->
@@ -231,7 +231,7 @@ public final class EnderEyeSearch implements Action {
 
     // 沿飞向走一段：走到了再扔；中途被停下（让给生存需求）就让同一趟运行从原地接着走；
     // 走不通但已经走出一截就在那里再扔。
-    private ActionStatus walkLeg(TickContext context) {
+    private ActionStatus walkSegment(TickContext context) {
         ActionStatus status = walk.tick(context);
         if (walk.report().state() == WalkReport.State.STOPPED) {
             // 被暂停或让路的停从原地接着走这一段；收尾叫的停归收尾那条线管，这里不续、也不接着扔。
@@ -283,7 +283,7 @@ public final class EnderEyeSearch implements Action {
         };
         String then = switch (decision) {
             case EyeBearings.Decision.Found hit -> hit.how();
-            case EyeBearings.Decision.Walk leg -> "接着往那边走 " + leg.leg() + " 格";
+            case EyeBearings.Decision.Walk segment -> "接着往那边走 " + segment.segment() + " 格";
             case EyeBearings.Decision.Unreadable unreadable -> "看不出方向，原地再扔";
         };
         return where + "，" + end + "；" + then;

@@ -56,7 +56,7 @@ class PearlCrossingTest {
         Bootstrap.bootStrap();
     }
 
-    private static final String PEARL = PearlCrossingLeg.PEARL;
+    private static final String PEARL = PearlCrossingSegment.PEARL;
     /** 主岛那一圈正东那扇门，和正南那扇门。 */
     private static final BlockPos EAST_GATE = new BlockPos(96, 75, 0);
     private static final BlockPos SOUTH_GATE = new BlockPos(-1, 75, 96);
@@ -104,13 +104,13 @@ class PearlCrossingTest {
     }
 
     /** 推进一段到结束，最多这么多刻。 */
-    private ActionStatus run(Action leg, int maxTicks) {
+    private ActionStatus run(Action segment, int maxTicks) {
         for (int i = 0; i < maxTicks; i++) {
-            ActionStatus status = leg.tick(tick);
+            ActionStatus status = segment.tick(tick);
             tick.nextTick();
             if (!(status instanceof ActionStatus.Running)) return status;
         }
-        throw new AssertionError(maxTicks + " 刻内没有结束：" + leg.describe());
+        throw new AssertionError(maxTicks + " 刻内没有结束：" + segment.describe());
     }
 
     @Test
@@ -178,16 +178,16 @@ class PearlCrossingTest {
             carryPearls(pearls() - 1);
             world.feet = new BlockPos(1030, 62, 4);
         }));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
 
-        assertInstanceOf(ActionStatus.Done.class, run(leg, 100));
+        assertInstanceOf(ActionStatus.Done.class, run(segment, 100));
         assertEquals(1, supply.asked.size(), "缺珍珠交拿东西的引擎弄一颗");
         assertEquals(1, supply.asked.get(0).count());
         assertEquals(List.of(PEARL), hands.moved);
         assertEquals(List.of(EAST_GATE), throwing.aimedAt);
         assertTrue(walks.started.isEmpty(), "本来就站在能扔的落脚处，不用走");
-        assertEquals(1, leg.changes().stream().filter(change -> change.kind() == Change.Kind.ITEM_CONSUMED).count());
-        assertTrue(leg.summary().contains("落在外岛"), leg.summary());
+        assertEquals(1, segment.changes().stream().filter(change -> change.kind() == Change.Kind.ITEM_CONSUMED).count());
+        assertTrue(segment.summary().contains("落在外岛"), segment.summary());
     }
 
     @Test
@@ -198,13 +198,13 @@ class PearlCrossingTest {
             carryPearls(pearls() - 1);
             world.feet = new BlockPos(1030, 62, 4);
         }));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
 
-        assertInstanceOf(ActionStatus.Done.class, run(leg, PearlCrossingLeg.WAIT_TICKS + 100));
+        assertInstanceOf(ActionStatus.Done.class, run(segment, PearlCrossingSegment.WAIT_TICKS + 100));
         assertEquals(2, throwing.aimedAt.size());
         assertTrue(supply.asked.isEmpty(), "身上还有一颗，不用去弄");
-        assertTrue(leg.summary().contains("第 1 颗珍珠从"), leg.summary());
-        assertEquals(2, leg.changes().size(), "两颗珍珠都扔掉了");
+        assertTrue(segment.summary().contains("第 1 颗珍珠从"), segment.summary());
+        assertEquals(2, segment.changes().size(), "两颗珍珠都扔掉了");
     }
 
     @Test
@@ -212,10 +212,10 @@ class PearlCrossingTest {
         carryPearls(5);
         throwing.plan.add(new DimensionFakes.Throw(null, () -> carryPearls(pearls() - 1)));
         throwing.plan.add(new DimensionFakes.Throw(null, () -> carryPearls(pearls() - 1)));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
 
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class,
-                run(leg, 2 * PearlCrossingLeg.WAIT_TICKS + 100));
+                run(segment, 2 * PearlCrossingSegment.WAIT_TICKS + 100));
         assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
         String message = failed.problem().message();
         assertTrue(message.contains("第 1 颗") && message.contains("第 2 颗"), message);
@@ -231,11 +231,11 @@ class PearlCrossingTest {
             carryPearls(0);
             world.feet = new BlockPos(1030, 62, 4);
         }));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
 
-        assertInstanceOf(ActionStatus.Done.class, run(leg, 100));
+        assertInstanceOf(ActionStatus.Done.class, run(segment, 100));
         assertEquals(1, walks.started.size(), "换站位走了一趟");
-        assertTrue(leg.summary().startsWith("过折跃门 " + EAST_GATE.toShortString() + "：扔了 1 颗"), leg.summary());
+        assertTrue(segment.summary().startsWith("过折跃门 " + EAST_GATE.toShortString() + "：扔了 1 颗"), segment.summary());
     }
 
     @Test
@@ -245,15 +245,15 @@ class PearlCrossingTest {
         carryPearls(1);
         Permissions noBlocks = RARE.mergedWith(Permissions.BlockChanges.NONE, null, null, null, null, null);
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class,
-                run(new PearlCrossingLeg(EAST_GATE, noBlocks, services), 20));
+                run(new PearlCrossingSegment(EAST_GATE, noBlocks, services), 20));
         assertEquals(Problem.Kind.UNREACHABLE, failed.problem().kind());
         assertTrue(failed.problem().message().contains("change_blocks=none"), failed.problem().message());
 
         // 许可垫方块：把要垫一块才站得住的脚位一起交给走到。
-        assertInstanceOf(ActionStatus.Running.class, new PearlCrossingLeg(EAST_GATE, RARE, services).tick(tick));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
-        leg.tick(tick);
-        leg.tick(tick);
+        assertInstanceOf(ActionStatus.Running.class, new PearlCrossingSegment(EAST_GATE, RARE, services).tick(tick));
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
+        segment.tick(tick);
+        segment.tick(tick);
         assertEquals(1, walks.started.size());
     }
 
@@ -262,7 +262,7 @@ class PearlCrossingTest {
         carryPearls(0);
         supply.failure = Problem.of(Problem.Kind.NEED_ITEM, "附近没有末影人，也没有存着珍珠的箱子");
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class,
-                run(new PearlCrossingLeg(EAST_GATE, RARE, services), 20));
+                run(new PearlCrossingSegment(EAST_GATE, RARE, services), 20));
         assertEquals(Problem.Kind.NEED_ITEM, failed.problem().kind());
         assertTrue(failed.problem().message().startsWith("备末影珍珠没成"), failed.problem().message());
     }
@@ -271,12 +271,12 @@ class PearlCrossingTest {
     void 等传送时停下不安全() {
         carryPearls(1);
         throwing.plan.add(new DimensionFakes.Throw(null, () -> carryPearls(0)));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
         for (int i = 0; i < 10; i++) {
-            leg.tick(tick);
+            segment.tick(tick);
             tick.nextTick();
         }
-        assertEquals(Interruptibility.UNSAFE_TO_STOP, leg.interruptibility());
+        assertEquals(Interruptibility.UNSAFE_TO_STOP, segment.interruptibility());
     }
 
     @Test
@@ -290,21 +290,21 @@ class PearlCrossingTest {
                 WalkReport.stopped(new BlockPos(93, 65, 0), false));
         walk.airborne = true;
         walks.enqueue(walk);
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
         for (int i = 0; i < 3; i++) {
-            leg.tick(tick);
+            segment.tick(tick);
             tick.nextTick();
         }
         assertEquals(1, walks.started.size(), "走向门旁的站位");
-        assertEquals(Interruptibility.UNSAFE_TO_STOP, leg.interruptibility(), "垫柱跳到一半停不得");
+        assertEquals(Interruptibility.UNSAFE_TO_STOP, segment.interruptibility(), "垫柱跳到一半停不得");
 
         // 悬在半空被要求先到安全处再停：转给走路去落地，落地前这一段照常推进、不收掉半空的走路，落地才停下。
-        leg.requestSafeStop();
+        segment.requestSafeStop();
         assertEquals(1, walk.safeStops, "先停稳转给了走路");
-        assertInstanceOf(ActionStatus.Running.class, leg.tick(tick), "还在半空，不停");
+        assertInstanceOf(ActionStatus.Running.class, segment.tick(tick), "还在半空，不停");
         tick.nextTick();
         assertEquals(0, walk.closes, "还没落地，走路不收掉");
-        ActionStatus.Failed stopped = assertInstanceOf(ActionStatus.Failed.class, run(leg, 10));
+        ActionStatus.Failed stopped = assertInstanceOf(ActionStatus.Failed.class, run(segment, 10));
         assertTrue(stopped.problem().message().contains("按要求停下"), stopped.problem().message());
         assertEquals(WalkReport.State.STOPPED, walk.report().state(), "落地站稳了才停");
         assertTrue(throwing.aimedAt.isEmpty(), "停下前没扔珍珠");
@@ -317,13 +317,13 @@ class PearlCrossingTest {
         walks.enqueue(new TravelFakes.ScriptedWalk(
                 WalkReport.onTheWay(new BlockPos(91, 64, 0), false),
                 WalkReport.onTheWay(new BlockPos(92, 64, 0), false)));
-        PearlCrossingLeg leg = new PearlCrossingLeg(EAST_GATE, RARE, services);
+        PearlCrossingSegment segment = new PearlCrossingSegment(EAST_GATE, RARE, services);
         for (int i = 0; i < 3; i++) {
-            leg.tick(tick);
+            segment.tick(tick);
             tick.nextTick();
         }
-        leg.requestSafeStop();
-        ActionStatus.Failed stopped = assertInstanceOf(ActionStatus.Failed.class, leg.tick(tick));
+        segment.requestSafeStop();
+        ActionStatus.Failed stopped = assertInstanceOf(ActionStatus.Failed.class, segment.tick(tick));
         assertTrue(stopped.problem().message().contains("按要求停下"), stopped.problem().message());
     }
 
@@ -341,7 +341,7 @@ class PearlCrossingTest {
         assertEquals(List.of(EAST_GATE), throwing.aimedAt, "正东那扇送到的地方离目的地近");
         assertEquals(1, walked.size(), "过门后走完剩下的路");
         JourneyDetails details = assertInstanceOf(JourneyDetails.class, result.details());
-        assertEquals(List.of("end_gateway", "walk"), details.legs().stream().map(JourneyDetails.Leg::via).toList());
+        assertEquals(List.of("end_gateway", "walk"), details.segments().stream().map(JourneyDetails.Segment::via).toList());
     }
 
     @Test
@@ -355,12 +355,12 @@ class PearlCrossingTest {
             world.feet = new BlockPos(1030, 62, 4);
         }));
         List<TravelDestination> walked = new ArrayList<>();
-        TaskResult result = runJourney(new BlockPos(1100, 64, 0), walked, 3 * PearlCrossingLeg.WAIT_TICKS + 300);
+        TaskResult result = runJourney(new BlockPos(1100, 64, 0), walked, 3 * PearlCrossingSegment.WAIT_TICKS + 300);
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(List.of(EAST_GATE, EAST_GATE, SOUTH_GATE), throwing.aimedAt);
         JourneyDetails details = assertInstanceOf(JourneyDetails.class, result.details());
         assertEquals(List.of("end_gateway", "end_gateway", "walk"),
-                details.legs().stream().map(JourneyDetails.Leg::via).toList());
+                details.segments().stream().map(JourneyDetails.Segment::via).toList());
         assertTrue(result.attempts().stream().anyMatch(attempt -> attempt.result().contains("都没过去")),
                 "没过成的那扇门记进试过的办法");
     }

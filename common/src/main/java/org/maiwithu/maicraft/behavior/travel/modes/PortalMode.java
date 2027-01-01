@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelPlanner;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
 import org.maiwithu.maicraft.behavior.travel.spi.PortalFace;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -100,7 +100,7 @@ public final class PortalMode implements TravelMode {
                 face.id().toString()));
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         // 报价到出发之间，别的方式可能等了好几刻。只在角色附近看现场，不向远处的门索取实体。
         var context = services.context().get();
         var nearby = context == null || context.player() == null

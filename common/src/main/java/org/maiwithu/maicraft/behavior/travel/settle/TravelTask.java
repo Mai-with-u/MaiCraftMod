@@ -35,7 +35,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.StandableWidening;
-import org.maiwithu.maicraft.behavior.travel.planning.SurfaceLegPlanner;
+import org.maiwithu.maicraft.behavior.travel.planning.SurfaceSegmentPlanner;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelDestination;
 
 /**
@@ -78,33 +78,33 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     /** 往下挖台阶；连同许可一起给了，长下掘起步没有进展时才拆得出下掘段。没给为 null。 */
     private final DigsStairsDown stairsDown;
     /** 拆下掘段时向往下挖台阶要来的那一段动作；进下掘阶段时开跑。 */
-    private Action pendingDescentLeg;
+    private Action pendingDescentSegment;
     /** 这次任务的许可：爬升段上每一格动之前都过它。 */
     private final Permissions permissions;
     /** 已经拆出去的爬升段数。 */
-    private int climbLegs;
+    private int climbSegments;
     /** 这段爬升里离目的地最近的一次还差多少级：再近一级以上才算爬升里的进展。 */
     private int bestClimbRemaining = Integer.MAX_VALUE;
     /** 已经拆出去的下掘段数：一段走路半途收场后从原地重开的一段算一段。 */
-    private int descentLegs;
+    private int descentSegments;
     /** 这一段走路出发时的脚位：段末比它挖得更深，才允许再拆一段下掘。 */
-    private BlockPos legStartFeet;
+    private BlockPos segmentStartFeet;
     /** 这一段下掘里离目的地最近的一次还差多少级：再近一级以上才算下掘里的进展。 */
     private int bestDescentRemaining = Integer.MAX_VALUE;
 
     /** 读地表高度与角色在哪：远程出行按地表一段一段走；没有为 null（只按目的地走一整段）。 */
     private final TravelWorldView world;
     /** 这一段走的是地表的一小段（不是目的地本身）。 */
-    private boolean onSurfaceLeg;
+    private boolean onSurfaceSegment;
     /** 地表小段接连走不通了几次；到上限就不再分段，按目的地直接走。 */
-    private int surfaceLegFailures;
+    private int surfaceSegmentFailures;
 
     private WalkRun walk;
     /** 换段重开走路时指定这一程的目标：拴绳绕行、倒退接上之后重开的那段用它；常规出发为 null。
      *  走到运行只在 startWalk 里创建：牵行途中要换一趟新的，把目标记在这里、经换阶段走回 startWalk，
      *  让新的走到同时成为任务当前动作——不这样做的话，字段里挂了新运行、基类还在逐刻推进旧运行，
      *  旧运行报的"做完"与新运行的"正在算路"拼在一起，会冒出"报了做完但没到达"的内部错误。 */
-    private NavGoal restartLegGoal;
+    private NavGoal restartSegmentGoal;
     private TravelSettlement settlement;
     private boolean stopRequested;
     private boolean crossedWater;
@@ -203,7 +203,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         }
         // 下掘段交往下挖台阶：挖到离目的地近到走路接得住就停，一格没挖也要不到了就按拆段如实收场。
         if (phase == Phase.DESCENT) {
-            return pendingDescentLeg;
+            return pendingDescentSegment;
         }
         return startWalk();
     }
@@ -218,26 +218,26 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             }
         }
         // 每一段走路从当前站的地方起算：段末有没有比段首挖得更深，是下掘分段要不要再拆的依据。
-        legStartFeet = lastFeet;
+        segmentStartFeet = lastFeet;
         // 出行没有途中要保护的方块：目的地是去站的地方，不是要去动的东西。
-        NavGoal leg;
-        if (restartLegGoal != null) {
-            // 换段重开（牵行绕行、倒退接上之后）：目标由换段处指定，onSurfaceLeg 也是它维护好的，这里只管用。
-            leg = restartLegGoal;
-            restartLegGoal = null;
+        NavGoal segment;
+        if (restartSegmentGoal != null) {
+            // 换段重开（牵行绕行、倒退接上之后）：目标由换段处指定，onSurfaceSegment 也是它维护好的，这里只管用。
+            segment = restartSegmentGoal;
+            restartSegmentGoal = null;
         } else {
-            leg = surfaceLeg();
-            onSurfaceLeg = leg != null;
+            segment = surfaceSegment();
+            onSurfaceSegment = segment != null;
         }
-        walk = walks.start(GoalCompiler.of(leg != null ? leg : destination.navGoal()),
+        walk = walks.start(GoalCompiler.of(segment != null ? segment : destination.navGoal()),
                 permit);
         return walk;
     }
 
     // 远程出行一段一段沿地表走：分段的目标与落点由地表分段判断给出，这里只管接上与计数。
-    private NavGoal surfaceLeg() {
+    private NavGoal surfaceSegment() {
         WorldPosition here = world == null ? null : world.currentSpot();
-        return SurfaceLegPlanner.nextLeg(world, destination, here, surfaceLegFailures);
+        return SurfaceSegmentPlanner.nextSegment(world, destination, here, surfaceSegmentFailures);
     }
 
     @Override
@@ -275,8 +275,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             if (report.stopCause() == WalkReport.StopCause.REQUESTED) return Next.stay();
             // 地表小段被停下过：按现在站的地方重新截一段落点，带着新目标接着走，不朝身后的旧落点往回走；
             // 截不出（那一列没加载、或已经离得近了）就按目的地直接走，与分段走不通时的改法一致。
-            if (onSurfaceLeg) {
-                NavGoal refreshed = surfaceLeg();
+            if (onSurfaceSegment) {
+                NavGoal refreshed = surfaceSegment();
                 walk.resumeWith(GoalCompiler.of(
                         refreshed != null ? refreshed : destination.navGoal()));
             } else {
@@ -285,13 +285,13 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             recordProgress("从原地接着走");
             return Next.stay();
         }
-        if (onSurfaceLeg && !(status instanceof ActionStatus.Running)) {
+        if (onSurfaceSegment && !(status instanceof ActionStatus.Running)) {
             // 地表的一小段走完了：接着从这里往目的地方向再定一段；这一段走不通就记一次，接连不行改成直接走。
             if (status instanceof ActionStatus.Failed failed) {
-                surfaceLegFailures++;
+                surfaceSegmentFailures++;
                 recordAttempt("沿地表走一段", failed.problem().message());
             } else {
-                surfaceLegFailures = 0;
+                surfaceSegmentFailures = 0;
                 recordProgress("沿地表走完一段");
             }
             return Next.go(Phase.WALK, "沿地表接着往目的地方向走");
@@ -307,11 +307,11 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
      *  目的地在脚下深处、这一段真的往下挖深了，就从挖到的地方重开一段走路接着去；
      *  身体已经站在目的地附近能站的一圈里，就按放宽的容差结算到达；不然如实失败。 */
     private Next<Phase> afterWalkFailed(Problem problem) {
-        if (maySplitLeg()) {
+        if (maySplitSegment()) {
             return Next.go(Phase.CLIMB, "一次算不出整条路，先挖楼梯爬一段");
         }
-        if (mayRetryDescentLeg()) {
-            descentLegs++;
+        if (mayRetryDescentSegment()) {
+            descentSegments++;
             return Next.go(Phase.WALK, "这一段没走完，从挖到的地方重新算路接着去");
         }
         Next<Phase> arrivedNearby = settleOnWidenedTolerance();
@@ -320,11 +320,11 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     }
 
     /** 要不要再拆一段下掘：许能动土、还没拆满、目的地确实还在脚下，而且这一段比出发时挖得更深。 */
-    private boolean mayRetryDescentLeg() {
-        return mayDig() && descentLegs < ClimbSegments.MAX_LEGS
-                && legStartFeet != null && lastFeet != null
-                && DescentSegments.needsLeg(destination, lastFeet)
-                && DescentSegments.legDugDeeper(legStartFeet, lastFeet);
+    private boolean mayRetryDescentSegment() {
+        return mayDig() && descentSegments < ClimbSegments.MAX_SEGMENTS
+                && segmentStartFeet != null && lastFeet != null
+                && DescentSegments.needsSegment(destination, lastFeet)
+                && DescentSegments.segmentDugDeeper(segmentStartFeet, lastFeet);
     }
 
     /** 推进一段爬升：挖楼梯逐刻往上走，爬到哪、离目的地还差几级如实记账；爬完或爬不动都交回走路重新算路。 */
@@ -336,7 +336,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         ActionStatus status = runAction(context);
         noteClimbSpot();
         if (status instanceof ActionStatus.Running) return Next.stay();
-        climbLegs++;
+        climbSegments++;
         if (status instanceof ActionStatus.Failed failed) {
             // 楼梯挖不下去（挨着液体、头顶压着会掉的方块、几个方向都不行）：记下经过，从现在站的地方接着走路。
             recordAttempt("挖楼梯爬一段", failed.problem().message());
@@ -362,9 +362,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     }
 
     /** 要不要拆一段爬升：接得上挖楼梯、许能动土、还没拆满、目的地确实还高出一次规划盖得住的范围。 */
-    private boolean maySplitLeg() {
-        return stairsUp != null && mayDig() && climbLegs < ClimbSegments.MAX_LEGS
-                && lastFeet != null && ClimbSegments.needsLeg(destination, lastFeet);
+    private boolean maySplitSegment() {
+        return stairsUp != null && mayDig() && climbSegments < ClimbSegments.MAX_SEGMENTS
+                && lastFeet != null && ClimbSegments.needsSegment(destination, lastFeet);
     }
 
     /** 推进一段下掘：挖台阶逐刻往下走，挖到哪、离目的地还差几级如实记账；挖完或挖不动都交回走路重新算路。 */
@@ -376,7 +376,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         ActionStatus status = runAction(context);
         noteDescentSpot();
         if (status instanceof ActionStatus.Running) return Next.stay();
-        descentLegs++;
+        descentSegments++;
         if (status instanceof ActionStatus.Failed failed) {
             // 台阶挖不下去（挨着液体、几个方向都不行、脚下垫不了）：记下经过，从现在站的地方接着走路。
             recordAttempt("挖台阶下掘一段", failed.problem().message());
@@ -402,9 +402,9 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     }
 
     /** 要不要空转收场前拆一段下掘：接得上往下挖台阶、许能动土、还没拆满、目的地深出一次走路接得住的范围。 */
-    private boolean mayBootDescentLeg() {
-        return stairsDown != null && mayDig() && descentLegs < ClimbSegments.MAX_LEGS
-                && lastFeet != null && DescentSegments.needsBootLeg(destination, lastFeet);
+    private boolean mayBootDescentSegment() {
+        return stairsDown != null && mayDig() && descentSegments < ClimbSegments.MAX_SEGMENTS
+                && lastFeet != null && DescentSegments.needsBootSegment(destination, lastFeet);
     }
 
     /** 挖楼梯要能挖天然方块：只许垫临时方块（temporary）不算。 */
@@ -465,7 +465,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (leashDetouring && report.state() == WalkReport.State.ARRIVED) {
             leashDetouring = false;
             // 绕行落脚点走到了：经换阶段重开一段走路去原目的地，让新的走到同时成为任务当前动作。
-            restartLegGoal = forwardLeg();
+            restartSegmentGoal = forwardSegment();
             return Next.go(Phase.WALK, "绕行落脚点走到了，接着去目的地");
         }
         boolean arrived = report.state() == WalkReport.State.ARRIVED && !leashBacktracking;
@@ -549,17 +549,17 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
      *  返回要交给任务走向的那一步；接不上（沿用手里这趟继续牵行判断）返回 null。 */
     private Next<Phase> restoreForwardGoal() {
         leashBacktracking = false;
-        NavGoal leg = forwardLeg();
+        NavGoal segment = forwardSegment();
         NavGoal detour = lastFeet == null || !leashFollow.active() ? null
                 : LeashGuide.detourGoal(world, lastFeet, destination.aimFrom(lastFeet), leashFollow);
         leashDetouring = detour != null;
         if (detour != null) {
-            leg = detour;
+            segment = detour;
             recordProgress("换成随行实体能走的路绕一下");
         }
         WalkReport current = walk.report();
         leashWaiting = false;
-        if (walk.retarget(GoalCompiler.of(leg))) {
+        if (walk.retarget(GoalCompiler.of(segment))) {
             if (current.state() == WalkReport.State.STOPPED
                     && current.stopCause() == WalkReport.StopCause.REQUESTED) {
                 walk.resume();
@@ -571,7 +571,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             // 倒退目标已经走到、这趟运行已是终态接不上换目标：把目标记下来经换阶段重开一段走路，
             // 让新的走到同时成为任务当前动作；不走阶段的话，字段换了新运行而基类还在逐刻推进旧的终态运行，
             // 旧运行报的"做完"会跟新运行的"正在算路"拼在一起，冒出"报了做完但没到达"的内部错误。
-            restartLegGoal = leg;
+            restartSegmentGoal = segment;
             recordProgress("随行实体能跟上了，重新算路接着去目的地");
             return Next.go(Phase.WALK, "随行实体能跟上了，重新算路接着去目的地");
         }
@@ -579,10 +579,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     }
 
     /** 原目的地这一程的导航目标：远路仍沿地表分段，否则直接去目的地。 */
-    private NavGoal forwardLeg() {
-        NavGoal leg = onSurfaceLeg ? surfaceLeg() : null;
-        if (leg != null) return leg;
-        onSurfaceLeg = false;
+    private NavGoal forwardSegment() {
+        NavGoal segment = onSurfaceSegment ? surfaceSegment() : null;
+        if (segment != null) return segment;
+        onSurfaceSegment = false;
         return destination.navGoal();
     }
 
@@ -619,8 +619,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private Next<Phase> failWithJourney(Problem problem) {
         buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet));
         // 拆过下掘段的收场带挖到哪、还差多深；只拆过爬升段的由空转收尾那边带，不在这里重复包一层。
-        Problem judged = descentLegs > 0 && lastFeet != null
-                ? DescentSegments.stillShort(destination, lastFeet, descentLegs, problem)
+        Problem judged = descentSegments > 0 && lastFeet != null
+                ? DescentSegments.stillShort(destination, lastFeet, descentSegments, problem)
                 : problem;
         return Next.fail(DestinationHazards.withHazards(judged, destination.center(), destination.heightConfirmed(), world));
     }
@@ -641,10 +641,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         Problem underlying = judged == null ? generic : judged;
         // 拆段的包装只转述下一层的结论句，危险格要在包完之后接在最外层，不然被截掉。
         Problem wrapped;
-        if (climbLegs > 0 && lastFeet != null) {
-            wrapped = ClimbSegments.stillShort(destination, lastFeet, climbLegs, underlying);
-        } else if (descentLegs > 0 && lastFeet != null) {
-            wrapped = DescentSegments.stillShort(destination, lastFeet, descentLegs, underlying);
+        if (climbSegments > 0 && lastFeet != null) {
+            wrapped = ClimbSegments.stillShort(destination, lastFeet, climbSegments, underlying);
+        } else if (descentSegments > 0 && lastFeet != null) {
+            wrapped = DescentSegments.stillShort(destination, lastFeet, descentSegments, underlying);
         } else {
             wrapped = underlying;
         }
@@ -663,16 +663,16 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     @Override
     protected Next<Phase> beforeGivingUp(Problem problem) {
         if (stopRequested) return null;
-        if (maySplitLeg()) return Next.go(Phase.CLIMB, "长时间没有走近，先挖楼梯爬一段");
-        if (mayBootDescentLeg()) {
-            Optional<Action> leg = stairsDown.digDown(DescentSegments.stopWhenClose(destination),
+        if (maySplitSegment()) return Next.go(Phase.CLIMB, "长时间没有走近，先挖楼梯爬一段");
+        if (mayBootDescentSegment()) {
+            Optional<Action> segment = stairsDown.digDown(DescentSegments.stopWhenClose(destination),
                     DescentSegments.remaining(destination, lastFeet) * 3, permissions, records());
             // 往下挖台阶没接上就照旧收场，不把"没有这一段"当成已经挖过了。
-            if (leg.isEmpty()) {
+            if (segment.isEmpty()) {
                 learned(false);
                 return null;
             }
-            pendingDescentLeg = leg.get();
+            pendingDescentSegment = segment.get();
             return Next.go(Phase.DESCENT, "长时间没有走近，先挖台阶往下走一段");
         }
         Next<Phase> arrivedNearby = settleOnWidenedTolerance();
@@ -704,8 +704,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         if (report.feet() != null) {
             lastFeet = report.feet();
             // 头一段还没报过位置就先动了身：这一段的深浅从第一次报到的脚位起算。
-            if (legStartFeet == null) {
-                legStartFeet = report.feet();
+            if (segmentStartFeet == null) {
+                segmentStartFeet = report.feet();
             }
         }
         blocks.observe(walk, placedBlocks, detour, this::recordChange);

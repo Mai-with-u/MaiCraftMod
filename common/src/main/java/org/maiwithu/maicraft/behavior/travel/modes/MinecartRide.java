@@ -21,7 +21,7 @@ import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -45,7 +45,7 @@ import org.maiwithu.maicraft.game.world.InteractionRange;
  * <p>坐没坐上以人真是那辆车的乘客为准；车到没到以车自己的位置为准。半路停车不算整趟失败：
  * 人好好站在某处，行程从那里接着规划。乘车中停下不安全（车还带着人），先刹稳下车再让。
  */
-final class MinecartRide implements TravelLeg {
+final class MinecartRide implements TravelSegment {
 
     /** 乘一段矿车的几步。 */
     private enum Step { CART, WALK, PLACE, PUSH, BOARD, RIDE, ALIGHT, SETTLE }

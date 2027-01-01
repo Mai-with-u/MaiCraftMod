@@ -12,7 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -106,8 +106,8 @@ public final class PearlCrossing implements TravelMode {
     }
 
     // 开跑这一段：报价的起点就是要过的那扇门。
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
-        return new PearlCrossingLeg(offer.from(), request.permissions(), services);
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
+        return new PearlCrossingSegment(offer.from(), request.permissions(), services);
     }
 
     // 活门：主岛那一圈 20 个位置里是折跃门方块的，加上扫到的，同一格只算一次；

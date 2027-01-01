@@ -17,7 +17,7 @@ import org.maiwithu.maicraft.behavior.navigation.TerrainPermit;
 import org.maiwithu.maicraft.behavior.navigation.WalkReport;
 import org.maiwithu.maicraft.behavior.navigation.WalkRun;
 import org.maiwithu.maicraft.behavior.navigation.goal.GoalCompiler;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.BackpackStack;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -39,7 +39,7 @@ import org.maiwithu.maicraft.behavior.travel.modes.EndIslands;
  * 两次都没过去这一段就走不通，交回行程换下一扇门。站在站位上还是看不见门洞（没扔出去）换下一个站位，不算扔过。
  * 等传送的时候停下不安全：珍珠在天上，人被拉走了也照样被传过去。
  */
-final class PearlCrossingLeg implements TravelLeg {
+final class PearlCrossingSegment implements TravelSegment {
 
     /** 过门的几步。 */
     enum Step { PEARL, WALK, HOLD, THROW, WAIT, SETTLE }
@@ -82,7 +82,7 @@ final class PearlCrossingLeg implements TravelLeg {
      * @param gate        要过的那扇折跃门
      * @param permissions 这次任务的许可：珍珠从哪弄、能不能垫方块上去都照它
      */
-    PearlCrossingLeg(BlockPos gate, Permissions permissions, DimensionTravelServices services) {
+    PearlCrossingSegment(BlockPos gate, Permissions permissions, DimensionTravelServices services) {
         this.gate = gate.immutable();
         this.permissions = permissions;
         this.services = services;

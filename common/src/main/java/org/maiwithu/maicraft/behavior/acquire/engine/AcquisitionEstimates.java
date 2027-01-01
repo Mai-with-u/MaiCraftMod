@@ -371,20 +371,20 @@ final class AcquisitionEstimates {
                     blockedWhy.putIfAbsent(what, why);
                     return Part.blocked(what, why);
                 }
-                List<Part> legs = legs(sorted.candidates(), request, context, what);
+                List<Part> segments = segments(sorted.candidates(), request, context, what);
                 Coverage coverage = coverage(sorted.candidates());
-                Part combined = combine(what, legs, coverage, request.count());
+                Part combined = combine(what, segments, coverage, request.count());
                 if (combined.effort() != Effort.BLOCKED) {
                     // 首选里数量没把握的来源（没开过的箱子这类）：接着算扑空后的下一条路，写进说法并带上预测区间。
-                    return withRecovery(combined, request, scope, sorted.candidates(), sorted.considered(), legs);
+                    return withRecovery(combined, request, scope, sorted.candidates(), sorted.considered(), segments);
                 }
                 // 挑中的有一处走不通：像引擎做砸了一样划掉它，经过记下，再挑下一条。
                 for (int i = 0; i < sorted.candidates().size(); i++) {
-                    if (legs.get(i).effort() != Effort.BLOCKED) continue;
+                    if (segments.get(i).effort() != Effort.BLOCKED) continue;
                     QuoteRound.Chosen failed = sorted.candidates().get(i);
                     remaining.removeIf(answered -> answered.source() == failed.source()
                             && answered.quote() == failed.offer());
-                    deadEnds.add(legs.get(i).how());
+                    deadEnds.add(segments.get(i).how());
                 }
                 sorted = QuoteRound.sort(remaining, request.count(), scope.maxDistanceBlocks(), excludedOffers, ignored -> recoveryDepth);
             }
@@ -397,8 +397,8 @@ final class AcquisitionEstimates {
          * 恢复的问价计入同一次估算的额度，问满了整件如实说没估完；恢复的层数有上限，祖先里划掉的来源不再回来。
          */
         private Part withRecovery(Part combined, ItemRequest request, ItemAcquisition.Scope scope,
-                List<QuoteRound.Chosen> chosen, List<QuoteRound.Chosen> considered, List<Part> legs) {
-            // 没把握的那处在首选里分到几件（与 legs 的分法一致）：它可能是先挑的那处，把件数全压在它身上，
+                List<QuoteRound.Chosen> chosen, List<QuoteRound.Chosen> considered, List<Part> segments) {
+            // 没把握的那处在首选里分到几件（与 segments 的分法一致）：它可能是先挑的那处，把件数全压在它身上，
             // 后面有把握的反而一件没分到——扑空的缺口按分到的算，不按有把握候选的余量算；
             // 分到 0 件的没把握来源只是备而不用的后备，不算扑空、不点名也不从恢复轮排除。
             int shortfall = 0;
@@ -413,7 +413,7 @@ final class AcquisitionEstimates {
                 remaining = Math.max(0, remaining - portion);
                 if (portion <= 0) continue;
                 // 先试命中时仍然要走的各段加起来才是"命中要几刻"：扑空后才用得上的后备不算进命中那条路。
-                hitTicks += legs.get(i).ending().ticks();
+                hitTicks += segments.get(i).ending().ticks();
                 if (!picked.offer().countUnknown()) continue;
                 shortfall += portion;
                 skipUncertain.add(QuoteRound.offerKey(picked.offer()));
@@ -440,8 +440,8 @@ final class AcquisitionEstimates {
         }
 
         // 每一处拿多少：数量明确的拿它报的那么多，最后一处（或数量说不准的）拿剩下的。
-        private List<Part> legs(List<QuoteRound.Chosen> plan, ItemRequest request, SourceContext context, String what) {
-            List<Part> legs = new ArrayList<>();
+        private List<Part> segments(List<QuoteRound.Chosen> plan, ItemRequest request, SourceContext context, String what) {
+            List<Part> segments = new ArrayList<>();
             int remaining = request.count();
             for (QuoteRound.Chosen planned : plan) {
                 int portion = planned.offer().countUnknown() ? remaining
@@ -449,18 +449,18 @@ final class AcquisitionEstimates {
                 // 同一轮的报价都从起点量起。两处位置明确时，第二段要从上一处取货的位置走过去。
                 SourceQuote.Offer offer = planned.offer();
                 double walk = offer.cost().distanceBlocks() + originSpread;
-                if (!legs.isEmpty() && offer.at() != null) {
-                    GoalEstimate.Ending from = legs.getLast().ending();
+                if (!segments.isEmpty() && offer.at() != null) {
+                    GoalEstimate.Ending from = segments.getLast().ending();
                     if (from.at() != null) walk = from.distanceTo(offer.at());
                 }
-                legs.add(leg(planned, request.just(Math.max(1, portion)), context, what, walk));
+                segments.add(segment(planned, request.just(Math.max(1, portion)), context, what, walk));
                 remaining = Math.max(0, remaining - portion);
             }
-            return legs;
+            return segments;
         }
 
         // 一处来源这一段：要不要出门、走多远、几秒；现做的再往下估缺的原料，整段取最重的档位。
-        private Part leg(QuoteRound.Chosen planned, ItemRequest portion, SourceContext context, String what,
+        private Part segment(QuoteRound.Chosen planned, ItemRequest portion, SourceContext context, String what,
                 double walk) {
             SourceQuote.Offer offer = planned.offer();
             // 出发点本身有范围时，按中心报价再加一份可能多走的路，不能把不确定位置当成原点。
@@ -564,17 +564,17 @@ final class AcquisitionEstimates {
 
         // 几处凑够件数：取最重的档位、秒数相加、最远取最大；明确能拿到的件数不够时如实说还差几件，
         // 没开过、数量说不准的箱子单独说明打开才知道，不把它当成已经凑够。
-        private Part combine(String what, List<Part> legs, Coverage coverage, int wanted) {
-            if (legs.size() == 1 && coverage.unknown() == 0 && coverage.known() >= wanted) return legs.getFirst();
+        private Part combine(String what, List<Part> segments, Coverage coverage, int wanted) {
+            if (segments.size() == 1 && coverage.unknown() == 0 && coverage.known() >= wanted) return segments.getFirst();
             Effort effort = Effort.READY;
             double seconds = 0;
             double farthest = 0;
             List<String> hows = new ArrayList<>();
-            for (Part leg : legs) {
-                effort = effort.heavier(leg.effort());
-                seconds += leg.seconds();
-                farthest = Math.max(farthest, leg.farthest());
-                hows.add(leg.how());
+            for (Part segment : segments) {
+                effort = effort.heavier(segment.effort());
+                seconds += segment.seconds();
+                farthest = Math.max(farthest, segment.farthest());
+                hows.add(segment.how());
             }
             String how = String.join("；另外 ", hows);
             if (coverage.unknown() > 0) {
@@ -586,12 +586,12 @@ final class AcquisitionEstimates {
             // 几段的内部账并法全仓只此一份（EstimateProjection.merged）：磨损与现做把数相加，
             // 几处各自从当前现实估的磨损不会漏掉前几段。
             EstimateProjection projection = EstimateProjection.merged(
-                    legs.stream().map(Part::projection).toList());
+                    segments.stream().map(Part::projection).toList());
             // 几处里有一处估不了或都弄不到时，终点不能当作已经发生，只按各段自己有没有推演出终点说。
             if (effort == Effort.BLOCKED || effort == Effort.UNKNOWN) projection = projection.withoutEnding();
             // 几处加起来明确不够数时，数量没把握不能只靠各段自报，就地翻开标记。
             if (coverage.known() < wanted) projection = projection.withUncertainQuantity(true);
-            return new Part(effort, what, legs.getFirst().line(), how, seconds, farthest, projection);
+            return new Part(effort, what, segments.getFirst().line(), how, seconds, farthest, projection);
         }
 
         // 这一步估完会停在哪：来源报得出确切位置就落在那里；没报时保留从出发点到目标的最远范围，

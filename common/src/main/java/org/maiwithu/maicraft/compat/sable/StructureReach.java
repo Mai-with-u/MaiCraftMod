@@ -249,13 +249,13 @@ final class StructureReach implements Action {
     private Action move(ClientLevel level, LocalPlayer player, SableStructures.Structure ship, Spot spot) {
         boolean onShip = ship.carriesPlayer();
         if (spot.where() == Where.DECK) {
-            Action across = new DeckLeg(reads, services, permissions, DeckMode.Kind.ACROSS, structureId, spot.deck(), null);
+            Action across = new DeckSegment(reads, services, permissions, DeckMode.Kind.ACROSS, structureId, spot.deck(), null);
             if (onShip) return across;
             DeckMode.Boarding boarding = DeckMode.boarding(reads, level, player, ship, spot.standing(), 1.0);
             if (boarding.pair() == null) return new Refused(Problem.of(Problem.Kind.UNREACHABLE, boarding.problem()));
             DeckMode.Pair pair = boarding.pair();
             return new StepsInOrder("上船站到够得着那一格的地方", List.of(
-                    new StepsInOrder.Step("上船", () -> new DeckLeg(reads, services, permissions, DeckMode.Kind.BOARD,
+                    new StepsInOrder.Step("上船", () -> new DeckSegment(reads, services, permissions, DeckMode.Kind.BOARD,
                             structureId, pair.deck().local(), pair.ground())),
                     new StepsInOrder.Step("在船上走过去", () -> pair.deck().local().equals(spot.deck()) ? null : across)));
         }
@@ -263,13 +263,13 @@ final class StructureReach implements Action {
         if (onShip) {
             DeckMode.Pair pair = DeckMode.leaving(reads, level, player, ship);
             if (pair == null) return new Refused(Problem.of(Problem.Kind.UNREACHABLE, "船沿下面找不到落差三格以内、站得住的地方"));
-            steps.add(new StepsInOrder.Step("下船", () -> new DeckLeg(reads, services, permissions, DeckMode.Kind.LEAVE,
+            steps.add(new StepsInOrder.Step("下船", () -> new DeckSegment(reads, services, permissions, DeckMode.Kind.LEAVE,
                     structureId, pair.deck().local(), pair.ground())));
         }
         steps.add(new StepsInOrder.Step("走到船边那一格跟前",
                 () -> services.approach().toward(ApproachTarget.ofBlock(spot.ground().below()), permissions)));
         steps.add(new StepsInOrder.Step("站上去", () -> new StraightWalk(services.context(), spot.standing(), 0.3,
-                DeckLeg.STEP_TICKS, "站到船边够得着的那一格")));
+                DeckSegment.STEP_TICKS, "站到船边够得着的那一格")));
         return new StepsInOrder("站到船边够得着那一格的地方", steps);
     }
 

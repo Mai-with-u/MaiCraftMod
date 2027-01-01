@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -202,9 +202,9 @@ public final class BoatCrossing implements TravelMode {
         sink.offer(offer);
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         // 报价与开跑之间隔了几刻，世界本就可能变了：开跑时照当下现场重算打算，不存报价时的旧打算。
-        return new BoatCrossingLeg(planNow(request, offer), request.permissions(), services);
+        return new BoatCrossingSegment(planNow(request, offer), request.permissions(), services);
     }
 
     /** 开跑这一刻的打算：人在船里就照报价的靠岸点或水面航点开过去，否则重新挑备船办法、站位与靠岸点。 */

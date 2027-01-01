@@ -16,7 +16,7 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.maiwithu.maicraft.behavior.experience.ActionCosts;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -149,7 +149,7 @@ class JourneyTaskTest {
         TaskResult result = run(journey(at(10, 64, 0), null, elevator), 50);
         assertEquals(TaskResult.Status.DONE, result.status());
         assertEquals(0, elevator.asked);
-        assertEquals(List.of("walk"), details(result).legs().stream().map(JourneyDetails.Leg::via).toList());
+        assertEquals(List.of("walk"), details(result).segments().stream().map(JourneyDetails.Segment::via).toList());
     }
 
     @Test
@@ -159,7 +159,7 @@ class JourneyTaskTest {
         TaskResult result = run(journey(at(2, 100, 2), null, elevator), 50);
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertTrue(walks.isEmpty(), "坐到了就不再走路");
-        assertEquals(List.of("elevator"), details(result).legs().stream().map(JourneyDetails.Leg::via).toList());
+        assertEquals(List.of("elevator"), details(result).segments().stream().map(JourneyDetails.Segment::via).toList());
         assertEquals(WorldPosition.here(2, 100, 2), details(result).arrivedAt());
     }
 
@@ -187,7 +187,7 @@ class JourneyTaskTest {
                 List.of(), List.of(), ""), WorldPosition.here(3, 69, 0));
         TaskResult result = run(journey(at(3, 69, 0), null, elevator), 50);
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
-        assertEquals(List.of("walk", "elevator"), details(result).legs().stream().map(JourneyDetails.Leg::via).toList());
+        assertEquals(List.of("walk", "elevator"), details(result).segments().stream().map(JourneyDetails.Segment::via).toList());
         assertTrue(result.attempts().stream().anyMatch(attempt -> attempt.tried().equals("走路")));
     }
 
@@ -222,9 +222,9 @@ class JourneyTaskTest {
         TaskResult result = run(journey(at(0, 120, 0), null, elevator), 50);
         assertEquals(TaskResult.Status.DONE, result.status(), result.summary());
         assertEquals(1, elevator.started, "同一份报价这一趟只试一次");
-        List<JourneyDetails.Leg> legs = details(result).legs();
-        assertEquals(List.of("elevator", "walk"), legs.stream().map(JourneyDetails.Leg::via).toList());
-        assertTrue(legs.get(0).result().contains("轿厢 10 秒没动"), legs.get(0).result());
+        List<JourneyDetails.Segment> segments = details(result).segments();
+        assertEquals(List.of("elevator", "walk"), segments.stream().map(JourneyDetails.Segment::via).toList());
+        assertTrue(segments.get(0).result().contains("轿厢 10 秒没动"), segments.get(0).result());
     }
 
     @Test
@@ -330,7 +330,7 @@ class JourneyTaskTest {
         assertEquals(TaskResult.Status.CANCELLED, result.status());
         assertEquals(CloseReason.CANCELLED, walks.get(0).closedWith);
         assertEquals(1, result.changes().size(), "垫下的那一格记在整趟里");
-        assertEquals(List.of("walk"), details(result).legs().stream().map(JourneyDetails.Leg::via).toList());
+        assertEquals(List.of("walk"), details(result).segments().stream().map(JourneyDetails.Segment::via).toList());
     }
 
     @Test
@@ -439,10 +439,10 @@ class JourneyTaskTest {
 
     @Test
     void 坐着的一段_真近一格以上才算进展() {
-        assertTrue(JourneyTask.closerToLegEnd(Double.MAX_VALUE, 50.0), "刚坐上：第一刻就记一次");
-        assertTrue(JourneyTask.closerToLegEnd(50.0, 48.9));
-        assertFalse(JourneyTask.closerToLegEnd(50.0, 49.2), "近了不到一格：来回晃攒不出来");
-        assertFalse(JourneyTask.closerToLegEnd(50.0, 50.6), "往回漂了");
+        assertTrue(JourneyTask.closerToSegmentEnd(Double.MAX_VALUE, 50.0), "刚坐上：第一刻就记一次");
+        assertTrue(JourneyTask.closerToSegmentEnd(50.0, 48.9));
+        assertFalse(JourneyTask.closerToSegmentEnd(50.0, 49.2), "近了不到一格：来回晃攒不出来");
+        assertFalse(JourneyTask.closerToSegmentEnd(50.0, 50.6), "往回漂了");
     }
 
     private static TaskResult assertResult(TaskResult result) {
@@ -556,9 +556,9 @@ class JourneyTaskTest {
             sink.offer(answer.apply(request));
         }
 
-        @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+        @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
             started++;
-            return new TravelLeg() {
+            return new TravelSegment() {
                 private int ticks;
 
                 @Override public ActionStatus tick(TickContext context) {

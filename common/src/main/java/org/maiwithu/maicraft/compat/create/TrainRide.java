@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.modes.GetsOffVehicle;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -31,7 +31,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * <p>等车最多等两分钟，没来如实说哪趟车没来；车上没空座如实说。坐着时车在中途停很久、
  * 离下车站长时间不近，就在它停靠的那一站下车，行程从那里接着规划。换乘的下一段由行程再报一次价。
  */
-final class TrainRide implements TravelLeg {
+final class TrainRide implements TravelSegment {
 
     /** 坐火车的几步。 */
     enum Step { WALK, WAIT, BOARD, SIT, RIDE, ALIGHT }

@@ -55,7 +55,7 @@ final class TravelTaskTestDoubles {
     }
 
     /** 往下挖台阶替身：挖到摆好的落脚点（或按给的问题挖不下去），记下被叫了几次。 */
-    static final class StairsDownLeg implements DigsStairsDown {
+    static final class StairsDownSegment implements DigsStairsDown {
         int calls;
         /** 这一段下掘挖到的落脚点；下掘的停点判断在这一点上算，真就算挖够了。 */
         BlockPos dugTo = new BlockPos(12, 58, -2);
@@ -63,7 +63,7 @@ final class TravelTaskTestDoubles {
         Problem stops;
         private final FakeWorld world;
 
-        StairsDownLeg(FakeWorld world) {
+        StairsDownSegment(FakeWorld world) {
             this.world = world;
         }
 

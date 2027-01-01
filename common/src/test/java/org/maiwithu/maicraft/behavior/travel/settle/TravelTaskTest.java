@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.HOME;
 import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.Stairs;
-import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.StairsDownLeg;
+import static org.maiwithu.maicraft.behavior.travel.settle.TravelTaskTestDoubles.StairsDownSegment;
 import org.maiwithu.maicraft.behavior.travel.planning.DestinationResolver;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelDestination;
 import org.maiwithu.maicraft.behavior.travel.planning.WaterArrival;
@@ -94,10 +94,10 @@ class TravelTaskTest {
     private TravelTask taskWithStairsDown(Target target, Permissions permissions) {
         DestinationResolver resolver = new DestinationResolver(world, places, seen);
         var ready = assertInstanceOf(DestinationResolver.Resolution.Ready.class, resolver.resolve(target, 2));
-        return new TravelTask(ready.destination(), 0, permit, walks, placed, progress, world, null, stairsDownLeg, permissions);
+        return new TravelTask(ready.destination(), 0, permit, walks, placed, progress, world, null, stairsDownSegment, permissions);
     }
 
-    private final StairsDownLeg stairsDownLeg = new StairsDownLeg(world);
+    private final StairsDownSegment stairsDownSegment = new StairsDownSegment(world);
 
     /** 演一段一直走不动的路：报告取完后留在原地，空转计时到点就判卡住。 */
     private void stallAt(BlockPos feet) {
@@ -605,7 +605,7 @@ class TravelTaskTest {
         // 崖边下探 50 级：走路在崖顶起步不了、一格没挖就空转，收场前拆一段下掘，挖台阶下到走路接得住的
         // 深度再从那里重新算路走完；不站在崖顶空转到熔断、一格不挖就判死整趟。
         world.spot = WorldPosition.here(12, 80, -2);
-        stairsDownLeg.dugTo = new BlockPos(12, 58, -2);
+        stairsDownSegment.dugTo = new BlockPos(12, 58, -2);
         stallAt(new BlockPos(12, 80, -2));
         walks.enqueue(new ScriptedWalk(WalkReport.arrived(new BlockPos(12, 30, -2), false)));
         TravelTask travel = taskWithStairsDown(new Target.Position(12, 30, -2, null), Permissions.DEFAULT);
@@ -613,7 +613,7 @@ class TravelTaskTest {
         TaskResult result = runToFinish(travel, 2000);
 
         assertEquals(TaskResult.Status.DONE, result.status());
-        assertEquals(1, stairsDownLeg.calls, "拆了一段下掘");
+        assertEquals(1, stairsDownSegment.calls, "拆了一段下掘");
         assertEquals(2, walks.started.size(), "挖到深度后从落脚点重新开始一段走到");
         assertTrue(result.changes().stream().anyMatch(change -> change.kind() == Change.Kind.BLOCK_BROKEN),
                 "下掘段挖掉的方块进变化");
@@ -623,7 +623,7 @@ class TravelTaskTest {
     void stairsDownThatNeverWorkEndsWithDepthFactsAfterAllLegs() {
         // 台阶每个方向都挖不下去：拆满几段都原地不动，最后如实收场，说明带拆了几段、挖到哪、还差多深。
         world.spot = WorldPosition.here(12, 80, -2);
-        stairsDownLeg.stops = Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "台阶挨着水，挖开会灌进楼梯井");
+        stairsDownSegment.stops = Problem.of(Problem.Kind.NOT_POSSIBLE_HERE, "台阶挨着水，挖开会灌进楼梯井");
         stallAt(new BlockPos(12, 80, -2));
         TravelTask travel = taskWithStairsDown(new Target.Position(12, 30, -2, null), Permissions.DEFAULT);
 
@@ -648,7 +648,7 @@ class TravelTaskTest {
         TaskResult result = runToFinish(travel, 900);
 
         assertEquals(TaskResult.Status.FAILED, result.status());
-        assertEquals(0, stairsDownLeg.calls, "没拆下掘段");
+        assertEquals(0, stairsDownSegment.calls, "没拆下掘段");
         assertFalse(result.problem().message().contains("下掘"), () -> result.problem().message());
     }
 
@@ -662,7 +662,7 @@ class TravelTaskTest {
         TaskResult result = runToFinish(travel, 900);
 
         assertEquals(TaskResult.Status.FAILED, result.status());
-        assertEquals(0, stairsDownLeg.calls, "浅下掘没拆下掘段");
+        assertEquals(0, stairsDownSegment.calls, "浅下掘没拆下掘段");
         assertFalse(result.problem().message().contains("下掘"), () -> result.problem().message());
     }
 

@@ -14,10 +14,10 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
  * @param findings   一路的发现：矿脉（带看见了几块）、岩浆湖、进过的洞口；来源分到访与远望
  * @param entrance   洞口位置；就地开始时是出发点
  * @param branches   没走的岔路，和过不去的方向（带上挡着的是什么）
- * @param legs       走了几段、失败几段、这一趟走了多少格
+ * @param segments       走了几段、失败几段、这一趟走了多少格
  * @param stopReason 怎么收的尾
  */
-public record CaveDetails(List<Finding> findings, WorldPosition entrance, List<Branch> branches, Legs legs,
+public record CaveDetails(List<Finding> findings, WorldPosition entrance, List<Branch> branches, Segments segments,
         ExploreDetails.StopReason stopReason) implements ResultDetails {
 
     public CaveDetails {
@@ -44,5 +44,5 @@ public record CaveDetails(List<Finding> findings, WorldPosition entrance, List<B
     public record Branch(String compass, int distance, int dy, String blockedBy) {}
 
     /** 走行段统计：几段、失败几段、这一趟走了多少格。 */
-    public record Legs(int total, int failures, int walkedBlocks) {}
+    public record Segments(int total, int failures, int walkedBlocks) {}
 }

@@ -145,16 +145,16 @@ final class TypewriterDriver implements VehicleDriver {
         if (near.isEmpty()) return Optional.of(failing("船上找不到能站的地方，走不到驾驶位旁"));
         StructureGeometry.Deck cell = near.get();
         if (ship.carriesPlayer()) {
-            return Optional.of(new DeckLeg(compat, services, permissions, DeckMode.Kind.ACROSS, ship.id(), cell.local(), null));
+            return Optional.of(new DeckSegment(compat, services, permissions, DeckMode.Kind.ACROSS, ship.id(), cell.local(), null));
         }
         DeckMode.Boarding boarding = DeckMode.boarding(compat, level, player, ship, spot, 1.0);
         if (boarding.pair() == null) return Optional.of(failing(boarding.problem()));
         DeckMode.Pair pair = boarding.pair();
         return Optional.of(new StepsInOrder("走到驾驶位旁", List.of(
-                new StepsInOrder.Step("上船", () -> new DeckLeg(compat, services, permissions, DeckMode.Kind.BOARD,
+                new StepsInOrder.Step("上船", () -> new DeckSegment(compat, services, permissions, DeckMode.Kind.BOARD,
                         ship.id(), pair.deck().local(), pair.ground())),
                 new StepsInOrder.Step("在船上走到驾驶位旁", () -> pair.deck().local().equals(cell.local()) ? null
-                        : new DeckLeg(compat, services, permissions, DeckMode.Kind.ACROSS, ship.id(), cell.local(), null)))));
+                        : new DeckSegment(compat, services, permissions, DeckMode.Kind.ACROSS, ship.id(), cell.local(), null)))));
     }
 
     // 统一上船选位：给了本次要用的控制件就严格按它们选位（混装无线红石打字机与讲台时不会带错位），否则兜底扫描全部控制件与随身遥控器。

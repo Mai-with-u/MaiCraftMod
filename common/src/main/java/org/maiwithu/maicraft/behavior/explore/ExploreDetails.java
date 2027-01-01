@@ -16,10 +16,10 @@ import org.maiwithu.maicraft.kernel.result.ResultDetails;
  * @param coverage      观察统计：观察列数、最远的角色位置与观察距离、未加载边界的样本
  * @param origin        出发点
  * @param sectorHistory 实际生效过的扇形方位（含换出发点与轮换的方位历史），先发生的在前
- * @param legs          走行段统计：几段、失败几段
+ * @param segments          走行段统计：几段、失败几段
  */
 public record ExploreDetails(List<Item> findings, WorldPosition reached, StopReason stopReason,
-        Coverage coverage, WorldPosition origin, List<String> sectorHistory, Legs legs)
+        Coverage coverage, WorldPosition origin, List<String> sectorHistory, Segments segments)
         implements ResultDetails {
 
     /** 怎么收的尾。 */
@@ -49,6 +49,6 @@ public record ExploreDetails(List<Item> findings, WorldPosition reached, StopRea
     }
 
     /** 走行段统计。 */
-    public record Legs(int total, int failures) {
+    public record Segments(int total, int failures) {
     }
 }

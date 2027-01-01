@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.ability.vehicle.spi.FlightStabilizers;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleReader;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
 import org.maiwithu.maicraft.kernel.goal.Permissions;
@@ -124,12 +124,12 @@ class VehicleTravelModeTest {
         TravelOffer offer = answers.offers.getFirst();
         assertEquals("vehicle", offer.via().name());
         assertTrue(offer.estimatedTicks() > 0);
-        TravelLeg leg = mode.start(request, offer);
-        assertInstanceOf(ActionStatus.Done.class, leg.tick(null), "够得着驾驶位就直接开，开到了算做完");
-        assertTrue(leg.summary().contains("开到了"), leg.summary());
+        TravelSegment segment = mode.start(request, offer);
+        assertInstanceOf(ActionStatus.Done.class, segment.tick(null), "够得着驾驶位就直接开，开到了算做完");
+        assertTrue(segment.summary().contains("开到了"), segment.summary());
 
         VehicleTravelMode stopsShort = new VehicleTravelMode(List.of(driver(false)), List.of(ABOARD), controls, id -> Optional.empty(), List.of());
-        TravelLeg stopped = stopsShort.start(request, offer);
+        TravelSegment stopped = stopsShort.start(request, offer);
         ActionStatus status = stopped.tick(null);
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status);
         assertEquals(Problem.Kind.STUCK, failed.problem().kind());
@@ -145,8 +145,8 @@ class VehicleTravelModeTest {
         Answers answers = new Answers();
         TravelRequest request = request("vehicle", Map.of());
         mode.offer(request, answers);
-        TravelLeg leg = mode.start(request, answers.offers.getFirst());
-        ActionStatus status = leg.tick(null);
+        TravelSegment segment = mode.start(request, answers.offers.getFirst());
+        ActionStatus status = segment.tick(null);
         ActionStatus.Failed failed = assertInstanceOf(ActionStatus.Failed.class, status,
                 "到达但未停稳不能提前宣告这一段完成");
         assertEquals(Problem.Kind.STUCK, failed.problem().kind());
@@ -217,8 +217,8 @@ class VehicleTravelModeTest {
         TravelRequest req = request("vehicle", Map.of());
         mode.offer(req, answers);
         assertEquals(1, answers.offers.size(), "收到代理频率后应正常出报价：" + answers.declined);
-        TravelLeg leg = mode.start(req, answers.offers.getFirst());
-        assertInstanceOf(ActionStatus.Done.class, leg.tick(null));
+        TravelSegment segment = mode.start(req, answers.offers.getFirst());
+        assertInstanceOf(ActionStatus.Done.class, segment.tick(null));
         assertEquals(Set.of("f + 1", "f + 2", "f + 3", "f + 4"), readFreqs.getFirst());
         assertEquals(Set.of("f + 1", "f + 2", "f + 3", "f + 4"), boardFreqs.getFirst());
     }

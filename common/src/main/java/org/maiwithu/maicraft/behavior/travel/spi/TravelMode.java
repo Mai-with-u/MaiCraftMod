@@ -59,5 +59,5 @@ public interface TravelMode {
      *
      * @param request 出这份报价时的请求（这次的许可、给方式的话）
      */
-    TravelLeg start(TravelRequest request, TravelOffer offer);
+    TravelSegment start(TravelRequest request, TravelOffer offer);
 }

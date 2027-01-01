@@ -19,14 +19,14 @@ import org.maiwithu.maicraft.behavior.perception.DirectionWords;
  * 量路知道拐角后面的形状，但下一段只挑看得见的格，死胡同走进去看见了再回头，和玩家一样。
  * 纯判断：量到的格、走过没有、看不看得见都由调用方给。
  */
-public final class CaveLegChoice {
+public final class CaveSegmentChoice {
 
     /** 离走过的地方这么远（格）才算新地方。 */
     static final int FRESH = 6;
     /** 走不到的候选这么近（格）的不再挑：同一个方向上近一点的多半也是同一道坎。 */
     static final int TRIED_RADIUS = 16;
     /** 一段至少走多远（格）：脚边那几格不值得停下来再走一段。 */
-    static final int MIN_LEG = 4;
+    static final int MIN_SEGMENT = 4;
     /** 每个方向从远到近最多看几格视线：远的看见了就够了，不对几千格都打一遍视线。 */
     static final int SIGHT_CHECKS_PER_DIRECTION = 8;
     /** 顺着上一段方向走的加分。 */
@@ -36,7 +36,7 @@ public final class CaveLegChoice {
     /** 离洞口更远（往深处走）的加分：每远一格加这么多。 */
     static final double DEPTH_WEIGHT = 0.1;
 
-    private CaveLegChoice() {}
+    private CaveSegmentChoice() {}
 
     /**
      * 这一段的处境。
@@ -122,7 +122,7 @@ public final class CaveLegChoice {
 
     // 新地方：不在脚边、离走过的地方够远、不挨着走不到的候选、没越过离洞口的界。
     private static boolean fresh(Situation situation, BlockPos cell, Predicate<BlockPos> walked, List<BlockPos> tried) {
-        if (cell.distSqr(situation.feet()) < MIN_LEG * MIN_LEG) return false;
+        if (cell.distSqr(situation.feet()) < MIN_SEGMENT * MIN_SEGMENT) return false;
         if (horizontal(situation.entrance(), cell) > situation.maxDistance()) return false;
         for (BlockPos failed : tried) {
             if (failed.distSqr(cell) <= TRIED_RADIUS * TRIED_RADIUS) return false;

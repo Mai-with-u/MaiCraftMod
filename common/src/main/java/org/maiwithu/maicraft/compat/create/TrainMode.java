@@ -13,7 +13,7 @@ import net.minecraft.core.BlockPos;
 
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -94,7 +94,7 @@ final class TrainMode implements TravelMode {
                 first.trainId() + "|" + first.board().name() + "|" + first.alight().name()));
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         String[] hint = offer.hint().split("\\|", 3);
         PlayerContext current = services.context().get();
         Level level = current == null ? null : current.gameLevel();

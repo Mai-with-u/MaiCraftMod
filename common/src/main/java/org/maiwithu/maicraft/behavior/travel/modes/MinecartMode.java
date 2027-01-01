@@ -12,7 +12,7 @@ import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.phys.AABB;
 
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -129,7 +129,7 @@ public class MinecartMode implements TravelMode {
 
     // 开跑这一段：起点终点直接取报价里的两格。推车方向按线路第一段算（有界只读，把报价时认过的线路再看一眼）；
     // 算不出（线路刚断、那一段没加载）给空，乘车段按整条线路的主轴推，失败说明里写清方向没把握。
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         Direction firstMove = RailLine.route(services.world()::stateAt, offer.from(), offer.to(), MAX_ROUTE)
                 .filter(cells -> cells.size() >= 2)
                 .map(cells -> RailLine.directionOf(cells.get(1).subtract(cells.get(0))))

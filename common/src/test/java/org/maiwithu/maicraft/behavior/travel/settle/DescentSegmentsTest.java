@@ -20,26 +20,26 @@ class DescentSegmentsTest {
     @Test
     void onlyConfirmedDestinationsBelowSplit() {
         // 目的地在脚下 28 格：值得从原地重开一段接着挖；同高、在上方、高度没核实都不拆。
-        assertTrue(DescentSegments.needsLeg(MINE_LEVEL, new BlockPos(-2970, 58, -836)));
-        assertFalse(DescentSegments.needsLeg(MINE_LEVEL, new BlockPos(-2970, 30, -836)));
-        assertFalse(DescentSegments.needsLeg(MINE_LEVEL, new BlockPos(-2970, 12, -836)));
+        assertTrue(DescentSegments.needsSegment(MINE_LEVEL, new BlockPos(-2970, 58, -836)));
+        assertFalse(DescentSegments.needsSegment(MINE_LEVEL, new BlockPos(-2970, 30, -836)));
+        assertFalse(DescentSegments.needsSegment(MINE_LEVEL, new BlockPos(-2970, 12, -836)));
         TravelDestination column = TravelDestination.anyHeight(-2972, -836, 2, null);
-        assertFalse(DescentSegments.needsLeg(column, new BlockPos(-2970, 58, -836)));
+        assertFalse(DescentSegments.needsSegment(column, new BlockPos(-2970, 58, -836)));
         assertEquals(0, DescentSegments.remaining(column, new BlockPos(-2970, 58, -836)));
     }
 
     @Test
-    void aLegCountsAsProgressOnlyWhenItEndedDeeper() {
+    void aSegmentCountsAsProgressOnlyWhenItEndedDeeper() {
         // 挖下 4 格是进展；原地收场、还浮高了都不算，不给原地重走续命。
-        BlockPos legStart = new BlockPos(-2970, 62, -836);
-        assertTrue(DescentSegments.legDugDeeper(legStart, new BlockPos(-2970, 58, -836)));
-        assertFalse(DescentSegments.legDugDeeper(legStart, new BlockPos(-2970, 62, -836)));
-        assertFalse(DescentSegments.legDugDeeper(legStart, new BlockPos(-2970, 64, -836)));
-        assertFalse(DescentSegments.legDugDeeper(null, new BlockPos(-2970, 58, -836)));
+        BlockPos segmentStart = new BlockPos(-2970, 62, -836);
+        assertTrue(DescentSegments.segmentDugDeeper(segmentStart, new BlockPos(-2970, 58, -836)));
+        assertFalse(DescentSegments.segmentDugDeeper(segmentStart, new BlockPos(-2970, 62, -836)));
+        assertFalse(DescentSegments.segmentDugDeeper(segmentStart, new BlockPos(-2970, 64, -836)));
+        assertFalse(DescentSegments.segmentDugDeeper(null, new BlockPos(-2970, 58, -836)));
     }
 
     @Test
-    void givingUpAfterLegsStatesDepthReachedAndKeepsUnderlyingHeadlineOnly() {        // 拆满还没到：说明带拆了几段、最深挖到哪、还差多深；下一层的说明只取结论句，不整段重抄。
+    void givingUpAfterSegmentsStatesDepthReachedAndKeepsUnderlyingHeadlineOnly() {        // 拆满还没到：说明带拆了几段、最深挖到哪、还差多深；下一层的说明只取结论句，不整段重抄。
         BlockPos feet = new BlockPos(-2970, 58, -836);
         Problem underlying = Problem.of(Problem.Kind.STUCK,
                 "沿路线行走时长时间没有进展；现场：起点 (-2970,58,-836)，脚下 minecraft:stone",
@@ -56,18 +56,18 @@ class DescentSegmentsTest {
     }
 
     @Test
-    void bootLegOnlyForDestinationsDeeperThanWalkingRange() {
+    void bootSegmentOnlyForDestinationsDeeperThanWalkingRange() {
         // 崖边下探 50 级：深出一次走路接得住的范围，空转收场前值得拆一段下掘先挖台阶下去；
         // 只差几级的走路自己到得了，高度没核实的也不拆。
-        assertTrue(DescentSegments.needsBootLeg(MINE_LEVEL, new BlockPos(-2972, 80, -836)));
-        assertFalse(DescentSegments.needsBootLeg(MINE_LEVEL, new BlockPos(-2972, 55, -836)));
-        assertFalse(DescentSegments.needsBootLeg(MINE_LEVEL, new BlockPos(-2972, 30, -836)));
+        assertTrue(DescentSegments.needsBootSegment(MINE_LEVEL, new BlockPos(-2972, 80, -836)));
+        assertFalse(DescentSegments.needsBootSegment(MINE_LEVEL, new BlockPos(-2972, 55, -836)));
+        assertFalse(DescentSegments.needsBootSegment(MINE_LEVEL, new BlockPos(-2972, 30, -836)));
         TravelDestination column = TravelDestination.anyHeight(-2972, -836, 2, null);
-        assertFalse(DescentSegments.needsBootLeg(column, new BlockPos(-2972, 80, -836)));
+        assertFalse(DescentSegments.needsBootSegment(column, new BlockPos(-2972, 80, -836)));
     }
 
     @Test
-    void bootLegStopsOnceCloseEnoughForWalking() {
+    void bootSegmentStopsOnceCloseEnoughForWalking() {
         // 下掘段的停点：挖到离目的地还差 30 级以内就停，剩下的交回走路重新算路；还差 31 级就接着挖。
         var stop = DescentSegments.stopWhenClose(MINE_LEVEL);
         assertFalse(stop.test(new BlockPos(-2972, 61, -836)));

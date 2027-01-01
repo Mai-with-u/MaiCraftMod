@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.behavior.landing.AirSteering;
 import org.maiwithu.maicraft.behavior.navigation.FlightLandings;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.player.GearSlotName;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.player.PlayerInput;
@@ -39,7 +39,7 @@ import org.slf4j.LoggerFactory;
  * <p>路被挡（半天飞不近）重新找路；气不够飞完剩下的先落到近处能站的地方；飞着挨打就往离打的那家伙远的地方落下，
  * 落地后交给自卫。这三种都如实结束这一段，行程从落下的地方接着规划。开关读不回的那一笔记进说不清的里。
  */
-final class JetpackFlight implements TravelLeg {
+final class JetpackFlight implements TravelSegment {
 
     private static final Logger LOG = LoggerFactory.getLogger(JetpackFlight.class);
 

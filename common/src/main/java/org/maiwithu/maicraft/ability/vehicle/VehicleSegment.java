@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.maiwithu.maicraft.ability.vehicle.spi.VehicleDriver;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.kernel.result.Problem;
 import org.maiwithu.maicraft.kernel.task.Action;
 import org.maiwithu.maicraft.kernel.task.ActionStatus;
@@ -19,7 +19,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 上不去、飞不起来、中途断开照驾驶办法的问题结束。驾驶办法在走到驾驶位以后才建——驾驶位按那时离人最近的算。
  * 被叫先到安全的地方再停：开着的交给驾驶办法就近降落、刹停，停稳了这一段以"按要求停下"结束；还没开起来的当场结束。
  */
-final class VehicleLeg implements TravelLeg {
+final class VehicleSegment implements TravelSegment {
 
     private enum Step { BOARD, DRIVE, DONE }
 
@@ -31,7 +31,7 @@ final class VehicleLeg implements TravelLeg {
     /** 被叫先到安全的地方再停；被打断（暂停）时清掉，回来照原样开。 */
     private boolean stopping;
 
-    VehicleLeg(List<VehicleDriver> drivers, VehicleDriver.DriveRequest request) {
+    VehicleSegment(List<VehicleDriver> drivers, VehicleDriver.DriveRequest request) {
         this.drivers = List.copyOf(drivers);
         this.request = request;
     }

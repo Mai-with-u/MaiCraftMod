@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelMode;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
@@ -211,9 +211,9 @@ final class DeckMode implements TravelMode {
         return new ParsedHint(Kind.valueOf(hint[0]), hint[1], BlockPos.of(Long.parseLong(hint[2])), ground);
     }
 
-    @Override public TravelLeg start(TravelRequest request, TravelOffer offer) {
+    @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
         ParsedHint parsed = parseHint(offer.hint());
-        return new DeckLeg(compat, services, request.permissions(), parsed.kind(), parsed.structureId(),
+        return new DeckSegment(compat, services, request.permissions(), parsed.kind(), parsed.structureId(),
                 parsed.deckLocal(), parsed.ground());
     }
 

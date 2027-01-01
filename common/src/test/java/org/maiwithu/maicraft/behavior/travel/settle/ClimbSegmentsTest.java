@@ -20,29 +20,29 @@ class ClimbSegmentsTest {
     @Test
     void onlyHeightsConfirmedDestinationsWellAboveSplit() {
         // 坑底直上台地（高差 88）要拆；差四十四级在走一段算一段盖得住的范围内，不拆。
-        assertTrue(ClimbSegments.needsLeg(PLATEAU, new BlockPos(-12, 44, 49)));
-        assertFalse(ClimbSegments.needsLeg(PLATEAU, new BlockPos(-12, 88, 49)));
+        assertTrue(ClimbSegments.needsSegment(PLATEAU, new BlockPos(-12, 44, 49)));
+        assertFalse(ClimbSegments.needsSegment(PLATEAU, new BlockPos(-12, 88, 49)));
         // 目的地在脚下下方或同高：不拆段，往下走是另一套。
-        assertFalse(ClimbSegments.needsLeg(PLATEAU, new BlockPos(2, 200, -7)));
+        assertFalse(ClimbSegments.needsSegment(PLATEAU, new BlockPos(2, 200, -7)));
     }
 
     @Test
     void unconfirmedHeightNeverSplits() {
         // 只给了 x/z 的目的地高度没核实（y 是占位）：没有"还高几级"可言，不拆段。
         TravelDestination column = TravelDestination.anyHeight(2, -7, 2, null);
-        assertFalse(ClimbSegments.needsLeg(column, new BlockPos(-12, 44, 49)));
+        assertFalse(ClimbSegments.needsSegment(column, new BlockPos(-12, 44, 49)));
         assertEquals(0, ClimbSegments.remaining(column, new BlockPos(-12, 44, 49)));
     }
 
     @Test
-    void climbLegStopsOnceWalkCanTakeOver() {
+    void climbSegmentStopsOnceWalkCanTakeOver() {
         // 爬到离目的地还差三十级以内，走路接得住，这一段就算完；还差三十一级接着爬。
         assertTrue(ClimbSegments.stopWhenClose(PLATEAU).test(new BlockPos(0, 102, 0)));
         assertFalse(ClimbSegments.stopWhenClose(PLATEAU).test(new BlockPos(0, 101, 0)));
     }
 
     @Test
-    void givingUpAfterLegsStatesHeightReachedAndKeepsUnderlyingHeadlineOnly() {
+    void givingUpAfterSegmentsStatesHeightReachedAndKeepsUnderlyingHeadlineOnly() {
         // 拆满还没到：说明带拆了几段、爬到多高、还差几级；下一层的说明只取结论句，不整段重抄。
         BlockPos feet = new BlockPos(-22, 96, 40);
         Problem underlying = Problem.of(Problem.Kind.UNREACHABLE,

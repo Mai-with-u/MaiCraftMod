@@ -22,7 +22,7 @@ import org.maiwithu.maicraft.behavior.navigation.StraightWalk;
 import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
 import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
-import org.maiwithu.maicraft.behavior.travel.spi.TravelLeg;
+import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.behavior.interaction.StepsInOrder;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
 import org.maiwithu.maicraft.game.player.PlayerContext;
@@ -42,7 +42,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 轿厢里的路寻路看不见（轿厢不是世界方块），进出都直着走；坐着的这段时间轿厢和电梯井不当障碍。
  * 出口挨个试：最近的门口被挡就换下一个。选中的轿厢不同步了（走远、被拆）也停下如实说。
  */
-final class ElevatorRide implements TravelLeg {
+final class ElevatorRide implements TravelSegment {
 
     /** 坐电梯的几步。 */
     enum Step { CALL, WAIT, BOARD, SELECT, RIDE, EXIT, SETTLE }

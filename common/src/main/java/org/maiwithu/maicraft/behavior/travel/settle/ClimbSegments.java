@@ -23,7 +23,7 @@ public final class ClimbSegments {
     /** 一段爬升爬到离目的地还差这么多级以内就停，剩下的交回走路：留出余地，不贴着规划上限交接。 */
     static final int HAND_OVER_REMAINING = 30;
     /** 最多拆几段爬升：拆满还没到就如实收场，不在崖壁上无休止地挖。 */
-    static final int MAX_LEGS = 3;
+    static final int MAX_SEGMENTS = 3;
 
     private ClimbSegments() {}
 
@@ -36,7 +36,7 @@ public final class ClimbSegments {
     }
 
     /** 要不要拆出一段爬升：目的地核实过高度、还在头顶高出一次规划盖得住的范围。 */
-    public static boolean needsLeg(TravelDestination destination, BlockPos feet) {
+    public static boolean needsSegment(TravelDestination destination, BlockPos feet) {
         return remaining(destination, feet) > SPLIT_ABOVE;
     }
 
@@ -46,9 +46,9 @@ public final class ClimbSegments {
     }
 
     /** 拆了爬升段还是到不了：如实交代拆了几段、爬到多高、还差几级；原来的收尾说明只取结论句，不整段重抄。 */
-    public static Problem stillShort(TravelDestination destination, BlockPos feet, int legs, Problem underlying) {
+    public static Problem stillShort(TravelDestination destination, BlockPos feet, int segments, Problem underlying) {
         return Problem.of(Problem.Kind.UNREACHABLE,
-                "分段爬了 " + legs + " 段楼梯，爬到 (" + feet.getX() + ", " + feet.getY() + ", " + feet.getZ() + ")"
+                "分段爬了 " + segments + " 段楼梯，爬到 (" + feet.getX() + ", " + feet.getY() + ", " + feet.getZ() + ")"
                         + "，离目的地还高 " + remaining(destination, feet) + " 级，还是走不到；" + underlying.headline(),
                 underlying.suggestion());
     }

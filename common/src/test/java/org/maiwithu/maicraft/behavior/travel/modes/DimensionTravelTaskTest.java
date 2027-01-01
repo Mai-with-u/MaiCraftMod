@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.EAST_GATE;
 import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.ENTRANCE;
-import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.HeldLeg;
+import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.HeldSegment;
 import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.MAIN_LANDING;
 import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.OUTER_FEET;
 import static org.maiwithu.maicraft.behavior.travel.modes.DimensionTravelTaskTestDoubles.OUTER_GATE;
@@ -544,7 +544,7 @@ class DimensionTravelTaskTest {
     }
 
     private void carryOnePearl() {
-        world.stacks.add(new BackpackStack(PearlCrossingLeg.PEARL, 1, 16, false, false, true, false));
+        world.stacks.add(new BackpackStack(PearlCrossingSegment.PEARL, 1, 16, false, false, true, false));
     }
 
     /** 扔一颗就过去：手上的珍珠没了，人落到 landing。 */
@@ -720,10 +720,10 @@ class DimensionTravelTaskTest {
     }
 
     @Test
-    void theOnwardLegIsPausedStoppedAndClosedWithTheTrip() {
+    void theOnwardSegmentIsPausedStoppedAndClosedWithTheTrip() {
         // 接着去坐标的那段按动作推进：整趟暂停、能不能停、收尾都转给它。
         world.dimension = DimensionRoute.NETHER;
-        HeldLeg held = new HeldLeg();
+        HeldSegment held = new HeldSegment();
         SameDimensionTravel holding = new SameDimensionTravel() {
             @Override public Task toward(TravelDestination destination, Permissions permissions, int maxSeconds) {
                 return held;
@@ -787,7 +787,7 @@ class DimensionTravelTaskTest {
     private void checkCrossingWhileBuilding(String arrival, TaskResult.Status expected) {
         // 清障时被送走，交接空档和新世界都不能再施工。
         world.enqueuePortals(new PortalFinder.Round(List.of(), true));
-        HeldLeg building = new HeldLeg();
+        HeldSegment building = new HeldSegment();
         DimensionTravelTask task = new DimensionTravelTask(new DimensionTravelTask.Journey(DimensionRoute.NETHER, null,
                 128, 0, Permissions.DEFAULT), services, SameDimensionTravel.walkingOnly(services),
                 () -> building, () -> { throw new AssertionError("去下界不找末地门房间"); });
@@ -815,7 +815,7 @@ class DimensionTravelTaskTest {
     void buildingThePortalIsPausedStoppedAndClosedWithTheTrip() {
         // 附近没下界门：建门按动作推进，整趟暂停、先到安全处再停、能不能停、收尾都转给它。
         world.enqueuePortals(new PortalFinder.Round(List.of(), true));
-        HeldLeg building = new HeldLeg();
+        HeldSegment building = new HeldSegment();
         DimensionTravelTask task = new DimensionTravelTask(new DimensionTravelTask.Journey(DimensionRoute.NETHER, null,
                 128, 0, Permissions.DEFAULT), services, SameDimensionTravel.walkingOnly(services),
                 () -> building, () -> {
@@ -828,7 +828,7 @@ class DimensionTravelTaskTest {
     void activatingTheEndPortalIsPausedStoppedAndClosedWithTheTrip() {
         // 附近没开着的末地门：去要塞激活按动作推进，同样跟着整趟暂停、停稳、收尾。
         world.enqueuePortals(new PortalFinder.Round(List.of(), true));
-        HeldLeg activating = new HeldLeg();
+        HeldSegment activating = new HeldSegment();
         DimensionTravelTask task = new DimensionTravelTask(new DimensionTravelTask.Journey(DimensionRoute.END, null,
                 128, 0, Permissions.DEFAULT), services, SameDimensionTravel.walkingOnly(services),
                 () -> {

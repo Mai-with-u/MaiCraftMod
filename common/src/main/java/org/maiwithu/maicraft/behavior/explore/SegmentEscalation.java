@@ -11,7 +11,7 @@ import java.util.List;
  * 比迎着同一面障碍换角度更容易找到出口），再顺时针轮换扇形（八个方位试遍）；
  * 全向跑图没有可轮换的方位，只剩换出发点。都试过才承认受阻。
  */
-public final class LegEscalation {
+public final class SegmentEscalation {
 
     /** 观察窗：最近这么多个走行段（成败都算）。 */
     public static final int WINDOW = 5;
@@ -24,7 +24,7 @@ public final class LegEscalation {
     /** 换出发点横移多远（格）。 */
     public static final int ORIGIN_SHIFT_DISTANCE = 32;
 
-    private LegEscalation() {}
+    private SegmentEscalation() {}
 
     /** 升级的去向。 */
     public enum Level {

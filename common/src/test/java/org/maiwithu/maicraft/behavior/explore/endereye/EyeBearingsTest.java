@@ -39,7 +39,7 @@ class EyeBearingsTest {
         EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertEquals(0, walk.dx(), 1e-9);
         assertEquals(-1, walk.dz(), 1e-9, "眼往北飞就往北走");
-        assertEquals(EyeBearings.FIRST_LEG, walk.leg());
+        assertEquals(EyeBearings.FIRST_SEGMENT, walk.segment());
     }
 
     @Test
@@ -50,7 +50,7 @@ class EyeBearingsTest {
         EyeBearings.Decision decision = EyeBearings.judge(first, second, false);
 
         EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
-        assertEquals(EyeBearings.MAX_LEG, walk.leg(), "离得远交点不作数，放长一段接着走");
+        assertEquals(EyeBearings.MAX_SEGMENT, walk.segment(), "离得远交点不作数，放长一段接着走");
     }
 
     @Test
@@ -86,7 +86,7 @@ class EyeBearingsTest {
 
         EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
         assertTrue(walk.dz() > 0.99, "往回（往南）走");
-        assertEquals(40, walk.leg(), "走过头了，下一段收短一半");
+        assertEquals(40, walk.segment(), "走过头了，下一段收短一半");
     }
 
     @Test
@@ -110,10 +110,10 @@ class EyeBearingsTest {
 
     @Test
     void 开始偏了就收短下一段() {
-        assertEquals(EyeBearings.MIN_LEG, EyeBearings.nextLeg(30, 8, false), "偏了收短一半，不短于最短一段");
-        assertEquals(80, EyeBearings.nextLeg(160, 20, false));
-        assertEquals(EyeBearings.MAX_LEG, EyeBearings.nextLeg(160, 1, false), "稳着就放长，不超过最长一段");
-        assertEquals(40, EyeBearings.nextLeg(80, 1, true), "走过头过就一直收短，不再放长");
+        assertEquals(EyeBearings.MIN_SEGMENT, EyeBearings.nextSegment(30, 8, false), "偏了收短一半，不短于最短一段");
+        assertEquals(80, EyeBearings.nextSegment(160, 20, false));
+        assertEquals(EyeBearings.MAX_SEGMENT, EyeBearings.nextSegment(160, 1, false), "稳着就放长，不超过最长一段");
+        assertEquals(40, EyeBearings.nextSegment(80, 1, true), "走过头过就一直收短，不再放长");
     }
 
     @Test
@@ -136,7 +136,7 @@ class EyeBearingsTest {
             EyeBearings.Decision.Walk walk = assertInstanceOf(EyeBearings.Decision.Walk.class, decision);
             earlier = flight;
             overshot = walk.overshot();
-            z += walk.dz() * walk.leg();
+            z += walk.dz() * walk.segment();
         }
         throw new AssertionError("十只眼都没夹到要塞，来回走成了死循环");
     }

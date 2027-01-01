@@ -34,17 +34,17 @@ public final class DescentSegments {
     }
 
     /** 目的地核实过高度、还在脚下没到，就值得从原地重开一段接着挖；段数上限由拆段的任务自己记着。 */
-    public static boolean needsLeg(TravelDestination destination, BlockPos feet) {
+    public static boolean needsSegment(TravelDestination destination, BlockPos feet) {
         return remaining(destination, feet) > 0;
     }
 
     /** 这一段比出发时挖得更深（至少低一格）才算有进展；原地重走不给自己续命。 */
-    public static boolean legDugDeeper(BlockPos legStart, BlockPos feet) {
-        return legStart != null && feet != null && feet.getY() < legStart.getY();
+    public static boolean segmentDugDeeper(BlockPos segmentStart, BlockPos feet) {
+        return segmentStart != null && feet != null && feet.getY() < segmentStart.getY();
     }
 
     /** 要不要拆出一段下掘：目的地核实过高度、还在脚下深出一次走路接得住的范围。 */
-    public static boolean needsBootLeg(TravelDestination destination, BlockPos feet) {
+    public static boolean needsBootSegment(TravelDestination destination, BlockPos feet) {
         return remaining(destination, feet) > HAND_OVER_REMAINING;
     }
 
@@ -54,9 +54,9 @@ public final class DescentSegments {
     }
 
     /** 拆了下掘段还是到不了：如实交代拆了几段、最深挖到哪、还差多深；原来的收尾说明只取结论句，不整段重抄。 */
-    public static Problem stillShort(TravelDestination destination, BlockPos feet, int legs, Problem underlying) {
+    public static Problem stillShort(TravelDestination destination, BlockPos feet, int segments, Problem underlying) {
         return Problem.of(Problem.Kind.UNREACHABLE,
-                "下掘分了 " + legs + " 段，挖到 (" + feet.getX() + ", " + feet.getY() + ", " + feet.getZ() + ")"
+                "下掘分了 " + segments + " 段，挖到 (" + feet.getX() + ", " + feet.getY() + ", " + feet.getZ() + ")"
                         + "，离目的地还深 " + remaining(destination, feet) + " 格，还是走不到；" + underlying.headline(),
                 underlying.suggestion());
     }

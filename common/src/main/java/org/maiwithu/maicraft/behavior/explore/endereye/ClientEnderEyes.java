@@ -60,7 +60,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
     /** 落下的那颗就在眼消失的地方：离那里这么近（格）的新末影之眼才算。 */
     private static final double DROP_REACH = 3;
     /** 走一段到了那一柱列这么近（格）就算到。 */
-    private static final double LEG_ARRIVAL = 3;
+    private static final double SEGMENT_ARRIVAL = 3;
 
     private final Supplier<PlayerContext> context;
     private final WalkTo walks;
@@ -107,7 +107,7 @@ public final class ClientEnderEyes implements FollowsEnderEyes {
     @Override
     public WalkRun walkToward(int x, int z, TerrainPermit permit) {
         // 眼指的那一段只约束柱列：高度到了附近再找能站的格子，不拿出手时的高度去硬凑。
-        return walks.start(GoalCompiler.of(NavGoal.column(x, z, LEG_ARRIVAL)), permit);
+        return walks.start(GoalCompiler.of(NavGoal.column(x, z, SEGMENT_ARRIVAL)), permit);
     }
 
     private Player player() {

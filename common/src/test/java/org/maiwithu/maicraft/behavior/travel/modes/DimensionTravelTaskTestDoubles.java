@@ -66,7 +66,7 @@ final class DimensionTravelTaskTestDoubles {
     }
 
     /** 推进到交给子任务的那段在做，再依次叫整趟先停稳、暂停、收尾，看每一下都转到了那段上。 */
-    static void followsTheTrip(DimensionTravelTask task, HeldLeg held) {
+    static void followsTheTrip(DimensionTravelTask task, HeldSegment held) {
         task.start(tick());
         for (int i = 0; i < 5; i++) {
             assertFalse(task.tick(tick()) instanceof TickResult.Finished, "那段一直在做，整趟不收场");
@@ -85,7 +85,7 @@ final class DimensionTravelTaskTestDoubles {
     }
 
     /** 一直在做、停不得的那段：记下被推进、叫停稳、暂停、收尾了几次，收尾时交代一条试过的办法。 */
-    static final class HeldLeg implements Task {
+    static final class HeldSegment implements Task {
         int ticks;
         int stops;
         int pauses;

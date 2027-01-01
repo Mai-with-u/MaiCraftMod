@@ -10,7 +10,7 @@ import org.maiwithu.maicraft.kernel.task.Action;
  * 用一种方式跑的一段行程：逐刻推进，站稳在这段终点算做完；做不下去以问题失败，人好好地站在某处时
  * 行程会从当前位置接着规划，不判整趟失败。身体只有一套按键：这段结束、取消、人工接管时先松开按下的键再交出。
  */
-public interface TravelLeg extends Action {
+public interface TravelSegment extends Action {
 
     /** 先到安全的地方再停：飞着的落地，电梯里的等停靠出轿厢，车上的等停车下车。之后照常推进到停稳。 */
     void requestSafeStop();

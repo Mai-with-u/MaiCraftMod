@@ -29,9 +29,9 @@ class WalkedAreaTest {
     void 六格内算走过() {
         WalkedArea walked = new WalkedArea();
         walked.note(at(0, 0));
-        assertTrue(walked.walkedNear(new BlockPos(6, 64, 0), CaveLegChoice.FRESH));
-        assertFalse(walked.walkedNear(new BlockPos(7, 64, 0), CaveLegChoice.FRESH));
-        assertFalse(walked.walkedNear(new BlockPos(0, 71, 0), CaveLegChoice.FRESH), "高低也算距离");
+        assertTrue(walked.walkedNear(new BlockPos(6, 64, 0), CaveSegmentChoice.FRESH));
+        assertFalse(walked.walkedNear(new BlockPos(7, 64, 0), CaveSegmentChoice.FRESH));
+        assertFalse(walked.walkedNear(new BlockPos(0, 71, 0), CaveSegmentChoice.FRESH), "高低也算距离");
     }
 
     @Test
@@ -40,7 +40,7 @@ class WalkedAreaTest {
         walked.note(at(0, 0));
         walked.note(new WorldPosition(100, 64, 100, "minecraft:the_nether"));
         assertEquals(1, walked.size());
-        assertFalse(walked.walkedNear(new BlockPos(0, 64, 0), CaveLegChoice.FRESH));
+        assertFalse(walked.walkedNear(new BlockPos(0, 64, 0), CaveSegmentChoice.FRESH));
     }
 
     @Test
