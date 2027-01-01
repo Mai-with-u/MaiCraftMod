@@ -80,6 +80,22 @@ public final class SpotScan {
     }
 
     /**
+     * 从一格往下、四周水平 ±{@code horizontalRadius} 格里找落差最小的能站位：逐层往下（落差 0 到
+     * {@code maxDrop}），这一层有能站格就挑离参考格最近的那格收工，不往上看——上面的格不属于
+     * 「从这儿下去」。柱子正下方被立柱和水占满、人落在柱边地面这类落点在柱旁时用它。
+     */
+    public static Optional<BlockPos> downwardAround(BlockPos top, int horizontalRadius, int maxDrop,
+            Predicate<BlockPos> standable) {
+        for (int drop = 0; drop <= maxDrop; drop++) {
+            BlockPos layerTop = top.below(drop);
+            Optional<BlockPos> nearest = nearest(layerTop, horizontalRadius, 0, standable,
+                    candidate -> candidate.distSqr(layerTop));
+            if (nearest.isPresent()) return nearest;
+        }
+        return Optional.empty();
+    }
+
+    /**
      * 立方体范围里（中心水平 ±{@code horizontalRadius}、竖直 ±{@code verticalReach}）有没有一格满足 {@code accept}：
      * 找到一格就停。只要「有没有」不要「哪个」的判断用它，范围圈、排除集这些条件折进谓词里。
      */

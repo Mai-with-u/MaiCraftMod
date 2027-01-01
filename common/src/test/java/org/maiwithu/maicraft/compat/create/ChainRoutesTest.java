@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -13,6 +14,11 @@ import java.util.function.Function;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -20,7 +26,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 锁链滑行的几个判断：岔路挑方向最贴合目的地且那头更近的、尽头到了如实收场、
- * 挂点挑离眼睛最近的锁链段、下索台挑不扣血的。
+ * 挂点挑离眼睛最近的锁链段、下索台挑不扣血的、下索落点在塔底四周找能站的。
  */
 class ChainRoutesTest {
 
@@ -28,6 +34,23 @@ class ChainRoutesTest {
     static void 引导方块注册表() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    /** 替身世界：没摆的格子都是空气。 */
+    private static final class World implements BlockGetter {
+        final Map<BlockPos, BlockState> blocks = new HashMap<>();
+
+        void put(int x, int y, int z, BlockState state) {
+            blocks.put(new BlockPos(x, y, z), state);
+        }
+
+        @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
+        @Override public BlockState getBlockState(BlockPos pos) {
+            return blocks.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        }
+        @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
+        @Override public int getHeight() { return 384; }
+        @Override public int getMinBuildHeight() { return -64; }
     }
 
     private static Function<BlockPos, Set<BlockPos>> links(Map<BlockPos, Set<BlockPos>> network) {
@@ -146,5 +169,52 @@ class ChainRoutesTest {
                 here, 0.0,
                 new BlockPos(0, 58, 0), 0.0));
         assertEquals(here, nearest);
+    }
+
+    @Test
+    void 细杆柱水边柱列站不了_落点答两格外草地() {
+        // 实机现场的样子：传动轮立在水边细杆顶上，柱列被立柱、杆底的石英块和水占满，一格外是河，
+        // 两格外是能站的草地——落点答草地，不再答"正下方找不到能站的地面"。
+        World world = new World();
+        world.put(0, 69, 0, Blocks.IRON_BARS.defaultBlockState());
+        world.put(0, 68, 0, Blocks.QUARTZ_BLOCK.defaultBlockState());
+        world.put(0, 67, 0, Blocks.WATER.defaultBlockState());
+        world.put(1, 67, 0, Blocks.WATER.defaultBlockState());
+        world.put(1, 68, 0, Blocks.WATER.defaultBlockState());
+        for (int x = 2; x <= 3; x++) {
+            for (int z = 0; z <= 1; z++) world.put(x, 67, z, Blocks.GRASS_BLOCK.defaultBlockState());
+        }
+        assertEquals(Optional.of(new BlockPos(2, 68, 0)),
+                ChainLandings.landingAround(world, new BlockPos(0, 70, 0), 32));
+    }
+
+    @Test
+    void 柱列正下方深处有地面_落点照旧找得到() {
+        // 传动轮吊在竖井口，柱列是空气井道、四周是井壁：落点照旧在井底地面上，不因改成四周搜索而丢。
+        World world = new World();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                for (int y = 54; y <= 69; y++) {
+                    if (x != 0 || z != 0) world.put(x, y, z, Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        world.put(0, 59, 0, Blocks.STONE.defaultBlockState());
+        assertEquals(Optional.of(new BlockPos(0, 60, 0)),
+                ChainLandings.landingAround(world, new BlockPos(0, 70, 0), 32));
+    }
+
+    @Test
+    void 四周都没有能站的地面_如实给空() {
+        // 湖中央的塔：柱列插在水里，四周 3 格、往下 32 格全是水，没有干的落点，如实答送不到。
+        World world = new World();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                for (int y = 37; y <= 68; y++) world.put(x, y, z, Blocks.WATER.defaultBlockState());
+            }
+        }
+        world.put(0, 69, 0, Blocks.IRON_BARS.defaultBlockState());
+        world.put(0, 68, 0, Blocks.QUARTZ_BLOCK.defaultBlockState());
+        assertTrue(ChainLandings.landingAround(world, new BlockPos(0, 70, 0), 32).isEmpty());
     }
 }

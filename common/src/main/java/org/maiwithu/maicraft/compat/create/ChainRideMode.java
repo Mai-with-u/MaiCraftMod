@@ -17,8 +17,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
-import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
-import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.OfferSink;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
@@ -36,7 +34,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
  * 挂锁链滑行当一种出行方式（via=chain）：天上拉着锁链线（几台锁链传动轮互相连着），手里拿着扳手，
  * 走到线下抬头对准按一下使用键就挂上去，线带着人滑，岔路口朝目的地方向选线，到了下索台潜行落地。
  * 只在 via=chain 明确指定时用，不进自动比较。报价把附近这张网贪心走一遍（纯函数 {@link ChainRoutes}），
- * 走到没有更近的连接为止，终点是下索台正下方的地面；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
+ * 走到没有更近的连接为止，终点是下索台塔底四周的能站落点；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
  */
 final class ChainRideMode implements TravelMode {
 
@@ -53,7 +51,7 @@ final class ChainRideMode implements TravelMode {
     static final int BOARDING_TICKS = 80;
     /** 走路每格多少刻。 */
     static final double WALK_TICKS_PER_BLOCK = 20 / 4.3;
-    /** 下索台正下方最多往下找多少格能站的地面。 */
+    /** 下索台塔底四周最多往下找多少格能站的落点。 */
     static final int MAX_DROP = 32;
     /** 方块扫描的范围与预算（跟拿东西找机器同一套参数）。 */
     private static final int CHUNK_RADIUS = 3;
@@ -110,10 +108,10 @@ final class ChainRideMode implements TravelMode {
             return;
         }
         ChainRoutes.Route route = routeOf(hang.get(), network, request.to());
-        Optional<BlockPos> landing = groundBelow(level, route.endpoint());
+        Optional<BlockPos> landing = ChainLandings.landingAround(level, route.endpoint(), MAX_DROP);
         if (landing.isEmpty()) {
             sink.decline(Problem.Kind.UNREACHABLE,
-                    "下索台 " + route.endpoint().toShortString() + " 正下方找不到能站的地面");
+                    "下索台 " + route.endpoint().toShortString() + " 四周找不到能站的地面");
             return;
         }
         // 沿线滑行的距离按链长算，每刻挪多少格按转速换算（连接段上每刻走转速的三百六十分之一格）。
@@ -184,11 +182,6 @@ final class ChainRideMode implements TravelMode {
                     .orElseGet(() -> Math.sqrt(hop.connection().distSqr(BlockPos.ZERO)));
         }
         return length;
-    }
-
-    // 下索台正下方能站的地面：从台底下往干站位找，找不到给空（报价如实答送不到）。
-    private static Optional<BlockPos> groundBelow(Level level, BlockPos conveyor) {
-        return SpotScan.downward(conveyor.below(), MAX_DROP, feet -> BlockPassability.isDryStandable(level, feet));
     }
 
     // 挂点编进线索给一段用：挂哪台 | 挂哪条连接（环上留空）| 瞄准点。

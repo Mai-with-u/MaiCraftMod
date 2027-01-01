@@ -17,8 +17,6 @@ import net.minecraft.world.phys.Vec3;
 import org.maiwithu.maicraft.behavior.approach.ApproachTarget;
 import org.maiwithu.maicraft.behavior.interaction.AimCheck;
 import org.maiwithu.maicraft.behavior.interaction.FirstPersonScene;
-import org.maiwithu.maicraft.behavior.navigation.util.BlockPassability;
-import org.maiwithu.maicraft.behavior.navigation.util.SpotScan;
 import org.maiwithu.maicraft.behavior.spi.PlayerServices;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelSegment;
 import org.maiwithu.maicraft.game.interaction.InteractionConfirmation;
@@ -325,10 +323,10 @@ final class ChainRide implements TravelSegment {
         return ChainLandings.pick(destination, damages);
     }
 
-    // 一个候选台的估算摔落伤害：挂点高度到正下方地面的落差；正下方查不到地面按挑不出算，伤害给 0（挑它也不亏）。
+    // 一个候选台的估算摔落伤害：挂点高度到塔底四周落点的落差；四周查不到落点就没有落差可估，
+    // 伤害给 0，不影响挑台。
     private double estimatedFallDamage(FallDamage estimate, Level level, BlockPos conveyor, double feetY) {
-        Optional<BlockPos> ground = SpotScan.downward(conveyor.below(), DAMAGE_ESTIMATE_DROP,
-                feet -> BlockPassability.isDryStandable(level, feet));
+        Optional<BlockPos> ground = ChainLandings.landingAround(level, conveyor, DAMAGE_ESTIMATE_DROP);
         if (ground.isEmpty()) return 0;
         double drop = Math.max(0, feetY - ground.get().getY());
         return estimate.damage(drop, FallDamage.Landing.ORDINARY, false);
