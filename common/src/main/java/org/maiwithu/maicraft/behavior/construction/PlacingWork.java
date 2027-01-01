@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -164,7 +163,7 @@ final class PlacingWork extends ConstructionWork {
                 continue;
             }
             // 联动规则说要等别的格先放好（带漏斗等下面的带子）：等的格还没好就先放一放，做别的再回头。
-            if (!waiting(cell).isEmpty()) {
+            if (!site.waitingFor(cell).isEmpty()) {
                 defer(cell, DeferredCells.Reason.WAITS_ON_OTHERS);
                 continue;
             }
@@ -185,8 +184,8 @@ final class PlacingWork extends ConstructionWork {
             if (!temporary && reoccupied(cell, placeAt)) {
                 return startReclear(cell);
             }
-            List<PlacementAttempt.Candidate> candidates = reachableFirst(
-                    PlacementAttempt.candidates(services.site(), cell, placeAt));
+            List<PlacementAttempt.Candidate> candidates = PlacementOrder.reachableFirst(
+                    PlacementAttempt.candidates(services.site(), cell, placeAt), services.site().feet());
             if (candidates.isEmpty()) {
                 deferStuck(cell, PlacementAttempt.WhyNotPlaced.NO_FACE);
                 continue;
@@ -206,7 +205,7 @@ final class PlacingWork extends ConstructionWork {
         Vec3 look = services.site().lookDirection();
         List<PlannedCell> tier = new ArrayList<>();
         for (PlannedCell cell : queue) {
-            if (temporaries.contains(cell.pos()) || !sameTier(cell, head)) continue;
+            if (temporaries.contains(cell.pos()) || !PlacementOrder.sameTier(cell, head)) continue;
             tier.add(cell);
         }
         PlannedCell picked;
@@ -223,32 +222,6 @@ final class PlacingWork extends ConstructionWork {
         }
         queue.remove(picked);
         return picked;
-    }
-
-    /** 挑格预筛的取舍（委托纯函数 {@link PlacementOrder}）。 */
-    static PlannedCell pickNearestReachable(List<PlannedCell> tier, Predicate<PlannedCell> hasReachableFace) {
-        return PlacementOrder.pickNearestReachable(tier, hasReachableFace, null, Vec3.ZERO);
-    }
-
-    // 施工顺序里同一档：同一层、同样要不要靠着别的东西、同一阶段。跨档仍按施工顺序，地基先、贴附件后。
-    private static boolean sameTier(PlannedCell cell, PlannedCell head) {
-        return cell.pos().getY() == head.pos().getY()
-                && BuildOrder.needsSupport(cell.state()) == BuildOrder.needsSupport(head.state())
-                && BuildOrder.stage(cell) == BuildOrder.stage(head);
-    }
-
-    // 站着不动就点得着的那几面排前面（原有的先后不变）：够得着就不走，够不着才去找站位。
-    private List<PlacementAttempt.Candidate> reachableFirst(List<PlacementAttempt.Candidate> candidates) {
-        BlockPos feet = services.site().feet();
-        if (feet == null || candidates.size() < 2) return candidates;
-        List<PlacementAttempt.Candidate> near = new ArrayList<>();
-        List<PlacementAttempt.Candidate> far = new ArrayList<>();
-        for (PlacementAttempt.Candidate candidate : candidates) {
-            (PlacementOrder.faceDistanceSquared(candidate, feet) <= PlacementOrder.REACH_FROM_HERE * PlacementOrder.REACH_FROM_HERE
-                    ? near : far).add(candidate);
-        }
-        near.addAll(far);
-        return near;
     }
 
     // 主队列空了：情况变了的放一放的格排回来再试；什么都没变，就给最早放不上的那格想别的办法——
@@ -364,12 +337,6 @@ final class PlacingWork extends ConstructionWork {
                 || failed.clicked().distSqr(placed) <= reach * reach;
     }
 
-    // 这一格要等的、蓝图里写了而且还没做好的格。
-    private List<BlockPos> waiting(PlannedCell cell) {
-        return site.placements().waitsFor(cell).stream()
-                .filter(pos -> site.declared().contains(pos) && site.needsWork(pos)).toList();
-    }
-
     // 垂向盖帽依赖检查：正下方 (x, y-1, z) 仍在未完成队列或延后表中时，禁止提前放置正上方盖帽封死下层。
     private boolean hasPendingCellBelow(PlannedCell cell) {
         if (temporaries.contains(cell.pos())) return false;
@@ -382,7 +349,7 @@ final class PlacingWork extends ConstructionWork {
     }
 
     private boolean blockedByDependency(PlannedCell cell) {
-        return !waiting(cell).isEmpty() || hasPendingCellBelow(cell);
+        return !site.waitingFor(cell).isEmpty() || hasPendingCellBelow(cell);
     }
 
     // 对着放的那一格被不可替换的东西占着（空气、水、草这类能直接放进去的不算）。

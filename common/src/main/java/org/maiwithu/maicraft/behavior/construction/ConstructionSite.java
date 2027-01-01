@@ -127,6 +127,12 @@ final class ConstructionSite {
                 && (ending == CellEnding.WRONG_BLOCK || ending == CellEnding.WRONG_STATE || ending == CellEnding.MISSING);
     }
 
+    /** 这一格要等的、蓝图里写了而且还没做好的格（带漏斗等下面的带子）。 */
+    List<BlockPos> waitingFor(PlannedCell cell) {
+        return placements.waitsFor(cell).stream()
+                .filter(pos -> declared().contains(pos) && needsWork(pos)).toList();
+    }
+
     CellEnding ending(BlockPos pos) {
         return endings.get(pos);
     }

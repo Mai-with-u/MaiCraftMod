@@ -77,7 +77,7 @@ class PlacingWorkTest {
                 cellAt(new BlockPos(2, 64, 0)));
         Set<BlockPos> reachable = Set.of(new BlockPos(2, 64, 0));
         assertEquals(new BlockPos(2, 64, 0),
-                PlacingWork.pickNearestReachable(tier, cell -> reachable.contains(cell.pos())).pos(),
+                PlacementOrder.pickNearestReachable(tier, cell -> reachable.contains(cell.pos()), null, Vec3.ZERO).pos(),
                 "前两格不够得着，挑第三格");
     }
 
@@ -86,13 +86,13 @@ class PlacingWorkTest {
         List<PlannedCell> tier = List.of(cellAt(new BlockPos(0, 64, 0)), cellAt(new BlockPos(1, 64, 0)));
         Set<BlockPos> reachable = Set.of(new BlockPos(0, 64, 0));
         assertEquals(new BlockPos(0, 64, 0),
-                PlacingWork.pickNearestReachable(tier, cell -> reachable.contains(cell.pos())).pos());
+                PlacementOrder.pickNearestReachable(tier, cell -> reachable.contains(cell.pos()), null, Vec3.ZERO).pos());
     }
 
     @Test
     void 最近几格都不够得着_回退挑最近的() {
         List<PlannedCell> tier = List.of(cellAt(new BlockPos(0, 64, 0)), cellAt(new BlockPos(1, 64, 0)));
-        assertEquals(new BlockPos(0, 64, 0), PlacingWork.pickNearestReachable(tier, cell -> false).pos());
+        assertEquals(new BlockPos(0, 64, 0), PlacementOrder.pickNearestReachable(tier, cell -> false, null, Vec3.ZERO).pos());
     }
 
     @Test
@@ -101,7 +101,7 @@ class PlacingWorkTest {
         for (int i = 0; i < 10; i++) tier.add(cellAt(new BlockPos(i, 64, 0)));
         Set<BlockPos> reachable = Set.of(new BlockPos(9, 64, 0));
         assertEquals(new BlockPos(0, 64, 0),
-                PlacingWork.pickNearestReachable(tier, cell -> reachable.contains(cell.pos())).pos(),
+                PlacementOrder.pickNearestReachable(tier, cell -> reachable.contains(cell.pos()), null, Vec3.ZERO).pos(),
                 "够得着的格在预筛窗口之外，不为它挑，照距离挑最近");
     }
 

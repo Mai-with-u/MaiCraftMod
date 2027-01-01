@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.behavior.construction;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
@@ -181,6 +182,25 @@ final class PlacementOrder {
             if (faceDistanceSquared(candidate, feet) <= REACH_FROM_HERE * REACH_FROM_HERE) return true;
         }
         return false;
+    }
+
+    // 施工顺序里同一档：同一层、同样要不要靠着别的东西、同一阶段。跨档仍按施工顺序，地基先、贴附件后。
+    static boolean sameTier(PlannedCell cell, PlannedCell head) {
+        return cell.pos().getY() == head.pos().getY()
+                && BuildOrder.needsSupport(cell.state()) == BuildOrder.needsSupport(head.state())
+                && BuildOrder.stage(cell) == BuildOrder.stage(head);
+    }
+
+    // 站着不动就点得着的那几面排前面（原有的先后不变）：够得着就不走，够不着才去找站位。人不知道站在哪时不挑。
+    static List<PlacementAttempt.Candidate> reachableFirst(List<PlacementAttempt.Candidate> candidates, BlockPos feet) {
+        if (feet == null || candidates.size() < 2) return candidates;
+        List<PlacementAttempt.Candidate> near = new ArrayList<>();
+        List<PlacementAttempt.Candidate> far = new ArrayList<>();
+        for (PlacementAttempt.Candidate candidate : candidates) {
+            (faceDistanceSquared(candidate, feet) <= REACH_FROM_HERE * REACH_FROM_HERE ? near : far).add(candidate);
+        }
+        near.addAll(far);
+        return near;
     }
 
     /** 站在脚下格中央时眼睛到点击面中心的距离平方，站位筛选与换面报价共用同一眼高。 */
