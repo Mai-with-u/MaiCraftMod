@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorBlockEntity;
+import com.simibubi.create.content.kinetics.chainConveyor.ChainConveyorBlockEntity.ConnectionStats;
 import com.simibubi.create.foundation.utility.CreateLang;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.minecraft.core.BlockPos;
@@ -36,6 +37,17 @@ public final class CreateChainConveyorReads implements CreateChainConveyors {
 
     @Override public int maxConnections() {
         return AllConfigs.server().kinetics.maxChainConveyorConnections.get();
+    }
+
+    // 连线几何在方块实体的公开字段 connectionStats 上（按需现算的起点、终点、链长与切出角）。
+    @Override public Optional<ConnectionGeometry> connectionGeometry(Level level, BlockPos at, BlockPos relative) {
+        if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof ChainConveyorBlockEntity conveyor)) {
+            return Optional.empty();
+        }
+        conveyor.prepareStats();
+        ConnectionStats stats = conveyor.connectionStats == null ? null : conveyor.connectionStats.get(relative);
+        if (stats == null) return Optional.empty();
+        return Optional.of(new ConnectionGeometry(stats.tangentAngle(), stats.chainLength(), stats.start(), stats.end()));
     }
 
     // 手持锁链潜行按右键清掉起点时，ChainConveyorConnectionHandler 发到动作栏的就是这一条。

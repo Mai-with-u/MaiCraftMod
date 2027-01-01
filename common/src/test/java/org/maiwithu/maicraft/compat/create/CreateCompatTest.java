@@ -158,7 +158,7 @@ class CreateCompatTest {
 
     @Test
     void 认方块按目录那一行的方块_兜底的只认动力方块() {
-        CreateCompat compat = compat();
+        CreateCompat compat = compat(true);
         CreateMachineCatalog.Kind stoneMill = new CreateMachineCatalog.Kind(
                 new MachineCatalogEntry("create:test_mill", "测试磨", MachineRole.PROCESSING,
                         List.of("minecraft:stone")), CreateMachineCatalog.Work.TURNING);
@@ -181,12 +181,16 @@ class CreateCompatTest {
     }
 
     private static SupportedMod<CompatModule> supported() {
+        return supported(true);
+    }
+
+    private static SupportedMod<CompatModule> supported(boolean chainRidingReadable) {
         return new SupportedMod<>(CreateCompat.MOD_ID, "机械动力", new VerifiedVersions("6.0.11", "6.1"),
-                CreateCompatTest::compat);
+                () -> compat(chainRidingReadable));
     }
 
     /** 读写实现的替身：哪一格都不是动力方块，什么都读不到；这里只看联动入口交了什么、怎么认方块。 */
-    private static CreateCompat compat() {
+    private static CreateCompat compat(boolean chainRidingReadable) {
         CreateKinetics kinetics = new CreateKinetics() {
             @Override public Optional<Reading> reading(Level level, BlockPos at) { return Optional.empty(); }
             @Override public boolean kinetic(BlockState state) { return false; }
@@ -213,6 +217,9 @@ class CreateCompatTest {
             @Override public int chainCost(BlockPos delta) { return 1; }
             @Override public int maxLength() { return 32; }
             @Override public int maxConnections() { return 4; }
+            @Override public Optional<ConnectionGeometry> connectionGeometry(Level level, BlockPos at, BlockPos relative) {
+                return Optional.empty();
+            }
         };
         CreateStations stations = new CreateStations() {
             @Override public Optional<List<ItemStack>> depotItems(Level level, BlockPos at) {
@@ -297,8 +304,8 @@ class CreateCompatTest {
             @Override public void requestFloors(int entityId) { }
             @Override public void selectFloor(int entityId, int contactY) { }
         };
-        return new CreateCompat(kinetics, belts, chains, stations, tools, values, schematics, filters, logistics,
-                (level, viewer, region) -> List.of(), elevators, new CreateRailways() {
+        return new CreateCompat(kinetics, belts, chains, chainRiding(chainRidingReadable), stations, tools, values,
+                schematics, filters, logistics, (level, viewer, region) -> List.of(), elevators, new CreateRailways() {
                     @Override public List<Station> stations(Level level) { return List.of(); }
                     @Override public List<Car> cars(Level level, Player viewer, AABB region) { return List.of(); }
                     @Override public void sit(int entityId, BlockPos seat) { }
@@ -316,6 +323,16 @@ class CreateCompatTest {
     }
 
     /** 不在世界里的玩家行为：角色为空，靠近与交互都碰不到；只够建出机器类型、回答"读不到"。 */
+    /** 挂锁链滑行状态的替身：readable 决定要不要登记这个方式，其余一律没挂、没选中、手里不能挂。 */
+    private static CreateChainRiding chainRiding(boolean readable) {
+        return new CreateChainRiding() {
+            @Override public boolean readable() { return readable; }
+            @Override public Optional<Hang> riding() { return Optional.empty(); }
+            @Override public Optional<Hang> selected() { return Optional.empty(); }
+            @Override public boolean holdsRideable(Player player) { return false; }
+        };
+    }
+
     static PlayerServices offlineServices() {
         Protection nobodyOwns = new Protection((dimension, x, y, z) -> Optional.empty(), List::of,
                 name -> Optional.empty(), "self");

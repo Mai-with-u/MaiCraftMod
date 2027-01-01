@@ -114,11 +114,20 @@ class CreateDualSideRoutingTest {
             @Override public int maxLength() { return 20; }
             @Override public boolean shaft(Level level, BlockPos at) { return false; }
         };
+        CreateChainRiding chainRiding = new CreateChainRiding() {
+            @Override public boolean readable() { return false; }
+            @Override public Optional<Hang> riding() { return Optional.empty(); }
+            @Override public Optional<Hang> selected() { return Optional.empty(); }
+            @Override public boolean holdsRideable(Player player) { return false; }
+        };
         CreateChainConveyors chains = new CreateChainConveyors() {
             @Override public Optional<Set<BlockPos>> connections(Level level, BlockPos at) { return Optional.empty(); }
             @Override public int chainCost(BlockPos delta) { return 1; }
             @Override public int maxLength() { return 32; }
             @Override public int maxConnections() { return 4; }
+            @Override public Optional<ConnectionGeometry> connectionGeometry(Level level, BlockPos at, BlockPos relative) {
+                return Optional.empty();
+            }
         };
         CreateStations stations = new CreateStations() {
             @Override public Optional<List<ItemStack>> depotItems(Level level, BlockPos at) { return Optional.empty(); }
@@ -137,7 +146,7 @@ class CreateDualSideRoutingTest {
             @Override public int armRange() { return 5; }
             @Override public Optional<DeployerReading> deployer(Level level, BlockPos at) { return Optional.empty(); }
         };
-        return new CreateCompat(kinetics, belts, chains, stations,
+        return new CreateCompat(kinetics, belts, chains, chainRiding, stations,
                 recordingTools(routed), recordingValues(routed), recordingSchematics(routed),
                 recordingFilters(routed), recordingLogistics(routed),
                 (level, viewer, region) -> List.of(),

@@ -43,6 +43,7 @@ import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackItems
 import org.maiwithu.maicraft.neoforge.compat.backpack.SophisticatedBackpackMenus;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateBeltReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateChainConveyorReads;
+import org.maiwithu.maicraft.neoforge.compat.create.CreateChainRidingReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateClipboardReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateContraptionReads;
 import org.maiwithu.maicraft.neoforge.compat.create.CreateElevatorReads;
@@ -103,7 +104,8 @@ public final class ServerBotCompatCatalog {
                 // 机械动力：覆盖动力学机器、传送带、链条输送、物流、蓝图、车站组车、电梯与列车出行。
                 new SupportedMod<>(CreateCompat.MOD_ID, "机械动力", VerifiedModVersions.CREATE,
                         () -> new CreateCompat(new CreateKineticReads(), new CreateBeltReads(),
-                                new CreateChainConveyorReads(), new CreateStationReads(), new CreateToolReads(),
+                                new CreateChainConveyorReads(), new CreateChainRidingReads(), new CreateStationReads(),
+                                new CreateToolReads(),
                                 new CreateValueReads(), new CreateSchematicReads(), new CreateFilterReads(),
                                 new CreateLogisticsReads(), new CreateContraptionReads(), new CreateElevatorReads(),
                                 new CreateRailwayReads(), new CreateClipboardReads())),

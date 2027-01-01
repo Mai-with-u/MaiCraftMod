@@ -6,6 +6,7 @@ import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 读机械动力链条输送机的模组读写接口：一台链条输送机连着哪几台（相对位置）、连一条要几根锁链，
@@ -35,4 +36,10 @@ public interface CreateChainConveyors {
     default String selectionClearedText() {
         return "";
     }
+
+    /** 一条连接的连线几何：切出角（挂在环上转到这个角切出去）、链长、起止点（世界坐标，锁链挂着的真实位置）。 */
+    record ConnectionGeometry(float tangentAngle, float chainLength, Vec3 start, Vec3 end) {}
+
+    /** 这台对某条连接的连线几何；这台不在了、这条连接没了或还没算出来，给空。 */
+    Optional<ConnectionGeometry> connectionGeometry(Level level, BlockPos at, BlockPos relative);
 }

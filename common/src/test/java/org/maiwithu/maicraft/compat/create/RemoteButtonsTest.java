@@ -52,7 +52,8 @@ class RemoteButtonsTest {
 
     private static CreateCompat offlineCompat() {
         return new CreateCompat(stub(CreateKinetics.class), stub(CreateBelts.class), stub(CreateChainConveyors.class),
-                stub(CreateStations.class), stub(CreateTools.class), stub(CreateValues.class),
+                stub(CreateChainRiding.class), stub(CreateStations.class), stub(CreateTools.class),
+                stub(CreateValues.class),
                 stub(CreateSchematics.class), stub(CreateFilters.class), stub(CreateLogistics.class),
                 stub(CreateContraptions.class), stub(CreateElevators.class), stub(CreateRailways.class),
                 stub(CreateClipboards.class));

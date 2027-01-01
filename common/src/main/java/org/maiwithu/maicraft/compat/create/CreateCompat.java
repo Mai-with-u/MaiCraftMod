@@ -42,6 +42,7 @@ public final class CreateCompat extends CompatModule {
     private final CreateKinetics kinetics;
     private final CreateBelts belts;
     private final CreateChainConveyors chains;
+    private final CreateChainRiding chainRiding;
     private final CreateStations stations;
     private final CreateTools tools;
     private final CreateValues values;
@@ -55,13 +56,14 @@ public final class CreateCompat extends CompatModule {
     private volatile Supplier<PlayerContext> activeContext = () -> null;
 
     public CreateCompat(CreateKinetics kinetics, CreateBelts belts, CreateChainConveyors chains,
-            CreateStations stations, CreateTools tools, CreateValues values, CreateSchematics schematics,
-            CreateFilters filters, CreateLogistics logistics, CreateContraptions contraptions, CreateElevators elevators,
-            CreateRailways railways, CreateClipboards clipboards) {
+            CreateChainRiding chainRiding, CreateStations stations, CreateTools tools, CreateValues values,
+            CreateSchematics schematics, CreateFilters filters, CreateLogistics logistics, CreateContraptions contraptions,
+            CreateElevators elevators, CreateRailways railways, CreateClipboards clipboards) {
         super(MOD_ID, "机械动力");
         this.kinetics = Objects.requireNonNull(kinetics, "kinetics");
         this.belts = Objects.requireNonNull(belts, "belts");
         this.chains = Objects.requireNonNull(chains, "chains");
+        this.chainRiding = Objects.requireNonNull(chainRiding, "chainRiding");
         this.stations = Objects.requireNonNull(stations, "stations");
         this.tools = Objects.requireNonNull(tools, "tools");
         this.values = Objects.requireNonNull(values, "values");
@@ -347,6 +349,26 @@ public final class CreateCompat extends CompatModule {
     /** 清掉接线起点时 Create 说的那句话；见 {@link CreateChainConveyors#selectionClearedText}。 */
     public String chainSelectionClearedText() {
         return call("读清掉接线起点时的提示", chains::selectionClearedText);
+    }
+
+    /** 一条连接的连线几何；见 {@link CreateChainConveyors#connectionGeometry}。 */
+    public Optional<CreateChainConveyors.ConnectionGeometry> chainGeometry(Level level, BlockPos at, BlockPos relative) {
+        return call("读链条的连线几何", () -> chains.connectionGeometry(level, at, relative));
+    }
+
+    /** 角色此刻挂在锁链上吗；见 {@link CreateChainRiding#riding}。 */
+    public Optional<CreateChainRiding.Hang> chainRiding() {
+        return call("读挂乘状态", chainRiding::riding);
+    }
+
+    /** 准星此刻对着哪段锁链；见 {@link CreateChainRiding#selected}。 */
+    public Optional<CreateChainRiding.Hang> chainSelected() {
+        return call("读准星选中的锁链段", chainRiding::selected);
+    }
+
+    /** 手里的东西能不能挂锁链；见 {@link CreateChainRiding#holdsRideable}。 */
+    public boolean holdingChainRideable(Player player) {
+        return call("认手里的挂锁链物品", () -> chainRiding.holdsRideable(player));
     }
 
     /** 置物台上的东西；见 {@link CreateStations#depotItems}。 */
