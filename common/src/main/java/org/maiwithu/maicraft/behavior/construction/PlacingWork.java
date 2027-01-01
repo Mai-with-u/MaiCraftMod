@@ -44,7 +44,6 @@ import org.slf4j.LoggerFactory;
  * 材料用完就停在材料尽头，缺的格如实记下。
  *
  * <p>像真人一样站一处把够得着的都放完再挪：同一层同一阶段里挑离人最近的那格先放，点哪一面先挑站着不动就够得着的。
- * 原先按蓝图顺序一格一格来，两排墙交替写的水槽就在两边来回跑，镜头跟着乱甩。
  */
 final class PlacingWork extends ConstructionWork {
 
@@ -514,8 +513,7 @@ final class PlacingWork extends ConstructionWork {
         boolean exact = predicted.isPresent() && predicted.get().predicted() != null && live != null
                 && (PlacementPrediction.complete(attempt.cell, predicted.get().predicted())
                 || PlacementPrediction.isProgress(attempt.cell, live, predicted.get().predicted()));
-        // 站位核对说够得着、到了却点不到那一面（人没站在格子正中、视线擦边）：像玩家一样挪个地方再点，
-        // 换两次还不行才换下一面。原先一次点不到就换面，换遍了就垫脚手架、又收掉，接线在半空一节都没放上。
+        // 站位核对说够得着、到了却点不到那一面（人没站在格子正中、视线擦边）：像玩家一样挪个地方再点，换两次还不行才换下一面。
         if (predicted.isEmpty() && respots < MAX_RESPOTS && services.site().feet() != null) {
             respots++;
             poorSpots.add(services.site().feet().immutable());
@@ -526,7 +524,6 @@ final class PlacingWork extends ConstructionWork {
             return ActionStatus.progressed();
         }
         // 原版放出来朝向不对，但能拿扳手转到要的样子（机械动力的方向机器）：像玩家一样照放，放下后用扳手转到位。
-        // 原先站着、蹲着都放不出朝下的机械手，换遍了面就记"每一面还是放不上"。
         boolean acceptable = exact || !attempt.temporary && predicted.isPresent() && predicted.get().predicted() != null
                 && live != null && turnable(predicted.get().predicted());
         // 出口格最后从外面砌：站在这里点完这一面、这一块放好，人就被关进封死的那一片了，这一面不点，换下一面。
