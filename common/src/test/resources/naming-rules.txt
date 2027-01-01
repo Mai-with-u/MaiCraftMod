@@ -69,6 +69,7 @@ term 导航器 已改名：对外的寻路入口叫走到（WalkTo），一次�
 term 扇区 已改名：探索候选的范围约束叫扇形（ExplorationSector）；指罗盘八向的一段时说"方位"或"八向"
 term 前沿腿 已改名：探索里一段一段的走路叫航点与走行段
 term 航段 已改名：探索里一段一段的走路叫走行段
+word Leg 行程的一段用 Segment（Segment 系类型与 segments 字段），leg 是英文行话中文没人这么说
 term 换锚 已改名：探索走不动时横移重来叫换出发点
 term 读端 已改名：读某样东西的入口叫“读……的接口”，实现那一侧叫“读取实现”
 term 读写端 已改名：直接调用模组类读与写的实现叫“读写实现”
@@ -88,6 +89,7 @@ allow mcp.transport.EmbeddedMcpService.readBody 读 HTTP 请求体
 allow mcp.transport.EmbeddedMcpService.executor 真的是处理 HTTP 请求的线程池
 allow behavior.navigation.baritone.PathPlannerPool$Generation.executor 真的是算路的线程池
 allow mcp.transport.EmbeddedMcpService.handle 动词：处理一个 HTTP 请求
+allow behavior.combat.BattleLimbs.legMoved 战斗按走路、挥击分肢体（BattleLimbs），这里的 leg 是"一条腿"的本义，不是行程的一段
 allow mcp.transport.EmbeddedMcpService.handlePost 动词：处理 POST 请求
 allow mcp.transport.EmbeddedMcpService.handleDelete 动词：处理 DELETE 请求
 allow behavior.navigation.baritone.BaritoneWalkRun.handleStall 动词：处理卡住
