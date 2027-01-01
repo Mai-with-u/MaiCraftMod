@@ -110,6 +110,12 @@ class MenuWorkTest {
             this.script = script;
         }
 
+        /** 窗已开的入口：界面由别人点好交进来，直接进界面里的步骤。 */
+        ScriptedWork(OpenedMenu menu, List<ActionStatus> script) {
+            super(menu);
+            this.script = script;
+        }
+
         @Override protected Optional<Action> openingPreparation() {
             return preparation == null ? Optional.empty() : Optional.of(preparation);
         }
@@ -171,6 +177,43 @@ class MenuWorkTest {
         work.tick(TICK);
         assertTrue(work.menuOpenedCalled);
         assertEquals(menu, work.seenMenu);
+    }
+
+    @Test
+    void 窗已开时第一刻就是界面里的活并经过开窗准备() {
+        ScriptedMenu menu = new ScriptedMenu();
+        ScriptedWork work = new ScriptedWork(menu, List.of(progressed()));
+        // 不经过准备档与点开：第一点就是界面里的一刻；开窗准备照常被通知到。
+        assertTrue(isProgressed(work.tick(TICK)));
+        assertTrue(work.menuOpenedCalled);
+        assertEquals(menu, work.seenMenu);
+    }
+
+    @Test
+    void 窗已开时做成了也先关窗再报完成() {
+        ScriptedMenu menu = new ScriptedMenu();
+        ScriptedWork work = new ScriptedWork(menu, List.of()) {
+            private boolean finished;
+
+            @Override protected ActionStatus work(TickContext tick) {
+                if (finished) return ActionStatus.running();
+                finished = true;
+                return closeWith(null);
+            }
+        };
+        assertTrue(isProgressed(work.tick(TICK)));
+        ActionStatus closed = work.tick(TICK);
+        assertTrue(menu.events.contains("closing"));
+        assertTrue(closed instanceof ActionStatus.Done);
+    }
+
+    @Test
+    void 窗已开时中途撒手请游戏关一次界面() {
+        ScriptedMenu menu = new ScriptedMenu();
+        ScriptedWork work = new ScriptedWork(menu, List.of(progressed()));
+        work.tick(TICK);
+        work.close();
+        assertTrue(menu.abandoned);
     }
 
     @Test

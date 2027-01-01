@@ -17,6 +17,7 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
 /**
  * 开着一只容器界面按步骤做一件事的动作骨架：开窗前可选的准备档（如腾出空手）→ 点开界面 →
  * 界面里按子类说的步骤做 → 做成或做不下去都关上界面再收场。
+ * 窗已经由别人点开时走 {@link #MenuWork(OpenedMenu)} 入口，从界面里的步骤直接开始，其余不变。
  * 发包之后必须等界面同步（@GuiSync）回传、不能连发，这条经验只在这一份里体现：
  * 同步等待上限、界面没打开、被拒与没等到怎么收场都由基类定，子类只写做哪几步、怎样算做成。
  * 收场顺序固定：子类喊停后先等游戏把界面关上，再按做成与否收场；中途撒手时界面还开着就请游戏关一次，
@@ -29,8 +30,9 @@ public abstract class MenuWork implements Action {
 
     private enum Stage { PREPARE, OPEN, WORK, CLOSE, DONE }
 
+    /** 界面由这份骨架点开时才是打开者；界面已经开着（另一个构造）时为空。 */
     private final MenuOpening opening;
-    /** 界面点开了却拿不到时的收场说明，例如"物质聚合器界面没打开"。 */
+    /** 界面点开了却拿不到时的收场说明，例如"物质聚合器界面没打开"；界面已经开着时为空。 */
     private final String notOpenProblem;
     private Stage stage = Stage.PREPARE;
     private Action preparing;
@@ -45,13 +47,25 @@ public abstract class MenuWork implements Action {
         this.notOpenProblem = Objects.requireNonNull(notOpenProblem, "notOpenProblem");
     }
 
+    /**
+     * 界面已经开着时的入口：打开者（例如任务先跑的点开阶段）已经把窗点开并拿到这份界面，
+     * 这份骨架从界面里的步骤直接开始，准备档与点开阶段不经过；关窗收场与中途撒手照常由这份负责。
+     */
+    protected MenuWork(OpenedMenu alreadyOpen) {
+        this.opening = null;
+        this.notOpenProblem = null;
+        this.menu = Objects.requireNonNull(alreadyOpen, "alreadyOpen");
+        menuOpened(alreadyOpen);
+        stage = Stage.WORK;
+    }
+
     /** 界面开着时的一刻：做完了或做不下去了调 {@link #closeWith}；要等读数就给 running。 */
     protected abstract ActionStatus work(TickContext tick);
 
     /** 界面里正在做什么，给描述用。 */
     protected abstract String doing();
 
-    /** 界面刚打开、还没开始做事时的一次性准备（如声明跟随服务端换页），做不了事的收场不在这里。 */
+    /** 界面到手、还没开始做事时的一次性准备（如声明跟随服务端换页），点开与已开窗两个入口都会经过这里。 */
     protected void menuOpened(OpenedMenu menu) {
     }
 
@@ -149,7 +163,7 @@ public abstract class MenuWork implements Action {
         return menu;
     }
 
-    /** 交给骨架点开界面的打开者，给子类拼描述用。 */
+    /** 交给骨架点开界面的打开者，给子类拼描述用；窗已开、直接进工作的入口没有打开者，为空。 */
     protected final MenuOpening opening() {
         return opening;
     }
