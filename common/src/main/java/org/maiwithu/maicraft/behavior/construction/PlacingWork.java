@@ -244,7 +244,9 @@ final class PlacingWork extends ConstructionWork {
     private boolean marksWayOut(PlannedCell cell, BlockPos feet) {
         Set<BlockPos> pending = new HashSet<>();
         for (BlockPos pos : site.declared()) if (site.needsWork(pos)) pending.add(pos);
-        if (!LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), cell.pos(), pending, feet, LeavesAWayOut.MAX_DROP)) {
+        // 人踩在自己砌的东西上时不问：盖塔时站在半截结构顶上，往下跳够不到地面不算被困。
+        if (!LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), cell.pos(), pending, site.declared(), feet,
+                LeavesAWayOut.MAX_DROP)) {
             return false;
         }
         LOG.info("[施工] 放 {}：放完会把人围在工地里，先砌别的格，最后从外面砌这一格", cell.pos().toShortString());
@@ -530,7 +532,7 @@ final class PlacingWork extends ConstructionWork {
         // 出口格最后从外面砌：站在这里点完这一面、这一块放好，人就被关进封死的那一片了，这一面不点，换下一面。
         // 换遍都没有从外面点得着的面时，按各面都没放成收场，最后照"从外面够不着要贴的那一面"交代（见 giveUp）。
         if (acceptable && wayOutCells.contains(attempt.cell.pos()) && services.site().feet() != null
-                && LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), attempt.cell.pos(), Set.of(),
+                && LeavesAWayOut.sealedAfterPlacing(services.sealedPocket(), attempt.cell.pos(), Set.of(), site.declared(),
                         services.site().feet(), LeavesAWayOut.MAX_DROP)) {
             attempt.missed(PlacementAttempt.WhyNotPlaced.NO_SPOT);
             records.attempt("从 " + candidate.clicked().toShortString() + " 的 " + candidate.face() + " 面放 " + attempt.cell.pos().toShortString(),

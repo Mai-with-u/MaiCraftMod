@@ -61,7 +61,7 @@ class LeavesAWayOutTest {
     void 四面墙放最后一块会围死_那块是出口格() {
         // 墙已砌了七块，手里这块是最后一块：放完八块齐了，人站屋中间出不去——它是出口格。
         Set<BlockPos> built = wall(new HashSet<>(), new BlockPos(0, 64, 1));
-        assertTrue(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(0, 64, 1), Set.of(), CENTER, MAX_DROP),
+        assertTrue(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(0, 64, 1), Set.of(), Set.of(), CENTER, MAX_DROP),
                 "放完最后一块，四面齐了，人被围死");
     }
 
@@ -75,7 +75,7 @@ class LeavesAWayOutTest {
             built.add(new BlockPos(1, 64, i));
         }
         built.remove(new BlockPos(-1, 64, -1));
-        assertFalse(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(-1, 64, -1), Set.of(), CENTER, MAX_DROP),
+        assertFalse(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(-1, 64, -1), Set.of(), Set.of(), CENTER, MAX_DROP),
                 "北面开着，放哪块都围不死人");
     }
 
@@ -83,7 +83,7 @@ class LeavesAWayOutTest {
     void 蓝图带门洞时没有出口格() {
         // 门洞是蓝图声明要空着的格（不在还没砌的格里）：放最后一块墙，人照样从门洞出去。
         Set<BlockPos> built = wall(new HashSet<>(), new BlockPos(0, 64, -1));
-        assertFalse(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(0, 64, 1), Set.of(), CENTER, MAX_DROP),
+        assertFalse(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(0, 64, 1), Set.of(), Set.of(), CENTER, MAX_DROP),
                 "门洞空着，放哪块都围不死人");
     }
 
@@ -92,7 +92,7 @@ class LeavesAWayOutTest {
         // 门洞那格也是蓝图要砌的格、还没轮到：等它砌上人就出不去了，手里这块也算出口格。
         Set<BlockPos> built = wall(new HashSet<>(), new BlockPos(0, 64, -1));
         assertTrue(LeavesAWayOut.sealedAfterPlacing(floodPocket(built), new BlockPos(0, 64, 1),
-                        Set.of(new BlockPos(0, 64, -1)), CENTER, MAX_DROP),
+                        Set.of(new BlockPos(0, 64, -1)), Set.of(), CENTER, MAX_DROP),
                 "门洞那格按顺序马上也会砌上，不能指望它一直开着");
     }
 
@@ -118,21 +118,36 @@ class LeavesAWayOutTest {
         BlockPos pending = new BlockPos(8, 64, 8);
         Set<BlockPos> pendingCells = Set.of(pending, CENTER);
         asked.answer = true;
-        assertTrue(LeavesAWayOut.sealedAfterPlacing(asked, toPlace, pendingCells, CENTER, 7), "替身的回答原样透传");
+        assertTrue(LeavesAWayOut.sealedAfterPlacing(asked, toPlace, pendingCells, Set.of(), CENTER, 7), "替身的回答原样透传");
         assertEquals(CENTER, asked.feet);
         assertEquals(Set.of(toPlace, pending), asked.extra, "要放的格与还没砌的蓝图格一起当障碍，人脚下的格剔出去");
         assertEquals(7, asked.maxDrop);
         // 人正站在要放的格上：那格放不下来（被身体占着），不当障碍。
         asked.answer = false;
-        assertFalse(LeavesAWayOut.sealedAfterPlacing(asked, toPlace, Set.of(), toPlace, 3), "替身这次答不会");
+        assertFalse(LeavesAWayOut.sealedAfterPlacing(asked, toPlace, Set.of(), Set.of(), toPlace, 3), "替身这次答不会");
         assertEquals(Set.of(), asked.extra, "脚下那格被剔出去");
     }
 
     @Test
     void 人不知道站在哪时不算出口格() {
         Asked asked = new Asked();
-        assertFalse(LeavesAWayOut.sealedAfterPlacing(asked, new BlockPos(5, 64, 5), Set.of(), null, MAX_DROP),
+        assertFalse(LeavesAWayOut.sealedAfterPlacing(asked, new BlockPos(5, 64, 5), Set.of(), Set.of(), null, MAX_DROP),
                 "不猜，不为说不清的情况拦砌筑");
         assertEquals(null, asked.feet, "替身根本没被问到");
+    }
+    @Test
+    void 人踩在自己砌的格上时不问出口() {
+        // 盖塔时人站在半截柱子顶上，脚下那格是这次蓝图里的：往下跳三格够不到地面，按走路规矩"出不去"，
+        // 但他本来就在往上盖，不是被困——不问，替身根本不被调到。
+        Asked asked = new Asked();
+        asked.answer = true;
+        BlockPos feet = new BlockPos(0, 70, 0);
+        assertFalse(LeavesAWayOut.sealedAfterPlacing(asked, new BlockPos(1, 70, 0), Set.of(),
+                Set.of(new BlockPos(0, 69, 0)), feet, MAX_DROP), "脚下踩的是蓝图格，人正在往上盖");
+        assertEquals(null, asked.feet, "替身根本没被问到");
+        // 脚下是原有地面才问：站在屋里砌墙有被围死这回事。
+        assertTrue(LeavesAWayOut.sealedAfterPlacing(asked, new BlockPos(1, 70, 0), Set.of(),
+                Set.of(new BlockPos(9, 69, 9)), feet, MAX_DROP), "脚下不是蓝图的格，照常问");
+        assertEquals(feet, asked.feet);
     }
 }
