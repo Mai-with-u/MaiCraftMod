@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.ToIntBiFunction;
 import org.maiwithu.maicraft.behavior.travel.planning.TravelWorldView;
 import org.maiwithu.maicraft.behavior.travel.planning.StandableWidening;
 import org.maiwithu.maicraft.behavior.travel.planning.SurfaceSegmentPlanner;
@@ -80,16 +81,12 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private Action pendingDescentSegment;
     /** 这次任务的许可：爬升段上每一格动之前都过它。 */
     private final Permissions permissions;
-    /** 已经拆出去的爬升段数。 */
-    private int climbSegments;
-    /** 这段爬升里离目的地最近的一次还差多少级：再近一级以上才算爬升里的进展。 */
-    private int bestClimbRemaining = Integer.MAX_VALUE;
-    /** 已经拆出去的下掘段数：一段走路半途收场后从原地重开的一段算一段。 */
-    private int descentSegments;
+    /** 拆出去的爬升段账与话术：已拆几段、这一段里最近离目的地还高多少。 */
+    private final SegmentProgress climb = SegmentProgress.climbing();
     /** 这一段走路出发时的脚位：段末比它挖得更深，才允许再拆一段下掘。 */
     private BlockPos segmentStartFeet;
-    /** 这一段下掘里离目的地最近的一次还差多少级：再近一级以上才算下掘里的进展。 */
-    private int bestDescentRemaining = Integer.MAX_VALUE;
+    /** 拆出去的下掘段账与话术：已拆几段、这一段里最近离目的地还深多少。 */
+    private final SegmentProgress descent = SegmentProgress.diggingDown();
 
     /** 读地表高度与角色在哪：远程出行按地表一段一段走；没有为 null（只按目的地走一整段）。 */
     private final TravelWorldView world;
@@ -258,8 +255,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             route = TravelPlanner.walk(world.currentSpot(), destination);
         }
         Next<Phase> next = switch (phase) {
-            case CLIMB -> tickClimb(context);
-            case DESCENT -> tickDescent(context);
+            case CLIMB -> tickSegment(context, climb);
+            case DESCENT -> tickSegment(context, descent);
             default -> tickWalk(context);
         };
         if (next instanceof Next.Fail<Phase>) learned(false);
@@ -325,7 +322,7 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
             return Next.go(Phase.CLIMB, "一次算不出整条路，先挖楼梯爬一段");
         }
         if (mayRetryDescentSegment()) {
-            descentSegments++;
+            descent.segments++;
             return Next.go(Phase.WALK, "这一段没走完，从挖到的地方重新算路接着去");
         }
         Next<Phase> arrivedNearby = settleOnWidenedTolerance();
@@ -335,89 +332,57 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
 
     /** 要不要再拆一段下掘：许能动土、还没拆满、目的地确实还在脚下，而且这一段比出发时挖得更深。 */
     private boolean mayRetryDescentSegment() {
-        return mayDig() && descentSegments < ClimbSegments.MAX_SEGMENTS
+        return mayDig() && descent.segments < ClimbSegments.MAX_SEGMENTS
                 && segmentStartFeet != null && lastFeet != null
                 && DescentSegments.needsSegment(destination, lastFeet)
                 && DescentSegments.segmentDugDeeper(segmentStartFeet, lastFeet);
     }
 
-    /** 推进一段爬升：挖楼梯逐刻往上走，爬到哪、离目的地还差几级如实记账；爬完或爬不动都交回走路重新算路。 */
-    private Next<Phase> tickClimb(TickContext context) {
+    /** 推进一段拆段（爬升或下掘）：挖楼梯或台阶逐刻往前走，人到哪、离目的地还差几级如实记账；
+     *  挖完或挖不动都交回走路重新算路。爬升与下掘只差段判断与说法，逐刻推进是这一套。 */
+    private Next<Phase> tickSegment(TickContext context, SegmentProgress segment) {
         if (stopRequested) {
-            // 中途叫停：先交回走路，下一步的停下流程照旧走走到那套，不在崖壁的楼梯上另写一套停下。
+            // 中途叫停：先交回走路，下一步的停下流程照旧走走到那套，不在楼梯与台阶上另写一套停下。
             return Next.go(Phase.WALK, "叫停了，先回到走路再停");
         }
         ActionStatus status = runAction(context);
-        noteClimbSpot();
+        noteSegmentSpot(segment);
         if (status instanceof ActionStatus.Running) return Next.stay();
-        climbSegments++;
+        segment.segments++;
         if (status instanceof ActionStatus.Failed failed) {
-            // 楼梯挖不下去（挨着液体、头顶压着会掉的方块、几个方向都不行）：记下经过，从现在站的地方接着走路。
-            recordAttempt("挖楼梯爬一段", failed.problem().message());
+            // 楼梯或台阶挖不下去（挨着液体、头顶压着会掉的方块、脚下垫不了、几个方向都不行）：
+            // 记下经过，从现在站的地方接着走路。
+            recordAttempt(segment.attemptNote, failed.problem().message());
         } else {
-            recordProgress("爬升段爬到 " + TravelProgress.spot(lastFeet));
+            recordProgress(segment.doneNote + TravelProgress.spot(lastFeet));
         }
-        return Next.go(Phase.WALK, "从爬升落脚点重新算路");
+        return Next.go(Phase.WALK, segment.resumeNote);
     }
 
-    /** 爬升这一刻的现场：人爬到哪了；离目的地再近一级以上才算进展，空转计时据此刷新。 */
-    private void noteClimbSpot() {
+    /** 拆段这一刻的现场：人爬到哪或挖到哪了；离目的地再近一级以上才算进展，空转计时据此刷新。 */
+    private void noteSegmentSpot(SegmentProgress segment) {
         if (world == null) return;
         WorldPosition spot = world.currentSpot();
         if (spot == null) return;
         BlockPos feet = new BlockPos(spot.x(), spot.y(), spot.z());
         lastFeet = feet;
-        int left = ClimbSegments.remaining(destination, feet);
-        if (bestClimbRemaining - left >= 1) {
-            bestClimbRemaining = left;
-            recordProgress("爬升段：离目的地还高 " + left + " 级");
+        int left = segment.remaining.applyAsInt(destination, feet);
+        if (segment.noteCloser(left)) {
+            recordProgress(segment.closenessNote + left + segment.unit);
         }
-        progressListener.onTravelProgress(new TravelProgress("挖楼梯爬升", feet, RemainingDistance.from(destination, lastFeet), crossedWater));
+        progressListener.onTravelProgress(new TravelProgress(segment.stage, feet,
+                RemainingDistance.from(destination, lastFeet), crossedWater));
     }
 
     /** 要不要拆一段爬升：接得上挖楼梯、许能动土、还没拆满、目的地确实还高出一次规划盖得住的范围。 */
     private boolean maySplitSegment() {
-        return stairsUp != null && mayDig() && climbSegments < ClimbSegments.MAX_SEGMENTS
+        return stairsUp != null && mayDig() && climb.segments < ClimbSegments.MAX_SEGMENTS
                 && lastFeet != null && ClimbSegments.needsSegment(destination, lastFeet);
-    }
-
-    /** 推进一段下掘：挖台阶逐刻往下走，挖到哪、离目的地还差几级如实记账；挖完或挖不动都交回走路重新算路。 */
-    private Next<Phase> tickDescent(TickContext context) {
-        if (stopRequested) {
-            // 中途叫停：先交回走路，下一步的停下流程照旧走走到那套，不在楼梯井里另写一套停下。
-            return Next.go(Phase.WALK, "叫停了，先回到走路再停");
-        }
-        ActionStatus status = runAction(context);
-        noteDescentSpot();
-        if (status instanceof ActionStatus.Running) return Next.stay();
-        descentSegments++;
-        if (status instanceof ActionStatus.Failed failed) {
-            // 台阶挖不下去（挨着液体、几个方向都不行、脚下垫不了）：记下经过，从现在站的地方接着走路。
-            recordAttempt("挖台阶下掘一段", failed.problem().message());
-        } else {
-            recordProgress("下掘段挖到 " + TravelProgress.spot(lastFeet));
-        }
-        return Next.go(Phase.WALK, "从下掘落脚点重新算路");
-    }
-
-    /** 下掘这一刻的现场：人挖到哪了；离目的地再近一级以上才算进展，空转计时据此刷新。 */
-    private void noteDescentSpot() {
-        if (world == null) return;
-        WorldPosition spot = world.currentSpot();
-        if (spot == null) return;
-        BlockPos feet = new BlockPos(spot.x(), spot.y(), spot.z());
-        lastFeet = feet;
-        int left = DescentSegments.remaining(destination, feet);
-        if (bestDescentRemaining - left >= 1) {
-            bestDescentRemaining = left;
-            recordProgress("下掘段：离目的地还深 " + left + " 格");
-        }
-        progressListener.onTravelProgress(new TravelProgress("挖台阶下掘", feet, RemainingDistance.from(destination, lastFeet), crossedWater));
     }
 
     /** 要不要空转收场前拆一段下掘：接得上往下挖台阶、许能动土、还没拆满、目的地深出一次走路接得住的范围。 */
     private boolean mayBootDescentSegment() {
-        return stairsDown != null && mayDig() && descentSegments < ClimbSegments.MAX_SEGMENTS
+        return stairsDown != null && mayDig() && descent.segments < ClimbSegments.MAX_SEGMENTS
                 && lastFeet != null && DescentSegments.needsBootSegment(destination, lastFeet);
     }
 
@@ -477,8 +442,8 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     private Next<Phase> failWithJourney(Problem problem) {
         buildSettlement(lastFeet, false, RemainingDistance.from(destination, lastFeet));
         // 拆过下掘段的收场带挖到哪、还差多深；只拆过爬升段的由空转收尾那边带，不在这里重复包一层。
-        Problem judged = descentSegments > 0 && lastFeet != null
-                ? DescentSegments.stillShort(destination, lastFeet, descentSegments, problem)
+        Problem judged = descent.segments > 0 && lastFeet != null
+                ? DescentSegments.stillShort(destination, lastFeet, descent.segments, problem)
                 : problem;
         return Next.fail(DestinationHazards.withHazards(judged, destination.center(), destination.heightConfirmed(), world));
     }
@@ -499,10 +464,10 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
         Problem underlying = judged == null ? generic : judged;
         // 拆段的包装只转述下一层的结论句，危险格要在包完之后接在最外层，不然被截掉。
         Problem wrapped;
-        if (climbSegments > 0 && lastFeet != null) {
-            wrapped = ClimbSegments.stillShort(destination, lastFeet, climbSegments, underlying);
-        } else if (descentSegments > 0 && lastFeet != null) {
-            wrapped = DescentSegments.stillShort(destination, lastFeet, descentSegments, underlying);
+        if (climb.segments > 0 && lastFeet != null) {
+            wrapped = ClimbSegments.stillShort(destination, lastFeet, climb.segments, underlying);
+        } else if (descent.segments > 0 && lastFeet != null) {
+            wrapped = DescentSegments.stillShort(destination, lastFeet, descent.segments, underlying);
         } else {
             wrapped = underlying;
         }
@@ -653,5 +618,61 @@ public final class TravelTask extends PhasedTask<TravelTask.Phase> implements To
     @Override
     public boolean resumesAnywhere() {
         return true;
+    }
+
+    /** 一段拆段（挖楼梯爬升或挖台阶下掘）的推进账与说法：已拆几段、这一段里最近离目的地还差多少，
+     *  加上爬升与下掘各自的段判断与话术；两段的逐刻推进是同一套，只差这些。 */
+    private static final class SegmentProgress {
+
+        /** 逐刻观察上报里这一段的名字："挖楼梯爬升"或"挖台阶下掘"。 */
+        private final String stage;
+        /** 进展句的开头："爬升段：离目的地还高 "或"下掘段：离目的地还深 "。 */
+        private final String closenessNote;
+        /** 进展句的单位：" 级"（爬升按还高几级）或" 格"（下掘按还深几格）。 */
+        private final String unit;
+        /** 这一段走完时记的进展开头："爬升段爬到 "或"下掘段挖到 "。 */
+        private final String doneNote;
+        /** 挖不下去时记的经过："挖楼梯爬一段"或"挖台阶下掘一段"。 */
+        private final String attemptNote;
+        /** 交回走路重新算路时的原因："从爬升落脚点重新算路"或"从下掘落脚点重新算路"。 */
+        private final String resumeNote;
+        /** 这一段里离目的地还差多少：ClimbSegments 按还高几级，DescentSegments 按还深几格。 */
+        private final ToIntBiFunction<TravelDestination, BlockPos> remaining;
+        /** 已经拆出去的段数。 */
+        private int segments;
+        /** 这一段里离目的地最近的一次还差多少级：再近一级以上才算这一段的进展。 */
+        private int bestRemaining = Integer.MAX_VALUE;
+
+        private SegmentProgress(String stage, String closenessNote, String unit, String doneNote,
+                String attemptNote, String resumeNote, ToIntBiFunction<TravelDestination, BlockPos> remaining) {
+            this.stage = stage;
+            this.closenessNote = closenessNote;
+            this.unit = unit;
+            this.doneNote = doneNote;
+            this.attemptNote = attemptNote;
+            this.resumeNote = resumeNote;
+            this.remaining = remaining;
+        }
+
+        /** 爬升段的账与话术。 */
+        static SegmentProgress climbing() {
+            return new SegmentProgress("挖楼梯爬升", "爬升段：离目的地还高 ", " 级", "爬升段爬到 ",
+                    "挖楼梯爬一段", "从爬升落脚点重新算路", ClimbSegments::remaining);
+        }
+
+        /** 下掘段的账与话术。 */
+        static SegmentProgress diggingDown() {
+            return new SegmentProgress("挖台阶下掘", "下掘段：离目的地还深 ", " 格", "下掘段挖到 ",
+                    "挖台阶下掘一段", "从下掘落脚点重新算路", DescentSegments::remaining);
+        }
+
+        /** 比上次记进展时至少近一级（格）才算这一段的进展，原地蹭动攒不出来；返回这一刻要不要记进展句。 */
+        boolean noteCloser(int left) {
+            if (bestRemaining - left >= 1) {
+                bestRemaining = left;
+                return true;
+            }
+            return false;
+        }
     }
 }
