@@ -217,13 +217,13 @@ class ChainRoutesTest {
         Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
         network.put(left, Set.of(new BlockPos(10, 0, 0)));
         network.put(right, Set.of(new BlockPos(-10, 0, 0)));
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(5, 65.62, -4), network,
-                (at, relative) -> Optional.of(new CreateChainConveyors.ConnectionGeometry(0f, 9f,
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(new Vec3(5, 65.62, -4),
+                network, (at, relative) -> Optional.of(new CreateChainConveyors.ConnectionGeometry(0f, 9f,
                         new Vec3(1.25, 68.375, 0), new Vec3(8.75, 68.375, 0))),
                 world, viewer(), 5.5);
-        // 两个候选段排最前但线下是水，选中次近的左台的环：站位在环的东边，瞄准点朝站位这一侧
-        // 偏出方块柱，落在薄板伸出的边上。
-        ChainHangSpots.HangPoint point = hang.orElseThrow();
+        // 两个候选段排最前但线下是水，排最前的能挂点落到次近的左台的环：站位在环的东边，瞄准点
+        // 朝站位这一侧偏出方块柱，落在薄板伸出的边上。
+        ChainHangSpots.HangPoint point = standable.getFirst();
         assertEquals(left, point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
         assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
@@ -242,8 +242,29 @@ class ChainRoutesTest {
         Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
         network.put(new BlockPos(0, 66, 0), Set.of(new BlockPos(10, 0, 0)));
         network.put(new BlockPos(10, 66, 0), Set.of(new BlockPos(-10, 0, 0)));
-        assertTrue(ChainHangSpots.nearestStandable(new Vec3(5, 65.62, -4), network,
+        assertTrue(ChainHangSpots.standableByDistance(new Vec3(5, 65.62, -4), network,
                 (at, relative) -> Optional.empty(), world, viewer(), 5.5).isEmpty());
+    }
+
+    @Test
+    void 同一条连线段两头都能站_只出一档候选() {
+        // 同一条连线段从两头各记一个候选，认作同一段只留先出现的那个：两台的环与这条段都站得了，
+        // 候选整份是一档段加两档环，共三档——没有这条去重，走到走不到时会浪费一回试同一段。
+        World world = new World();
+        for (int x = -3; x <= 13; x++) {
+            for (int z = -3; z <= 3; z++) world.put(x, 63, z, Blocks.GRASS_BLOCK.defaultBlockState());
+        }
+        Map<BlockPos, Set<BlockPos>> network = new LinkedHashMap<>();
+        network.put(new BlockPos(0, 68, 0), Set.of(new BlockPos(10, 0, 0)));
+        network.put(new BlockPos(10, 68, 0), Set.of(new BlockPos(-10, 0, 0)));
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(new Vec3(5, 65.62, -4),
+                network, (at, relative) -> Optional.of(new CreateChainConveyors.ConnectionGeometry(0f, 9f,
+                        new Vec3(1.25, 68.375, 0), new Vec3(8.75, 68.375, 0))),
+                world, viewer(), 5.5);
+        assertEquals(3, standable.size(), "一档连线段加两台的环，段的另一头不重复出档");
+        assertTrue(standable.get(0).connection() != null, "离人最近的连线段排最前");
+        assertTrue(standable.stream().filter(point -> point.connection() == null).count() == 2,
+                "两台的环各一档");
     }
 
     @Test
@@ -252,9 +273,9 @@ class ChainRoutesTest {
         World world = new World();
         world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
         Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(0, 65.62, 1), network,
-                (at, relative) -> Optional.empty(), world, viewer(), 5.5);
-        ChainHangSpots.HangPoint point = hang.orElseThrow();
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(new Vec3(0, 65.62, 1),
+                network, (at, relative) -> Optional.empty(), world, viewer(), 5.5);
+        ChainHangSpots.HangPoint point = standable.getFirst();
         assertEquals(new BlockPos(0, 68, 0), point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
         assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
@@ -297,9 +318,9 @@ class ChainRoutesTest {
         world.put(0, 69, 0, Blocks.STONE.defaultBlockState());
         world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
         Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(1.5, 65.62, 0.5),
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(new Vec3(1.5, 65.62, 0.5),
                 network, (at, relative) -> Optional.empty(), world, viewer(), 5.5);
-        ChainHangSpots.HangPoint point = hang.orElseThrow();
+        ChainHangSpots.HangPoint point = standable.getFirst();
         assertEquals(new BlockPos(0, 68, 0), point.conveyor());
         assertTrue(point.connection() == null, "挂在环上没有连接");
         assertEquals(new Vec3(1.25, 68.25, 0.5), point.aim());
@@ -316,7 +337,7 @@ class ChainRoutesTest {
         world.put(0, 63, -1, Blocks.GRASS_BLOCK.defaultBlockState());
         for (int y = 66; y <= 69; y++) world.put(0, y, -1, Blocks.STONE.defaultBlockState());
         Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
-        assertTrue(ChainHangSpots.nearestStandable(new Vec3(0.5, 65.62, -0.5), network,
+        assertTrue(ChainHangSpots.standableByDistance(new Vec3(0.5, 65.62, -0.5), network,
                 (at, relative) -> Optional.empty(), world, viewer(), 5.5).isEmpty());
     }
 
@@ -329,9 +350,9 @@ class ChainRoutesTest {
         world.put(0, 69, 0, Blocks.STONE.defaultBlockState());
         world.put(1, 63, 0, Blocks.GRASS_BLOCK.defaultBlockState());
         Map<BlockPos, Set<BlockPos>> network = Map.of(new BlockPos(0, 68, 0), Set.of());
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(new Vec3(1.5, 65.62, 0.5),
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(new Vec3(1.5, 65.62, 0.5),
                 network, (at, relative) -> Optional.empty(), world, viewer(), 5.5);
-        Vec3 aim = hang.orElseThrow().aim();
+        Vec3 aim = standable.getFirst().aim();
         assertEquals(Optional.of(new BlockPos(1, 64, 0)),
                 ChainHangSpots.standSpot(world, viewer(), aim, 5.5));
     }

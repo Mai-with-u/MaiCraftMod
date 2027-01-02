@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.compat.create;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,22 +64,34 @@ final class ChainHangSpots {
     }
 
     /**
-     * 挑能挂的挂点：候选按离眼睛从近到远逐个试，第一个线下找得到站位的算它，全都没有给空。
-     * 最近的不一定是能挂上的——悬在河面上的连线段四周全是水，岸边次近的环却能站；
-     * 真人也是"这个挂点线下站不了就挪去下一个"，挑挂点与找站位联动。
-     * 环的瞄准点跟着选中的站位偏（站在哪边瞄哪边），段的中点不随站位变。
+     * 线下找得到站位的挂点候选，按离眼睛从近到远排：报价挑第一个当挂点，整份编进线索带给一段；
+     * 段的走到站位被寻路判走不到时，照这份次序回退到下一个还没试过的挂点重走——站位几何合格
+     * 不等于走得过去，河对岸、断崖边的站位走路层到不了，真人也是"走不过去就换下一个挂点"。
+     * 最近的不一定是能挂上的——悬在河面上的连线段四周全是水，岸边次近的环却能站，
+     * 挑挂点与找站位联动。同一条连线段从两头各记一个候选，瞄准点都是连线中点，
+     * 认作同一段只留先出现的那个。环的瞄准点跟着选中的站位偏（站在哪边瞄哪边），段的中点不随站位变。
      */
-    static Optional<HangPoint> nearestStandable(Vec3 eye, Map<BlockPos, Set<BlockPos>> network,
+    static List<HangPoint> standableByDistance(Vec3 eye, Map<BlockPos, Set<BlockPos>> network,
             BiFunction<BlockPos, BlockPos, Optional<CreateChainConveyors.ConnectionGeometry>> geometryOf,
             BlockGetter level, Entity viewer, double reach) {
+        List<HangPoint> standable = new ArrayList<>();
+        Set<String> segmentsSeen = new HashSet<>();
         for (HangPoint hang : byDistance(eye, network, geometryOf)) {
+            if (hang.connection() != null && !segmentsSeen.add(segmentKey(hang))) continue;
             Optional<BlockPos> spot = standSpot(level, viewer, hang, reach);
             if (spot.isEmpty()) continue;
-            return Optional.of(hang.connection() == null
+            standable.add(hang.connection() == null
                     ? new HangPoint(hang.conveyor(), null, ringAim(hang.conveyor(), eyeOn(spot.get())))
                     : hang);
         }
-        return Optional.empty();
+        return List.copyOf(standable);
+    }
+
+    // 同一条连线段从两头看是两个候选（这台，那条），按两台传动轮的绝对坐标定一个先后认出是同一段。
+    private static String segmentKey(HangPoint hang) {
+        long from = hang.conveyor().asLong();
+        long to = hang.conveyor().offset(hang.connection()).asLong();
+        return from < to ? from + "|" + to : to + "|" + from;
     }
 
     /**

@@ -2,6 +2,7 @@
 package org.maiwithu.maicraft.compat.create;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -34,7 +36,7 @@ import org.maiwithu.maicraft.kernel.result.Problem;
 /**
  * 挂锁链滑行当一种出行方式（via=chain）：天上拉着锁链线（几台锁链传动轮互相连着），手里拿着扳手，
  * 走到线下抬头对准按一下使用键就挂上去，线带着人滑，岔路口朝目的地方向选线，到了下索台潜行落地。
- * 只在 via=chain 明确指定时用，不进自动比较。报价先挑一个线下站得了的挂点（按距离逐个试），
+ * 只在 via=chain 明确指定时用，不进自动比较。报价按距离排好线下站得了的挂点候选（第一个当挂点），
  * 再把附近这张网贪心走一遍（纯函数 {@link ChainRoutes}），走到没有更近的连接为止，
  * 终点是下索台塔底四周的能站落点；转速为 0 答不出写"线没在动"，挂上也不动，白挂。
  */
@@ -102,21 +104,23 @@ final class ChainRideMode implements TravelMode {
             sink.decline(Problem.Kind.UNSUPPORTED, "附近的锁链传动轮一台也没读出来（方块还没加载完）");
             return;
         }
-        // 挂点挑能挂的那个：按距离逐个试线下找得到站位的（最近的不一定是能挂上的，悬在河面的段
-        // 站不了就换次近的环）；一个都挑不出就是真的挂不了，照实说。
+        // 挂点挑能挂的那批：按距离逐个试线下找得到站位的（最近的不一定是能挂上的，悬在河面的段
+        // 站不了就换次近的环），一个都挑不出就是真的挂不了，照实说。整批候选经线索带给一段，
+        // 走到站位的路被寻路判走不到时在段运行里按远近回退下一档；报价不预检寻路（开销大，可以乐观）。
         double reach = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
-        Optional<ChainHangSpots.HangPoint> hang = ChainHangSpots.nearestStandable(player.getEyePosition(), network,
-                (at, relative) -> compat.chainGeometry(level, at, relative), level, player, reach);
-        if (hang.isEmpty()) {
+        List<ChainHangSpots.HangPoint> standable = ChainHangSpots.standableByDistance(player.getEyePosition(),
+                network, (at, relative) -> compat.chainGeometry(level, at, relative), level, player, reach);
+        if (standable.isEmpty()) {
             sink.decline(Problem.Kind.UNREACHABLE, "线下找不到够得着、看得见这条锁链的站位（线下是水或墙挡着）");
             return;
         }
-        Optional<CreateKinetics.Reading> kinetics = compat.kineticReading(level, hang.get().conveyor());
+        ChainHangSpots.HangPoint hang = standable.get(0);
+        Optional<CreateKinetics.Reading> kinetics = compat.kineticReading(level, hang.conveyor());
         if (kinetics.isEmpty() || Math.abs(kinetics.get().speed()) < 1.0e-4) {
             sink.decline(Problem.Kind.UNREACHABLE, "线没在动（这台锁链网络的转速为 0），挂上也不走");
             return;
         }
-        ChainRoutes.Route route = routeOf(hang.get(), network, request.to());
+        ChainRoutes.Route route = routeOf(hang, network, request.to());
         Optional<BlockPos> landing = ChainLandings.landingAround(level, route.endpoint(), MAX_DROP);
         if (landing.isEmpty()) {
             sink.decline(Problem.Kind.UNREACHABLE,
@@ -125,20 +129,15 @@ final class ChainRideMode implements TravelMode {
         }
         // 沿线滑行的距离按链长算，每刻挪多少格按转速换算（连接段上每刻走转速的三百六十分之一格）。
         double blocksPerTick = Math.abs(kinetics.get().speed()) / 360.0;
-        long ticks = Math.round(Math.sqrt(hang.get().aim().distanceToSqr(player.getEyePosition()))
+        long ticks = Math.round(Math.sqrt(hang.aim().distanceToSqr(player.getEyePosition()))
                 * WALK_TICKS_PER_BLOCK) + BOARDING_TICKS
                 + Math.round(rideLength(level, route) / blocksPerTick);
         sink.offer(new TravelOffer(VIA, request.from(), landing.get(), ticks, List.of(), List.of(),
-                hint(hang.get())));
+                encodeHint(standable)));
     }
 
     @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
-        String[] parts = offer.hint().split("\\|");
-        BlockPos connection = parts[1].isEmpty() ? null : pos(parts[1]);
-        return new ChainRide(compat, services, request.permissions(),
-                new ChainHangSpots.HangPoint(pos(parts[0]), connection, new Vec3(
-                        Double.parseDouble(parts[2]), Double.parseDouble(parts[3]), Double.parseDouble(parts[4]))),
-                request.to());
+        return new ChainRide(compat, services, request.permissions(), decodeHint(offer.hint()), request.to());
     }
 
     // 从挂点出发的贪心走法：挂环从那台走，挂连线段按更近的那头走。
@@ -193,8 +192,25 @@ final class ChainRideMode implements TravelMode {
         return length;
     }
 
-    // 挂点编进线索给一段用：挂哪台 | 挂哪条连接（环上留空）| 瞄准点。
-    private static String hint(ChainHangSpots.HangPoint hang) {
+    // 挂点候选按远近排好编进线索给一段用：每档是「挂哪台 | 挂哪条连接（环上留空）| 瞄准点」，
+    // 几档按分号排开，第一档是报价挑中的挂点，其余是走到站位走不通时的后备。
+    static String encodeHint(List<ChainHangSpots.HangPoint> hangs) {
+        return hangs.stream().map(ChainRideMode::oneHang).collect(Collectors.joining(";"));
+    }
+
+    // 报价编的线索还原成挂点候选，一段起步时按这份次序逐档试。
+    static List<ChainHangSpots.HangPoint> decodeHint(String hint) {
+        List<ChainHangSpots.HangPoint> hangs = new ArrayList<>();
+        for (String part : hint.split(";")) {
+            String[] parts = part.split("\\|");
+            BlockPos connection = parts[1].isEmpty() ? null : pos(parts[1]);
+            hangs.add(new ChainHangSpots.HangPoint(pos(parts[0]), connection, new Vec3(
+                    Double.parseDouble(parts[2]), Double.parseDouble(parts[3]), Double.parseDouble(parts[4]))));
+        }
+        return List.copyOf(hangs);
+    }
+
+    private static String oneHang(ChainHangSpots.HangPoint hang) {
         return text(hang.conveyor()) + "|" + (hang.connection() == null ? "" : text(hang.connection())) + "|"
                 + hang.aim().x + "|" + hang.aim().y + "|" + hang.aim().z;
     }

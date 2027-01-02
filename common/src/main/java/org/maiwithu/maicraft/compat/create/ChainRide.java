@@ -3,6 +3,7 @@ package org.maiwithu.maicraft.compat.create;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,6 +37,9 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * （岔路口朝选定连接的方向，由 Create 按视线切出去；走过的线不回头）→ 到尽头挑矮的下索台
  * → 按住潜行脱手 → 落地站稳，落差与摔落伤害照实交账。
  *
+ * <p>报价按远近排好的挂点候选整份带进来：走到某一档的站位被寻路判走不到（站位几何合格不等于
+ * 走得过去）时回退到下一个还没试过的挂点重走，全都走不到才如实收场，收场话术带上试过的档数。
+ *
  * <p>挂上没挂上以 Create 客户端的挂乘状态为准，按了键状态没变就是没挂上，照实结束不连点。
  * 骑乘中扳手不离手（不动背包、不换手）、不潜行、不自己挪步；手里没了扳手或离锁链太远被自动脱手
  * 时先落地站稳再如实交代。骑乘段不就地处理打断：一律先潜行下索、落地站稳，再交身体处理。
@@ -65,11 +69,15 @@ final class ChainRide implements TravelSegment {
     private final CreateCompat compat;
     private final PlayerServices services;
     private final Permissions permissions;
-    private final ChainHangSpots.HangPoint hang;
+    /** 挂点候选，按报价时的远近排：走到站位的路走不到时按这份次序往后回退。 */
+    private final List<ChainHangSpots.HangPoint> hangs;
     private final BlockPos destination;
     private final UseKeyPress keys = new UseKeyPress();
 
     private Step step = Step.WALK;
+    /** 正在试第几档挂点：起步是报价挑中的第一档，走不到往后挪，试过的档不回头。 */
+    private int hangCursor;
+    private ChainHangSpots.HangPoint hang;
     private Action current;
     /** 按了使用键还在等回话的那一下。 */
     private PendingInteraction pending;
@@ -98,11 +106,13 @@ final class ChainRide implements TravelSegment {
     private float dropDamage;
 
     ChainRide(CreateCompat compat, PlayerServices services, Permissions permissions,
-            ChainHangSpots.HangPoint hang, BlockPos destination) {
+            List<ChainHangSpots.HangPoint> hangs, BlockPos destination) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
-        this.hang = Objects.requireNonNull(hang, "hang");
+        this.hangs = List.copyOf(Objects.requireNonNull(hangs, "hangs"));
+        if (this.hangs.isEmpty()) throw new IllegalArgumentException("挂点候选不能为空");
+        this.hang = this.hangs.get(0);
         this.destination = Objects.requireNonNull(destination, "destination");
     }
 
@@ -119,7 +129,16 @@ final class ChainRide implements TravelSegment {
             if (status instanceof ActionStatus.Running) return status;
             current.close();
             current = null;
-            if (status instanceof ActionStatus.Failed failed) return fail(context, failed.problem());
+            if (status instanceof ActionStatus.Failed failed) {
+                // 走位失败按走近运行报的问题分类：走不到（线下没有能走的路线）就回退下一档挂点，
+                // 别的（寻路程序出错等不是走不到）照原样上交；收尾中的失败不回退，照旧如实收场。
+                if (step == Step.WALK && !stopRequested
+                        && failed.problem().kind() == Problem.Kind.UNREACHABLE) {
+                    double reach = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
+                    return walkFailed(context, level, player, reach, failed.problem());
+                }
+                return fail(context, failed.problem());
+            }
             return afterStep(context);
         }
         if (pending != null) return awaitPress(context);
@@ -140,11 +159,30 @@ final class ChainRide implements TravelSegment {
         double reach = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
         Optional<BlockPos> spot = ChainHangSpots.standSpot(level, player, hang.aim(), reach);
         if (spot.isEmpty()) {
-            return fail(context, Problem.of(Problem.Kind.UNREACHABLE,
+            return walkFailed(context, level, player, reach, Problem.of(Problem.Kind.UNREACHABLE,
                     "线下找不到够得着、看得见这条锁链的站位（线下是水或墙挡着）"));
         }
         current = services.approach().toward(ApproachTarget.ofBlock(spot.get()), permissions);
         return ActionStatus.progressed();
+    }
+
+    // 这一档挂点走不到（报价后站位没了，或走近了走路层说没有能走的路线）：按报价时的远近次序
+    // 回退到下一个还没试过的挂点重新挑站位；全都试过才如实收场，试过的档数带上（只有一档可试时
+    // 话术与不回退时一致）。报的问题以走近动作给的原因为准，这里不自己数刻。
+    private ActionStatus walkFailed(PlayerContext context, Level level, Player player, double reach,
+            Problem problem) {
+        while (hangCursor + 1 < hangs.size()) {
+            hang = hangs.get(++hangCursor);
+            Optional<BlockPos> spot = ChainHangSpots.standSpot(level, player, hang.aim(), reach);
+            // 这档报价后线下站不了了：换下一档，游标记账，试过的档不重复。
+            if (spot.isEmpty()) continue;
+            current = services.approach().toward(ApproachTarget.ofBlock(spot.get()), permissions);
+            return ActionStatus.progressed();
+        }
+        int tried = hangCursor + 1;
+        if (tried == 1) return fail(context, problem);
+        return fail(context, Problem.of(Problem.Kind.UNREACHABLE,
+                "线下找不到走得到的站位（试过 " + tried + " 处）：" + problem.headline()));
     }
 
     // 对准挂点按一下使用键：先站着不潜行、转头看向瞄准点，Create 客户端选中这段锁链了才按。
