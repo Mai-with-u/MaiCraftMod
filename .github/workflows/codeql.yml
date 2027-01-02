@@ -53,8 +53,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # 扫描器与 Gradle 会同时占用内存，为三个模块的实际编译保留空间。
-          ram: 3072
+          # 查询评估 JVM 的堆上限由 ram 换算；8 GiB 足够扫描 Java 查询，也给三个模块的 Gradle 编译留出余量。
+          ram: 8192
           threads: 2
 
       - name: Compile all mod entry points
