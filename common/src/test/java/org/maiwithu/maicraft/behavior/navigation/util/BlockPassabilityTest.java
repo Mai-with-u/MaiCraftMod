@@ -264,6 +264,20 @@ class BlockPassabilityTest {
         assertTrue(Double.isNaN(BlockPassability.halfHighTop(Blocks.FLOWER_POT.defaultBlockState())));
     }
 
+    @Test
+    void scaffoldingColumnCountsAsGroundInsideAndOnTop() {
+        // 高墙边上搭起的脚手架柱是补出来的地面：柱内脚位踩着下一层脚手架的顶面，柱顶上一格踩着最上层脚手架。
+        // 脚手架无实体上下文读出的碰撞外形顶面开口，靠形状判断会说站不住，所以地面事实按方块点名认。
+        Grid world = new Grid();
+        world.put(new BlockPos(0, 64, 0), Blocks.STONE.defaultBlockState());
+        world.put(new BlockPos(0, 65, 0), Blocks.SCAFFOLDING.defaultBlockState());
+        world.put(new BlockPos(0, 66, 0), Blocks.SCAFFOLDING.defaultBlockState());
+        world.put(new BlockPos(0, 67, 0), Blocks.SCAFFOLDING.defaultBlockState());
+        assertTrue(BlockPassability.canWalkOn(world, new BlockPos(0, 66, 0)), "柱内下一层脚手架是地面");
+        assertTrue(BlockPassability.isStandable(world, new BlockPos(0, 66, 0)), "柱内脚位是能站的站位");
+        assertTrue(BlockPassability.isStandable(world, new BlockPos(0, 68, 0)), "柱顶上一格照常能站");
+    }
+
     private static String why(Grid world, BlockPos at, BlockState state) {
         world.put(at, state);
         return BlockPassability.whyNotStoodOn(world, at, state).orElse(null);

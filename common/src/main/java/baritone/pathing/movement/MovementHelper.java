@@ -233,8 +233,14 @@ public interface MovementHelper extends ActionCosts, Helper {
             return NO;
         }
         // 干梯子、藤蔓等贴墙可攀爬且无实心顶面的方块：虽有贴墙薄碰撞箱，角色身体仍可在格内上下穿行攀爬；
-        // 置于流体分支之后以确保含水梯子仍按流体规则检查，脚手架不在 isClimbable 内不会被误放行。
+        // 置于流体分支之后以确保含水梯子仍按流体规则检查。
         if (isClimbable(block)) {
+            return YES;
+        }
+        // 脚手架柱格也是身体占得住的攀爬格（原版归入 climbable，柱内除最底一层的 2 像素垫层外没有碰撞）；
+        // 无实体上下文读出的碰撞箱是四周一圈立柱的外形，按它筛会把柱格全当障碍，路线永远进不了脚手架柱。
+        // 与贴墙梯类分开点名：实心顶面的支撑事实由站立判断按方块单独认，不并进贴墙攀爬集合。
+        if (block == Blocks.SCAFFOLDING) {
             return YES;
         }
         if (state.isPathfindable(PathComputationType.LAND)) {
@@ -516,6 +522,12 @@ public interface MovementHelper extends ActionCosts, Helper {
         if (block instanceof StairBlock) {
             return YES;
         }
+        // 脚手架顶面站得住人（原版玩家走脚手架平台是常规操作）：无实体上下文读出的碰撞箱是
+        // 四周一圈立柱、顶面开口的外形，按形状判断会说站不住，这里按方块点名放行。
+        // 柱内攀爬是垫柱移动自己的判断，与这里的"能站"不冲突。
+        if (block == Blocks.SCAFFOLDING) {
+            return YES;
+        }
         if (isWater(state)) {
             return MAYBE;
         }
@@ -692,6 +704,15 @@ public interface MovementHelper extends ActionCosts, Helper {
             || block == Blocks.WEEPING_VINES_PLANT
             || block == Blocks.TWISTING_VINES
             || block == Blocks.TWISTING_VINES_PLANT;
+    }
+
+    /**
+     * 脚下这一格按住跳就能逐格上升的方块：贴墙梯类之外还有脚手架柱——原版把脚手架归入 climbable，
+     * 人站在柱内按住跳就往上升。脚手架不进 {@link #isClimbable}（那一份还管贴墙穿行的放行，
+     * 脚手架的碰撞箱按来向变化不能照抄），只在原地垫柱攀爬与它的执行里一起认。
+     */
+    static boolean isColumnClimbable(Block block) {
+        return isClimbable(block) || block == Blocks.SCAFFOLDING;
     }
 
     static double getMiningDurationTicks(CalculationContext context, int x, int y, int z, boolean includeFalling) {

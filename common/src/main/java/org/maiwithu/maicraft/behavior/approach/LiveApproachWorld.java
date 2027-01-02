@@ -11,6 +11,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -80,19 +81,24 @@ public final class LiveApproachWorld implements ApproachWorldView {
     public boolean solidFloor(BlockPos feet) {
         Level level = level();
         BlockPos below = feet.below();
-        // 脚下要是寻路认的地面（和走路用的同一套）：床、台阶外的矮方块顶上，人其实陷在下面那一格里，寻路也不往上站。
-        // 原先有碰撞就算，睡觉挑了床顶上那一格当站位，寻路走不上去，"推进了 600 刻都没有新进展"（实机 10-13）。
-        return level != null && !level.getBlockState(below).getCollisionShape(level, below).isEmpty()
-                && BlockPassability.canWalkOn(level, below);
+        // 脚下要是寻路认的地面，用与走路共用的那一份判断：床、台阶外的矮方块顶上，人其实陷在下面那一格里，寻路也不往上站
+        // （原先有碰撞就算，睡觉挑了床顶上那一格当站位，寻路走不上去，"推进了 600 刻都没有新进展"）。
+        // 脚手架柱里踩的是下一层脚手架的顶面，认地面是共用的那一条事实，不在这里按形状另筛一遍。
+        return level != null && BlockPassability.canWalkOn(level, below);
     }
 
     @Override
     public boolean headroom(BlockPos feet) {
         Level level = level();
-        // 脚位与头顶两格都没有碰撞，角色才站得直、跳得起来。
-        return level != null
-                && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
-                && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty();
+        // 脚位与头顶两格身体都占得住，角色才站得直、跳得起来。
+        // 脚手架柱格的碰撞箱按来向变化，无实体上下文读出的是四周一圈立柱的外形；柱内身体占得住（原版归入 climbable），
+        // 与穿行判断点名放行的是同一条事实。
+        return level != null && cellPassable(level, feet) && cellPassable(level, feet.above());
+    }
+
+    private static boolean cellPassable(Level level, BlockPos cell) {
+        BlockState state = level.getBlockState(cell);
+        return state.getCollisionShape(level, cell).isEmpty() || state.is(Blocks.SCAFFOLDING);
     }
 
     @Override
@@ -103,7 +109,10 @@ public final class LiveApproachWorld implements ApproachWorldView {
         }
         for (int i = 1; i <= MAX_DROP_SCAN; i++) {
             BlockPos below = feet.below(i);
-            if (!level.getBlockState(below).getCollisionShape(level, below).isEmpty()) {
+            BlockState belowState = level.getBlockState(below);
+            // 脚手架是落脚面（与站立支撑同一条事实）：柱内往下数数到脚手架就停，不穿过柱子继续往下找。
+            if (!belowState.getCollisionShape(level, below).isEmpty()
+                    || belowState.is(Blocks.SCAFFOLDING)) {
                 return i - 1;
             }
         }

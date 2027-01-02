@@ -54,9 +54,9 @@ public class MovementPillar extends Movement {
 
     @Override
     public List<BlockPos> toPlace(BlockStateInterface blocks) {
-        // 梯子攀爬和水柱上浮复用垫柱移动类型，但没有放块动作，不能为它们无谓地打开材料背包。
+        // 梯子与脚手架柱攀爬、水柱上浮复用垫柱移动类型，但没有放块动作，不能为它们无谓地打开材料背包。
         BlockState feet = blocks.get0(src);
-        if (MovementHelper.isClimbable(feet.getBlock())
+        if (MovementHelper.isColumnClimbable(feet.getBlock())
                 || MovementHelper.isWater(feet) && MovementHelper.isWater(blocks.get0(dest))) return List.of();
         return super.toPlace(blocks);
     }
@@ -69,7 +69,8 @@ public class MovementPillar extends Movement {
     public static double cost(CalculationContext context, int x, int y, int z) {
         BlockState fromState = context.get(x, y, z);
         Block from = fromState.getBlock();
-        boolean ladder = MovementHelper.isClimbable(from);
+        // 脚手架柱与梯子同一套：按住跳逐格上升，不需要垫料。
+        boolean ladder = MovementHelper.isColumnClimbable(from);
         BlockState fromDown = context.get(x, y - 1, z);
         if (!ladder) {
             if (MovementHelper.isClimbable(fromDown.getBlock())) {
@@ -173,7 +174,8 @@ public class MovementPillar extends Movement {
             }
             return state;
         }
-        boolean ladder = MovementHelper.isClimbable(fromDown.getBlock());
+        // 与代价同一份判断：脚下这一格是贴墙梯类或脚手架柱就按住跳上升，不走向垫料分支。
+        boolean ladder = MovementHelper.isColumnClimbable(fromDown.getBlock());
 
         Rotation rotation = RotationUtils.calcRotationFromVec3d(ctx.playerHead(),
                 VecUtils.getBlockPosCenter(positionToPlace),

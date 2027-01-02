@@ -3,7 +3,6 @@ package baritone.pathing.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -58,12 +57,14 @@ class LadderWalkThroughTest {
     }
 
     @Test
-    void 脚手架带实心顶面不被梯子放行误伤() {
+    void 脚手架柱格按攀爬结构放行且不并入贴墙集合() {
         BlockState scaffolding = Blocks.SCAFFOLDING.defaultBlockState();
         assertFalse(MovementHelper.isClimbable(scaffolding.getBlock()),
-                "脚手架有实心顶面，不能并入贴墙可攀爬放行集合");
-        assertNotEquals(Ternary.YES, MovementHelper.canWalkThroughBlockState(scaffolding, List.of()),
-                "脚手架不能跳过碰撞箱直接判为可穿行");
+                "贴墙可攀爬放行集合仍不收脚手架：实心顶面的支撑由站立判断按方块单独认");
+        assertEquals(Ternary.YES, MovementHelper.canWalkThroughBlockState(scaffolding, List.of()),
+                "柱格是身体占得住的攀爬格（原版归入 climbable，柱内没有碰撞）：按可穿行放行，路线才进得了脚手架柱");
+        assertEquals(Ternary.YES, MovementHelper.canWalkOnBlockState(scaffolding, false, false, false, true),
+                "脚手架顶面站得住人：站立支撑按方块点名认，不靠碰撞外形（无实体上下文读出的是四周立柱的外形）");
     }
 
     @Test

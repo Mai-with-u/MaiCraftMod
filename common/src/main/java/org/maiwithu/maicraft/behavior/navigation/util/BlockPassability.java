@@ -112,6 +112,11 @@ public final class BlockPassability {
         if (block instanceof CarpetBlock) {
             return true;
         }
+        // 脚手架柱格身体占得住（原版归入 climbable，柱内除最底一层的 2 像素垫层外没有碰撞）；
+        // 无实体上下文读出的碰撞箱是四周一圈立柱的外形，按形状筛会把柱格全当障碍，路线永远进不了脚手架柱。
+        if (state.is(Blocks.SCAFFOLDING)) {
+            return true;
+        }
         return hasPassableEmptyCollision(level, pos, state);
     }
 
@@ -234,6 +239,10 @@ public final class BlockPassability {
         if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST) || state.is(Blocks.ENDER_CHEST)) return true;
         if (state.is(Blocks.GLASS) || state.getBlock() instanceof StainedGlassBlock) return true;
         if (state.is(Blocks.LADDER)) return true;
+        // 脚手架柱内与柱顶人都踩得住（原版把脚手架归入 climbable，柱内还按住跳逐格上升）；
+        // 它的碰撞外形按来向变化，无实体上下文读出的是四周一圈立柱、顶面开口的外形，按形状判断会说站不住，
+        // 这里按方块点名认作地面。
+        if (state.is(Blocks.SCAFFOLDING)) return true;
         if (state.getBlock() instanceof AzaleaBlock) return true;
         if (state.getBlock() instanceof StairBlock) return true;
         if (state.getBlock() instanceof SlabBlock) {
