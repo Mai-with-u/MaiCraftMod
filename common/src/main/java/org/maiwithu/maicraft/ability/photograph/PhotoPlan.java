@@ -22,6 +22,8 @@ public final class PhotoPlan {
 
     /** 自动后退构图单次最多挪动的水平距离上限（格），防止为了拍巨型建筑一路跑丢。 */
     public static final int MAX_STEP_BACK_BLOCKS = 12;
+    /** 判"整幅入画"要求的主体最短边占比：主体投影外接框的短边不足画面短边的 5%（目标远到只剩几个像素）时降为"只拍到一部分"。 */
+    public static final double WHOLE_MIN_FRAME_RATIO = 0.05;
     /** 估算走位距离时使用的标准默认视场（约 70° 竖直 FOV，16:9 宽屏）半视场正切。 */
     static final double DEFAULT_TAN_HALF_HEIGHT = 0.70;
     static final double DEFAULT_TAN_HALF_WIDTH = 1.24;
@@ -334,7 +336,9 @@ public final class PhotoPlan {
     /**
      * 评估刚拍下的画面中主体的入画情况：whole / partly / hidden / outside。
      *
-     * <p>判断本身与 observe(picture) 的取景共用一份，这里只把外框角点投影后取结论、转成 wire 名。
+     * <p>判断与 observe(picture) 的取景共用一份，这里把外框角点投影后取结论、转成 wire 名。
+     * 在此之上补一条拍照独有的显眼度要求：外框几何上整个落在画面内、但目标远到投影只剩几个像素时，
+     * 画面主体其实是眼前别的景物，按"只拍到一部分"回报，不虚报整幅入画。
      */
     public static String evaluateFramed(CameraPicture picture, PhotoTarget.Bounds bounds, boolean visible) {
         if (picture == null || bounds == null) return null;
@@ -342,7 +346,13 @@ public final class PhotoPlan {
         for (double[] corner : bounds.corners()) {
             projected.add(picture.project(corner[0], corner[1], corner[2]));
         }
-        return PictureFraming.framed(projected, picture.width(), picture.height(), visible).wireName();
+        PictureFraming.Framed framed = PictureFraming.framed(projected, picture.width(), picture.height(), visible);
+        if (framed == PictureFraming.Framed.WHOLE
+                && PictureFraming.frameExtentRatio(projected, picture.width(), picture.height())
+                        < WHOLE_MIN_FRAME_RATIO) {
+            return PictureFraming.Framed.PARTLY.wireName();
+        }
+        return framed.wireName();
     }
 
     /** 当前镜头朝向是否已转到目标角度的允许误差内。 */

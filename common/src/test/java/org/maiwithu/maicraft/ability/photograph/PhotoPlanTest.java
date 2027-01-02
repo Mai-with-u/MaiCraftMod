@@ -100,6 +100,21 @@ class PhotoPlanTest {
         assertEquals("outside", PhotoPlan.evaluateFramed(picture, behind, true));
     }
 
+    /** 角色被传送离开后对千里之外的地标硬拍，外框几何上整个落在画面里，但只剩几个像素、画面主体是眼前景物：拍照侧降为只拍到一部分。 */
+    @Test
+    void evaluateFramedDegradesFarAwayWholeToPartly() {
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70.0), 16f / 9f, 0.05f, 100f);
+        CameraPicture picture = new CameraPicture(160, 90, new int[160 * 90], 0, 65, 0,
+                new Quaternionf(), projection, true, false);
+        PhotoTarget.Bounds farLandmark = new PhotoTarget.Bounds(-0.5, 64.0, -2966.0, 0.5, 65.0, -2965.0);
+
+        // 共享判断只看外框几何：八个角都投影进画面，观察侧仍答"整个在画面里"。
+        assertEquals("whole", PictureFraming.framed(projectedCorners(picture, farLandmark),
+                picture.width(), picture.height(), true).wireName());
+        // 拍照侧在整框之上要求主体显眼：几千格外的一格地标投影不足画面短边 5%，不再虚报整幅入画。
+        assertEquals("partly", PhotoPlan.evaluateFramed(picture, farLandmark, true));
+    }
+
     /** 拍照与观察两侧用同一个场景问同一个问题：取景结论逐档一致；退步数同一公式，只差各自的夹紧参数。 */
     @Test
     void photoAndObserveAnswerAlikeOnSameScene() {

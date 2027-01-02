@@ -34,6 +34,30 @@ public final class PictureFraming {
     }
 
     /**
+     * 主体投影外接框的短边与画面短边之比：衡量主体在画面里显不显眼。
+     *
+     * <p>只统计在镜头前面的角；没有角在镜头前时给 0。目标远到只剩几个像素时这个比值趋近零，
+     * 此时画面主体是眼前别的东西，哪怕外框几何上整个落在画面内也不该报"整幅装下"。
+     */
+    public static double frameExtentRatio(List<CameraPicture.Projected> corners, int width, int height) {
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        boolean anyInFront = false;
+        for (CameraPicture.Projected corner : corners) {
+            if (!corner.inFront()) continue;
+            anyInFront = true;
+            minX = Math.min(minX, corner.x());
+            minY = Math.min(minY, corner.y());
+            maxX = Math.max(maxX, corner.x());
+            maxY = Math.max(maxY, corner.y());
+        }
+        if (!anyInFront) return 0.0;
+        return Math.min((maxX - minX) / width, (maxY - minY) / height);
+    }
+
+    /**
      * 外框的角落落在图上的情形。
      *
      * @param corners 外框角落换到图上的位置（一格方块、实体、建筑都是八个角）

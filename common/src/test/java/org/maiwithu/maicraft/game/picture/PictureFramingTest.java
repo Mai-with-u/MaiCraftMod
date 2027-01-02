@@ -54,6 +54,19 @@ class PictureFramingTest {
     }
 
     @Test
+    void 主体投影外接框的短边占比衡量显眼程度() {
+        // 100x100 像素的外框贴在画面中心：宽比 100/1280、高比 100/720，取较小的一边。
+        List<CameraPicture.Projected> big = List.of(in(590, 310), in(690, 310), in(590, 410), in(690, 410));
+        assertEquals(100.0 / 1280, PictureFraming.frameExtentRatio(big, W, H), 1e-9);
+        // 远到只剩 4x4 像素的目标：比值趋近零，画面主体是眼前别的东西。
+        List<CameraPicture.Projected> tiny = List.of(in(638, 358), in(642, 358), in(638, 362), in(642, 362));
+        assertEquals(4.0 / 1280, PictureFraming.frameExtentRatio(tiny, W, H), 1e-9);
+        // 角都不在镜头前时没有外接框，给 0。
+        List<CameraPicture.Projected> behind = List.of(new CameraPicture.Projected(0, 0, false));
+        assertEquals(0.0, PictureFraming.frameExtentRatio(behind, W, H));
+    }
+
+    @Test
     void 退几格能装下按视野算_至少一格() {
         double tanHeight = Math.tan(Math.toRadians(35));
         double tanWidth = tanHeight * W / H;

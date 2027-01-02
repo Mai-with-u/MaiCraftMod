@@ -109,7 +109,7 @@ interface PhotoScene {
     /** 撤销仍在等待中的取图请求。 */
     void cancelFrame(CompletableFuture<CameraPicture> pending);
 
-    /** 评估刚拍下的画面中主体的入画情况（whole / partly / hidden / outside）；无主体返回 null。 */
+    /** 评估刚拍下的画面中主体的入画情况（whole / partly / hidden / outside；whole 要求主体在画面里足够显眼，远到只剩几个像素时算 partly）；无主体返回 null。 */
     String evaluateFraming(TickContext context, CameraPicture picture, PhotoTarget subject);
 
     /** 将干净画面编码并原子落盘为本地 JPEG。 */

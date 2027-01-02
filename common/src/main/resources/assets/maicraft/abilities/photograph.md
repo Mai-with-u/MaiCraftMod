@@ -9,8 +9,8 @@
 - **拍摄主体（`target`，可选）**：
   - 不给或给 `here`：拍当前视野；配合 `camera`、`side`、`elevation` 可以快速拍第三人称自拍、环景或载具外观。
   - `seen`（`e#` / `b#` / `f#` / `s#`）：对准场景中看到的实体、设施方块、地形特征或物理结构。
-  - `landmark`：对准本维度的在役建筑档案（按整栋建筑包围盒构图）或世界记忆里记住的地点名。
-  - `position`：对准本维度的指定方块坐标。
+  - `landmark`：对准本维度的在役建筑档案（按整栋建筑包围盒构图）或世界记忆里记住的地点名；目标距离太远（那一带还没进入画面加载范围）时直接拒绝并提示先走近。
+  - `position`：对准本维度的指定方块坐标；同样拒绝拍摄画面加载范围之外的目标。
   - `player`：对准附近的指定玩家合影或特写。
 - **`with_menu`（布尔，默认 `false`）**：是否连同开着的游戏界面一起拍。
   - 指向箱子、工作台、机器或储物生物且设为 `true` 时，会先走近点开并等界面内容同步完成再拍，拍完后自动关闭自己打开的界面。
@@ -41,6 +41,6 @@
 - `details.width`、`details.height`：图片宽高（像素）。
 - `details.camera_used`：实际拍摄时采用的视角代号。
 - `details.degraded_reason`：请求视角因条件不满足而降级时的中文原因（未降级时不出现）。
-- `details.framed`：指定主体时的入画评价（`whole` / `partly` / `hidden` / `outside`）；拍当前视野时不出现。
+- `details.framed`：指定主体时的入画评价（`whole` / `partly` / `hidden` / `outside`；`whole` 表示主体整个在画面里且足够显眼，远到只剩几个像素时算 `partly`）；拍当前视野时不出现。
 - `details.menu_included`：这一张是否连同界面一起拍下。
 - `details.target_label`：拍摄主体的名称（拍当前视野时不出现）。

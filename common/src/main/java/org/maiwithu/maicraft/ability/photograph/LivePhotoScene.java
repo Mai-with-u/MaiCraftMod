@@ -222,6 +222,10 @@ public final class LivePhotoScene implements PhotoScene {
                 PhotoTarget.Bounds box = new PhotoTarget.Bounds(
                         bounds.min().getX(), bounds.min().getY(), bounds.min().getZ(),
                         bounds.max().getX() + 1.0, bounds.max().getY() + 1.0, bounds.max().getZ() + 1.0);
+                BlockPos center = BlockPos.containing(box.centerX(), box.centerY(), box.centerZ());
+                if (!self.level().isLoaded(center)) {
+                    return new Resolution.Missing(tooFarProblem(name));
+                }
                 return new Resolution.Found(PhotoTarget.ofBox(name, box, true));
             }
         }
@@ -232,7 +236,11 @@ public final class LivePhotoScene implements PhotoScene {
                 return new Resolution.Missing(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
                         "地标 " + name + " 位于其他维度（" + at.dimension() + "），无法在这里拍摄", null));
             }
-            return new Resolution.Found(PhotoTarget.ofBlock(name, new BlockPos(at.x(), at.y(), at.z())));
+            BlockPos cell = new BlockPos(at.x(), at.y(), at.z());
+            if (!self.level().isLoaded(cell)) {
+                return new Resolution.Missing(tooFarProblem(name));
+            }
+            return new Resolution.Found(PhotoTarget.ofBlock(name, cell));
         }
         return new Resolution.Missing(Problem.of(Problem.Kind.NOT_FOUND,
                 "找不到叫「" + name + "」的建筑档案或记住的地点", "先用 observe(world_memory) 核对地标名"));
@@ -246,7 +254,19 @@ public final class LivePhotoScene implements PhotoScene {
         }
         int y = pos.y() != null ? pos.y() : self.getBlockY();
         BlockPos cell = new BlockPos(pos.x(), y, pos.z());
+        if (!self.level().isLoaded(cell)) {
+            return new Resolution.Missing(Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                    "坐标 " + cell.toShortString() + " 距离太远，那一带还没进入画面加载范围，拍不到它",
+                    "先走近或传送到目标附近再拍"));
+        }
         return new Resolution.Found(PhotoTarget.ofBlock(cell.toShortString(), cell));
+    }
+
+    /** 目标所在区块没有加载（远在画面范围之外）时的拒绝原因：镜头对过去只能拍到眼前景物，硬拍只会虚报入画。 */
+    private static Problem tooFarProblem(String name) {
+        return Problem.of(Problem.Kind.NOT_POSSIBLE_HERE,
+                "「" + name + "」距离太远，那一带还没进入画面加载范围，拍不到它",
+                "先走近或传送到它附近再拍");
     }
 
     @Override public MenuOpening openMenu(PhotoTarget subject, Permissions permissions) {
