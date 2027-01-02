@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.maiwithu.maicraft.compat.create;
 
+import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
@@ -25,6 +26,13 @@ public interface CreateChainRiding {
 
     /** 手里拿着的（主手或副手）能不能挂锁链；读不到按不能挂。 */
     boolean holdsRideable(Player player);
+
+    /**
+     * 重算这些传动轮的锁链形状，续期 Create 客户端的选中缓存：选中射线只对着这份缓存做，
+     * 缓存过期时准星什么都选不到（实例装的懒惰刻优化会压掉 Create 自己的缓存刷新）。
+     * 只在本机重算，不改世界；纯服务端没有这份缓存，什么都不做。
+     */
+    default void refreshSelectionCache(List<BlockPos> conveyors) {}
 
     /** 挂乘或选中的状态：哪台传动轮、哪条连接（环上没有连接）。 */
     record Hang(BlockPos conveyor, BlockPos connection) {}

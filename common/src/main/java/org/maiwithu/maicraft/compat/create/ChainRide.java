@@ -55,6 +55,8 @@ final class ChainRide implements TravelSegment {
 
     /** 对准锁链等 Create 选中、等眼前关界面的耐心（刻）。 */
     static final int AIM_PATIENCE_TICKS = 40;
+    /** 等选中期间隔多久续期一次 Create 的选中缓存（刻）：续期当刻就生效，间隔只省重算。 */
+    static final int CACHE_REFRESH_INTERVAL_TICKS = 10;
     /** 按完使用键等挂乘状态回话的期限（刻）：挂上是当刻的事，半秒没挂上就是没挂上。 */
     static final int CONFIRM_TIMEOUT_TICKS = 10;
     /** 按住潜行等 Create 脱手的期限（刻）。 */
@@ -101,6 +103,8 @@ final class ChainRide implements TravelSegment {
     private Vec3 lastPos;
     /** 对准锁链从哪一刻开始等：超了耐心就是站位对不准。 */
     private long aimStart = Long.MIN_VALUE;
+    /** 上次续期选中缓存的时刻：进对准就先续一次，之后按间隔续，换挂点重来时清零。 */
+    private long cacheRefreshedAt = Long.MIN_VALUE;
     /** 开始下索（或被脱手）那一刻：落地期限按它算。 */
     private long fellAt = Long.MIN_VALUE;
     /** 开始下索那一刻的脚位高度与血量：落地后算落差与摔落伤害的实账。 */
@@ -204,14 +208,21 @@ final class ChainRide implements TravelSegment {
         FirstPersonScene scene = FirstPersonScene.of(context);
         if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), hang.aim())) return ActionStatus.running();
         if (!worldInFront.test(context)) return ActionStatus.running();
-        // Create 逐刻选中的这段就是我们要挂的这段，才按；选不中是站位看不见或够不着，不硬按。
+        // Create 逐刻选中的这段就是我们要挂的这段，才按；选不中先等——等待期里对这条网络的各台
+        // 主动续期 Create 的选中缓存（Create 自己的缓存刷新会被懒惰刻类优化压掉，选不中常是缓存
+        // 过期不是站位不好），续期后同刻或次刻应能选到；耐心尽头还没选中才按站位看不见或够不着收场。
         if (!selectedMatches()) {
             if (aimStart == Long.MIN_VALUE) aimStart = now;
             if (now - aimStart >= AIM_PATIENCE_TICKS) {
                 return fail(context, Problem.of(Problem.Kind.UNREACHABLE,
                         "准星对不准这条锁链（站位看不见或够不着），没挂"));
             }
-            return ActionStatus.running();
+            if (cacheRefreshedAt != Long.MIN_VALUE && now - cacheRefreshedAt < CACHE_REFRESH_INTERVAL_TICKS) {
+                return ActionStatus.running();
+            }
+            cacheRefreshedAt = now;
+            compat.refreshSelectionCache(List.copyOf(networkNodes));
+            if (!selectedMatches()) return ActionStatus.running();
         }
         PendingInteraction submitted = context.interactionSender().submitControlProtocol(
                 context, "对着锁链按一下使用键", () -> keys.press(context), hungConfirmation(),
@@ -430,7 +441,10 @@ final class ChainRide implements TravelSegment {
 
     private ActionStatus go(Step next) {
         step = next;
-        if (next == Step.HANG) aimStart = Long.MIN_VALUE;
+        if (next == Step.HANG) {
+            aimStart = Long.MIN_VALUE;
+            cacheRefreshedAt = Long.MIN_VALUE;
+        }
         if (next == Step.FALL || next == Step.DROP) settled = 0;
         return ActionStatus.progressed();
     }

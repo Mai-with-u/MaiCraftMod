@@ -102,7 +102,9 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * 挂锁链滑行的一段在走到站位这一步的回退：报价按远近排好的挂点候选，第一档被寻路判走不到
  * 时按次序回退到下一档重走，全都走不到才如实收场并带上试过的档数；走近报的程序错与收尾中
  * 的失败不是走不到，不回退。岔口挂索另有一组：准星被挂点环旁的链段抢先命中时，选中的属于
- * 这条网络就按下使用键、挂上哪点不挑、选中别的网络照实拒绝，骑乘从实际挂乘的那台起算贪心。
+ * 这条网络就按下使用键、挂上哪点不挑、选中别的网络照实拒绝，骑乘从实际挂乘的那台起算贪心；
+ * 选不中的等待期对这条网络的各台续期 Create 的选中缓存（Create 自己的刷新会被懒惰刻优化
+ * 压掉），续出来就按，续不出来耐心尽头照实收场。
  */
 class ChainRideTest {
 
@@ -306,6 +308,76 @@ class ChainRideTest {
     }
 
     @Test
+    void 等待期选不中_对网络各台续期选中缓存_进对准先续一次满一个间隔再续() {
+        JunctionScene scene = new JunctionScene(DESTINATION);
+        // 缓存过期空转的现场：续期后也没有选中回来（不编排 selectedAfterRefresh）。
+        scene.viewer.aimAt(FIRST.aim());
+        scene.ride.tick(TickContext.of(1, null));
+        scene.ride.tick(TickContext.of(2, null));
+        scene.ride.tick(TickContext.of(3, null));
+        assertTrue(scene.ride.describe().contains("对准锁链"), "走到站位进对准挂索");
+
+        // 进对准的第一个选不中的刻先续一次，续的是整张网络的台位清单。
+        scene.ride.tick(TickContext.of(4, null));
+        assertEquals(1, scene.riding.refreshed.size(), "进对准选不中先续一次缓存");
+        assertEquals(JUNCTION_NODES, Set.copyOf(scene.riding.refreshed.getFirst()), "续的是这条网络的各台");
+
+        // 间隔之内的刻不重复续。
+        for (int now = 5; now <= 13; now++) {
+            scene.ride.tick(TickContext.of(now, null));
+        }
+        assertEquals(1, scene.riding.refreshed.size(), "间隔之内不重复续");
+
+        // 满一个间隔再续一次。
+        scene.ride.tick(TickContext.of(14, null));
+        assertEquals(2, scene.riding.refreshed.size(), "满一个间隔再续一次");
+    }
+
+    @Test
+    void 等待期续期选中缓存后选得到_同刻按下使用键挂上() {
+        JunctionScene scene = new JunctionScene(DESTINATION);
+        // 缓存过期空转的现场：进对准时准星什么都选不到；续期后 Create 选中的是岔口身上那条段。
+        scene.riding.selectedAfterRefresh = Optional.of(new CreateChainRiding.Hang(JUNCTION, SIDE_LINK));
+        scene.viewer.aimAt(FIRST.aim());
+
+        scene.ride.tick(TickContext.of(1, null));
+        scene.ride.tick(TickContext.of(2, null));
+        scene.ride.tick(TickContext.of(3, null));
+        // 第四刻进对准，选不中先续期，续完选中回来同刻就按。
+        scene.ride.tick(TickContext.of(4, null));
+        assertEquals(1, scene.riding.refreshed.size(), "选不中先续期一次");
+        assertEquals(1, scene.sender.submissions.size(), "续期后选中属于这条网络，预检通过按下使用键");
+        assertEquals(PendingInteraction.Kind.MOD_PROTOCOL, scene.sender.submissions.getFirst().kind());
+        assertEquals("对着锁链按一下使用键", scene.sender.controlOperations.getFirst());
+
+        // 挂上后确认进骑乘，岔口现场照旧走通。
+        scene.riding.riding = Optional.of(new CreateChainRiding.Hang(JUNCTION, SIDE_LINK));
+        scene.sender.nextStatus = PendingInteraction.Status.CONFIRMED_APPLIED;
+        scene.ride.tick(TickContext.of(5, null));
+        assertTrue(scene.ride.describe().contains("挂在锁链上滑行"), "确认挂上进骑乘");
+    }
+
+    @Test
+    void 等待期续期后仍选不到_耐心尽头照实收场() {
+        JunctionScene scene = new JunctionScene(DESTINATION);
+        scene.viewer.aimAt(FIRST.aim());
+        scene.ride.tick(TickContext.of(1, null));
+        scene.ride.tick(TickContext.of(2, null));
+        scene.ride.tick(TickContext.of(3, null));
+        // 进对准开始等，等待期里一直在续期，但选中一直没回来：是站位看不见或够不着，照实收场。
+        ActionStatus last = scene.ride.tick(TickContext.of(4, null));
+        for (int now = 5; now <= 4 + ChainRide.AIM_PATIENCE_TICKS; now++) {
+            last = scene.ride.tick(TickContext.of(now, null));
+        }
+        assertTrue(last instanceof ActionStatus.Failed, "续期也续不出选中，耐心尽头照实收场");
+        Problem problem = ((ActionStatus.Failed) last).problem();
+        assertEquals(Problem.Kind.UNREACHABLE, problem.kind());
+        assertTrue(problem.message().contains("准星对不准这条锁链"), "拒绝话术不变：" + problem.message());
+        assertTrue(scene.sender.submissions.isEmpty(), "一直没选中，一次都不按");
+        assertTrue(scene.riding.refreshed.size() >= 3, "等待期里一直在续期：" + scene.riding.refreshed.size());
+    }
+
+    @Test
     void 骑乘贪心从实际挂乘的那台起算_朝向正确的那条连接() {
         // 目的地在岔口另一头那台 (46,66,-6) 的下方：从实际滑到的 (40,66,0) 起算该朝 (6,0,-6) 那条转头；
         // 若按预选挂环的那台 (0,68,0) 起算，会朝 (40,-2,0) 那条转头（z 分量近乎 0），这里的断言就挂了。
@@ -450,15 +522,25 @@ class ChainRideTest {
                 stub(CreateClipboards.class));
     }
 
-    /** 可编排的挂乘与选中替身：准星选中哪段、此刻挂没挂在哪段，测试现场随时改。 */
+    /** 可编排的挂乘与选中替身：准星选中哪段、此刻挂没挂在哪段，测试现场随时改；续期调用按次记下
+     *  台位清单，并可编排续期后选中的那一段（缓存过期、续期后才选得到的现场）。 */
     private static final class ScriptedRiding implements CreateChainRiding {
         Optional<Hang> selected = Optional.empty();
         Optional<Hang> riding = Optional.empty();
+        /** 续期调用把选中改成的那一段：默认不改编排，给值就是"续完缓存选得到了"。 */
+        Optional<Hang> selectedAfterRefresh = Optional.empty();
+        /** 每次续期收到的台位清单，按收到顺序记。 */
+        final List<List<BlockPos>> refreshed = new ArrayList<>();
 
         @Override public boolean readable() { return true; }
         @Override public Optional<Hang> riding() { return riding; }
         @Override public Optional<Hang> selected() { return selected; }
         @Override public boolean holdsRideable(Player player) { return true; }
+
+        @Override public void refreshSelectionCache(List<BlockPos> conveyors) {
+            refreshed.add(conveyors);
+            selectedAfterRefresh.ifPresent(hang -> selected = Optional.of(hang));
+        }
     }
 
     /** 连接表替身：哪台连着哪几台按摆的答（相对位），几何与配额这些没接的按没读到回答。 */

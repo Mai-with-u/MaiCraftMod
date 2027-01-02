@@ -371,6 +371,11 @@ public final class CreateCompat extends CompatModule {
         return call("读准星选中的锁链段", chainRiding::selected);
     }
 
+    /** 重算这些传动轮的锁链形状、续期选中缓存；见 {@link CreateChainRiding#refreshSelectionCache}。 */
+    public void refreshSelectionCache(List<BlockPos> conveyors) {
+        run("续期锁链选中缓存", () -> chainRiding.refreshSelectionCache(conveyors));
+    }
+
     /** 手里的东西能不能挂锁链；见 {@link CreateChainRiding#holdsRideable}。 */
     public boolean holdingChainRideable(Player player) {
         return call("认手里的挂锁链物品", () -> chainRiding.holdsRideable(player));
