@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -40,6 +41,9 @@ import org.maiwithu.maicraft.kernel.task.TickContext;
  * <p>报价按远近排好的挂点候选整份带进来：走到某一档的站位被寻路判走不到（站位几何合格不等于
  * 走得过去）时回退到下一个还没试过的挂点重走，全都走不到才如实收场，收场话术带上试过的档数。
  *
+ * <p>岔口的传动轮身上挂着几条链段，准星射线常被挂点环旁的链段抢先命中：Create 选中的属于这条
+ * 网络（环或段都收）就按下去，挂上哪一点不挑，骑乘以实际挂乘的位置接着走线。
+ *
  * <p>挂上没挂上以 Create 客户端的挂乘状态为准，按了键状态没变就是没挂上，照实结束不连点。
  * 骑乘中扳手不离手（不动背包、不换手）、不潜行、不自己挪步；手里没了扳手或离锁链太远被自动脱手
  * 时先落地站稳再如实交代。骑乘段不就地处理打断：一律先潜行下索、落地站稳，再交身体处理。
@@ -69,6 +73,10 @@ final class ChainRide implements TravelSegment {
     private final CreateCompat compat;
     private final PlayerServices services;
     private final Permissions permissions;
+    /** 眼前有没有挡着的界面：原版和模组只在世界画面处理使用键，判断独立传入，离线测试好作答。 */
+    private final Predicate<PlayerContext> worldInFront;
+    /** 这条滑索网络的台位集合（报价时沿线读出的）：准星选中的锁链属于这张网才按下去挂。 */
+    private final Set<BlockPos> networkNodes;
     /** 挂点候选，按报价时的远近排：走到站位的路走不到时按这份次序往后回退。 */
     private final List<ChainHangSpots.HangPoint> hangs;
     private final BlockPos destination;
@@ -106,10 +114,13 @@ final class ChainRide implements TravelSegment {
     private float dropDamage;
 
     ChainRide(CreateCompat compat, PlayerServices services, Permissions permissions,
+            Predicate<PlayerContext> worldInFront, Set<BlockPos> networkNodes,
             List<ChainHangSpots.HangPoint> hangs, BlockPos destination) {
         this.compat = Objects.requireNonNull(compat, "compat");
         this.services = Objects.requireNonNull(services, "services");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
+        this.worldInFront = Objects.requireNonNull(worldInFront, "worldInFront");
+        this.networkNodes = Set.copyOf(Objects.requireNonNull(networkNodes, "networkNodes"));
         this.hangs = List.copyOf(Objects.requireNonNull(hangs, "hangs"));
         if (this.hangs.isEmpty()) throw new IllegalArgumentException("挂点候选不能为空");
         this.hang = this.hangs.get(0);
@@ -192,7 +203,7 @@ final class ChainRide implements TravelSegment {
         context.input().lookAt(player, hang.aim());
         FirstPersonScene scene = FirstPersonScene.of(context);
         if (!AimCheck.settled(scene.viewVector(), scene.eyePosition(), hang.aim())) return ActionStatus.running();
-        if (!keys.worldInFront(context)) return ActionStatus.running();
+        if (!worldInFront.test(context)) return ActionStatus.running();
         // Create 逐刻选中的这段就是我们要挂的这段，才按；选不中是站位看不见或够不着，不硬按。
         if (!selectedMatches()) {
             if (aimStart == Long.MIN_VALUE) aimStart = now;
@@ -388,26 +399,26 @@ final class ChainRide implements TravelSegment {
         context.input().lookAt(player, player.getEyePosition().add(direction.normalize().scale(3)));
     }
 
-    // Create 逐刻选中的是不是我们要挂的这段：挂环对环（没有连接），挂段对段。
+    // Create 逐刻选中的锁链属于这条网络（环、段都收）才按：岔口的传动轮身上挂着几条链段，
+    // 准星射线常被挂点环旁的链段抢先命中，选中的段属于这条线就按下去，挂上后沿哪条走由骑乘贪心接手；
+    // 选不中（站位看不见或够不着）或选中的属于别的网络，等到耐心尽头照实收场。
     private boolean selectedMatches() {
         return compat.chainSelected()
-                .map(selected -> selected.conveyor().equals(hang.conveyor())
-                        && Objects.equals(selected.connection(), hang.connection()))
+                .map(selected -> networkNodes.contains(selected.conveyor()))
                 .orElse(false);
     }
 
-    // 挂上了没有：Create 的挂乘状态说挂在这条锁链上才算；到期还没挂上按没生效收场。
+    // 挂上了没有：Create 的挂乘状态报出来了才算，挂上哪一点不挑（挂上段会立刻沿线走）；
+    // 挂乘状态只在挂索那一刻出现，这一步之前角色站在地上。到期还没报出来按没生效收场。
     private InteractionConfirmation hungConfirmation() {
         return InteractionConfirmation.expiresAsNotApplied(
                 context -> ridingMatches() ? InteractionConfirmation.Outcome.APPLIED
                         : InteractionConfirmation.Outcome.PENDING);
     }
 
-    private boolean ridingMatches() {
-        return compat.chainRiding()
-                .map(riding -> riding.conveyor().equals(hang.conveyor())
-                        && Objects.equals(riding.connection(), hang.connection()))
-                .orElse(false);
+    // 挂乘状态报出来了没有；包内可见，离线测试直接核对岔口放宽后的判断。
+    boolean ridingMatches() {
+        return compat.chainRiding().isPresent();
     }
 
     // 脱手的原因照实说：手里没了能挂锁链的物品是自己的事，别的就是 Create 自动脱手（离锁链超了距离、连线没了）。

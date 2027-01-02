@@ -39,6 +39,8 @@ public final class ScriptedInteractionSender implements InteractionSender {
     public Runnable onDrop = () -> {};
     /** 本刻不收：置真时一次性提交交回 null，模拟交互机会被占用或上一动作还在等确认。 */
     public boolean busyThisTick;
+    /** 控制协议提交时是否真的执行提交动作（按使用键这类会碰客户端单例的替身世界置假，只记提交现场）。 */
+    public boolean runControlSubmissions = true;
 
     @Override public PendingInteraction useBlock(PlayerContext context, InteractionHand hand, BlockHitResult hit,
                                                  InteractionConfirmation confirmation, int timeoutTicks) {
@@ -172,7 +174,7 @@ public final class ScriptedInteractionSender implements InteractionSender {
             InteractionConfirmation confirmation, int timeoutTicks) {
         // 本刻不收：交回 null，不发包，调用方下一刻原样重试。
         if (busyThisTick) return null;
-        submission.run();
+        if (runControlSubmissions) submission.run();
         PendingInteraction pending = new PendingInteraction(
                 PendingInteraction.Kind.MOD_PROTOCOL, context, timeoutTicks, 1, confirmation, null, null);
         submissions.add(new Submission(pending.kind(), null, confirmation, timeoutTicks));

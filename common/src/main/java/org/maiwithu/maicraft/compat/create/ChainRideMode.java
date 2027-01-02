@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +29,7 @@ import org.maiwithu.maicraft.behavior.travel.spi.TravelOffer;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelRequest;
 import org.maiwithu.maicraft.behavior.travel.spi.TravelVia;
 import org.maiwithu.maicraft.compat.BlockIds;
+import org.maiwithu.maicraft.game.interaction.UseKeyPress;
 import org.maiwithu.maicraft.game.player.PlayerContext;
 import org.maiwithu.maicraft.game.world.ScanTargets;
 import org.maiwithu.maicraft.game.world.TargetIndex;
@@ -64,6 +66,8 @@ final class ChainRideMode implements TravelMode {
     private final CreateCompat compat;
     private final PlayerServices services;
     private final ScanTargets scanTargets;
+    /** 按使用键的入口：段的挂索要核对眼前没有挡着的界面才按。 */
+    private final UseKeyPress keys = new UseKeyPress();
 
     ChainRideMode(CreateCompat compat, PlayerServices services) {
         this.compat = Objects.requireNonNull(compat, "compat");
@@ -133,12 +137,17 @@ final class ChainRideMode implements TravelMode {
                 * WALK_TICKS_PER_BLOCK) + BOARDING_TICKS
                 + Math.round(rideLength(level, route) / blocksPerTick);
         sink.offer(new TravelOffer(VIA, request.from(), landing.get(), ticks, List.of(), List.of(),
-                encodeHint(standable)));
+                encodeHint(network.keySet(), standable)));
     }
 
     @Override public TravelSegment start(TravelRequest request, TravelOffer offer) {
-        return new ChainRide(compat, services, request.permissions(), decodeHint(offer.hint()), request.to());
+        Hint hint = decodeHint(offer.hint());
+        return new ChainRide(compat, services, request.permissions(), keys::worldInFront,
+                hint.networkNodes(), hint.hangs(), request.to());
     }
+
+    /** 线索里编着的两样：这条网络的台位集合与按远近排好的挂点候选。 */
+    record Hint(Set<BlockPos> networkNodes, List<ChainHangSpots.HangPoint> hangs) {}
 
     // 从挂点出发的贪心走法：挂环从那台走，挂连线段按更近的那头走。
     private static ChainRoutes.Route routeOf(ChainHangSpots.HangPoint hang, Map<BlockPos, Set<BlockPos>> network,
@@ -192,22 +201,29 @@ final class ChainRideMode implements TravelMode {
         return length;
     }
 
-    // 挂点候选按远近排好编进线索给一段用：每档是「挂哪台 | 挂哪条连接（环上留空）| 瞄准点」，
-    // 几档按分号排开，第一档是报价挑中的挂点，其余是走到站位走不通时的后备。
-    static String encodeHint(List<ChainHangSpots.HangPoint> hangs) {
-        return hangs.stream().map(ChainRideMode::oneHang).collect(Collectors.joining(";"));
+    // 网络台位与挂点候选一起编进线索给一段用：「!」前是这条网络的台位（准星选中哪台才算挂这条线），
+    // 「!」后每档是「挂哪台 | 挂哪条连接（环上留空）| 瞄准点」，按远近排开，
+    // 第一档是报价挑中的挂点，其余是走到站位走不通时的后备。
+    static String encodeHint(Set<BlockPos> networkNodes, List<ChainHangSpots.HangPoint> hangs) {
+        String nodes = networkNodes.stream().map(ChainRideMode::text).collect(Collectors.joining(";"));
+        return nodes + "!" + hangs.stream().map(ChainRideMode::oneHang).collect(Collectors.joining(";"));
     }
 
-    // 报价编的线索还原成挂点候选，一段起步时按这份次序逐档试。
-    static List<ChainHangSpots.HangPoint> decodeHint(String hint) {
+    // 报价编的线索还原成一段起步要用的东西：网络台位与按远近排好的挂点候选。
+    static Hint decodeHint(String hint) {
+        String[] sections = hint.split("!", 2);
+        Set<BlockPos> nodes = new LinkedHashSet<>();
+        for (String part : sections[0].split(";")) {
+            if (!part.isEmpty()) nodes.add(pos(part));
+        }
         List<ChainHangSpots.HangPoint> hangs = new ArrayList<>();
-        for (String part : hint.split(";")) {
+        for (String part : (sections.length < 2 ? "" : sections[1]).split(";")) {
             String[] parts = part.split("\\|");
             BlockPos connection = parts[1].isEmpty() ? null : pos(parts[1]);
             hangs.add(new ChainHangSpots.HangPoint(pos(parts[0]), connection, new Vec3(
                     Double.parseDouble(parts[2]), Double.parseDouble(parts[3]), Double.parseDouble(parts[4]))));
         }
-        return List.copyOf(hangs);
+        return new Hint(Set.copyOf(nodes), List.copyOf(hangs));
     }
 
     private static String oneHang(ChainHangSpots.HangPoint hang) {
