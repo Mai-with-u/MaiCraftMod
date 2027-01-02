@@ -7,6 +7,7 @@ import org.maiwithu.maicraft.behavior.interaction.spi.DismantleTool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -449,6 +450,67 @@ class ConstructionTaskTest {
         assertEquals(1, details(result).cells().get("protected"));
         assertEquals(1, details(result).cells().get("placed"), "其余照建");
         assertEquals(Blocks.DIRT, fake.state(new BlockPos(1, 64, 0)).getBlock(), "受保护的格没动");
+        assertNull(result.problem().suggestion(), "许可检查没给建议就不编一条");
+    }
+
+    @Test
+    void 圈地挡住的格_建议照许可检查给的转述_不再教把档位提到any() {
+        // 实机问题反馈 34：地盘拒绝的建议原来是固定的"把 change_blocks 设为 any"，照做被同因再拒，
+        // 最后只能 forget 整块地盘换施工——建议要跟着拒绝的路数走，圈地不受许可档位影响。
+        Fake fake = new Fake().ground(63);
+        BlockPos guarded = new BlockPos(1, 64, 0);
+        fake.world.put(guarded, Blocks.DIRT.defaultBlockState());
+        fake.protectedCells.add(guarded);
+        fake.protectedRefusal = Problem.of(Problem.Kind.NEED_APPROVAL,
+                "(1, 64, 0)在记住的玩家地盘「新家工作站」里，任何许可档位都不动它",
+                "那一块是圈地记忆，要动就先撤掉那块区域，或明确点名这个目标");
+        fake.carried.put("minecraft:stone", 2);
+        TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), guarded));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        assertEquals(Problem.Kind.NEED_APPROVAL, result.problem().kind());
+        String suggestion = result.problem().suggestion();
+        assertTrue(suggestion.contains("撤掉那块区域"), suggestion);
+        assertFalse(suggestion.contains("change_blocks"), "地盘拒绝不给提档位的指引：" + suggestion);
+        assertTrue(suggestion.contains("再下达一次同样的目标"), suggestion);
+    }
+
+    @Test
+    void 档位不够挡住的格_建议说提档位() {
+        Fake fake = new Fake().ground(63);
+        BlockPos guarded = new BlockPos(1, 64, 0);
+        fake.world.put(guarded, Blocks.DIRT.defaultBlockState());
+        fake.protectedCells.add(guarded);
+        fake.protectedRefusal = Problem.of(Problem.Kind.NEED_APPROVAL,
+                "要挖(1, 64, 0)，但这次任务的 change_blocks 只是 temporary，动不了它",
+                "把 change_blocks 提到 natural 或 any；只是要搭临时方块再收回的话，提到 temporary 也能收");
+        fake.carried.put("minecraft:stone", 2);
+        TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), guarded));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        String suggestion = result.problem().suggestion();
+        assertTrue(suggestion.contains("change_blocks"), suggestion);
+        assertTrue(suggestion.contains("再下达一次同样的目标"), suggestion);
+    }
+
+    @Test
+    void 圈地与档位两种拒绝混着来_建议逐句都给() {
+        Fake fake = new Fake().ground(63);
+        BlockPos byRegion = new BlockPos(1, 64, 0);
+        BlockPos byTier = new BlockPos(2, 64, 0);
+        fake.world.put(byRegion, Blocks.DIRT.defaultBlockState());
+        fake.protectedCells.add(byRegion);
+        fake.protectedCells.add(byTier);
+        fake.refusalsByCell.put(byRegion, Problem.of(Problem.Kind.NEED_APPROVAL,
+                "(1, 64, 0)在记住的玩家地盘「新家工作站」里，任何许可档位都不动它",
+                "那一块是圈地记忆，要动就先撤掉那块区域，或明确点名这个目标"));
+        fake.refusalsByCell.put(byTier, Problem.of(Problem.Kind.NEED_APPROVAL,
+                "要在 (2, 64, 0) 放方块，但这次任务的 change_blocks=none，一格都不能动",
+                "把 change_blocks 提到 temporary 或更高"));
+        fake.carried.put("minecraft:stone", 3);
+        TaskResult result = run(fake, wall(STONE, new BlockPos(0, 64, 0), byRegion, byTier));
+        assertEquals(TaskResult.Status.PARTIAL, result.status(), result.summary());
+        String suggestion = result.problem().suggestion();
+        assertTrue(suggestion.contains("撤掉那块区域"), suggestion);
+        assertTrue(suggestion.contains("change_blocks"), suggestion);
     }
 
     @Test
@@ -756,6 +818,24 @@ class ConstructionTaskTest {
         assertEquals(CellEnding.MATCHES, site.ending(at));
         assertTrue(site.allSettled());
         assertTrue(site.problemGroups().isEmpty());
+    }
+
+    @Test
+    void 受保护的格后来对上了_它那句拒绝建议一起撤掉() {
+        Fake fake = new Fake().ground(63);
+        BlockPos at = new BlockPos(0, 64, 0);
+        fake.world.put(at, Blocks.DIRT.defaultBlockState());
+        Blueprint blueprint = wall(STONE, at);
+        ConstructionSite site = new ConstructionSite(blueprint);
+        site.check(fake);
+        site.excludeProtected(at, Problem.of(Problem.Kind.NEED_APPROVAL,
+                "(0, 64, 0)在记住的玩家地盘「新家工作站」里，任何许可档位都不动它",
+                "那一块是圈地记忆，要动就先撤掉那块区域，或明确点名这个目标"));
+        assertFalse(site.protectedSuggestions().isEmpty());
+        fake.world.put(at, STONE);
+        site.check(fake);
+        assertEquals(CellEnding.MATCHES, site.ending(at));
+        assertTrue(site.protectedSuggestions().isEmpty(), "格对上了，它那句拒绝建议不再转述");
     }
 
     @Test

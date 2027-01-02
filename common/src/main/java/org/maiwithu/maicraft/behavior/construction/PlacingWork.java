@@ -161,7 +161,7 @@ final class PlacingWork extends ConstructionWork {
             }
             Optional<Problem> refused = services.guards().allows(PermissionCheck.WorldAction.PLACE_BLOCK, cell.pos(), null);
             if (refused.isPresent()) {
-                if (!temporary) site.exclude(cell.pos(), CellEnding.PROTECTED, refused.get().kind(), refused.get().message());
+                if (!temporary) site.excludeProtected(cell.pos(), refused.get());
                 continue;
             }
             // 联动规则说要等别的格先放好（带漏斗等下面的带子）：等的格还没好就先放一放，做别的再回头。

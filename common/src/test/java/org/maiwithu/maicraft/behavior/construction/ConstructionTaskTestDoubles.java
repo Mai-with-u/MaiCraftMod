@@ -234,10 +234,17 @@ final class ConstructionTaskTestDoubles {
             return new Immediate(() -> carried.merge(item, request.count(), Integer::sum));
         }
         @Override public ConstructionApi.HoldPlan hold(String itemId) { return new ConstructionApi.HoldPlan.Ready(); }
+        /** 受保护格被拒时统一交出的许可问题；null 时用默认的"是玩家的东西"（不带建议）。 */
+        Problem protectedRefusal;
+        /** 逐格定制的许可拒绝：演一次施工里多种拒绝混着来；没配的格退回 protectedRefusal 或默认。 */
+        final Map<BlockPos, Problem> refusalsByCell = new HashMap<>();
         @Override public Optional<Problem> allows(PermissionCheck.WorldAction action, BlockPos pos, String blockType) {
             boolean guessed = doorsLookPlayerMade && state(pos).getBlock() instanceof DoorBlock;
-            return protectedCells.contains(pos) || guessed
-                    ? Optional.of(Problem.of(Problem.Kind.NEED_APPROVAL, pos.toShortString() + " 是玩家的东西")) : Optional.empty();
+            if (!protectedCells.contains(pos) && !guessed) return Optional.empty();
+            Problem refusal = refusalsByCell.containsKey(pos) ? refusalsByCell.get(pos)
+                    : protectedRefusal != null ? protectedRefusal
+                    : Problem.of(Problem.Kind.NEED_APPROVAL, pos.toShortString() + " 是玩家的东西");
+            return Optional.of(refusal);
         }
         @Override public void siteStarted(Blueprint blueprint) { siteNotes.add("开工"); }
         @Override public void temporaryPlaced(BlockPos pos, String blockType, String purpose) { temporaries.add(pos); }

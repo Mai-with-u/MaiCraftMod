@@ -73,6 +73,8 @@ final class ConstructionSite {
     private final Map<String, Integer> materialsSupplemented = new LinkedHashMap<>();
     /** 这次不再碰的格：受保护、做不了、够不着、交给机器。 */
     private final Set<BlockPos> excluded = new HashSet<>();
+    /** 受保护格被拒时许可检查给的建议（怎样能继续，按拒绝的路数生成），按格记：格后来对上了连建议一起撤。 */
+    private final Map<BlockPos, String> protectedSuggestions = new LinkedHashMap<>();
     /** 走近途中带人走位的走路引擎垫下的方块：施工自己人造成的现场变化，复核不算"被外人动过"。 */
     private final Set<BlockPos> approachPlaced = new HashSet<>();
 
@@ -142,6 +144,7 @@ final class ConstructionSite {
         CellEnding prior = endings.get(pos);
         endings.put(pos, prior == CellEnding.PLACED || prior == CellEnding.CLEARED || prior == CellEnding.POURED ? prior : CellEnding.MATCHES);
         excluded.remove(pos);
+        protectedSuggestions.remove(pos);
         problems.values().forEach(cells -> cells.remove(pos));
         problems.values().removeIf(List::isEmpty);
         problemKinds.keySet().retainAll(problems.keySet());
@@ -152,6 +155,20 @@ final class ConstructionSite {
         excluded.add(pos);
         endings.put(pos, ending);
         problem(kind, reason, pos);
+    }
+
+    /**
+     * 这一格受保护没动：拒绝问题照记，许可检查按拒绝的路数给的建议（撤掉圈地、摘掉地标、提许可档位）
+     * 也留住——收场汇总照它转述怎样能继续，不再自己编一条跟拒绝原因对不上的指引。
+     */
+    void excludeProtected(BlockPos pos, Problem refusal) {
+        exclude(pos, CellEnding.PROTECTED, refusal.kind(), refusal.message());
+        if (refusal.suggestion() != null) protectedSuggestions.put(pos, refusal.suggestion());
+    }
+
+    /** 受保护格被拒的建议，同样的只说一次、按记下的先后：多种拒绝都在时逐句都转述。 */
+    List<String> protectedSuggestions() {
+        return List.copyOf(new LinkedHashSet<>(protectedSuggestions.values()));
     }
 
     /** 这一格这次放弃了（够不着也垫不了、走不到、挖不下来）：结局照核对的记，原因记一笔，这次不再回头。 */

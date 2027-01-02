@@ -305,7 +305,7 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         if (site.protectedCount() > 0) {
             return Problem.of(Problem.Kind.NEED_APPROVAL,
                     "有 " + site.protectedCount() + " 格是玩家的东西或在玩家的地盘里，没动：" + positions(CellEnding.PROTECTED),
-                    "同意拆改的话，把 change_blocks 设为 any 再下达一次同样的目标");
+                    protectedSuggestion());
         }
         for (var group : site.problemGroups()) {
             if (group.reason().startsWith("缺 ")) {
@@ -322,6 +322,18 @@ public final class ConstructionTask extends PhasedTask<ConstructionTask.Phase> {
         }
         // 没记下原因的格（验收时每格都会记一句，正常走不到这里）：照实说几格没对上，算卡住。
         return Problem.of(Problem.Kind.STUCK, "有 " + site.notDone() + " 格没对上", null);
+    }
+
+    /**
+     * 受保护格怎样能继续：许可检查按拒绝的路数给的建议（撤掉圈地、摘掉地标、提许可档位）原样转述，
+     * 多种拒绝都在时逐句都给——圈地与地标不受理可档位影响，提档位的指引只跟提档位的拒绝走。
+     * 末尾补施工语境的重下指引：任务已经收场，改好后要重新下达同样的目标才从没建完的地方接着做。
+     * 没拿到建议就不编：宁可不写，不给跟拒绝原因对不上的指引。
+     */
+    private String protectedSuggestion() {
+        List<String> suggestions = site.protectedSuggestions();
+        return suggestions.isEmpty() ? null
+                : String.join("；", suggestions) + "；改好后再下达一次同样的目标，会从没建完的地方接着做";
     }
 
     private String positions(CellEnding ending) {

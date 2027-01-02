@@ -134,7 +134,7 @@ final class ClearingWork extends ConstructionWork {
             }
             Optional<Problem> refused = services.guards().allows(PermissionCheck.WorldAction.DIG_BLOCK, pos, blockId(before));
             if (refused.isPresent()) {
-                site.exclude(pos, CellEnding.PROTECTED, refused.get().kind(), refused.get().message());
+                site.excludeProtected(pos, refused.get());
                 continue;
             }
             if (services.digs() == null) {
@@ -349,7 +349,7 @@ final class ClearingWork extends ConstructionWork {
         }
         Optional<Problem> refused = services.guards().allows(PermissionCheck.WorldAction.DIG_BLOCK, pos, blockId(refilled));
         if (refused.isPresent()) {
-            site.exclude(pos, CellEnding.PROTECTED, refused.get().kind(), refused.get().message());
+            site.excludeProtected(pos, refused.get());
             cell = null;
             return ActionStatus.progressed();
         }
